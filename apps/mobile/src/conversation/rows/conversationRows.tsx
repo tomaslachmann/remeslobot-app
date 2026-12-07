@@ -64,9 +64,9 @@ export const isCard = (row: ConversationRow): row is CardRow => belowItsSentence
 /** Návrhy, jejichž karta je na obrazovce. */
 export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenProposal[] => rows.flatMap((row) => (row.view === 'proposal' ? [row.proposal] : []));
 
-/** Karty, které čekají na řemeslníka, v pořadí na obrazovce. Druh návrhu nerozhoduje, jen že ještě není vyřízený. */
+/** Karty, které čekají na řemeslníka, v pořadí na obrazovce. Druh návrhu nerozhoduje, jen že ještě není vyřízený; oznámení, které jen informuje (`informs_only`), nečeká. */
 export const waitingCards = (rows: readonly ConversationRow[], stateOf: ProposalCards['stateOf']): readonly ProposalRow[] =>
-  rows.filter((row): row is ProposalRow => row.view === 'proposal' && stateOf(row.proposal.id).outcome === null);
+  rows.filter((row): row is ProposalRow => row.view === 'proposal' && !row.proposal.informs_only && stateOf(row.proposal.id).outcome === null);
 
 /** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
 export type RowActions = {

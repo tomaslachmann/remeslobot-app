@@ -15,6 +15,7 @@ use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -140,7 +141,8 @@ final readonly class TurnEnquiryCards
             if (in_array(AppointmentState::AwaitingTradesman, $jobStates, true) || isset($agreedByAssistant[$job->id])) {
                 $replaced = [...$replaced, ...array_filter($own, fn (Proposal $card) => $card->status === ProposalStatus::Pending)];
             }
-            $live = array_filter($own, fn (Proposal $card) => $card->status !== ProposalStatus::Withdrawn);
+            // Karta starší než {@see Listing::NOTICE_DAYS} dní už z aplikace zestárla: další zpráva zákazníka založí novou.
+            $live = array_filter($own, fn (Proposal $card) => $card->status !== ProposalStatus::Withdrawn && $card->created_at >= Listing::freshSince());
             if ($live === [] && ! $holdsTime && ! in_array(strtolower($job->id), $withdrawn, true)) {
                 $missing[] = [$job, count($own)];
             }

@@ -84,6 +84,7 @@ final class QuoteRevision extends Model
                 'vat_rate_bp' => $totals->lines[$position]['vat_rate_bp'],
                 'origin' => $line->origin,
                 'price_list_item_id' => $line->priceListItemId,
+                'vat_estimated' => $line->vatEstimated,
             ]);
             $position++;
         }

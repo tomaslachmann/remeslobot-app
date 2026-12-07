@@ -30,6 +30,8 @@ uses(CleanDatabase::class);
  * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
  */
 const TOOL_ARGUMENTS = [
+    // Jen režim řemeslníka (#1481): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'add_price_list_item' => ['name', 'unit', 'unit_price', 'vat_code'],
     // Jen Hlídač (#231 část 4): termín je ID agregátu (nebo adresa `appointments/uuid`) ve složce subjektu tahu, žádné ID místnosti.
     'alternative_slots' => ['appointment'],
     // Jen režim řemeslníka (#1604): kartu ověří kód ve firmě tahu a podle viditelnosti pro řemeslníka; místnost ani zákazníka neurčuje.

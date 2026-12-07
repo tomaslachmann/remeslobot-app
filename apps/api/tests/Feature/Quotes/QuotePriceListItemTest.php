@@ -22,8 +22,8 @@ use Tests\Support\Quotes;
 
 /*
  * Položka nabídky z ceníku nese ID položky ceníku (#1295, rozhodnutí orchestrátora 21. 11. 2026 „1A“):
- * jen u původu `price_list` a jen téže firmy. Položka ceníku pak řekne, v kolika nabídkách s odeslanou
- * verzí je; počítá se dotazem.
+ * jen u původu `price_list` nebo řečené ceny (#1224, #1528) a jen téže firmy. Položka ceníku pak řekne,
+ * v kolika nabídkách s odeslanou verzí je; počítá se dotazem.
  */
 
 /** Obsah s jednou položkou z ceníku `$item` (nebo s jiným původem). */
@@ -90,19 +90,19 @@ it('položku ceníku nejde uvést u jiného původu, neplatným ID ani z cizí f
     expect($result->outcome)->toBe(Outcome::Rejected)->and($result->data['code'])->toBe($code)
         ->and(CompanyActions::count($company, 'quotes'))->toBe(0);
 })->with([
-    'jiný původ' => [fn ($company) => PriceList::item($company), 'said', 'invalid_quote_line'],
+    'jiný původ' => [fn ($company) => PriceList::item($company), 'measurement', 'invalid_quote_line'],
     'neplatné ID' => [fn () => 'vinyl', QuoteLine::FROM_PRICE_LIST, 'invalid_quote_line'],
     'neexistující položka' => [fn () => (string) Str::uuid7(), QuoteLine::FROM_PRICE_LIST, 'unknown_price_list_item'],
     'položka cizí firmy' => [fn ($company, $foreign) => PriceList::item($foreign), QuoteLine::FROM_PRICE_LIST, 'unknown_price_list_item'],
 ]);
 
-it('databáze drží položku ceníku jen u původu z ceníku a jen ve firmě', function (Closure $sql, string $error) {
+it('databáze drží položku ceníku jen u původu z ceníku nebo řečené ceny a jen ve firmě', function (Closure $sql, string $error) {
     [$company, $foreign] = Companies::two();
     $quote = itemQuote($company, PriceList::item($company), '777123456');
     $revision = Quotes::revision($company, $quote)->id;
 
     expect(fn () => CompanyActions::run($company, new RunStatement($sql($foreign), [$revision])))->toThrow(QueryException::class, $error);
 })->with([
-    'jiný původ' => [fn () => "update quote_lines set origin = 'said' where revision_id = ?", 'quote_lines_price_list_item_check'],
+    'jiný původ' => [fn () => "update quote_lines set origin = 'measurement' where revision_id = ?", 'quote_lines_price_list_item_check'],
     'cizí firma' => [fn ($foreign) => "update quote_lines set price_list_item_id = '".PriceList::item($foreign)."' where revision_id = ?", 'foreign key'],
 ]);

@@ -10,8 +10,10 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Vstup položky. Původ je metadata bez odlišného chování, nikoli varianta výpočtu. Položka z ceníku smí nést
- * ID položky ceníku (#1295), ze kterého se počítá, v kolika odeslaných nabídkách položka ceníku je.
+ * Vstup položky. Původ je metadata bez odlišného chování, nikoli varianta výpočtu. Položka z ceníku nebo s řečenou
+ * cenou smí nést ID položky ceníku (#1295, #1224), ze kterého se počítá, v kolika odeslaných nabídkách položka ceníku
+ * je. Sazba je odhad (`$vatEstimated`) jako u položky konceptu faktury (#1528): takovou verzi `SendQuote` neodešle.
+ * Položku z věty řemeslníka sestaví a ocení koncept faktury (`DraftLine::quoteLine()`), druhý převod nabídka nemá.
  */
 final readonly class QuoteLine
 {
@@ -21,8 +23,14 @@ final readonly class QuoteLine
     /** Nejdelší název položky; stejnou mez hlídá CHECK `quote_lines_name_check`. */
     public const int NAME_LIMIT = 500;
 
-    /** Původ, u kterého smí být ID položky ceníku; totéž hlídá CHECK `quote_lines_price_list_item_check`. */
+    /** Původ položky z ceníku. */
     public const string FROM_PRICE_LIST = 'price_list';
+
+    /**
+     * Původy, u kterých smí být ID položky ceníku: z ceníku, nebo řečená cena u položky ceníku (#1224). Totéž hlídají
+     * CHECKy `quote_lines_price_list_item_check` a `document_lines_price_list_item_check`.
+     */
+    public const array LISTED_ORIGINS = [self::FROM_PRICE_LIST, 'said'];
 
     public function __construct(
         public string $name,
@@ -33,6 +41,7 @@ final readonly class QuoteLine
         public ?string $vatCode,
         public string $origin,
         public ?string $priceListItemId = null,
+        public bool $vatEstimated = false,
     ) {}
 
     /**
@@ -44,14 +53,29 @@ final readonly class QuoteLine
         return trim($name) !== '' && mb_strlen($name) <= self::NAME_LIMIT && in_array($origin, self::ORIGINS, true);
     }
 
+    /**
+     * Co je špatně na odkazu do ceníku a odhadu sazby položky, nebo `null`, když nic. Jediná kontrola pro položku
+     * nabídky i položku konceptu dokladu (`DraftLine`), kód odmítnutí si dá každá sama: položka ceníku jen u původu
+     * z {@see self::LISTED_ORIGINS} a jen jako UUID, odhadnout jde jen sazbu, kterou položka má.
+     */
+    public static function referenceProblem(string $origin, ?string $priceListItemId, ?string $vatCode, bool $vatEstimated): ?string
+    {
+        if ($priceListItemId !== null && (! in_array($origin, self::LISTED_ORIGINS, true) || ! Str::isUuid($priceListItemId))) {
+            return 'Položku ceníku jde uvést jen u položky z ceníku nebo s řečenou cenou.';
+        }
+
+        return $vatEstimated && $vatCode === null ? 'Odhadnout jde jen sazbu, kterou položka má.' : null;
+    }
+
     /** @throws Rejection */
     public function forTotals(): LineItem
     {
         if (! self::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_quote_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
-        if ($this->priceListItemId !== null && ($this->origin !== self::FROM_PRICE_LIST || ! Str::isUuid($this->priceListItemId))) {
-            throw new Rejection('invalid_quote_line', 'Položku ceníku jde uvést jen u položky s původem z ceníku.');
+        $problem = self::referenceProblem($this->origin, $this->priceListItemId, $this->vatCode, $this->vatEstimated);
+        if ($problem !== null) {
+            throw new Rejection('invalid_quote_line', $problem);
         }
         if (VatModes::registered()->find($this->vatMode) === null) {
             throw new Rejection('invalid_vat_mode', 'Neznámý režim DPH položky nabídky.');

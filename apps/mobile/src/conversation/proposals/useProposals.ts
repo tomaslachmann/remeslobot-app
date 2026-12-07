@@ -128,6 +128,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     lastOpen.current
       .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
       .forEach((proposal) => {
+        // Oznámení, které jen informuje, nikdo nevyřizuje: zestárlo nebo zmizelo jinde, o tom se nemluví (#1825).
+        if (proposal.informs_only) return;
         if (pending.current.get(proposal.id)?.running) keep(proposal);
         else if (shown.current.has(proposal.id) && replaced.has(proposal.id)) settle(proposal, proposalTexts.replaced);
         else if (shown.current.has(proposal.id)) unexplained.push(proposal);

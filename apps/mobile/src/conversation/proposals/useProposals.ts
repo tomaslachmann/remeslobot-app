@@ -78,42 +78,15 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (previous !== null && previous !== newestSeq) void client.invalidateQueries({ queryKey: key });
   }, [client, key, newestSeq]);
 
+  /** Karty právě na obrazovce: jen o nich má smysl říct, že je vyřídil někdo jiný. */
+  const noteShown = useCallback((onScreen: readonly OpenProposal[]) => onScreen.forEach(({ id }) => shown.current.add(id)), []);
+
   // Vyřízená karta už nová není: čtečka se odloženým ohlášením nesmí ptát na něco, co je hotové.
   const isNew = useCallback((proposalId: string) => opening !== null && !opening.has(proposalId) && !kept.has(proposalId), [kept, opening]);
 
   const update = useCallback((id: string, state: ProposalState) => setStates((current) => new Map(current).set(id, state)), []);
 
   const keep = useCallback((proposal: OpenProposal) => setKept((current) => new Map(current).set(proposal.id, proposal)), []);
-
-  // Oznámení, které jen informuje (`informs_only`), se po zobrazení tiše vezme na vědomí, aby odešlo ze seznamu serveru:
-  // žádné tlačítko, stav ani hlášení. Karta v rozhovoru zůstane jako vyřízená, ať po obnově seznamu neskočí pryč.
-  // Neúspěch (výpadek) se neopakuje, oznámení se vezme na vědomí při dalším otevření rozhovoru.
-  const noticed = useRef(new Set<string>());
-  const acknowledge = useCallback(
-    async (proposal: OpenProposal) => {
-      try {
-        await new IdempotentWrite(newUuid).run((requestKey) => source.target(proposal).answer({ acknowledged: true }, requestKey.headers()));
-        keep(proposal);
-        void client.invalidateQueries({ queryKey: key });
-      } catch {
-        // Oznámení zůstane v seznamu; nic se neříká.
-      }
-    },
-    [client, keep, key, newUuid, source],
-  );
-
-  /** Karty právě na obrazovce: jen o nich má smysl říct, že je vyřídil někdo jiný; oznámení se tu vezme na vědomí. */
-  const noteShown = useCallback(
-    (onScreen: readonly OpenProposal[]) =>
-      onScreen.forEach((proposal) => {
-        shown.current.add(proposal.id);
-        if (proposal.informs_only && !noticed.current.has(proposal.id)) {
-          noticed.current.add(proposal.id);
-          void acknowledge(proposal);
-        }
-      }),
-    [acknowledge],
-  );
 
   const settle = useCallback(
     (proposal: OpenProposal, outcome: string) => {
@@ -155,6 +128,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     lastOpen.current
       .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
       .forEach((proposal) => {
+        // Oznámení, které jen informuje, nikdo nevyřizuje: zestárlo nebo zmizelo jinde, o tom se nemluví (#1825).
+        if (proposal.informs_only) return;
         if (pending.current.get(proposal.id)?.running) keep(proposal);
         else if (shown.current.has(proposal.id) && replaced.has(proposal.id)) settle(proposal, proposalTexts.replaced);
         else if (shown.current.has(proposal.id)) unexplained.push(proposal);

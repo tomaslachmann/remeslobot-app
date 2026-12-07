@@ -5,6 +5,9 @@ namespace App\Http\Resources\Proposals;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\InformsOnly;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Http\Resources\Rooms\RoomJobResource;
 use App\Http\Resources\Rooms\RoomResource;
 use Illuminate\Http\Request;
@@ -40,6 +43,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `customer` a `appointments` karty; pod nimi zápis poptávky (`brief`, `null`, dokud žádný není). Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
+ * `informs_only` je oznámení, které jen informuje (#1822): na nic nečeká, nemá odpověď, do počtu čekajících se
+ * nepočítá a aplikace ho ukáže jako zprávu bez tlačítka. Chybí u návrhu, na kterém něco visí.
  *
  * @property ProposalCard $resource
  */
@@ -47,7 +52,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, requires_signature: bool, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $open = $this->resource->open;
@@ -75,11 +80,20 @@ final class OpenProposalResource extends JsonResource
             'free_text_field' => $open->options->freeTextField,
             ...($open->options->morningAt === null ? [] : ['morning_at' => $open->options->morningAt->toIso8601ZuluString('microsecond')]),
             'requires_signature' => $proposal->requires_signature,
+            ...(self::informs($proposal) ? ['informs_only' => true] : []),
             'room_id' => $open->roomId,
             'turn_id' => $proposal->turn_id,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
             ...($proposal->supersedes_id === null ? [] : ['supersedes_id' => $proposal->supersedes_id]),
         ];
+    }
+
+    /** Jen informuje návrh, nebo na něm něco visí ({@see InformsOnly})? */
+    private static function informs(Proposal $proposal): bool
+    {
+        $type = app(ProposalTypes::class)->find($proposal->type);
+
+        return $type instanceof InformsOnly && $type->informs($proposal);
     }
 
     /**

@@ -592,7 +592,7 @@ _Kód_: Principal
 _Avoid_: řemeslník (v textech pro zákazníka), majitel
 
 **Návrh**:
-Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho ze tří typů: oznámení (jen informace), otázka (potřebuje odpověď), nebo schválení (potřebuje souhlas, typicky peníze nebo něco pro zákazníka). Návrh odpovědi zákazníkovi není zpráva; zprávou se stane až po schválení. Když dva telefony odpoví zároveň, platí první odpověď a druhý dostane „už vyřízeno“.
+Cokoli, co parťák připravil, a oznámení. Je jednoho ze tří typů: oznámení (jen informace, na nic nečeká: nemá odpověď, nepotvrzuje se nikým a ničím, nepočítá se mezi čekající věci; je vidět v aplikaci a Bára o něm ví z `recent_notices`, dokud je čerstvé, 7 dní; platí pro každé oznámení, i pro kartu poptávky a oznámení o domluveném termínu, #1822), otázka (čeká na odpověď řemeslníka), nebo schválení (čeká na souhlas, typicky peníze nebo něco pro zákazníka). Návrh odpovědi zákazníkovi není zpráva; zprávou se stane až po schválení. Když dva telefony odpoví zároveň, platí první odpověď a druhý dostane „už vyřízeno“.
 _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 

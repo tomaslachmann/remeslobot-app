@@ -80,6 +80,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: true,
                 facts: $facts[$entry->id] ?? [],
+                writtenForHim: $answers[$entry->id]['written_for_him'] ?? false,
             ), $entries), null);
         });
     }

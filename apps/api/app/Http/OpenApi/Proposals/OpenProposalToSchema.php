@@ -58,7 +58,8 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
         $appointments = json_decode(ScheduleSlots::appointments(), true, flags: JSON_THROW_ON_ERROR);
         $this->add(self::BASE, PayloadSchema::shape([
             'id' => PayloadSchema::ID,
-            'status' => PayloadSchema::names(...array_column(ProposalStatus::open(), 'value')),
+            // `answered` jen u oznámení, které starý klient vzal na vědomí: oznámení se nepotvrzuje a je vidět, dokud je čerstvé (#1822).
+            'status' => PayloadSchema::names(...array_column([...ProposalStatus::open(), ProposalStatus::Answered], 'value')),
             'appointments' => [...$appointments, 'description' => 'Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí.'],
             'answer_options' => PayloadSchema::listOf($jsonObject),
             'free_text_field' => ['type' => ['string', 'null']],
@@ -107,6 +108,11 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'brief' => ['type' => ['object', 'null'], 'properties' => ['about' => PayloadSchema::TEXT, 'open' => PayloadSchema::TEXT], 'required' => ['about', 'open'], 'additionalProperties' => false],
                 ]),
                 'description' => self::ENQUIRY,
+            ],
+            'informs_only' => [
+                'type' => 'boolean',
+                'enum' => [true],
+                'description' => 'Oznámení, které jen informuje (CONTEXT: Návrh, #1822): na nic nečeká, nemá odpověď „Dobře.“ a nepočítá se mezi čekající věci; aplikace ho ukáže jako zprávu Báry bez tlačítka a nepočítá do „čeká na tebe“. Platí pro každé oznámení, i pro kartu poptávky a oznámení o domluveném termínu. Chybí u návrhu, na kterém něco visí (otázka, schválení).',
             ],
             'supersedes_id' => [
                 ...PayloadSchema::ID,

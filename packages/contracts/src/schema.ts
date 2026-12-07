@@ -2793,10 +2793,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `job_created` Bára z věty řemeslníka založila zakázku (#1573). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563); `job_created` Bára z věty řemeslníka založila zakázku (#1573). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "job_created";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "job_created";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
@@ -183,6 +184,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeBillingDetailsTool::class,
             ProposeCompanyDetailsTool::class,
             ProposeBankAccountTool::class,
+            AddPriceListItemTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             SearchRecordsTool::class,

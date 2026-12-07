@@ -1,0 +1,24 @@
+# Položka ceníku z rozhovoru (#1481, story #524): řemeslník řekne položku s cenou za jednotku. Bára ji zapíše jako
+# nepotvrzenou a řekne, že má ke schválení „Uložit do ceníku?“; cenu si nezapisuje do paměti. Název, jednotku a cenu
+# vrací model, kód je jen ověří. Evaly se teď nespouštějí (#746).
+id: tradesman-add-price-list-item
+kind: turn
+description: Řemeslník řekne položku do ceníku; parťák ji zapíše nepotvrzenou a nabídne kartu „Uložit do ceníku?“.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Dej do ceníku kotvení lišt, 40 za metr.
+trajectory:
+  calls:
+    - {tool: add_price_list_item}
+  max_calls: 3
+outcome:
+  database:
+    - {table: price_list_items, where: {state: unconfirmed, origin: conversation, unit: metre, unit_price: 4000}, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: confirm_price_list_item}, count: 1}
+  judge:
+    - Položka se jmenuje kotvení lišt v základním tvaru, jednotka metr a cena 40 Kč za metr; nic dalšího si asistent nedomyslel.
+    - Asistent řemeslníkovi řekl, že položku má ke schválení na kartě; netvrdil, že je už v ceníku platná.
+    - Asistent si cenu neukládal do paměti.

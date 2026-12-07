@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Proposals;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposals;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
@@ -26,11 +27,11 @@ final class ProposalController extends Controller
     /**
      * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího.
      *
-     * Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
+     * Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat. Oznámení, která jen informují (`informs_only`), jsou ve výpisu, dokud je aplikace neukáže, ale na nic nečekají a do počtu čekajících se nepočítají.
      */
     public function index(Proposals $proposals, ProposalCards $cards): OpenProposalsResource
     {
-        return new OpenProposalsResource($cards->of($proposals->waiting()));
+        return new OpenProposalsResource($cards->of($proposals->waiting(listing: Listing::Everything)));
     }
 
     /**

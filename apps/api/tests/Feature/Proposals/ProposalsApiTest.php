@@ -262,13 +262,13 @@ it('kolize klíče, který odvodil server, mimo middleware idempotent zůstává
         && ($args[1]['exception'] ?? null) instanceof IdempotencyKeyConflict)->once();
 });
 
-it('kontrakt rozlišuje návrhy podle typu a uvádí právě otevřené stavy', function () {
+it('kontrakt rozlišuje návrhy podle typu a uvádí otevřené stavy a „vzato na vědomí“ u oznámení', function () {
     $document = json_decode(Contracts::read('openapi.json'), true);
     $schemas = $document['components']['schemas'];
     $types = $schemas['OpenProposal']['discriminator']['mapping'];
 
     expect(array_keys($types))->toEqualCanonicalizing(['notice', 'question', 'approval']);
-    expect($schemas['OpenProposalBase']['properties']['status']['enum'])->toBe(array_column(ProposalStatus::open(), 'value'));
+    expect($schemas['OpenProposalBase']['properties']['status']['enum'])->toBe(array_column([...ProposalStatus::open(), ProposalStatus::Answered], 'value'));
     foreach ($types as $type => $ref) {
         $schema = $schemas[basename($ref)];
         expect($schema['allOf'][0]['$ref'])->toBe('#/components/schemas/OpenProposalBase')

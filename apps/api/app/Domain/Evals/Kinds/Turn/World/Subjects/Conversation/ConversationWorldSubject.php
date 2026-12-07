@@ -7,6 +7,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\WorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\UserContext;
@@ -44,7 +45,7 @@ final readonly class ConversationWorldSubject implements WorldSubject
     {
         $kinds = app(EntryKinds::class);
         $proposals = app(Proposals::class);
-        [$entries, $waiting] = UserContext::run($this->userId, fn (): array => $world->read(fn (): array => [ConversationEntry::query()->orderBy('seq')->get()->all(), $proposals->waiting()]));
+        [$entries, $waiting] = UserContext::run($this->userId, fn (): array => $world->read(fn (): array => [ConversationEntry::query()->orderBy('seq')->get()->all(), $proposals->waiting(listing: Listing::Everything)]));
         $bodies = [];
 
         foreach ($waiting as $open) {

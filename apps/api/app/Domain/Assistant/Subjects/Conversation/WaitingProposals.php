@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
@@ -12,9 +13,16 @@ use App\Support\Tenancy\UserContext;
  * Co čeká na rozhodnutí řemeslníka (#644): otevřené návrhy firmy napříč subjekty, jak je vidí ve výpisu
  * v aplikaci ({@see Proposals::waiting()}, #170, #645), jako podklad pro tah nad jeho rozhovorem. U každého
  * druh, stav, kdy vznikl a obsah ({@see EntryDigest::proposal()}), termíny, na které odkazuje, a kdo a co
- * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá, u oznámení o návratu zákazníka zpráva, kterou se ozval). `id` je stejné jako `proposal_id` v historii,
+ * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá). `id` je stejné jako `proposal_id` v historii,
  * takže parťák pozná kartu, na kterou se řemeslník ptá. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
+ *
+ * Oznámení nečeká na rozhodnutí (#1822), proto není mezi `open_proposals` ani v počtu: Bára o něm ale ví (ADR 0049 zásada 10)
+ * z `recent_notices`, nejvýš {@see self::NOTICES} nejnovějších čerstvých ({@see Listing::NOTICE_DAYS} dní, nepotvrzují se),
+ * ve stejném tvaru jako `open_proposals` (u oznámení o návratu zákazníka i jeho zpráva, #856); kolik se nevešlo, říká
+ * `recent_notices_not_listed`.
+ *
+ * TODO(#1820): `recent_notices` je přechodná cesta, dokud oznámení nejsou záznamem v rozhovoru (ADR 0049, zásada 10).
  *
  * Čte v `UserContext` vlastníka rozhovoru, takže výběr je stejný jako jeho výpis: návrhy z jeho soukromého
  * rozhovoru ano, z cizího ne; omezení podle rolí přijde s #596 ve výpisu. Ve firmě z `CompanyContext::run()`.
@@ -28,25 +36,31 @@ final readonly class WaitingProposals
      */
     public const int LIMIT = 10;
 
+    /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
+    public const int NOTICES = 10;
+
     public function __construct(private Proposals $proposals, private EntryDigest $digest) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
      *
-     * @return array{open_proposals?: list<array<string, mixed>>, open_proposals_not_listed?: int}
+     * @return array{open_proposals?: list<array<string, mixed>>, open_proposals_not_listed?: int, recent_notices?: list<array<string, mixed>>, recent_notices_not_listed?: int}
      */
     public function of(string $userId, string $timezone): array
     {
-        [$waiting, $total] = UserContext::run($userId, fn (): array => [$this->proposals->waiting(self::LIMIT), $this->proposals->open()->count()]);
-
-        if ($waiting === []) {
-            return [];
-        }
+        [$waiting, $total, $notices, $noticeTotal] = UserContext::run($userId, fn (): array => [
+            $this->proposals->waiting(self::LIMIT),
+            $this->proposals->open()->count(),
+            $this->proposals->waiting(self::NOTICES, listing: Listing::Information),
+            $this->proposals->notices()->count(),
+        ]);
         $unlisted = $total - count($waiting);
 
         return [
-            'open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $waiting),
+            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $waiting)]),
             ...($unlisted > 0 ? ['open_proposals_not_listed' => $unlisted] : []),
+            ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $notices)]),
+            ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),
         ];
     }
 

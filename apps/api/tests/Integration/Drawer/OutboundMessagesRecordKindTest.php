@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
@@ -15,6 +16,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 
 /*
@@ -27,7 +29,7 @@ uses(CleanDatabase::class);
 /** Zpráva parťáka zákazníkovi `$customer` s textem `$body` a stavem `$status`; vrátí její ID. */
 function outboundMessageIn($test, array $customer, string $body, string $status): string
 {
-    $message = Outbound::queued($test->company, Outbound::send($test->company, $customer['room'], new Tests\Support\Outbound\ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
+    $message = Outbound::queued($test->company, Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
     $set = $status === 'queued' ? '' : ", status = '{$status}'";
     CompanyActions::run($test->company, new RunStatement("update room_messages set body = ?{$set} where id = ?", [$body, $message->id]));
 
@@ -119,7 +121,7 @@ it('filtruje zákazníka, zakázku a stav a hledá v textu zprávy', function ()
 
 it('vrácenou zprávu druh nezná ani podle adresy ani podle stavu', function () {
     expect(($this->read)($this->undone))->toBeNull()
-        ->and(fn () => ($this->list)(['state' => 'undone']))->toThrow(App\Domain\Actions\Rejection::class);
+        ->and(fn () => ($this->list)(['state' => 'undone']))->toThrow(Rejection::class);
 });
 
 it('příjemce je autor vstupu, na který zpráva odpovídá, stejně jako při odeslání; filtr zákazníka s ním souhlasí', function () {

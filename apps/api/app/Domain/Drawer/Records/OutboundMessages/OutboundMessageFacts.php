@@ -42,7 +42,7 @@ final readonly class OutboundMessageFacts
         $facts = [];
         foreach ($messages as $index => $message) {
             $personId = $recipients[$index]->personId;
-            $facts[$message->id] = new self($personId, $personId === null ? null : $people->get($personId)?->shownName(), $message->job_id === null ? null : $jobs->get($message->job_id), $company->timezone);
+            $facts[$message->id] = new self($personId, $personId === null ? null : $people->get($personId)?->shownName(), is_string($title = $jobs->get($message->job_id)) ? $title : null, $company->timezone);
         }
 
         return $facts;

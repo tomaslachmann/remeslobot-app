@@ -163,12 +163,13 @@ final readonly class OutboundMessagesRecordKind implements NothingToExclude, Rec
     }
 
     /**
-     * @return list<string>
+     * @return non-empty-list<string>
      */
     private static function states(): array
     {
         $retracted = OutboundStatus::retracted();
 
+        /** @var non-empty-list<string> */
         return array_values(array_map(
             fn (OutboundStatus $status) => $status->value,
             array_filter(OutboundStatus::cases(), fn (OutboundStatus $status) => ! in_array($status, $retracted, true)),

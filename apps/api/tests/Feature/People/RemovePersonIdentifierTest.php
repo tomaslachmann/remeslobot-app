@@ -8,6 +8,7 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Companies;
@@ -28,6 +29,7 @@ use Tests\Support\Rooms;
  * | poslední kontakt bez čekající zprávy | odebrané, člověk je bez kontaktu |
  * | z čísla přišla zpráva | zpráva v místnosti zůstane, jen bez odkazu na číslo |
  * | na poslední číslo čeká SMS ve frontě | `identifier_awaited`, nic se nezmění |
+ * | na poslední číslo se SMS právě předává (`dispatching`) | `identifier_awaited` |
  * | čekající SMS a člověk má druhé číslo / odebírá se e-mail | odebrané, zpráva čeká dál |
  * | neplatná hodnota | `invalid_identifier` |
  * | zákazník | odmítnuto třídou rizika |
@@ -121,6 +123,20 @@ it('na poslední číslo čeká SMS ve frontě: odebrání se odmítne a nic se 
         ->and($result->data['type'])->toBe('phone')
         ->and(People::load($a, $customer['person'])['identifiers'])->toBe(['phone:'.REMOVE_ID_FIRST])
         ->and(People::events($a))->toHaveCount($events);
+});
+
+it('na poslední číslo se právě předává SMS (převzatá, ještě neodešla): odebrání se odmítne', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'phone', REMOVE_ID_FIRST);
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::at('2026-11-03 10:01');
+    expect(CompanyActions::run($a, new ClaimMessage($message->id))->ok())->toBeTrue()
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Dispatching);
+
+    $result = People::run($a, new RemovePersonIdentifier($customer['person'], 'phone', REMOVE_ID_FIRST));
+
+    expect($result->rejectionCode(''))->toBe(RemovePersonIdentifier::AWAITED)
+        ->and(People::load($a, $customer['person'])['identifiers'])->toBe(['phone:'.REMOVE_ID_FIRST]);
 });
 
 it('čekající SMS odebrání nezastaví, když člověk má druhé číslo nebo se odebírá jiný druh', function (string $type, string $added, string $removed) {

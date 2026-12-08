@@ -102,7 +102,8 @@ final readonly class OutboundMessagesRecordKind implements NothingToExclude, Rec
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        $found = $this->filtered($text->apply($records, ['body']), $query);
+        // Při stejné shodě rozhoduje čas zařazení a klíč, ať je pořadí pevné i po oříznutí na limit.
+        $found = $this->filtered($text->apply($records, ['body']), $query)->orderByDesc('created_at')->orderByDesc('id');
 
         return $query->top($found, fn (RoomMessage $message) => $this->row($message));
     }
@@ -135,8 +136,6 @@ final readonly class OutboundMessagesRecordKind implements NothingToExclude, Rec
             'job' => $message->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $message->job_id))->toString(),
             'job_title' => $facts->jobTitle,
             'queued_at' => $at($message->created_at),
-            // Samostatný čas odeslání zpráva nemá: `updated_at` je čas poslední změny stavu (odeslání, doručenka, selhání).
-            'status_changed_at' => $at($message->updated_at),
             'delivered_at' => $at($message->delivered_at),
             'read_at' => $at($message->read_at),
         ];

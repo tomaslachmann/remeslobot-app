@@ -105,6 +105,7 @@ it('detail nese text, kanál, stav, důvod selhání, časy a zakázku', functio
         'queued_at' => '2026-11-20T10:00:00+01:00',
         'delivered_at' => null,
     ])
+        ->and($read)->not->toHaveKey('status_changed_at')
         ->and(($this->read)($this->failed))->toMatchArray(['state' => 'failed', 'status_reason' => 'rejected', 'job' => null, 'job_title' => null]);
 });
 
@@ -135,6 +136,34 @@ it('příjemce je autor vstupu, na který zpráva odpovídá, stejně jako při 
         ->and(($this->read)($this->sent))->toMatchArray(['customer' => "people/{$contact}", 'customer_name' => 'Eva Nováková'])
         ->and(($this->ids)(($this->list)(['person_id' => $contact])))->toBe([$this->failed, $this->queued, $this->sent])
         ->and(($this->ids)(($this->list)(['person_id' => $this->novak['person']])))->toBe([]);
+});
+
+it('filtr zákazníka dává u každého tvaru zprávy totéž co pravidlo příjemce při odeslání', function (string $sql) {
+    $contact = People::create($this->company, 'Eva Nováková', '+420731000333');
+    CompanyActions::run($this->company, new RunStatement(str_replace(['{contact}', '{input}', '{room}', '{message}'], [$contact, $this->novak['input'], $this->novak['room'], $this->sent], $sql)));
+    $message = Outbound::message($this->company, $this->sent);
+    $recipient = Addressee::recipient($this->company->id, $message->room_id, $message->reply_to_id)->personId;
+
+    foreach ([$this->novak['person'], $this->dvorak['person'], $contact] as $person) {
+        expect(in_array($this->sent, ($this->ids)(($this->list)(['person_id' => $person])), true))->toBe($recipient === $person);
+    }
+})->with([
+    'odpověď na vstup zákazníka' => ["select 1"],
+    'odpověď na vstup kontaktní osoby' => ["update room_messages set author_person_id = '{contact}' where id = '{input}'"],
+    'zpráva bez vstupu (zahájená Bárou nebo řemeslníkem)' => ["update room_messages set reply_to_id = null where id = '{message}'"],
+    'odpověď na vstup bez autora' => ["update room_messages set author_person_id = null where id = '{input}'"],
+    'místnost bez člověka' => ["update rooms set person_id = null where id = '{room}'; update room_messages set reply_to_id = null where id = '{message}'"],
+]);
+
+it('hledání má při stejné shodě pevné pořadí od nejnovější i po oříznutí na limit', function () {
+    CompanyActions::run($this->company, new RunStatement("update room_messages set body = 'Posílám nabídku na koupelnu.' where direction = 'outbound'"));
+
+    $all = ($this->ids)(($this->search)('koupelnu'));
+    $top = ($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('koupelnu'), $kinds->query('outbound_messages', [], null, 2), $this->asOwner));
+
+    expect($all)->toBe([$this->withdrawn, $this->failed, $this->queued, $this->sent])
+        ->and(($this->ids)($top))->toBe([$this->withdrawn, $this->failed])
+        ->and($top->count)->toBe(4);
 });
 
 it('stránkuje kurzorem bez duplicit a mezer a počet je za celý výpis', function () {

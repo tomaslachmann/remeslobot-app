@@ -87,7 +87,7 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and($first->system)->toContain('"today": "2026-11-09"')->toContain('"weekday": "pondělí"')->toContain('"now": "2026-11-09T10:00:00+01:00"')
         // Bára ví, kdo se ptá, jako v rozhovoru.
         ->and($first->system)->toContain('"tradesman_name": "Karel Hájek"')
-        ->and($first->system)->toMatch('/"section": "people",\s+"section_kinds": \[\s+"people"\s+\]/')
+        ->and($first->system)->toMatch('/"section": "people",\s+"section_kinds": \[\s+"people",\s+"outbound_messages"\s+\]/')
         ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'])
         ->and($found['error'])->toBeFalse()
         ->and(RecordTools::body($found['text'])['count'])->toBe(3)

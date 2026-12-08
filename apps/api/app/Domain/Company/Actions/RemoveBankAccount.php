@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Domain\Company\Actions;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\RequiresSignature;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Company\BankAccounts\BankAccount;
+use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
+use App\Domain\Company\Events\BankAccountRemoved;
+use App\Support\Json\CanonicalJson;
+
+/**
+ * Odebere firmě bankovní účet. Řádek účtu se smaže (ADR 0038, žádný soft delete): vystavené doklady nesou vlastní
+ * kopii účtu ve snímku dodavatele ({@see BankAccount::snapshot()}, ADR 0003) a z ní vzniká i QR platba, takže je
+ * odebrání nezmění; cizí klíč na účet nevede. Změna čísla účtu není samostatná akce: je to přidat nový účet,
+ * nastavit ho výchozím a odebrat starý.
+ *
+ * Výchozí účet jde odebrat, jen když je jediný: firma se pak vrátí do stavu před prvním účtem (bezhotovostní doklad
+ * odmítne `bank_account_required`, hotovostní projde). Když má firma další účty, výchozí se neodebere
+ * (`bank_account_is_default`): na který účet budou zákazníci platit, určí řemeslník podepsaným
+ * {@see SetDefaultBankAccount}, akce ho nevybírá sama.
+ *
+ * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
+ * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
+ */
+final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+{
+    /** Kód odmítnutí výchozího účtu, když má firma i jiné účty. */
+    public const string IS_DEFAULT = 'bank_account_is_default';
+
+    private function __construct(public string $bankAccountId, public int $expectedVersion) {}
+
+    /** Přímé odebrání: zařízení podepisuje obsah akce. */
+    public static function direct(string $bankAccountId, int $expectedVersion): self
+    {
+        return new self($bankAccountId, $expectedVersion);
+    }
+
+    /**
+     * Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, {@see AggregateLookup}).
+     *
+     * @throws Rejection jen vlastník; `bank_account_is_default`, když je účet výchozí a firma má i jiné účty
+     */
+    public function handle(ActionContext $context): array
+    {
+        CompanyRoles::requireOwner($context);
+        $company = LockedAggregate::find(Company::class, $context->companyId());
+        AggregateVersion::expect($company, $this->expectedVersion);
+        $account = AggregateLookup::find(BankAccount::class, $this->bankAccountId);
+        if ($account->is_default && BankAccount::query()->whereKeyNot($account->id)->exists()) {
+            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
+        }
+        $account->delete();
+        AggregateVersion::advance($company, $this->expectedVersion);
+        $context->record(BankAccountRemoved::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);
+
+        return ['version' => $company->version];
+    }
+
+    /** Podpis váže firmu, účet a verzi firmy: odebrání verzi posune, týž podpis se nedá použít znovu. */
+    public function signedMessage(Actor $actor): string
+    {
+        return CanonicalJson::encode([
+            'action' => 'remove_bank_account',
+            'company_id' => strtolower($actor->companyId ?? ''),
+            'bank_account_id' => strtolower($this->bankAccountId),
+            'expected_version' => $this->expectedVersion,
+        ]);
+    }
+}

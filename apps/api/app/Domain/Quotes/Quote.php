@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * Stav říká, jak je na tom poslední odeslaná verze, kterou zákazník vidí: rozpracovaná úprava
  * (koncept, `sent_at is null`) ho nemění, dokud se neodešle (rozhodnutí orchestrátora 21. 11. 2026, #273).
  * Vícepráce patří nové nabídce téže zakázky (CONTEXT), ne schválené nabídce; odmítnutou nebo prošlou
- * nabídku jde upravit a poslat znovu (zakladatel 21. 11. 2026: „Smí, nová verze (Recommended)“).
+ * nabídku jde upravit a poslat znovu (zakladatel 21. 11. 2026: „Smí, nová verze (Recommended)“); staženou také,
+ * nové odeslání ji zase otevře (#1541).
  *
  * @property string $id
  * @property string $company_id
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $version
  * @property string|null $accepted_revision_id verze, kterou zákazník přijal (ADR 0006); jen ve stavu `accepted`
  * @property CarbonImmutable|null $accepted_at
+ * @property string|null $decline_reason nepovinný důvod odmítnutí od zákazníka (#1542); jen ve stavu `declined`
  */
 final class Quote extends Model
 {
@@ -44,14 +46,17 @@ final class Quote extends Model
     /** Zákazník odmítl; úprava a nové odeslání jsou dovolené. */
     public const string DECLINED = 'declined';
 
-    /** Platnost uplynula; úprava a nové odeslání jsou dovolené. */
+    /** Platnost uplynula; úprava a nové odeslání jsou dovolené. Stav dnes nic nenastavuje, platnost počítá {@see QuoteRevision::lapsedOn()}. */
     public const string EXPIRED = 'expired';
+
+    /** Řemeslník odeslanou nabídku stáhl (#1541): zákazník ji nepřijme; úprava a nové odeslání jsou dovolené. */
+    public const string WITHDRAWN = 'withdrawn';
 
     /** Stav pro zákazníka, když poslední odeslané verzi uplynula platnost. Neukládá se. */
     public const string LAPSED = 'lapsed';
 
     /** Všechny stavy; stejné hodnoty hlídá CHECK `quotes_state_check`. */
-    public const array STATES = [self::DRAFT, self::SENT, self::ACCEPTED, self::DECLINED, self::EXPIRED];
+    public const array STATES = [self::DRAFT, self::SENT, self::ACCEPTED, self::DECLINED, self::EXPIRED, self::WITHDRAWN];
 
     protected $guarded = [];
 

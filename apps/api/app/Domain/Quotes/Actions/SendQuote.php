@@ -51,6 +51,8 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
         $revision->sent_at = now();
         $revision->save();
         $quote->state = Quote::SENT;
+        // Důvod odmítnutí patří odmítnuté verzi; nová odeslaná verze čeká na novou odpověď.
+        $quote->decline_reason = null;
 
         return $quote->recordChange($context, $revision, QuoteSent::class);
     }

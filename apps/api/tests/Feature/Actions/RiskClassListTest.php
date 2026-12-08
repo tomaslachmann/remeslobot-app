@@ -177,12 +177,16 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
+        // Oprava omylu v zakázce (zadání orchestrátora 8. 12. 2026): změna zákazníka mění, komu zakázka patří, jako ruční přepsání stavu; přejmenování je zápis bez dopadu ven jako založení.
+        'App\Domain\Jobs\Actions\ChangeJobCustomer' => $untilGranted,
         'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
         // Poptávka v rozhovoru se zákazníkem: z podržení termínu (rozhodnutí manažera G5 k #345) i z nové žádosti (#445).
         'App\Domain\Jobs\Actions\KeepEnquiryBrief' => $free,
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        // Přejmenování zakázky (zadání orchestrátora 8. 12. 2026): třídu zvolila implementace podle vzoru CreateJob a AddJobContact.
+        'App\Domain\Jobs\Actions\RenameJob' => ['free_for_user'],
         // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
@@ -230,8 +234,13 @@ function approvedActionClasses(): array
         // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
         'App\Domain\Quotes\Actions\AcceptQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
+        // Odmítnutí zákazníkem (#1542) jako přijetí; smazání neodeslaného konceptu jako koncept; stažení odeslané
+        // nabídky (#1541) mění, co platí pro zákazníka, proto na povolení jako nastavení (rozhodnutí implementátora 8. 12. 2026).
+        'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
+        'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
+        'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.

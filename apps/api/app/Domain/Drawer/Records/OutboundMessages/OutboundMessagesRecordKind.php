@@ -183,8 +183,7 @@ final readonly class OutboundMessagesRecordKind implements NothingToExclude, Rec
     {
         $person = $query->personId();
         if ($person !== null) {
-            // Stejné pravidlo jako {@see Addressee::recipient()}: autor vstupu, na který zpráva odpovídá, jinak člověk místnosti.
-            $records->whereRaw('coalesce((select i.author_person_id from room_messages i where i.id = room_messages.reply_to_id), (select r.person_id from rooms r where r.id = room_messages.room_id)) = ?', [$person]);
+            Addressee::addressedTo($records, $person);
         }
         $job = $query->filter(FilterSchema::JOB);
         if (is_string($job)) {

@@ -8,6 +8,7 @@ use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -63,6 +64,24 @@ final class Addressee
     public static function recipient(string $companyId, string $roomId, ?string $replyToId): Recipient
     {
         return self::recipients($companyId, [[$roomId, $replyToId]])[0];
+    }
+
+    /**
+     * Zúží zprávy místností na ty, jejichž příjemce ({@see self::recipient()}) je `$personId`: odpovídají na vstup jeho
+     * autora, a bez autora vstupu (nebo bez vstupu) je to zpráva do jeho místnosti. SQL dvojče pravidla výše, mění se spolu.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     * @return Builder<RoomMessage>
+     */
+    public static function addressedTo(Builder $messages, string $personId): Builder
+    {
+        return $messages->where(fn (Builder $by) => $by
+            ->whereIn('reply_to_id', RoomMessage::query()->where('author_person_id', $personId)->select('id'))
+            ->orWhere(fn (Builder $room) => $room
+                ->whereIn('room_id', Room::query()->where('person_id', $personId)->select('id'))
+                ->where(fn (Builder $noAuthor) => $noAuthor
+                    ->whereNull('reply_to_id')
+                    ->orWhereNotIn('reply_to_id', RoomMessage::query()->whereNotNull('author_person_id')->select('id')))));
     }
 
     /**

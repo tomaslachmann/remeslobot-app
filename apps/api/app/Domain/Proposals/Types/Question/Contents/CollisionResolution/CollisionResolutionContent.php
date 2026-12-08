@@ -12,6 +12,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use LogicException;
@@ -29,9 +30,10 @@ use LogicException;
  * strany srážky vyrábějí ({@see self::STEP_COMMANDS}), jde na termín karty v její verzi a vítěz prohrané srážky je
  * druhý termín karty, takže návrh nezmění termín jiného zákazníka mimo schválení. Karta přestane platit, když se
  * kterýkoli z obou termínů změní (stáhne ji `StaleQuestions` podle `appointment_id`/`version`
- * a `other_appointment_id`/`other_version`).
+ * a `other_appointment_id`/`other_version`). Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí
+ * ({@see AnsweredBySentence}, #1809).
  */
-final readonly class CollisionResolutionContent extends QuestionContentModule
+final readonly class CollisionResolutionContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'collision_resolution';
 

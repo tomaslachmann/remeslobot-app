@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
@@ -12,9 +13,10 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * Zákazník termín do lhůty nepotvrdil (rozhodnutí zakladatele 6 v #27): „Novák nepotvrdil úterý
  * 10:00. Uvolnit, nebo ještě počkat?“ `{"kind": "appointment_unconfirmed", "appointment_id": …, "version": …}`;
  * větu složí aplikace z termínu. `release` termín uvolní, `wait` jednou prodlouží lhůtu; když
- * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7).
+ * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7). Řemeslník smí odpovědět i větou
+ * v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class UnconfirmedContent extends QuestionContentModule
+final readonly class UnconfirmedContent extends QuestionContentModule implements AnsweredBySentence
 {
     private const string RELEASE = 'release';
 

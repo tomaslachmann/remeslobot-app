@@ -5,15 +5,17 @@ namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * „Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?“ (#36, zakladatel
  * 3. 11. 2026 k review #186: „jestli vyslovne zakazal, tak se ho zeptame jestli to plati i na
  * tyhle veci atd. privilegia davame vpodstate na vse“). `{"kind": "weekend_reminders"}`; větu
- * složí aplikace. `allow` připomínky o víkendu dovolí, `keep` zákaz potvrdí; obojí se pamatuje.
+ * složí aplikace. `allow` připomínky o víkendu dovolí, `keep` zákaz potvrdí; obojí se pamatuje. Řemeslník smí
+ * odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class WeekendRemindersContent extends QuestionContentModule
+final readonly class WeekendRemindersContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'weekend_reminders';
 

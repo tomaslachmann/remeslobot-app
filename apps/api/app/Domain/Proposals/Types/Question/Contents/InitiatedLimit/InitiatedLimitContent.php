@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
@@ -15,8 +16,9 @@ use InvalidArgumentException;
  * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus a nese její
  * text (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí; karta založená před #685
  * ho nemá. `withdrawal.channel` je kanál stažené zprávy (#547), karta založená před ním ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
+ * Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class InitiatedLimitContent extends QuestionContentModule
+final readonly class InitiatedLimitContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'initiated_limit';
 

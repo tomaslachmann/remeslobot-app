@@ -301,7 +301,6 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
         ->and($this->scene->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
-    'nepotvrzený termín (jen ťuknutím)' => ['appointment_unconfirmed', null, ['option' => 'release'], AnswerCardTool::NOT_BY_SENTENCE],
     'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
     // Poznámka zákazníka jen ťuknutím, předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
     'poznámka zákazníka: možnost' => ['customer_note', ['text' => 'Má doma psa.'], ['option' => 'remember'], AnswerCardTool::NOT_BY_SENTENCE],

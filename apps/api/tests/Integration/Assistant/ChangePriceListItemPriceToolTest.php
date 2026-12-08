@@ -47,6 +47,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | čekající karta téže položky (350 → 380), pak „nech to za 350“ | čekající kartu stáhne a dostane, že cena zůstává | 350 Kč, žádná karta nečeká |
  * | cena mimo meze | dostane, že cena do ceníku nejde | nic, karta nevznikne |
  * | čekající karta téže položky, jiná cena | nová karta nahradí čekající | beze změny |
+ * | čeká karta položky A, pak změna ceny položky B | karta A dál čeká, vznikne karta B | beze změny |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového | beze změny |
  * | zákaznický rozhovor, Hlídač | nástroj nemá (ToolCatalogTest) | nic |
  */
@@ -195,4 +196,17 @@ it('stejná cena, když čeká karta téže položky s jinou cenou: kartu stáhn
     expect($result)->toBe([sprintf(ChangePriceListItemPriceTool::WITHDRAWN, 'Pokládka vinylu', '350 Kč/m²'), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
         ->and(($this->items)()[0][2])->toBe(35000);
+});
+
+it('změna jiné položky čekající kartu nenahradí: karta vinylu čeká dál a vznikne karta montáže', function () {
+    $assembly = ($this->confirmed)('Montáž', 'hour', 55000);
+    ($this->change)([]);
+    [$vinyl] = ($this->cards)();
+
+    ($this->change)(['price_list_item_id' => $assembly, 'unit_price' => 60000], 'Montáž už je za 600 na hodinu.');
+    $cards = ($this->cards)();
+
+    expect(array_map(fn (array $card) => [$card['payload']['command']['input']['item_id'], $card['outcome']], $cards))
+        ->toBe([[$this->vinyl, null], [$assembly, null]])
+        ->and($cards[0])->toBe($vinyl);
 });

@@ -7,6 +7,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -14,6 +15,7 @@ use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
@@ -26,6 +28,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -199,6 +202,26 @@ it('cena se po přípravě karty změnila: Bára dostane důvod, schválený tex
             'customer' => '+420 777 123 456',
             'approved_message' => 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.',
         ]);
+});
+
+it('neprovedená karta z místnosti: zprávu zákazníka nese výtah karty v historii, vstup tahu od systému ne (#1820, #1717)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    [, $card] = replyCardRaised($company, $id);
+    expect(PriceList::changePrice($company, $id, 90000)->ok())->toBeTrue();
+    $approver = replyCardApprove($company, $card);
+    TradesmanTurns::install();
+    $model = FakeModel::swap([Reply::withText('Odpověď neodešla.')]);
+    TradesmanTurns::run(new Appointments($company, $approver, '', ''));
+
+    $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
+    $history = UserContext::run($approver, fn () => CompanyContext::run($company->id, fn () => app(EntryDigest::class)->briefs(
+        array_values(ConversationEntry::query()->orderBy('seq')->get()->all()), 'Europe/Prague',
+    )));
+
+    // Obal vstupu je opora částek (#1717): slova zákazníka do něj nepatří, v historii je výtah karty má jako dřív.
+    expect($input['outcome'])->toMatchArray(['result' => 'failed'])->not->toHaveKey('customer_message')
+        ->and(collect($history)->firstWhere('proposal_id', $card)['outcome']['customer_message']['text'] ?? null)->toBe('Kolik stojí vinyl na 12 m²?');
 });
 
 it('opakované odmítnutí odpovědi z karty nezaloží vedle rozhovoru oznámení', function () {

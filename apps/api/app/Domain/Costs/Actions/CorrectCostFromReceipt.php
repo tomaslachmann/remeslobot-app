@@ -58,7 +58,7 @@ final readonly class CorrectCostFromReceipt implements Action, CustomerNever, Fr
         }
 
         RecordCost::assertValues(null, null, $currency, $total, null, null);
-        DB::table('costs')->where('id', $costId)->update(['total' => $total, 'currency' => $currency, 'updated_at' => now()]);
+        DB::table('costs')->where('id', $costId)->update(['total' => $total, 'currency' => $currency, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
         $context->record(CostReceiptAmountCorrected::class, $costId, [
             'file_id' => $this->fileId,
             'previous_total' => $cost['total'], 'previous_currency' => strtolower($cost['currency']),

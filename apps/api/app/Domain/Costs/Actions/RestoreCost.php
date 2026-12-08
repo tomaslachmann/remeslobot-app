@@ -34,7 +34,7 @@ final readonly class RestoreCost implements Action, CustomerNever, FreeForUser
         if (! $cost['cancelled']) {
             return ['cost_id' => $this->costId, 'outcome' => CancelCost::UNCHANGED];
         }
-        DB::table('costs')->where('id', $this->costId)->update(['cancelled_at' => null, 'updated_at' => now()]);
+        DB::table('costs')->where('id', $this->costId)->update(['cancelled_at' => null, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
         $context->record(CostRestored::class, $this->costId, $cost['event']);
 
         return ['cost_id' => $this->costId, 'outcome' => self::RESTORED];

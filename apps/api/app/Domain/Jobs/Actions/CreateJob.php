@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
@@ -54,10 +55,7 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $title = trim($this->title);
-        if ($title === '' || mb_strlen($title) > 255) {
-            throw new Rejection('invalid_title', 'Zakázka musí mít název do 255 znaků.');
-        }
+        $title = Job::checkedTitle($this->title);
         if (! in_array($this->sourceChannel, app(JobSources::class)->names(), true)) {
             throw new Rejection('invalid_source_channel', 'Neznámý zdroj poptávky.');
         }

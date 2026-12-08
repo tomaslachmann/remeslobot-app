@@ -175,12 +175,15 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
+        // Oprava omylu v zakázce (zadání orchestrátora 8. 12. 2026): změna zákazníka mění, komu zakázka patří, jako ruční přepsání stavu; přejmenování je zápis bez dopadu ven jako založení.
+        'App\Domain\Jobs\Actions\ChangeJobCustomer' => $untilGranted,
         'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
         // Poptávka v rozhovoru se zákazníkem: z podržení termínu (rozhodnutí manažera G5 k #345) i z nové žádosti (#445).
         'App\Domain\Jobs\Actions\KeepEnquiryBrief' => $free,
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        'App\Domain\Jobs\Actions\RenameJob' => ['free_for_user'],
         // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.

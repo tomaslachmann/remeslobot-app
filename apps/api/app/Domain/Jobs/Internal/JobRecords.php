@@ -10,10 +10,13 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
+use App\Domain\Jobs\Events\JobCustomerChanged;
+use App\Domain\Jobs\Events\JobRenamed;
 use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -131,6 +134,41 @@ final class JobRecords
         $context->record(JobSiteSet::class, $job->id, ['verified' => $site->verified()]);
 
         return ['job_id' => $job->id, 'verified' => $site->verified(), 'version' => $job->version];
+    }
+
+    /**
+     * Zapíše nový název; o jeho podobě a verzi rozhodl volající. V události není (ADR 0040).
+     *
+     * @return array{job_id: string, version: int}
+     */
+    public static function rename(ActionContext $context, Job $job, string $title, int $expectedVersion): array
+    {
+        $job->fill(['title' => $title]);
+        AggregateVersion::advance($job, $expectedVersion);
+        $job->save();
+        $context->record(JobRenamed::class, $job->id, []);
+
+        return ['job_id' => $job->id, 'version' => $job->version];
+    }
+
+    /**
+     * Zapíše jiného zákazníka; o tom, že to jde, rozhodl volající. Místnost zákazníka zakázka nedrží
+     * sloupcem ({@see JobCustomerRoom}), takže jde za novým zákazníkem sama.
+     *
+     * @return array{job_id: string, customer_person_id: string, version: int}
+     */
+    public static function changeCustomer(ActionContext $context, Job $job, Person $customer, int $expectedVersion): array
+    {
+        $previous = $job->customer_person_id;
+        $job->fill(['customer_person_id' => $customer->id]);
+        AggregateVersion::advance($job, $expectedVersion);
+        $job->save();
+        $context->record(JobCustomerChanged::class, $job->id, [
+            'previous_customer_person_id' => $previous,
+            'customer_person_id' => $customer->id,
+        ]);
+
+        return ['job_id' => $job->id, 'customer_person_id' => $customer->id, 'version' => $job->version];
     }
 
     /**

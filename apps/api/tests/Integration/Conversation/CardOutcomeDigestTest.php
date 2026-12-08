@@ -343,18 +343,18 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
     CustomerReplyCards::drain();
     $shown = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($card['person'])->shownIdentifier());
 
-    // Neprovedená karta zapíše odpověď řemeslníka do rozhovoru (#823): znění a odpověď nese ta, výsledek je neopakuje.
+    // Neprovedená karta z místnosti má v rozhovoru jen výsledek od systému (#823, #1820): znění a odpověď nese výtah.
     expect($shown)->not->toBeNull()
-        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
+        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'text' => 'Poslat?', 'answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
-it('neprovedená karta: důvod z příkazu dostane Bára v textu rozhodnutí v historii, výsledek karty nese failed (#1714, audit C3)', function () {
+it('neprovedená karta: důvod z příkazu dostane Bára ve výsledku karty v historii, ne ve zprávě za řemeslníka (#1714, audit C3, #1820)', function () {
     $card = digestCommandCard($this->scene, '+420602333444', ['fail' => true]);
     Proposals::answer($this->scene->company, $this->scene->workerId, $card['card'], ['decision' => 'approve']);
     CustomerReplyCards::drain();
 
-    expect(array_column(digestHistory($this->scene), 'text'))->toContain('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
-        ->and(digestOutcome($this->scene, $card['card'])['result'])->toBe('failed');
+    expect(array_filter(array_column(digestHistory($this->scene), 'text')))->toBe([])
+        ->and(digestOutcome($this->scene, $card['card']))->toMatchArray(['answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed']);
 });
 
 it('nadiktovaná zpráva: výtah nese zprávu, ale ne poslední zprávu zákazníka z místnosti', function () {

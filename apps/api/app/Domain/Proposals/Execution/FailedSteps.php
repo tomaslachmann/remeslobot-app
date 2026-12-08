@@ -32,6 +32,27 @@ final readonly class FailedSteps
     }
 
     /**
+     * Důvod neprovedení u návrhů `$proposalIds` z kroku „zahodil“, i u návrhu s jedním příkazem: výsledek karty od systému
+     * nemá větu rozhodnutí, která by důvod nesla (#1820). Návrh bez důvodu chybí.
+     *
+     * @param  list<string>  $proposalIds
+     * @return array<string, array{failure_reason: string}> podle ID návrhu
+     */
+    public function reasons(array $proposalIds): array
+    {
+        $reasons = [];
+        foreach ($proposalIds === [] ? [] : $this->steps->log()->whereIn('proposal_id', $proposalIds)->where('kind', StepKind::Discarded->value)->get() as $step) {
+            /** @var AssistantStep $step */
+            $reason = self::reason($step->result);
+            if ($reason !== null && $step->proposal_id !== null) {
+                $reasons[$step->proposal_id] = ['failure_reason' => $reason];
+            }
+        }
+
+        return $reasons;
+    }
+
+    /**
      * Řetězy mezi návrhy `$proposalIds`, které skončily neprovedeným krokem: příkazy kroků, které prošly
      * (`done_steps`, v pořadí), a důvod kroku, kterým provedení skončilo (`failure_reason`). Návrh s jedním
      * příkazem tu chybí, jeho důvod nese slovo rozhodnutí.

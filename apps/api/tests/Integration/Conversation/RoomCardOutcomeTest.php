@@ -6,6 +6,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
@@ -124,7 +127,7 @@ it('karta z tahu pro zákazníka: po vyřízení je jen odkaz v rozhovoru toho, 
     expect(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => ConversationEntry::query()->sole()->proposal_id)))->toBe($card);
 })->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
 
-it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schválil', function () {
+it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schválil; vstupem je výsledek od systému, ne věta za něj (#1820)', function () {
     $scene = $this->scene;
     $user = Companies::user();
     Companies::addMember($scene->company, $user);
@@ -147,8 +150,10 @@ it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schvá
     TradesmanTurns::run($approver);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
     expect($inputs)->toHaveCount(1)
-        ->and($inputs[0]['body'])->toBe('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
-        ->and($inputs[0]['in_reply_to']['question'])->toBe('Poslat odpověď?');
+        ->and($inputs[0])->toMatchArray(['from' => 'failed_decision', 'body' => ''])->not->toHaveKey('id')
+        ->and($inputs[0]['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?', 'failure_reason' => 'Testovací příkaz odmítnut.'])
+        // Znění a důvod nese `in_reply_to`, výtah karty je neopakuje; zpráva zákazníka v obalu vstupu není (#1717).
+        ->and($inputs[0]['outcome'])->toMatchArray(['type' => 'approval', 'result' => 'failed'])->not->toHaveKeys(['text', 'answer', 'customer_message']);
 
     replayOutcome($scene, $card);
     TradesmanTurns::run($approver);
@@ -156,8 +161,7 @@ it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schvá
     outcomeTurns(1);
     expect($model->prompts())->toHaveCount(1)
         ->and(TradesmanTurns::entries($approver))->toBe([
-            ['proposal_outcome', []],
-            ['text_user', ['text' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.']],
+            ['proposal_outcome', ['starts_turn' => true]],
             ['text_assistant', ['text' => $notice]],
         ])
         ->and(outcomeKinds($scene))->toBe([])
@@ -197,7 +201,7 @@ it('dvě různé neprovedené karty za sebou dostanou každá jednu odpověď', 
         ]);
 });
 
-it('u neprovedené karty z místnosti bez člověka dostane Bára text a důvod bez příjemce', function () {
+it('u neprovedené karty z místnosti bez člověka dostane Bára znění karty a důvod bez příjemce', function () {
     $scene = $this->scene;
     $room = (string) Rooms::hiddenCall($scene->company, 'hidden-call')->roomId;
     $turn = Turns::finished($scene->company, AssistantMode::Customer, $room);
@@ -214,9 +218,10 @@ it('u neprovedené karty z místnosti bez člověka dostane Bára text a důvod 
     TradesmanTurns::run($scene);
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
 
-    expect($input['body'])->toBe('Schváleno, ale nešlo to: Odpověď na hovor se říká v hovoru a písemně se neposílá.')
-        ->and($input['in_reply_to'])->toHaveKey('approved_message', 'Termín ještě ověřím.')
-        ->and($input['in_reply_to'])->not->toHaveKey('customer');
+    expect($input['body'])->toBe('')
+        ->and($input['in_reply_to'])->toMatchArray(['failure_reason' => 'Odpověď na hovor se říká v hovoru a písemně se neposílá.', 'approved_message' => 'Termín ještě ověřím.'])
+        ->and($input['in_reply_to'])->not->toHaveKey('customer')
+        ->and($input['outcome'])->not->toHaveKey('customer');
 });
 
 it('API: záznam výsledku karty aplikaci místo karty nedává, odkaz na návrh je null', function () {
@@ -336,4 +341,27 @@ it('izolace firem: karta firmy A s tahem pro zákazníka firmy B do žádného r
 
     expect(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);
+});
+
+/*
+ * Výsledek karty je záznam od systému (ADR 0049 zásady 4 a 5, #1820): tah spustí jen ten, který to má v obsahu,
+ * a za slova řemeslníka neplatí.
+ */
+
+it('výsledek karty není výrok řemeslníka: tvrzení tradesman_said se o něj neopře (#1820)', function () {
+    outcomeDecide($this->scene, customerCard($this->scene, ['fail' => true]), 'approve');
+    $entry = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => ConversationEntry::query()->sole()));
+
+    $support = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(ClaimKinds::class)
+        ->onSide(TradesmanSaidClaim::NAME, tradesman: true)?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []))));
+
+    expect($entry->kind)->toBe('proposal_outcome')
+        ->and($support)->toBeNull();
+});
+
+it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, který tah nespouští, pole nemá (#1820)', function () {
+    $result = Conversations::append(Actor::system($this->scene->company->id), $this->scene->workerId, 'proposal_outcome', ['starts_turn' => false], proposalId: customerCard($this->scene));
+
+    expect($result->ok())->toBeFalse()
+        ->and($result->rejectionCode(''))->toBe('invalid_entry');
 });

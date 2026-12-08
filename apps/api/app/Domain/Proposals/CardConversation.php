@@ -13,10 +13,10 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * ({@see Events\ProposalSettled}): jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177, zapsané
  * v #1158). Čte ve firmě z kontextu volajícího.
  *
- * Tah spustí jen odpověď řečí ({@see SpokenAnswerType::spokenAnswer()}) zapsaná za toho, kdo kartu vyřídil, do
- * rozhovoru, kde karta je: u karty z jeho rozhovoru, a u neprovedené karty, jejíž výsledek jde tomu, kdo ji
- * vyřídil. Když kartu z cizího rozhovoru vyřídí kolega (#777), řekne to vlastníkovi jen věta od Báry a tah
- * nevznikne.
+ * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil:
+ * u karty z jeho rozhovoru odpověď zapsaná za něj, u neprovedené karty z místnosti, jejíž výsledek jde tomu, kdo ji
+ * vyřídil, výsledek od systému bez věty za něj (ADR 0049, #1820). Když kartu z cizího rozhovoru vyřídí kolega (#777),
+ * řekne to vlastníkovi jen věta od Báry a tah nevznikne.
  */
 final readonly class CardConversation
 {

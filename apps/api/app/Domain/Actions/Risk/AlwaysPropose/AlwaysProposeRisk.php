@@ -22,7 +22,6 @@ use Closure;
  */
 final readonly class AlwaysProposeRisk implements RiskClass
 {
-
     public function name(): string
     {
         return 'always_propose';

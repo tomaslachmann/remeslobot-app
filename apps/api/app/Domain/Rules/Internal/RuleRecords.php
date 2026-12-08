@@ -44,7 +44,7 @@ final class RuleRecords
         RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
         self::refuseConflict($draft, $now, null);
-        self::endContradicted($draft, null, $now, $ends);
+        self::endContradicted($context, $draft, null, $now, $ends);
 
         $rule = Rule::query()->create(['state' => RuleState::Active, 'version' => 1]);
 
@@ -80,7 +80,7 @@ final class RuleRecords
         }
         AgreementRelation::requireReplaces($draft->kind, $draft->params, self::paramsOf($old));
         self::refuseConflict($draft, $now, $old->id);
-        self::endContradicted($draft, $old->id, $now, $ends);
+        self::endContradicted($context, $draft, $old->id, $now, $ends);
 
         return self::replace($context, $rule, $old, $draft, $now);
     }
@@ -175,20 +175,20 @@ final class RuleRecords
     /**
      * Ukončí odporující verze pod zámkem rozsahu; seznam spočítá znovu, nepřebírá ho z karty. Najde-li verzi, kterou
      * karta (`$ends`) nejmenovala, zápis odmítne: řemeslník by souhlasil s něčím, co na kartě nebylo (review #1431
-     * kolo 3 S1). Verze, která mezitím skončila sama, nevadí.
+     * kolo 3 S1). Verze, která mezitím skončila sama, nevadí. Odporující dohoda končí celá ({@see self::close()}).
      *
      * @param  list<string>|null  $ends
      *
      * @throws Rejection `rule_contradicted_changed`
      */
-    private static function endContradicted(RuleDraft $draft, ?string $superseded, CarbonImmutable $now, ?array $ends): void
+    private static function endContradicted(ActionContext $context, RuleDraft $draft, ?string $superseded, CarbonImmutable $now, ?array $ends): void
     {
         $contradicted = self::contradicted($draft, $superseded);
         if ($ends !== null && array_diff(array_map(fn (RuleVersion $version) => $version->id, $contradicted), array_map(strtolower(...), $ends)) !== []) {
             throw new Rejection('rule_contradicted_changed', 'Mezitím se dohody změnily a tahle by ukončila i dohodu, kterou karta neříká. Navrhni ji znovu.');
         }
         foreach ($contradicted as $version) {
-            self::end(LockedAggregate::find(Rule::class, $version->rule_id), $version, $now);
+            self::close($context, LockedAggregate::find(Rule::class, $version->rule_id), $version, $now);
         }
     }
 

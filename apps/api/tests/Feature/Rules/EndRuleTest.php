@@ -33,6 +33,7 @@ use Tests\Support\Rules;
  * | řemeslník ukončí dohodu o tónu | stav `ended`, verze skončí v okamžiku ukončení, nesmaže se; neplatí ani v Šuplíku, platí výchozí věta; `rule.ended` |
  * | ukončí výchozí dohodu o samostatnosti (termíny jedná sama) | povolení oblasti už nedá: Bára se zase ptá |
  * | ukončená vynucená dohoda, pak nová téhož druhu | nová projde (`EXCLUDE` ani `rule_conflict` nebrání) |
+ * | nová dohoda bez oblasti odporuje starší dohodě oblasti | starší dohoda končí celá (`ended`, `rule.ended`); `EndRule` na ni `rule_already_ended` |
  * | dohodu ze šablony ukončí a šablonu potvrdí znovu | šablona ji znovu nepřidá, ostatní šablony oboru zůstanou |
  * | ukončí podruhé | `rule_already_ended`, nic |
  * | verze mezitím nahrazena | `rule_version_not_current` (konflikt verze), nic |
@@ -101,6 +102,18 @@ it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function
 
     expect($new->outcome)->toBe(Outcome::Ok)
         ->and(Rules::inEffect($a, 'never_initiate', new RuleTarget)?->versionId)->toBe(Rules::id($new));
+});
+
+it('odporující dohoda končí celá stejně jako ukončení řemeslníkem', function () {
+    $a = Companies::create('Hájek podlahy');
+    $old = Rules::id(Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+
+    $new = Rules::agree($a, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK]);
+
+    expect($new->outcome)->toBe(Outcome::Ok)
+        ->and(endRuleState($a, $old))->toBe('ended')
+        ->and(array_column(CompanyActions::events($a, 'rule.ended'), 'payload'))->toEqual([['rule_version_id' => $old, 'kind' => AutonomyKind::NAME, 'scope_type' => 'company']])
+        ->and(endRuleRun($a, $old)->rejectionCode(''))->toBe('rule_already_ended');
 });
 
 it('dohodu ze šablony další potvrzení šablony znovu nepřidá', function () {

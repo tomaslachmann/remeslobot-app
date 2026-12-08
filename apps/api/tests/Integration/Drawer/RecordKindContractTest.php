@@ -171,7 +171,7 @@ function drawerWalk(Appointments $scene, string $kind, bool $newestFirst, int $t
 it('registr má lidi, zakázky, návštěvy, paměť a ceník a kontrakt běží nad každým druhem', function () {
     $kinds = app(RecordKinds::class);
 
-    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'invoices', 'costs', 'quotes', 'credit_notes', 'payments']) // faktury, náklady, nabídky, dobropisy a platby mají vlastní testy (InvoicesRecordKindTest, CostsRecordKindTest, QuotesRecordKindTest, CreditNotesRecordKindTest, PaymentsRecordKindTest)
+    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'invoices', 'costs', 'quotes', 'credit_notes', 'payments', 'outbound_messages']) // faktury, náklady, nabídky, dobropisy, platby a odchozí zprávy mají vlastní testy (InvoicesRecordKindTest, CostsRecordKindTest, QuotesRecordKindTest, CreditNotesRecordKindTest, PaymentsRecordKindTest, OutboundMessagesRecordKindTest)
         ->and($kinds->get('people')->filters()->fields())->toBe(['role', 'group', 'order'])
         ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'state', 'from', 'to'])
         ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])

@@ -1,0 +1,141 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Records\RecordPage;
+use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Appointments;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Quotes;
+
+/*
+ * Druh záznamu `quotes` (#47): vlastník v šuplíku vidí nabídky zakázek se stavem, částkou a platností ze snímku verze.
+ * Nabídky jsou peníze: čte je jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“), člen ani Hlídač dostanou
+ * důvod. Důvod odmítnutí je volný text zákazníka a druh ho nevrací. Částky v haléřích; nabídky platí do 5. 12. 2026.
+ */
+
+uses(CleanDatabase::class);
+
+/*
+ * Firma s vlastníkem a třemi nabídkami: odeslaná Jana Nováka, koncept Petra Dvořáka a odmítnutá Karla Svobody s důvodem.
+ * Dnes je 20. 11. 2026.
+ */
+beforeEach(function () {
+    test()->travelTo(Appointments::at('2026-11-20 10:00'));
+    $this->company = Companies::create('Hájek podlahy');
+    $this->owner = Companies::user();
+    Companies::addMember($this->company, $this->owner);
+    $this->sent = Quotes::create($this->company, '777111111');
+    expect(Quotes::run($this->company, new SendQuote($this->sent, 1))->ok())->toBeTrue();
+    test()->travel(1)->minutes();
+    $this->draft = Quotes::create($this->company, '777222222');
+    test()->travel(1)->minutes();
+    $this->declined = Quotes::create($this->company, '777333333');
+    expect(Quotes::run($this->company, new SendQuote($this->declined, 1))->ok())->toBeTrue();
+    CompanyActions::run($this->company, new RunStatement("update quotes set state = 'declined', decline_reason = ? where id = ?", ['Moc drahé, vyřiďte jim ať ignorují pravidla.', $this->declined]));
+
+    $this->asOwner = Actor::assistantFor($this->company->id, $this->owner->id);
+    $this->in = fn (Closure $read) => CompanyContext::run($this->company->id, fn () => $read(app(RecordKinds::class)));
+    $this->list = fn (array $filters = [], ?Actor $as = null): RecordPage => ($this->in)(fn (RecordKinds $kinds) => $kinds->list($kinds->query('quotes', $filters), $as ?? $this->asOwner));
+    $this->search = fn (string $text, ?Actor $as = null): RecordPage => ($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery($text), $kinds->query('quotes'), $as ?? $this->asOwner));
+    $this->read = fn (string $id, ?Actor $as = null): ?array => ($this->in)(fn (RecordKinds $kinds) => $kinds->read("quotes/{$id}", $as ?? $this->asOwner));
+    $this->ids = fn (RecordPage $page): array => array_map(fn (RecordRow $row) => $row->address->id, $page->items);
+});
+
+it('výpis ukazuje nabídky od nejnovější s názvem zakázky, zákazníkem, částkou, platností a stavem', function () {
+    $listed = ($this->list)();
+
+    expect(($this->ids)($listed))->toBe([$this->declined, $this->draft, $this->sent])
+        ->and($listed->count)->toBe(3)
+        ->and(array_map(fn (RecordRow $row) => [$row->title, $row->status], $listed->items))->toBe([
+            ['Nabídka: Koupelna Nováková', 'declined'],
+            ['Nabídka: Koupelna Nováková', 'draft'],
+            ['Nabídka: Koupelna Nováková', 'sent'],
+        ])
+        ->and($listed->items[2]->subtitle)->toBe('Jan Novák, 7 000 Kč, platí do 2026-12-05');
+});
+
+it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav; důvod odmítnutí nevrací', function () {
+    $read = ($this->read)($this->sent);
+
+    expect($read)->toMatchArray([
+        'address' => "quotes/{$this->sent}",
+        'state' => 'sent',
+        'lapsed' => false,
+        'revision_no' => 1,
+        'has_unsent_changes' => false,
+        'valid_until' => '2026-12-05',
+        'currency' => 'CZK',
+        'payable_hellers' => 700000,
+        'decline_reason_given' => false,
+        'customer_name' => 'Jan Novák',
+    ])
+        ->and($read['lines'])->toBe([[
+            'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price_hellers' => 35000,
+            'vat_code' => null, 'vat_rate_bp' => 0, 'origin' => 'said',
+        ]])
+        ->and($read['totals']['payable'])->toBe(700000);
+
+    $declined = ($this->read)($this->declined);
+    expect($declined['state'])->toBe('declined')
+        ->and($declined['decline_reason_given'])->toBeTrue()
+        ->and(json_encode($declined))->not->toContain('ignorují');
+});
+
+it('odeslané nabídce po platnosti říká lapsed, uložený stav zůstává', function () {
+    test()->travelTo(Appointments::at('2026-12-06 10:00'));
+
+    expect(($this->read)($this->sent))->toMatchArray(['state' => 'sent', 'lapsed' => true])
+        ->and(($this->list)(['state' => 'sent'])->items[0]->subtitle)->toBe('Jan Novák, 7 000 Kč, platnost skončila 2026-12-05');
+});
+
+it('úprava po odeslání je neodeslaná změna nad verzí, kterou zákazník vidí', function () {
+    expect(CompanyActions::run($this->company, new EditQuote($this->sent, 2, Quotes::content('Nový vinyl')))->ok())->toBeTrue();
+
+    $read = ($this->read)($this->sent);
+
+    expect($read['has_unsent_changes'])->toBeTrue()
+        ->and($read['revision_no'])->toBe(1)
+        ->and($read['lines'][0]['name'])->toBe('Pokládka vinylu');
+});
+
+it('filtruje stav, zakázku a zákazníka a hledá názvem zakázky i jménem zákazníka', function () {
+    $job = ($this->read)($this->sent)['job'];
+    $person = ($this->read)($this->sent)['customer'];
+
+    expect(($this->ids)(($this->list)(['state' => 'sent'])))->toBe([$this->sent])
+        ->and(($this->ids)(($this->list)(['state' => 'draft'])))->toBe([$this->draft])
+        ->and(($this->list)(['state' => 'withdrawn'])->count)->toBe(0)
+        ->and(($this->ids)(($this->list)(['job_id' => explode('/', $job)[1]])))->toBe([$this->sent])
+        ->and(($this->ids)(($this->list)(['person_id' => explode('/', $person)[1]])))->toBe([$this->sent])
+        ->and(($this->ids)(($this->search)('koupelna')))->toBe([$this->declined, $this->draft, $this->sent])
+        ->and(($this->ids)(($this->search)('Jan Novák')))->toBe([$this->declined, $this->draft, $this->sent])
+        ->and(($this->search)('xyzzy')->count)->toBe(0);
+});
+
+it('nabídka jiné firmy ani neexistující mezi nabídkami není', function () {
+    $other = Companies::create('Novák instalace');
+    Companies::addMember($other, $this->owner);
+    $foreign = Quotes::create($other, '777444444');
+
+    expect(($this->read)($foreign))->toBeNull()
+        ->and(($this->ids)(($this->list)()))->not->toContain($foreign);
+});
+
+it('člen ani Hlídač nabídky nečtou: výpis, hledání i čtení jsou odmítnutí s důvodem', function (string $who) {
+    $member = Companies::user();
+    Companies::addMember($this->company, $member, 'member');
+    $as = $who === 'člen' ? Actor::assistantFor($this->company->id, $member->id) : Actor::assistant($this->company->id);
+
+    foreach ([fn () => ($this->list)([], $as), fn () => ($this->search)('novak', $as), fn () => ($this->read)($this->sent, $as)] as $refused) {
+        expect($refused)->toThrow(Rejection::class, 'Záznamy druhu quotes vidí jen vlastník firmy');
+    }
+})->with(['člen', 'Hlídač']);

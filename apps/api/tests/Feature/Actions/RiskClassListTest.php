@@ -213,6 +213,10 @@ function approvedActionClasses(): array
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
         'App\Domain\PriceList\Actions\ConfirmPriceListItem' => $settings,
+        // Ceník (#525, zakladatel 25. 11. 2026): nepotvrzenou položku Bára opraví sama, potvrzenou vyřadí kartou s Face ID;
+        // vyřazení nepotvrzené jde stejnou akcí s podpisem (rozhodla implementace).
+        'App\Domain\PriceList\Actions\CorrectPriceListItem' => $people,
+        'App\Domain\PriceList\Actions\RetirePriceListItem' => $settings,
         // Odpověď na kartu termínu větou (#1604): totéž jako ťuknutí, řemeslník to řekl sám; sama nic neposílá.
         'App\Domain\Proposals\Actions\AnswerCardBySentence' => ['free_for_user'],
         // Zavření předání v rozhovoru (#616): sama nic neposílá, jedná jen ten, kdo jedná za uživatele.
@@ -266,6 +270,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
+        // Ukončení dohody (#1616): zakladatel u ticketu „Vždy s potvrzením“; změna vlastních pravidel parťáka jako potvrzení dohody.
+        'App\Domain\Rules\Actions\EndRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.

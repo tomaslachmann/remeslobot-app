@@ -86,7 +86,7 @@ final readonly class RulesInEffect
 
     /**
      * Všechny platné dohody firmy, každého druhu a rozsahu, od novější: co firma s Bárou teď má dohodnuté
-     * (oddíl Dohody v Šuplíku, `RuleBook`) a které šablony oboru už platí (`AdoptRuleTemplates`, #262).
+     * (oddíl Dohody v Šuplíku, `RuleBook`).
      *
      * @return list<RuleInEffect>
      */

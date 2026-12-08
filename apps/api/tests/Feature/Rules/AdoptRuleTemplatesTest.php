@@ -34,7 +34,7 @@ use Tests\Support\TablePrivileges;
  * | tabulka šablon | sdílená, bez RLS; aplikace ji smí jen číst |
  * | řemeslník potvrdí šablonu | čtyři dohody firmy s původem `template`, odkazem na šablonu a jeho potvrzením; platí pro celou firmu |
  * | potvrdí znovu | nic nového, z jedné šablony platí jedna dohoda |
- * | dohoda ze šablony je ukončená nebo její verze už neplatí | další potvrzení ji přidá znovu (TODO #295) |
+ * | dohoda ze šablony je ukončená nebo její verze už neplatí | další potvrzení ji znovu nepřidá (#1616: uživatel ji smí zakázat), přidá jen zbylé šablony |
  * | dvě potvrzení téže firmy a oboru najednou | jdou za sebou: zámek se bere dřív, než akce čte šablony a platné dohody |
  * | potvrzuje parťák | odmítne to riziková třída ještě před akcí (`forbidden_for_customer`), nic |
  * | potvrzuje systém nebo řemeslník bez ID | `tradesman_only`, nic |
@@ -129,7 +129,7 @@ it('opakované potvrzení nic nezdvojí: z jedné šablony platí jedna dohoda',
         ->and(Rules::count($a))->toBe(4);
 });
 
-it('dohoda ze šablony, která už neplatí, se dalším potvrzením přidá znovu', function () {
+it('dohodu ze šablony, která už neplatí, další potvrzení znovu nepřidá', function () {
     $a = Companies::create('Hájek podlahy');
     $ended = Rules::identity($a, RuleState::Ended);
     $active = Rules::identity($a);
@@ -138,7 +138,7 @@ it('dohoda ze šablony, která už neplatí, se dalším potvrzením přidá zno
 
     $result = CompanyActions::run($a, new AdoptRuleTemplates('flooring'), actor: Rules::tradesman($a));
 
-    expect(array_map(fn (string $id) => Rules::stored($a, $id)['origin_ref'], $result->data['rule_version_ids'] ?? []))->toBe(TEMPLATE_FLOORING_IDS);
+    expect(array_map(fn (string $id) => Rules::stored($a, $id)['origin_ref'], $result->data['rule_version_ids'] ?? []))->toBe(array_slice(TEMPLATE_FLOORING_IDS, 2));
 });
 
 it('zámek firmy a oboru se bere dřív, než akce čte šablony a platné dohody', function () {

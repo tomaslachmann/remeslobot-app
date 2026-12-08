@@ -67,7 +67,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            self::STATE => FilterSchema::oneOf(array_column(PriceListItemState::cases(), 'value'), 'Jestli řemeslník položku potvrdil: confirmed potvrzená (parťák z ní smí počítat), unconfirmed čeká na potvrzení.'),
+            self::STATE => FilterSchema::oneOf(array_column(PriceListItemState::cases(), 'value'), 'Jestli řemeslník položku potvrdil: confirmed potvrzená (parťák z ní smí počítat), unconfirmed čeká na potvrzení, retired je z ceníku vyřazená (neplatí, zůstává kvůli historii).'),
         ]);
     }
 

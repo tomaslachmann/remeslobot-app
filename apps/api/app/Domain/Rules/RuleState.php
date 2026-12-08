@@ -3,8 +3,9 @@
 namespace App\Domain\Rules;
 
 /**
- * Stav dohody (datový model §9.6). `ended` a `disabled_auto` zavedou navazující tickety
- * (vypínač v šuplíku #295, samovypnutí volné věty #433); #259 zakládá jen `active`.
+ * Stav dohody (datový model §9.6). Nová dohoda je `active`. `ended` je dohoda, která skončila bez náhrady: ukončil ji
+ * řemeslník (`EndRule`, #1616), ukončila ji nová odporující dohoda, nebo při sloučení lidí platí shodná dohoda
+ * výsledného. `disabled_auto` zavede samovypnutí volné věty (#433).
  * Stejné hodnoty hlídá CHECK `rules_state_check`.
  */
 enum RuleState: string

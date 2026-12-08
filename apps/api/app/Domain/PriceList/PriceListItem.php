@@ -11,7 +11,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Domain\PriceList\Actions\CorrectPriceListItem;
 use App\Domain\Units\Unit;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +43,9 @@ final class PriceListItem extends Model
 
     /** 2^53 − 1: nad tím podepsaná zpráva ani otisk v kanonickém JSON cenu jednoznačně neurčí. */
     public const int MAX_PRICE = 9007199254740991;
+
+    /** Delší název by zbytečně plnil kontext modelu; stejnou mez hlídá CHECK `price_list_items_name_check`. */
+    public const int NAME_LIMIT = 200;
 
     protected $table = 'price_list_items';
 
@@ -87,6 +92,53 @@ final class PriceListItem extends Model
     }
 
     /**
+     * Název bez okrajových mezer. Kontrola struktury, ne porozumění: aspoň jedno písmeno nebo číslice.
+     *
+     * @throws Rejection `invalid_name`
+     */
+    public static function assertName(string $name): string
+    {
+        $name = trim($name);
+        if (preg_match('/[\p{L}\p{N}]/u', $name) !== 1 || mb_strlen($name) > self::NAME_LIMIT) {
+            throw new Rejection('invalid_name', 'Položka potřebuje název s písmenem nebo číslicí, nejvýš na '.self::NAME_LIMIT.' znaků.');
+        }
+
+        return $name;
+    }
+
+    /**
+     * Jednotka ze seznamu; jinou kód nepřevádí, řemeslník se upřesní (CONTEXT: Jednotka).
+     *
+     * @throws Rejection `unit_not_listed` se seznamem jednotek
+     */
+    public static function assertUnit(string $unit): Unit
+    {
+        return Unit::tryFrom($unit)
+            ?? throw new Rejection('unit_not_listed', 'Tuhle jednotku v seznamu nemám. Kterou ze seznamu myslíš?', ['units' => Unit::values()]);
+    }
+
+    /**
+     * Název a jednotka jsou ve firmě unikátní mezi nevyřazenými položkami (zakladatel k #25: „Název a jednotka unikátní
+     * (Recommended)“; po vyřazení jde stejnou položku přidat znovu, #525). Přesná shoda, žádný výklad jazyka. Zámek na
+     * název a jednotku do konce transakce: souběžný duplikát dostane odmítnutí, ne chybu unikátního indexu.
+     *
+     * @param  string|null  $except  položka, která se opravuje: sama se sebou nekoliduje
+     *
+     * @throws Rejection `price_list_item_exists` s `item_id` existující položky
+     */
+    public static function assertUnique(ActionContext $context, string $name, Unit $unit, ?string $except = null): void
+    {
+        TransactionLock::acquire('price_list_item', "{$context->companyId()}:{$unit->value}:{$name}");
+        $existing = self::query()->where('name', $name)->where('unit', $unit)
+            ->where('state', '!=', PriceListItemState::Retired)
+            ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))
+            ->value('id');
+        if ($existing !== null) {
+            throw new Rejection('price_list_item_exists', 'Tuhle položku se stejnou jednotkou už v ceníku máš.', ['item_id' => $existing]);
+        }
+    }
+
+    /**
      * Cena od nuly do {@see self::MAX_PRICE}; stejnou mez hlídá CHECK
      * `price_list_items_unit_price_check`.
      */
@@ -108,7 +160,7 @@ final class PriceListItem extends Model
      * (#46). Platí pro stav firmy teď, proto i při potvrzení. Sazba musí platit ke dni `$on`, bez něj ke dnešku firmy
      * (doklad ke dni plnění).
      *
-     * TODO(#525): položku, kterou po změně plátcovství nejde potvrdit, půjde opravit.
+     * Položku, kterou po změně plátcovství nejde potvrdit, opraví {@see CorrectPriceListItem}.
      *
      * @throws Rejection `vat_code_required`, `vat_code_not_applicable`, `vat_rate_not_found`
      */
@@ -145,10 +197,11 @@ final class PriceListItem extends Model
      * Jde tuhle položku potvrdit se sazbou `$vatCode`? Stejnou kontrolu dělá akce i návrh „Uložit do ceníku?“,
      * aby neproveditelný návrh nečekal na souhlas.
      *
-     * @throws Rejection `already_confirmed` a odmítnutí {@see self::assertVatCode()}
+     * @throws Rejection `item_retired`, `already_confirmed` a odmítnutí {@see self::assertVatCode()}
      */
     public function assertConfirmable(?string $vatCode): void
     {
+        $this->assertNotRetired();
         if ($this->state === PriceListItemState::Confirmed) {
             throw new Rejection('already_confirmed', 'Položka už je potvrzená.');
         }
@@ -159,13 +212,39 @@ final class PriceListItem extends Model
      * Jde tuhle položku změnit na `$unitPrice`? Stejnou kontrolu dělá akce i návrh, aby
      * neproveditelný návrh nečekal na souhlas.
      *
-     * @throws Rejection `invalid_price`, `price_unchanged`
+     * @throws Rejection `item_retired`, `invalid_price`, `price_unchanged`
      */
     public function assertPriceChange(int $unitPrice): void
     {
+        $this->assertNotRetired();
         self::assertPrice($unitPrice);
         if ($this->unit_price === $unitPrice) {
             throw new Rejection('price_unchanged', 'Tuhle cenu položka už má.');
+        }
+    }
+
+    /**
+     * Jde tuhle položku opravit? Jen nepotvrzenou: potvrzená se mění změnou ceny nebo vyřazením (#525).
+     *
+     * @throws Rejection `item_retired`, `already_confirmed`
+     */
+    public function assertCorrectable(): void
+    {
+        $this->assertNotRetired();
+        if ($this->state === PriceListItemState::Confirmed) {
+            throw new Rejection('already_confirmed', 'Položka už je potvrzená: opravit jde jen nepotvrzená, potvrzenou jde vyřadit a přidat novou.');
+        }
+    }
+
+    /**
+     * Vyřazená položka se už nemění: zůstává jen kvůli historii a dokladům, které na ni odkazují (#525).
+     *
+     * @throws Rejection `item_retired`
+     */
+    public function assertNotRetired(): void
+    {
+        if ($this->state === PriceListItemState::Retired) {
+            throw new Rejection('item_retired', 'Položka je z ceníku vyřazená.');
         }
     }
 }

@@ -66,7 +66,7 @@ it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adre
         ->and(array_column($found['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
         ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0, 'costs' => 0])
         // Lidé období nemají: druh se přeskočí a výsledek to řekne, bez filtru by vrátil všechny Nováky.
-        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'invoices'])
+        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'invoices', 'quotes'])
         ->and($found['skipped']['people'])->toContain('from, to')
         ->and($list['error'])->toBeFalse()
         ->and(json_decode($list['text'], true)['source'])->toBe(ListRecordsTool::NAME)
@@ -134,7 +134,7 @@ it('„co mám u Dvořáka“: hledání podle příjmení zákazníka najde jeh
     // Název zakázky ani adresa jméno nenesou: zakázku najde jen jméno jejího zákazníka.
     expect(array_column($everywhere['items'], 'address'))->toBe(["people/{$dvorak->customerId}", "jobs/{$dvorak->jobId}"])
         ->and($everywhere['items'][1])->toMatchArray(['kind' => 'jobs', 'title' => 'Koupelna Vinohrady', 'subtitle' => 'Jan Dvořák'])
-        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0, 'price_list' => 0, 'invoices' => 0, 'costs' => 0])
+        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0, 'price_list' => 0, 'invoices' => 0, 'costs' => 0, 'quotes' => 0])
         // Bez diakritiky i s překlepem, stejně jako hledání lidí.
         ->and(array_column($search($scene, ['query' => 'dvorak', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
         ->and(array_column($search($scene, ['query' => 'Dvořk', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
@@ -216,7 +216,7 @@ it('hledání v druhu, který šuplík nemá, je chyba s povolenými druhy, i kd
     $result = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people', 'warranties'], 'from' => '2026-09-01']);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toContain('Druh záznamu warranties neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories, price_list, invoices, costs.');
+        ->and($result->text)->toContain('Druh záznamu warranties neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories, price_list, invoices, costs, quotes.');
 });
 
 it('faktury vidí jen vlastník: člen a Hlídač dostanou důvod, ne „nic není“, a hledání všude jde dál bez faktur (#52 B2)', function (string $who) {
@@ -277,7 +277,7 @@ it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v
         ->and($body['items'])->toBe([])
         ->and($body['hint'])->toStartWith('Kde se hledalo, nic takového není.')->toContain('skipped')
         ->and($result['text'])->not->toContain('Nic takového v šuplíku není')
-        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'invoices']);
+        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'invoices', 'quotes']);
 });
 
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {

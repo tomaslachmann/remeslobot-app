@@ -31,7 +31,7 @@ final readonly class PrincipalWillReplyTemplate extends MessageTemplate
     }
 
     /**
-     * Oblast zpráv výslovně (#1613): stejné zařazení jako dřív, kdy ho dávala výchozí hodnota `MessageTemplate::area()`.
+     * Oblast zpráv: slibuje, že se zákazníkovi ozve řemeslník sám, a nejde o termín ani peníze.
      *
      * @return class-string<TemplateArea>
      */

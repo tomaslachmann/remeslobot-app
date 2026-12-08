@@ -23,7 +23,7 @@ final readonly class InvoiceReminderTemplate extends MessageTemplate
     }
 
     /**
-     * Oblast zpráv výslovně (#1613): stejné zařazení jako dřív, kdy ho dávala výchozí hodnota `MessageTemplate::area()`.
+     * Oblast zpráv: testovací upomínka; téma peněz říká `topic()`.
      *
      * @return class-string<TemplateArea>
      */

@@ -20,7 +20,7 @@ final readonly class PortalLinkTemplate extends MessageTemplate
     }
 
     /**
-     * Oblast zpráv výslovně (#1613): stejné zařazení jako dřív, kdy ho dávala výchozí hodnota `MessageTemplate::area()`.
+     * Oblast zpráv: testovací šablona s odkazem.
      *
      * @return class-string<TemplateArea>
      */

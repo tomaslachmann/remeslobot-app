@@ -33,7 +33,7 @@ final readonly class OriginalStandsTemplate extends MessageTemplate
     }
 
     /**
-     * Oblast zpráv výslovně (#1613): stejné zařazení jako dřív, kdy ho dávala výchozí hodnota `MessageTemplate::area()`.
+     * Oblast zpráv: stejně jako „ozve se vám sám“ slibuje, že se zákazníkovi ozve řemeslník.
      *
      * @return class-string<TemplateArea>
      */

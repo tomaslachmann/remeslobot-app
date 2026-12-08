@@ -12,6 +12,8 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
+use App\Domain\PriceList\Actions\CorrectPriceListItem;
+use App\Domain\PriceList\Actions\RetirePriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
@@ -22,7 +24,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /**
- * Harness pro testy ceníku: přidání, podepsané potvrzení a změna ceny za člena firmy. Podpis je
+ * Harness pro testy ceníku: přidání, oprava, podepsané potvrzení, změna ceny a vyřazení za člena firmy. Podpis je
  * falešný ({@see AcceptSignatures}), platný je jen {@see self::SIGNED}; akce z kontextu podpis nečtou,
  * takže jim nevadí, že ho dostanou jen po ověření. Skutečný klíč má `PriceListDeviceSignatureTest`.
  */
@@ -125,6 +127,18 @@ final class PriceList
     public static function changePrice(Company $company, string $id, int $price, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null, PriceListItemOrigin $origin = PriceListItemOrigin::Manual): Result
     {
         return self::run($company, ChangePriceListItemPrice::direct($id, $version, $price, $origin), $signature, $actor);
+    }
+
+    /** Vyřazení položky ve verzi `$version` (potvrzená položka z {@see self::confirmedItem()} má verzi 2). */
+    public static function retire(Company $company, string $id, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
+    {
+        return self::run($company, RetirePriceListItem::direct($id, $version), $signature, $actor);
+    }
+
+    /** Oprava nepotvrzené položky ve verzi `$version` na celou novou podobu. */
+    public static function correct(Company $company, string $id, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, int $version = 1, ?Actor $actor = null): Result
+    {
+        return self::run($company, new CorrectPriceListItem($id, $version, $name, $unit, $price, $vatCode), actor: $actor);
     }
 
     /**

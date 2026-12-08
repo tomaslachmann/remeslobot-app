@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
@@ -46,7 +47,7 @@ final class RulesServiceProvider extends ServiceProvider
         $this->app->bind(AreaPermissions::class, AutonomyRules::class);
         ScopeTypes::bind($this->app, self::SCOPES);
 
-        $this->app->tag([RuleAgreed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([RuleAgreed::class, RuleEnded::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonScopeMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
     }
 }

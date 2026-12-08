@@ -24,7 +24,8 @@ use WeakMap;
 
 /**
  * Druh záznamu `price_list` (#294): položky ceníku (CONTEXT: Položka ceníku). Hledá se v názvu;
- * filtruje se podle stavu, tedy jestli řemeslník položku potvrdil. Řádek nese cenu s jednotkou
+ * filtruje se podle stavu, tedy jestli řemeslník položku potvrdil. Vyřazenou položku (#525) vrátí jen filtr
+ * stavu `retired` a čtení podle adresy, kde je stav vidět. Řádek nese cenu s jednotkou
  * a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
  * nic neřekne (CONTEXT: Ceník).
  *
@@ -67,7 +68,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            self::STATE => FilterSchema::oneOf(array_column(PriceListItemState::cases(), 'value'), 'Jestli řemeslník položku potvrdil: confirmed potvrzená (parťák z ní smí počítat), unconfirmed čeká na potvrzení, retired je z ceníku vyřazená (neplatí, zůstává kvůli historii).'),
+            self::STATE => FilterSchema::oneOf(array_column(PriceListItemState::cases(), 'value'), 'Jestli řemeslník položku potvrdil: confirmed potvrzená (parťák z ní smí počítat), unconfirmed čeká na potvrzení, retired je z ceníku vyřazená (neplatí, zůstává kvůli historii). Bez filtru se vyřazené položky nevrací, jen s filtrem retired.'),
         ]);
     }
 
@@ -145,8 +146,11 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
      */
     private function filtered(Builder $records, RecordQuery $query): Builder
     {
+        // Vyřazená položka (#525) v ceníku neplatí: výpis, hledání i počet na dlaždici ji vrátí jen s výslovným filtrem.
         if ($query->filter(self::STATE) !== null) {
             $records->where('state', $query->filter(self::STATE));
+        } else {
+            $records->where('state', '!=', PriceListItemState::Retired);
         }
 
         return $records;

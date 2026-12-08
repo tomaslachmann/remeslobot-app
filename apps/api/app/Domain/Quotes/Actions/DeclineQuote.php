@@ -23,6 +23,10 @@ use App\Domain\Quotes\Quote;
  * Odmítnutou verzi už přijmout nejde; řemeslník nabídku může upravit a poslat novou verzi (`EditQuote`,
  * `SendQuote`), odesláním důvod zmizí. Důvod je text zákazníka, proto jde do sloupce nabídky, ne do události.
  * Třída rizika jako u přijetí: zákazník přes odkaz akci provede rovnou, co smí, hlídá akce sama.
+ *
+ * TODO(#296): výmaz člověka rediguje i důvod odmítnutí, a to na obou místech: `quotes.decline_reason`
+ * a vstup téhle akce v `action_invocations`. Až důvod začne číst probuzení myšlení (#1533), musí ho
+ * označit jako slova zákazníka.
  */
 final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {

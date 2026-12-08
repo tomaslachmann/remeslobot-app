@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage;
 
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\AlwaysPropose\AlwaysPropose;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
@@ -23,13 +23,13 @@ use Illuminate\Support\Str;
  * nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva existuje. Firma je vždy z tahu (RLS),
  * nikdy z tvrzení modelu.
  *
- * Oprava jde vždy ke schválení (#84, návrh §2.2), trvale: třída rizika jako u slevy z řemeslníkových slov
- * (`RelayedDiscountClaim`), takže odpověď s opravou jde na kartu, i když by jinak odešla sama, a krok brány
+ * Oprava jde vždy ke schválení (#84, návrh §2.2), trvale: třída rizika `AlwaysPropose` jako u slevy z řemeslníkových
+ * slov (`RelayedDiscountClaim`, #1612), takže odpověď s opravou jde na kartu, i když by jinak odešla sama, a krok brány
  * bere nejpřísnější rozhodnutí ze všech tvrzení odpovědi. `AlwaysConfirm` nejde, tah za zákazníka by ji
  * rovnou odmítl. Fráze nemá: omluvu a opravu řekne Bára vlastními slovy (#84).
  *
- * Pravidlo: povolení oblasti opravu bez karty nikdy nepustí, ani po samostatnosti (#58); tenhle typ
- * povolení dostat nesmí (manažer 14. 11. 2026 v #633: „Vždy schválení“ platí i po #58).
+ * Pravidlo: povolení oblasti opravu bez karty nikdy nepustí, ani s dohodou o samostatnosti (manažer 14. 11. 2026
+ * v #633: „Vždy schválení“ platí i po #58); třída rizika se na povolení vůbec neptá.
  *
  * Kdy se Bára spletla, pozná model, ne kód (#84, ADR 0041): id opravované zprávy vidí v historii místnosti
  * (`RoomTurnSubject::describe`), a opravu, která tvrzení nemá, najde kontrolní volání (`CustomerReplyCheck`) i bez
@@ -37,7 +37,7 @@ use Illuminate\Support\Str;
  * oprava bez tvrzení sama neodejde. Popis tvrzení i nález mu řeknou, ať opravu pošle s tvrzením a nevynechá ji. Původní zpráva se nemění
  * ani nemaže; oprava je nová zpráva a odkaz na původní nese ve svých tvrzeních (`room_messages.claims`).
  */
-final readonly class CorrectsMessageClaim implements ConfirmUntilGranted, SingleIdClaim
+final readonly class CorrectsMessageClaim implements AlwaysPropose, SingleIdClaim
 {
     public const string NAME = 'corrects_message';
 

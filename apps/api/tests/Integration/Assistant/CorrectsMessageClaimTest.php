@@ -134,7 +134,7 @@ it('oprava odchozí zprávy místnosti jde na kartu, i když by stejná odpově�
     $reply = json_decode($cards[0]->payload, true)['command']['input']['reply'];
 
     expect(Turns::steps($company))->toContain('gate_decision:propose')
-        ->and(GrantedAreas::$asked)->toContain(CorrectsMessageClaim::class)
+        ->and(GrantedAreas::$asked)->not->toContain(CorrectsMessageClaim::class)
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe(['kind' => CorrectsMessageClaim::NAME, 'message_id' => $outbound])
         ->and($cards)->toHaveCount(1)
         ->and($reply['text'])->toBe(CORRECTION_TEXT)
@@ -156,7 +156,22 @@ it('povolení oblasti pro cenu opravu bez karty nepustí: rozhoduje nejpřísně
 
     expect(Turns::steps($company))->toContain('gate_decision:propose')
         ->and(Turns::steps($company))->not->toContain('gate_decision:execute_and_notify')
-        ->and(GrantedAreas::$asked)->toContain(PriceClaim::class, CorrectsMessageClaim::class)
+        ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)
+        ->and(GrantedAreas::$asked)->not->toContain(CorrectsMessageClaim::class)
+        ->and(correctionCards($company))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT]);
+});
+
+it('povolení všech oblastí (i oblasti zpráv) opravu bez karty nepustí: zákazník dostane jen čekací šablonu (#1612)', function () {
+    $company = Companies::create('Hájek instalatérství');
+    ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
+    GrantedAreas::install(true);
+    FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($outbound)]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(Turns::steps($company))->not->toContain('gate_decision:execute_and_notify')
         ->and(correctionCards($company))->toHaveCount(1)
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT]);
 });

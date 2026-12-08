@@ -4,12 +4,15 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Support\Tenancy\CompanyContext;
@@ -111,6 +114,20 @@ it('povolení oblasti se brána ptá, jen když na něm záleží', function () 
     $policy->decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class);
     expect(GrantedAreas::$asked)->toBe([CommitToCustomer::class]);
 });
+
+it('oprava zprávy a sleva ze slov řemeslníka: parťák vždy návrh i se vším povoleným, řemeslník provede, na povolení se brána neptá (#1612)', function (string $type) {
+    GrantedAreas::install(true);
+    $policy = app(RiskPolicy::class);
+    $decide = fn (Actor $actor) => $policy->decide($actor, $type, 'person-a')->verdict;
+
+    expect($decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER)))->toBe(Verdict::Propose)
+        ->and($decide(Actor::assistant(ApprovedRiskTable::COMPANY)))->toBe(Verdict::Propose)
+        ->and($decide(Actor::tradesman(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER)))->toBe(Verdict::Execute)
+        // Parťák pod stropem brány s povolením oblasti (u `confirm_until_granted` proveď a oznam): pořád návrh.
+        ->and($decide(Actor::assistant(ApprovedRiskTable::COMPANY)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, 'person-a', true))))->toBe(Verdict::Propose)
+        ->and(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($type)))->toBe(['always_propose'])
+        ->and(GrantedAreas::$asked)->toBe([]);
+})->with(['oprava zprávy' => CorrectsMessageClaim::class, 'sleva ze slov řemeslníka' => RelayedDiscountClaim::class]);
 
 it('zákazník přes odkaz ani přes injekci v textu nezmění pravidla, ceník ani cizí data: Rejection, ne 500', function (Closure $actor) {
     [$a] = Companies::two();

@@ -72,6 +72,13 @@ final class ApprovedRiskTable
                 'parťák v rozhovoru se zákazníkem' => [Verdict::Reject, Verdict::Reject],
                 'zákazník přes odkaz' => [Verdict::Reject, Verdict::Reject],
             ],
+            // Oprava zprávy a sleva ze slov řemeslníka (#1612): parťák vždy návrh, i s povolením a i v tahu za zákazníka
+            // (karta pro řemeslníka, ne odmítnutí); ostatní aktéři jako u `confirm_until_granted`.
+            'always_propose' => [
+                ...$everyone(Verdict::Execute),
+                'parťák za uživatele' => [Verdict::Propose, Verdict::Propose],
+                'parťák v rozhovoru se zákazníkem' => [Verdict::Propose, Verdict::Propose],
+            ],
             // Pravidla, ceník, cizí data: zákazník přes odkaz ani přes injekci v textu nikdy.
             'customer_never' => [
                 ...$everyone(Verdict::Execute),

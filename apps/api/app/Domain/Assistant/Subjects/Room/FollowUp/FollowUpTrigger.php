@@ -11,6 +11,7 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalSettled;
@@ -65,7 +66,9 @@ final readonly class FollowUpTrigger implements Consumer
     /**
      * Odpověď na kartě: tah vznikne jen u odpovědi, kterou karta předává, na otázku kvůli zákazníkovi. Karta bez
      * příkazu hned po odpovědi (`$settled` false), karta s příkazem až po vyřízení, a jen když příkaz prošel
-     * (#1073): neprovedenou kartu řeší podnět z `proposal.settled`.
+     * (#1073). Neprovedenou kartu řeší podnět z `proposal.settled`, nebo tah v rozhovoru řemeslníka, když na výsledek
+     * čeká tah, který na kartu odpověděl větou ({@see CardConversation::outcomeStartsTurn()}, #1821);
+     * pak se podnět nevzbudí.
      */
     private function answered(StoredEvent $event, bool $settled): void
     {

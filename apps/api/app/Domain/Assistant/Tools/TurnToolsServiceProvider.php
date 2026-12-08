@@ -8,6 +8,8 @@ use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
+use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventLogWait;
+use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -213,5 +215,6 @@ final class TurnToolsServiceProvider extends ServiceProvider
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
         $this->app->bind(OfferedTimeMessages::class, OfferedTimeText::class);
+        $this->app->bind(EventWait::class, EventLogWait::class);
     }
 }

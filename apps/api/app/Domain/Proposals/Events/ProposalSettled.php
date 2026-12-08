@@ -37,9 +37,9 @@ use App\Domain\Proposals\WithdrawnBy;
  * modul subjektu návrhu ({@see ProposalSubject::cueSubject()}): místnost, zakázka (#1158).
  *
  * Jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177 S1, zapsané v #1158): když výsledek
- * karty spustí tah v rozhovoru řemeslníka (karta z jeho rozhovoru, #761, nebo neprovedená karta, jejíž
- * výsledek jde tomu, kdo ji vyřídil, #823), zareaguje Bára tam a podnět nevznikne. Podmínku sdílí se zápisem
- * do rozhovoru ({@see CardConversation::startsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
+ * karty spustí tah v rozhovoru řemeslníka (karta z jeho rozhovoru, #761, neprovedená karta, jejíž
+ * výsledek jde tomu, kdo ji vyřídil, #823, nebo karta, na jejíž výsledek čeká tah, #1821), zareaguje Bára tam
+ * a podnět nevznikne. Podmínku sdílí se zápisem do rozhovoru ({@see CardConversation::outcomeStartsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
  * kolegou (#777) vlastník dostane jen jako větu, tah nevznikne, a podnět proto ano.
  */
 final class ProposalSettled implements Cueing
@@ -82,9 +82,19 @@ final class ProposalSettled implements Cueing
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        return $proposal === null || ($answered && ! $this->answerCues($proposal)) || app(CardConversation::class)->startsTurn($proposal)
+        return $proposal === null || ($answered && ! $this->answerCues($proposal)) || $this->toldInConversation($proposal, $answered)
             ? null
             : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
+    }
+
+    /**
+     * Dostane výsledek karty řemeslník v rozhovoru jako vstup tahu ({@see CardConversation::outcomeStartsTurn()}, tatáž
+     * podmínka jako zápis do rozhovoru)? Pak by mu podnět řekl totéž podruhé (#1177). Výjimkou je odpověď předávaná
+     * zákazníkovi (#1218): myšlení ji nebudí kvůli výsledku, ale kvůli zapamatování po předání, a to zůstává.
+     */
+    private function toldInConversation(Proposal $proposal, bool $answered): bool
+    {
+        return app(CardConversation::class)->outcomeStartsTurn($proposal) && ! ($answered && app(RelayedAnswers::class)->toCustomer($proposal));
     }
 
     /**

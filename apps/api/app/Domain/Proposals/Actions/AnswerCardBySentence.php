@@ -33,6 +33,8 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
         public ?string $message = null,
         /** Jeho slova, podle kterých Bára vybrala možnost; u vlastních slov `null`, ta jsou odpovědí sama. */
         public ?string $said = null,
+        /** Čeká na výsledek karty tah, který odpověď zapsal (`answer_appointment_card`, #1821)? Říká to volající. */
+        public bool $awaitedInTurn = false,
     ) {}
 
     /** @throws Rejection */
@@ -45,6 +47,6 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
             throw new Rejection('not_answered_by_sentence', 'Na tenhle návrh se větou neodpovídá.');
         }
 
-        return Decisions::answerForUser($context, $proposal->id, $this->answer, $this->message, $this->said);
+        return Decisions::answerForUser($context, $proposal->id, $this->answer, $this->message, $this->said, $this->awaitedInTurn);
     }
 }

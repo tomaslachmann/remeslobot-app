@@ -16,10 +16,19 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil:
  * u karty z jeho rozhovoru odpověď zapsaná za něj, u neprovedené karty z místnosti, jejíž výsledek jde tomu, kdo ji
  * vyřídil, výsledek od systému bez věty za něj (ADR 0049, #1820). Když kartu z cizího rozhovoru vyřídí kolega (#777),
- * řekne to vlastníkovi jen věta od Báry a tah nevznikne.
+ * řekne to vlastníkovi jen věta od Báry a tah nevznikne. Výsledek karty z místnosti, na jejíž výsledek čeká tah,
+ * který na ni odpověděl, je vstupem tahu i po úspěchu ({@see self::outcomeStartsTurn()}, #1821); tatáž podmínka potlačí
+ * podnět Hlídače k výsledku ({@see Events\ProposalSettled}).
  */
 final readonly class CardConversation
 {
+    /**
+     * Pole vedle uložené odpovědi: odpověď zapsal tah, který na výsledek karty čeká (`answer_appointment_card`, #1821,
+     * ADR 0049 zásada 3). Zapisuje ho `Decisions::answerForUser`, jen když to volající řekne
+     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()}.
+     */
+    public const string AWAITED = 'awaited_in_turn';
+
     public function __construct(
         private TurnOrigins $origins,
         private ProposalSubjects $subjects,
@@ -94,6 +103,27 @@ final readonly class CardConversation
             && ! $this->byColleague($proposal, $userId)
             && $type instanceof SpokenAnswerType
             && $type->spokenAnswer($proposal) !== null;
+    }
+
+    /**
+     * Dostane řemeslník výsledek karty v rozhovoru jako vstup tahu? Jako {@see self::startsTurn()} a navíc karta, na jejíž
+     * výsledek čeká tah ({@see self::awaitedInTurn()}). Jedna podmínka pro zápis do rozhovoru (`ProposalEntries`) i pro
+     * potlačení podnětu k výsledku ({@see Events\ProposalSettled}): jedna karta, jedna reakce vůči řemeslníkovi (#1177).
+     */
+    public function outcomeStartsTurn(Proposal $proposal): bool
+    {
+        return $this->startsTurn($proposal) || $this->awaitedInTurn($proposal);
+    }
+
+    /**
+     * Čeká na výsledek karty z místnosti tah, který na ni odpověděl ({@see self::AWAITED}, odpověď z nástroje
+     * `answer_appointment_card`, #1821)? Výsledek si vezme on, nebo spustí další tah (ADR 0049 zásady 3 a 4), i po úspěchu;
+     * po ťuknutí ani po zavření předání větou (#616) se nečeká a úspěch zůstává bez tahu (#802). Platí už před vyřízením.
+     * TODO(#1828): karty z jeho rozhovoru dál dostávají větu zapsanou za něj, ne výsledek od systému.
+     */
+    public function awaitedInTurn(Proposal $proposal): bool
+    {
+        return $this->owner($proposal) === null && ($proposal->answer[self::AWAITED] ?? null) === true && $this->outcomeRecipient($proposal) !== null;
     }
 
     private function privateSubject(Proposal $proposal): bool

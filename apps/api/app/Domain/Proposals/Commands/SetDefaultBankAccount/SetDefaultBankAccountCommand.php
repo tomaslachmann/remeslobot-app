@@ -97,7 +97,7 @@ final readonly class SetDefaultBankAccountCommand implements ComposesText, Label
         PayloadFields::only($input, ['expected_version', 'bank_account_id'], [], self::CODE);
         PayloadFields::count($input, 'expected_version', self::CODE);
 
-        return BankAccount::query()->find(PayloadFields::id($input, 'bank_account_id', self::CODE))
+        return BankAccount::live()->find(PayloadFields::id($input, 'bank_account_id', self::CODE))
             ?? throw new Rejection(self::CODE, 'Takový účet firma nemá.');
     }
 }

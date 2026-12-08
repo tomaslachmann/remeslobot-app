@@ -84,6 +84,8 @@ function approvedActionClasses(): array
         // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.
         'App\Domain\Company\Actions\ConfirmSignedCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
+        // Odebrání účtu (#82): účet je, kam zákazníci platí, proto stejně jako přidání a výchozí (orchestrátor 8. 12. 2026).
+        'App\Domain\Company\Actions\RemoveBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
         'App\Domain\Company\Actions\SetDefaultBankAccount' => $bankAccounts,
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
@@ -200,6 +202,9 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
+        // Odebrání kontaktu a role (#1566, #1562): stejné jako přidání, zápis bez dopadu ven, zákazník nikdy.
+        'App\Domain\People\Actions\RemovePersonIdentifier' => $people,
+        'App\Domain\People\Actions\RemovePersonRole' => $people,
         'App\Domain\People\Actions\ResolveSender' => $people,
         // Zákaz kontaktu (#1038): přání zákazníka o něm samém, nic ven nepošle, řemeslníkovi nic nebere.
         'App\Domain\People\Actions\SetContactRefusal' => $free,

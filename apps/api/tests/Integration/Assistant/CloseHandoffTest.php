@@ -158,6 +158,20 @@ it('zavřením vznikne pro zákazníka právě jeden navazující job', function
     expect(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->mode === AssistantMode::Customer && $job->proposalId === $handoff))->toHaveCount(1);
 });
 
+// Review #1853 B1: zavření předání větou na výsledek nečeká, proto po úspěchu další tah řemeslníka nevznikne (#802, #1821).
+it('zavření předání nespustí další tah řemeslníka: výsledek je bez tahu a Bára odpoví jednou', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    Turns::drainEvents();
+    $next = FakeModel::swap([]);
+    TradesmanTurns::run($this->scene);
+    $entries = TradesmanTurns::entries($this->scene);
+
+    expect(array_values(array_map(fn (array $entry) => $entry[1], array_filter($entries, fn (array $entry) => $entry[0] === 'proposal_outcome'))))->toBe([[]])
+        ->and($next->prompts())->toBe([])
+        ->and(array_filter($entries, fn (array $entry) => $entry[0] === 'text_assistant'))->toHaveCount(1);
+});
+
 it('dvojí zavření i ťuknutí před zavřením: první vyhrává, druhý dostane, že už nečeká', function (bool $tapFirst) {
     $handoff = raisedHandoff($this->scene);
 

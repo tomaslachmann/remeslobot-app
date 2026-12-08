@@ -61,11 +61,16 @@ final class CardOutcomeWaits
         self::switch(fn (): bool => false);
     }
 
-    /** Výsledek dorazí až se stropem: konzumenti doběhnou, ale čekání skončí jako na stropu (bez probuzení). */
+    /**
+     * Výsledek dorazí až se stropem: první čekání (začátek poslechu) nic nepřinese, ve druhém doběhnou konzumenti, ale
+     * skončí jako na stropu (bez probuzení).
+     */
     public static function tooLate(): void
     {
         self::switch(function (): bool {
-            while (app(EventConsumers::class)->run() > 0);
+            if (self::$waits > 1) {
+                while (app(EventConsumers::class)->run() > 0);
+            }
 
             return false;
         });

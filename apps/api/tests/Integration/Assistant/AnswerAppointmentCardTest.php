@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -122,7 +123,7 @@ it('„potvrď mu to“, jedna čekající karta: potvrzeno a zákazník dostane
     // Příkaz karty provede vykonavatel mimo tah; nástroj na výsledek počká a řekne, na jaký příkaz karta vedla (#1821).
     expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment'), false]])
         ->and($answered->status)->toBe(ProposalStatus::Answered)
-        ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.'])
+        ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.', CardConversation::AWAITED => true])
         ->and($answered->answered_by)->toBe($this->scene->workerId)
         ->and($answered->outcome)->toBe(SettlementOutcome::Answered)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
@@ -162,7 +163,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($suggested)), true)[0];
     [$time] = sentenceCards($this, 'appointment_time');
 
-    expect(Proposals::load($this->company, $request)->answer)->toBe(['text' => $words, 'message' => $words])
+    expect(Proposals::load($this->company, $request)->answer)->toBe(['text' => $words, 'message' => $words, CardConversation::AWAITED => true])
         ->and($input)->toMatchArray(['body' => $words, 'from' => 'tradesman_answer'])
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman);
 

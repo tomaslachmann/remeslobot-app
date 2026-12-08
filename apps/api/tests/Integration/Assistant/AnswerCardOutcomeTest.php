@@ -3,12 +3,20 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
 use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\CardOutcomeWait;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -25,6 +33,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 
 /*
@@ -124,6 +133,21 @@ function waitBumpVersion(string $appointment): void
     DB::connection(Connections::OWNER)->table('appointments')->where('id', $appointment)->increment('version');
 }
 
+/** Podnět Hlídače z vyřízení karty `$card`, jak by ho vzal konzument podnětů (#1158). */
+function waitCue(mixed $test, string $card): ?CueSubject
+{
+    return CompanyContext::run($test->company->id, function () use ($card): ?CueSubject {
+        $row = DB::table('domain_events')->where('aggregate_id', $card)->where('type', (new ProposalSettled)->name())->sole();
+
+        return (new ProposalSettled)->cueSubject(StoredEvent::fromRow($row, app(EventTypes::class)));
+    });
+}
+
+function waitAnswers(mixed $test, string $card): int
+{
+    return CompanyContext::run($test->company->id, fn () => DB::table('domain_events')->where('aggregate_id', $card)->where('type', 'proposal.answered')->count());
+}
+
 it('„potvrď mu to“: příkaz proběhne jednou, výsledek dostane tentýž tah a Bára odpoví jednou; další job model nezavolá', function () {
     [$appointment, $card] = waitHeld($this->scene);
 
@@ -156,7 +180,7 @@ it('vykonavatel to do stropu nestihne: „zapsáno, nevím“ a výsledek řekne
 
     expect($pending)->toBe([sprintf(AnswerAppointmentCardTool::PENDING, 'confirm')])
         ->and($arrivedInTurn)->toBe([])
-        ->and(CardOutcomeWaits::$waits)->toBe(1)
+        ->and(CardOutcomeWaits::$waits)->toBe(2)
         ->and($input)->toHaveCount(1)
         ->and($input[0]['outcome']['result'])->toBe('answered')
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
@@ -173,15 +197,18 @@ it('výsledek dorazí se stropem: nástroj se podívá ještě jednou, tentýž 
     Turns::drainEvents();
 
     expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment')])
-        ->and(CardOutcomeWaits::$waits)->toBe(1)
+        ->and(CardOutcomeWaits::$waits)->toBe(2)
         ->and(array_column(array_column(waitArrived($model), 'outcome'), 'result'))->toBe(['answered'])
         ->and(waitNextTurn($this))->toBe(0)
         ->and(waitSaid($this))->toBe(['Potvrzeno.']);
 });
 
-it('příkaz skončí neprovedením: tah dostane failed_decision s důvodem a Bára to řekne jednou', function () {
+it('příkaz skončí neprovedením: tah dostane failed_decision s důvodem, Bára to řekne jednou a podnět Hlídače nevznikne', function () {
     [$appointment, $card] = waitHeld($this->scene);
+    [$other, $tapped] = waitHeld($this->scene->otherCustomer('602333444'), '2026-11-13 09:00');
     waitBumpVersion($appointment);
+    waitBumpVersion($other);
+    Proposals::answer($this->company, $this->scene->workerId, $tapped, ['option' => 'confirm']);
 
     $model = waitTurn($this, 'Potvrď mu to.', waitAnswer($card, 'Potvrď mu to', 'confirm'), 'Nepovedlo se, termín se mezitím změnil.');
     Turns::drainEvents();
@@ -194,18 +221,25 @@ it('příkaz skončí neprovedením: tah dostane failed_decision s důvodem a B�
         ->and($arrived['outcome']['result'])->toBe('failed')
         ->and(waitCommandRuns($this, $card))->toBe(1)
         ->and(waitNextTurn($this))->toBe(0)
-        ->and(waitSaid($this))->toBe(['Nepovedlo se, termín se mezitím změnil.']);
+        ->and(waitSaid($this))->toBe(['Nepovedlo se, termín se mezitím změnil.'])
+        // Jedna karta, jedna reakce (#1177): výsledek řekne tah, podnět ne; po ťuknutí tah nevznikne a podnět zůstává.
+        ->and(waitCue($this, $card))->toBeNull()
+        ->and(Proposals::load($this->company, $tapped)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(waitCue($this, $tapped))->not->toBeNull();
 });
 
-it('jeho vlastní slova (karta bez příkazu): zapsáno, nic neodešlo ani se nezměnilo, výsledek jednou', function () {
+it('jeho vlastní slova (karta bez příkazu): zapsáno, termín se nezměnil, slova se zákazníkovi předají jednou a Bára odpoví jednou', function () {
     [$appointment, $card] = waitHeld($this->scene);
     $words = 'Dej mu radši čtvrtek v devět.';
 
     $model = waitTurn($this, $words, waitAnswer($card, $words), 'Zapsala jsem, že chceš čtvrtek.');
     Turns::drainEvents();
 
-    expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::SETTLED_WITHOUT_COMMAND, AnswerAppointmentCardTool::OWN_WORDS)])
+    expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::SETTLED_RELAYED, AnswerAppointmentCardTool::OWN_WORDS)])
         ->and(waitArrived($model))->toHaveCount(1)
+        ->and(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card))->toHaveCount(1)
+        // Podnět po odpovědi předávané zákazníkovi (#1218) zůstává: budí zapamatování po předání, ne výsledek karty.
+        ->and(waitCue($this, $card))->not->toBeNull()
         ->and(waitCommandRuns($this, $card))->toBe(0)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(waitNextTurn($this))->toBe(0)
@@ -252,4 +286,61 @@ it('skutečné čekání bez workeru skončí na stropu a řekne „zapsáno, ne
 
     expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::PENDING, 'confirm')])
         ->and((hrtime(true) - $started) / 1e9)->toBeGreaterThanOrEqual(CardOutcomeWait::SECONDS);
+});
+
+it('pád před zápisem výsledku nástroje: obnovený tah odpověď nezapíše podruhé a výsledek vezme jednou', function () {
+    [$appointment, $card] = waitHeld($this->scene);
+    $model = FakeModel::swap([waitAnswer($card, 'Potvrď mu to', 'confirm'), Reply::withText('Potvrzeno.')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Potvrď mu to.']);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+
+    expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment')])
+        ->and(waitArrived($model))->toHaveCount(1)
+        ->and(waitAnswers($this, $card))->toBe(1)
+        ->and(waitCommandRuns($this, $card))->toBe(1)
+        ->and(waitOutcomeEntry($this))->toBe([['starts_turn' => true]])
+        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Potvrzeno.']);
+});
+
+it('dvě karty v jedné odpovědi modelu: obě se vyřídí, tah vezme oba výsledky a Bára odpoví jednou', function () {
+    [$first, $card] = waitHeld($this->scene);
+    [$second, $other] = waitHeld($this->scene->otherCustomer('602333444'), '2026-11-13 09:00');
+    $both = new Reply([
+        new ToolCall('call_first', AnswerAppointmentCardTool::NAME, json_encode(['proposal_id' => $card, 'said' => 'Potvrď oba', 'option' => 'confirm'], JSON_THROW_ON_ERROR)),
+        new ToolCall('call_second', AnswerAppointmentCardTool::NAME, json_encode(['proposal_id' => $other, 'said' => 'Potvrď oba', 'option' => 'confirm'], JSON_THROW_ON_ERROR)),
+    ], StopReason::ToolCall);
+
+    $model = waitTurn($this, 'Potvrď oba.', $both, 'Oba termíny jsem potvrdila.');
+    Turns::drainEvents();
+
+    expect(waitResults($model))->toBe(array_fill(0, 2, sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment')))
+        ->and(array_map(fn (array $input) => $input['outcome']['appointments'][0]['appointment_id'], waitArrived($model)))->toEqualCanonicalizing([$first, $second])
+        ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
+        ->and($this->scene->load($second)->state)->toBe(AppointmentState::Agreed)
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Oba termíny jsem potvrdila.']);
+});
+
+it('řemeslník během čekání napíše další zprávu: tah ji dostane spolu s výsledkem a Bára odpoví jednou', function () {
+    [, $card] = waitHeld($this->scene);
+    $more = 'A připomeň mu, ať tam je včas.';
+    CardOutcomeWaits::worker(fn () => Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => $more]));
+
+    $model = waitTurn($this, 'Potvrď mu to.', waitAnswer($card, 'Potvrď mu to', 'confirm'), 'Potvrzeno a připomenu mu to.');
+    Turns::drainEvents();
+    $arrived = waitArrived($model);
+
+    expect(waitResults($model))->toBe([sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment')])
+        ->and($arrived)->toHaveCount(2)
+        ->and(array_column($arrived, 'body'))->toContain($more)
+        ->and(array_column(array_filter(array_column($arrived, 'outcome')), 'result'))->toBe(['answered'])
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Potvrzeno a připomenu mu to.']);
 });

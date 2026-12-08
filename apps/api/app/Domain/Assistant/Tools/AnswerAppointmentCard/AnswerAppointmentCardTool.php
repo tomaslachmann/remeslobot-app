@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\WithdrawProposal\ProposalWithdrawal;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
@@ -67,11 +68,14 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
     /** Co výsledek po zápisu řekne o tom, co bude dál: nic není hotové, jen zapsané. */
     public const string NOT_DONE_YET = 'Co z odpovědi plyne, proběhne až potom stejně jako po ťuknutí a ještě se to může nepovést (třeba když čas mezitím někdo obsadil); jak to dopadlo, uvidíš u karty a v místnosti zákazníka. Řekni mu, co jsi na kartu zapsala, ale netvrď, že je termín potvrzený, odmítnutý ani zákazníkovi nabídnutý.';
 
-    /** Karta je vyřízená příkazem (`%2$s`) a výsledek má tah hned za výsledkem nástroje jako vstup (#1821). */
-    public const string SETTLED = 'Jeho odpověď (%1$s) je zapsaná na kartě a karta je vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, máš hned za tímhle jako nový vstup s výsledkem karty (outcome): řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
+    /** Karta je vyřízená příkazem (`%2$s`) a výsledek dostane tah jako vstup (#1821). */
+    public const string SETTLED = 'Jeho odpověď (%1$s) je zapsaná na kartě a karta je vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup s výsledkem karty (outcome): řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
 
     /** Karta bez příkazu (jeho vlastní slova): odpověď je jen zapsaná, sama nic neprovedla (#1821). */
     public const string SETTLED_WITHOUT_COMMAND = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla: zákazníkovi nic neodešlo a termín se nezměnil. Co s jeho slovy bude dál, proběhne až potom stejně jako po ťuknutí. Řekni mu jen, co jsi zapsala.';
+
+    /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): předání tah nezná (#1821). */
+    public const string SETTLED_RELAYED = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla a termín se nezměnil; jeho slova se teď předají zákazníkovi, jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že se to zákazníkovi předá.';
 
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
     public const string PENDING = 'Jeho odpověď (%s) je zapsaná na kartě a karta na něj už nečeká. Jak to dopadlo, zatím nevím: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že je termín potvrzený, odmítnutý ani zákazníkovi nabídnutý. Výsledek dostaneš jako nový vstup, až přijde.';
@@ -100,6 +104,7 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
         private ProposalTypes $types,
         private HisWordsInTurn $words,
         private CardOutcomeWait $outcomes,
+        private RelayedAnswers $relayed,
     ) {}
 
     public function name(): string
@@ -187,19 +192,28 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
         return new ToolOutcome($text, actionInvocationId: $result->invocationId, proposalId: $card->id);
     }
 
-    /** Vyřízená karta: na jaký příkaz vedla (stejně jako ho dostal vykonavatel), nebo že sama nic neprovedla. */
+    /**
+     * Vyřízená karta: na jaký příkaz vedla (stejně jako ho dostal vykonavatel), nebo že sama nic neprovedla, a jestli se
+     * jeho odpověď předává zákazníkovi (fakt karty, stejné pravidlo jako navazující tah).
+     */
     private function settled(ToolRun $run, Proposal $card, string $answer): string
     {
-        $command = CompanyContext::run($run->turn->companyId, function () use ($card): ?string {
+        [$command, $relayed] = CompanyContext::run($run->turn->companyId, function () use ($card): array {
             $card->refresh();
             try {
-                return $this->types->get($card->type)->settle($card)->command?->name;
+                $command = $this->types->get($card->type)->settle($card)->command?->name;
             } catch (Rejection) {
-                return null;
+                $command = null;
             }
+
+            return [$command, $this->relayed->toCustomer($card)];
         });
 
-        return $command === null ? sprintf(self::SETTLED_WITHOUT_COMMAND, $answer) : sprintf(self::SETTLED, $answer, $command);
+        return match (true) {
+            $command !== null => sprintf(self::SETTLED, $answer, $command),
+            $relayed => sprintf(self::SETTLED_RELAYED, $answer),
+            default => sprintf(self::SETTLED_WITHOUT_COMMAND, $answer),
+        };
     }
 
     /** Proč se nic nezapsalo, po pravdě; karta, kterou mezitím vyřídil někdo jiný, řekne svůj stav. */

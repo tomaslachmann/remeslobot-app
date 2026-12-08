@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPrice
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
+use App\Domain\PriceList\Actions\RetirePriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
@@ -43,6 +44,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | položka v hodinách (jiná jednotka než m²) | karta „… za h?“ | beze změny |
  * | položka neznámá, jiné firmy, nebo adresa jiného druhu | dostane, že položku nemá a ať ji najde a u víc se zeptá | nic, karta nevznikne |
  * | položka nepotvrzená | dostane, že není potvrzená | nic, karta nevznikne |
+ * | položka vyřazená (#525) | dostane, že je z ceníku vyřazená | nic, karta nevznikne |
  * | stejná cena jako v ceníku | dostane, že to tak už je | nic, karta nevznikne |
  * | čekající karta téže položky (350 → 380), pak „nech to za 350“ | čekající kartu stáhne a dostane, že cena zůstává | 350 Kč, žádná karta nečeká |
  * | cena mimo meze | dostane, že cena do ceníku nejde | nic, karta nevznikne |
@@ -151,6 +153,16 @@ it('nepotvrzenou položku nezmění a Bára dostane proč', function () {
     $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 5000]);
 
     expect($result)->toBe([ChangePriceListItemPriceTool::NOT_CHANGED.sprintf(ChangePriceListItemPriceTool::UNCONFIRMED, 'Lišty', '40 Kč/m'), true])
+        ->and(($this->cards)())->toBe([]);
+});
+
+it('vyřazenou položku nezmění a Bára dostane, že je vyřazená, ne že čeká na potvrzení', function () {
+    $actor = $this->scene->tradesman();
+    $retire = RetirePriceListItem::direct($this->vinyl, 2);
+    PriceList::run($this->scene->company, $retire, $this->key->sign($retire->signedMessage($actor)), $actor);
+    Turns::drainEvents();
+
+    expect(($this->change)([]))->toBe([ChangePriceListItemPriceTool::NOT_CHANGED.'Položka je z ceníku vyřazená.', true])
         ->and(($this->cards)())->toBe([]);
 });
 

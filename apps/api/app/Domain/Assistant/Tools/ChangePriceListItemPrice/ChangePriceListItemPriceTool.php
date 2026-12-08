@@ -134,7 +134,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
         if ($item === null) {
             return ToolOutcome::error(self::NOT_CHANGED.self::NOT_FOUND);
         }
-        if ($item->state !== PriceListItemState::Confirmed) {
+        if ($item->state === PriceListItemState::Unconfirmed) {
             return ToolOutcome::error(self::NOT_CHANGED.sprintf(self::UNCONFIRMED, $item->name, $item->spokenUnitPrice()));
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);

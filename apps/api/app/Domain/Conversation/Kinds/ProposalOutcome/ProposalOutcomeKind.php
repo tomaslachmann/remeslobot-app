@@ -14,10 +14,9 @@ use App\Domain\Proposals\CardConversation;
 
 /**
  * Výsledek vyřízené karty jako záznam od systému (#802, ADR 0049 zásada 4, #1820): odkaz `proposal_id`. Jak
- * dopadla, kdo a jakou cestou odpověděl, který příkaz proběhl a co změnil, se čte z návrhu a z deníku při čtení,
- * takže text zákazníka se do rozhovoru nekopíruje. Obsah nese jen {@see SystemInput::STARTS_TURN}, když výsledek
- * spustí tah (o tom rozhoduje {@see CardConversation::startsTurn()}); jinak je prázdný a Bára
- * o kartě ví v dalším tahu. Slova řemeslníka to nejsou. Aplikace ho neukazuje a není to místo karty: vyřízená
+ * dopadla a co odešlo nebo proč ne, se čte z návrhu při čtení, takže text zákazníka se do rozhovoru nekopíruje.
+ * Obsah nese jen {@see SystemInput::STARTS_TURN}, když výsledek spustí tah (o tom rozhoduje
+ * {@see CardConversation::startsTurn()}); jinak je prázdný a Bára o kartě ví v dalším tahu. Slova řemeslníka to nejsou. Aplikace ho neukazuje a není to místo karty: vyřízená
  * karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane.
  */
 final readonly class ProposalOutcomeKind implements NotAThing, SystemInput

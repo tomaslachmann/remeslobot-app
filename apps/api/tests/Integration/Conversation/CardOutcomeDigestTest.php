@@ -69,9 +69,6 @@ const DIGEST_ASKED = 'Dobrý den, kolik by stála podlaha v obýváku?';
 const DIGEST_REPLY = 'Podlaha vyjde zhruba na 30 tisíc, přesně to řekne řemeslník po zaměření.';
 const DIGEST_ASKED_DATA = ['source' => 'storefront', 'customer' => 'Jan Novák', 'text' => DIGEST_ASKED];
 
-/** Karta bez provedeného příkazu: jen zapsáno, nic neodešlo, nic se nezměnilo (#1820). */
-const DIGEST_RECORDED_ONLY = ['recorded' => true, 'sent' => false, 'changed' => false];
-
 /** @return list<array<string, mixed>> výtah celé historie rozhovoru řemeslníka scény */
 function digestHistory(Appointments $scene): array
 {
@@ -148,11 +145,7 @@ it('potvrzená karta termínu: výtah nese stav agreed, čas v pásmu firmy, dru
     expect($scene->load($appointment)->state->value)->toBe('agreed')
         ->and(digestOutcome($scene, $card))->toBe([
             'type' => 'question',
-            'answer' => ['option' => 'confirm'],
             'result' => 'answered',
-            'answered_by' => 'you',
-            'via' => 'tap',
-            'command' => ['name' => 'confirm_appointment', 'done' => true],
             'customer' => 'Jana Horáková',
             'room_id' => $room,
             'appointments' => [[
@@ -297,11 +290,8 @@ it('schválená karta: výtah nese výsledek, zákazníka, místnost, kanál, zp
     expect(digestOutcome($this->scene, $reply['card']))->toBe([
         'type' => 'approval',
         'text' => 'Poslat odpověď?',
-        'answer' => ['decision' => 'approve'],
+        'answer' => 'Schváleno, je to hotové.',
         'result' => 'approved',
-        'answered_by' => 'you',
-        'via' => 'tap',
-        'command' => ['name' => 'customer_reply', 'done' => true],
         'customer' => 'Jan Novák',
         'room_id' => $reply['room'],
         'channel' => 'storefront',
@@ -333,7 +323,7 @@ it('zamítnutá karta: výtah nese výsledek, zákazníka, místnost a slova zá
     $reply = CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, DIGEST_ASKED, DIGEST_REPLY, 'decline');
 
     // Zákazník má jen šablonu „ozve se vám sám“ (#1072): není to zpráva karty, výtah ji nenese.
-    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => ['decision' => 'decline'], 'result' => 'declined', 'answered_by' => 'you', 'via' => 'tap', 'effect' => DIGEST_RECORDED_ONLY, 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
+    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => 'Nechci to.', 'result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
         ->and(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($this->scene->company, $reply['room'])))->toBe([PrincipalWillReplyTemplate::NAME]);
 });
 
@@ -344,7 +334,7 @@ it('stažená karta (řemeslník potvrdil zrušení): výtah nese withdrawn, zpr
     expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($this->scene->company->id, $this->scene->workerId), $reply['card'], (string) Str::uuid7())->ok())->toBeTrue();
     CustomerReplyCards::drain();
 
-    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'result' => 'withdrawn', 'answered_by' => 'you', 'effect' => DIGEST_RECORDED_ONLY, 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA]);
+    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => 'Zrušeno, už to nechci.', 'result' => 'withdrawn', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA]);
 });
 
 it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník podle identifikátoru', function () {
@@ -353,21 +343,18 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
     CustomerReplyCards::drain();
     $shown = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($card['person'])->shownIdentifier());
 
-    // Neprovedená karta z místnosti má jen výsledek od systému (#823, #1820): ten nese znění, odpověď i důvod.
+    // Neprovedená karta z místnosti má v rozhovoru jen výsledek od systému (#823, #1820): znění a odpověď nese výtah.
     expect($shown)->not->toBeNull()
-        ->and(digestOutcome($this->scene, $card['card']))->toBe([
-            'type' => 'approval', 'text' => 'Poslat?', 'answer' => ['decision' => 'approve'], 'result' => 'failed', 'answered_by' => 'you', 'via' => 'tap',
-            'command' => ['name' => 'test_command', 'done' => false, 'failure_reason' => 'Testovací příkaz odmítnut.'], 'customer' => $shown, 'room_id' => $card['room'],
-        ]);
+        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'text' => 'Poslat?', 'answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
-it('neprovedená karta: důvod z příkazu dostane Bára ve výsledku karty, ne ve větě za řemeslníka (#1714, audit C3, #1820)', function () {
+it('neprovedená karta: důvod z příkazu dostane Bára ve výsledku karty v historii, ne ve zprávě za řemeslníka (#1714, audit C3, #1820)', function () {
     $card = digestCommandCard($this->scene, '+420602333444', ['fail' => true]);
     Proposals::answer($this->scene->company, $this->scene->workerId, $card['card'], ['decision' => 'approve']);
     CustomerReplyCards::drain();
 
     expect(array_filter(array_column(digestHistory($this->scene), 'text')))->toBe([])
-        ->and(digestOutcome($this->scene, $card['card']))->toMatchArray(['result' => 'failed', 'command' => ['name' => 'test_command', 'done' => false, 'failure_reason' => 'Testovací příkaz odmítnut.']]);
+        ->and(digestOutcome($this->scene, $card['card']))->toMatchArray(['answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed']);
 });
 
 it('nadiktovaná zpráva: výtah nese zprávu, ale ne poslední zprávu zákazníka z místnosti', function () {
@@ -422,18 +409,18 @@ it('vyřízená karta z rozhovoru nese výsledek, znění a odpověď jen jednou
     CustomerReplyCards::drain();
 
     // Znění a odpověď nese zpráva řemeslníka (`in_reply_to`), výsledek je neopakuje (review #1177 L2-1).
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered', 'answered_by' => 'you', 'via' => 'tap', 'effect' => DIGEST_RECORDED_ONLY])
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered'])
         ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.')['in_reply_to']['question'] ?? null)->toBe('Kdy můžeš k Novákům?');
 
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode(['kind' => 'retired_kind', 'text' => 'Kdy?'], JSON_THROW_ON_ERROR)]);
 
-    // Obsah, který modul nezná: znění nemá a syrový text karty výtah nevezme (review #1177 S1-2); jeho odpověď je data (#1820).
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'answer' => ['text' => 'Zítra po obědě.'], 'result' => 'answered', 'answered_by' => 'you', 'via' => 'tap', 'effect' => DIGEST_RECORDED_ONLY]);
+    // Obsah, který modul nezná: znění ani odpověď slovy modulu nemá a syrový text karty výtah nevezme (review #1177 S1-2).
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered']);
 
     // Zrušený celý druh karty: odpověď řemeslníka na ni ve výtahu zůstane, jen bez znění otázky.
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
 
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'retired_type', 'answer' => ['text' => 'Zítra po obědě.'], 'result' => 'answered', 'answered_by' => 'you', 'via' => 'tap', 'effect' => DIGEST_RECORDED_ONLY])
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'retired_type', 'result' => 'answered'])
         ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.'))->not->toHaveKey('in_reply_to');
 });
 
@@ -448,11 +435,7 @@ it('oznámení vzaté na vědomí: výtah nese druh notice a zprávu zákazníka
     expect(digestOutcome($scene, $card))->toBe([
         'type' => 'notice',
         'text' => TurnQuestion::CUSTOMER_BACK,
-        'answer' => ['acknowledged' => true],
         'result' => 'answered',
-        'answered_by' => 'you',
-        'via' => 'tap',
-        'effect' => DIGEST_RECORDED_ONLY,
         'customer' => 'Jana Horáková',
         'room_id' => $room,
         'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],

@@ -6,7 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
@@ -45,7 +45,7 @@ use Tests\Support\Risk\GrantedAreas;
  *
  * Tři podržení stejného času: věta řekne i třetího, kterého domluva vítěze uvolní; vítěz nabídka nikoho neuvolní,
  * takže věta třetího nejmenuje a třetí dál čeká (kolo 3 L1). Druhý krok neprojde (A mezitím
- * odmítnutý): první platí, karta skončí `failed` a tah v Rozhovoru řemeslníka dostane výsledek karty (#1820) s kroky, které
+ * odmítnutý): první platí, karta skončí `failed` a tah v Rozhovoru řemeslníka dostane `failed_decision` s kroky, které
  * platí, důvodem a termíny po prvním kroku (review #1322 kolo 2, S1 a L3).
  *
  * Dál: povolená oblast termínů nic neprovede a decline nic nezmění; vlastní slova řemeslníka nic neprovedou
@@ -212,7 +212,7 @@ it('vítěz je nabídka a třetí podržení zůstává: věta třetího nejmenu
         ->and($c->load($third)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
-it('druhý krok řešení neprojde: Bára v Rozhovoru dostane výsledek karty s kroky, které platí, důvodem a termíny po prvním kroku', function () {
+it('druhý krok řešení neprojde: Bára v Rozhovoru dostane failed_decision s kroky, které platí, důvodem a termíny po prvním kroku', function () {
     $first = $this->a->held($this->a->customer(), $this->contested);
     $second = $this->b->held($this->b->customer(), $this->contested);
     $offer = [Appointments::slot('2026-11-13 10:00')];
@@ -238,13 +238,12 @@ it('druhý krok řešení neprojde: Bára v Rozhovoru dostane výsledek karty s 
     $model = FakeModel::swap([Reply::withText('Dvořákovi jsem nabídla pátek, ale Novákové středu potvrdit nešlo.')]);
     TradesmanTurns::run($this->a);
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
-    $outcome = $input['card_outcome'];
+    // Výsledek karty od systému je sám vstup tahu (#1820): výtah karty nese on, ne historie.
+    $outcome = $input['outcome'];
 
-    // Výsledek karty od systému je vstup tahu (#1820): znění karty, kroky, které platí, a důvod jsou jeho fakta.
-    expect($input['from'])->toBe(ConversationTurnSubject::FROM_CARD_OUTCOME)
-        ->and($outcome['text'])->toBe($card->payload['text'].' '.$card->payload['reason'])
-        ->and($outcome['command'])->toMatchArray([
-            'done' => false,
+    expect($input['from'])->toBe(TurnInput::FROM_FAILED_DECISION)
+        ->and($input['in_reply_to'])->toMatchArray([
+            'question' => $card->payload['text'].' '.$card->payload['reason'],
             'done_steps' => ['propose_appointment_time'],
             // Odmítnutí zvedlo verzi A: potvrzení skončí konfliktem verze, Bára slyší důvod bez technické zprávy.
             'failure_reason' => FailedSteps::CHANGED_MEANWHILE,

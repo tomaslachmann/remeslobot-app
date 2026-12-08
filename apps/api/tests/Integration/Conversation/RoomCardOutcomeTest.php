@@ -150,8 +150,9 @@ it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schvá
     TradesmanTurns::run($approver);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
     expect($inputs)->toHaveCount(1)
-        ->and($inputs[0])->toMatchArray(['from' => 'card_outcome', 'body' => ''])->not->toHaveKey('id')
-        ->and($inputs[0]['card_outcome'])->toMatchArray(['proposal_id' => $card, 'text' => 'Poslat odpověď?', 'result' => 'failed', 'via' => 'tap', 'command' => ['name' => 'test_command', 'done' => false, 'failure_reason' => 'Testovací příkaz odmítnut.']]);
+        ->and($inputs[0])->toMatchArray(['from' => 'failed_decision', 'body' => ''])->not->toHaveKey('id')
+        ->and($inputs[0]['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?', 'failure_reason' => 'Testovací příkaz odmítnut.'])
+        ->and($inputs[0]['outcome'])->toMatchArray(['text' => 'Poslat odpověď?', 'result' => 'failed'])->not->toHaveKey('customer_message');
 
     replayOutcome($scene, $card);
     TradesmanTurns::run($approver);
@@ -216,9 +217,10 @@ it('u neprovedené karty z místnosti bez člověka dostane Bára znění karty 
     TradesmanTurns::run($scene);
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
 
-    expect($input['card_outcome']['command'])->toMatchArray(['done' => false, 'failure_reason' => 'Odpověď na hovor se říká v hovoru a písemně se neposílá.'])
-        ->and($input['card_outcome']['text'])->toBe('Poslat odpověď?')
-        ->and($input['card_outcome'])->not->toHaveKey('customer');
+    expect($input['body'])->toBe('')
+        ->and($input['in_reply_to'])->toMatchArray(['failure_reason' => 'Odpověď na hovor se říká v hovoru a písemně se neposílá.', 'approved_message' => 'Termín ještě ověřím.'])
+        ->and($input['in_reply_to'])->not->toHaveKey('customer')
+        ->and($input['outcome'])->not->toHaveKey('customer');
 });
 
 it('API: záznam výsledku karty aplikaci místo karty nedává, odkaz na návrh je null', function () {
@@ -342,14 +344,8 @@ it('izolace firem: karta firmy A s tahem pro zákazníka firmy B do žádného r
 
 /*
  * Výsledek karty je záznam od systému (ADR 0049 zásady 4 a 5, #1820): tah spustí jen ten, který to má v obsahu,
- * model dostane fakta, a za slova řemeslníka neplatí.
+ * a za slova řemeslníka neplatí.
  */
-
-/** Celý prompt tahu jako text; popis rozhovoru je v něm JSON v řetězci, proto uvozovky s lomítkem. */
-function outcomePrompt(FakeModel $model): string
-{
-    return json_encode($model->prompts()[0], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-}
 
 it('výsledek karty není výrok řemeslníka: tvrzení tradesman_said se o něj neopře (#1820)', function () {
     outcomeDecide($this->scene, customerCard($this->scene, ['fail' => true]), 'approve');
@@ -360,35 +356,6 @@ it('výsledek karty není výrok řemeslníka: tvrzení tradesman_said se o něj
 
     expect($entry->kind)->toBe('proposal_outcome')
         ->and($support)->toBeNull();
-});
-
-it('schválená karta s provedeným příkazem: výsledek v historii nese příkaz a cestu odpovědi, tah nevznikne (#1820)', function () {
-    outcomeDecide($this->scene, customerCard($this->scene), 'approve');
-    outcomeTurns(0);
-
-    $prompt = outcomePrompt(TradesmanTurns::ask($this->scene, 'Odešlo to?', [Reply::withText('Ano.')]));
-
-    expect(TradesmanTurns::entries($this->scene)[0])->toBe(['proposal_outcome', []])
-        ->and($prompt)->toContain('\"via\": \"tap\"')
-        ->and($prompt)->toContain('\"name\": \"test_command\"')
-        ->and($prompt)->not->toContain('Schváleno');
-});
-
-it('karta bez příkazu (otázka z myšlení): výsledek říká jen zapsáno, nic neodešlo ani se nezměnilo (#1820)', function () {
-    $company = $this->scene->company;
-    $turn = Turns::finished($company, AssistantMode::Watcher, $this->scene->jobId, 'job');
-    $question = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Mám Novákové připomenout fakturu?'], $this->scene->jobId, key: (string) Str::uuid7(), subjectType: 'job', turnId: $turn)));
-    outcomeDrain();
-    Proposals::answer($company, $this->scene->workerId, $question, ['text' => 'Ano, zítra ráno.']);
-    outcomeDrain();
-    outcomeTurns(0);
-
-    $prompt = outcomePrompt(TradesmanTurns::ask($this->scene, 'Co s tou fakturou?', [Reply::withText('Zatím nic.')]));
-
-    expect($prompt)->toContain('\"recorded\": true')
-        ->and($prompt)->toContain('\"sent\": false')
-        ->and($prompt)->toContain('\"changed\": false')
-        ->and($prompt)->not->toContain('\"command\"');
 });
 
 it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, který tah nespouští, pole nemá (#1820)', function () {

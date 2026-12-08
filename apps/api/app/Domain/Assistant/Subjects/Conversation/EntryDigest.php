@@ -9,6 +9,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -45,7 +46,7 @@ final readonly class EntryDigest
     {
         $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->referenced($entries);
-        $answers = $this->answersOf($entries, $proposals);
+        $answers = $this->answersOf(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals);
         $outcomes = $this->outcomes->of($proposals, $this->answeredIn($entries, $answers));
         $facts = $this->facts($entries);
 
@@ -114,8 +115,8 @@ final readonly class EntryDigest
     }
 
     /**
-     * Odpovědi na návrhy podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení, a jestli text
-     * zapsal kód za něj (`written_for_him`, #1823).
+     * Odpovědi na návrhy u vstupů tahu podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení, a jestli text
+     * zapsal kód za něj (`written_for_him`, #1823). Vstupem je i výsledek karty od systému ({@see SystemInput}, #1820).
      * Čas je v pásmu firmy, aby si Bára „středu“ z pondělní otázky ve čtvrtek nevyložila jako příští.
      * Co je znění a fakta, říká modul návrhu. Čte ve firmě z kontextu volajícího.
      *
@@ -128,7 +129,22 @@ final readonly class EntryDigest
     }
 
     /**
-     * @param  list<ConversationEntry>  $entries
+     * Výtah vyřízené karty jako v historii ({@see CardOutcomes}) u vstupu, který je výsledkem karty od systému ({@see SystemInput},
+     * #1820). Bez zprávy zákazníka: obal vstupu je opora částek (#1717).
+     *
+     * @param  list<ConversationEntry>  $entries  vstupy tahu
+     * @return array<string, array<string, mixed>> podle ID záznamu; záznam bez vyřízené karty chybí
+     */
+    public function systemOutcomes(array $entries): array
+    {
+        $system = array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind) instanceof SystemInput);
+        $outcomes = $system === [] ? [] : $this->outcomes->of($this->referenced(array_values($system)));
+
+        return collect($system)->mapWithKeys(fn (ConversationEntry $entry) => [$entry->id => array_diff_key($outcomes[$entry->proposal_id ?? ''] ?? [], ['customer_message' => true])])->filter()->all();
+    }
+
+    /**
+     * @param  array<int, ConversationEntry>  $entries
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
      * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, written_for_him: bool}>
      */
@@ -140,10 +156,11 @@ final readonly class EntryDigest
         $timezone = Company::current()->timezone->name;
         $answers = [];
         $failed = [];
+        $systemFailed = [];
         $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
-            if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+            if ($proposal === null) {
                 continue;
             }
             // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá; za jeho slova se text nebere ani tak.
@@ -163,13 +180,17 @@ final readonly class EntryDigest
             if ($isFailure) {
                 $failed[$entry->id] = $proposal->id;
             }
+            if ($isFailure && $this->kinds->stored($entry->kind) instanceof SystemInput) {
+                $systemFailed[] = $proposal->id;
+            }
             if ($isFailure && $type instanceof FailureFactsType) {
                 $groups[$type->name()][$proposal->id] = $proposal;
             }
         }
 
-        // Řetěz kroků (#352): co z něj už platí a proč další krok neprošel, u každého druhu návrhu stejně.
-        $facts = $this->failedSteps->ofChains(array_values(array_unique($failed)));
+        // Řetěz kroků (#352): co z něj už platí a proč další krok neprošel, u každého druhu návrhu stejně. Výsledek od systému
+        // nemá větu rozhodnutí, důvod nese i u jednoho příkazu (#1820).
+        $facts = $this->failedSteps->ofChains(array_values(array_unique($failed))) + $this->failedSteps->reasons($systemFailed);
         foreach ($groups as $name => $group) {
             $type = $this->types->get($name);
             if ($type instanceof FailureFactsType) {

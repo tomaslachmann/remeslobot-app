@@ -190,11 +190,11 @@ it('cena se po přípravě karty změnila: Bára dostane důvod, schválený tex
     TradesmanTurns::run(new Appointments($company, $approver, '', ''));
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
 
-    // Výsledek karty od systému (#1820): důvod, schválený text a příjemce jsou fakta příkazu, ne věta za řemeslníka.
+    // Výsledek karty od systému (#1820): důvod, schválený text a příjemce jsou fakta, ne věta za řemeslníka.
     expect($input['body'])->toBe('')
-        ->and($input['from'])->toBe('card_outcome')
-        ->and($input['card_outcome']['command'])->toMatchArray([
-            'done' => false,
+        ->and($input)->not->toHaveKey('id')
+        ->and($input['from'])->toBe('failed_decision')
+        ->and($input['in_reply_to'])->toMatchArray([
             'failure_reason' => 'Údaj ve schválené odpovědi už neplatí.',
             'customer' => '+420 777 123 456',
             'approved_message' => 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.',

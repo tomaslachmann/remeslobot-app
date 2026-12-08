@@ -96,6 +96,7 @@ final readonly class ProposalEntries implements Consumer
 
             return;
         }
+        // TODO(#1828): karta z jeho rozhovoru dál píše větu za řemeslníka („Schváleno, je to hotové.“); výsledek od systému je krok K1b.
         $said = $type->spokenAnswer($proposal);
 
         if ($said !== null) {

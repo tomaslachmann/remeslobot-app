@@ -24,7 +24,8 @@ final readonly class CardConversation
 {
     /**
      * Pole vedle uložené odpovědi: odpověď zapsal tah, který na výsledek karty čeká (`answer_appointment_card`, #1821,
-     * ADR 0049 zásada 3). Zapisuje ho `Decisions::answerForUser`; čte {@see self::awaitedInTurn()}.
+     * ADR 0049 zásada 3). Zapisuje ho `Decisions::answerForUser`, jen když to volající řekne
+     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()}.
      */
     public const string AWAITED = 'awaited_in_turn';
 

@@ -74,8 +74,8 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
     /** Karta bez příkazu (jeho vlastní slova): odpověď je jen zapsaná, sama nic neprovedla (#1821). */
     public const string SETTLED_WITHOUT_COMMAND = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla: zákazníkovi nic neodešlo a termín se nezměnil. Co s jeho slovy bude dál, proběhne až potom stejně jako po ťuknutí. Řekni mu jen, co jsi zapsala.';
 
-    /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): předání tah nezná (#1821). */
-    public const string SETTLED_RELAYED = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla a termín se nezměnil; jeho slova se teď předají zákazníkovi, jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že se to zákazníkovi předá.';
+    /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
+    public const string SETTLED_RELAYED = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla a termín se nezměnil. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
     public const string PENDING = 'Jeho odpověď (%s) je zapsaná na kartě a karta na něj už nečeká. Jak to dopadlo, zatím nevím: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že je termín potvrzený, odmítnutý ani zákazníkovi nabídnutý. Výsledek dostaneš jako nový vstup, až přijde.';
@@ -170,7 +170,7 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
 
         // U možnosti jdou jeho slova vedle odpovědi, ať je z karty vidět, o co se Bára opřela; vlastní slova odpověď nese sama.
         [$answer, $words] = $option === null ? [['text' => trim($said)], null] : [['option' => $option], trim($said)];
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $answer, $message, $words), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $answer, $message, $words, awaitedInTurn: true), $run->idempotencyKey);
 
         return $result->ok() ? $this->answered($run, $result, $card, $option) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }

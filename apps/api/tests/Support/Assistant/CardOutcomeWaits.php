@@ -1,0 +1,92 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventLogWait;
+use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventWait;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Events\EventConsumers;
+use Closure;
+
+/**
+ * Čekání nástroje odpovědi větou na výsledek karty (#1821) v testech: worker konzumentů tu neběží, takže „probuzení“
+ * zápisem do logu zastoupí jedno kolo konzumentů ({@see self::worker()}). {@see self::stalled()} je worker, který do
+ * stropu nic nestihne, {@see self::real()} skutečné čekání. Napřed {@see self::install()} (před prvním tahem testu:
+ * nástroje drží čekání z konstruktoru), pak se chování přepíná bez nové vazby.
+ */
+final class CardOutcomeWaits
+{
+    /** Kolikrát nástroj čekal od posledního přepnutí. */
+    public static int $waits = 0;
+
+    /** @var (Closure(float): bool)|null */
+    private static ?Closure $wait = null;
+
+    /** Naváže zástupce čekání a pustí worker ({@see self::worker()}). */
+    public static function install(): void
+    {
+        app()->instance(EventWait::class, new class implements EventWait
+        {
+            public function wait(float $seconds): bool
+            {
+                CardOutcomeWaits::$waits++;
+
+                return CardOutcomeWaits::waitFor($seconds);
+            }
+        });
+        // Nástroje drží čekání z konstruktoru a registr nástrojů vzniká už při startu aplikace: postaví se znovu.
+        app()->forgetInstance(TurnTools::class);
+        self::worker();
+    }
+
+    /**
+     * Během čekání doběhnou konzumenti, jako by běžel worker. `$meanwhile` se pustí před prvním kolem (třeba ťuknutí
+     * na jinou kartu během čekání).
+     */
+    public static function worker(?Closure $meanwhile = null): void
+    {
+        self::switch(function () use (&$meanwhile): bool {
+            if ($meanwhile !== null) {
+                [$run, $meanwhile] = [$meanwhile, null];
+                $run();
+            }
+
+            return app(EventConsumers::class)->run() > 0;
+        });
+    }
+
+    /** Worker do stropu nic nestihne: čekání skončí bez výsledku. */
+    public static function stalled(): void
+    {
+        self::switch(fn (): bool => false);
+    }
+
+    /** Výsledek dorazí až se stropem: konzumenti doběhnou, ale čekání skončí jako na stropu (bez probuzení). */
+    public static function tooLate(): void
+    {
+        self::switch(function (): bool {
+            while (app(EventConsumers::class)->run() > 0);
+
+            return false;
+        });
+    }
+
+    /** Skutečné čekání na zápis do logu událostí; worker neběží, takže až na strop. */
+    public static function real(): void
+    {
+        self::switch(fn (float $seconds): bool => (new EventLogWait)->wait($seconds));
+    }
+
+    /** @internal zástupce čekání z {@see self::install()} */
+    public static function waitFor(float $seconds): bool
+    {
+        return self::$wait === null ? false : (self::$wait)($seconds);
+    }
+
+    /** @param  Closure(float): bool  $wait */
+    private static function switch(Closure $wait): void
+    {
+        self::$waits = 0;
+        self::$wait = $wait;
+    }
+}

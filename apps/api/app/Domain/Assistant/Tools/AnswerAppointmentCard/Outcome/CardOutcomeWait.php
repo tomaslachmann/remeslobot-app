@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome;
+
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\CardConversation;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Contracts\Container\Container;
+
+/**
+ * Po odpovědi větou tah krátce počká na výsledek karty (#1821, ADR 0049 zásady 2–4). Příkaz karty neprovádí: provede ho
+ * vykonavatel mimo tah stejně jako po ťuknutí a výsledek zapíše do rozhovoru řemeslníka záznamem, který je vstupem tahu
+ * ({@see CardConversation::outcomeStartsTurn()}). Tady se jen čeká, než ten záznam v rozhovoru je; běžící tah si ho pak
+ * vezme jako vstup hned po kole nástrojů (vstupy za běhu, #844) a navazující job tahu ho za kurzorem tahu už nenajde.
+ * Když se nedočká, záznam spustí další tah. Výsledek tak dostane právě jeden tah bez značky „doručeno“.
+ *
+ * TODO(#1828): u karty z jeho rozhovoru je tím záznamem zatím věta, kterou kód zapíše za něj („Schváleno, je to hotové.“),
+ * jako po ťuknutí; výsledek od systému místo ní je krok K1b.
+ *
+ * Čeká probuzením zápisem do logu událostí ({@see EventWait}) jako worker konzumentů, ne spánkem ve smyčce; po každém
+ * probuzení se jednou podívá, nejvýš {@see self::SECONDS}. Firma s odloženým zpracováním událostí nečeká vůbec: výsledek
+ * přijde, až se zpracování dožene.
+ */
+final readonly class CardOutcomeWait
+{
+    /**
+     * Strop čekání (s). Po celou dobu drží tah worker; živá zkouška 6. 12. 2026 měla od odpovědi k výsledku 4–5 s
+     * (návrh architekta k #1819, spor 5). Upraví ho měření P2.
+     */
+    public const float SECONDS = 6.0;
+
+    public function __construct(
+        private CardConversation $cards,
+        private EntryKinds $kinds,
+        private EventWait $events,
+        /** Registr konzumentů jen ve chvíli čtení: jeho konzumenti přes nástroje tahu závisí na tomhle čekání (cyklus). */
+        private Container $container,
+    ) {}
+
+    /** Počká na výsledek karty `$proposalId`, na kterou tah `$turn` právě odpověděl. Mimo transakci. */
+    public function await(AssistantTurn $turn, string $proposalId): OutcomeDelivery
+    {
+        $reports = CompanyContext::run($turn->companyId, function () use ($proposalId): bool {
+            $card = Proposal::query()->find($proposalId);
+
+            return $card !== null && $this->cards->outcomeStartsTurn($card);
+        });
+        if (! $reports) {
+            return OutcomeDelivery::Unreported;
+        }
+        if (CompanyContext::run($turn->companyId, fn () => $this->container->make(EventConsumers::class)->blockedInCurrentCompany()) !== []) {
+            return OutcomeDelivery::Pending;
+        }
+
+        // Monotónní čas jako v {@see \App\Support\Database\Wakeup}: posun hodin systému strop neposune.
+        $deadline = hrtime(true) + (int) (self::SECONDS * 1e9);
+        while (! $this->reported($turn, $proposalId)) {
+            $left = ($deadline - hrtime(true)) / 1e9;
+            if ($left <= 0 || ! $this->events->wait($left)) {
+                return $this->reported($turn, $proposalId) ? OutcomeDelivery::Reported : OutcomeDelivery::Pending;
+            }
+        }
+
+        return OutcomeDelivery::Reported;
+    }
+
+    /**
+     * Je výsledek karty v rozhovoru řemeslníka tahu jako záznam, který je vstupem tahu (jeho druh nebo výsledek od systému)?
+     *
+     * @phpstan-impure čte databázi, kterou mezitím mění vykonavatel
+     */
+    private function reported(AssistantTurn $turn, string $proposalId): bool
+    {
+        $kinds = [...$this->kinds->writtenBy(EntryAuthor::Tradesman), ...$this->kinds->systemInputs()];
+
+        return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run($turn->subjectId, fn (): bool => ConversationEntry::query()
+            ->where('proposal_id', $proposalId)->whereIn('kind', $kinds)->exists()));
+    }
+}

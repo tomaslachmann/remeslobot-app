@@ -4,6 +4,7 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Actions\ActorKind;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -16,7 +17,8 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil:
  * u karty z jeho rozhovoru odpověď zapsaná za něj, u neprovedené karty z místnosti, jejíž výsledek jde tomu, kdo ji
  * vyřídil, výsledek od systému bez věty za něj (ADR 0049, #1820). Když kartu z cizího rozhovoru vyřídí kolega (#777),
- * řekne to vlastníkovi jen věta od Báry a tah nevznikne.
+ * řekne to vlastníkovi jen věta od Báry a tah nevznikne. Výsledek karty z místnosti, na kterou odpověděl větou
+ * v rozhovoru, je vstupem tahu i po úspěchu ({@see self::outcomeStartsTurn()}, #1821); podnět z vyřízení se tím neřídí.
  */
 final readonly class CardConversation
 {
@@ -94,6 +96,18 @@ final readonly class CardConversation
             && ! $this->byColleague($proposal, $userId)
             && $type instanceof SpokenAnswerType
             && $type->spokenAnswer($proposal) !== null;
+    }
+
+    /**
+     * Spustí záznam výsledku karty tah v rozhovoru řemeslníka? Jako {@see self::startsTurn()} a navíc karta z místnosti,
+     * na kterou odpověděl větou v rozhovoru (uložená odpověď nese jeho zprávy, {@see Answer::messageOf()}): výsledek si
+     * vezme tah, který na něj po odpovědi čekal, jinak spustí další (ADR 0049 zásady 3 a 4, #1821). Po ťuknutí zůstává
+     * úspěch bez tahu (#802). Platí už před vyřízením, na výsledku karty z místnosti s odpovědí větou nezávisí.
+     */
+    public function outcomeStartsTurn(Proposal $proposal): bool
+    {
+        return $this->startsTurn($proposal)
+            || ($this->owner($proposal) === null && Answer::messageOf($proposal->answer ?? []) !== null && $this->outcomeRecipient($proposal) !== null);
     }
 
     private function privateSubject(Proposal $proposal): bool

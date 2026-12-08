@@ -115,14 +115,15 @@ final readonly class ProposalEntries implements Consumer
 
     /**
      * Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. Neprovedená karta zapíše jeden
-     * výsledek od systému, který tah spustí (#823, #1820): věta za řemeslníka se nepíše (ADR 0049, zásada 5).
+     * výsledek od systému, který tah spustí (#823, #1820): věta za řemeslníka se nepíše (ADR 0049, zásada 5). Tah spustí
+     * i výsledek karty, na kterou odpověděl větou (#1821): vezme si ho tah, který na něj čekal, nebo další.
      */
     private function outcome(StoredEvent $event, Proposal $proposal): void
     {
         $decider = $this->cards->outcomeRecipient($proposal);
 
         if ($decider !== null) {
-            $body = $this->cards->startsTurn($proposal) ? [SystemInput::STARTS_TURN => true] : [];
+            $body = $this->cards->outcomeStartsTurn($proposal) ? [SystemInput::STARTS_TURN => true] : [];
             $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, $body, proposalId: $proposal->id));
         }
     }

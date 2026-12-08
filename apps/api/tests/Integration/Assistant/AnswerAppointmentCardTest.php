@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -46,6 +47,7 @@ afterEach(function () {
 });
 
 beforeEach(function () {
+    CardOutcomeWaits::install();
     TradesmanTurns::install();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
@@ -117,9 +119,8 @@ it('„potvrď mu to“, jedna čekající karta: potvrzeno a zákazník dostane
     $answered = Proposals::load($this->company, $card);
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', AnswerAppointmentCardTool::NAME)->sole());
 
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::ANSWERED, 'confirm'), false]])
-        // Příkaz karty běží až v konzumentovi a může selhat: výsledek po zápisu dokončení netvrdí.
-        ->and($results[0][0])->toEndWith(AnswerAppointmentCardTool::NOT_DONE_YET)
+    // Příkaz karty provede vykonavatel mimo tah; nástroj na výsledek počká a řekne, na jaký příkaz karta vedla (#1821).
+    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment'), false]])
         ->and($answered->status)->toBe(ProposalStatus::Answered)
         ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.'])
         ->and($answered->answered_by)->toBe($this->scene->workerId)
@@ -168,7 +169,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $results = sentenceTurn($this, 'Jo, to mu pošli.', sentenceAnswer($time->id, 'to mu pošli', 'confirm', 'call_confirm'));
     $offers = Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $time->id);
 
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::ANSWERED, 'confirm'), false]])
+    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'propose_appointment_time'), false]])
         ->and(sentenceCommand($this, $time->id)[0])->toBe('propose_appointment_time')
         ->and(Proposals::load($this->company, $time->id)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingCustomer)

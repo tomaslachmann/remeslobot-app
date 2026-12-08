@@ -92,6 +92,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on; zrušení a obnovení nákladu `cancel_cost` (#1544) taky.
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
+ * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
@@ -116,6 +117,7 @@ const MODE_TOOLS = [
         'close_handoff',
         'create_job',
         'draft_customer_message',
+        'draft_quote',
         'forget_memory',
         'get_day_schedule',
         'get_free_time',

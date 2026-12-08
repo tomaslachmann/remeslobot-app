@@ -10,7 +10,6 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
-use App\Domain\Quotes\Content\QuoteContent;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\RunStatement;
@@ -24,7 +23,7 @@ use Tests\Support\Quotes;
 /*
  * Položky nabídky ze stejného převodu a ocenění jako koncept faktury (#1528): položky, jak je pošle model, převede
  * `SaidInvoiceLines`, ocení `DraftLines::priced()` s cenami firmy a nabídka z nich dostane jen `QuoteLine`
- * (`DraftLines::quoteLines()`). Druhý výpočet ani druhá validace položky nevzniká.
+ * s týmž dnem plnění a způsobem platby (`DraftLines::quoteContent()`, #1529). Druhý výpočet ani druhá validace položky nevzniká.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -57,11 +56,7 @@ function quotePricingPayer(): array
 function quotePricingDraft(Company $company, array $lines, string $phone = '777123456'): Result
 {
     $job = Jobs::create($company, People::create($company, 'Jan Novák', $phone));
-    $content = CompanyContext::run($company->id, function () use ($lines) {
-        $priced = quotePricingPriced($lines);
-
-        return new QuoteContent($priced->quoteLines(), $priced->priceBasis, (string) CompanyPrices::current([])->taxableDate);
-    });
+    $content = CompanyContext::run($company->id, fn () => quotePricingPriced($lines)->quoteContent(null));
 
     return CompanyActions::run($company, new CreateQuote($job, $content));
 }

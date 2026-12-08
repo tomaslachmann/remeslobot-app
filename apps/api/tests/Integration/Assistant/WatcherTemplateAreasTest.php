@@ -47,7 +47,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
  * | každá nabídka katalogu | má šablonu v registru šablon |
- * | zařazení šablon | neutrální bez oblasti, potvrzený termín a „ozvu se do …“ v termínech, šablona bez zařazení ve zprávách |
+ * | zařazení šablon | neutrální bez oblasti, potvrzený termín a „ozvu se do …“ v termínech, upomínka výslovně ve zprávách (#1613) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -177,5 +177,5 @@ it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzen
     'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, null],
     'potvrzený termín' => [AppointmentConfirmedTemplate::class, AppointmentsArea::class],
     '„ozvu se do …“' => [StillConfirmingTemplate::class, AppointmentsArea::class],
-    'šablona bez zařazení (upomínka)' => [ReminderTemplate::class, MessagesArea::class],
+    'upomínka (testovací šablona, výslovně zprávy)' => [ReminderTemplate::class, MessagesArea::class],
 ]);

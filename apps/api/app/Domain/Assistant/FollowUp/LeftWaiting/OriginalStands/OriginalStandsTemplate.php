@@ -6,6 +6,8 @@ use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
@@ -28,6 +30,16 @@ final readonly class OriginalStandsTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Oblast zpráv: stejně jako „ozve se vám sám“ slibuje, že se zákazníkovi ozve řemeslník.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return MessagesArea::class;
     }
 
     public function requires(): array

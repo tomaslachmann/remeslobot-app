@@ -3,6 +3,8 @@
 namespace Tests\Support\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use Carbon\CarbonImmutable;
@@ -15,6 +17,16 @@ final readonly class VisitTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Oblast zpráv: testovací šablona s tvrzením.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return MessagesArea::class;
     }
 
     public function requires(): array

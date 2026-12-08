@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\FollowUp\LeftWaiting;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use Illuminate\Support\Str;
@@ -26,6 +28,16 @@ final readonly class PrincipalWillReplyTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Oblast zpráv: slibuje, že se zákazníkovi ozve řemeslník sám, a nejde o termín ani peníze.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return MessagesArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

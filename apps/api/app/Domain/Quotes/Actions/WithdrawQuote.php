@@ -9,6 +9,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteWithdrawn;
@@ -27,7 +28,7 @@ use LogicException;
  * Třída rizika jako nastavení firmy: mění, co platí pro zákazníka, proto na potvrzení, dokud to řemeslník
  * nepovolí, a zákazník ji nikdy nespustí.
  */
-final readonly class WithdrawQuote implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class WithdrawQuote implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     public const string NOT_SENT = 'quote_not_withdrawable';
 

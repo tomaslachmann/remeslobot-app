@@ -10,6 +10,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\TradeAndRegionChanged;
@@ -19,7 +20,7 @@ use App\Domain\Company\Profile\TradesmanProfile;
  * Obor a region firmy (#571). Oba údaje celé nahradí: `null` nebo prázdný text údaj smaže.
  * Text je volný, kód mu nerozumí; zná ho model (ADR 0041). Znak NUL odmítne `Actions::run`.
  */
-final readonly class SetTradeAndRegion implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SetTradeAndRegion implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     public function __construct(
         public ?string $trade,

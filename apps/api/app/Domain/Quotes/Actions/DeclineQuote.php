@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteDeclined;
@@ -28,7 +29,7 @@ use App\Domain\Quotes\Quote;
  * a vstup téhle akce v `action_invocations`. Až důvod začne číst probuzení myšlení (#1533), musí ho
  * označit jako slova zákazníka.
  */
-final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
+final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     /** Nejdelší důvod ve znacích; stejnou mez drží CHECK `quotes_decline_reason_check`. */
     public const int REASON_LIMIT = 1000;

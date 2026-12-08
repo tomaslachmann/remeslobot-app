@@ -12,6 +12,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\BankAccounts\CzechAccountNumber;
 use App\Domain\Company\BankAccounts\InvalidAccountNumber;
@@ -33,7 +34,7 @@ use App\Support\Json\CanonicalJson;
  * Z rozhovoru ji navrhne Bára kartou `add_bank_account` (#1557, {@see self::fromApproved()}): podepsaná je pak zpráva
  * souhlasu s kartou, takže souhlas nejde přenést na jiný účet ani jinou kartu.
  */
-final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion, public ?string $approvedMessage = null) {}
 

@@ -13,6 +13,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -30,7 +31,7 @@ use App\Support\Json\CanonicalJson;
  * Z rozhovoru ji navrhne Bára kartou `set_default_bank_account` (#1557, {@see self::fromApproved()}) a podepsaná je
  * zpráva souhlasu s kartou, stejně jako u {@see AddBankAccount}.
  */
-final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(public string $bankAccountId, public int $expectedVersion, public ?string $approvedMessage = null) {}
 

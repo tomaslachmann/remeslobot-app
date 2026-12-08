@@ -9,6 +9,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
@@ -72,7 +73,7 @@ use LogicException;
  * nezastaví a přeověření u něj počítá jen události po souhlasu (#685); tiché hodiny a strop
  * platí dál. Souhlas u stropu (#665) platí pro jediný pokus a vynechá pouze kontrolu stropu, který zprávu stáhl.
  */
-final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** Zpráva je ve frontě moc dlouho (e-mail po 24 h): rozhodne řemeslník („Poslat i tak?“). */
     public const string EXPIRED = 'expired';

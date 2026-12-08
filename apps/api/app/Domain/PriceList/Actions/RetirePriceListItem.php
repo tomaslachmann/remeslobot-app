@@ -10,6 +10,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\PriceList\Events\PriceListItemRetired;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
@@ -26,7 +27,7 @@ use App\Support\Json\CanonicalJson;
  *
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
-final readonly class RetirePriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class RetirePriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(
         public string $itemId,

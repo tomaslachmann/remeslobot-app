@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\LostHolds;
@@ -25,7 +26,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * podržení prohrálo, říká {@see LostHolds::lostTo()}. Jiné časy zákazníkovi nabídne parťák
  * v myslícím tahu (ADR 0044); událost s tímto důvodem je pro něj podnět.
  */
-final readonly class ReleaseLostHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
+final readonly class ReleaseLostHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     public function __construct(
         public string $appointmentId,

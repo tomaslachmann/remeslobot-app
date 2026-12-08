@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
@@ -19,7 +20,7 @@ use App\Domain\People\Merge\UnmergedPerson;
  * člověk z jiné firmy nebo ID, které není UUID, je 404 přes {@see AggregateLookup}. Sloučený člověk je
  * odmítnutí `person_merged`: kontakt mu sloučení převedlo na výsledného.
  */
-final readonly class RemoveJobContact implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class RemoveJobContact implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(
         public string $jobId,

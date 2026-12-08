@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Jobs\JobCustomer;
@@ -18,7 +19,7 @@ use App\Domain\Jobs\JobCustomer;
  * nejde vrátit, příjemce dostane nový odkaz. Už odvolaný odkaz se nemění a událost se nezapíše
  * podruhé. Zákazník odkaz neodvolá (ani cizí, ani přes text zprávy); odkaz jiné firmy je 404.
  */
-final readonly class RevokePortalLink implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class RevokePortalLink implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
     public function __construct(public string $linkId) {}
 

@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
@@ -19,7 +20,7 @@ use App\Domain\Rooms\RoomMessage;
  * nepřevzal (`queued`), ani přechod, který §9.4 nedovolí (zpráva už je dál), nic nezmění:
  * `applied = false`.
  */
-final readonly class RecordDispatch implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class RecordDispatch implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(
         public string $messageId,

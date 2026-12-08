@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Internal\AppointmentAccess;
@@ -23,7 +24,7 @@ use App\Domain\Appointments\Internal\AppointmentStates;
  * {@see RequestUntilGranted} jako u {@see WithdrawHeldTime}: v rozhovoru se zákazníkem se provede rovnou, s povolením oblasti
  * proveď a oznam. Verze je povinná: zruší se jen termín ve verzi, kterou volající ověřil.
  */
-final readonly class CancelForCustomer implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted
+final readonly class CancelForCustomer implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted, WithoutArea
 {
     /** Termín není domluvený, nebo za zákazníka nejedná strana zákazníka ({@see AppointmentStates::cancelForCustomer()}). */
     public const string NOT_AGREED = 'not_agreed_appointment';

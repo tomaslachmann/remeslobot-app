@@ -3983,6 +3983,7 @@ export interface operations {
                 "filters[cost_state]"?: string;
                 "filters[allocation]"?: string;
                 "filters[currency]"?: string;
+                "filters[document_id]"?: string;
             };
             header?: never;
             path: {

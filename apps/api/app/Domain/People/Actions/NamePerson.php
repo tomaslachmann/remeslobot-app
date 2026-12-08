@@ -42,10 +42,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         if ($displayName === '' && $person->display_name === null) {
             throw new Rejection('person_has_no_name', 'Člověk zatím nemá jméno, napiš ho.');
         }
-        $forms = NameForms::fromModel($this->forms);
-        if ($forms === null || ($displayName !== '' && ! NameForms::storable($displayName))) {
-            throw new Rejection('invalid_name_forms', 'Jméno nebo jeho tvary nejsou úplné.');
-        }
+        $forms = NameForms::forAction($this->forms, $displayName);
 
         $before = self::described($person);
         $person->applyNameForms($forms);

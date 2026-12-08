@@ -97,8 +97,10 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
  * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
+ * Zakázku z věty řemeslníka založí `create_job` (#1573), jen v režimu řemeslník.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
+ * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -111,6 +113,7 @@ const MODE_TOOLS = [
         'cancel_mistaken_appointment',
         'clarify_cost',
         'close_handoff',
+        'create_job',
         'draft_customer_message',
         'draft_quote',
         'forget_memory',
@@ -142,6 +145,7 @@ const MODE_TOOLS = [
         'record_busy_time',
         'record_cost',
         'record_payment',
+        'record_person',
         'remember',
         'reverse_payment',
         'search_business_register',

@@ -59,6 +59,9 @@ const TOOL_ARGUMENTS = [
     'confirm_offered_time' => ['starts_at'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
     'create_enquiry' => ['separate_job', 'title'],
+    // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
+    // zakázky; mimo režim řemeslníka zákazníka neurčuje (`person()` vrací `null`), místnost nikdy, zbytek jsou údaje zakázky.
+    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'status', 'title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.
@@ -137,6 +140,9 @@ const TOOL_ARGUMENTS = [
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id'],
+    // Jen režim řemeslníka (#1563): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
+    // jméno, druh, role, kontakt a tvary; místnost ani zákazníka neurčují (`person()` vrací `null`).
+    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'person_id', 'phone', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

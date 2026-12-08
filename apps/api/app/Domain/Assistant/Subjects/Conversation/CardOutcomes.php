@@ -33,6 +33,12 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
+    /** Odpověděl na kartě sám (ťuknutím nebo slovy do karty). */
+    public const string VIA_CARD = 'card';
+
+    /** Odpověď za něj zapsala Bára podle jeho zpráv v rozhovoru (`answer_card`, `close_handoff`). */
+    public const string VIA_CONVERSATION = 'conversation';
+
     public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
@@ -80,7 +86,8 @@ final readonly class CardOutcomes
 
     /**
      * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce), a kudy odpověď přišla
-     * (`answered_via`, {@see Answer::viaOf()}, #1828). Odpověď nese i fakta výsledku (číslo dokladu, co neodešlo), proto
+     * (`answered_via`: odpověď z rozhovoru nese jeho zprávy, {@see Answer::messageOf()}, odpověď z karty ne; #1828).
+     * TODO(#1613): část C přidá odpověď dohody. Odpověď nese i fakta výsledku (číslo dokladu, co neodešlo), proto
      * ji má i výsledek od systému. Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy
      * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
      * orchestrátora k review #1177 L3-2).
@@ -99,7 +106,7 @@ final readonly class CardOutcomes
             'text' => $this->wording->of($proposal),
             'answer' => $own ? $this->wording->answer($proposal) : null,
             // Stažení odpověď nemá, kudy přišla, neříká.
-            'answered_via' => $own && $proposal->answered_by !== null ? Answer::viaOf($proposal->answer ?? []) : null,
+            'answered_via' => $own && $proposal->answered_by !== null ? (Answer::messageOf($proposal->answer ?? []) === null ? self::VIA_CARD : self::VIA_CONVERSATION) : null,
         ];
     }
 

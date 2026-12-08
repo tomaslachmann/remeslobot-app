@@ -2,6 +2,7 @@
 
 namespace App\Domain\Jobs;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
@@ -34,6 +35,9 @@ final class Job extends Model
 {
     use BelongsToCompany, HasUuids;
 
+    /** Nejdelší název zakázky ve znacích (sloupec `jobs.title`). */
+    public const int TITLE_MAX_LENGTH = 255;
+
     protected $table = 'jobs';
 
     protected $guarded = [];
@@ -47,6 +51,22 @@ final class Job extends Model
             'job_site_offered_place_ids' => 'array',
             'version' => 'integer',
         ];
+    }
+
+    /**
+     * Název zakázky bez okolních mezer; prázdný nebo příliš dlouhý je odmítnutí `invalid_title`.
+     * Jediná definice mezí názvu pro založení i přejmenování.
+     *
+     * @throws Rejection
+     */
+    public static function checkedTitle(string $title): string
+    {
+        $title = trim($title);
+        if ($title === '' || mb_strlen($title) > self::TITLE_MAX_LENGTH) {
+            throw new Rejection('invalid_title', 'Zakázka musí mít název do '.self::TITLE_MAX_LENGTH.' znaků.');
+        }
+
+        return $title;
     }
 
     /**

@@ -7,9 +7,11 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ClosableInConversationType;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\InitiatedBy;
@@ -241,4 +243,53 @@ it('vzorek každého obsahu a druhu, na který jde odpovědět větou, dá model
         ->and($questions['question:appointment_time'])->not->toContain('accepted_time')
         // Schválení, jehož text skládá aplikace z příkazu, znění nemá: model čte `payload.command` (stav z části 1).
         ->and(contentsQuestion('approval', ['command' => ['type' => 'test_command', 'input' => []]]))->toBeNull();
+});
+
+it('karta, na kterou větou odpovědět nejde, modelu znění otázky nedá, ani když ho její obsah má', function () {
+    // Obsah s vlastním zněním otázky, který nenese značku odpovědi větou (žádný ze stávajících takový není).
+    $silent = new readonly class extends QuestionContentModule
+    {
+        public function name(): string
+        {
+            return 'test_no_sentence';
+        }
+
+        public function validate(array $payload, string $code): void {}
+
+        protected function shape(): array
+        {
+            return PayloadSchema::object(['kind' => PayloadSchema::names($this->name())]);
+        }
+
+        public function options(array $payload): array
+        {
+            return ['ano', 'ne'];
+        }
+
+        public function command(array $payload, array $answer): null
+        {
+            return null;
+        }
+
+        public function spokenQuestion(array $payload): string
+        {
+            return 'Zeptat se?';
+        }
+    };
+    app()->instance(QuestionContents::class, new QuestionContents([...app(QuestionContents::class)->all(), $silent]));
+    app()->forgetInstance(ProposalTypes::class);
+    $types = app(ProposalTypes::class);
+    $card = (new Proposal)->forceFill(['type' => QuestionType::NAME, 'payload' => ['kind' => 'test_no_sentence'], 'requires_signature' => false]);
+
+    expect($types->find(QuestionType::NAME)->spokenQuestion($card))->toBe('Zeptat se?')
+        ->and($types->sentenceAnswersOf($card))->toBeNull()
+        ->and($types->sentenceQuestionOf($card))->toBeNull();
+});
+
+it('strop u karty bez stažené zprávy (před #682) znamená jen větu o stropu, bez otázky a možností', function () {
+    $content = new InitiatedLimitContent;
+    $payload = ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3];
+
+    expect($content->relayedQuestion($payload))->toBe(sprintf(InitiatedLimitContent::SENTENCE, 3, '2026-11-09'))
+        ->and($content->relayedQuestion($payload))->not->toContain('send_anyway')->not->toContain('do_not_send');
 });

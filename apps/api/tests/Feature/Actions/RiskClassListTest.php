@@ -228,8 +228,13 @@ function approvedActionClasses(): array
         // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
         'App\Domain\Quotes\Actions\AcceptQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
+        // Odmítnutí zákazníkem (#1542) jako přijetí; smazání neodeslaného konceptu jako koncept; stažení odeslané
+        // nabídky (#1541) mění, co platí pro zákazníka, proto na povolení jako nastavení (rozhodnutí implementátora 8. 12. 2026).
+        'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
+        'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
+        'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.

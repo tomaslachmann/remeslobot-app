@@ -5,26 +5,27 @@ namespace App\Domain\Assistant\Tools\DraftQuote;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\People\Person;
+use App\Domain\Quotes\Quote;
+use Illuminate\Database\Query\Builder;
 
 /**
  * Zakázka nové nabídky z volání `draft_quote` (#1529). Zakázku určí `job_id` (zakázka firmy tahu, cizí skryje RLS),
  * jinak zákazník (`name`, `person_id`, {@see PersonTargets::certain()}) a jeho jediná otevřená zakázka
  * ({@see JobLookup::forPerson()}): má-li jich víc, nic se nezaloží a Bára dostane výpis, ze kterého se zeptá; bez
  * otevřené zakázky řekne, že ji je potřeba nejdřív založit. Zakázku nástroj nezakládá (patří do story Poptávka
- * a zakázka). Ověření zakázky a člověka sdílí s fakturou z věty (`InvoiceJob`); výběr se liší jen tím, že nabídka
- * jde na otevřenou zakázku (#1529), kdežto faktura na kteroukoli. Volá se ve firmě tahu.
+ * a zakázka). Ověření zakázky a člověka sdílí s fakturou z věty ({@see JobOrCustomer}); výběr se liší jen tím, že
+ * nabídka jde na otevřenou zakázku (#1529), kdežto faktura na kteroukoli. Volá se ve firmě tahu.
  */
 final class QuoteJob
 {
     public const string NOT_DRAFTED = 'Nabídka nevznikla: ';
-
-    private const int CANDIDATES = 5;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_DRAFTED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
@@ -43,20 +44,9 @@ final class QuoteJob
     /** Zakázka z volání, nebo rada modelu. */
     public static function of(ToolCall $call, AssistantTurn $turn): Job|ToolOutcome
     {
-        // Vyplněné `job_id`, které zakázku neurčí, je chyba, ne přechod na jméno zákazníka (jako u faktury).
-        $given = $call->input['job_id'] ?? null;
-        if (is_string($given) && trim($given) !== '') {
-            $jobId = JobPerson::knownJobId($call, $turn);
-
-            return $jobId === null ? ToolOutcome::error(self::NO_JOB) : Job::query()->findOrFail($jobId);
-        }
-        $named = array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
-        if ($named === []) {
-            return ToolOutcome::error(self::NO_JOB);
-        }
-        [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
-        if ($person === null) {
-            return PersonTargets::unresolved(DraftQuoteTool::NAME, $candidates, self::AFTER_CANDIDATES);
+        $person = JobOrCustomer::of($call, $turn, DraftQuoteTool::NAME, self::NO_JOB, self::AFTER_CANDIDATES);
+        if (! $person instanceof Person) {
+            return $person;
         }
         $open = app(JobLookup::class)->forPerson($person->id);
 
@@ -67,10 +57,29 @@ final class QuoteJob
         };
     }
 
-    /** @param list<Job> $open */
+    /**
+     * Rozpracovaný koncept nabídky zakázky, do kterého nástroj bez `quote_id` zapíše místo nové nabídky (jako čekající
+     * koncept faktury, `InvoiceJob::draft()`), nebo `null`. Koncept je nabídka s neodeslanou verzí, která ještě není
+     * přijatá; je-li jich víc, nejstarší.
+     */
+    public static function draft(Job $job): ?Quote
+    {
+        return Quote::query()->where('job_id', $job->id)->where('state', '!=', Quote::ACCEPTED)
+            ->whereExists(fn (Builder $revisions) => $revisions->from('quote_revisions')->whereColumn('quote_revisions.quote_id', 'quotes.id')->whereNull('sent_at'))
+            ->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Výpis otevřených zakázek pro otázku, kterou zakázku, se stejným stropem jako u faktury.
+     *
+     * @param  list<Job>  $open
+     */
     private static function which(array $open): ToolOutcome
     {
-        $listed = SourcedResult::of(DraftQuoteTool::NAME, ['open_jobs' => array_map(CustomerJobs::facts(...), $open)]);
+        $listed = SourcedResult::of(DraftQuoteTool::NAME, [
+            'open_jobs' => array_map(CustomerJobs::facts(...), array_slice($open, 0, JobOrCustomer::OFFERED_OPEN)),
+            'all_open_jobs' => count($open),
+        ]);
 
         return $listed->saying($listed->text."\n\n".self::WHICH);
     }

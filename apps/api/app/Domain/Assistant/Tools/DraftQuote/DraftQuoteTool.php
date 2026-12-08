@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -26,6 +27,7 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -41,6 +43,8 @@ use Illuminate\Support\Str;
  *
  * Třída nástroje je založení nabídky (volné za uživatele, zákazník nikdy). Jen v režimu řemeslník; vlastníka od člena
  * nástroj nerozlišuje.
+ *
+ * @phpstan-import-type StoredLine from DraftLine
  */
 final readonly class DraftQuoteTool implements TurnTool
 {
@@ -61,9 +65,15 @@ final readonly class DraftQuoteTool implements TurnTool
     public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. Zeptej se řemeslníka na sazbu a pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    public const string INTO_DRAFT = ' Zakázka už měla rozpracovaný koncept nabídky, takže nová nabídka nevznikla a položky se zapsaly do něj (jeho quote_id je výše).';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string REPLACED = ' Koncept měl i položky, které v novém seznamu nejsou, a ty z něj zmizely: %s. Seznam položek nahrazuje celý koncept; jestli mají platit i ty, řekni to řemeslníkovi a pošli draft_quote znovu se všemi položkami najednou.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept cenové nabídky k zakázce, nebo jeho nabídku upraví. Zákazníkovi nic neodejde. '
         .'Novou nabídku: pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou otevřenou zakázku, jinak ti řekne, na co se zeptat. Zakázku kvůli nabídce nezakládej. '
-        .'Úpravu (jiná cena, položka navíc nebo pryč): pošli quote_id nabídky z výsledku tohoto nástroje; bez quote_id vznikne nová nabídka. '
+        .'Úpravu (jiná cena, položka navíc nebo pryč): pošli quote_id nabídky z výsledku tohoto nástroje; bez quote_id se zapíše do rozpracovaného konceptu nabídky zakázky, a jen když žádný není, vznikne nová nabídka. '
         .'Seznam položek je vždy úplný a nahradí položky nabídky, takže pošli všechny položky, které v ní mají být, i ty dřívější. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
@@ -122,26 +132,38 @@ final readonly class DraftQuoteTool implements TurnTool
     }
 
     /**
-     * Nová nabídka nebo nová verze s částkou z kódu, nebo proč nevznikla. Obnovený tah zapíše jen jednou (klíč z volání)
-     * a řekne totéž, co původní.
+     * Nová nabídka nebo nová verze s částkou z kódu, nebo proč nevznikla. Bez `quote_id` zapíše do rozpracovaného konceptu
+     * nabídky zakázky ({@see QuoteJob::draft()}), jako faktura do čekajícího konceptu; novou nabídku založí, jen když
+     * zakázka koncept nemá. Obnovený tah se nejdřív podívá, jestli zápis pod klíčem volání už proběhl, a řekne totéž
+     * jako původní tah, jen bez výčtu zmizelých položek (ten jde říct jen při zápisu, jako u faktury).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $company = $run->turn->companyId;
+        $key = "{$run->idempotencyKey}:quote";
+        $intoDraft = self::quoteId($call) === null;
+        foreach ([CreateQuote::class, EditQuote::class] as $type) {
+            $done = $this->actions->completed($run->actor(), $type, $key);
+            if ($done !== null) {
+                return CompanyContext::run($company, fn () => $this->outcome($done, $intoDraft && $type === EditQuote::class, ''));
+            }
+        }
         $prepared = CompanyContext::run($company, fn () => $this->prepare($call, $run));
         if ($prepared instanceof ToolOutcome) {
             return $prepared;
         }
-        [$command, $priced] = $prepared;
-        $result = $this->actions->run($run->actor(), $command, "{$run->idempotencyKey}:quote");
+        [$command, $before, $lines] = $prepared;
+        $result = $this->actions->run($run->actor(), $command, $key);
+        $replaced = $result->ok() && $before !== [] ? ReplacedLines::sentence($before, $lines, self::REPLACED) : '';
 
-        return CompanyContext::run($company, fn () => $this->outcome($result, $priced));
+        return CompanyContext::run($company, fn () => $this->outcome($result, $intoDraft && $command instanceof EditQuote, $replaced));
     }
 
     /**
-     * Příkaz zápisu s oceněnými položkami, nebo rada modelu: nabídka z `quote_id`, jinak zakázka, položky a platnost.
+     * Příkaz zápisu, položky upravované verze a nové položky, nebo rada modelu: nabídka z `quote_id`, jinak zakázka a její
+     * rozpracovaný koncept, položky a platnost.
      *
-     * @return array{0: CreateQuote|EditQuote, 1: DraftLines}|ToolOutcome
+     * @return array{0: CreateQuote|EditQuote, 1: list<DraftLine>, 2: list<DraftLine>}|ToolOutcome
      */
     private function prepare(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
@@ -158,23 +180,26 @@ final readonly class DraftQuoteTool implements TurnTool
         if ($job instanceof ToolOutcome) {
             return $job;
         }
+        $quote ??= QuoteJob::draft($job);
         try {
             $prices = CompanyPrices::current([]);
             $priced = DraftLines::priced(SaidInvoiceLines::from($call->input['lines'] ?? null), $prices, $prices->taxableDate, PaymentMethod::Cashless);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(QuoteJob::NOT_DRAFTED.$rejection->getMessage());
         }
-        $validUntil = QuoteValidity::of($call->input['valid_days'] ?? null, $prices->taxableDate, $job, $quote?->latestRevision(), $run->turn->startedAt);
+        $current = $quote?->latestRevision();
+        $validUntil = QuoteValidity::of($call->input['valid_days'] ?? null, $prices->taxableDate, $job, $current, $run->turn->startedAt);
         if ($validUntil instanceof ToolOutcome) {
             return $validUntil;
         }
         $content = $priced->quoteContent($validUntil);
+        $command = $quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content);
 
-        return [$quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content), $priced];
+        return [$command, $current === null ? [] : self::linesOf($current), $priced->lines];
     }
 
     /** Výsledek zápisu pro model: nabídka, verze a součty z uložené verze, nebo důvod odmítnutí. */
-    private function outcome(Result $result, DraftLines $priced): ToolOutcome
+    private function outcome(Result $result, bool $intoDraft, string $replaced): ToolOutcome
     {
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, ($result->data['code'] ?? null) === 'quote_closed' ? self::CLOSED : QuoteJob::NOT_DRAFTED.(string) $result->reason);
@@ -182,7 +207,7 @@ final readonly class DraftQuoteTool implements TurnTool
         $revisionId = $result->data['revision_id'] ?? null;
         $revision = QuoteRevision::query()->whereKey(is_string($revisionId) ? $revisionId : '')->firstOrFail();
         $totals = $revision->totals;
-        $estimated = array_keys(array_filter($priced->lines, fn (DraftLine $line) => $line->vatEstimated));
+        $estimated = array_column(array_filter($revision->lines(), fn (array $line) => ($line['vat_estimated'] ?? false) === true), 'position');
         $listed = SourcedResult::of(self::NAME, [
             'quote_id' => $revision->quote_id,
             'version' => $result->data['version'] ?? null,
@@ -191,9 +216,24 @@ final readonly class DraftQuoteTool implements TurnTool
             'payable_said' => $revision->spokenPayable(),
             'totals' => ['base' => $totals['base'] ?? null, 'vat' => $totals['vat'] ?? null, 'total' => $totals['total'] ?? null, 'payable' => $totals['payable'] ?? null],
         ]);
-        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(fn (int $index) => (string) ($index + 1), $estimated)));
+        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(strval(...), $estimated)));
 
-        return new ToolOutcome($listed->text."\n\n".self::DRAFTED.$vat, actionInvocationId: $result->invocationId);
+        return new ToolOutcome($listed->text."\n\n".self::DRAFTED.($intoDraft ? self::INTO_DRAFT : '').$vat.$replaced, actionInvocationId: $result->invocationId);
+    }
+
+    /**
+     * Položky verze `$revision` jako položky konceptu, pro výčet zmizelých ({@see ReplacedLines}).
+     *
+     * @return list<DraftLine>
+     */
+    private static function linesOf(QuoteRevision $revision): array
+    {
+        /** @var list<StoredLine> $rows */
+        $rows = DB::table('quote_lines')->where('revision_id', $revision->id)->orderBy('position')
+            ->get(['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'])
+            ->map(fn (object $row) => (array) $row)->values()->all();
+
+        return array_map(DraftLine::fromRow(...), $rows);
     }
 
     /** `quote_id` z volání jako UUID malými písmeny, nebo `null`. */

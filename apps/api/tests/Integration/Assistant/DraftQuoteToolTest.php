@@ -52,6 +52,8 @@ use Tests\Support\Rules;
  * | dvě otevřené zakázky | nic se nezapíše; výpis otevřených zakázek a otázka, kterou |
  * | zákazník bez zakázky / jen s hotovou | nic se nezapíše; Bára řekne, že zakázku je potřeba založit |
  * | úprava konceptu („dlažba je za 1 300“) | `EditQuote` přepíše koncept, verze nabídky se posune, platnost zůstane |
+ * | další věta bez `quote_id` (paměť nástrojů prázdná), zakázka má rozpracovaný koncept | zapíše do něj, druhá nabídka nevznikne; Bára dostane jeho `quote_id`, že nová nevznikla, a výčet zmizelých položek |
+ * | úprava odeslané nabídky s propadlou platností bez `valid_days` | nic se nezapíše, Bára se na platnost zeptá jako u nové |
  * | úprava odeslané nabídky | nová verze konceptu, odeslaná zůstane beze změny |
  * | úprava přijaté nabídky | odmítnuto, Bára dostane, že přijatou upravit nejde, a nabídne novou nabídku |
  * | plátce, volná položka bez sazby | koncept s odhadem sazby; Bára dostane, u kterých položek se zeptat na sazbu |
@@ -157,6 +159,30 @@ it('úprava konceptu přepíše koncept a posune verzi nabídky; bez valid_days 
     expect($error)->toBeFalse()
         ->and(($this->body)($text))->toMatchArray(['quote_id' => $quote, 'version' => 2, 'revision_no' => 1, 'valid_until' => ($this->until)(30)])
         ->and(($this->quotes)()[0]['revisions'])->toBe([[1, false, ($this->until)(30), 3360000]]);
+});
+
+it('další věta bez quote_id zapíše do rozpracovaného konceptu zakázky, druhá nabídka nevznikne', function () {
+    $quote = ($this->drafted)();
+
+    [[$text, $error]] = ($this->call)(['lines' => [[...$this->lines[0], 'unit_price' => 130000]]]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->body)($text))->toMatchArray(['quote_id' => $quote, 'version' => 2, 'revision_no' => 1])
+        ->and($text)->toContain(DraftQuoteTool::DRAFTED.DraftQuoteTool::INTO_DRAFT.' Koncept měl i položky')->toContain('Práce, 1 ')
+        ->and(array_map(fn (array $quote) => [$quote['version'], $quote['revisions']], ($this->quotes)()))->toBe([[2, [[1, false, ($this->until)(30), 1560000]]]]);
+});
+
+it('úprava odeslané nabídky s propadlou platností bez valid_days se zeptá na platnost a nic nezapíše', function () {
+    $company = $this->scene->company;
+    $quote = ($this->drafted)();
+    CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) Companies::find($company->id)->today()->plusDays(-1), $quote]));
+    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    $before = ($this->quotes)();
+
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null]);
+
+    expect([$text, $error])->toBe([QuoteValidity::ASK, true])
+        ->and(($this->quotes)())->toBe($before);
 });
 
 it('úprava odeslané nabídky je nová verze konceptu; odeslaná zůstane', function () {

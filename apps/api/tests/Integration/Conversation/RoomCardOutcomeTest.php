@@ -152,7 +152,8 @@ it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schvá
     expect($inputs)->toHaveCount(1)
         ->and($inputs[0])->toMatchArray(['from' => 'failed_decision', 'body' => ''])->not->toHaveKey('id')
         ->and($inputs[0]['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?', 'failure_reason' => 'Testovací příkaz odmítnut.'])
-        ->and($inputs[0]['outcome'])->toMatchArray(['text' => 'Poslat odpověď?', 'result' => 'failed'])->not->toHaveKey('customer_message');
+        // Znění a důvod nese `in_reply_to`, výtah karty je neopakuje; zpráva zákazníka v obalu vstupu není (#1717).
+        ->and($inputs[0]['outcome'])->toMatchArray(['type' => 'approval', 'result' => 'failed'])->not->toHaveKeys(['text', 'answer', 'customer_message']);
 
     replayOutcome($scene, $card);
     TradesmanTurns::run($approver);

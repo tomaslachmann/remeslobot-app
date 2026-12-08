@@ -48,6 +48,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function __construct(
         private EntryKinds $kinds,
         private EntryDigest $digest,
+        private CardAnswers $cardAnswers,
         private WaitingProposals $waiting,
         private SpokenWindow $window,
     ) {}
@@ -77,9 +78,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
             }
 
             $entries = array_values($query->get()->all());
-            $answers = $this->digest->answers($entries);
+            $answers = $this->cardAnswers->answers($entries);
             $facts = $this->digest->facts($entries);
-            $outcomes = $this->digest->systemOutcomes($entries);
+            $outcomes = $this->cardAnswers->systemOutcomes($entries);
 
             // Výsledek karty od systému nemá text ani `id` pro tvrzení: slova řemeslníka to nejsou (ADR 0049 zásada 5).
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(

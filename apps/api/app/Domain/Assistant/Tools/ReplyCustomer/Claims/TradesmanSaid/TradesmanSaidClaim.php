@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * Tvrzení `tradesman_said` (návrh §2.2 diktát řemeslníka V2, #181): zpráva zákazníkovi stojí na tom, co řemeslník
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky
- * ({@see EntryDigest::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
+ * ({@see CardAnswers::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
  * diktátem, ne se scénářem ({@see DraftCustomerMessageTool}).
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok),
@@ -68,7 +68,7 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
             return null;
         }
         // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
-        $answer = app(EntryDigest::class)->answers([$entry])[$entry->id] ?? null;
+        $answer = app(CardAnswers::class)->answers([$entry])[$entry->id] ?? null;
         // Text, který za něj po vyřízení karty zapsal kód, jeho výrok není (#1823, pokus P1).
         if ($answer !== null && $answer['written_for_him']) {
             return null;

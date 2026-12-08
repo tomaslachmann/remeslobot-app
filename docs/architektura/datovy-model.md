@@ -279,7 +279,7 @@ erDiagram
   documents ||--o{ payment_allocations : ""
   payments ||--o{ payment_allocations : ""
   documents ||--o{ dunning_notices : ""
-  jobs ||--o{ receipts : ""
+  jobs ||--o{ costs : ""
   jobs ||--o| handover_protocols : ""
 ```
 
@@ -298,7 +298,7 @@ erDiagram
 | `payment_allocations` | `payment_id`, `document_id`, `amount` | součet alokací na dokladu ≤ jeho celková částka; součet alokací platby ≤ platba |
 | `document_billing_state` | `document_id`, `state`, `paid_amount`, `overdue_since` | odvozená |
 | `dunning_notices` [A] | `document_id`, `stage` (1–3), `state` (`proposed`, `queued`, `sent`, `cancelled`), `message_id`, `paid_check` (`asked`, `confirmed_unpaid`) | bez banky: před každou upomínkou otázka „zaplatil?“ |
-| `receipts` [A] | `file_id`, `vendor_person_id`, `total`, `lines jsonb`, `job_id`, `treatment` (`rebill`, `cost`), `month` | účtenka není doklad řemeslníka |
+| `costs` | `job_id` (null = režie), `file_id` (UNIQUE s firmou, fotka účtenky), `origin` (`receipt_photo`, `spoken`), `supplier`, `description`, `purchased_on date`, `total bigint`, `currency`, `vat_amount`, `unclear_fields jsonb`, `needs_clarification` (generovaný), `cancelled_at`, `version` | náklad firmy a účtenka (dříve plánovaná `receipts`, `treatment` zrušen): účtenka není doklad řemeslníka; CHECKy původu, částek (`1…2^53 − 1`, DPH nejvýš částka) a měny, účtenka z fotky má vždy soubor; zrušení je stav (`cancelled_at`), mazání zakáže trigger `require_action_for_delete`; `version` posouvá výslovně každá akce nad nákladem (ADR 0038), `CorrectCost` ji hlídá; jistou zakázku, částku, datum či popis opravuje `CorrectCost`, nejasné doplňuje `ClarifyCost` |
 | `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
 
 Jednotky ceníku, nabídky a dokladů jsou pevný výčet `Unit` (#123): m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl a role. Kód jednotky nepřevádí; počítá se jen v jednotce položky; neznámou řečenou jednotku parťák vyjasní otázkou. Nákupní seznam v Zápisníku má vlastní volnou jednotku.

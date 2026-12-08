@@ -116,6 +116,8 @@ function approvedActionClasses(): array
         'App\Domain\Costs\Actions\CancelCost' => $people,
         // Upřesnění nákladu (#504 B2): stejně jako zápis, doplní jen nejasné údaje.
         'App\Domain\Costs\Actions\ClarifyCost' => $people,
+        // Oprava jistých údajů nákladu (#1545, #1462, zakladatel 25. 11. 2026: „Sama na výslovný pokyn“): vnitřní evidence, hranice zápisu.
+        'App\Domain\Costs\Actions\CorrectCost' => $people,
         // Výslovná oprava částky z doložené účtenky (#1461) zachovává rozsah zápisu nákladů.
         'App\Domain\Costs\Actions\CorrectCostFromReceipt' => $people,
         // Odpojení omylem doložené fotky (#1461) vrací náklad do stavu po zápisu, se stejnou hranicí.

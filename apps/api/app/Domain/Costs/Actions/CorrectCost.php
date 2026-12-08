@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -15,7 +16,6 @@ use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostCorrected;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Opraví už jistý údaj zapsaného nákladu na výslovný pokyn řemeslníka (#1545 částka, popis a datum, #1462 zakázka;
@@ -56,8 +56,7 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
-        $cost = Str::isUuid($this->costId) ? Cost::query()->lockForUpdate()->find($this->costId) : null;
-        $cost ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
+        $cost = LockedAggregate::find(Cost::class, $this->costId);
         AggregateVersion::expect($cost, $this->expectedVersion);
         if ($cost->cancelled_at !== null) {
             throw new Rejection('cost_cancelled', 'Zrušený náklad se neopravuje, nejdřív ho obnov.');

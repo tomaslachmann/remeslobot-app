@@ -8,6 +8,8 @@ use App\Domain\Costs\Actions\AttachCostReceipt;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\ClarifyCost;
 use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\CorrectCostFromReceipt;
+use App\Domain\Costs\Actions\DetachCostReceipt;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Actions\RestoreCost;
 use App\Domain\Costs\Cost;
@@ -16,6 +18,7 @@ use App\Domain\Costs\CostTotals;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\TimeTravel;
@@ -196,6 +199,52 @@ it('odmítne starou verzi a každá jiná změna nákladu verzi zvýší', funct
 
     expect($stale->outcome)->toBe(Outcome::Conflict)
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'version' => 3])
+        ->and(($this->events)())->toBe([]);
+});
+
+it('doložení, oprava podle účtenky i odpojení fotky posouvají verzi, takže stará verze je konflikt', function () {
+    $cost = $this->turns->spoken(200000, 'cesta');
+    $file = $this->turns->photo(FileFixtures::png('doklad-verze'));
+    $steps = [
+        'doložení' => new AttachCostReceipt($cost, $file, 210000, 'CZK', 200000, 'CZK'),
+        'oprava podle účtenky' => new CorrectCostFromReceipt($file, (string) Str::uuid7()),
+        'odpojení' => new DetachCostReceipt($file),
+    ];
+
+    foreach ($steps as $step => $action) {
+        $seen = ($this->row)($cost)['version'];
+        expect(($this->run)($action)->ok())->toBeTrue($step)
+            ->and(($this->row)($cost)['version'])->toBe($seen + 1, $step)
+            ->and(($this->run)(new CorrectCost($cost, $seen, description: 'stará verze'))->outcome)->toBe(Outcome::Conflict, $step);
+    }
+    expect(($this->row)($cost)['description'])->toBe('cesta');
+});
+
+it('opakování bez změny verzi nezvýší', function () {
+    $cost = $this->turns->spoken(200000, 'cesta');
+    $file = $this->turns->photo(FileFixtures::png('doklad-opakovani'));
+    $attach = new AttachCostReceipt($cost, $file, 200000, 'CZK', 200000, 'CZK');
+    expect(($this->run)($attach)->ok())->toBeTrue();
+    $version = ($this->row)($cost)['version'];
+
+    $again = ($this->run)($attach);
+    $clarified = ($this->run)(new ClarifyCost($cost, total: 200000));
+
+    expect($again->data['already_attached'] ?? null)->toBeTrue()
+        ->and($clarified->data['unchanged'] ?? null)->toBeTrue()
+        ->and(($this->row)($cost)['version'])->toBe($version);
+});
+
+it('jeden poslaný údaj nejasný a druhý jistý: odmítne se celé volání a nic se nezapíše', function () {
+    $file = $this->turns->photo(FileFixtures::png('nejasna-kombinace'));
+    $created = ($this->run)(new RecordCost(CostOrigin::ReceiptPhoto, $file, $this->scene->jobId, 'Hornbach', '2026-11-20', null, null, null, ['total', 'currency']));
+    $cost = $created->data['cost_id'];
+    $before = ($this->row)($cost);
+
+    $refused = ($this->correct)($cost, 90000, jobId: $this->otherJob);
+
+    expect($refused->data['code'] ?? null)->toBe('unclear_field')
+        ->and(($this->row)($cost))->toBe($before)
         ->and(($this->events)())->toBe([]);
 });
 

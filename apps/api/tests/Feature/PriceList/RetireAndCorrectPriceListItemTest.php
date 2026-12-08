@@ -169,7 +169,7 @@ describe('oprava', function () {
             ->and(PriceList::load($a, $id))->state->toBe(PriceListItemState::Confirmed)->vat_code->toBe('standard');
     });
 
-    it('potvrzenou položku neopraví: cesta je vyřadit a přidat novou', function () {
+    it('potvrzenou položku neopraví: tu upraví úprava s podpisem', function () {
         $a = Companies::create('Hájek podlahy');
         $id = PriceList::confirmedItem($a);
 

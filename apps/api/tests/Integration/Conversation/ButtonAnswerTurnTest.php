@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
@@ -319,4 +320,25 @@ it('cizí firma odpověď na otázku z jiné firmy nedostane (404)', function ()
 
     expect(fn () => Proposals::answer($other, $stranger, $proposal, ['option' => 'Jany Novákové']))
         ->toThrow(ModelNotFoundException::class);
+});
+
+it('karta z místnosti s ťuknutou možností: historie nese jeho odpověď i výsledek karty u téhož záznamu (#802, #1828)', function () {
+    $room = Proposals::room($this->scene->company);
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'text', 'text' => ANSWER_QUESTION, 'options' => ['Jany Novákové', 'Petra Nováka']], $room,
+        turnId: Turns::finished($this->scene->company, AssistantMode::Customer, $room))));
+    answerDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'Jany Novákové']);
+    answerDrain();
+
+    $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
+    $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
+
+    // Odkaz na kartu z místnosti v jeho rozhovoru není: výsledek nese výsledek od systému s jeho odpovědí, jednou a bez zdvojené odpovědi.
+    expect($outcomes)->toHaveCount(1)
+        ->and($outcomes[0])->toMatchArray(['text' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION)])
+        ->and($outcomes[0])->toHaveKey('id')
+        ->and($outcomes[0]['outcome'])->toMatchArray(['type' => 'question', 'result' => 'answered', 'room_id' => $room])
+        ->and($outcomes[0]['outcome'])->toHaveKey('customer')
+        ->and($outcomes[0]['outcome'])->not->toHaveKeys(['text', 'answer']);
 });

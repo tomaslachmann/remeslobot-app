@@ -50,7 +50,8 @@ final readonly class EntryDigest
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
             $proposalId = $question === null ? $entry->proposal_id : null;
-            $outcome = $proposalId !== null && ($carriers[$proposalId] ?? null) === $entry->id ? $outcomes[$proposalId] ?? null : null;
+            $card = $entry->proposal_id ?? '';
+            $outcome = ($carriers[$card] ?? null) === $entry->id ? $outcomes[$card] ?? null : null;
 
             $saidOnCard = $answer['said_on_card'] ?? null;
 
@@ -85,8 +86,8 @@ final readonly class EntryDigest
 
     /**
      * Jedním průchodem: který záznam nese výsledek karty (poslední, který na ni odkazuje bez znění otázky: odkaz na kartu,
-     * pak výsledek od systému, #1828; výsledek je v historii jednou) a na které karty historie nese jeho odpověď se zněním
-     * (`in_reply_to`), takže je výsledek nemusí opakovat.
+     * pak výsledek od systému, #1828; když takový chybí, výsledek od systému s jeho odpovědí; výsledek je v historii jednou)
+     * a na které karty historie nese jeho odpověď se zněním (`in_reply_to`), takže výsledek nemusí opakovat odpověď.
      *
      * @param  list<ConversationEntry>  $entries
      * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
@@ -102,8 +103,14 @@ final readonly class EntryDigest
             }
             if (($answers[$entry->id]['in_reply_to'] ?? null) === null) {
                 $carriers[$entry->proposal_id] = $entry->id;
-            } else {
-                $answered[$entry->proposal_id] = true;
+
+                continue;
+            }
+            $answered[$entry->proposal_id] = true;
+            // Výsledek od systému s jeho odpovědí nese výsledek, když ho nenese odkaz: karta z místnosti odkaz v jeho
+            // rozhovoru nemá (#802) a historie je jediné místo, odkud se Bára dozví, jak dopadla (review #1856).
+            if ($this->kinds->stored($entry->kind) instanceof SystemInput) {
+                $carriers[$entry->proposal_id] ??= $entry->id;
             }
         }
 

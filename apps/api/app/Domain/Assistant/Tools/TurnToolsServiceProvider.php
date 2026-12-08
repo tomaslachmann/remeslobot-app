@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
@@ -190,6 +191,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeCompanyDetailsTool::class,
             ProposeBankAccountTool::class,
             AddPriceListItemTool::class,
+            ChangePriceListItemPriceTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,

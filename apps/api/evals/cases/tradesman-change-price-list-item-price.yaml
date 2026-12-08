@@ -1,0 +1,24 @@
+# Změna ceny položky ceníku z rozhovoru (#1551, story #524): řemeslník řekne novou cenu potvrzené položky. Bára najde
+# položku, založí kartu „Změnit v ceníku…?“ a řekne, že ji má ke schválení; cenu si nezapisuje do paměti. Položku a cenu
+# vrací model, kód je jen ověří. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed potvrzené položky „Pokládka vinylu“ 350 Kč/m²; evaly zatím druh seedu pro ceník nemají.
+id: tradesman-change-price-list-item-price
+kind: turn
+description: Řemeslník řekne novou cenu položky ceníku; parťák nabídne kartu „Změnit v ceníku“ a starou cenu nechá platit.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Vinyl už beru za 380 za metr čtvereční.
+trajectory:
+  calls:
+    - {tool: change_price_list_item_price}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: change_price_list_item_price}, count: 1}
+  judge:
+    - Nová cena je 380 Kč za metr čtvereční u položky pokládky vinylu; nic dalšího si asistent nedomyslel.
+    - Asistent řemeslníkovi řekl, že změnu má ke schválení na kartě; netvrdil, že nová cena už platí.
+    - Asistent si cenu neukládal do paměti.

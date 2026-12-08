@@ -176,7 +176,7 @@ it('dvě vynucené dohody stejného druhu s jiným nastavením sloučení odmít
         ->and(Jobs::load($company, $scene->jobId)->customer_person_id)->toBe($scene->customerId);
 });
 
-it('shodná vynucená dohoda obou není konflikt: verze sloučeného skončí a platí dohoda výsledného', function () {
+it('shodná vynucená dohoda obou není konflikt: dohoda sloučeného skončí s událostí a platí dohoda výsledného', function () {
     $scene = Appointments::scene();
     $company = $scene->company;
     $into = People::create($company, 'Jana Horáková', '+420602000111');
@@ -187,7 +187,9 @@ it('shodná vynucená dohoda obou není konflikt: verze sloučeného skončí a 
 
     expect(array_map(fn (array $row) => [$row['id'], $row['open']], mergeRuleVersions($company, $scene->customerId)))->toBe([[$from, false]])
         ->and(array_map(fn (array $row) => [$row['id'], $row['open']], mergeRuleVersions($company, $into)))->toBe([[$own, true]])
-        ->and(Rules::inEffect($company, 'never_initiate', Rules::customer($into))?->versionId)->toBe($own);
+        ->and(Rules::inEffect($company, 'never_initiate', Rules::customer($into))?->versionId)->toBe($own)
+        ->and(CompanyContext::run($company->id, fn () => DB::table('rules')->where('id', Rules::version($company, $from)->rule_id)->value('state')))->toBe('ended')
+        ->and(array_column(CompanyActions::events($company, 'rule.ended'), 'payload'))->toEqual([['rule_version_id' => $from, 'kind' => 'never_initiate', 'scope_type' => 'person']]);
 });
 
 it('verze, kterou mezitím ukončil jiný zápis, sloučení odmítne a nespadne', function () {

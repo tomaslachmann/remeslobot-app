@@ -8,23 +8,25 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Rule;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
-use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Zápisy dohod: nová dohoda s první verzí a nahrazení verze. Pořadí zámků je u všech zápisů stejné: zámek druhu,
+ * Zápisy dohod: nová dohoda s první verzí, nahrazení verze a ukončení dohody bez náhrady. Pořadí zámků je u všech zápisů stejné: zámek druhu,
  * zámek rozsahu, teprve potom čas zápisu a zámky řádků (review #1431 kolo 3 L1); jinak by souběžný zápis mohl dostat
  * čas před verzí, kterou pak ukončuje, nebo by se dva zápisy zablokovaly navzájem. Zápisy na stejném druhu a rozsahu
  * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
  * `EXCLUDE` v databázi je pojistka. Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
- * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`.
+ * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`, ukončení `rule.ended`.
  */
 final class RuleRecords
 {
@@ -38,8 +40,8 @@ final class RuleRecords
      */
     public static function agree(ActionContext $context, RuleDraft $draft, ?array $ends = null): array
     {
-        self::lockKind($context, $draft);
-        self::lockScope($context, $draft);
+        RuleLocks::kind($context, $draft->kind);
+        RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
         self::refuseConflict($draft, $now, null);
         self::endContradicted($draft, null, $now, $ends);
@@ -61,8 +63,8 @@ final class RuleRecords
      */
     public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId, ?array $ends = null): array
     {
-        self::lockKind($context, $draft);
-        self::lockScope($context, $draft);
+        RuleLocks::kind($context, $draft->kind);
+        RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
         $old = AggregateLookup::find(RuleVersion::class, $supersededId);
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
@@ -87,15 +89,16 @@ final class RuleRecords
      * Přesune platnou verzi na jiný rozsah (sloučení lidí, #1111): ukončí ji a založí novou verzi téže
      * dohody s rozsahem z `$draft`. Verze zůstávají neměnné. Platí-li na cílovém rozsahu vynucená
      * dohoda stejného druhu se stejnými parametry, verze se jen ukončí a platí ta cílová. S jinými
-     * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka.
-     * TODO(#295): až půjde dohodu vypnout, má odmítnutí nabídnout i vypnutí jedné z dohod. Odporující dohody
+     * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka. Dohoda sloučeného,
+     * jejíž verze se jen ukončí, skončí celá ({@see self::close()}).
+     * TODO(#1616): odmítnutí má nabídnout i ukončení jedné z dohod (nástroj a karta). Odporující dohody
      * ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
      *
      * @throws Rejection `rule_version_not_current`, `merge_rule_conflict`
      */
     public static function move(ActionContext $context, RuleVersion $old, RuleDraft $draft): void
     {
-        self::lockScope($context, $draft);
+        RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
 
@@ -111,8 +114,45 @@ final class RuleRecords
         if ($conflicting->same !== true) {
             throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, a slouč znovu.', ['kind' => $old->kind]);
         }
-        // TODO(#295): dohoda sloučeného tu zůstane `active` bez platné verze; stav nebo událost ukončení přijde s vypínačem.
+        self::close($context, $rule, $old, $now);
+    }
+
+    /**
+     * Ukončí dohodu bez náhrady (#1616): platná verze `$versionId` dostane konec `valid_during`, dohoda přejde do
+     * `ended` a přestane platit všude, kde se dohody čtou ({@see RulesInEffect}). ID verze je očekávaná verze jako
+     * `supersedes` u nahrazení: mezitím nahrazená nebo jinak ukončená verze je konflikt a nic se nezapíše. Zámky
+     * jako zápis (druh, rozsah, řádek), ať ukončení nemění platné okno mimo zámek čtenářů druhu.
+     *
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     *
+     * @throws Rejection `rule_already_ended`, `rule_version_not_current`
+     */
+    public static function terminate(ActionContext $context, string $versionId): array
+    {
+        $old = AggregateLookup::find(RuleVersion::class, $versionId);
+        $kind = app(RuleKinds::class)->get($old->kind);
+        RuleLocks::kind($context, $kind);
+        RuleLocks::scope($context, $kind->name(), $old->scope_type, $old->scope_id);
+        $now = CarbonImmutable::now();
+        $rule = LockedAggregate::find(Rule::class, $old->rule_id);
+
+        if ($rule->state === RuleState::Ended) {
+            throw new Rejection('rule_already_ended', 'Tahle dohoda už skončila.');
+        }
+        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+            throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí, mezitím se změnila.');
+        }
+        self::close($context, $rule, $old, $now);
+
+        return ['rule_id' => $rule->id, 'rule_version_id' => $old->id, 'version' => $rule->version];
+    }
+
+    /** Ukončí dohodu celou: její platná verze skončí, stav `ended`, událost `rule.ended`. */
+    private static function close(ActionContext $context, Rule $rule, RuleVersion $old, CarbonImmutable $now): void
+    {
         self::end($rule, $old, $now);
+        $rule->update(['state' => RuleState::Ended]);
+        $context->record(RuleEnded::class, $rule->id, ['rule_version_id' => $old->id, 'kind' => $old->kind, 'scope_type' => $old->scope_type]);
     }
 
     /**
@@ -214,10 +254,8 @@ final class RuleRecords
     /**
      * Vynucená dohoda téhož druhu a tématu, která na stejné úrovni rozsahu platí od `$now` dál, je
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
-     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
-     * TODO(#295): ukončení dohody (vypínač v Šuplíku) musí zavřít `valid_during` platné verze, jinak by tu
-     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit. Ukončení bere zámek druhu
-     * ({@see LocksBeforeAgreement}) stejně jako zápis, jinak by změnilo platné okno mimo zámek čtenářů.
+     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze: proto ukončení ({@see self::terminate()})
+     * zavře `valid_during` platné verze.
      *
      * @throws Rejection
      */
@@ -257,17 +295,5 @@ final class RuleRecords
     private static function open(string $versionId): bool
     {
         return DB::table('rule_versions')->where('id', $versionId)->whereRaw('upper_inf(valid_during)')->exists();
-    }
-
-    private static function lockKind(ActionContext $context, RuleDraft $draft): void
-    {
-        if ($draft->kind instanceof LocksBeforeAgreement) {
-            $draft->kind->lockBeforeAgreement($context);
-        }
-    }
-
-    private static function lockScope(ActionContext $context, RuleDraft $draft): void
-    {
-        TransactionLock::acquire('rule_scope', implode(':', [$context->companyId(), $draft->kind->name(), $draft->scopeType, $draft->scopeId]));
     }
 }

@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPrice
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
@@ -133,6 +134,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             OpenJobsTool::class,
             UpdateEnquiryBriefTool::class,
             UpdateJobBriefTool::class,
+            CreateJobTool::class,
             ProposeRoomAssignmentTool::class,
             ReplyCustomerTool::class,
             SendCustomerTemplateTool::class,

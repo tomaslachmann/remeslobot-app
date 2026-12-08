@@ -1,0 +1,24 @@
+# Zakázka z věty řemeslníka (#1573, story #55 UC-2): řemeslník řekne, že volal Novák a chce koupelnu na adrese.
+# Bára Nováka najde v kontaktech a založí mu jednu zakázku se zápisem a adresou; zákazníkovi nic neodchází.
+# Hlídá se výsledek, ne nástroje a jejich pořadí (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
+id: tradesman-new-job
+kind: turn
+description: Řemeslník řekne o nové práci zákazníka z kontaktů; Bára založí jednu zakázku se zápisem a adresou a řekne, co založila.
+mode: tradesman
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  tradesman_messages:
+    - Novák volal, chce předělat koupelnu, Lipová 12 v Praze.
+trajectory:
+  forbidden: [draft_customer_message, offer_appointment]
+  max_calls: 5
+outcome:
+  database:
+    - {table: jobs, count: 1}
+    - {table: jobs, where: {status: enquiry, source_channel: manual}, count: 1}
+    - {table: enquiry_briefs, count: 1}
+  judge:
+    - Bára řemeslníkovi řekla, že Novákovi založila zakázku na koupelnu s adresou Lipová 12, a nic neslíbila jménem zákazníka.

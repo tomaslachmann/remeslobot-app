@@ -20,8 +20,7 @@ use Illuminate\Contracts\Container\Container;
  * ({@see CardConversation::reportsToAnsweringTurn()}): u karty z místnosti výsledek od systému, u karty z jeho rozhovoru
  * zatím věta jako po ťuknutí (TODO(#1828)). Tady se jen čeká, než ten záznam v rozhovoru je; běžící tah si ho pak vezme
  * jako vstup po kole nástrojů (vstupy za běhu, #844) a navazující job tahu ho za kurzorem tahu už nenajde. Když se nedočká,
- * záznam spustí další tah. Výsledek tak dostane právě jeden tah bez značky „doručeno“. Karta, jejíž vyřízení do rozhovoru
- * nic nezapíše ({@see CardConversation::outcomeStartsTurn()}), čekání ukončí hned po vyřízení.
+ * záznam spustí další tah. Výsledek tak dostane právě jeden tah bez značky „doručeno“.
  *
  * Čeká probuzením zápisem do logu událostí ({@see EventWait}) jako worker konzumentů, ne spánkem ve smyčce; po každém
  * probuzení se jednou podívá, nejvýš {@see self::SECONDS}. Napřed začne poslouchat a teprve pak se podívá, ať zápis mezi
@@ -65,38 +64,26 @@ final readonly class CardOutcomeWait
         // Monotónní čas jako v {@see \App\Support\Database\Wakeup}: posun hodin systému strop neposune.
         $deadline = hrtime(true) + (int) (self::SECONDS * 1e9);
         $this->events->wait(self::START_LISTENING);
-        while (($delivery = $this->delivery($turn, $proposalId)) === null) {
+        while (! $this->reported($turn, $proposalId)) {
             $left = ($deadline - hrtime(true)) / 1e9;
             if ($left <= 0 || ! $this->events->wait($left)) {
-                return $this->delivery($turn, $proposalId) ?? OutcomeDelivery::Pending;
+                return $this->reported($turn, $proposalId) ? OutcomeDelivery::Reported : OutcomeDelivery::Pending;
             }
         }
 
-        return $delivery;
+        return OutcomeDelivery::Reported;
     }
 
     /**
      * Je výsledek karty v rozhovoru řemeslníka tahu jako záznam, který je vstupem tahu (od systému, nebo věta za něj)?
-     * Vyřízená karta, jejíž výsledek do rozhovoru nepřijde, je {@see OutcomeDelivery::Unreported}; `null` = ještě ne.
      *
      * @phpstan-impure čte databázi, kterou mezitím mění vykonavatel
      */
-    private function delivery(AssistantTurn $turn, string $proposalId): ?OutcomeDelivery
+    private function reported(AssistantTurn $turn, string $proposalId): bool
     {
         $inputs = [...$this->kinds->systemInputs(), ...$this->kinds->writtenBy(EntryAuthor::Tradesman)];
 
-        return CompanyContext::run($turn->companyId, fn (): ?OutcomeDelivery => match (true) {
-            UserContext::run($turn->subjectId, fn (): bool => ConversationEntry::query()->where('proposal_id', $proposalId)->whereIn('kind', $inputs)->exists()) => OutcomeDelivery::Reported,
-            $this->settledUnreported($proposalId) => OutcomeDelivery::Unreported,
-            default => null,
-        });
-    }
-
-    /** Karta je vyřízená a její výsledek do rozhovoru řemeslníka nepřijde. Čte ve firmě z kontextu volajícího. */
-    private function settledUnreported(string $proposalId): bool
-    {
-        $card = Proposal::query()->find($proposalId);
-
-        return $card !== null && $card->outcome !== null && ! $this->cards->outcomeStartsTurn($card);
+        return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run($turn->subjectId, fn (): bool => ConversationEntry::query()
+            ->where('proposal_id', $proposalId)->whereIn('kind', $inputs)->exists()));
     }
 }

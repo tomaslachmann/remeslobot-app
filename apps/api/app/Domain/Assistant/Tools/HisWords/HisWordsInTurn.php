@@ -7,6 +7,7 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use IntlChar;
 
@@ -32,16 +33,43 @@ final readonly class HisWordsInTurn
     public function messages(ToolRun $run, string $said): ?string
     {
         $words = Str::squish($said);
-        if (mb_strlen($words) < self::MIN_LENGTH) {
-            return null;
+        $own = mb_strlen($words) < self::MIN_LENGTH ? [] : $this->own($run);
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, $own);
+
+        return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
+    }
+
+    /**
+     * Kdy napsal poslední ze svých zpráv tohoto tahu, ve které `$said` je ({@see self::messages()}); `null` = neřekl to.
+     * Čas zápisu zprávy do rozhovoru (`created_at` záznamu, hodiny aplikace jako `created_at` karty): karta, která vznikla
+     * až po něm, nemohla být to, na co odpovídal (#1809).
+     */
+    public function saidAt(ToolRun $run, string $said): ?CarbonImmutable
+    {
+        $words = Str::squish($said);
+        $at = null;
+        foreach (mb_strlen($words) < self::MIN_LENGTH ? [] : $this->own($run) as $input) {
+            if (self::containsWholeWords(Str::squish($input->body), $words) && ($at === null || $input->receivedAt->greaterThan($at))) {
+                $at = $input->receivedAt;
+            }
         }
+
+        return $at;
+    }
+
+    /**
+     * Jeho vstupy tohoto tahu: text, který za něj po vyřízení karty zapsal kód, jeho slova nejsou (#1823); co do karty
+     * sám napsal, ano.
+     *
+     * @return list<TurnInput>
+     */
+    private function own(ToolRun $run): array
+    {
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
-        // Text, který za něj po vyřízení karty zapsal kód, jeho slova nejsou (#1823); co do karty sám napsal, ano.
-        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->writtenForHim && $input->from !== TurnInput::FROM_FAILED_DECISION));
 
-        return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
+        return array_values(array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->writtenForHim && $input->from !== TurnInput::FROM_FAILED_DECISION));
     }
 
     /**

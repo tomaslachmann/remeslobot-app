@@ -37,8 +37,8 @@ use App\Support\Tenancy\CompanyContext;
  * odpověďmi, říká druh a obsah karty ({@see ProposalTypes::sentenceAnswersOf()}); nástroj se podle druhu nevětví.
  *
  * Kterou kartu a kterou odpověď myslí, posoudí model (ADR 0049 zásada 6); dvě karty a nejasná věta jsou otázka modelu.
- * Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že ji nezaložil tenhle tah (řemeslník
- * ji ještě neviděl, review #1812 B1), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}: ne text od systému
+ * Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že vznikla dřív, než to napsal
+ * ({@see self::couldSee()}), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}: ne text od systému
  * ani zapsaný za něj, ne slova zákazníka) a co hlídá akce (čeká, druh odpověď větou dovolí, odpověď je jedna z nabízených,
  * souhlas s kartou s podpisem bez podpisu neprojde). Karta, která už nečeká, nic nezapíše a model dostane její stav.
  * Krok v deníku tahu nese kartu a příkaz ({@see ToolOutcome::$proposalId}). Jen režim řemeslníka (`ToolModeSidesTest`).
@@ -50,7 +50,8 @@ final readonly class AnswerCardTool implements TurnTool
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu, která na něj čeká (mezi open_proposals s answer_choices), třeba „jo, pošli to“, „ne, tohle nechci“ nebo „dej mu radši čtvrtek“. '
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
-        .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho.';
+        .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
+        .'U karty s requires_signature souhlas větou nejde, ať ji podepíše na kartě; odmítnout větou jde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
 
@@ -79,10 +80,10 @@ final readonly class AnswerCardTool implements TurnTool
     public const string NOT_FOUND = 'Tuhle kartu tu nevidím, nic se nezapsalo.';
 
     /**
-     * Kartu založil tenhle tah, řemeslník ji ještě neviděl (review #1812 B1): jeho věta byla pokyn, ne odpověď na ni.
-     * Co Bára smí udělat bez ukázání, řídí dohody (ADR 0049 zásada 11), ne tenhle nástroj.
+     * Karta vznikla v tomhle tahu nebo až po jeho zprávě, řemeslník ji neviděl (review #1812 B1, #1854 S1): jeho věta na ni
+     * neodpovídala. Co Bára smí udělat bez ukázání, řídí dohody (ADR 0049 zásada 11), ne tenhle nástroj.
      */
-    public const string NOT_SEEN = 'Tuhle kartu jsi založila v tomhle tahu a on ji ještě neviděl, takže na ni neodpověděl. Nic se nezapsalo; karta čeká na jeho odpověď.';
+    public const string NOT_SEEN = 'Tahle karta vznikla až po tom, co tohle napsal, takže na ni neodpovídal. Nic se nezapsalo; karta čeká na jeho odpověď.';
 
     public const string NOT_BY_SENTENCE = 'Tahle karta se takhle nevyřizuje, odpoví na ni sám na kartě. Nic se nezapsalo.';
 
@@ -177,12 +178,12 @@ final readonly class AnswerCardTool implements TurnTool
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
         }
-        if ($card->turn_id === $run->turn->id) {
-            return ToolOutcome::error(self::NOT_SEEN);
-        }
         $message = is_string($said) ? $this->words->messages($run, trim($said)) : null;
         if (! is_string($said) || $message === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
+        }
+        if (! $this->couldSee($run, $card, trim($said))) {
+            return ToolOutcome::error(self::NOT_SEEN);
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $message, awaitedInTurn: true), $run->idempotencyKey);
@@ -242,6 +243,21 @@ final readonly class AnswerCardTool implements TurnTool
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };
+    }
+
+    /**
+     * Mohl kartu vidět, když psal slova `$said`? Jedna definice (review #1812 B1, #1854 S1): karta vznikla dřív než
+     * poslední jeho zpráva tahu, ve které ta slova jsou ({@see HisWordsInTurn::saidAt()}), a to aspoň o celou sekundu.
+     * Pokryje kartu z tohoto tahu i kartu, kterou mezitím založil kdokoli jiný (žádost o termín bez tahu, diktát,
+     * souběžný tah). Porovnává časy zápisu jako `Decisions::clock()` u zpráv místnosti (hodiny aplikace); `created_at`
+     * karty má jen celé sekundy, proto se zpráva bere od začátku své sekundy: karta ze stejné sekundy jako jeho zpráva
+     * neprojde, a to je bezpečný směr (na kartu, která se objevila před méně než sekundou, odpovídat nemohl).
+     */
+    private function couldSee(ToolRun $run, Proposal $card, string $said): bool
+    {
+        $saidAt = $this->words->saidAt($run, $said);
+
+        return $saidAt !== null && $card->created_at !== null && $card->created_at->lessThan($saidAt->startOfSecond());
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať Bára řekne, jak to s ní je. */

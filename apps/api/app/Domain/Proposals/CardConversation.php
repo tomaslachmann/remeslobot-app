@@ -129,8 +129,10 @@ final readonly class CardConversation
     /**
      * Dostane tah, který na kartu odpověděl větou ({@see self::AWAITED}), její výsledek do rozhovoru řemeslníka jako vstup
      * (#1809, ADR 0049 zásady 3 a 4)? Karta z místnosti podle {@see self::awaitedInTurn()}; karta z jeho rozhovoru, kterou
-     * nevyřídil kolega, dostane po vyřízení vstup jako po ťuknutí ({@see self::startsTurn()}). Platí už před vyřízením;
-     * jestli vyřízení karty z jeho rozhovoru tah opravdu spustí, řekne až {@see self::outcomeStartsTurn()} nad vyřízenou kartou.
+     * nevyřídil kolega, dostane po vyřízení vstup jako po ťuknutí ({@see self::startsTurn()}). Platí už před vyřízením:
+     * větou dnes jdou ve vlastním rozhovoru jen schválení a otázka s možnostmi, které větu za něj zapíšou vždy.
+     * TODO(#1809): část 2 (další obsahy otázek) musí ověřit, že obsah ve vlastním rozhovoru větu za něj zapíše; jinak by
+     * tah po stropu dostal `PENDING` („výsledek dostaneš jako nový vstup“) a nic by nepřišlo.
      * TODO(#1828): u karty z jeho rozhovoru je tím vstupem zatím věta zapsaná za něj, ne výsledek od systému.
      */
     public function reportsToAnsweringTurn(Proposal $proposal): bool

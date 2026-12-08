@@ -87,6 +87,9 @@ function waitAnswer(string $card, string $said, ?string $option = null): Reply
 /** Řemeslník napíše `$text`, Bára zavolá `$call` a odpoví `$reply`. */
 function waitTurn(mixed $test, string $text, Reply $call, string $reply): FakeModel
 {
+    // Píše aspoň sekundu po vzniku karty: na kartu ze stejné sekundy odpovídat nemohl (#1854 S1) a hodiny testu stojí.
+    $test->travel(1)->seconds();
+
     return TradesmanTurns::ask($test->scene, $text, [$call, Reply::withText($reply)]);
 }
 
@@ -175,6 +178,7 @@ it('vykonavatel to do stropu nestihne: „zapsáno, nevím“ a výsledek řekne
     CardOutcomeWaits::stalled();
     [$appointment, $card] = waitHeld($this->scene);
 
+    $this->travel(1)->seconds();
     $model = TradesmanTurns::ask($this->scene, 'Potvrď mu to.', [waitAnswer($card, 'Potvrď mu to', 'confirm'), Reply::withText('Zapsala jsem to, výsledek ti řeknu.')]);
     $pending = waitResults($model);
     $arrivedInTurn = waitArrived($model);
@@ -296,6 +300,7 @@ it('skutečné čekání bez workeru skončí na stropu a řekne „zapsáno, ne
 it('pád před zápisem výsledku nástroje: obnovený tah odpověď nezapíše podruhé a výsledek vezme jednou', function () {
     [$appointment, $card] = waitHeld($this->scene);
     $model = FakeModel::swap([waitAnswer($card, 'Potvrď mu to', 'confirm'), Reply::withText('Potvrzeno.')]);
+    $this->travel(1)->seconds();
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Potvrď mu to.']);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 

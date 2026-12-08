@@ -24,9 +24,10 @@ use Illuminate\Support\Facades\DB;
  * {@see RecordCost::assertValues()} a popisu {@see CostOrigin::assertSpokenDescription()}, jedna definice se zápisem.
  *
  * Z fotky přečtené údaje (částku, datum) tu nejde měnit, mění se jen zakázka (účtenka jde na jinou zakázku nebo do
- * režie); popis má jen náklad z věty. Částka nákladu s doloženou fotkou se nemění: porovnání s dokladem i odpojení
- * (`amount_changed`) stojí na částce, která byla při doložení; řemeslník fotku odpojí a doloží znovu (návrh
- * implementace, zakladatel o tom nerozhodoval). Opravit jde jen s verzí, kterou Bára viděla: konflikt verze
+ * režie); popis má jen náklad z věty. Částku nákladu z věty jde opravit i s doloženou fotkou (zakladatel 8. 12. 2026:
+ * „Povolit opravu“): náklad se pak může lišit od účtenky a porovnání s dokladem to ukáže (`ReceiptAttachmentFlow::attached`
+ * čte rozdíl živě); oprava podle účtenky ({@see CorrectCostFromReceipt}) pak vrátí `amount_changed` a odpojení opravenou
+ * částku nechá. Opravit jde jen s verzí, kterou Bára viděla: konflikt verze
  * se kontroluje dřív než pravidla ({@see AggregateVersion::expect()}). Zrušený náklad se neopravuje, nejdřív se obnoví
  * ({@see RestoreCost}). Stejná hodnota není změna: akce ji vynechá a bez změny nic nezapíše.
  *
@@ -136,9 +137,6 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
             }
 
             return;
-        }
-        if (array_key_exists('total', $changes) && $cost->file_id !== null) {
-            throw new Rejection('receipt_attached', 'K nákladu je doložená fotka. Nejdřív ji odpoj, potom jde částku opravit.');
         }
         if (array_key_exists('description', $changes)) {
             CostOrigin::assertSpokenDescription(is_string($changes['description']) ? $changes['description'] : null);

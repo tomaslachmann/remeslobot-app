@@ -15,6 +15,7 @@ use App\Domain\Costs\Actions\RestoreCost;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\CostTotals;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachmentFlow;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ use Tests\Support\People;
  * | Situace | Výsledek |
  * |---|---|
  * | „Ta cesta byla za 2 500, ne 2 000“ | částka téhož nákladu 2 500, událost se starou i novou, součty zakázky se přepočítají |
- * | popis a datum | změněné, událost nese jen kód `description` a datum |
+ * | popis a datum | změněné, událost nese jen kódy `description` a `purchased_on` |
  * | jiná zakázka / režie / z režie na zakázku | náklad přejde, součet staré zakázky klesne a nové vzroste |
  * | stejná hodnota | beze změny a bez události |
  * | účtenka z fotky | zakázka jde, částka, datum a popis ne |
@@ -52,7 +53,7 @@ beforeEach(function () {
     $this->turns = ReceiptTurns::install();
     $this->scene = $this->turns->scene;
     $this->run = fn (Action $action): Result => CompanyActions::run($this->scene->company, $action, actor: $this->scene->tradesman());
-    $this->row = fn (string $cost): array => (array) CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->where('id', $cost)->first(['total', 'description', 'purchased_on', 'job_id', 'version']));
+    $this->row = fn (string $cost): array => (array) CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->where('id', $cost)->first(['total', 'description', 'purchased_on', 'job_id', 'file_id', 'version']));
     $this->correct = fn (string $cost, ?int $total = null, ...$rest): Result => ($this->run)(new CorrectCost($cost, ($this->row)($cost)['version'], $total, ...$rest));
     // Součet nákladů zakázky `$job` (null = režie) po měnách, jako ho čtou šuplík i „zbývá na práci“.
     $this->spent = fn (?string $job): int => CompanyContext::run($this->scene->company->id, fn () => CostTotals::of(
@@ -248,16 +249,33 @@ it('jeden poslaný údaj nejasný a druhý jistý: odmítne se celé volání a 
         ->and(($this->events)())->toBe([]);
 });
 
-it('částku nákladu s doloženou fotkou nemění, popis a zakázku ano', function () {
+it('opraví částku i s doloženou fotkou: fotka zůstane, verze se posune, rozdíl proti účtence je vidět a navazující akce skončí čistě', function () {
     $cost = $this->turns->spoken(200000, 'cesta');
     $file = $this->turns->photo(FileFixtures::png('doklad'));
-    expect(($this->run)(new AttachCostReceipt($cost, $file, 200000, 'CZK', 200000, 'CZK'))->ok())->toBeTrue();
+    expect(($this->run)(new AttachCostReceipt($cost, $file, 210000, 'CZK', 200000, 'CZK'))->ok())->toBeTrue();
+    $seen = ($this->row)($cost)['version'];
 
-    $refused = ($this->correct)($cost, 250000);
+    $corrected = ($this->correct)($cost, 250000, description: 'cesta tam i zpět', jobId: $this->otherJob);
 
-    expect($refused->data['code'] ?? null)->toBe('receipt_attached')
-        ->and(($this->correct)($cost, description: 'cesta tam i zpět', jobId: $this->otherJob)->ok())->toBeTrue()
-        ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'description' => 'cesta tam i zpět', 'job_id' => $this->otherJob]);
+    expect($corrected->ok())->toBeTrue()
+        ->and(($this->row)($cost))->toMatchArray(['total' => 250000, 'description' => 'cesta tam i zpět', 'job_id' => $this->otherJob, 'version' => $seen + 1])
+        ->and(($this->row)($cost)['file_id'])->toBe($file);
+
+    // Porovnání s dokladem čte částku živě: rozdíl proti účtence je vidět.
+    $shown = app(ReceiptAttachmentFlow::class)->attached($this->scene->tradesman(), $this->scene->company->id, $file, $cost);
+    expect($shown['comparison']->total ?? null)->toBe(250000)
+        ->and($shown['comparison']->receiptTotal ?? null)->toBe(210000);
+
+    // Oprava podle účtenky nepřepíše opravenou částku, odmítne ji čistě; odpojení ji nechá.
+    $fromReceipt = ($this->run)(new CorrectCostFromReceipt($file, (string) Str::uuid7()));
+    expect($fromReceipt->ok())->toBeFalse()
+        ->and($fromReceipt->data['code'] ?? null)->toBe('amount_changed')
+        ->and(($this->row)($cost)['total'])->toBe(250000);
+
+    $detached = ($this->run)(new DetachCostReceipt($file));
+    expect($detached->data)->toEqual(['cost_id' => $cost, 'amount_restored' => false])
+        ->and(($this->row)($cost)['total'])->toBe(250000)
+        ->and(($this->row)($cost)['file_id'])->toBeNull();
 });
 
 it('odmítne prázdný vstup, rozpornou zakázku a údaje mimo meze, nic se nezmění', function (array $input, string $code) {

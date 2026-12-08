@@ -70,9 +70,11 @@ final class ProposalTypes extends NamedRegistry
     /**
      * Na co se karta, na kterou smí Bára odpovědět větou ({@see self::sentenceAnswersOf()}), ptá a co znamenají její
      * možnosti, jak to model dostane ve výpisu čekajících karet (review #1855 B1): bez toho by „jo“ mohl zapsat opak
-     * ťuknutí. Druh, jehož odpověď předává navazující tah, dá své znění pro model ({@see RelayedAnswerType::relayedQuestion()},
-     * u otázky říká obsah a jinak bere znění pro člověka), ostatní znění karty ({@see SpokenAnswerType::spokenQuestion()}).
-     * `null` u karty, na kterou se větou neodpovídá, a u karty bez znění (schválení, jehož text skládá aplikace z příkazu).
+     * ťuknutí. Druh, jehož odpověď předává navazující tah, dá znění pro člověka bez pokynů ({@see RelayedAnswerType::plainQuestion()},
+     * #1235) a jen obsah, který ho nemá, své znění pro model ({@see RelayedAnswerType::relayedQuestion()}): pokyny pro tah se
+     * zákazníkem do tahu řemeslníka nepatří (review #1855 kolo 2, S1). Ostatní druhy dají znění karty
+     * ({@see SpokenAnswerType::spokenQuestion()}). `null` u karty, na kterou se větou neodpovídá, a u karty bez znění
+     * (schválení, jehož text skládá aplikace z příkazu: model čte `payload.command`).
      */
     public function sentenceQuestionOf(Proposal $proposal): ?string
     {
@@ -82,7 +84,7 @@ final class ProposalTypes extends NamedRegistry
         $type = $this->find($proposal->type);
 
         return match (true) {
-            $type instanceof RelayedAnswerType => $type->relayedQuestion($proposal),
+            $type instanceof RelayedAnswerType => $type->plainQuestion($proposal) ?? $type->relayedQuestion($proposal),
             $type instanceof SpokenAnswerType => $type->spokenQuestion($proposal),
             default => null,
         };

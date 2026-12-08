@@ -199,8 +199,9 @@ it('model má u všech pěti obsahů v open_proposals otázku s významem možno
 });
 
 /*
- * Pojistka (review #1855 B1): každý obsah otázky se značkou odpovědi větou a každý jiný druh, který ji dovolí, dá modelu
- * znění otázky. Seznam se bere z registrů: nový obsah nebo druh bez vzorku tady, nebo se vzorkem bez znění, test shodí.
+ * Pojistka (review #1855 B1): pro každý obsah otázky se značkou odpovědi větou a každý jiný druh, který ji dovolí, má
+ * vzorek tady a ten dá modelu neprázdné znění otázky. Seznam se bere z registrů: nový obsah nebo druh bez vzorku, nebo
+ * se vzorkem bez znění, test shodí. Kontroluje jen vzorek, ne každý možný obsah; výjimkou je schválení bez textu.
  */
 const CONTENTS_SAMPLES = [
     'question:text' => ['kind' => 'text', 'text' => 'Mám mu volat?', 'options' => ['ano', 'ne']],
@@ -216,18 +217,28 @@ const CONTENTS_SAMPLES = [
     'approval' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
 ];
 
-it('každá karta, na kterou jde odpovědět větou, dá modelu znění otázky', function () {
+/** Znění pro model u vzorku: `$kind` je druh a u otázky za dvojtečkou obsah. */
+function contentsQuestion(string $kind, ?array $payload): ?string
+{
     $types = app(ProposalTypes::class);
+    $proposal = (new Proposal)->forceFill(['type' => explode(':', $kind)[0], 'payload' => $payload ?? [], 'requires_signature' => false]);
+
+    return $payload !== null && $types->sentenceAnswersOf($proposal) !== null ? $types->sentenceQuestionOf($proposal) : null;
+}
+
+it('vzorek každého obsahu a druhu, na který jde odpovědět větou, dá modelu znění otázky; termínový čas bez pokynu pro tah se zákazníkem', function () {
     $sentenceKinds = [
         ...array_map(fn ($content) => 'question:'.$content->name(), array_values(array_filter(app(QuestionContents::class)->all(), fn ($content) => $content instanceof AnsweredBySentence))),
-        ...array_map(fn ($type) => $type->name(), array_values(array_filter($types->all(), fn ($type) => $type instanceof ClosableInConversationType && $type->name() !== QuestionType::NAME))),
+        ...array_map(fn ($type) => $type->name(), array_values(array_filter(app(ProposalTypes::class)->all(), fn ($type) => $type instanceof ClosableInConversationType && $type->name() !== QuestionType::NAME))),
     ];
     $questions = [];
     foreach ($sentenceKinds as $kind) {
-        $payload = CONTENTS_SAMPLES[$kind] ?? null;
-        $proposal = (new Proposal)->forceFill(['type' => explode(':', $kind)[0], 'payload' => $payload ?? [], 'requires_signature' => false]);
-        $questions[$kind] = $payload !== null && $types->sentenceAnswersOf($proposal) !== null ? $types->sentenceQuestionOf($proposal) : null;
+        $questions[$kind] = contentsQuestion($kind, CONTENTS_SAMPLES[$kind] ?? null);
     }
 
-    expect(array_keys(array_filter($questions, fn (?string $question) => $question === null || trim($question) === '')))->toBe([]);
+    expect(array_keys(array_filter($questions, fn (?string $question) => $question === null || trim($question) === '')))->toBe([])
+        // Pokyn pro tah se zákazníkem (`relayedQuestion` času) do tahu řemeslníka nepatří (review #1855 kolo 2, S1).
+        ->and($questions['question:appointment_time'])->not->toContain('accepted_time')
+        // Schválení, jehož text skládá aplikace z příkazu, znění nemá: model čte `payload.command` (stav z části 1).
+        ->and(contentsQuestion('approval', ['command' => ['type' => 'test_command', 'input' => []]]))->toBeNull();
 });

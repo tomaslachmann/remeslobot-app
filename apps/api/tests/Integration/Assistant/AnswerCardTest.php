@@ -16,6 +16,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
@@ -285,18 +286,28 @@ it('karta ze soukromého rozhovoru kolegy: Bára ji nevidí, nic se nezapíše a
         ->and(Proposals::load($this->company, $card)->answer)->toBe($before->answer);
 })->with(['čeká' => [false], 'rozhodnutá' => [true]]);
 
-it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a karta dál čeká', function (string $kind, string $option, string $result) {
-    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
-    $card = sentenceOtherCard($this->scene, $this->room, $kind, $held);
+/** Předání bez tématu s jedinou volbou slevy (`Bez slevy: …`, #64). */
+const SENTENCE_HANDOFF = ['reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => '00000000-0000-4000-8000-000000000002', 'pending_tools' => [], 'customer_notified' => true,
+    'discount_options' => [['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK', 'tax_note' => 's DPH']]];
 
-    $results = sentenceTurn($this, 'Uvolni to.', sentenceAnswer($card, 'Uvolni to', $option));
+/** `$payload` null = obsah k termínu scény; jinak obsah karty v místnosti. Odpověď `$choice` obsah nabízí, nebo jsou to jeho slova (`null`). */
+it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a karta dál čeká', function (string $kind, ?array $payload, ?array $choice, string $result) {
+    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $card = $payload === null ? sentenceOtherCard($this->scene, $this->room, $kind, $held) : Proposals::id(Proposals::raise($this->company, 'question', ['kind' => $kind, ...$payload], $this->room));
+
+    $results = sentenceTurn($this, 'Uvolni to.', sentenceChoice($card, 'Uvolni to', $choice));
 
     expect($results)->toBe([[$result, true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
         ->and($this->scene->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
-    'nepotvrzený termín (jen ťuknutím)' => ['appointment_unconfirmed', 'release', AnswerCardTool::NOT_BY_SENTENCE],
-    'žádost o termín bez té možnosti' => ['appointment_request', 'release', AnswerCardTool::INVALID_ANSWER],
+    'nepotvrzený termín (jen ťuknutím)' => ['appointment_unconfirmed', null, ['option' => 'release'], AnswerCardTool::NOT_BY_SENTENCE],
+    'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
+    // Poznámka zákazníka jen ťuknutím, předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
+    'poznámka zákazníka: možnost' => ['customer_note', ['text' => 'Má doma psa.'], ['option' => 'remember'], AnswerCardTool::NOT_BY_SENTENCE],
+    'poznámka zákazníka: jeho slova' => ['customer_note', ['text' => 'Má doma psa.'], null, AnswerCardTool::NOT_BY_SENTENCE],
+    'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::NOT_BY_SENTENCE],
+    'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
 ]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {
@@ -414,23 +425,36 @@ it('slova zákazníka ani text, který za něj zapsal kód po vyřízení jiné 
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
 })->with(['slova zákazníka' => [true], 'věta zapsaná za něj' => [false]]);
 
-it('karta, která vznikla až po jeho zprávě (žádost o termín bez tahu), se jeho větou nevyřídí; založená před ní ano (review #1854 S1)', function (bool $after) {
+/*
+ * Kdy (ms po 10:05:00) napsal svoje zprávy se slovy „Potvrď mu to“ a kdy vznikla karta: vyřídí ji, jen když vznikla
+ * aspoň o celou sekundu dřív než poslední z nich (review #1854 S1). Karta bez tahu, bez vlastníka i příjemce výsledku
+ * do tahu nic nehlásí: Bára dostane `ANSWERED` a nečeká.
+ */
+it('karta, která vznikla až po jeho zprávě (žádost o termín bez tahu), se jeho větou nevyřídí; založená před ní ano (review #1854 S1)', function (array $messagesAt, int $cardAt, bool $answered) {
     $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
-    $raise = fn (): string => Proposals::id(Proposals::send($this->company, new RaiseProposal('question', 'appointment', $held, ['kind' => 'appointment_request', 'appointment_id' => $held, 'version' => $this->scene->load($held)->version], "test:{$held}")));
-    $card = $after ? null : $raise();
-    $this->travel(1)->seconds();
-    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Potvrď mu to.']);
-    if ($after) {
-        $this->travel(1)->seconds();
-        $card = $raise();
+    $at = fn (int $ms) => $this->travelTo(Appointments::at('2026-11-09 10:05')->addMilliseconds($ms));
+    $card = null;
+    foreach (collect($messagesAt)->map(fn (int $ms) => ['message', $ms])->push(['card', $cardAt])->sortBy(1) as [$what, $ms]) {
+        $at($ms);
+        $what === 'message'
+            ? Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Potvrď mu to.'])
+            : $card = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', 'appointment', $held, ['kind' => 'appointment_request', 'appointment_id' => $held, 'version' => $this->scene->load($held)->version], "test:{$held}")));
     }
+    $at(max([...$messagesAt, $cardAt]) + 1000);
 
     $model = FakeModel::swap([sentenceAnswer($card, 'Potvrď mu to', 'confirm'), Reply::withText('Hotovo.')]);
     TradesmanTurns::run($this->scene);
     Turns::drainEvents();
-    $result = [explode("\n\n", ReplyTurns::results($model)[0][0])[0], ReplyTurns::results($model)[0][1]];
 
     expect(Proposals::load($this->company, $card)->turn_id)->toBeNull()
-        ->and($after ? $result : $result[1])->toBe($after ? [AnswerCardTool::NOT_SEEN, true] : false)
-        ->and(Proposals::load($this->company, $card)->status)->toBe($after ? ProposalStatus::Pending : ProposalStatus::Answered);
-})->with(['po jeho zprávě' => [true], 'před jeho zprávou' => [false]]);
+        ->and(array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model)))
+        ->toBe([$answered ? [sprintf(AnswerCardTool::ANSWERED, '{"option":"confirm"}'), false] : [AnswerCardTool::NOT_SEEN, true]])
+        ->and(CardOutcomeWaits::$waits)->toBe(0)
+        ->and(Proposals::load($this->company, $card)->status)->toBe($answered ? ProposalStatus::Answered : ProposalStatus::Pending);
+})->with([
+    'po jeho zprávě' => [[0], 1000, false],
+    'v téže sekundě po jeho zprávě' => [[300], 700, false],
+    'před jeho zprávou' => [[1000], 0, true],
+    // Rozhoduje poslední jeho zpráva s těmi slovy, ne první.
+    'mezi dvěma jeho zprávami se stejnými slovy' => [[0, 2000], 1000, true],
+]);

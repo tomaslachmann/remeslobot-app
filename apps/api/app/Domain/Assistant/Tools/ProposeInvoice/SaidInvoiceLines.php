@@ -16,7 +16,7 @@ use App\Domain\Units\Unit;
 use Illuminate\Support\Str;
 
 /**
- * Položky faktury z volání `propose_invoice` (#1506) jako položky konceptu ({@see DraftLine}). Model posílá jen
+ * Položky faktury z volání `propose_invoice` (#1506) a nabídky z `draft_quote` (#1529) jako položky konceptu ({@see DraftLine}). Model posílá jen
  * strukturovaná data, jak je řemeslník řekl (ADR 0041); kód nic nevykládá a nic nepočítá, jen doplní z ceníku a profilu
  * firmy, co řečeno nebylo. Pravidla převodu platí jako u diktátu faktury (`InvoiceSentence`):
  * - položka ceníku (jen potvrzená, {@see CompanyPrices}) nese svou položku; bez řečené ceny, nebo s řečenou cenou ve
@@ -31,7 +31,7 @@ use Illuminate\Support\Str;
 final class SaidInvoiceLines
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string LINES_REQUIRED = 'Pošli aspoň jednu položku faktury.';
+    private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string UNKNOWN_ITEM = 'Položka %d: v ceníku firmy ji nenajdu (jen potvrzené položky). Pošli ji bez price_list_item_id jako volnou položku s cenou a jednotkou, jak je řekl řemeslník.';
@@ -44,6 +44,26 @@ final class SaidInvoiceLines
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string PRICE_REQUIRED = 'Položka %d: chybí cena. Zeptej se řemeslníka, kolik za ni chce; sama ji nedomýšlej.';
+
+    /**
+     * Schéma jedné položky ve vstupu nástroje, který položky převádí touto třídou (faktura i nabídka, #1529).
+     *
+     * @return array<string, mixed>
+     */
+    public static function schema(): array
+    {
+        $nullable = fn (string $type, string $description) => ['type' => [$type, 'null'], 'description' => $description];
+        $line = [
+            'name' => ['type' => 'string', 'description' => 'Název položky, jak ho řekl řemeslník.'],
+            'quantity' => ['type' => 'string', 'description' => 'Množství jako desetinné číslo v textu, s tečkou.'],
+            'unit' => ['type' => ['string', 'null'], 'enum' => [...Unit::values(), null], 'description' => 'Jednotka; u položky z ceníku null, pokud řemeslník neřekl jinou.'],
+            'unit_price' => $nullable('integer', 'Cena za jednotku v haléřích (100 Kč = 10000), jak ji řekl řemeslník; u položky z ceníku bez řečené ceny null.'),
+            'price_list_item_id' => $nullable('string', 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání; jinak null.'),
+            'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
+        ];
+
+        return ['type' => 'object', 'properties' => $line, 'required' => array_keys($line), 'additionalProperties' => false];
+    }
 
     /**
      * Položky konceptu v pořadí volání.

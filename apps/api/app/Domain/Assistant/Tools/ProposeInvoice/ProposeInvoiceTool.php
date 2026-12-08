@@ -23,7 +23,6 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -51,10 +50,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /**
      * TODO(#746): změna textu pro model bez evalu. TODO(#1659): s fakturou na kontakt větu o zákazníkovi bez zakázky změnit.
-     * TODO(#47): s nástrojem na cenovou nabídku větu o nabídce nahradit odkazem na něj.
      */
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky, a když fakturu jde vystavit, i kartu k vystavení, kterou řemeslník schválí. '
-        .'Faktura není cenová nabídka: nabídku zatím připravit neumíš. Když chce nabídku, řekni mu to na rovinu a jen se zeptej, jestli chce místo ní fakturu; tenhle nástroj volej, až řekne, že ano. '
+        .'Faktura není cenová nabídka: když chce nabídku, připrav ji nástrojem draft_quote. '
         .'Zakázka může mít víc faktur a stav zakázky nerozhoduje: fakturovat jde i hotovou, starou nebo zrušenou zakázku. '
         .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou zakázku, jinak ti řekne, na co se zeptat. '
         .'Fakturu bez zakázky zatím vystavit neumíš: když zákazník žádnou zakázku nemá, řekni to řemeslníkovi na rovinu a zakázku kvůli faktuře nezakládej. '
@@ -76,14 +74,6 @@ final readonly class ProposeInvoiceTool implements TurnTool
     public function definition(): Tool
     {
         $nullable = fn (string $type, string $description) => ['type' => [$type, 'null'], 'description' => $description];
-        $line = [
-            'name' => ['type' => 'string', 'description' => 'Název položky na faktuře, jak ho řekl řemeslník.'],
-            'quantity' => ['type' => 'string', 'description' => 'Množství jako desetinné číslo v textu, s tečkou.'],
-            'unit' => ['type' => ['string', 'null'], 'enum' => [...Unit::values(), null], 'description' => 'Jednotka; u položky z ceníku null, pokud řemeslník neřekl jinou.'],
-            'unit_price' => $nullable('integer', 'Cena za jednotku v haléřích (100 Kč = 10000), jak ji řekl řemeslník; u položky z ceníku bez řečené ceny null.'),
-            'price_list_item_id' => $nullable('string', 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání; jinak null.'),
-            'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
-        ];
 
         return new Tool(self::NAME, self::DESCRIPTION, (string) json_encode([
             'type' => 'object',
@@ -91,9 +81,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka.'),
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
-                'lines' => ['type' => 'array', 'description' => 'Všechny položky faktury v pořadí.', 'items' => [
-                    'type' => 'object', 'properties' => $line, 'required' => array_keys($line), 'additionalProperties' => false,
-                ]],
+                'lines' => ['type' => 'array', 'description' => 'Všechny položky faktury v pořadí.', 'items' => SaidInvoiceLines::schema()],
             ],
             'required' => ['job_id', 'name', 'person_id', 'lines'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

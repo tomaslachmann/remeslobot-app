@@ -21,6 +21,7 @@ use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
@@ -187,6 +188,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             AddPriceListItemTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
+            DraftQuoteTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,

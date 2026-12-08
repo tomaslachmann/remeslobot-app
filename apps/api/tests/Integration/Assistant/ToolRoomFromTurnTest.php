@@ -63,6 +63,9 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.
     'draft_customer_message' => ['claims', 'name', 'person_id', 'room_id', 'text'],
+    // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
+    // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
+    'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák

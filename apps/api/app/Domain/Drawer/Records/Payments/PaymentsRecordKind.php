@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\Payment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -32,7 +33,7 @@ use WeakMap;
 /**
  * Druh záznamu `payments` (#850): platby (CONTEXT: Platba), které řemeslník zapsal ({@see RecordManualPayment})
  * a případně stornoval. Platba se nemaže ani nemění, jen stornuje, proto výpis ukazuje i stornované se stavem
- * `reversed`; do zaplaceného na faktuře se nepočítají ({@see InvoicesRecordKind}). Filtruje se podle zákazníka, zakázky
+ * `reversed`; do zaplaceného na faktuře se nepočítají ({@see InvoicesRecordKind}); stornovanou definuje {@see Payment::whereReversed()}, tu samou mají součty v {@see ActiveAllocations}. Filtruje se podle zákazníka, zakázky
  * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle jména zákazníka zakázky.
  * Řádek i detail jsou z platby a jejích alokací ({@see PaymentFacts}); nic se nepočítá znovu.
  *
@@ -165,10 +166,8 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
             $records->whereIn('id', Payment::idsAllocatedTo(is_string($document) ? $documents->whereKey($document) : $documents));
         }
         $state = $query->filter(self::STATE);
-        if ($state === self::ACTIVE) {
-            $records->whereNull('reversed_at');
-        } elseif ($state === self::REVERSED) {
-            $records->whereNotNull('reversed_at');
+        if ($state === self::ACTIVE || $state === self::REVERSED) {
+            Payment::whereReversed($records, $state === self::REVERSED);
         }
         [$from, $until] = $query->period(Company::current()->timezone);
         // Den platby je den bez času: meze dotazu jsou dny v pásmu firmy, `$until` je už začátek dne po konci.

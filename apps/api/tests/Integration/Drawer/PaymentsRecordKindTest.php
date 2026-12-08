@@ -10,11 +10,14 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -110,6 +113,35 @@ it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jmé
         ->and(($this->ids)(($this->search)('Dvořák')))->toBe([$this->dvorak])
         ->and(($this->ids)(($this->search)('novak')))->toBe([$this->second, $this->first])
         ->and(($this->search)('xyzzy')->count)->toBe(0);
+});
+
+it('platba na dvě faktury je ve výpisu jednou, v detailu má obě alokace a podtitul obě faktury', function () {
+    $payment = (string) Str::uuid7();
+    $third = DocumentDrafts::create($this->company, job: $this->novakJob);
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($third, lumpSum: 50000))->ok())->toBeTrue();
+    // Platbu na víc dokladů akce dnes nezapíše, proto přímo příkazy SQL v akci (jako `PaymentConcurrencyTest`).
+    $insert = fn (string $sql, array $bindings) => expect(CompanyActions::run($this->company, new RunStatement($sql, $bindings))->ok())->toBeTrue();
+    $insert("insert into payments (id, company_id, source, amount, currency, paid_on, told_by, told_at, created_at, updated_at) values (?, ?, 'manual', 30000, 'CZK', '2026-11-10', ?, now(), now(), now())", [$payment, $this->company->id, $this->owner->id]);
+    foreach ([[$this->novakInvoice, 10000], [$third, 20000]] as [$document, $amount]) {
+        $insert('insert into payment_allocations (id, company_id, payment_id, document_id, amount, created_at, updated_at) values (?, ?, ?, ?, ?, now(), now())', [(string) Str::uuid7(), $this->company->id, $payment, $document, $amount]);
+    }
+
+    $listed = ($this->list)(['from' => '2026-11-10']);
+
+    expect(($this->ids)($listed))->toBe([$payment])
+        ->and($listed->items[0]->subtitle)->toBe('faktura 2026000001, Jan Novák, faktura 2026000003, Jan Novák, ručně zapsaná')
+        ->and(array_map(fn (array $invoice) => [$invoice['number'], $invoice['allocated_hellers']], ($this->read)($payment)['invoices']))
+        ->toBe([['2026000001', 10000], ['2026000003', 20000]]);
+});
+
+it('filtr document_id vrátí jen platby dané faktury a dobropis nevrátí nic', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 10000)], -10000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+
+    expect(($this->ids)(($this->list)(['document_id' => $this->novakInvoice])))->toBe([$this->second, $this->first])
+        ->and(($this->ids)(($this->list)(['document_id' => $this->dvorakInvoice])))->toBe([$this->dvorak])
+        ->and(($this->list)(['document_id' => (string) $credit->data['document_id']])->count)->toBe(0);
 });
 
 it('platba jiné firmy ani neexistující mezi platbami není', function () {

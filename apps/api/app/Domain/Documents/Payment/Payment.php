@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Payment;
 
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Platba (CONTEXT: Platba; ADR 0004, #52) jen ke čtení: zapisují ji {@see RecordManualPayment} a {@see ReversePayment}
  * přímo do tabulky a zapsanou platbu nezmění ani nesmaže nikdo (trigger `payment_immutable`), jen ji storno označí.
- * K dokladům patří přes `payment_allocations`.
+ * Model nic nezapisuje (`$guarded = ['*']`). K dokladům patří přes `payment_allocations`. Co je stornovaná platba,
+ * říká {@see self::whereReversed()}; stejnou definici ({@see ActiveAllocations}) mají součty zaplaceného.
  *
  * @property string $id
  * @property string $company_id
@@ -34,11 +36,22 @@ final class Payment extends Model
 {
     use BelongsToCompany, HasUuids;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 
     protected function casts(): array
     {
         return ['amount' => 'integer', 'told_at' => 'immutable_datetime', 'reversed_at' => 'immutable_datetime'];
+    }
+
+    /**
+     * Jediné místo v modelu, co je platná a co stornovaná platba: stornovaná má `reversed_at`, platná ne.
+     *
+     * @param  Builder<Payment>  $payments
+     * @return Builder<Payment>
+     */
+    public static function whereReversed(Builder $payments, bool $reversed): Builder
+    {
+        return $reversed ? $payments->whereNotNull('reversed_at') : $payments->whereNull('reversed_at');
     }
 
     /**

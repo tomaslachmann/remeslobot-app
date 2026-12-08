@@ -12,7 +12,7 @@ use IntlChar;
 
 /**
  * Jsou slova od modelu doopravdy řemeslníkova slova z tohoto tahu? Sdílí nástroje, které jeho větu zapíšou jako jeho
- * odpověď na kartu: zavření předání (`close_handoff`, #616) a odpověď na kartu termínu (`answer_appointment_card`, #1604).
+ * odpověď na kartu: zavření předání (`close_handoff`, #616) a odpověď na kartu větou (`answer_card`, #1604, #1809).
  * Hlídá jen, že to řekl on, ne že to patří k té kartě: to posuzuje Bára (ADR 0041).
  */
 final readonly class HisWordsInTurn

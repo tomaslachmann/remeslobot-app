@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome;
+namespace App\Domain\Assistant\Tools\AnswerCard\Outcome;
 
 /**
  * Jak dopadlo čekání na výsledek karty po odpovědi větou ({@see CardOutcomeWait}, #1821): co z toho nástroj řekne modelu.

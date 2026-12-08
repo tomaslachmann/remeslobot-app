@@ -23,9 +23,9 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
 final readonly class CardConversation
 {
     /**
-     * Pole vedle uložené odpovědi: odpověď zapsal tah, který na výsledek karty čeká (`answer_appointment_card`, #1821,
+     * Pole vedle uložené odpovědi: odpověď zapsal tah, který na výsledek karty čeká (`answer_card`, #1821, #1809,
      * ADR 0049 zásada 3). Zapisuje ho `Decisions::answerForUser`, jen když to volající řekne
-     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()}.
+     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()} a {@see self::reportsToAnsweringTurn()}.
      */
     public const string AWAITED = 'awaited_in_turn';
 
@@ -117,13 +117,30 @@ final readonly class CardConversation
 
     /**
      * Čeká na výsledek karty z místnosti tah, který na ni odpověděl ({@see self::AWAITED}, odpověď z nástroje
-     * `answer_appointment_card`, #1821)? Výsledek si vezme on, nebo spustí další tah (ADR 0049 zásady 3 a 4), i po úspěchu;
+     * `answer_card`, #1821)? Výsledek si vezme on, nebo spustí další tah (ADR 0049 zásady 3 a 4), i po úspěchu;
      * po ťuknutí ani po zavření předání větou (#616) se nečeká a úspěch zůstává bez tahu (#802). Platí už před vyřízením.
      * TODO(#1828): karty z jeho rozhovoru dál dostávají větu zapsanou za něj, ne výsledek od systému.
      */
     public function awaitedInTurn(Proposal $proposal): bool
     {
         return $this->owner($proposal) === null && ($proposal->answer[self::AWAITED] ?? null) === true && $this->outcomeRecipient($proposal) !== null;
+    }
+
+    /**
+     * Dostane tah, který na kartu odpověděl větou ({@see self::AWAITED}), její výsledek do rozhovoru řemeslníka jako vstup
+     * (#1809, ADR 0049 zásady 3 a 4)? Karta z místnosti podle {@see self::awaitedInTurn()}; karta z jeho rozhovoru, kterou
+     * nevyřídil kolega, dostane po vyřízení vstup jako po ťuknutí ({@see self::startsTurn()}). Platí už před vyřízením;
+     * jestli vyřízení karty z jeho rozhovoru tah opravdu spustí, řekne až {@see self::outcomeStartsTurn()} nad vyřízenou kartou.
+     * TODO(#1828): u karty z jeho rozhovoru je tím vstupem zatím věta zapsaná za něj, ne výsledek od systému.
+     */
+    public function reportsToAnsweringTurn(Proposal $proposal): bool
+    {
+        if (($proposal->answer[self::AWAITED] ?? null) !== true) {
+            return false;
+        }
+        $owner = $this->owner($proposal);
+
+        return $owner === null ? $this->awaitedInTurn($proposal) : ! $this->byColleague($proposal, $owner);
     }
 
     private function privateSubject(Proposal $proposal): bool

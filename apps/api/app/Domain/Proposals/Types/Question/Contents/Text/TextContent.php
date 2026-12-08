@@ -5,15 +5,17 @@ namespace App\Domain\Proposals\Types\Question\Contents\Text;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […], "topic_kind"?: …}`. Řemeslník vybere
  * jednu z nabídnutých možností, nebo odpoví vlastními slovy. Téma rozhodnutí (`topic_kind`, {@see DecisionTopic})
- * určil model voláním nástroje (#1181); otázka bez tématu žádné nemá.
+ * určil model voláním nástroje (#1181); otázka bez tématu žádné nemá. Řemeslník smí odpovědět i větou v rozhovoru a Bára
+ * ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class TextContent extends QuestionContentModule
+final readonly class TextContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'text';
 

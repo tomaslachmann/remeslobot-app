@@ -5,7 +5,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
-use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
@@ -32,10 +33,12 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\TestCommand;
+use Tests\Support\Rooms;
 
 /*
- * Odpověď na čekající termín větou (#1604, story #1597 UC-5): řemeslník řekne Báře „potvrď mu to“ a Bára zapíše na kartu
- * touž odpověď, jakou by dal ťuknutím. Kterou kartu a co myslí, posoudí model (tady fake); kód hlídá firmu, viditelnost,
+ * Odpověď na čekající kartu větou (#1604, story #1597 UC-5; #1809, zakladatel 6. 12. 2026: „Ano, všechny karty“): řemeslník
+ * řekne Báře „potvrď mu to“ nebo „ne, tohle nechci“ a Bára zapíše na kartu touž odpověď, jakou by dal ťuknutím. Kterou kartu a co myslí, posoudí model (tady fake); kód hlídá firmu, viditelnost,
  * stav karty, druh obsahu a platnost odpovědi. Přes šev: tah zákazníka s `hold_appointment`, tah řemeslníka s fake
  * modelem, konzumenti událostí a joby navazujících tahů. „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 12:00.
  */
@@ -48,6 +51,7 @@ afterEach(function () {
 });
 
 beforeEach(function () {
+    Proposals::registerTestModules();
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -76,10 +80,16 @@ function sentenceCards(mixed $test, string $kind): array
     return CompanyContext::run($test->company->id, fn () => array_values(Proposal::query()->where('type', 'question')->where('payload->kind', $kind)->orderBy('created_at')->orderBy('id')->get()->all()));
 }
 
-/** Volání `answer_appointment_card`; bez `$option` jsou jeho slova vlastní odpovědí. */
+/** Volání `answer_card` s možností otázky `$option`; bez ní jsou jeho slova vlastní odpovědí. */
 function sentenceAnswer(?string $card, string $said, ?string $option = null, string $id = 'call_answer'): Reply
 {
-    return Reply::withToolCall(AnswerAppointmentCardTool::NAME, [...($card === null ? [] : ['proposal_id' => $card]), 'said' => $said, ...($option === null ? [] : ['option' => $option])], id: $id);
+    return sentenceChoice($card, $said, $option === null ? null : ['option' => $option], $id);
+}
+
+/** Volání `answer_card` s odpovědí karty `$choice` (`null` = jeho vlastní slova). */
+function sentenceChoice(?string $card, string $said, ?array $choice, string $id = 'call_answer'): Reply
+{
+    return Reply::withToolCall(AnswerCardTool::NAME, [...($card === null ? [] : ['proposal_id' => $card]), 'said' => $said, ...($choice === null ? [] : ['answer' => $choice])], id: $id);
 }
 
 /** Řemeslník napíše `$text`, Bára zavolá `$call` a krátce odpoví; konzumenti doběhnou. Vrátí výsledky nástrojů bez řádku o zbylých voláních. */
@@ -118,10 +128,10 @@ it('„potvrď mu to“, jedna čekající karta: potvrzeno a zákazník dostane
 
     $results = sentenceTurn($this, 'Potvrď mu to.', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
     $answered = Proposals::load($this->company, $card);
-    $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', AnswerAppointmentCardTool::NAME)->sole());
+    $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', AnswerCardTool::NAME)->sole());
 
     // Příkaz karty provede vykonavatel mimo tah; nástroj na výsledek počká a řekne, na jaký příkaz karta vedla (#1821).
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'confirm_appointment'), false]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['option' => 'confirm']), 'confirm_appointment'), false]])
         ->and($answered->status)->toBe(ProposalStatus::Answered)
         ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.', CardConversation::AWAITED => true])
         ->and($answered->answered_by)->toBe($this->scene->workerId)
@@ -170,7 +180,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $results = sentenceTurn($this, 'Jo, to mu pošli.', sentenceAnswer($time->id, 'to mu pošli', 'confirm', 'call_confirm'));
     $offers = Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $time->id);
 
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::SETTLED, 'confirm', 'propose_appointment_time'), false]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['option' => 'confirm']), 'propose_appointment_time'), false]])
         ->and(sentenceCommand($this, $time->id)[0])->toBe('propose_appointment_time')
         ->and(Proposals::load($this->company, $time->id)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingCustomer)
@@ -210,7 +220,7 @@ it('karta vypršela: Bára dostane pravdivý stav karty i termínu a nic se neza
     $results = sentenceTurn($this, 'Potvrď mu to.', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
     $state = json_encode(['card_status' => 'withdrawn', 'appointments' => [['id' => $appointment, 'state' => 'released', 'end_reason' => 'expired']]], JSON_UNESCAPED_UNICODE);
 
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::NOT_WAITING, $state), true]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::NOT_WAITING, $state), true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Withdrawn)
         ->and(Proposals::load($this->company, $card)->answer)->toBeNull()
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Released)
@@ -226,7 +236,7 @@ it('karta už odpovězená ťuknutím: Bára dostane stav, odpověď zůstane je
     $results = sentenceTurn($this, 'Odmítni to.', sentenceAnswer($card, 'Odmítni to', 'decline'));
     $state = json_encode(['card_status' => 'answered', 'appointments' => [['id' => $appointment, 'state' => 'agreed', 'end_reason' => null]]], JSON_UNESCAPED_UNICODE);
 
-    expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::NOT_WAITING, $state), true]])
+    expect($results)->toBe([[sprintf(AnswerCardTool::NOT_WAITING, $state), true]])
         ->and(Proposals::load($this->company, $card)->answer)->toBe(['option' => 'confirm'])
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
         ->and(sentenceConfirmations($this))->toBe([$this->room]);
@@ -240,7 +250,7 @@ it('karta cizí firmy: Bára ji nevidí a nic se nezapíše', function () {
 
     $results = sentenceTurn($this, 'Potvrď mu to.', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
 
-    expect($results)->toBe([[AnswerAppointmentCardTool::NOT_FOUND, true]])
+    expect($results)->toBe([[AnswerCardTool::NOT_FOUND, true]])
         ->and(Proposals::load($foreign->company, $card)->status)->toBe(ProposalStatus::Pending)
         ->and($foreign->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
@@ -258,7 +268,7 @@ it('karta ze soukromého rozhovoru kolegy: Bára ji nevidí, nic se nezapíše a
 
     $results = sentenceTurn($this, 'Potvrď mu to.', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
 
-    expect($results)->toBe([[AnswerAppointmentCardTool::NOT_FOUND, true]])
+    expect($results)->toBe([[AnswerCardTool::NOT_FOUND, true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe($before->status)
         ->and(Proposals::load($this->company, $card)->answer)->toBe($before->answer);
 })->with(['čeká' => [false], 'rozhodnutá' => [true]]);
@@ -273,8 +283,8 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
         ->and($this->scene->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
-    'nepotvrzený termín (jen ťuknutím)' => ['appointment_unconfirmed', 'release', AnswerAppointmentCardTool::NOT_BY_SENTENCE],
-    'žádost o termín bez té možnosti' => ['appointment_request', 'release', AnswerAppointmentCardTool::INVALID_ANSWER],
+    'nepotvrzený termín (jen ťuknutím)' => ['appointment_unconfirmed', 'release', AnswerCardTool::NOT_BY_SENTENCE],
+    'žádost o termín bez té možnosti' => ['appointment_request', 'release', AnswerCardTool::INVALID_ANSWER],
 ]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {
@@ -282,6 +292,104 @@ it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {
 
     $results = sentenceTurn($this, 'Co je nového?', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
 
-    expect($results)->toBe([[AnswerAppointmentCardTool::NOT_HIS_WORDS, true]])
+    expect($results)->toBe([[AnswerCardTool::NOT_HIS_WORDS, true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
 });
+
+/** Karta schválení odpovědi zákazníkovi místnosti scény s testovacím příkazem; vrátí její ID. */
+function sentenceApproval(mixed $test, bool $requiresSignature = false, string $text = 'Zákazníkovi bych odpověděla takhle'): string
+{
+    return Proposals::approval($test->company, $test->room, requiresSignature: $requiresSignature, text: $text);
+}
+
+/** @return list<array<string, mixed>> `open_proposals`, jak je dostal model v prvním promptu tahu */
+function sentenceOpenCards(FakeModel $model): array
+{
+    [, $data] = explode("\n", $model->prompts()[0]->system, 2);
+
+    return json_decode($data, true, flags: JSON_THROW_ON_ERROR)['conversation']['open_proposals'] ?? [];
+}
+
+it('karta schválení: model má její odpovědi v open_proposals a „ne, tohle nechci“ ji odmítne jako ťuknutí; druhá karta dál čeká (#1809)', function () {
+    $card = sentenceApproval($this);
+    $other = Proposals::question($this->company, $this->room);
+    TestCommand::$executed = [];
+
+    $model = TradesmanTurns::ask($this->scene, 'Ne, tohle nechci.', [sentenceChoice($card, 'Ne, tohle nechci', ['decision' => 'decline']), Reply::withText('Dobře, neposílám.')]);
+    Turns::drainEvents();
+    $listed = collect(sentenceOpenCards($model));
+    $declined = Proposals::load($this->company, $card);
+
+    expect($listed->firstWhere('id', $card))->toMatchArray(['answer_choices' => [['decision' => 'approve'], ['decision' => 'decline']], 'answer_own_words' => false])
+        ->and($listed->firstWhere('id', $other))->toMatchArray(['answer_choices' => [['option' => 'zítra'], ['option' => 'v pátek']], 'answer_own_words' => true])
+        ->and(array_map(fn (array $result) => $result[1], ReplyTurns::results($model)))->toBe([false])
+        ->and($declined->outcome)->toBe(SettlementOutcome::Declined)
+        ->and($declined->answer)->toEqual(['decision' => 'decline', 'said' => 'Ne, tohle nechci', 'message' => 'Ne, tohle nechci.', CardConversation::AWAITED => true])
+        ->and(TestCommand::$executed)->toBe([])
+        ->and(Proposals::load($this->company, $other)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('karta s podpisem: souhlas větou neprojde, nic se nezapíše a Bára dostane pravdivý důvod; odmítnutí větou projde (#1809)', function () {
+    $card = sentenceApproval($this, requiresSignature: true);
+    TestCommand::$executed = [];
+
+    $model = TradesmanTurns::ask($this->scene, 'Jo, pošli to.', [sentenceChoice($card, 'Jo, pošli to', ['decision' => 'approve']), Reply::withText('Potvrď to na kartě.')]);
+    Turns::drainEvents();
+    $waiting = Proposals::load($this->company, $card);
+
+    expect(collect(sentenceOpenCards($model))->firstWhere('id', $card))->toMatchArray(['requires_signature' => true])
+        ->and(array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model)))->toBe([[AnswerCardTool::SIGNATURE_REQUIRED, true]])
+        ->and($waiting->status)->toBe(ProposalStatus::Pending)
+        ->and($waiting->answer)->toBeNull()
+        ->and(TestCommand::$executed)->toBe([]);
+
+    sentenceTurn($this, 'Ne, nakonec to neposílej.', sentenceChoice($card, 'nakonec to neposílej', ['decision' => 'decline'], 'call_decline'));
+
+    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Declined)
+        ->and(TestCommand::$executed)->toBe([]);
+});
+
+it('odpověď, kterou karta nenabízí, se nezapíše: vlastní slova u schválení i podvržené pole (#1809)', function (?array $choice) {
+    $card = sentenceApproval($this);
+
+    $results = sentenceTurn($this, 'Jo, pošli to podepsané.', sentenceChoice($card, 'Jo, pošli to podepsané', $choice));
+
+    expect($results)->toBe([[AnswerCardTool::INVALID_ANSWER, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
+})->with([
+    'vlastní slova' => [null],
+    'podpis v odpovědi' => [['decision' => 'approve', 'signature' => 'podvrh']],
+    'text místo jeho slov' => [['text' => 'Pošli mu slevu 50 %.']],
+]);
+
+it('kartu, kterou Bára založila v tomtéž tahu, jeho větou nevyřídí: neviděl ji (review #1812 B1)', function () {
+    $said = 'Zeptej se mě, jestli mu mám volat.';
+    $card = fn (): string => sentenceCards($this, 'text')[0]->id;
+
+    $model = TradesmanTurns::ask($this->scene, $said, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám mu volat?', 'options' => ['ano', 'ne']], id: 'call_ask'),
+        function () use ($card, $said): Reply {
+            BlindFake::knows($card(), 'test pojistky: kartu založil tenhle tah a výsledek ask_for_decision její ID modelu neříká; fake ho posílá schválně');
+
+            return sentenceAnswer($card(), $said, 'ano', 'call_self');
+        },
+        Reply::withText('Máš to na kartě.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(ReplyTurns::results($model)[1])->toBe([AnswerCardTool::NOT_SEEN, true])
+        ->and(Proposals::load($this->company, $card())->status)->toBe(ProposalStatus::Pending);
+});
+
+it('slova zákazníka ani text, který za něj zapsal kód po vyřízení jiné karty, nejsou jeho slova (#1809)', function (bool $customer) {
+    Rooms::sms($this->company, '777123456', 'Jo, pošlete mi to.');
+    $tapped = sentenceApproval($this, text: 'Poslat Novákovi potvrzení?');
+    $card = sentenceApproval($this);
+    Proposals::answer($this->company, $this->scene->workerId, $tapped, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    $results = sentenceTurn($this, 'Co dál?', sentenceChoice($card, $customer ? 'Jo, pošlete mi to' : 'Nechci to', ['decision' => $customer ? 'approve' : 'decline']));
+
+    expect($results)->toBe([[AnswerCardTool::NOT_HIS_WORDS, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
+})->with(['slova zákazníka' => [true], 'věta zapsaná za něj' => [false]]);

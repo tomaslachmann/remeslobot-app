@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome;
+namespace App\Domain\Assistant\Tools\AnswerCard\Outcome;
 
 use App\Domain\Events\EventLog;
 use App\Support\Database\Wakeup;

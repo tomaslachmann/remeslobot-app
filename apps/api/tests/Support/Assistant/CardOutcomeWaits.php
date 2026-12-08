@@ -2,8 +2,8 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventLogWait;
-use App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome\EventWait;
+use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
+use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\EventConsumers;
 use Closure;

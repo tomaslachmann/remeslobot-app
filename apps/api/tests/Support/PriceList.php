@@ -13,6 +13,7 @@ use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\Actions\CorrectPriceListItem;
+use App\Domain\PriceList\Actions\EditConfirmedPriceListItem;
 use App\Domain\PriceList\Actions\RetirePriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -24,7 +25,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /**
- * Harness pro testy ceníku: přidání, oprava, podepsané potvrzení, změna ceny a vyřazení za člena firmy. Podpis je
+ * Harness pro testy ceníku: přidání, oprava, podepsané potvrzení, změna ceny, úprava a vyřazení za člena firmy. Podpis je
  * falešný ({@see AcceptSignatures}), platný je jen {@see self::SIGNED}; akce z kontextu podpis nečtou,
  * takže jim nevadí, že ho dostanou jen po ověření. Skutečný klíč má `PriceListDeviceSignatureTest`.
  */
@@ -133,6 +134,12 @@ final class PriceList
     public static function retire(Company $company, string $id, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
     {
         return self::run($company, RetirePriceListItem::direct($id, $version), $signature, $actor);
+    }
+
+    /** Podepsaná úprava potvrzené položky ve verzi `$version` (potvrzená položka z {@see self::confirmedItem()} má verzi 2). */
+    public static function edit(Company $company, string $id, string $name = 'Pokládka vinylu', string $unit = 'square_metre', ?string $vatCode = null, ?int $price = null, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
+    {
+        return self::run($company, EditConfirmedPriceListItem::direct($id, $version, $name, $unit, $vatCode, $price), $signature, $actor);
     }
 
     /** Oprava nepotvrzené položky ve verzi `$version` na celou novou podobu. */

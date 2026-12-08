@@ -224,7 +224,7 @@ final class PriceListItem extends Model
     }
 
     /**
-     * Jde tuhle položku opravit? Jen nepotvrzenou: potvrzená se mění změnou ceny nebo vyřazením (#525).
+     * Jde tuhle položku opravit? Jen nepotvrzenou: potvrzená se mění s podpisem (změna ceny, úprava, vyřazení; #525).
      *
      * @throws Rejection `item_retired`, `already_confirmed`
      */
@@ -232,7 +232,7 @@ final class PriceListItem extends Model
     {
         $this->assertNotRetired();
         if ($this->state === PriceListItemState::Confirmed) {
-            throw new Rejection('already_confirmed', 'Položka už je potvrzená: opravit jde jen nepotvrzená, potvrzenou jde vyřadit a přidat novou.');
+            throw new Rejection('already_confirmed', 'Položka už je potvrzená: opravit jde jen nepotvrzená, potvrzenou jde upravit s podpisem.');
         }
     }
 

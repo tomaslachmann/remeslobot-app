@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\PriceList\Events\PriceListItemAdded;
 use App\Domain\PriceList\Events\PriceListItemConfirmed;
 use App\Domain\PriceList\Events\PriceListItemCorrected;
+use App\Domain\PriceList\Events\PriceListItemEdited;
 use App\Domain\PriceList\Events\PriceListItemPriceChanged;
 use App\Domain\PriceList\Events\PriceListItemRetired;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
@@ -21,7 +22,7 @@ final class PriceListServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag([PriceListItemAdded::class, PriceListItemConfirmed::class, PriceListItemCorrected::class, PriceListItemPriceChanged::class, PriceListItemRetired::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PriceListItemAdded::class, PriceListItemConfirmed::class, PriceListItemCorrected::class, PriceListItemEdited::class, PriceListItemPriceChanged::class, PriceListItemRetired::class], EventsServiceProvider::TYPES);
         $this->app->tag([ChangePriceListItemPriceCommand::class, ConfirmPriceListItemCommand::class], ProposalsServiceProvider::COMMANDS);
     }
 }

@@ -51,6 +51,8 @@ final class PriceListCheck
         foreach ($previewed as $price) {
             $item = $items[$price->itemId] ?? throw new Rejection(self::STALE, 'Ceník se mezitím změnil: položka už v něm není.', ['item_id' => $price->itemId]);
 
+            // TODO(#525): po úpravě potvrzené položky se může změnit i jednotka nebo sazba DPH při stejné ceně; náhled
+            // drží jen cenu, takže takový blok kontrola jako změněný nepozná. Doplnit, až přijetí bloku dostane živou cestu.
             if (! self::confirmed($item) || $item->unit_price !== $price->unitPrice) {
                 $changed[$item->id.':'.$price->unitPrice] = $price;
             }

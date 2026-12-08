@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Actions\Risk\RiskPolicy;
@@ -122,6 +123,8 @@ it('oprava zprávy a sleva ze slov řemeslníka: parťák vždy návrh i se vš�
     expect($decide(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER)))->toBe(Verdict::Propose)
         ->and($decide(Actor::assistant(ApprovedRiskTable::COMPANY)))->toBe(Verdict::Propose)
         ->and($decide(Actor::tradesman(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER)))->toBe(Verdict::Execute)
+        // Parťák pod stropem brány s povolením oblasti (u `confirm_until_granted` proveď a oznam): pořád návrh.
+        ->and($decide(Actor::assistant(ApprovedRiskTable::COMPANY)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, 'person-a', true))))->toBe(Verdict::Propose)
         ->and(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($type)))->toBe(['always_propose'])
         ->and(GrantedAreas::$asked)->toBe([]);
 })->with(['oprava zprávy' => CorrectsMessageClaim::class, 'sleva ze slov řemeslníka' => RelayedDiscountClaim::class]);

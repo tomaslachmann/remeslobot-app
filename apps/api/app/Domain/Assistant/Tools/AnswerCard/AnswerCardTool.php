@@ -160,10 +160,9 @@ final readonly class AnswerCardTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // Odpověď je objekt (brána ověřila schéma); prázdný objekt jsou jeho vlastní slova.
+        // Odpověď je objekt (brána ověřila schéma); prázdný objekt jsou jeho vlastní slova. Seznam místo objektu není žádná z nabízených.
         $answer = $call->input['answer'] ?? null;
-        /** @var array<string, mixed>|null $choice */
-        $choice = is_array($answer) && $answer !== [] ? $answer : null;
+        $choice = is_array($answer) && $answer !== [] ? array_filter($answer, is_string(...), ARRAY_FILTER_USE_KEY) : null;
         $said = $call->input['said'] ?? null;
         $card = $this->visibleCard($run, $call->input['proposal_id'] ?? null);
         if ($card === null) {

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Jediný zápis položek dokladu do `document_lines`: koncept faktury při úpravě (`DraftLines`, #1487) i vystavení
+ * Jediné místo zápisu položek dokladu do `document_lines` (a čtení v {@see of()}): koncept faktury při úpravě (`DraftLines`, #1487) i vystavení
  * (`Issuance`). Staré položky dokladu smaže a nové vloží v pořadí seznamu, s pořadím od 1, měnou a firmou dokladu.
  * Volající drží zámek dokladu; položky vystaveného dokladu odmítne databáze (`document_line_immutable`).
  *
@@ -16,6 +16,19 @@ use Illuminate\Support\Str;
  */
 final class DocumentLines
 {
+    /**
+     * Položky dokladu v pořadí (řádky `document_lines`); u vystaveného dokladu zapečetěné.
+     *
+     * @return list<object{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_rate_bp: int}>
+     */
+    public static function of(Document $document): array
+    {
+        /** @var list<object{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_rate_bp: int}> $lines */
+        $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')->get()->all();
+
+        return $lines;
+    }
+
     /**
      * @param  list<ContentLine>  $lines  položky ve tvaru sloupců `document_lines`
      * @param  list<array<string, bool>>  $extra  další sloupce položky na stejném indexu (příznak odhadu sazby konceptu)

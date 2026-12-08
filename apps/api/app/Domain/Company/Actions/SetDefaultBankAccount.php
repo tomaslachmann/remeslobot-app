@@ -66,7 +66,7 @@ final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoC
         if ($account->is_default) {
             return ['version' => $company->version];
         }
-        BankAccount::query()->where('is_default', true)->update(['is_default' => false]);
+        BankAccount::live()->where('is_default', true)->update(['is_default' => false]);
         $account->update(['is_default' => true]);
         AggregateVersion::advance($company, $this->expectedVersion);
         $context->record(DefaultBankAccountChanged::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);

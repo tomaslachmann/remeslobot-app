@@ -63,13 +63,13 @@ final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         // Zámek firmy řadí souběžné zápisy účtů, takže duplikát je odmítnutí, ne chyba unikátu.
-        $existing = BankAccount::query()->where('iban', $account->iban->value)->value('id');
+        $existing = BankAccount::live()->where('iban', $account->iban->value)->value('id');
         if ($existing !== null) {
             throw new Rejection('bank_account_exists', 'Tenhle účet už firma má.', ['bank_account_id' => $existing]);
         }
         $default = $this->makeDefault || BankAccount::defaultAccount() === null;
         if ($default) {
-            BankAccount::query()->where('is_default', true)->update(['is_default' => false]);
+            BankAccount::live()->where('is_default', true)->update(['is_default' => false]);
         }
         $created = BankAccount::query()->create([...BankAccount::columns($account), 'is_default' => $default]);
         AggregateVersion::advance($company, $this->expectedVersion);

@@ -108,9 +108,9 @@ it('vedlejší účet dostane stav odebraný, verze se posune a událost čísla
         ->and(CompanyActions::events($company, 'company.bank_account_removed'))->toEqual([
             ['type' => 'company.bank_account_removed', 'aggregate_id' => $company->id, 'payload' => ['version' => $version + 1, 'bank_account_id' => $other]],
         ])
-        // Odebraný účet se nenabízí: čtení modelu ho nevidí, výchozím ho nastavit, zvolit u dokladu ani odebrat
+        // Odebraný účet se nenabízí: živé účty ho neobsahují, výchozím ho nastavit, zvolit u dokladu ani odebrat
         // znovu nejde (kód, ne 404).
-        ->and(CompanyContext::run($company->id, fn () => BankAccount::query()->pluck('iban')->all()))->toBe([Issuing::ACCOUNT_IBAN])
+        ->and(CompanyContext::run($company->id, fn () => BankAccount::live()->pluck('iban')->all()))->toBe([Issuing::ACCOUNT_IBAN])
         ->and(removalRun($owner, SetDefaultBankAccount::direct($other, $version + 1))->rejectionCode('none'))->toBe(BankAccount::REMOVED)
         ->and(removalRun($owner, RemoveBankAccount::direct($other, $version + 1))->rejectionCode('none'))->toBe(BankAccount::REMOVED)
         ->and(fn () => Issuing::terms($company, PaymentMethod::Cashless, bankAccountId: $other))->toThrow(Rejection::class, 'odebrala')
@@ -233,3 +233,19 @@ it('povolená oblast potvrzení ani podpis nevypne a parťák odebrání jen nav
         ->and(removalRun($assistant, RemoveBankAccount::direct($account, removalVersion($company)), null)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(removalAccounts($company))->toBe([Issuing::ACCOUNT_IBAN => true]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('čtení účtů v aplikaci jde přes živé účty, ne přes holý dotaz modelu', function () {
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
+    $bare = [];
+    foreach ($files as $file) {
+        preg_match_all('/BankAccount::query\(\)(->\w+)?/', (string) file_get_contents((string) $file), $calls);
+        foreach ($calls[1] as $next) {
+            // Založení účtu není čtení; jinak čtení začíná `BankAccount::live()` nebo `chosen()`.
+            if ($next !== '->create') {
+                $bare[] = str_replace(app_path().'/', '', (string) $file).": BankAccount::query(){$next}";
+            }
+        }
+    }
+
+    expect($bare)->toBe([]);
+});

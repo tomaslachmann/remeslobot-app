@@ -10,16 +10,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Str;
 
 /**
  * Bankovní účet firmy (#271): české číslo účtu a z něj dopočítaný IBAN. Firma jich může mít víc, nejvýš jeden je
  * výchozí a ten jde do snapshotu dodavatele na dokladu. Patří k údajům firmy, takže změny chrání verze firmy.
  * Číslo účtu OSVČ je osobní údaj: patří sem a do dokladu, ne do logu událostí (ADR 0040).
  *
- * Odebraný účet (`removed_at`, #82) zůstává jako explicitní stav (ADR 0038), ale nikde se nenabízí: dotazy modelu
- * ho nevidí (rozsah `live`), výchozí být nemůže (CHECK) a vybrat ho u dokladu ani nastavit výchozím nejde
- * ({@see self::chosen()}). Vystavené doklady nesou vlastní snímek účtu a odebrání je nemění.
+ * Odebraný účet (`removed_at`, #82) zůstává jako explicitní stav (ADR 0038), ale nikde se nenabízí: kdo čte účty
+ * firmy, čte výslovně jen živé ({@see self::live()}), výchozí být nemůže (CHECK) a vybrat ho u dokladu ani nastavit
+ * výchozím nejde ({@see self::chosen()}). Vystavené doklady nesou vlastní snímek účtu a odebrání je nemění.
  *
  * @property string $id
  * @property string $company_id
@@ -41,19 +40,24 @@ final class BankAccount extends Model
     /** Kód odmítnutí odebraného účtu, který někdo zvolil (u dokladu, jako výchozí). */
     public const string REMOVED = 'bank_account_removed';
 
-    protected static function booted(): void
-    {
-        self::addGlobalScope('live', fn (Builder $query) => $query->whereNull('removed_at'));
-    }
-
     protected function casts(): array
     {
         return ['is_default' => 'boolean', 'removed_at' => 'immutable_datetime'];
     }
 
     /**
+     * Živé (neodebrané) účty firmy z kontextu: čtení, které účty nabízí nebo počítá, začíná tady.
+     *
+     * @return Builder<self>
+     */
+    public static function live(): Builder
+    {
+        return self::query()->whereNull('removed_at');
+    }
+
+    /**
      * Účet firmy z kontextu, který někdo výslovně zvolil (podle ID z příkazu nebo karty), i odebraný, aby šlo
-     * odebrání odmítnout kódem, ne 404. Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, jako
+     * odebrání odmítnout kódem, ne 404. Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404,
      * {@see AggregateLookup}).
      *
      * @throws Rejection `bank_account_removed`, když je účet odebraný
@@ -61,11 +65,7 @@ final class BankAccount extends Model
      */
     public static function chosen(string $id): self
     {
-        // Jako `AggregateLookup::find`, jen bez rozsahu `live`: ID, které není UUID, by v SQL bylo chybou 500.
-        if (! Str::isUuid($id)) {
-            throw (new ModelNotFoundException)->setModel(self::class, [$id]);
-        }
-        $account = self::query()->withoutGlobalScope('live')->findOrFail($id);
+        $account = AggregateLookup::find(self::class, $id);
         if ($account->removed_at !== null) {
             throw new Rejection(self::REMOVED, 'Tenhle bankovní účet firma odebrala. Vyber jiný účet.', ['bank_account_id' => $account->id]);
         }
@@ -76,7 +76,7 @@ final class BankAccount extends Model
     /** Výchozí účet firmy z kontextu; `null`, dokud firma žádný účet nemá. */
     public static function defaultAccount(): ?self
     {
-        return self::query()->where('is_default', true)->first();
+        return self::live()->where('is_default', true)->first();
     }
 
     /**

@@ -59,7 +59,7 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         $account = BankAccount::chosen($this->bankAccountId);
-        if ($account->is_default && BankAccount::query()->whereKeyNot($account->id)->exists()) {
+        if ($account->is_default && BankAccount::live()->whereKeyNot($account->id)->exists()) {
             throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
         }
         $account->update(['removed_at' => now(), 'is_default' => false]);

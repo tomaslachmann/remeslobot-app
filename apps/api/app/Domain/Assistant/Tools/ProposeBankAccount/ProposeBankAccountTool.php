@@ -155,7 +155,7 @@ final readonly class ProposeBankAccountTool implements TurnTool
         try {
             $account = ToldAccountNumber::parse(is_string($call->input['account_number'] ?? null) ? $call->input['account_number'] : '');
             $version = Company::current()->version;
-            $existing = BankAccount::query()->where('iban', $account->iban->value)->first();
+            $existing = BankAccount::live()->where('iban', $account->iban->value)->first();
             if ($existing !== null) {
                 return match (true) {
                     $existing->is_default => ToolOutcome::error(self::NOT_PROPOSED.self::ALREADY_DEFAULT),

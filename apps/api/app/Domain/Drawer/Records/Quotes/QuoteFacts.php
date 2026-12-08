@@ -63,12 +63,14 @@ final readonly class QuoteFacts
         return $facts;
     }
 
-    /** „Jan Novák, 8 470 Kč s DPH, platí do 2026-12-05“; propadlá „platnost skončila 2026-12-05“. Chybějící údaj se vynechá. */
+    /** „Jan Novák, 8 470 Kč s DPH, platí do 2026-12-05“; propadlá „platnost skončila 2026-12-05“; platnost jen u konceptu a odeslané nabídky. Chybějící údaj se vynechá. */
     public function summary(): string
     {
         $payable = $this->shown->spokenPayable() ?? $this->payableWithoutTax();
         $until = $this->shown->valid_until;
-        $validity = $until === null ? null : ($this->lapsed ? "platnost skončila {$until}" : "platí do {$until}");
+        // Platnost se říká jen u nabídky, která ještě může platit: přijatá, odmítnutá ani stažená „platí do“ nemá.
+        $open = in_array($this->quote->state, [Quote::DRAFT, Quote::SENT], true);
+        $validity = $until === null || ! $open ? null : ($this->lapsed ? "platnost skončila {$until}" : "platí do {$until}");
 
         return implode(', ', array_filter([$this->customerName, $payable, $validity], fn (?string $part) => $part !== null && $part !== ''));
     }

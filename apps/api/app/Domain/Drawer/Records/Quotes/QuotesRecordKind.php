@@ -36,6 +36,7 @@ use WeakMap;
  * Nabídky čte jen vlastník jako ostatní peníze (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači
  * registr čtení odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákazník šuplík nečte vůbec.
  *
+ * TODO(#850): hledání řadí od nejnovější, ne podle shody (stejně jako u faktur).
  * TODO(#1533): důvod odmítnutí je volný text zákazníka a druhy záznamů nemají označení textu od zákazníka, takže
  * detail ho nevrací, jen `decline_reason_given`. TODO(#596): člen s právem na peníze. TODO(#297): nabídku
  * anonymizovaného člověka vyřadit, až bude sloupec.
@@ -77,7 +78,7 @@ final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
             FilterSchema::JOB => FilterSchema::reference('Zakázka, jejíž nabídky chceš.'),
             self::STATE => FilterSchema::oneOf(
                 Quote::STATES,
-                'Stav nabídky: draft koncept, sent odeslaná a čeká na zákazníka, accepted přijatá, declined odmítnutá, withdrawn stažená řemeslníkem, expired prošlá (stav se dnes nenastavuje, propadlou odeslanou nabídku pozná detail podle lapsed).',
+                'Stav nabídky: draft koncept, sent odeslaná (i ta, které už uplynula platnost), accepted přijatá, declined odmítnutá, withdrawn stažená řemeslníkem, expired prošlá (stav se dnes nenastavuje, propadlou odeslanou nabídku pozná detail podle lapsed).',
             ),
         ]);
     }
@@ -196,7 +197,7 @@ final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
             new RecordAddress(self::NAME, $quote->id),
             'Nabídka: '.$facts->jobTitle,
             $facts->summary(),
-            ($facts->shown->sent_at ?? $quote->created_at)?->toImmutable()->setTimezone(Company::current()->timezone->name),
+            $quote->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $quote->state,
         );
     }

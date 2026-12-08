@@ -20,10 +20,11 @@ use App\Domain\Company\Events\BankAccountRemoved;
 use App\Support\Json\CanonicalJson;
 
 /**
- * Odebere firmě bankovní účet. Řádek účtu se smaže (ADR 0038, žádný soft delete): vystavené doklady nesou vlastní
- * kopii účtu ve snímku dodavatele ({@see BankAccount::snapshot()}, ADR 0003) a z ní vzniká i QR platba, takže je
- * odebrání nezmění; cizí klíč na účet nevede. Změna čísla účtu není samostatná akce: je to přidat nový účet,
- * nastavit ho výchozím a odebrat starý.
+ * Odebere firmě bankovní účet (#82). Účet se nemaže, dostane explicitní stav odebraný (`removed_at`): ADR 0038 nezná
+ * obecný soft delete a skutečně maže jen koncept a výmaz osobních údajů, odebraný účet není ani jedno. Odebraný účet
+ * se nikde nenabízí ({@see BankAccount}), týž účet jde přidat znovu. Vystavené doklady nesou vlastní kopii účtu ve
+ * snímku dodavatele ({@see BankAccount::snapshot()}, ADR 0003) a z ní vzniká i QR platba, takže je odebrání nezmění.
+ * Změna čísla účtu není samostatná akce: je to přidat nový účet, nastavit ho výchozím a odebrat starý.
  *
  * Výchozí účet jde odebrat, jen když je jediný: firma se pak vrátí do stavu před prvním účtem (bezhotovostní doklad
  * odmítne `bank_account_required`, hotovostní projde). Když má firma další účty, výchozí se neodebere
@@ -49,18 +50,19 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
     /**
      * Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, {@see AggregateLookup}).
      *
-     * @throws Rejection jen vlastník; `bank_account_is_default`, když je účet výchozí a firma má i jiné účty
+     * @throws Rejection jen vlastník; `bank_account_is_default`, když je účet výchozí a firma má i jiné účty;
+     *                   `bank_account_removed`, když je už odebraný
      */
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
-        $account = AggregateLookup::find(BankAccount::class, $this->bankAccountId);
+        $account = BankAccount::chosen($this->bankAccountId);
         if ($account->is_default && BankAccount::query()->whereKeyNot($account->id)->exists()) {
             throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
         }
-        $account->delete();
+        $account->update(['removed_at' => now(), 'is_default' => false]);
         AggregateVersion::advance($company, $this->expectedVersion);
         $context->record(BankAccountRemoved::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);
 

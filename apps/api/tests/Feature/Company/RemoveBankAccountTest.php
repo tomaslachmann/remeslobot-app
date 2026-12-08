@@ -13,6 +13,7 @@ use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Actions\AddBankAccount;
 use App\Domain\Company\Actions\RemoveBankAccount;
 use App\Domain\Company\Actions\SetDefaultBankAccount;
+use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -20,7 +21,9 @@ use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
@@ -30,9 +33,9 @@ use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
 /*
- * Odebrání bankovního účtu firmy (#82): řádek účtu se smaže, vystavené doklady nesou vlastní snímek účtu a nezmění
- * se. Výchozí účet jde odebrat jen jako jediný (firma je pak bez účtu jako před prvním); s dalšími účty napřed
- * výchozí jiný. Stejně jako přidání vždy potvrzení a podpis zařízení.
+ * Odebrání bankovního účtu firmy (#82): účet dostane stav odebraný (ADR 0038) a nikde se nenabízí; vystavené doklady
+ * nesou vlastní snímek účtu a nezmění se. Výchozí účet jde odebrat jen jako jediný (firma je pak bez účtu jako před
+ * prvním); s dalšími účty napřed výchozí jiný. Stejně jako přidání vždy potvrzení a podpis zařízení.
  */
 
 function removalOwner(Company $company, string $role = 'owner'): Actor
@@ -62,10 +65,16 @@ function removalVersion(Company $company): int
     return Companies::find($company->id)->version;
 }
 
-/** @return array<string, bool> výchozí podle IBAN účtů firmy */
+/** @return array<string, bool> výchozí podle IBAN neodebraných účtů firmy */
 function removalAccounts(Company $company): array
 {
-    return CompanyContext::run($company->id, fn () => DB::table('company_bank_accounts')->orderBy('iban')->pluck('is_default', 'iban')->all());
+    return CompanyContext::run($company->id, fn () => DB::table('company_bank_accounts')->whereNull('removed_at')->orderBy('iban')->pluck('is_default', 'iban')->all());
+}
+
+/** @return list<string> ID odebraných účtů firmy; řádek zůstává se stavem (ADR 0038) */
+function removalRemoved(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('company_bank_accounts')->whereNotNull('removed_at')->orderBy('id')->pluck('id')->all());
 }
 
 /**
@@ -84,7 +93,7 @@ function removalIssueCashless(Company $company): Result
     }
 }
 
-it('vedlejší účet se smaže, verze se posune a událost čísla účtu nenese', function () {
+it('vedlejší účet dostane stav odebraný, verze se posune a událost čísla účtu nenese', function () {
     $company = Companies::create('Hájek');
     $owner = removalOwner($company);
     removalAdd($owner, $company, '19-2000145399/0800');
@@ -95,13 +104,35 @@ it('vedlejší účet se smaže, verze se posune a událost čísla účtu nenes
 
     expect($result->data)->toBe(['version' => $version + 1])
         ->and(removalAccounts($company))->toBe([Issuing::ACCOUNT_IBAN => true])
+        ->and(removalRemoved($company))->toBe([$other])
         ->and(CompanyActions::events($company, 'company.bank_account_removed'))->toEqual([
             ['type' => 'company.bank_account_removed', 'aggregate_id' => $company->id, 'payload' => ['version' => $version + 1, 'bank_account_id' => $other]],
         ])
-        // Odebraný účet už nejde nastavit výchozím ani zvolit u dokladu; týž účet jde přidat znovu.
-        ->and(fn () => removalRun($owner, SetDefaultBankAccount::direct($other, $version + 1)))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => Issuing::terms($company, PaymentMethod::Cashless, bankAccountId: $other))->toThrow(ModelNotFoundException::class)
-        ->and(removalRun($owner, AddBankAccount::direct('123/0600', false, $version + 1))->ok())->toBeTrue();
+        // Odebraný účet se nenabízí: čtení modelu ho nevidí, výchozím ho nastavit, zvolit u dokladu ani odebrat
+        // znovu nejde (kód, ne 404).
+        ->and(CompanyContext::run($company->id, fn () => BankAccount::query()->pluck('iban')->all()))->toBe([Issuing::ACCOUNT_IBAN])
+        ->and(removalRun($owner, SetDefaultBankAccount::direct($other, $version + 1))->rejectionCode('none'))->toBe(BankAccount::REMOVED)
+        ->and(removalRun($owner, RemoveBankAccount::direct($other, $version + 1))->rejectionCode('none'))->toBe(BankAccount::REMOVED)
+        ->and(fn () => Issuing::terms($company, PaymentMethod::Cashless, bankAccountId: $other))->toThrow(Rejection::class, 'odebrala')
+        ->and(removalVersion($company))->toBe($version + 1);
+});
+
+it('týž účet jde po odebrání přidat znovu, živý duplikát a odebraný výchozí databáze odmítne', function () {
+    $company = Companies::create('Hájek');
+    $owner = removalOwner($company);
+    removalAdd($owner, $company, '19-2000145399/0800');
+    $other = removalAdd($owner, $company, '123/0600');
+    removalRun($owner, RemoveBankAccount::direct($other, removalVersion($company)));
+
+    $again = removalRun($owner, AddBankAccount::direct('123/0600', false, removalVersion($company)));
+
+    expect($again->ok())->toBeTrue($again->reason ?? '')
+        ->and($again->data['bank_account_id'])->not->toBe($other)
+        ->and(removalAccounts($company))->toBe([Issuing::ACCOUNT_IBAN => true, Issuing::OTHER_IBAN => false])
+        ->and(removalRemoved($company))->toBe([$other])
+        ->and(fn () => Issuing::bankAccount($company, Issuing::OTHER_IBAN, default: false))->toThrow(QueryException::class, 'company_bank_accounts_live_iban')
+        ->and(fn () => CompanyActions::run($company, new RunStatement('update company_bank_accounts set is_default = false')))->not->toThrow(QueryException::class)
+        ->and(fn () => CompanyActions::run($company, new RunStatement('update company_bank_accounts set is_default = true where id = ?', [$other])))->toThrow(QueryException::class, 'company_bank_accounts_removed_not_default_check');
 });
 
 it('jediný výchozí účet jde odebrat a vystavení pak dopadne stejně jako před prvním účtem', function () {

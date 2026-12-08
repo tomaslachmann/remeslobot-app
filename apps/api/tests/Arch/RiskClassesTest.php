@@ -59,7 +59,7 @@ test('odvozená třída rizika: každý typ akce nad daty firmy deklaruje aspoň
         }
     }
 
-    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'free_for_user', 'confirm_until_granted', 'request_until_granted', 'always_confirm', 'customer_never'])
+    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'free_for_user', 'confirm_until_granted', 'request_until_granted', 'always_confirm', 'always_propose', 'customer_never'])
         ->and($undeclared)->toBe([]);
 });
 

@@ -10,6 +10,7 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Events\PersonBillingDetailsChanged;
@@ -30,7 +31,7 @@ use App\Domain\People\PersonCustomer;
  * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
  * TODO(#296): výmaz člověka ho vyprázdní přes `InvocationInput` (modul výmazu zatím není).
  */
-final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput
+final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput, WithoutArea
 {
     public function __construct(
         public string $personId,

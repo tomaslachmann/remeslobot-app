@@ -10,12 +10,13 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\PhoneRegionChanged;
 use App\Domain\Company\Phone\PhoneRegions;
 
-final readonly class SetPhoneRegion implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SetPhoneRegion implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     public function __construct(public string $region, public int $expectedVersion) {}
 

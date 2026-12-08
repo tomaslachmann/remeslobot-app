@@ -63,6 +63,10 @@ final readonly class TurnInput
          * @var array<string, mixed>
          */
         public array $facts = [],
+        /**
+         * Text po vyřízení karty zapsal kód za řemeslníka („Schváleno, je to hotové.“, „Nechci to.“), ne on. Model ho vidí jako dřív; za jeho slova ani jeho výrok neplatí (#1823, `HisWordsInTurn`).
+         */
+        public bool $writtenForHim = false,
     ) {}
 
     /**

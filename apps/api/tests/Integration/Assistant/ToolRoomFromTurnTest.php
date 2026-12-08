@@ -30,6 +30,8 @@ uses(CleanDatabase::class);
  * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
  */
 const TOOL_ARGUMENTS = [
+    // Jen režim řemeslníka (#1481): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'add_price_list_item' => ['name', 'unit', 'unit_price', 'vat_code'],
     // Jen Hlídač (#231 část 4): termín je ID agregátu (nebo adresa `appointments/uuid`) ve složce subjektu tahu, žádné ID místnosti.
     'alternative_slots' => ['appointment'],
     // Jen režim řemeslníka (#1604): kartu ověří kód ve firmě tahu a podle viditelnosti pro řemeslníka; místnost ani zákazníka neurčuje.
@@ -48,6 +50,8 @@ const TOOL_ARGUMENTS = [
     'cancel_cost' => ['cost_id', 'restore'],
     // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
+    // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
     'clarify_cost' => ['cost_id', 'currency', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
@@ -57,10 +61,16 @@ const TOOL_ARGUMENTS = [
     'confirm_offered_time' => ['starts_at'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
     'create_enquiry' => ['separate_job', 'title'],
+    // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
+    // zakázky; mimo režim řemeslníka zákazníka neurčuje (`person()` vrací `null`), místnost nikdy, zbytek jsou údaje zakázky.
+    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'status', 'title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.
     'draft_customer_message' => ['claims', 'name', 'person_id', 'room_id', 'text'],
+    // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
+    // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
+    'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
@@ -84,7 +94,7 @@ const TOOL_ARGUMENTS = [
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
-    'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
+    'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
     'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
@@ -132,6 +142,9 @@ const TOOL_ARGUMENTS = [
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id'],
+    // Jen režim řemeslníka (#1563): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
+    // jméno, druh, role, kontakt a tvary; místnost ani zákazníka neurčují (`person()` vrací `null`).
+    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'person_id', 'phone', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

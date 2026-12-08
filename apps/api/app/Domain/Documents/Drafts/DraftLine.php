@@ -3,14 +3,12 @@
 namespace App\Domain\Documents\Drafts;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Units\Unit;
-use Illuminate\Support\Str;
 
 /**
  * Položka konceptu faktury (CONTEXT: Koncept, Položka; #1487): co řemeslník nebo Bára na položce mění (název, množství,
@@ -28,9 +26,6 @@ final readonly class DraftLine
 {
     /** Pole položky, jejichž změnu nese událost úpravy konceptu ({@see self::changedFields()}). */
     public const array FIELDS = ['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'];
-
-    /** Původy, u kterých smí být položka ceníku; totéž hlídá CHECK `document_lines_price_list_item_check`. */
-    private const array LISTED_ORIGINS = [PriceOrigin::PriceList->value, PriceOrigin::Said->value];
 
     /**
      * @param  string  $quantity  desetinný řetězec ve tvaru sloupce `numeric(12,3)`, kladný
@@ -74,11 +69,9 @@ final readonly class DraftLine
         if (! QuoteLine::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_document_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
-        if ($this->priceListItemId !== null && (! in_array($this->origin, self::LISTED_ORIGINS, true) || ! Str::isUuid($this->priceListItemId))) {
-            throw new Rejection('invalid_document_line', 'Položku ceníku jde uvést jen u položky z ceníku nebo s řečenou cenou.');
-        }
-        if ($this->vatEstimated && $this->vatCode === null) {
-            throw new Rejection('invalid_document_line', 'Odhadnout jde jen sazbu, kterou položka má.');
+        $problem = QuoteLine::referenceProblem($this->origin, $this->priceListItemId, $this->vatCode, $this->vatEstimated);
+        if ($problem !== null) {
+            throw new Rejection('invalid_document_line', $problem);
         }
         if (! PriceListItem::isPrice($this->unitPrice)) {
             throw new Rejection('invalid_price', 'Cena položky musí být kladná a v rozumné výši.');
@@ -119,6 +112,16 @@ final readonly class DraftLine
         ];
 
         return array_keys(array_filter($same, fn (bool $equal) => ! $equal));
+    }
+
+    /**
+     * Táž položka jako položka nabídky (#1528): s režimem DPH z položky výpočtu `$line` ({@see forTotals()}) a i s odhadem
+     * sazby. Položka nabídky se tak sestaví a ocení stejně jako položka konceptu faktury; sazbu v procentech dopočítá
+     * zápis verze z `DocumentTotals`.
+     */
+    public function quoteLine(LineItem $line): QuoteLine
+    {
+        return new QuoteLine($this->name, $line->quantity, $this->unit, $this->unitPrice, $line->vatMode, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated);
     }
 
     /**

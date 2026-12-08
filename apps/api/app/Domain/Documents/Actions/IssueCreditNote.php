@@ -13,6 +13,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
@@ -53,7 +54,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Correction from CreditNoteContent
  */
-final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     /**
      * @param  list<Correction>  $corrections  opravené položky faktury ({@see CreditNoteContent::of()})

@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Internal\AppointmentAccess;
@@ -25,7 +26,7 @@ use App\Domain\Appointments\Internal\AppointmentStates;
  * {@see RequestUntilGranted} jako u {@see AcceptOfferedTime}: v rozhovoru se zákazníkem se provede rovnou, s povolením
  * oblasti proveď a oznam. Verze je povinná: stáhne se jen termín ve verzi, kterou volající ověřil.
  */
-final readonly class WithdrawHeldTime implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted
+final readonly class WithdrawHeldTime implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted, WithoutArea
 {
     /** Termín nečeká na řemeslníka, nebo za zákazníka nejedná strana zákazníka ({@see AppointmentStates::withdrawForCustomer()}). */
     public const string NOT_PENDING = 'not_pending_request';

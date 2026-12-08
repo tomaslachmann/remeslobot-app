@@ -27,8 +27,9 @@ final class ReplacedLines
      *
      * @param  list<DraftLine>  $before  položky konceptu před zápisem
      * @param  list<DraftLine>  $after  nový úplný seznam
+     * @param  string  $said  věta s výčtem v `%s`; nabídka (`draft_quote`, #1529) má svou
      */
-    public static function sentence(array $before, array $after): string
+    public static function sentence(array $before, array $after, string $said = self::SAID): string
     {
         // Páruje jedna k jedné: spárovaný nový řádek už nedrží další starý téhož názvu (dvě etapy „Práce“, review #1658 k2 L1).
         $unpaired = $after;
@@ -42,7 +43,7 @@ final class ReplacedLines
             }
         }
 
-        return $missing === [] ? '' : sprintf(self::SAID, implode('; ', array_map(self::spoken(...), $missing)));
+        return $missing === [] ? '' : sprintf($said, implode('; ', array_map(self::spoken(...), $missing)));
     }
 
     private static function spoken(DraftLine $line): string

@@ -8,6 +8,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentPdfRendered;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
  * (opakovaný job, znovu přehraný konzument) vrátí ten první a událost `document.pdf_rendered` nezdvojí. Vrací
  * záznam, který platí.
  */
-final readonly class RecordDocumentRender implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class RecordDocumentRender implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(
         public string $documentId,

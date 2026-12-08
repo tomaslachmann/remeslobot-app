@@ -12,6 +12,7 @@ use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\Quotes\Content\QuoteContent;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 
@@ -30,8 +31,17 @@ final readonly class DraftLines
      * @param  non-empty-list<DraftLine>  $lines
      * @param  list<LineItem>  $items  položky výpočtu ve stejném pořadí
      * @param  string  $priceBasis  základ ceny firmy, se kterým se počítalo
+     * @param  LocalDate  $taxableDate  den plnění, ke kterému se počítalo
+     * @param  PaymentMethod  $method  způsob platby, se kterým se počítalo
      */
-    private function __construct(public array $lines, public array $items, public ComputedTotals $totals, public string $priceBasis) {}
+    private function __construct(
+        public array $lines,
+        public array $items,
+        public ComputedTotals $totals,
+        public string $priceBasis,
+        private LocalDate $taxableDate,
+        private PaymentMethod $method,
+    ) {}
 
     /**
      * Ověří položky v pořadí seznamu a spočítá jejich součty k dni plnění `$taxableDate` se způsobem platby `$method`.
@@ -45,7 +55,7 @@ final readonly class DraftLines
     public static function priced(array $lines, CompanyPrices $prices, LocalDate $taxableDate, PaymentMethod $method): self
     {
         if ($lines === []) {
-            throw new Rejection('document_lines_required', 'Faktura potřebuje aspoň jednu položku.');
+            throw new Rejection('document_lines_required', 'Doklad potřebuje aspoň jednu položku.');
         }
         $items = [];
         foreach ($lines as $index => $line) {
@@ -57,7 +67,7 @@ final readonly class DraftLines
         }
         self::assertItemsExist($lines);
 
-        return new self($lines, $items, DocumentTotals::compute($items, $prices->priceBasis, $taxableDate, $method, $prices->rates), $prices->priceBasis);
+        return new self($lines, $items, DocumentTotals::compute($items, $prices->priceBasis, $taxableDate, $method, $prices->rates), $prices->priceBasis, $taxableDate, $method);
     }
 
     /**
@@ -86,6 +96,18 @@ final readonly class DraftLines
         $content = array_map(fn (DraftLine $line, LineItem $item, array $computed) => $line->content($item, $computed['vat_rate_bp']), $this->lines, $this->items, $this->totals->lines);
 
         return $content;
+    }
+
+    /**
+     * Obsah verze nabídky z týchž položek ({@see DraftLine::quoteLine()}; #1528) s platností `$validUntil`. Den plnění
+     * a způsob platby jsou ty, se kterými se položky ocenily, takže součty, které `QuoteContent` spočítá znovu, jsou
+     * součty těchto položek (#1529).
+     */
+    public function quoteContent(?string $validUntil): QuoteContent
+    {
+        $lines = array_map(fn (DraftLine $line, LineItem $item) => $line->quoteLine($item), $this->lines, $this->items);
+
+        return new QuoteContent($lines, $this->priceBasis, (string) $this->taxableDate, $validUntil, $this->method);
     }
 
     /**
@@ -138,7 +160,7 @@ final readonly class DraftLines
 
         foreach ($lines as $index => $line) {
             if ($line->priceListItemId !== null && ! in_array(strtolower($line->priceListItemId), $known, true)) {
-                throw new Rejection('unknown_price_list_item', 'Položka ceníku u položky faktury neexistuje.', ['line' => $index + 1]);
+                throw new Rejection('unknown_price_list_item', 'Položka ceníku u položky dokladu neexistuje.', ['line' => $index + 1]);
             }
         }
     }

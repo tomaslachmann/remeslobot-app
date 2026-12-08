@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Internal\AppointmentAccess;
@@ -31,7 +32,7 @@ use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms
  * místo 3). Potvrzení tu skončí `collides_with_hold`, nástroj `confirm_offered_time` pošle tah na `ask_tradesman`
  * a o podržení se řemeslník dozví z podnětu podržení zákazníka (#231).
  */
-final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted
+final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted, WithoutArea
 {
     /** Čas termínu neschválil řemeslník, nebo za zákazníka nejedná strana zákazníka ({@see AppointmentStates::acceptOffer()}). */
     public const string NOT_OFFERED = 'not_offered_by_tradesman';

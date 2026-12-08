@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -14,6 +14,7 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\People\Person;
 
 /**
  * Zakázka, kterou faktura z volání `propose_invoice` (#1506) fakturuje, a její čekající koncept. Stav zakázky
@@ -27,11 +28,7 @@ final class InvoiceJob
 {
     public const string NOT_PROPOSED = 'Faktura nevznikla: ';
 
-    private const int CANDIDATES = 5;
-
-    /** Kolik otevřených a kolik naposledy dokončených zakázek nabídka nese, ať to není celý archiv. */
-    private const int OFFERED_OPEN = 10;
-
+    /** Kolik naposledy dokončených zakázek nabídka nese vedle otevřených ({@see JobOrCustomer::OFFERED_OPEN}), ať to není celý archiv. */
     private const int OFFERED_COMPLETED = 3;
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -50,20 +47,9 @@ final class InvoiceJob
     /** Zakázka z volání, nebo rada modelu. */
     public static function of(ToolCall $call, AssistantTurn $turn): Job|ToolOutcome
     {
-        // Vyplněné `job_id`, které zakázku neurčí, je chyba, ne přechod na jméno zákazníka (review #1658 S2).
-        $given = $call->input['job_id'] ?? null;
-        if (is_string($given) && trim($given) !== '') {
-            $jobId = JobPerson::knownJobId($call, $turn);
-
-            return $jobId === null ? ToolOutcome::error(self::NO_JOB) : Job::query()->findOrFail($jobId);
-        }
-        $named = array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
-        if ($named === []) {
-            return ToolOutcome::error(self::NO_JOB);
-        }
-        [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
-        if ($person === null) {
-            return PersonTargets::unresolved(ProposeInvoiceTool::NAME, $candidates, self::AFTER_CANDIDATES);
+        $person = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, self::NO_JOB, self::AFTER_CANDIDATES);
+        if (! $person instanceof Person) {
+            return $person;
         }
         $jobs = Job::query()->where('customer_person_id', $person->id)->orderBy('created_at')->orderBy('id')->get();
 
@@ -93,7 +79,7 @@ final class InvoiceJob
     private static function offer(array $jobs): ToolOutcome
     {
         $policy = app(JobStatusPolicy::class);
-        $open = array_slice(array_values(array_filter($jobs, fn (Job $job) => ! $policy->isTerminal($job->status))), 0, self::OFFERED_OPEN);
+        $open = array_slice(array_values(array_filter($jobs, fn (Job $job) => ! $policy->isTerminal($job->status))), 0, JobOrCustomer::OFFERED_OPEN);
         $completed = array_slice(array_reverse(array_values(array_filter($jobs, fn (Job $job) => $job->status === JobStatus::Completed))), 0, self::OFFERED_COMPLETED);
         $offer = ['open_jobs' => array_map(CustomerJobs::facts(...), $open), 'recently_completed_jobs' => array_map(CustomerJobs::facts(...), $completed)];
         // Jen zrušené nebo ztracené zakázky: nabídka nesmí být prázdná, nabídnou se poslední bez ohledu na stav (review #1658 L5).

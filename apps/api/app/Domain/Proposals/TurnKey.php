@@ -47,6 +47,18 @@ final class TurnKey
         return "{$callKey}:enquiry";
     }
 
+    /** Místo realizace, které volání ukládá k zakázce, kterou samo založilo (zakázka z věty řemeslníka, #1573). */
+    public static function jobSite(string $callKey): string
+    {
+        return "{$callKey}:site";
+    }
+
+    /** Zápis poptávky, který volání ukládá k zakázce, kterou samo založilo (#1573). */
+    public static function brief(string $callKey): string
+    {
+        return "{$callKey}:brief";
+    }
+
     /**
      * Uložení adresy s nabídkou míst z geocodingu (#866). Nabídka se po obnově tahu může lišit,
      * proto klíč nese její otisk: stejná nabídka se přehraje, jiná je nové uložení.

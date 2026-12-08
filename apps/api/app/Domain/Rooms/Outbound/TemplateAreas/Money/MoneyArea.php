@@ -24,7 +24,12 @@ final readonly class MoneyArea implements ConfirmUntilGranted, TemplateArea
         return 'o penězích';
     }
 
-    /** Žádná akce oblast zatím nedeklaruje; TODO(#1613): zařazení akcí do oblasti (blokuje #1612). */
+    /**
+     * Žádná akce do oblasti peněz zatím nepatří (#1613): ruční platba jde vždy kartou (zakladatel 8. 12. 2026: „Vždy
+     * kartou (Doporučeno)“) a vystavení dokladu má podpis zařízení, který povolení z nepodepsané dohody nenahradí.
+     * Značka bez úkonu, který povolení může dostat, by v Šuplíku tvrdila, že dohoda o penězích něco povolí.
+     * TODO(#58): s podepsanou dohodou samostatnosti zařadit vystavení dokladu sem (ticket #1613: „vystavení dokladu → peníze“).
+     */
     public function markers(): array
     {
         return [];

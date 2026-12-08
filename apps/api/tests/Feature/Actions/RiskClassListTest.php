@@ -84,6 +84,8 @@ function approvedActionClasses(): array
         // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.
         'App\Domain\Company\Actions\ConfirmSignedCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
+        // Odebrání účtu (#82): účet je, kam zákazníci platí, proto stejně jako přidání a výchozí (orchestrátor 8. 12. 2026).
+        'App\Domain\Company\Actions\RemoveBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
         'App\Domain\Company\Actions\SetDefaultBankAccount' => $bankAccounts,
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
@@ -114,6 +116,8 @@ function approvedActionClasses(): array
         'App\Domain\Costs\Actions\CancelCost' => $people,
         // Upřesnění nákladu (#504 B2): stejně jako zápis, doplní jen nejasné údaje.
         'App\Domain\Costs\Actions\ClarifyCost' => $people,
+        // Oprava jistých údajů nákladu (#1545, #1462, zakladatel 25. 11. 2026: „Sama na výslovný pokyn“): vnitřní evidence, hranice zápisu.
+        'App\Domain\Costs\Actions\CorrectCost' => $people,
         // Výslovná oprava částky z doložené účtenky (#1461) zachovává rozsah zápisu nákladů.
         'App\Domain\Costs\Actions\CorrectCostFromReceipt' => $people,
         // Odpojení omylem doložené fotky (#1461) vrací náklad do stavu po zápisu, se stejnou hranicí.
@@ -175,12 +179,16 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
+        // Oprava omylu v zakázce (zadání orchestrátora 8. 12. 2026): změna zákazníka mění, komu zakázka patří, jako ruční přepsání stavu; přejmenování je zápis bez dopadu ven jako založení.
+        'App\Domain\Jobs\Actions\ChangeJobCustomer' => $untilGranted,
         'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
         // Poptávka v rozhovoru se zákazníkem: z podržení termínu (rozhodnutí manažera G5 k #345) i z nové žádosti (#445).
         'App\Domain\Jobs\Actions\KeepEnquiryBrief' => $free,
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        // Přejmenování zakázky (zadání orchestrátora 8. 12. 2026): třídu zvolila implementace podle vzoru CreateJob a AddJobContact.
+        'App\Domain\Jobs\Actions\RenameJob' => ['free_for_user'],
         // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
@@ -196,6 +204,9 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
+        // Odebrání kontaktu a role (#1566, #1562): stejné jako přidání, zápis bez dopadu ven, zákazník nikdy.
+        'App\Domain\People\Actions\RemovePersonIdentifier' => $people,
+        'App\Domain\People\Actions\RemovePersonRole' => $people,
         'App\Domain\People\Actions\ResolveSender' => $people,
         // Zákaz kontaktu (#1038): přání zákazníka o něm samém, nic ven nepošle, řemeslníkovi nic nebere.
         'App\Domain\People\Actions\SetContactRefusal' => $free,
@@ -207,6 +218,12 @@ function approvedActionClasses(): array
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
         'App\Domain\PriceList\Actions\ConfirmPriceListItem' => $settings,
+        // Ceník (#525, zakladatel 25. 11. 2026): nepotvrzenou položku Bára opraví sama, potvrzenou vyřadí kartou s Face ID;
+        // vyřazení nepotvrzené jde stejnou akcí s podpisem (rozhodla implementace).
+        'App\Domain\PriceList\Actions\CorrectPriceListItem' => $people,
+        // Úprava potvrzené položky (#525, zakladatel 8. 12. 2026: „Nová akce pro změnu názvu, jednotky nebo DPH potvrzené položky, s podpisem jako změna ceny.“).
+        'App\Domain\PriceList\Actions\EditConfirmedPriceListItem' => $settings,
+        'App\Domain\PriceList\Actions\RetirePriceListItem' => $settings,
         // Odpověď na kartu termínu větou (#1604): totéž jako ťuknutí, řemeslník to řekl sám; sama nic neposílá.
         'App\Domain\Proposals\Actions\AnswerCardBySentence' => ['free_for_user'],
         // Zavření předání v rozhovoru (#616): sama nic neposílá, jedná jen ten, kdo jedná za uživatele.
@@ -228,8 +245,13 @@ function approvedActionClasses(): array
         // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
         'App\Domain\Quotes\Actions\AcceptQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
+        // Odmítnutí zákazníkem (#1542) jako přijetí; smazání neodeslaného konceptu jako koncept; stažení odeslané
+        // nabídky (#1541) mění, co platí pro zákazníka, proto na povolení jako nastavení (rozhodnutí implementátora 8. 12. 2026).
+        'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
+        'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
+        'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
@@ -255,6 +277,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
+        // Ukončení dohody (#1616): zakladatel u ticketu „Vždy s potvrzením“; změna vlastních pravidel parťáka jako potvrzení dohody.
+        'App\Domain\Rules\Actions\EndRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.

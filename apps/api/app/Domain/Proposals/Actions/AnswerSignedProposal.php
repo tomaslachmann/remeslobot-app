@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\ProposalSignature;
 
@@ -19,7 +20,7 @@ use App\Domain\Proposals\ProposalSignature;
  * příkazu: po odmítnutí podpisu projde nový podpis se stejným klíčem (ADR 0038) a ověří se při každém
  * skutečném pokusu. Přehrání hotové odpovědi nic neprovede.
  */
-final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCustomer, RequiresSignature
+final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCustomer, RequiresSignature, WithoutArea
 {
     /**
      * @param  array<string, mixed>  $answer

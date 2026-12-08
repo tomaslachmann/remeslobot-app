@@ -2089,6 +2089,13 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "filters[document_id]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -3163,7 +3170,7 @@
         "/companies/{company}/proposals": {
             "get": {
                 "operationId": "companies.proposals.index",
-                "description": "Ka\u017ed\u00fd n\u00e1vrh nese obsah podle sv\u00e9ho druhu a odpov\u011bdi, kter\u00e9 na n\u011bj jde poslat.",
+                "description": "Ka\u017ed\u00fd n\u00e1vrh nese obsah podle sv\u00e9ho druhu a odpov\u011bdi, kter\u00e9 na n\u011bj jde poslat. Ozn\u00e1men\u00ed, kter\u00e1 jen informuj\u00ed (`informs_only`), jsou ve v\u00fdpisu, dokud je aplikace neuk\u00e1\u017ee, ale na nic ne\u010dekaj\u00ed a do po\u010dtu \u010dekaj\u00edc\u00edch se nepo\u010d\u00edtaj\u00ed.",
                 "summary": "N\u00e1vrhy firmy, kter\u00e9 \u010dekaj\u00ed na rozhodnut\u00ed, od nejstar\u0161\u00edho",
                 "tags": [
                     "Proposal"
@@ -7541,7 +7548,8 @@
                         "type": "string",
                         "enum": [
                             "pending",
-                            "cancel_offered"
+                            "cancel_offered",
+                            "answered"
                         ]
                     },
                     "appointments": {
@@ -7845,6 +7853,13 @@
                         ],
                         "additionalProperties": false,
                         "description": "Popt\u00e1vka, kterou karta nese (CONTEXT: Karta popt\u00e1vky): u karty popt\u00e1vky (ozn\u00e1men\u00ed s `payload.job_id`) jej\u00ed zak\u00e1zka, u karty s term\u00ednem zak\u00e1zka jej\u00edho prvn\u00edho term\u00ednu, v jak\u00e9mkoli stavu a z jak\u00e9hokoli zdroje, i ru\u010dn\u00ed; karta term\u00ednu kartu popt\u00e1vky zastupuje. Naho\u0159e fakta ze z\u00e1znam\u016f: kdo a kontakt jsou `customer`, term\u00edn `appointments` karty, tady zak\u00e1zka a m\u00edsto realizace (`site` ve tvaru jako u zak\u00e1zky v m\u00edstnosti, `null` = adresa nen\u00ed). Pod nimi z\u00e1pis popt\u00e1vky (`brief`): `about` je, o co jde, `open`, co je otev\u0159en\u00e9 a na kom to stoj\u00ed (pr\u00e1zdn\u00fd text = nic); `null`, dokud \u017e\u00e1dn\u00fd nen\u00ed. Z\u00e1pis p\u00ed\u0161e B\u00e1ra z \u0159e\u010di z\u00e1kazn\u00edka a m\u016f\u017ee ho doplnit firma: aplikace ho uk\u00e1\u017ee jako podklad z rozhovoru, ne jako v\u00fdrok B\u00e1ry ani z\u00e1vazek. Skl\u00e1d\u00e1 se p\u0159i ka\u017ed\u00e9m \u010dten\u00ed z dne\u0161n\u00edho stavu, tak\u017ee se karta dopl\u0148uje na m\u00edst\u011b. Chyb\u00ed u karty, kter\u00e1 popt\u00e1vku nenese."
+                    },
+                    "informs_only": {
+                        "type": "boolean",
+                        "enum": [
+                            true
+                        ],
+                        "description": "Ozn\u00e1men\u00ed, kter\u00e9 jen informuje (CONTEXT: N\u00e1vrh, #1822): na nic ne\u010dek\u00e1, nem\u00e1 odpov\u011b\u010f \u201eDob\u0159e.\u201c a nepo\u010d\u00edt\u00e1 se mezi \u010dekaj\u00edc\u00ed v\u011bci; aplikace ho uk\u00e1\u017ee jako zpr\u00e1vu B\u00e1ry bez tla\u010d\u00edtka a nepo\u010d\u00edt\u00e1 do \u201e\u010dek\u00e1 na tebe\u201c. Plat\u00ed pro ka\u017ed\u00e9 ozn\u00e1men\u00ed, i pro kartu popt\u00e1vky a ozn\u00e1men\u00ed o domluven\u00e9m term\u00ednu. Chyb\u00ed u n\u00e1vrhu, na kter\u00e9m n\u011bco vis\u00ed (ot\u00e1zka, schv\u00e1len\u00ed)."
                     },
                     "supersedes_id": {
                         "type": "string",
@@ -9754,7 +9769,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -9763,7 +9778,10 @@
                     "busy_time_cancelled",
                     "absence_cancelled",
                     "appointment_agreed",
-                    "appointment_cancelled"
+                    "appointment_cancelled",
+                    "person_recorded",
+                    "person_contact_added",
+                    "job_created"
                 ],
                 "title": "StepChange"
             },

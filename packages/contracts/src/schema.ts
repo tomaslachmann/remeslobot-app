@@ -986,7 +986,7 @@ export interface paths {
         };
         /**
          * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího
-         * @description Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
+         * @description Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat. Oznámení, která jen informují (`informs_only`), jsou ve výpisu, dokud je aplikace neukáže, ale na nic nečekají a do počtu čekajících se nepočítají.
          */
         get: operations["companies.proposals.index"];
         put?: never;
@@ -2156,7 +2156,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "pending" | "cancel_offered";
+            status: "pending" | "cancel_offered" | "answered";
             /** @description Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí. */
             appointments: {
                 appointment_id: string;
@@ -2232,6 +2232,11 @@ export interface components {
                     open: string;
                 } | null;
             };
+            /**
+             * @description Oznámení, které jen informuje (CONTEXT: Návrh, #1822): na nic nečeká, nemá odpověď „Dobře.“ a nepočítá se mezi čekající věci; aplikace ho ukáže jako zprávu Báry bez tlačítka a nepočítá do „čeká na tebe“. Platí pro každé oznámení, i pro kartu poptávky a oznámení o domluveném termínu. Chybí u návrhu, na kterém něco visí (otázka, schválení).
+             * @enum {boolean}
+             */
+            informs_only?: true;
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
@@ -2788,10 +2793,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563); `job_created` Bára z věty řemeslníka založila zakázku (#1573). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "job_created";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.
@@ -3978,6 +3983,7 @@ export interface operations {
                 "filters[cost_state]"?: string;
                 "filters[allocation]"?: string;
                 "filters[currency]"?: string;
+                "filters[document_id]"?: string;
             };
             header?: never;
             path: {

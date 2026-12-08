@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
@@ -34,7 +35,7 @@ use Closure;
  * Bára ji bez povolení provede jen ze schválené karty se zprávou; zrušení omylu bez zprávy je
  * {@see CancelMistakenAppointment}. Verze je povinná: ruší se termín ve verzi, kterou karta ukázala.
  */
-final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
+final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     /** Termín už začal nebo proběhl. */
     public const string STARTED = 'appointment_started';

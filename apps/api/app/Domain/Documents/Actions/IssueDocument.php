@@ -12,6 +12,7 @@ use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
@@ -56,7 +57,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, WithoutArea
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích

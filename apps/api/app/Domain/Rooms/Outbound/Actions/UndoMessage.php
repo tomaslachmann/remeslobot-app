@@ -9,6 +9,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
@@ -26,7 +27,7 @@ use App\Domain\Rooms\RoomMessage;
  * (rozhodnutí zakladatele 14. 11. 2026, #752). Dohledání u poskytovatele se neobnoví, nový pokus
  * nikam neodešel a na předchozí řemeslník už odpověděl.
  */
-final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
     public function __construct(public string $messageId) {}
 

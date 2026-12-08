@@ -72,6 +72,8 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
+ * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
+ * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551), jen v režimu řemeslník.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
  * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
@@ -90,25 +92,32 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on; zrušení a obnovení nákladu `cancel_cost` (#1544) taky.
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
+ * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
  * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
+ * Zakázku z věty řemeslníka založí `create_job` (#1573), jen v režimu řemeslník.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
+ * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
  */
 const MODE_TOOLS = [
     'tradesman' => [
+        'add_price_list_item',
         'answer_appointment_card',
         'ask_for_decision',
         'cancel_appointment',
         'cancel_calendar_entry',
         'cancel_cost',
         'cancel_mistaken_appointment',
+        'change_price_list_item_price',
         'clarify_cost',
         'close_handoff',
+        'create_job',
         'draft_customer_message',
+        'draft_quote',
         'forget_memory',
         'get_day_schedule',
         'get_free_time',
@@ -138,6 +147,7 @@ const MODE_TOOLS = [
         'record_busy_time',
         'record_cost',
         'record_payment',
+        'record_person',
         'remember',
         'reverse_payment',
         'search_business_register',

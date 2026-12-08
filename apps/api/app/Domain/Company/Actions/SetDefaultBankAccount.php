@@ -13,6 +13,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -30,7 +31,7 @@ use App\Support\Json\CanonicalJson;
  * Z rozhovoru ji navrhne Bára kartou `set_default_bank_account` (#1557, {@see self::fromApproved()}) a podepsaná je
  * zpráva souhlasu s kartou, stejně jako u {@see AddBankAccount}.
  */
-final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(public string $bankAccountId, public int $expectedVersion, public ?string $approvedMessage = null) {}
 
@@ -55,18 +56,18 @@ final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoC
     /**
      * Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, {@see AggregateLookup}).
      *
-     * @throws Rejection jen vlastník
+     * @throws Rejection jen vlastník; `bank_account_removed` u odebraného účtu ({@see BankAccount::chosen()})
      */
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
-        $account = AggregateLookup::find(BankAccount::class, $this->bankAccountId);
+        $account = BankAccount::chosen($this->bankAccountId);
         if ($account->is_default) {
             return ['version' => $company->version];
         }
-        BankAccount::query()->where('is_default', true)->update(['is_default' => false]);
+        BankAccount::live()->where('is_default', true)->update(['is_default' => false]);
         $account->update(['is_default' => true]);
         AggregateVersion::advance($company, $this->expectedVersion);
         $context->record(DefaultBankAccountChanged::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);

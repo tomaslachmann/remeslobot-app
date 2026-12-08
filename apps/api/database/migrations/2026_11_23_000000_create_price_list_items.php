@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  * `PriceBases`, hlídá to test.
  *
  * Počet použití položky v nabídkách se počítá dotazem z položek nabídky (#1295), sloupec `use_count` nevzniká.
- * TODO(#525): unikát se zúží na nevyřazené položky.
+ * Unikát se zúžil na nevyřazené položky v migraci `add_retired_price_list_items` (#525).
  * TODO(#526): akce a API pro změnu základu ceny přes registr `PriceBases`.
  */
 return new class extends Migration

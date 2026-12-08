@@ -10,6 +10,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Events\HomeBaseChanged;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\HomeBase\MemberHomeBases;
@@ -23,7 +24,7 @@ use LogicException;
  *
  * TODO(#296): vstup příkazu nese adresu člena; výmaz ji musí smazat i tady (ADR 0040).
  */
-final readonly class SetHomeBase implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SetHomeBase implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     public function __construct(public HomeBase $homeBase, public int $expectedVersion) {}
 

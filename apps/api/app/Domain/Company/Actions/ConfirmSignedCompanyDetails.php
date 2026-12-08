@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 
@@ -20,7 +21,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
  * jinou kartu (jako `AddBankAccount::fromApproved()`). Zápis je týž jako {@see ConfirmCompanyDetails}, ověřený podpis
  * mu jde v kontextu.
  */
-final readonly class ConfirmSignedCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class ConfirmSignedCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(public CompanyDetails $details, public int $expectedVersion, public string $approvedMessage) {}
 

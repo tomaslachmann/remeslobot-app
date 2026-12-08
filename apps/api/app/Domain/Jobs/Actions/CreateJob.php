@@ -9,15 +9,13 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
-use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonCustomer;
-use App\Domain\People\Roles\PersonRole;
-use App\Domain\People\Roles\RoleAssignment;
 
 /**
  * Založí zakázku. Zdroj je jméno z {@see JobSources} (kanál první zprávy, nebo ručně);
@@ -29,7 +27,7 @@ use App\Domain\People\Roles\RoleAssignment;
  * odmítnutí `person_merged` ({@see UnmergedPerson}); souběžné sloučení zakázka počká.
  * Zákazník zakázky dostane roli zákazník, když ji ještě nemá (#260, rozhodnutí orchestrátora 23. 11. 2026): role
  * se jinak přidává jen člověku z příchozí zprávy, výlohy a přiřazení místnosti, a bez ní by na něj neplatily
- * dohody pro zákazníky ani skupina. Ostatní role mu zůstanou ({@see AddPersonRole}).
+ * dohody pro zákazníky ani skupina. Ostatní role mu zůstanou ({@see JobRecords::ensureCustomerRole()}).
  *
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
@@ -54,10 +52,7 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $title = trim($this->title);
-        if ($title === '' || mb_strlen($title) > 255) {
-            throw new Rejection('invalid_title', 'Zakázka musí mít název do 255 znaků.');
-        }
+        $title = Job::checkedTitle($this->title);
         if (! in_array($this->sourceChannel, app(JobSources::class)->names(), true)) {
             throw new Rejection('invalid_source_channel', 'Neznámý zdroj poptávky.');
         }
@@ -68,10 +63,7 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
         }
 
         $site = $this->jobSite?->forNewJob();
-        if (! RoleAssignment::query()->where('person_id', $this->customerPersonId)->where('role', PersonRole::Customer)->exists()) {
-            // Zamkne člověka pro zápis dřív než sdílený zámek níž, ať se zámek v transakci nezesiluje.
-            (new AddPersonRole($this->customerPersonId, PersonRole::Customer))->handle($context);
-        }
+        JobRecords::ensureCustomerRole($context, $this->customerPersonId);
         $customer = UnmergedPerson::share($this->customerPersonId);
         $job = JobRecords::create($context, $customer, $title, $site, $this->sourceChannel, $status, $this->closeReason, $this->closeNote);
 

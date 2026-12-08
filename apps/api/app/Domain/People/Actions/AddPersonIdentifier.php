@@ -18,6 +18,7 @@ use App\Domain\People\Merge\UnmergedPerson;
  * Přidá člověku identifikátor (druhé číslo, e-mail). Identifikátor jiného člověka příkaz
  * odmítne (`identifier_taken` s `owner_person_id`): lidé se slučují jen potvrzením, ne
  * přepsáním čísla. Přidání je množinové, příkaz nenese očekávanou verzi (ADR 0038).
+ * Stejná hodnota mezi neověřenými kontakty člověka (#804) je tím potvrzená a z neověřených zmizí (`confirmed: true` ve výsledku, #1563).
  */
 final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeForUser
 {
@@ -37,11 +38,18 @@ final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeF
         [$identifier] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);
         $person = UnmergedPerson::lock($this->personId);
         $added = PersonRecords::addIdentifier($context, $person, $identifier);
+        $unverified = $person->unverified_contacts ?? [];
+        $confirmed = ($unverified[$identifier->type] ?? null) === $identifier->value;
+        if ($confirmed) {
+            unset($unverified[$identifier->type]);
+            $person->unverified_contacts = $unverified === [] ? null : $unverified;
+            $person->save();
+        }
 
-        if ($added) {
+        if ($added || $confirmed) {
             AggregateVersion::advance($person, $person->version);
         }
 
-        return ['added' => $added, 'version' => $person->version];
+        return ['added' => $added, 'version' => $person->version, ...($confirmed ? ['confirmed' => true] : [])];
     }
 }

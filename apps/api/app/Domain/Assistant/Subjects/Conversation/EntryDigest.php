@@ -9,9 +9,11 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Proposals\Execution\CardEffects;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Support\Text\Shortened;
@@ -27,7 +29,7 @@ final readonly class EntryDigest
     /** Kolik znaků věty před nástrojem nese historie (moje volba, #806). */
     private const int THINKING_LENGTH = 200;
 
-    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks, private CardEffects $effects) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks, private FailedSteps $failedSteps) {}
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
@@ -65,29 +67,6 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
-    }
-
-    /**
-     * Výsledek vyřízené karty, na kterou záznam odkazuje, s časem otázky ({@see CardOutcomes}): vstup tahu z výsledku
-     * karty od systému (ADR 0049 zásada 4, #1820). Záznam bez vyřízené karty chybí. Čte ve firmě z kontextu volajícího.
-     *
-     * @param  list<ConversationEntry>  $entries
-     * @return array<string, array<string, mixed>> podle ID záznamu
-     */
-    public function cardOutcomes(array $entries): array
-    {
-        $proposals = $this->referenced($entries);
-        $outcomes = $this->outcomes->of($proposals);
-        $timezone = $outcomes === [] ? null : Company::current()->timezone->name;
-        $byEntry = [];
-        foreach ($entries as $entry) {
-            $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
-            if ($proposal !== null && $timezone !== null && isset($outcomes[$proposal->id])) {
-                $byEntry[$entry->id] = array_filter(['proposal_id' => $proposal->id, 'asked_at' => $this->raisedAt($proposal, $timezone), ...$outcomes[$proposal->id]], fn (mixed $value) => $value !== null);
-            }
-        }
-
-        return $byEntry;
     }
 
     /**
@@ -135,12 +114,13 @@ final readonly class EntryDigest
     }
 
     /**
-     * Odpovědi na návrhy podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení.
+     * Odpovědi na návrhy podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení, a jestli text
+     * zapsal kód za něj (`written_for_him`, #1823).
      * Čas je v pásmu firmy, aby si Bára „středu“ z pondělní otázky ve čtvrtek nevyložila jako příští.
      * Co je znění a fakta, říká modul návrhu. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, written_for_him: bool}>
      */
     public function answers(array $entries): array
     {
@@ -150,7 +130,7 @@ final readonly class EntryDigest
     /**
      * @param  list<ConversationEntry>  $entries
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
-     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, written_for_him: bool}>
      */
     private function answersOf(array $entries, array $proposals): array
     {
@@ -160,12 +140,17 @@ final readonly class EntryDigest
         $timezone = Company::current()->timezone->name;
         $answers = [];
         $failed = [];
-        $failedCards = [];
+        $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
-            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá.
-            $type = $proposal === null ? null : $this->types->find($proposal->type);
-            if ($proposal === null || $type === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+            if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+                continue;
+            }
+            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá; za jeho slova se text nebere ani tak.
+            $type = $this->types->find($proposal->type);
+            if ($type === null) {
+                $answers[$entry->id] = ['in_reply_to' => null, 'from' => null, 'written_for_him' => $this->writtenForHim($entry, $proposal)];
+
                 continue;
             }
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
@@ -173,15 +158,26 @@ final readonly class EntryDigest
             $answers[$entry->id] = [
                 'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)],
                 'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
+                'written_for_him' => $this->writtenForHim($entry, $proposal),
             ];
             if ($isFailure) {
                 $failed[$entry->id] = $proposal->id;
-                $failedCards[$proposal->id] = $proposal;
+            }
+            if ($isFailure && $type instanceof FailureFactsType) {
+                $groups[$type->name()][$proposal->id] = $proposal;
             }
         }
 
-        // Řetěz kroků (#352) a fakta druhu karty: jedno místo s výsledkem karty od systému ({@see CardEffects::failures()}).
-        $facts = $this->effects->failures(array_values($failedCards));
+        // Řetěz kroků (#352): co z něj už platí a proč další krok neprošel, u každého druhu návrhu stejně.
+        $facts = $this->failedSteps->ofChains(array_values(array_unique($failed)));
+        foreach ($groups as $name => $group) {
+            $type = $this->types->get($name);
+            if ($type instanceof FailureFactsType) {
+                foreach ($type->failureFacts($group) as $proposalId => $details) {
+                    $facts[$proposalId] = [...($facts[$proposalId] ?? []), ...$details];
+                }
+            }
+        }
         foreach ($answers as $entryId => $answer) {
             $details = $facts[$failed[$entryId] ?? ''] ?? [];
             if ($details !== []) {
@@ -190,6 +186,21 @@ final readonly class EntryDigest
         }
 
         return $answers;
+    }
+
+    /**
+     * Zapsal text záznamu kód za řemeslníka po vyřízení karty (`ProposalEntries`: „Schváleno, je to hotové.“, „Nechci to.“,
+     * „Schváleno, ale nešlo to: …“, „Zrušeno, už to nechci.“)? Jeho jsou jen slova, která do karty dal, jak je uložená
+     * odpověď nese ({@see Answer::wordsOf()}: vybraná možnost nebo vlastní text). Kde karta do rozhovoru píše jiný text než
+     * uložený kód možnosti (karta učení: popisek rozsahu nebo „Ne“ místo `scope_type` / `discard`), za jeho slova nově
+     * neplatí; to je bezpečnější směr. Věta za rozhodnutí za jeho slova ani výrok neplatí (#1823, pokus P1). Porovnává
+     * se uložené pole, ne čeština.
+     */
+    private function writtenForHim(ConversationEntry $entry, Proposal $proposal): bool
+    {
+        $own = Answer::wordsOf($proposal->answer ?? []);
+
+        return $own !== $this->kinds->stored($entry->kind)->view($entry)->text;
     }
 
     /**

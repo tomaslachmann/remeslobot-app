@@ -9,6 +9,7 @@ use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Measure;
 use App\Domain\Drawer\Records\OwnerOnly;
@@ -20,7 +21,6 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
-use App\Domain\People\PersonSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,7 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * Finance vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. TODO(#850): hledání číslem dokladu a odběratelem
  * ze snímku (dnes zákazníkem zakázky, řazené od nejnovější, ne podle shody), filtry období vystavení a splatnosti,
- * dobropisy, zálohy a platby jako druhy, `read` s pečetí a platebními údaji, kontrola věty Báry v rozhovoru po
+ * zálohy jako druh (dobropisy a platby jsou druhy `credit_notes` a `payments`), `read` s pečetí a platebními údaji, kontrola věty Báry v rozhovoru po
  * přečtení faktury bez `get_total` (`DrawerSearchMode::unchecked()`, `TotalsCheck::summed()`). TODO(#297): doklad
  * anonymizovaného člověka vyřadit, až bude sloupec. TODO(#596): člen s právem na peníze.
  *
@@ -79,7 +79,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         // Doklad nemá vlastní text k hledání; hledá se jménem zákazníka zakázky.
-        $records->whereIn('job_id', Job::query()->whereHas('customer', fn (Builder $people) => $text->apply($people, PersonSearch::COLUMNS))->select('id'));
+        JobFilter::ofCustomerMatching($records, $text);
         $found = $this->filtered($records, $query)->orderByDesc('issued_at')->orderByDesc('id');
 
         return $query->top($found, fn (Document $document) => $this->row($document));
@@ -153,14 +153,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
      */
     private function filtered(Builder $records, RecordQuery $query): Builder
     {
-        $person = $query->personId();
-        if ($person !== null) {
-            $records->whereIn('job_id', Job::query()->where('customer_person_id', $person)->select('id'));
-        }
-        $job = $query->filter(FilterSchema::JOB);
-        if (is_string($job)) {
-            $records->where('job_id', $job);
-        }
+        JobFilter::apply($records, $query);
         $state = $query->filter(self::BILLING);
         if (is_string($state)) {
             $this->billing->onlyIn($records, BillingState::from($state));

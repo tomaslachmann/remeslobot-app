@@ -2,6 +2,7 @@
 
 namespace App\Domain\People\Names;
 
+use App\Domain\Actions\Rejection;
 use IntlChar;
 
 /**
@@ -79,6 +80,24 @@ final readonly class NameForms
         $cases = array_intersect_key($values, array_flip(NameCase::values()));
 
         return new self($values['short_name'], $values['initial'], $cases);
+    }
+
+    /**
+     * Tvary od modelu pro akci, která je ukládá s novým jménem `$displayName` (prázdné = jméno se nemění), jinak
+     * odmítnutí `invalid_name_forms`. Jediné místo té kontroly pro `NamePerson` i `CreatePerson` (#1563).
+     *
+     * @param  array<array-key, mixed>  $forms  {@see self::toArray()}
+     *
+     * @throws Rejection
+     */
+    public static function forAction(array $forms, string $displayName): self
+    {
+        $parsed = self::fromModel($forms);
+        if ($parsed === null || ($displayName !== '' && ! self::storable($displayName))) {
+            throw new Rejection('invalid_name_forms', 'Jméno nebo jeho tvary nejsou úplné.');
+        }
+
+        return $parsed;
     }
 
     /** Jde hodnotu od modelu uložit? Neprázdná, v mezích, bez řídicích znaků (NUL databáze odmítne). */

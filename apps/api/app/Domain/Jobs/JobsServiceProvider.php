@@ -3,9 +3,15 @@
 namespace App\Domain\Jobs;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Jobs\CustomerChange\ActiveAppointmentBlocker;
+use App\Domain\Jobs\CustomerChange\ActivePortalLinkBlocker;
+use App\Domain\Jobs\CustomerChange\IssuedDocumentBlocker;
+use App\Domain\Jobs\CustomerChange\SentQuoteBlocker;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
+use App\Domain\Jobs\Events\JobCustomerChanged;
+use App\Domain\Jobs\Events\JobRenamed;
 use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\PersonMerge\JobsMergeStep;
@@ -17,8 +23,17 @@ use Illuminate\Support\ServiceProvider;
  */
 final class JobsServiceProvider extends ServiceProvider
 {
+    /** Tag blokátorů změny zákazníka zakázky ({@see CustomerChange\CustomerChangeBlocker}). */
+    public const string CUSTOMER_CHANGE_BLOCKERS = 'jobs.customer_change_blockers';
+
     public function register(): void
     {
+        $this->app->tag([
+            SentQuoteBlocker::class,
+            IssuedDocumentBlocker::class,
+            ActivePortalLinkBlocker::class,
+            ActiveAppointmentBlocker::class,
+        ], self::CUSTOMER_CHANGE_BLOCKERS);
         $this->app->tag([JobsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([
             JobCreated::class,
@@ -26,6 +41,8 @@ final class JobsServiceProvider extends ServiceProvider
             JobContactAdded::class,
             JobContactRemoved::class,
             JobSiteSet::class,
+            JobRenamed::class,
+            JobCustomerChanged::class,
         ], EventsServiceProvider::TYPES);
     }
 }

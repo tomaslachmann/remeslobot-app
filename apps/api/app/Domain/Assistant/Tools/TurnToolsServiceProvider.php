@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
@@ -15,11 +16,14 @@ use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
@@ -56,6 +60,7 @@ use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTo
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
@@ -130,6 +135,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             OpenJobsTool::class,
             UpdateEnquiryBriefTool::class,
             UpdateJobBriefTool::class,
+            CreateJobTool::class,
             ProposeRoomAssignmentTool::class,
             ReplyCustomerTool::class,
             SendCustomerTemplateTool::class,
@@ -149,6 +155,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             FreeTimeTool::class,
             VisitsTool::class,
             NamePersonTool::class,
+            RecordPersonTool::class,
             PersonContactTool::class,
             CloseHandoffTool::class,
             AnswerAppointmentCardTool::class,
@@ -183,8 +190,11 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeBillingDetailsTool::class,
             ProposeCompanyDetailsTool::class,
             ProposeBankAccountTool::class,
+            AddPriceListItemTool::class,
+            ChangePriceListItemPriceTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
+            DraftQuoteTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,

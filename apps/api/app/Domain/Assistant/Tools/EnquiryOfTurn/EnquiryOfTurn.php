@@ -90,7 +90,7 @@ final readonly class EnquiryOfTurn
         return self::forCustomer($run, $enquiryKey, fn (string $customerId, ?Result $opened): self => new self(
             $customerId,
             null,
-            $opened !== null || $separate ? [] : app(CustomerJobs::class)->open($customerId),
+            app(CustomerJobs::class)->blockingNewWork($customerId, $opened !== null || $separate),
             $opened,
         ));
     }

@@ -18,6 +18,9 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  */
 final readonly class UnconfirmedContent extends QuestionContentModule implements AnsweredBySentence
 {
+    /** Otázka a možnosti pro model u odpovědi větou (review #1855 B1), jako karta v aplikaci (`proposalTexts.appointmentUnconfirmed`). */
+    public const string QUESTION = 'Zákazník termín nepotvrdil. Uvolnit (release), nebo ještě počkat (wait)? Uvolnit: termín se uvolní. Ještě počkat: termín zůstane podržený a lhůta se jednou prodlouží; když zákazník ani pak nepotvrdí, termín se uvolní sám.';
+
     private const string RELEASE = 'release';
 
     private const string WAIT = 'wait';
@@ -54,6 +57,11 @@ final readonly class UnconfirmedContent extends QuestionContentModule implements
     public function options(array $payload): array
     {
         return [self::RELEASE, self::WAIT];
+    }
+
+    public function relayedQuestion(array $payload): string
+    {
+        return self::QUESTION;
     }
 
     public function command(array $payload, array $answer): ?CommandCall

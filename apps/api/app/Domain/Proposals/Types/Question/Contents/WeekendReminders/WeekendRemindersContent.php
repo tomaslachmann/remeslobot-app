@@ -19,6 +19,12 @@ final readonly class WeekendRemindersContent extends QuestionContentModule imple
 {
     public const string NAME = 'weekend_reminders';
 
+    /**
+     * Na co se karta ptá a co znamenají možnosti, jak to model dostane u odpovědi větou (review #1855 B1): stejná otázka
+     * a popisky jako karta v aplikaci (`proposalTexts.weekendReminders`), k nim kódy a co znamenají.
+     */
+    public const string QUESTION = 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů? Připomínky dovolím (allow): připomínky termínů zákazníkům smí chodit i o víkendu. Platí i pro ně (keep): zákaz víkendu platí i pro připomínky termínů, o víkendu nechodí.';
+
     /** Možnost => zda připomínky o víkendu smí. */
     private const array ALLOWED = ['allow' => true, 'keep' => false];
 
@@ -40,6 +46,11 @@ final readonly class WeekendRemindersContent extends QuestionContentModule imple
     public function options(array $payload): array
     {
         return array_keys(self::ALLOWED);
+    }
+
+    public function relayedQuestion(array $payload): string
+    {
+        return self::QUESTION;
     }
 
     public function command(array $payload, array $answer): ?CommandCall

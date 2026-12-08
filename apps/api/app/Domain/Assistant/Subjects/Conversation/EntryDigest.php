@@ -37,9 +37,9 @@ final readonly class EntryDigest
         $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->answers->referenced($entries);
         $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals);
-        $outcomes = $this->outcomes->of($proposals, $this->answeredIn($entries, $answers));
+        [$carriers, $answered] = $this->outcomePlaces($entries, $answers);
+        $outcomes = $this->outcomes->of($proposals, $answered);
         $facts = $this->facts($entries);
-        $carriers = $this->outcomeCarriers($entries, $answers);
 
         return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman, $carriers): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
@@ -63,42 +63,30 @@ final readonly class EntryDigest
     }
 
     /**
-     * Který záznam nese výsledek karty: poslední, který na ni odkazuje bez znění otázky (odkaz na kartu, pak výsledek od
-     * systému, #1828). Výsledek je v historii jednou, ne u odkazu i u výsledku.
+     * Jedním průchodem: který záznam nese výsledek karty (poslední, který na ni odkazuje bez znění otázky: odkaz na kartu,
+     * pak výsledek od systému, #1828; výsledek je v historii jednou) a na které karty historie nese jeho odpověď se zněním
+     * (`in_reply_to`), takže je výsledek nemusí opakovat.
      *
      * @param  list<ConversationEntry>  $entries
      * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
-     * @return array<string, string> ID záznamu podle ID karty
+     * @return array{0: array<string, string>, 1: array<string, true>} ID záznamu podle ID karty; karty s odpovědí se zněním
      */
-    private function outcomeCarriers(array $entries, array $answers): array
+    private function outcomePlaces(array $entries, array $answers): array
     {
         $carriers = [];
-        foreach ($entries as $entry) {
-            if ($entry->proposal_id !== null && ($answers[$entry->id]['in_reply_to'] ?? null) === null) {
-                $carriers[$entry->proposal_id] = $entry->id;
-            }
-        }
-
-        return $carriers;
-    }
-
-    /**
-     * Návrhy, na které historie nese odpověď řemeslníka se zněním (`in_reply_to`): výsledek je nemusí opakovat.
-     *
-     * @param  list<ConversationEntry>  $entries
-     * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
-     * @return array<string, true>
-     */
-    private function answeredIn(array $entries, array $answers): array
-    {
         $answered = [];
         foreach ($entries as $entry) {
-            if ($entry->proposal_id !== null && ($answers[$entry->id]['in_reply_to'] ?? null) !== null) {
+            if ($entry->proposal_id === null) {
+                continue;
+            }
+            if (($answers[$entry->id]['in_reply_to'] ?? null) === null) {
+                $carriers[$entry->proposal_id] = $entry->id;
+            } else {
                 $answered[$entry->proposal_id] = true;
             }
         }
 
-        return $answered;
+        return [$carriers, $answered];
     }
 
     /**

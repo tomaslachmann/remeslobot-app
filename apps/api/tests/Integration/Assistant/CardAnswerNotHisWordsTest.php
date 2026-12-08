@@ -42,8 +42,9 @@ use Tests\Support\Proposals;
  * | `tradesman_said` opřený o výsledek karty od systému | bez opory |
  * | vlastní slova napsaná do karty | jeho slova i výrok, termín se zruší |
  * | neprovedené schválení, ťuknutí na nabídnuté stažení | stejně jako schválení a zamítnutí |
- * | ťuknutí na kartě učení | výsledek od systému, bez opory |
- * | ťuknutí | výsledek od systému ve vstupu tahu bez textu, odpověď ve výtahu výsledku |
+ * | ťuknutá možnost („Ano“) | jeho odpověď i s otázkou (výsledek od systému s jeho slovy a `id`, i `said` u akce) |
+ * | ťuknutí na kartě učení (uložený je kód možnosti, karta říká popisek) | výsledek od systému, bez opory |
+ * | ťuknutí Schválit / Zamítnout | výsledek od systému ve vstupu tahu bez textu, odpověď ve výtahu výsledku |
  */
 
 uses(CleanDatabase::class);
@@ -182,10 +183,10 @@ it('ťuknutí na kartě učení zapíše výsledek od systému, ne jeho výrok',
     expect(notWordsSupport($this->scene, $card))->toBeNull();
 });
 
-/** Otázka v jeho rozhovoru, na kterou odpoví `$answer`; vrátí ID karty. */
-function notWordsAnsweredQuestion(Appointments $scene, array $answer): string
+/** Otázka v jeho rozhovoru s možnostmi `$options`, na kterou odpoví `$answer`; vrátí ID karty. */
+function notWordsAnsweredQuestion(Appointments $scene, array $answer, array $options = ['nechat']): string
 {
-    $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['nechat']], $scene->workerId, subjectType: 'conversation'));
+    $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => $options], $scene->workerId, subjectType: 'conversation'));
     notWordsDrain();
     Proposals::answer($scene->company, $scene->workerId, $card, $answer);
     notWordsDrain();
@@ -207,6 +208,34 @@ it('slova, která do karty sám napsal, jako jeho slova projdou: termín zapsan�
     notWordsAnsweredQuestion($this->scene, ['text' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.']);
 
     [$result, $error] = notWordsTurn($this->scene, CancelMistakenAppointmentTool::NAME, ['said' => 'zapsal omylem', 'appointment_id' => $outside]);
+
+    expect($error)->toBeFalse()
+        ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::DONE['cancelled'])[0])
+        ->and(notWordsState($this->scene, $outside))->toBe(AppointmentState::Cancelled);
+});
+
+it('ťuknutá možnost je jeho odpověď i s otázkou: výsledek od systému nese jeho slova a id (ADR 0049 zásada 9, #1828)', function () {
+    $card = notWordsAnsweredQuestion($this->scene, ['option' => 'Ano, zrušit'], ['Ano, zrušit', 'Ne']);
+
+    $model = FakeModel::swap([Reply::withText('Dobře.')]);
+    TradesmanTurns::run($this->scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect(notWordsSupport($this->scene, $card))->toBe(['said' => 'Ano, zrušit', 'question' => 'Co s tím čtvrtečním termínem?'])
+        ->and($inputs)->toHaveCount(1)
+        ->and($inputs[0]['body'])->toBe('Ano, zrušit')
+        ->and($inputs[0])->toHaveKey('id')
+        ->and(array_slice(TradesmanTurns::entries($this->scene), -2, 1))->toEqual([['proposal_outcome', ['starts_turn' => true]]]);
+});
+
+it('ťuknutá možnost platí jako jeho slova i u akce: termín zapsaný mimo aplikaci se zruší', function () {
+    $outside = Appointments::id(CompanyActions::run($this->scene->company, new RecordAgreedAppointment($this->scene->jobId, AppointmentKind::Survey, [Appointments::slot('2026-11-12 12:00')]), 'test:not-words-tapped', $this->scene->tradesman()));
+    HoldTurns::consumers();
+    notWordsDrain();
+    BlindFake::knows($outside, 'termín zapsaný mimo aplikaci z přípravy testu');
+    notWordsAnsweredQuestion($this->scene, ['option' => 'Ano, zrušit'], ['Ano, zrušit', 'Ne']);
+
+    [$result, $error] = notWordsTurn($this->scene, CancelMistakenAppointmentTool::NAME, ['said' => 'Ano, zrušit', 'appointment_id' => $outside]);
 
     expect($error)->toBeFalse()
         ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::DONE['cancelled'])[0])

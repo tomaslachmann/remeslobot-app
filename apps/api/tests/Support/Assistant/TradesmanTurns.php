@@ -10,14 +10,13 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\MessageDirection;
 use App\Http\Resources\Conversation\ConversationEntryResource;
 use App\Support\Tenancy\CompanyContext;
@@ -94,15 +93,16 @@ final class TradesmanTurns
     }
 
     /**
-     * Odpověď poslední vyřízené karty, jejíž výsledek od systému je v rozhovoru řemeslníka scény, jak ji nese výtah výsledku
-     * (`outcome.answer`, {@see ProposalWording::answer()}): fakta, která dřív nesla věta za něj (#1828).
+     * Odpověď z posledního výsledku karty od systému v rozhovoru řemeslníka scény, jak ji dostane model ve vstupu tahu
+     * (`outcome.answer`, {@see CardAnswers::systemOutcomes()}): fakta, která dřív nesla věta za něj (#1828).
      */
     public static function outcomeAnswer(Appointments $scene): ?string
     {
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function (): ?string {
-            $card = ConversationEntry::query()->where('kind', ProposalOutcomeKind::NAME)->orderByDesc('seq')->value('proposal_id');
+            $entry = ConversationEntry::query()->where('kind', ProposalOutcomeKind::NAME)->orderByDesc('seq')->first();
+            $answer = $entry === null ? null : (app(CardAnswers::class)->systemOutcomes([$entry])[$entry->id]['answer'] ?? null);
 
-            return $card === null ? null : app(ProposalWording::class)->answer(Proposal::query()->findOrFail($card));
+            return is_string($answer) ? $answer : null;
         }));
     }
 
@@ -118,6 +118,12 @@ final class TradesmanTurns
     public static function outbound(Company $company): int
     {
         return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', MessageDirection::Outbound->value)->count());
+    }
+
+    /** ID posledního výsledku karty od systému v rozhovoru řemeslníka scény: u ťuknuté možnosti jeho odpověď (#1828). */
+    public static function lastOutcome(Appointments $scene): string
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => (string) ConversationEntry::query()->where('kind', ProposalOutcomeKind::NAME)->orderByDesc('seq')->value('id')));
     }
 
     /** ID poslední zprávy řemeslníka scény v jeho rozhovoru: diktát, o který se opře zpráva zákazníkovi (#181). */

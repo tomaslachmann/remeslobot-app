@@ -307,15 +307,16 @@ it('odpověď zákazníkovi tvrzení řemeslníka nezná ani za schématem: v ta
     expect(app(ReplyClaims::class)->of($call, $turn)[1])->toBe([['claim' => $claims[0], 'kind' => null, 'support' => null]]);
 });
 
-// Jeho zprávou je jen to, co do karty sám napsal; ťuknutá možnost je výsledek od systému a opora tvrzení není (#1828).
-it('odpověď na otázku Báry vlastními slovy: kontrola dostane i otázku, takže „Ano“ něco znamená', function () {
+it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ něco znamená', function () {
     $question = 'Mám Novákové napsat, že přijdeš v úterý v devět?';
     $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
     saidDrain();
-    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['text' => 'Ano']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
     saidDrain();
 
-    $model = FakeModel::swap([saidCall(saidClaims($this->scene)), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
+    // Ťuknutí je jeho zpráva (ADR 0049 zásada 9): opora je výsledek karty od systému s jeho odpovědí (#1828).
+    $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => TradesmanTurns::lastOutcome($this->scene)]];
+    $model = FakeModel::swap([saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
     TradesmanTurns::run($this->scene);
 
     expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])

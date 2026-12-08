@@ -82,10 +82,12 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $facts = $this->digest->facts($entries);
             $outcomes = $this->cardAnswers->systemOutcomes($entries);
 
-            // Výsledek karty od systému nemá text ani `id` pro tvrzení: slova řemeslníka to nejsou (ADR 0049 zásada 5).
+            // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
+            // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
-                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
-                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: in_array($entry->kind, $tradesman, true),
+                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,
+                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
+                citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
                 facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
                 writtenForHim: $answers[$entry->id]['written_for_him'] ?? false,
             ), $entries), null);

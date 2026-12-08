@@ -11,6 +11,7 @@ use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalWording;
+use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
@@ -56,6 +57,7 @@ final readonly class CardOutcomes
         $asked = $this->proposals->customerMessagesOf($settled);
         $messages = $this->messages->ofProposals(array_map(fn (Proposal $proposal) => $proposal->id, $settled));
         $appointments = $this->appointments->ofSettled($settled);
+        $deciders = $this->cards->deciders($settled, WithdrawnBy::MEMBERS);
         $timezone = Company::current()->timezone;
 
         $outcomes = [];
@@ -66,7 +68,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
-                ...$this->said($proposal, $saidInHistory),
+                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null),
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
@@ -93,9 +95,10 @@ final readonly class CardOutcomes
      * orchestrátora k review #1177 L3-2).
      *
      * @param  array<string, true>  $saidInHistory
+     * @param  bool  $decided  vyřídil ji člen firmy ({@see CardConversation::deciders()}), i stažením, které ťukl sám
      * @return array{text: string|null, answer: string|null, answered_via: string|null}
      */
-    private function said(Proposal $proposal, array $saidInHistory): array
+    private function said(Proposal $proposal, array $saidInHistory, bool $decided): array
     {
         if (isset($saidInHistory[$proposal->id])) {
             return ['text' => null, 'answer' => null, 'answered_via' => null];
@@ -105,8 +108,8 @@ final readonly class CardOutcomes
         return [
             'text' => $this->wording->of($proposal),
             'answer' => $own ? $this->wording->answer($proposal) : null,
-            // Stažení odpověď nemá, kudy přišla, neříká.
-            'answered_via' => $own && $proposal->answered_by !== null ? (Answer::messageOf($proposal->answer ?? []) === null ? self::VIA_CARD : self::VIA_CONVERSATION) : null,
+            // Kartu, kterou nevyřídil člen firmy (stažení systémem nebo zákazníkem), nikdo z firmy neodpověděl.
+            'answered_via' => $own && $decided ? (Answer::messageOf($proposal->answer ?? []) === null ? self::VIA_CARD : self::VIA_CONVERSATION) : null,
         ];
     }
 

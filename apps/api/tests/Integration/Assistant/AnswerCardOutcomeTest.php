@@ -418,3 +418,20 @@ it('karta z jeho rozhovoru, vykonavatel to do stropu nestihne: „zapsáno, nev�
         ->and(waitNextTurn($this))->toBe(0)
         ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Zapsala jsem to.', 'Poslala jsem to.']);
 });
+
+it('karta z jeho rozhovoru, jejíž odpověď zprávou není (žádost o termín): na výsledek čeká jen tah, který odpověděl (dřív TODO(#1809))', function () {
+    [$appointment, $held] = waitHeld($this->scene);
+    $payload = Proposals::load($this->company, $held)->payload;
+    $card = waitConversationCard($this, 'question', $payload);
+
+    $model = waitTurn($this, 'Potvrď mu to.', waitAnswer($card, 'Potvrď mu to', 'confirm'), 'Potvrzeno.');
+    Turns::drainEvents();
+    $arrived = waitArrived($model);
+
+    expect(waitResults($model))->toBe([sprintf(AnswerCardTool::SETTLED, WAIT_CONFIRM, 'confirm_appointment')])
+        ->and(array_column($arrived, 'body'))->toBe([''])
+        ->and($arrived[0]['outcome'] ?? [])->toMatchArray(['answered_via' => 'conversation'])
+        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Potvrzeno.']);
+});

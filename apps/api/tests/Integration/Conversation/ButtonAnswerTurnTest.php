@@ -120,8 +120,9 @@ it('Bára dostane odpověď ve výsledku karty, ví, na co se ptala, a dokončí
     TradesmanTurns::run($this->scene);
 
     expect(answerInputs($model))->toHaveCount(1)
-        ->and(answerInputs($model)[0])->toMatchArray(['body' => '', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION), 'outcome' => tappedOutcome('Jany Novákové')])
-        ->and(answerInputs($model)[0])->not->toHaveKey('id')
+        // Ťuknutí je jeho zpráva (ADR 0049 zásada 9): text i `id` pro tvrzení, bublina v rozhovoru ne (#1828).
+        ->and(answerInputs($model)[0])->toMatchArray(['body' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION), 'outcome' => tappedOutcome('Jany Novákové')])
+        ->and(answerInputs($model)[0])->toHaveKey('id')
         ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 
@@ -231,7 +232,7 @@ it('odpověď a souběžně napsaná zpráva dají jeden tah se dvěma vstupy, d
     TradesmanTurns::run($this->scene);
 
     expect($model->prompts())->toHaveCount(1)
-        ->and(array_column(answerInputs($model), 'body'))->toBe(['A hned jí napiš.', ''])
+        ->and(array_column(answerInputs($model), 'body'))->toBe(['A hned jí napiš.', 'Jany Novákové'])
         ->and(answerInputs($model)[1]['outcome'])->toBe(tappedOutcome('Jany Novákové'));
 });
 

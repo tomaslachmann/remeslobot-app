@@ -216,7 +216,7 @@ final readonly class DraftQuoteTool implements TurnTool
             'payable_said' => $revision->spokenPayable(),
             'totals' => ['base' => $totals['base'] ?? null, 'vat' => $totals['vat'] ?? null, 'total' => $totals['total'] ?? null, 'payable' => $totals['payable'] ?? null],
         ]);
-        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(strval(...), $estimated)));
+        $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(fn (mixed $position) => is_int($position) ? (string) $position : '', $estimated)));
 
         return new ToolOutcome($listed->text."\n\n".self::DRAFTED.($intoDraft ? self::INTO_DRAFT : '').$vat.$replaced, actionInvocationId: $result->invocationId);
     }

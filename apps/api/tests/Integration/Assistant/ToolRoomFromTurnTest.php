@@ -59,6 +59,9 @@ const TOOL_ARGUMENTS = [
     'confirm_offered_time' => ['starts_at'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
     'create_enquiry' => ['separate_job', 'title'],
+    // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
+    // zakázky; mimo režim řemeslníka zákazníka neurčuje (`person()` vrací `null`), místnost nikdy, zbytek jsou údaje zakázky.
+    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'status', 'title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.

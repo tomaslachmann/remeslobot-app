@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -201,8 +202,24 @@ it('zápis domluveného termínu z věty řemeslníka je krok appointment_agreed
         ->and($command)->toBe('App\Domain\Appointments\Actions\RecordAgreedAppointment');
 });
 
+it('zakázka z věty řemeslníka je jeden krok job_created s příkazem založení; adresa a zápis vlastní krok nemají (#1573)', function () {
+    BlindFake::knows($this->scene->customerId, 'zákazník z přípravy testu; vyhledání, ze kterého by ho Bára měla, test vynechává');
+    $call = Reply::withToolCall(CreateJobTool::NAME, [
+        'person_id' => $this->scene->customerId, 'title' => 'Koupelna', 'about' => 'Rekonstrukce koupelny.', 'open' => '', 'address' => 'Lipová 12', 'separate_job' => true,
+    ], id: 'call_create_job');
+    ($this->say)([$call], 'Novák chce ještě koupelnu, Lipová 12.');
+    $rows = ($this->rows)();
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'job_created')->sole());
+    $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'job_created', 'message' => null, 'proposal' => null])
+        ->and(json_encode($rows[0]))->not->toContain('Lipová')
+        ->and($command)->toBe('App\Domain\Jobs\Actions\CreateJob');
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

@@ -43,6 +43,19 @@ final readonly class CustomerJobs
     }
 
     /**
+     * Otevřené zakázky člověka, kvůli kterým jeho nová práce nevzniká (#1188): žádné, když `$separate` (model řekl, že
+     * jde o jinou práci, nebo volání práci pod svým klíčem už založilo), jinak všechny otevřené. Jestli jde o jinou
+     * práci, pozná model; kód chce jen, aby to řekl strukturovaně (ADR 0041). Jedno pravidlo pro novou poptávku
+     * zákazníka i zakázku z věty řemeslníka (#1573).
+     *
+     * @return list<array{id: string, title: string, status: string, has_address: bool}>
+     */
+    public function blockingNewWork(string $personId, bool $separate): array
+    {
+        return $separate ? [] : $this->open($personId);
+    }
+
+    /**
      * `job_id` od modelu jako ID otevřené zakázky zákazníka, nebo `null`, když mezi jeho otevřenými
      * není (cizí, uzavřená, neexistující). Zápisové nástroje subjektu tím ověřují zakázku, kterou
      * Bára vybrala; proč ji odmítly, říká každý svým textem za {@see self::NOT_OPEN}.

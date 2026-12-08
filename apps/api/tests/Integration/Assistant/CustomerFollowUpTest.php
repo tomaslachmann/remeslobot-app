@@ -56,6 +56,7 @@ use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -114,6 +115,21 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
             ['kind' => 'relayed_discount', 'rests_on' => 'tradesman_words'],
             ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT, 'message' => FollowUpTurns::DISCOUNT]],
         ]);
+});
+
+it('sleva z jeho slov jde přes kartu i se vším povoleným: tah zákazníka ji neodmítne a zákazník slevu neuslyší (#1612)', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room));
+    GrantedAreas::install(true);
+
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(Turns::steps($company))->not->toContain('gate_decision:execute_and_notify')
+        ->and(Turns::steps($company))->not->toContain('gate_decision:reject')
+        ->and(FollowUpTurns::cards($company))->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('po schválení karty dostane zákazník přesně text, který řemeslník viděl', function () {

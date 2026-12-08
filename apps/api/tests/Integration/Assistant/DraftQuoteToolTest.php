@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -14,7 +15,9 @@ use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
@@ -50,12 +53,14 @@ use Tests\Support\Rules;
  * |---|---|
  * | podle jména, jedna otevřená zakázka, platnost 30 dní | koncept nabídky; Bára dostane quote_id, verzi, revision_no, platnost a součty z kódu |
  * | dvě otevřené zakázky | nic se nezapíše; výpis otevřených zakázek a otázka, kterou |
+ * | víc než 10 otevřených zakázek | nic se nezapíše; výpis má 10 zakázek a `all_open_jobs` skutečný počet |
  * | zákazník bez zakázky / jen s hotovou | nic se nezapíše; Bára řekne, že zakázku je potřeba založit |
  * | úprava konceptu („dlažba je za 1 300“) | `EditQuote` přepíše koncept, verze nabídky se posune, platnost zůstane |
  * | další věta bez `quote_id` (paměť nástrojů prázdná), zakázka má rozpracovaný koncept | zapíše do něj, druhá nabídka nevznikne; Bára dostane jeho `quote_id`, že nová nevznikla, a výčet zmizelých položek |
  * | úprava odeslané nabídky s propadlou platností bez `valid_days` | nic se nezapíše, Bára se na platnost zeptá jako u nové |
  * | úprava odeslané nabídky | nová verze konceptu, odeslaná zůstane beze změny |
  * | úprava přijaté nabídky | odmítnuto, Bára dostane, že přijatou upravit nejde, a nabídne novou nabídku |
+ * | věta bez `quote_id`, přijatá nabídka zakázky má i neodeslanou verzi | přijaté se nedotkne, vznikne nová nabídka |
  * | plátce, volná položka bez sazby | koncept s odhadem sazby; Bára dostane, u kterých položek se zeptat na sazbu |
  * | první nabídka, platnost neznámá, žádná dohoda | nic se nezapíše; Bára se zeptá a nabídne dohodu (`propose_rule`) |
  * | platnost neznámá, dohoda o platnosti platí | nic se nezapíše; Bára dostane dohodu a pošle platnost podle ní bez ptaní |
@@ -128,6 +133,20 @@ it('zákazník se dvěma otevřenými zakázkami: nic se nezapíše, Bára dosta
     expect($error)->toBeFalse()
         ->and(array_column(($this->body)($text)['open_jobs'], 'title'))->toBe(['Koupelna Nováková', 'Plot'])
         ->and($text)->toEndWith(QuoteJob::WHICH)
+        ->and(($this->quotes)())->toBe([]);
+});
+
+it('víc než 10 otevřených zakázek: nic se nezapíše, výpis má 10 zakázek a skutečný počet', function () {
+    foreach (range(1, 10) as $number) {
+        Jobs::create($this->scene->company, $this->customer, "Zakázka {$number}");
+    }
+
+    [[$text, $error]] = ($this->call)([]);
+    $body = ($this->body)($text);
+
+    expect($error)->toBeFalse()
+        ->and(count($body['open_jobs']))->toBe(10)
+        ->and($body['all_open_jobs'])->toBe(11)
         ->and(($this->quotes)())->toBe([]);
 });
 
@@ -206,6 +225,28 @@ it('úprava přijaté nabídky se odmítne a Bára nabídne novou nabídku', fun
 
     expect([$text, $error])->toBe([DraftQuoteTool::CLOSED, true])
         ->and(($this->quotes)())->toBe($before);
+});
+
+it('věta bez quote_id nesáhne na přijatou nabídku s neodeslanou verzí a založí novou', function () {
+    $company = $this->scene->company;
+    $quote = ($this->drafted)();
+    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    $sent = Quotes::revision($company, $quote)->id;
+    ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
+    // Rozpracovaná verze přijetí odeslané nebrání (AcceptQuote); přijme zákazník přes odkaz zakázky.
+    $links = app(PortalLinks::class);
+    $token = $links->issue(Rules::tradesman($company), $this->job, $this->customer);
+    $customer = CompanyContext::run($company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+    expect(app(Actions::class)->run($customer, new AcceptQuote($quote, $sent))->ok())->toBeTrue();
+    $accepted = ($this->quotes)()[0];
+
+    [[$text, $error]] = ($this->call)([]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->body)($text)['quote_id'])->not->toBe($quote)
+        ->and($text)->not->toContain(DraftQuoteTool::INTO_DRAFT)
+        ->and(($this->quotes)())->toHaveCount(2)
+        ->and(($this->quotes)()[0])->toBe($accepted);
 });
 
 it('plátce: volná položka bez sazby má odhad a Bára dostane, u kterých položek se na sazbu zeptat', function () {

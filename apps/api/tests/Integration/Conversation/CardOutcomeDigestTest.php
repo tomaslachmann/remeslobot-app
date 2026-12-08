@@ -145,6 +145,7 @@ it('potvrzená karta termínu: výtah nese stav agreed, čas v pásmu firmy, dru
     expect($scene->load($appointment)->state->value)->toBe('agreed')
         ->and(digestOutcome($scene, $card))->toBe([
             'type' => 'question',
+            'answered_via' => 'card',
             'result' => 'answered',
             'customer' => 'Jana Horáková',
             'room_id' => $room,
@@ -291,6 +292,7 @@ it('schválená karta: výtah nese výsledek, zákazníka, místnost, kanál, zp
         'type' => 'approval',
         'text' => 'Poslat odpověď?',
         'answer' => 'Schváleno, je to hotové.',
+        'answered_via' => 'card',
         'result' => 'approved',
         'customer' => 'Jan Novák',
         'room_id' => $reply['room'],
@@ -323,7 +325,7 @@ it('zamítnutá karta: výtah nese výsledek, zákazníka, místnost a slova zá
     $reply = CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, DIGEST_ASKED, DIGEST_REPLY, 'decline');
 
     // Zákazník má jen šablonu „ozve se vám sám“ (#1072): není to zpráva karty, výtah ji nenese.
-    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => 'Nechci to.', 'result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
+    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => 'Nechci to.', 'answered_via' => 'card', 'result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
         ->and(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($this->scene->company, $reply['room'])))->toBe([PrincipalWillReplyTemplate::NAME]);
 });
 
@@ -345,7 +347,7 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
 
     // Neprovedená karta z místnosti má v rozhovoru jen výsledek od systému (#823, #1820): znění a odpověď nese výtah.
     expect($shown)->not->toBeNull()
-        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'text' => 'Poslat?', 'answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
+        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'text' => 'Poslat?', 'answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'answered_via' => 'card', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
 it('neprovedená karta: důvod z příkazu dostane Bára ve výsledku karty v historii, ne ve zprávě za řemeslníka (#1714, audit C3, #1820)', function () {
@@ -415,12 +417,12 @@ it('vyřízená karta z rozhovoru nese výsledek, znění a odpověď jen jednou
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode(['kind' => 'retired_kind', 'text' => 'Kdy?'], JSON_THROW_ON_ERROR)]);
 
     // Obsah, který modul nezná: znění ani odpověď slovy modulu nemá a syrový text karty výtah nevezme (review #1177 S1-2).
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered']);
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'answered_via' => 'card', 'result' => 'answered']);
 
     // Zrušený celý druh karty: odpověď řemeslníka na ni ve výtahu zůstane, jen bez znění otázky.
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
 
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'retired_type', 'result' => 'answered'])
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'retired_type', 'answered_via' => 'card', 'result' => 'answered'])
         ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.'))->not->toHaveKey('in_reply_to');
 });
 
@@ -435,6 +437,7 @@ it('oznámení vzaté na vědomí: výtah nese druh notice a zprávu zákazníka
     expect(digestOutcome($scene, $card))->toBe([
         'type' => 'notice',
         'text' => TurnQuestion::CUSTOMER_BACK,
+        'answered_via' => 'card',
         'result' => 'answered',
         'customer' => 'Jana Horáková',
         'room_id' => $room,

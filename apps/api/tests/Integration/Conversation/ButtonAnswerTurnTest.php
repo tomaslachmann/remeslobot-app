@@ -27,7 +27,9 @@ use Tests\Support\Proposals;
 
 /*
  * Odpověď tlačítkem na otázku z rozhovoru (#703; zakladatel 8. 11. 2026: „ano - je to stejne jako
- * odeslany text“): Bára se zeptala, řemeslník odpověděl a ona pokračuje, jako by to napsal.
+ * odeslany text“): Bára se zeptala, řemeslník odpověděl a ona pokračuje stejně jako po odeslaném textu.
+ * Ťuknutí bublinu za něj nepíše: vstupem tahu je výsledek karty od systému s jeho odpovědí (zakladatel 6. 12. 2026:
+ * „Stav na kartě, žádná bublina (Doporučeno)“, #1828); jeho zprávou zůstávají jen slova, která do karty sám napsal.
  * Konzumenti vidí jen commitnuté události, proto čistá databáze.
  */
 
@@ -71,24 +73,33 @@ function answerInputs(FakeModel $model): array
     return json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 }
 
+/** Výsledek karty od systému, který spouští tah (#1828). */
+const ANSWER_OUTCOME = ['proposal_outcome', ['starts_turn' => true]];
+
+/** @return array<string, mixed> výtah výsledku otázky ve vstupu tahu s odpovědí `$option` ťuknutím */
+function tappedOutcome(string $option): array
+{
+    return ['type' => 'question', 'answer' => $option, 'answered_via' => 'card', 'result' => 'answered'];
+}
+
 /** @return list<array{string, array<string, mixed>}> druh a obsah záznamů rozhovoru */
 function answerEntries(Appointments $scene): array
 {
     return TradesmanTurns::entries($scene);
 }
 
-it('odpověď tlačítkem je v rozhovoru řemeslníkova zpráva a pošle tah stejně jako odeslaný text', function () {
+it('odpověď tlačítkem není jeho bublina: výsledek od systému pošle tah stejně jako odeslaný text', function () {
     $proposal = conversationQuestion($this->scene->company, $this->scene->workerId);
     Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Jany Novákové']);
 
     answerDrain();
 
-    expect(answerEntries($this->scene))->toEqual([['proposal_ref', []], ['text_user', ['text' => 'Jany Novákové']]]);
+    expect(answerEntries($this->scene))->toEqual([['proposal_ref', []], ANSWER_OUTCOME]);
     Queue::assertPushed(RunAssistantTurn::class, 1);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId] === ['conversation', $this->scene->workerId]);
 });
 
-it('odpověď vlastními slovy je taky jeho zpráva', function () {
+it('odpověď vlastními slovy napsanými do karty je jeho zpráva', function () {
     $proposal = conversationQuestion($this->scene->company, $this->scene->workerId);
     Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['text' => 'Toho instalatéra z Dlouhé']);
 
@@ -97,7 +108,7 @@ it('odpověď vlastními slovy je taky jeho zpráva', function () {
     expect(answerEntries($this->scene)[1])->toEqual(['text_user', ['text' => 'Toho instalatéra z Dlouhé']]);
 });
 
-it('Bára dostane odpověď jako jeho zprávu, ví, na co se ptala, a dokončí, co rozdělala', function () {
+it('Bára dostane odpověď ve výsledku karty, ví, na co se ptala, a dokončí, co rozdělala', function () {
     // Otázka se zakládá přímo: nezáleží na tom, kterým nástrojem ji Bára položila (#715).
     TradesmanTurns::ask($this->scene, 'Jaké má číslo Nováková?', [Reply::withText('Zeptám se tě.')]);
     answerDrain();
@@ -109,20 +120,21 @@ it('Bára dostane odpověď jako jeho zprávu, ví, na co se ptala, a dokončí,
     TradesmanTurns::run($this->scene);
 
     expect(answerInputs($model))->toHaveCount(1)
-        ->and(answerInputs($model)[0])->toMatchArray(['body' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION)])
-        ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant'])
+        ->and(answerInputs($model)[0])->toMatchArray(['body' => '', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION), 'outcome' => tappedOutcome('Jany Novákové')])
+        ->and(answerInputs($model)[0])->not->toHaveKey('id')
+        ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 
-    // Další tah: v historii je odpověď s tím, na co odpovídala, a žádný obsah návrhů (ani jeho ID u odpovědi).
+    // Další tah: v historii je výsledek karty jednou (u výsledku, ne u odkazu), bez obsahu návrhu a bez jeho zprávy.
     $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
     $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
-    $answer = array_values(array_filter($history, fn (array $said) => isset($said['in_reply_to'])));
+    $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
 
-    expect($answer)->toHaveCount(1)
-        ->and($answer[0])->toMatchArray(['author' => 'tradesman', 'text' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION)])
-        ->and($answer[0])->not->toHaveKey('proposal_id')
+    expect($outcomes)->toHaveCount(1)
+        ->and($outcomes[0])->toMatchArray(['author' => 'assistant', 'proposal_id' => $proposal, 'outcome' => ['type' => 'question', 'text' => ANSWER_QUESTION, ...tappedOutcome('Jany Novákové')]])
         ->and(array_column($history, 'proposal'))->toBe([])
-        ->and(array_column($history, 'proposal_id'))->toBe([$proposal]);
+        ->and(array_column($history, 'text'))->not->toContain('Jany Novákové')
+        ->and(array_column($history, 'proposal_id'))->toBe([$proposal, $proposal]);
 });
 
 it('otázku starší než okno historie si Bára pamatuje: odpověď ji nese s sebou', function () {
@@ -134,7 +146,7 @@ it('otázku starší než okno historie si Bára pamatuje: odpověď ji nese s s
     $model = FakeModel::swap([Reply::withText('Potvrzuju středu.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?')]);
+    expect(answerInputs($model)[0])->toMatchArray(['in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?'), 'outcome' => tappedOutcome('Ano')]);
 });
 
 it('v pondělí se zeptala, ve čtvrtek ťukne: Bára ví, kdy se ptala, ne že se ptá teď', function () {
@@ -146,7 +158,7 @@ it('v pondělí se zeptala, ve čtvrtek ťukne: Bára ví, kdy se ptala, ne že 
     $model = FakeModel::swap([Reply::withText('Dobře.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?')])
+    expect(answerInputs($model)[0])->toMatchArray(['in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?'), 'outcome' => tappedOutcome('Ano')])
         ->and(answerInputs($model)[0]['received_at'])->toStartWith('2026-11-12');
 });
 
@@ -161,7 +173,7 @@ it('otázka položená až po jeho zprávě: k odpovědi patří, k dřívějš�
     [$message, $answer] = answerInputs($model);
 
     expect($message)->toMatchArray(['body' => 'Napiš Novákové.'])->not->toHaveKey('in_reply_to')
-        ->and($answer)->toMatchArray(['body' => 'Janu', 'in_reply_to' => askedOnMonday('Kterou Novákovou?')]);
+        ->and($answer)->toMatchArray(['in_reply_to' => askedOnMonday('Kterou Novákovou?'), 'outcome' => tappedOutcome('Janu')]);
 });
 
 it('dvě otázky zodpovězené v opačném pořadí: každá odpověď ví, ke které patří', function () {
@@ -177,7 +189,7 @@ it('dvě otázky zodpovězené v opačném pořadí: každá odpověď ví, ke k
     $model = FakeModel::swap([Reply::withText('Středu potvrzuju, fakturu neposílám.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(array_map(fn (array $input) => [$input['body'], $input['in_reply_to']], answerInputs($model)))->toBe([
+    expect(array_map(fn (array $input) => [$input['outcome']['answer'], $input['in_reply_to']], answerInputs($model)))->toBe([
         ['Ne', askedOnMonday('Poslat Horákovi fakturu?')],
         ['Ano', askedOnMonday('Potvrdit Novákové středu?')],
     ]);
@@ -203,7 +215,7 @@ it('otázka bez tahu v rozhovoru: odpověď tah spustí stejně', function () {
 
     answerDrain();
 
-    expect(answerEntries($this->scene)[1])->toEqual(['text_user', ['text' => 'Petra Nováka']]);
+    expect(answerEntries($this->scene)[1])->toEqual(ANSWER_OUTCOME);
     Queue::assertPushed(RunAssistantTurn::class, 1);
 });
 
@@ -219,7 +231,8 @@ it('odpověď a souběžně napsaná zpráva dají jeden tah se dvěma vstupy, d
     TradesmanTurns::run($this->scene);
 
     expect($model->prompts())->toHaveCount(1)
-        ->and(Turns::inputsOf($model->prompts()[0]))->toContain('A hned jí napiš.')->toContain('Jany Novákové');
+        ->and(array_column(answerInputs($model), 'body'))->toBe(['A hned jí napiš.', ''])
+        ->and(answerInputs($model)[1]['outcome'])->toBe(tappedOutcome('Jany Novákové'));
 });
 
 it('opakované doručení události druhou zprávu ani druhý tah nezaloží', function () {
@@ -234,7 +247,7 @@ it('opakované doručení události druhou zprávu ani druhý tah nezaloží', f
     });
     answerDrain();
 
-    expect(array_column(answerEntries($this->scene), 0))->toBe(['proposal_ref', 'text_user']);
+    expect(array_column(answerEntries($this->scene), 0))->toBe(['proposal_ref', 'proposal_outcome']);
     Queue::assertPushed(RunAssistantTurn::class, 1);
 });
 
@@ -249,8 +262,8 @@ it('nahrazená (stažená) otázka odpověď do rozhovoru nepíše, zodpovězen�
 
     answerDrain();
 
-    expect(array_column(answerEntries($this->scene), 0))->toBe(['proposal_ref', 'proposal_ref', 'text_user'])
-        ->and(answerEntries($this->scene)[2][1])->toBe(['text' => 'Jany']);
+    expect(answerEntries($this->scene))->toEqual([['proposal_ref', []], ['proposal_ref', []], ANSWER_OUTCOME])
+        ->and(Proposals::load($company, $old)->outcome?->value)->toBe('withdrawn');
 });
 
 it('oznámení a otázka mimo rozhovor do rozhovoru odpověď nepíšou', function () {

@@ -129,24 +129,13 @@ final class PersonRecords
     }
 
     /**
-     * Odebere identifikátor zamčený přes {@see self::lockIdentifiers()}. Když ho člověk nemá (ani když patří
-     * jinému), nic nezmění. Řádek se maže; příchozí zprávy, které z něj přišly, zůstávají a odkaz na něj
-     * ztratí (`room_messages.sender_identifier_id` je `on delete set null`).
-     *
-     * @return bool jestli identifikátor ubyl
+     * Odebere identifikátor člověka, zamčený přes {@see self::lockIdentifiers()}. Řádek se maže; příchozí
+     * zprávy, které z něj přišly, zůstávají a odkaz na něj ztratí (`room_messages.sender_identifier_id`
+     * je `on delete set null`).
      */
-    public static function removeIdentifier(ActionContext $context, Person $person, Identifier $identifier): bool
+    public static function removeIdentifier(ActionContext $context, Person $person, PersonIdentifier $identifier): void
     {
-        $removed = $person->identifiers()
-            ->where('type', $identifier->type)
-            ->where('value_normalized', $identifier->value)
-            ->first();
-        if ($removed === null) {
-            return false;
-        }
-        $removed->delete();
-        $context->record(PersonIdentifierRemoved::class, $person->id, ['identifier_id' => $removed->id, 'type' => $identifier->type]);
-
-        return true;
+        $identifier->delete();
+        $context->record(PersonIdentifierRemoved::class, $person->id, ['identifier_id' => $identifier->id, 'type' => $identifier->type]);
     }
 }

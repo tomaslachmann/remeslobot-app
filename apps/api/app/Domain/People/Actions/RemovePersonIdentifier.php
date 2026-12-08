@@ -21,8 +21,9 @@ use App\Domain\Rooms\Outbound\QueuedForPerson;
  * nemá (ani cizí), nic nezmění (`removed: false`).
  *
  * Co zůstává: příchozí zprávy z odebraného čísla zůstanou v místnosti, jen přestanou ukazovat na identifikátor
- * (odpověď už na něj nejde); další zprávy z něj člověka nenajdou a půjdou do nové místnosti bez člověka
- * ({@see ResolveSender}). Neověřené kontakty, zákaz kontaktu ani kontakty z telefonu se nemění.
+ * (odpověď už na něj nejde). Další zpráva z něj tohoto člověka nenajde: párování odesílatele ({@see ResolveSender})
+ * založí nového člověka s rolí zákazník a tímto číslem (soukromé číslo z telefonu ne). Neověřené kontakty, zákaz
+ * kontaktu ani kontakty z telefonu se nemění.
  *
  * Odmítnutí `identifier_awaited`: na člověka čeká odchozí zpráva kanálu tohoto druhu a jiný identifikátor
  * téhož druhu nemá, zpráva by neměla kam odejít. Poslední kontakt bez čekající zprávy odebrat jde.
@@ -45,15 +46,16 @@ final readonly class RemovePersonIdentifier implements Action, CustomerNever, Fr
     {
         [$identifier] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);
         $person = UnmergedPerson::lock($this->personId);
-        $sameType = $person->identifiers()->where('type', $identifier->type)->pluck('value_normalized')->all();
-        if (! in_array($identifier->value, $sameType, true)) {
+        $sameType = $person->identifiers()->where('type', $identifier->type)->get();
+        $removed = $sameType->firstWhere('value_normalized', $identifier->value);
+        if ($removed === null) {
             return ['removed' => false, 'version' => $person->version];
         }
-        if (count($sameType) === 1 && app(QueuedForPerson::class)->awaits($context->companyId(), $person->id, $identifier->type)) {
+        if ($sameType->count() === 1 && app(QueuedForPerson::class)->awaits($context->companyId(), $person->id, $identifier->type)) {
             throw new Rejection(self::AWAITED, 'Na tento kontakt čeká odchozí zpráva a jiný kontakt toho druhu člověk nemá.', ['type' => $identifier->type]);
         }
 
-        PersonRecords::removeIdentifier($context, $person, $identifier);
+        PersonRecords::removeIdentifier($context, $person, $removed);
         AggregateVersion::advance($person, $person->version);
 
         return ['removed' => true, 'version' => $person->version];

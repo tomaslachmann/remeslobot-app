@@ -84,13 +84,22 @@ it('složený cizí klíč odmítne místnost i zprávu s odkazem na záznam jin
         ->toThrow(QueryException::class, 'foreign key');
 })->with(['místnost člověka B', 'zpráva v místnosti B', 'autor z firmy B', 'identifikátor odesílatele z firmy B']);
 
-it('firma A neuloží u zprávy identifikátor odesílatele firmy B: u ní neexistuje (404) a nic se nezapíše', function (string $id) {
+it('firma A neuloží u zprávy identifikátor odesílatele firmy B: u ní neexistuje, zpráva se zapíše bez něj', function () {
     [$a, $b] = Companies::two();
     $jan = People::create($a, 'Jan Novák', '+420 731 000 111');
     $messageB = Rooms::sms($b, '+420 777 123 456');
-    $target = $id === 'cizí' ? (string) Rooms::message($b, (string) $messageB->messageId)->sender_identifier_id : $id;
+    $target = (string) Rooms::message($b, (string) $messageB->messageId)->sender_identifier_id;
 
-    expect(fn () => People::run($a, new ReceiveMessage('sms', 'telnyx', 'msg-1', 'text', authorPersonId: $jan, senderIdentifierId: $target)))
+    $result = People::run($a, new ReceiveMessage('sms', 'telnyx', 'msg-1', 'text', authorPersonId: $jan, senderIdentifierId: $target));
+
+    expect(Rooms::message($a, (string) $result->data['message_id'])->sender_identifier_id)->toBeNull();
+});
+
+it('identifikátor odesílatele, který není UUID, je 404 a nic se nezapíše', function () {
+    [$a] = Companies::two();
+    $jan = People::create($a, 'Jan Novák', '+420 731 000 111');
+
+    expect(fn () => People::run($a, new ReceiveMessage('sms', 'telnyx', 'msg-1', 'text', authorPersonId: $jan, senderIdentifierId: 'neni-uuid')))
         ->toThrow(ModelNotFoundException::class)
         ->and(People::count($a, 'room_messages'))->toBe(0);
-})->with(['cizí', 'neni-uuid']);
+});

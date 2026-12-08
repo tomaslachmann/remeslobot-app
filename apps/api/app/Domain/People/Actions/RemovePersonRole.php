@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Roles\PersonRole;
@@ -19,9 +20,10 @@ use App\Domain\People\Roles\PersonRole;
  * jako přidání ({@see AddPersonRole}), příkaz nenese očekávanou verzi (ADR 0038). Roli, kterou člověk
  * nemá, nic nezmění (`removed: false`). Člověk smí zůstat bez role.
  *
- * Odmítnutí `customer_of_job`: roli zákazník nejde odebrat zákazníkovi zakázky, i uzavřené. Zakázka mu ji
- * dává ({@see CreateJob}) a podle ní se zákazník počítá do skupin (stálý zákazník podle zaplacených, tedy
- * uzavřených zakázek) a do výpisu zákazníků. Až role dostanou vlastní chování, přejde pravidlo do modulu
+ * Odmítnutí `customer_of_job`: roli zákazník nejde odebrat zákazníkovi otevřené zakázky
+ * ({@see JobStatusPolicy::openStatuses()}); zakázka mu ji dává ({@see CreateJob}). Po uzavřené zakázce roli
+ * odebrat jde (prodejna, která poslala poptávku z neznámého čísla): člověk pak vypadne z výpisu zákazníků
+ * a ze skupin, dokud nebude zákazníkem znovu. Až role dostanou vlastní chování, přejde pravidlo do modulu
  * role (#132).
  */
 final readonly class RemovePersonRole implements Action, CustomerNever, FreeForUser
@@ -39,8 +41,10 @@ final readonly class RemovePersonRole implements Action, CustomerNever, FreeForU
     public function handle(ActionContext $context): array
     {
         $person = UnmergedPerson::lock($this->personId);
-        if ($this->role === PersonRole::Customer && Job::query()->where('customer_person_id', $person->id)->exists()) {
-            throw new Rejection(self::CUSTOMER_OF_JOB, 'Člověk je zákazníkem zakázky, roli zákazník mu nejde odebrat.');
+        $openJob = fn (): bool => Job::query()->where('customer_person_id', $person->id)
+            ->whereIn('status', app(JobStatusPolicy::class)->openStatuses())->exists();
+        if ($this->role === PersonRole::Customer && $openJob()) {
+            throw new Rejection(self::CUSTOMER_OF_JOB, 'Člověk je zákazníkem otevřené zakázky, roli zákazník mu nejde odebrat.');
         }
         $removed = PersonRecords::removeRole($context, $person, $this->role);
 

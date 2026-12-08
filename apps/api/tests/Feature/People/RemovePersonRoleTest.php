@@ -20,7 +20,8 @@ use Tests\Support\People;
  * | jedna ze dvou rolí | odebraná, ostatní platí, verze +1, událost `person.role_removed` |
  * | role, kterou člověk nemá | `removed: false`, nic se nezmění |
  * | jediná role | odebraná, člověk je bez role |
- * | zákazník zakázky, i uzavřené | `customer_of_job`, nic se nezmění |
+ * | zákazník otevřené zakázky | `customer_of_job`, nic se nezmění |
+ * | zákazník jen uzavřené (ztracené, dokončené) zakázky | odebraná |
  * | jiná role zákazníka zakázky | odebraná |
  * | zákazník | odmítnuto třídou rizika |
  */
@@ -56,13 +57,10 @@ it('jedinou roli odebere: člověk zůstane bez role', function () {
         ->and(People::load($a, $id)['roles'])->toBe([]);
 });
 
-it('zákazníkovi zakázky roli zákazník neodebere, ani po uzavření zakázky', function (bool $closed) {
+it('zákazníkovi otevřené zakázky roli zákazník neodebere', function () {
     [$a] = Companies::two();
     $id = People::create($a, 'Jan Novák', '+420 777 123 456');
-    $job = People::run($a, new CreateJob($id, 'Koupelna'));
-    if ($closed) {
-        expect(People::run($a, new OverrideJobStatus((string) $job->data['job_id'], JobStatus::Lost, 1, CloseReason::CustomerRejected))->ok())->toBeTrue();
-    }
+    People::run($a, new CreateJob($id, 'Koupelna'));
     $events = count(People::events($a));
 
     $result = People::run($a, new RemovePersonRole($id, PersonRole::Customer));
@@ -71,7 +69,21 @@ it('zákazníkovi zakázky roli zákazník neodebere, ani po uzavření zakázky
         ->and($result->rejectionCode(''))->toBe(RemovePersonRole::CUSTOMER_OF_JOB)
         ->and(People::load($a, $id)['roles'])->toBe(['customer'])
         ->and(People::events($a))->toHaveCount($events);
-})->with(['otevřená' => false, 'uzavřená' => true]);
+});
+
+it('zákazníkovi jen uzavřené zakázky roli zákazník odebere', function (JobStatus $status, ?CloseReason $reason) {
+    [$a] = Companies::two();
+    $id = People::create($a, 'Stavebniny Kolář', '+420 777 123 456', [PersonRole::Customer, PersonRole::Shop]);
+    $job = People::run($a, new CreateJob($id, 'Poptávka'));
+    expect(People::run($a, new OverrideJobStatus((string) $job->data['job_id'], $status, 1, $reason))->ok())->toBeTrue();
+
+    expect(People::run($a, new RemovePersonRole($id, PersonRole::Customer))->data['removed'])->toBeTrue()
+        ->and(People::load($a, $id)['roles'])->toBe(['shop']);
+})->with([
+    'ztracená' => [JobStatus::Lost, CloseReason::CustomerRejected],
+    // Zrušit jde až dohodnutou zakázku (`JobStatusPolicy::CLOSING`), poptávku jen ztratit nebo dokončit.
+    'dokončená' => [JobStatus::Completed, null],
+]);
 
 it('zákazníkovi zakázky jinou roli odebere', function () {
     [$a] = Companies::two();

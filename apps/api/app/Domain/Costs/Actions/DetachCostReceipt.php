@@ -43,7 +43,7 @@ final readonly class DetachCostReceipt implements Action, CustomerNever, FreeFor
         [$total, $currency] = $this->amountBeforeCorrection($costId, $cost['total'], $cost['currency']);
 
         DB::table('costs')->where('id', $costId)->update([
-            'file_id' => null, 'total' => $total, 'currency' => $currency, 'updated_at' => now(),
+            'file_id' => null, 'total' => $total, 'currency' => $currency, 'updated_at' => now(), 'version' => DB::raw('version + 1'),
         ]);
         $context->record(CostReceiptDetached::class, $costId, [
             'file_id' => $this->fileId,

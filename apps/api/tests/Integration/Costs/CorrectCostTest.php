@@ -74,8 +74,7 @@ it('opraví částku a přepočítá součet zakázky; událost nese starou i no
         ->and(($this->row)($cost))->toMatchArray(['total' => 250000, 'description' => 'cesta k Novákovi', 'version' => 2])
         ->and(($this->spent)($job))->toBe(280000)
         ->and(($this->events)())->toEqual([[
-            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk',
-            'previous_purchased_on' => '2026-11-23', 'purchased_on' => '2026-11-23', 'previous_job_id' => $job, 'job_id' => $job,
+            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $job, 'job_id' => $job,
         ]]);
 });
 
@@ -87,8 +86,8 @@ it('opraví popis a datum bez textu v události', function () {
     expect($result->ok())->toBeTrue()
         ->and($result->data['fields'])->toBe(['description', 'purchased_on'])
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'description' => 'cesta k Malému', 'purchased_on' => '2026-11-20'])
-        ->and(json_encode(($this->events)()))->not->toContain('Malému')
-        ->and(($this->events)()[0])->toMatchArray(['fields' => ['description', 'purchased_on'], 'previous_purchased_on' => '2026-11-23', 'purchased_on' => '2026-11-20']);
+        ->and(json_encode(($this->events)()))->not->toContain('Malému')->not->toContain('2026-11-20')
+        ->and(($this->events)()[0]['fields'])->toBe(['description', 'purchased_on']);
 });
 
 it('přesune náklad na jinou zakázku, do režie i zpět a součty obou stran sedí', function () {
@@ -152,6 +151,41 @@ it('odmítne zrušený náklad, dokud se neobnoví', function () {
         ->and(($this->row)($cost)['total'])->toBe(250000);
 });
 
+it('zastaralá verze nad mezitím zrušeným nákladem je konflikt, ne zrušený náklad', function () {
+    $cost = $this->turns->spoken(200000, 'cesta');
+    $seen = ($this->row)($cost)['version'];
+    expect(($this->run)(new CancelCost($cost))->ok())->toBeTrue();
+
+    expect(($this->run)(new CorrectCost($cost, $seen, 250000))->outcome)->toBe(Outcome::Conflict)
+        ->and(($this->correct)($cost, 250000)->data['code'] ?? null)->toBe('cost_cancelled');
+});
+
+it('nejasný údaj se opravou neposílá, doplňuje ho upřesnění; oprava jistého údaje nejasný nechá', function () {
+    $file = $this->turns->photo(FileFixtures::png('nejasna-zakazka'));
+    $created = ($this->run)(new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', 90000, 'CZK', null, ['job']));
+    $cost = $created->data['cost_id'];
+    $before = ($this->row)($cost);
+
+    $moved = ($this->correct)($cost, jobId: $this->otherJob);
+    $overhead = ($this->correct)($cost, overhead: true);
+
+    expect([$moved->data['code'] ?? null, $overhead->data['code'] ?? null])->toBe(['unclear_field', 'unclear_field'])
+        ->and(($this->row)($cost))->toBe($before)
+        ->and(($this->events)())->toBe([]);
+
+    // Upřesnění zakázku vybere a nejasný údaj zmizí; potom jde přeřadit.
+    expect(($this->run)(new ClarifyCost($cost, jobId: $this->scene->jobId))->ok())->toBeTrue()
+        ->and(($this->correct)($cost, jobId: $this->otherJob)->ok())->toBeTrue()
+        ->and(($this->row)($cost)['job_id'])->toBe($this->otherJob);
+});
+
+it('nejasná částka nákladu z fotky se opravou neposílá', function () {
+    $file = $this->turns->photo(FileFixtures::png('nejasna-castka'));
+    $created = ($this->run)(new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', null, null, null, ['total', 'currency']));
+
+    expect(($this->correct)($created->data['cost_id'], 90000)->data['code'] ?? null)->toBe('unclear_field');
+});
+
 it('odmítne starou verzi a každá jiná změna nákladu verzi zvýší', function () {
     $cost = $this->turns->spoken(200000, 'cesta');
     $seen = ($this->row)($cost)['version'];
@@ -197,29 +231,20 @@ it('odmítne prázdný vstup, rozpornou zakázku a údaje mimo meze, nic se nezm
     'dlouhý popis' => [['description' => str_repeat('a', RecordCost::DESCRIPTION_LIMIT + 1)], 'invalid_description'],
 ]);
 
-it('cizí zakázka, cizí firma, neznámý náklad a člen bez vlastnictví se neprovedou', function () {
+it('cizí zakázka a neznámý náklad jsou 404, cizí firma a člen bez vlastnictví se neprovedou', function () {
     $cost = $this->turns->spoken(200000, 'cesta');
     $version = ($this->row)($cost)['version'];
     $foreign = Appointments::scene(phone: '602999888');
     $member = Companies::user();
     Companies::addMember($this->scene->company, $member, 'member');
 
-    $results = [
-        'cizí zakázka' => fn () => ($this->run)(new CorrectCost($cost, $version, jobId: $foreign->jobId)),
-        'cizí firma' => fn () => CompanyActions::run($foreign->company, new CorrectCost($cost, $version, 250000), actor: $foreign->tradesman()),
-        'neznámý náklad' => fn () => ($this->run)(new CorrectCost('0196a0a0-0000-7000-8000-000000000001', 1, 250000)),
-        'člen' => fn () => CompanyActions::run($this->scene->company, new CorrectCost($cost, $version, 250000), actor: Actor::tradesman($this->scene->company->id, $member->id)),
-    ];
+    expect(fn () => ($this->run)(new CorrectCost($cost, $version, jobId: $foreign->jobId)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => ($this->run)(new CorrectCost('0196a0a0-0000-7000-8000-000000000001', 1, 250000)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => CompanyActions::run($foreign->company, new CorrectCost($cost, $version, 250000), actor: $foreign->tradesman()))->toThrow(ModelNotFoundException::class);
+    $byMember = CompanyActions::run($this->scene->company, new CorrectCost($cost, $version, 250000), actor: Actor::tradesman($this->scene->company->id, $member->id));
 
-    foreach ($results as $situation => $run) {
-        // Cizí zakázka a neznámý náklad jsou 404 (výjimka), ostatní odmítnutí.
-        try {
-            expect($run()->ok())->toBeFalse($situation);
-        } catch (ModelNotFoundException) {
-            expect(true)->toBeTrue();
-        }
-    }
-    expect(($this->row)($cost))->toMatchArray(['total' => 200000, 'job_id' => $this->scene->jobId, 'version' => $version])
+    expect($byMember->ok())->toBeFalse()
+        ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'job_id' => $this->scene->jobId, 'version' => $version])
         ->and(($this->events)())->toBe([]);
 });
 

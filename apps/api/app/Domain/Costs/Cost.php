@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $total
  * @property string|null $currency
  * @property int|null $vat_amount
+ * @property string|null $cancelled_at
+ * @property int $version posouvá výslovně každá akce, která řádek mění (ADR 0038)
  * @property list<string> $unclear_fields
  * @property bool $needs_clarification
  * @property CarbonImmutable $created_at

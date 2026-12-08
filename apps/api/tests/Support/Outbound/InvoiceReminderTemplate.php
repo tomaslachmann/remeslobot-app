@@ -3,7 +3,9 @@
 namespace Tests\Support\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -18,6 +20,16 @@ final readonly class InvoiceReminderTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Oblast zpráv výslovně (#1613): stejné zařazení jako dřív, kdy ho dávala výchozí hodnota `MessageTemplate::area()`.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return MessagesArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

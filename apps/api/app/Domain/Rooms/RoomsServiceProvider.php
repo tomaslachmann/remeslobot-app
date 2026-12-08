@@ -152,7 +152,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(MessageLinks::class, fn (Application $app) => new MessageLinks($app->tagged(self::LINKS)));
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
         $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
-        $this->app->singleton(TemplateAreas::class, fn (Application $app) => new TemplateAreas($app->tagged(self::TEMPLATE_AREAS)));
+        TemplateAreas::bind($this->app, self::TEMPLATE_AREAS);
         $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));

@@ -26,6 +26,7 @@ use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 
 /**
  * Odpověď na kartu větou (#1604, #1809; zakladatel 6. 12. 2026: „Ano, všechny karty“): `answer_card(proposal_id, said,
@@ -178,15 +179,15 @@ final readonly class AnswerCardTool implements TurnTool
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
         }
-        $message = is_string($said) ? $this->words->messages($run, trim($said)) : null;
-        if (! is_string($said) || $message === null) {
+        $heard = is_string($said) ? $this->words->heard($run, trim($said)) : null;
+        if (! is_string($said) || $heard === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
-        if (! $this->couldSee($run, $card, trim($said))) {
+        if (! self::couldSee($card, $heard['at'])) {
             return ToolOutcome::error(self::NOT_SEEN);
         }
 
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $message, awaitedInTurn: true), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
 
         return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }
@@ -247,17 +248,15 @@ final readonly class AnswerCardTool implements TurnTool
 
     /**
      * Mohl kartu vidět, když psal slova `$said`? Jedna definice (review #1812 B1, #1854 S1): karta vznikla dřív než
-     * poslední jeho zpráva tahu, ve které ta slova jsou ({@see HisWordsInTurn::saidAt()}), a to aspoň o celou sekundu.
-     * Pokryje kartu z tohoto tahu i kartu, kterou mezitím založil kdokoli jiný (žádost o termín bez tahu, diktát,
-     * souběžný tah). Porovnává časy zápisu jako `Decisions::clock()` u zpráv místnosti (hodiny aplikace); `created_at`
-     * karty má jen celé sekundy, proto se zpráva bere od začátku své sekundy: karta ze stejné sekundy jako jeho zpráva
-     * neprojde, a to je bezpečný směr (na kartu, která se objevila před méně než sekundou, odpovídat nemohl).
+     * poslední jeho zpráva tahu, ve které ta slova jsou (`$saidAt` z {@see HisWordsInTurn::heard()}), a to aspoň o celou
+     * sekundu. Pokryje kartu z tohoto tahu i kartu, kterou mezitím založil kdokoli jiný (žádost o termín bez tahu, diktát,
+     * souběžný tah). Oba časy jsou z hodin aplikace (`now()` při zápisu); `created_at` karty má jen celé sekundy, proto
+     * se zpráva bere od začátku své sekundy: karta ze stejné sekundy jako jeho zpráva neprojde, a to je bezpečný směr
+     * (na kartu, která se objevila před méně než sekundou, odpovídat nemohl).
      */
-    private function couldSee(ToolRun $run, Proposal $card, string $said): bool
+    private static function couldSee(Proposal $card, CarbonImmutable $saidAt): bool
     {
-        $saidAt = $this->words->saidAt($run, $said);
-
-        return $saidAt !== null && $card->created_at !== null && $card->created_at->lessThan($saidAt->startOfSecond());
+        return $card->created_at !== null && $card->created_at->lessThan($saidAt->startOfSecond());
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať Bára řekne, jak to s ní je. */

@@ -113,11 +113,9 @@ it('karta, kterou předběhla změna údajů jinde, po souhlasu nic nepřepíše
 
     ($this->answer)('approve');
 
-    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
-
     expect([($this->company)()->registry_entry, ($this->company)()->address_city])->toBe([null, 'Brno'])
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(end($said)[1]['text'])->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
 it('karta ukáže u nového sídla a smazaného DIČ staré → nové, nezměněné jméno ne', function () {

@@ -95,12 +95,10 @@ function mergeInvocations(Appointments $scene): array
     return CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', MergePersons::class)->get()->all());
 }
 
-/** Poslední zpráva řemeslníka v jeho rozhovoru: věta, kterou Bára po vyřízení karty uvidí. */
+/** Odpověď ve výsledku poslední vyřízené karty v jeho rozhovoru: co Bára po vyřízení uvidí (#1828). */
 function lastSpoken(Appointments $scene): string
 {
-    $said = array_values(array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === 'text_user'));
-
-    return (string) end($said)[1]['text'];
+    return (string) TradesmanTurns::outcomeAnswer($scene);
 }
 
 /** Časy příchozích zpráv firmy scény, jak je řekne věta souhlasu. */

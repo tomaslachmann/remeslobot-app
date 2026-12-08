@@ -125,8 +125,7 @@ it('„Novák to nezaplatil“: z volání je karta storna s datem platby, záka
     Proposals::answer($this->scene->company, $this->scene->workerId, $cards[0]['id'], ['decision' => 'approve']);
     Turns::drainEvents();
 
-    $said = implode(' ', array_map(fn (array $entry) => json_encode($entry[1], JSON_UNESCAPED_UNICODE), TradesmanTurns::entries($this->scene)));
-    expect($said)->toContain("Doklad {$number} je znovu k úhradě, zbývá zaplatit 2 375 Kč.");
+    expect(TradesmanTurns::outcomeAnswer($this->scene))->toContain("Doklad {$number} je znovu k úhradě, zbývá zaplatit 2 375 Kč.");
     expect(($this->reversed)())->toBe([$payment])
         ->and(($this->state)($document))->toBe([BillingState::Payable, 237500]);
 });

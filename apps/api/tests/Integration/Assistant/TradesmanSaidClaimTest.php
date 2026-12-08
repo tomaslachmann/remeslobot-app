@@ -307,11 +307,12 @@ it('odpověď zákazníkovi tvrzení řemeslníka nezná ani za schématem: v ta
     expect(app(ReplyClaims::class)->of($call, $turn)[1])->toBe([['claim' => $claims[0], 'kind' => null, 'support' => null]]);
 });
 
-it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ něco znamená', function () {
+// Jeho zprávou je jen to, co do karty sám napsal; ťuknutá možnost je výsledek od systému a opora tvrzení není (#1828).
+it('odpověď na otázku Báry vlastními slovy: kontrola dostane i otázku, takže „Ano“ něco znamená', function () {
     $question = 'Mám Novákové napsat, že přijdeš v úterý v devět?';
     $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
     saidDrain();
-    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['text' => 'Ano']);
     saidDrain();
 
     $model = FakeModel::swap([saidCall(saidClaims($this->scene)), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);

@@ -21,6 +21,7 @@ use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -206,8 +207,8 @@ it('po volbě rozsahu vznikne dohoda na něm s původem proposal a odkazem na ka
         'kind' => 'free', 'scope_type' => 'person', 'scope_id' => $this->scene->customerId, 'canonical_sentence' => LEARNED,
         'origin' => 'proposal', 'origin_ref' => $card, 'confirmed_by' => $this->scene->workerId,
     ])
-        ->and(TradesmanTurns::entries($this->scene))->toContain(['text_user', ['text' => $label]])
-        ->not->toContain(['text_user', ['text' => 'person']]);
+        ->and(TradesmanTurns::entries($this->scene))->toContain(['proposal_outcome', ['starts_turn' => true]])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalWording::class)->answer(Proposals::load($this->scene->company, $card))))->toBe($label);
 });
 
 it('vzor potřebuje tři různé záznamy: opakovaná adresa se nepočítá', function () {

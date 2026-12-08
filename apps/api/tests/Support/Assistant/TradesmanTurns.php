@@ -14,7 +14,10 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\MessageDirection;
 use App\Http\Resources\Conversation\ConversationEntryResource;
 use App\Support\Tenancy\CompanyContext;
@@ -88,6 +91,19 @@ final class TradesmanTurns
     {
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->orderBy('seq')->get()
             ->map(fn (ConversationEntry $entry) => ConversationEntryResource::make($entry)->resolve(request()))->values()->all()));
+    }
+
+    /**
+     * Odpověď poslední vyřízené karty, jejíž výsledek od systému je v rozhovoru řemeslníka scény, jak ji nese výtah výsledku
+     * (`outcome.answer`, {@see ProposalWording::answer()}): fakta, která dřív nesla věta za něj (#1828).
+     */
+    public static function outcomeAnswer(Appointments $scene): ?string
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function (): ?string {
+            $card = ConversationEntry::query()->where('kind', ProposalOutcomeKind::NAME)->orderByDesc('seq')->value('proposal_id');
+
+            return $card === null ? null : app(ProposalWording::class)->answer(Proposal::query()->findOrFail($card));
+        }));
     }
 
     /** Obsah posledního bloku v rozhovoru řemeslníka scény. */

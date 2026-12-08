@@ -9,6 +9,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\CustomerChange\CustomerChangeBlocker;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
@@ -34,7 +35,7 @@ use App\Domain\People\Merge\UnmergedPerson;
  *
  * Odmítnutí: `job_closed`, `person_merged`, `customer_is_contact`, `customer_change_blocked`.
  */
-final readonly class ChangeJobCustomer implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
+final readonly class ChangeJobCustomer implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     public function __construct(
         public string $jobId,

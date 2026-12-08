@@ -9,6 +9,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
@@ -50,7 +51,7 @@ use Carbon\CarbonImmutable;
  * `outcome` {@see self::NEEDS_JUDGMENT}; poslat, stáhnout, nebo stáhnout a říct řemeslníkovi rozhodne myslící
  * tah ({@see RequeueJudgedMessage}, {@see WithdrawJudgedMessage}).
  */
-final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** Výsledek bez nového pokusu: zákazník mezitím napsal a o zprávě rozhodne úsudek (#199). */
     public const string NEEDS_JUDGMENT = 'needs_judgment';

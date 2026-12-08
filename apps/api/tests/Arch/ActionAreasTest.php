@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\Actions\Risk\ActionArea;
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
+use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGrantedRisk;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Arch\PhpFiles;
@@ -80,12 +81,50 @@ test('značku oblasti nese jen akce nad daty firmy: nástroj, tvrzení ani šabl
         ->and(array_values(array_diff($withArea, ActionTypes::company())))->toBe([]);
 });
 
-test('typ s oblastí se ptá na povolení: má ConfirmUntilGranted nebo RequestUntilGranted', function () {
-    $asking = fn (string $type): bool => is_a($type, ConfirmUntilGranted::class, true) || is_a($type, RequestUntilGranted::class, true);
+test('typ s oblastí se ptá na povolení: má třídu confirm_until_granted nebo request_until_granted (i přes podpis zařízení)', function () {
+    $markers = [...(new ConfirmUntilGrantedRisk)->markers(), ...(new RequestUntilGrantedRisk)->markers()];
+    $asking = fn (string $type): bool => array_filter($markers, fn (string $marker) => is_a($type, $marker, true)) !== [];
 
     expect(array_values(array_filter(typesWithActionArea(), fn (string $type) => ! $asking($type))))->toBe([]);
 });
 
 test('žádný typ v kódu nedeklaruje víc oblastí (registr by na něm skončil výjimkou)', function () {
     expect(array_values(array_filter(typesWithActionArea(), fn (string $type) => count(declaredActionAreas($type)) > 1)))->toBe([]);
+});
+
+/**
+ * Akce na povolení: typ, který deklaruje třídu `confirm_until_granted` nebo `request_until_granted` (značky čte z modulů
+ * tříd rizika, i podpis zařízení).
+ *
+ * @return list<string>
+ */
+function actionsUntilGranted(): array
+{
+    $markers = [...(new ConfirmUntilGrantedRisk)->markers(), ...(new RequestUntilGrantedRisk)->markers()];
+
+    return array_values(array_filter(ActionTypes::company(), fn (string $type) => array_filter($markers, fn (string $marker) => is_a($type, $marker, true)) !== []));
+}
+
+// #1613: povolení oblasti pustí jen to, co typ výslovně řekne; zapomenutá deklarace neprojde.
+test('každá akce na povolení deklaruje právě jedno: oblast, nebo výslovně „bez oblasti“', function () {
+    $undeclared = [];
+    $both = [];
+    foreach (actionsUntilGranted() as $type) {
+        $declared = count(declaredActionAreas($type)) + (is_a($type, WithoutArea::class, true) ? 1 : 0);
+        if ($declared === 0) {
+            $undeclared[] = $type;
+        } elseif ($declared > 1) {
+            $both[] = $type;
+        }
+    }
+
+    expect(actionsUntilGranted())->not->toBe([])
+        ->and($undeclared)->toBe([])
+        ->and($both)->toBe([]);
+});
+
+test('značku „bez oblasti“ nese jen akce na povolení', function () {
+    $marked = array_filter(PhpFiles::classesUnder('app'), fn (string $type) => (class_exists($type) || interface_exists($type)) && $type !== WithoutArea::class && is_a($type, WithoutArea::class, true));
+
+    expect(array_values(array_diff($marked, actionsUntilGranted())))->toBe([]);
 });

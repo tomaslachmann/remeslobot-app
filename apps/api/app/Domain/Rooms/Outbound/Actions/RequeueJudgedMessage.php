@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -24,7 +25,7 @@ use Carbon\CarbonImmutable;
  * úsudek viděl, co zákazník napsal (`$seenAt`, nejpozději teď na hodinách databáze): co zákazník napíše potom,
  * nový pokus při převzetí zastaví a řemeslník dostane „Poslat i tak?“ (#685).
  */
-final readonly class RequeueJudgedMessage implements Action, ConcernsCustomer, RequestUntilGranted
+final readonly class RequeueJudgedMessage implements Action, ConcernsCustomer, RequestUntilGranted, WithoutArea
 {
     /** @param  string  $seenAt  okamžik (ISO 8601), ke kterému úsudek znal zprávy místnosti */
     public function __construct(public string $messageId, public string $seenAt) {}

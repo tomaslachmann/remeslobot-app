@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentPdfRenderFailed;
 use App\Domain\Documents\Rendering\RenderFailures;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * v logu firmy pro ruční kontrolu. Zapisuje jen systém (job renderu). Doklad s hotovým renderem ani doklad, který
  * selhání už má, druhou událost nedostane. Vrací zakázku dokladu, když PDF chybí, jinak `job_id` null.
  */
-final readonly class RecordDocumentRenderFailure implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class RecordDocumentRenderFailure implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** @param  string  $exception  druh výjimky bez textu ({@see RenderFailures::kind()}) */
     public function __construct(public string $documentId, public int $attempts, public string $exception) {}

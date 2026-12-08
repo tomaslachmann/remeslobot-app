@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Files\Events\FileDeleted;
 use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /** U poslední vazby ponechá trvalý záznam až do smazání fyzického objektu. */
-final readonly class DeleteFile implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class DeleteFile implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $fileId) {}
 

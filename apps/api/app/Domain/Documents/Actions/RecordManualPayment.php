@@ -16,6 +16,7 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\InMoneyArea;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,7 @@ use Illuminate\Support\Str;
  * Povolení oblasti peníze (#58) zápis zautomatizuje až se stornem platby ({@see ReversePayment}), které teď
  * existuje: omyl Báry jde vrátit (review #1415 S1 držel do storna `AlwaysConfirm`).
  */
-final readonly class RecordManualPayment implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class RecordManualPayment implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, InMoneyArea
 {
     /**
      * @param  int|null  $amount  zaplaceno v haléřích; `null` = celý zbytek k úhradě

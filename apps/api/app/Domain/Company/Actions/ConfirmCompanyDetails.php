@@ -10,6 +10,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -34,7 +35,7 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  * `signature_required`. Platí pro kartu i parťáka mimo kartu. Výjimkou jsou zatím trasy API řemeslníka
  * ({@see self::fromApi()}, TODO(#1498)).
  */
-final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     /**
      * `$unsignedApi` nastavuje jen {@see self::fromApi()}: výjimka ze stráže podpisu je vidět na místě, kde vzniká,

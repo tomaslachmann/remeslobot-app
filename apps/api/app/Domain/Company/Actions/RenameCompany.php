@@ -8,10 +8,11 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\CompanyRenamed;
 
-final readonly class RenameCompany implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class RenameCompany implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     public function __construct(
         public string $name,

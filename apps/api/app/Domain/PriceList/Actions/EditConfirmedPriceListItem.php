@@ -9,6 +9,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\PriceList\Events\PriceListItemEdited;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
@@ -28,7 +29,7 @@ use App\Support\Json\CanonicalJson;
  * Řádky odeslaných nabídek a vystavených dokladů mají vlastní snímek a úprava na ně nesahá.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
-final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     public const string EDITED = 'edited';
 

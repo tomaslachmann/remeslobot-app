@@ -13,6 +13,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -34,7 +35,7 @@ use App\Support\Json\CanonicalJson;
  * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
  * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
  */
-final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     /** Kód odmítnutí výchozího účtu, když má firma i jiné účty. */
     public const string IS_DEFAULT = 'bank_account_is_default';

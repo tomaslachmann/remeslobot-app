@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteAccepted;
@@ -27,7 +28,7 @@ use App\Domain\Quotes\Quote;
  * Třída rizika je „závazek“: zákazník přes odkaz akci provede rovnou a co smí, hlídá akce sama. Jednorázový kód
  * před přijetím není (rozhodnutí zakladatele 4. 12. 2026, ADR 0005).
  */
-final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
+final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     /** Přijmout smí jen zákazník přes odkaz. */
     public const string CUSTOMER_ONLY = CustomerAnswer::CUSTOMER_ONLY;

@@ -10,6 +10,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\Events\QuoteSent;
 use App\Domain\Quotes\Quote;
@@ -27,7 +28,7 @@ use App\Support\Json\CanonicalJson;
  * TODO(#47): příkaz návrhu `send_quote` potřebuje `fromApproved()` se zprávou podepsanou při souhlasu
  * s návrhem jako `ChangePriceListItemPrice`; nástroj vždy navrhuje, povolení podpis nenahradí.
  */
-final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     public function __construct(public string $quoteId, public int $expectedVersion) {}
 

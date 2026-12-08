@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
@@ -52,7 +53,7 @@ use Carbon\CarbonImmutable;
  * (`allowed_when_silent`, #1175): režim zapnutý po zařazení zprávu zastaví až při převzetí
  * ({@see ClaimMessage::SILENT_MODE}).
  */
-final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(
         public string $roomId,

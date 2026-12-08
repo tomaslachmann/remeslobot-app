@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
@@ -23,7 +24,7 @@ use App\Domain\People\Merge\UnmergedPerson;
  * povolené oblasti jen navrhne. Jiný člověk než zákazník nebo kontaktní osoba zakázky je
  * odmítnutí, člověk nebo zakázka jiné firmy 404, sloučený člověk `person_merged`.
  */
-final readonly class IssuePortalLink implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class IssuePortalLink implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
     public const string NOT_RECIPIENT = 'not_job_recipient';
 

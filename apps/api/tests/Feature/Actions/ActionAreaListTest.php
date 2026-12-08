@@ -4,7 +4,11 @@ use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Files\Internal\Actions\DeleteFile;
+use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
@@ -14,7 +18,9 @@ use Tests\Support\Risk\UndeclaredCommit;
 
 /*
  * Zařazení typů akcí do oblastí samostatnosti (#1613, zúžení 5. 12. 2026), zapsané nezávisle na značkách: každé
- * zařazení je vidět v diffu a v review. Typ, který tu není, oblast nemá a povolení oblasti nedostane.
+ * zařazení je vidět v diffu a v review. Typ, který tu není, oblast nemá a povolení oblasti nedostane; akce na povolení
+ * to deklaruje výslovně (`WithoutArea`, hlídá `tests/Arch/ActionAreasTest.php`). Tabulku zařazení schvaluje zakladatel
+ * (#1613).
  */
 
 /**
@@ -27,6 +33,10 @@ function approvedActionAreas(): array
     return [
         // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
         HoldAppointment::class => 'appointments',
+        // Ticket #1613 „vystavení dokladu, zápis platby → peníze“; zakladatel 3. 11. 2026: peníze (doklad, storno, potvrzení
+        // platby) jsou na povolení jako ostatní oblasti. Doklad má podpis zařízení: z nepodepsané dohody povolení nedostane.
+        IssueDocument::class => 'money',
+        RecordManualPayment::class => 'money',
     ];
 }
 
@@ -43,10 +53,13 @@ test('každý typ akce má oblast podle schválené tabulky, ostatní žádnou',
     expect($actual)->toBe(approvedActionAreas());
 });
 
-test('typ bez deklarace oblast nemá, ani akce s penězi nebo závazkem', function (string $type) {
+test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s penězi nebo závazkem', function (string $type) {
     expect(app(ActionAreas::class)->of($type))->toBeNull();
 })->with([
-    'doklad' => IssueDocument::class,
+    // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.
+    'změna ceny v ceníku' => ChangePriceListItemPrice::class,
+    'smazání souboru' => DeleteFile::class,
+    'dobropis' => IssueCreditNote::class,
     'nabídka jiného času' => ProposeAppointmentTime::class,
     'testovací závazek bez deklarace' => UndeclaredCommit::class,
     // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul oblasti značku nenese,

@@ -5,12 +5,16 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
@@ -51,6 +55,7 @@ use Tests\Support\Rules;
  * | firma má jen peníze `do_and_tell` | podržení čeká (jiná oblast) |
  * | řemeslník řekne Báře, ať termíny sama nepotvrzuje | karta dohody; po schválení podržení zase čeká |
  * | firma má všechno `alone` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
+ * | firma má peníze `alone` | ruční platbu Bára zapíše sama; vystavení dokladu a změna ceny dál čekají na podpis (#1613) |
  * | zákazník, který ve firmě není (cizí nebo neznámé ID) | povolení se nedá |
  * | akce bez zákazníka | platí jen dohoda firmy |
  * | akce s podpisem v povolené oblasti | povolení se nedá, dokud dohoda není podepsaná (TODO(#58)) |
@@ -173,6 +178,9 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
     'podržení bez zákazníka: dohoda firmy' => [HoldAppointment::class, fn () => null, true],
     'změna ceny v ceníku' => [ChangePriceListItemPrice::class, fn (Appointments $scene) => $scene->customerId, false],
     'smazání konceptu dokladu' => [DeleteDocumentDraft::class, fn () => null, false],
+    // #1613: ruční platba je v oblasti peněz bez podpisu; doklad v ní je, ale s podpisem zařízení.
+    'ruční platba' => [RecordManualPayment::class, fn (Appointments $scene) => $scene->customerId, true],
+    'vystavení dokladu' => [IssueDocument::class, fn (Appointments $scene) => $scene->customerId, false],
     'neznámý zákazník' => [HoldAppointment::class, fn () => (string) Str::uuid7(), false],
     'zákazník jiné firmy' => [HoldAppointment::class, fn () => Appointments::scene()->customerId, false],
 ]);
@@ -211,14 +219,27 @@ it('přehled pro složku a Šuplík: oblasti s dohodou, úroveň a jestli dnes n
 
     expect($overview(new RuleTarget))->toBe([
         ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-        // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3).
-        ['area' => 'money', 'level' => 'alone', 'allows' => false],
+        // Oblast peněz deklaruje ruční platba (#1613): dohoda ji povolí.
+        ['area' => 'money', 'level' => 'alone', 'allows' => true],
     ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
         ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
         ['area' => 'messages', 'level' => 'ask', 'allows' => false],
     ]);
 });
+
+// Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz; doklad má podpis zařízení.
+it('s povolením peněz se změna ceny ani vystavení dokladu bez podpisu neprovedou, ruční platba ano', function (string $type, bool $executes) {
+    autonomyAgreed($this->scene, 'alone', 'money');
+    $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
+    $verdict = app(RiskPolicy::class)->decide($forUser, $type, $this->scene->customerId)->verdict;
+
+    expect(in_array($verdict, [Verdict::Execute, Verdict::ExecuteAndNotify], true))->toBe($executes);
+})->with([
+    'změna ceny v ceníku' => [ChangePriceListItemPrice::class, false],
+    'vystavení dokladu' => [IssueDocument::class, false],
+    'ruční platba' => [RecordManualPayment::class, true],
+]);
 
 it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (review #1804 L3)', function () {
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');

@@ -22,6 +22,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\InMoneyArea;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
@@ -56,7 +57,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích

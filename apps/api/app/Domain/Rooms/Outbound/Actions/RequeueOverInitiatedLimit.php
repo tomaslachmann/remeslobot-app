@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
@@ -24,7 +25,7 @@ use App\Domain\Rooms\RoomTimeline;
  * Zařadí jediný schválený pokus po stropu. Odesílá až dispečer se zbývajícími kontrolami, mail a SMS
  * po konci okna na vrácení ({@see UndoWindow}).
  */
-final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $messageId, public int $withdrawnAttempt, public string $proposalId) {}
 

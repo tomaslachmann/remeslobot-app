@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Lifecycle\Command;
@@ -15,7 +16,7 @@ use App\Domain\Appointments\Lifecycle\Command;
  * Řemeslník uvolní termín čekající na zákazníka (odpověď „Uvolnit“ na otázku po lhůtě, rozhodnutí zakladatele 6).
  * Co aktér smí, rozhodne stavový automat podle strany aktéra.
  */
-final readonly class ReleaseAppointment implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
+final readonly class ReleaseAppointment implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
     public function __construct(
         public string $appointmentId,

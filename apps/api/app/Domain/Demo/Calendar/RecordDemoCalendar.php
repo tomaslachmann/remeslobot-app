@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
 use App\Domain\Calendar\Stored\BusyTime\MemberBusyTime;
@@ -19,7 +20,7 @@ use App\Domain\Company\Membership;
  * databázové zdroje kalendáře. Zapisuje jen systém: obsazení a nepřítomnost z věty řemeslníka
  * jsou #313 a #314. Obsazení se zapíše jako řečené (`said`), jiný ukázkový původ tabulka nezná.
  */
-final readonly class RecordDemoCalendar implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class RecordDemoCalendar implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
     /**
      * @param  string  $busyFrom  začátek obsazení (ISO 8601 s posunem)

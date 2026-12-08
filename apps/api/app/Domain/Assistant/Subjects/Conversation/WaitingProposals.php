@@ -5,7 +5,9 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
 
@@ -14,7 +16,10 @@ use App\Support\Tenancy\UserContext;
  * v aplikaci ({@see Proposals::waiting()}, #170, #645), jako podklad pro tah nad jeho rozhovorem. U každého
  * druh, stav, kdy vznikl a obsah ({@see EntryDigest::proposal()}), termíny, na které odkazuje, a kdo a co
  * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá). `id` je stejné jako `proposal_id` v historii,
- * takže parťák pozná kartu, na kterou se řemeslník ptá. Text zákazníka je nedůvěryhodný obsah: jde jen
+ * takže parťák pozná kartu, na kterou se řemeslník ptá. U karty, na kterou smí Bára odpovědět za něj podle jeho věty
+ * (`answer_card`, #1809), i odpovědi, které karta nabízí k ťuknutí (`answer_choices`), jestli bere jeho vlastní slova
+ * (`answer_own_words`) a jestli souhlas chce podpis (`requires_signature`); říká to druh karty
+ * ({@see ProposalTypes::sentenceAnswersOf()}), popis nástroje proto druhy nevyjmenovává. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
  *
  * Oznámení nečeká na rozhodnutí (#1822), proto není mezi `open_proposals` ani v počtu: Bára o něm ale ví (ADR 0049 zásada 10)
@@ -39,7 +44,7 @@ final readonly class WaitingProposals
     /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
     public const int NOTICES = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -72,9 +77,26 @@ final readonly class WaitingProposals
         return [
             'id' => $open->proposal->id,
             ...$this->digest->proposal($open->proposal, $timezone),
+            ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),
+        ];
+    }
+
+    /**
+     * Odpovědi větou; u karty s podpisem i `requires_signature`, ať model souhlas větou nezkouší naslepo (review #1812 L1).
+     *
+     * @return array{answer_choices?: list<array<string, mixed>>, answer_own_words?: bool, requires_signature?: true} nic u karty, na kterou se větou neodpovídá
+     */
+    private function answers(Proposal $proposal): array
+    {
+        $answers = $this->types->sentenceAnswersOf($proposal);
+
+        return $answers === null ? [] : [
+            'answer_choices' => $answers->choices,
+            'answer_own_words' => $answers->freeTextField !== null,
+            ...($proposal->requires_signature ? ['requires_signature' => true] : []),
         ];
     }
 }

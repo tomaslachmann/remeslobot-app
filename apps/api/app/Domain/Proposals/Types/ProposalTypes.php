@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -42,6 +43,28 @@ final class ProposalTypes extends NamedRegistry
         $type = $this->find($proposal->type);
 
         return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+    }
+
+    /**
+     * Odpovědi, které smí Bára za řemeslníka zapsat na kartu `$proposal` podle jeho věty v rozhovoru (#1604, #1809):
+     * tytéž, jaké karta nabízí k ťuknutí ({@see ProposalType::answerOptions()}), jen u karty, jejíž druh a obsah odpověď
+     * větou dovolí ({@see ClosableInConversationType::answeredBySentence()}). Jedno místo pro výpis karet modelu i pro akci,
+     * která odpověď zapíše. Podpis tu roli nehraje: souhlas s kartou, která ho vyžaduje, odmítne rozhodnutí
+     * (`signature_required`) stejně jako ťuknutí bez podpisu. `null`, když se karta větou nevyřizuje, registr druh nezná,
+     * nebo obsah dnešní tvar nepřečte.
+     */
+    public function sentenceAnswersOf(Proposal $proposal): ?AnswerOptions
+    {
+        $type = $this->find($proposal->type);
+        if (! $type instanceof ClosableInConversationType || ! $type->answeredBySentence($proposal->payload)) {
+            return null;
+        }
+
+        try {
+            return $type->answerOptions($proposal);
+        } catch (Rejection) {
+            return null;
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
+use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
@@ -38,9 +39,9 @@ use App\Domain\Proposals\WithdrawnBy;
  * obsahu ({@see CommandSignature::required()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
- * ({@see ApprovalWords}).
+ * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  */
-final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
+final readonly class ApprovalType implements ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 
@@ -102,6 +103,16 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
             'type' => PayloadSchema::TEXT,
             'input' => ['anyOf' => [$object, ['type' => 'array', 'const' => []]]],
         ]);
+    }
+
+    public function closesInConversation(array $payload): bool
+    {
+        return false;
+    }
+
+    public function answeredBySentence(array $payload): bool
+    {
+        return true;
     }
 
     public function signable(): bool

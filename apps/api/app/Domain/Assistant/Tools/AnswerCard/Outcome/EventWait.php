@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\AnswerAppointmentCard\Outcome;
+namespace App\Domain\Assistant\Tools\AnswerCard\Outcome;
 
 /**
  * Čekání na další zápis do logu událostí ({@see EventLogWait}); testy ho nahradí během konzumentů, protože worker

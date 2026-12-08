@@ -83,6 +83,8 @@ it('na kartu předání se řemeslník zeptá „S čím si nevíš rady?“ a t
         ->and($conversation['open_proposals'][0]['customer_message'])
         ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Kape mi baterie, můžete přijít ještě tento týden?', 'quarantine' => QuarantineReplies::fixedFlags()])
         ->and($conversation['open_proposals'][0]['payload']['kind'])->toBe('handoff')
+        // Předání větou přes `answer_card` nejde (zavírá ho `close_handoff`, #616): odpovědi k větě karta nenese (#1809).
+        ->and($conversation['open_proposals'][0])->not->toHaveKeys(['answer_choices', 'answer_own_words', 'requires_signature'])
         ->and($conversation)->not->toHaveKey('open_proposals_not_listed');
 });
 

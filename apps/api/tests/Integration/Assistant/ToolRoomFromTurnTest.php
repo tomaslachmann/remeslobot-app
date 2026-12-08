@@ -34,8 +34,8 @@ const TOOL_ARGUMENTS = [
     'add_price_list_item' => ['name', 'unit', 'unit_price', 'vat_code'],
     // Jen Hlídač (#231 část 4): termín je ID agregátu (nebo adresa `appointments/uuid`) ve složce subjektu tahu, žádné ID místnosti.
     'alternative_slots' => ['appointment'],
-    // Jen režim řemeslníka (#1604): kartu ověří kód ve firmě tahu a podle viditelnosti pro řemeslníka; místnost ani zákazníka neurčuje.
-    'answer_appointment_card' => ['option', 'proposal_id', 'said'],
+    // Jen režim řemeslníka (#1604, #1809): kartu ověří kód ve firmě tahu a podle viditelnosti pro řemeslníka; místnost ani zákazníka neurčuje.
+    'answer_card' => ['answer', 'proposal_id', 'said'],
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],

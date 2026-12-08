@@ -44,6 +44,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | položka neznámá, jiné firmy, nebo adresa jiného druhu | dostane, že položku nemá a ať ji najde a u víc se zeptá | nic, karta nevznikne |
  * | položka nepotvrzená | dostane, že není potvrzená | nic, karta nevznikne |
  * | stejná cena jako v ceníku | dostane, že to tak už je | nic, karta nevznikne |
+ * | čekající karta téže položky (350 → 380), pak „nech to za 350“ | čekající kartu stáhne a dostane, že cena zůstává | 350 Kč, žádná karta nečeká |
  * | cena mimo meze | dostane, že cena do ceníku nejde | nic, karta nevznikne |
  * | čekající karta téže položky, jiná cena | nová karta nahradí čekající | beze změny |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového | beze změny |
@@ -184,4 +185,14 @@ it('totéž volání znovu nic nového nezaloží: stejná čekající karta', f
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?'), false])
         ->and([($this->items)(), ($this->cards)()])->toBe($before);
+});
+
+it('stejná cena, když čeká karta téže položky s jinou cenou: kartu stáhne, ať nejde omylem podepsat', function () {
+    ($this->change)([]);
+
+    $result = ($this->change)(['unit_price' => 35000], 'Ne, nech to za 350.');
+
+    expect($result)->toBe([sprintf(ChangePriceListItemPriceTool::WITHDRAWN, 'Pokládka vinylu', '350 Kč/m²'), false])
+        ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
+        ->and(($this->items)()[0][2])->toBe(35000);
 });

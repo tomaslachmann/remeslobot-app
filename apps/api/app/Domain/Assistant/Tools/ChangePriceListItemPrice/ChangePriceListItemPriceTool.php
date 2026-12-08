@@ -52,6 +52,9 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAME_PRICE = 'položka „%s“ už v ceníku za %s je. Řekni řemeslníkovi, že to tak už je.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string WITHDRAWN = 'Cena v ceníku se nemění: položka „%s“ už v ceníku za %s je. Čekající kartu se změnou její ceny jsem stáhla, ať ji řemeslník omylem neschválí; řekni mu, že cena zůstává, a nic dalšího nenavrhuj.';
+
     private const string FAILED = 'Návrh nešel založit';
 
     /** Nová karta nahradí čekající kartu téže položky. */
@@ -110,11 +113,22 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
         $id = RecordAddress::idOf($given, PriceListRecordKind::NAME);
         $price = is_int($call->input['unit_price'] ?? null) ? $call->input['unit_price'] : -1;
 
-        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->proposal($id, $price, $run), self::FAILED, self::REPLACING, cardInResult: true);
+        // Cena se vrátila na tu v ceníku: čekající karta téže položky s jinou cenou by šla omylem podepsat, stáhne se
+        // po složení karty (review #1835 S1, stejně jako `propose_trade_and_region`).
+        $withdraw = null;
+        $withdrawn = '';
+        $outcome = $this->cards->raise($call, $run, function () use ($id, $price, $run, &$withdraw, &$withdrawn): Deferral|ToolOutcome {
+            return $this->proposal($id, $price, $run, $withdraw, $withdrawn);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
+
+        return $this->cards->withdrawn($run, $withdraw, $withdrawn) ?? $outcome;
     }
 
-    /** Karta „Změnit v ceníku…?“ k potvrzené položce firmy, nebo proč nevznikla. Volá se ve firmě tahu. */
-    private function proposal(?string $id, int $price, ToolRun $run): Deferral|ToolOutcome
+    /**
+     * Karta „Změnit v ceníku…?“ k potvrzené položce firmy, nebo proč nevznikla. Volá se ve firmě tahu. Při stejné ceně
+     * zapíše do `$withdraw` čekající kartu téže položky ke stažení a do `$withdrawn` větu pro model.
+     */
+    private function proposal(?string $id, int $price, ToolRun $run, ?string &$withdraw, string &$withdrawn): Deferral|ToolOutcome
     {
         $item = $id === null ? null : PriceListItem::query()->find($id);
         if ($item === null) {
@@ -128,9 +142,13 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
         try {
             $this->change->validate($input, $subject);
         } catch (Rejection $rejection) {
-            $said = $rejection->reasonCode === 'price_unchanged' ? sprintf(self::SAME_PRICE, $item->name, $item->spokenUnitPrice()) : $rejection->getMessage();
+            if ($rejection->reasonCode !== 'price_unchanged') {
+                return ToolOutcome::error(self::NOT_CHANGED.$rejection->getMessage());
+            }
+            $withdraw = CommandCards::pending($subject, ChangePriceListItemPriceCommand::NAME, ['item_id' => [$item->id]])->last()?->id;
+            $withdrawn = sprintf(self::WITHDRAWN, $item->name, $item->spokenUnitPrice());
 
-            return ToolOutcome::error(self::NOT_CHANGED.$said);
+            return ToolOutcome::error(self::NOT_CHANGED.sprintf(self::SAME_PRICE, $item->name, $item->spokenUnitPrice()));
         }
 
         return new Deferral($subject, (string) $this->change->text($input), new CommandCall(ChangePriceListItemPriceCommand::NAME, $input));

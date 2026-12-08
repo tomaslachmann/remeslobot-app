@@ -27,7 +27,6 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -222,16 +221,15 @@ final readonly class DraftQuoteTool implements TurnTool
     }
 
     /**
-     * Položky verze `$revision` jako položky konceptu, pro výčet zmizelých ({@see ReplacedLines}).
+     * Položky verze `$revision` jako položky konceptu, pro výčet zmizelých ({@see ReplacedLines}): řádky z jediného
+     * čtení položek verze ({@see QuoteRevision::lines()}) převede {@see DraftLine::fromRow()} jako u konceptu faktury.
      *
      * @return list<DraftLine>
      */
     private static function linesOf(QuoteRevision $revision): array
     {
-        /** @var list<StoredLine> $rows */
-        $rows = DB::table('quote_lines')->where('revision_id', $revision->id)->orderBy('position')
-            ->get(['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'])
-            ->map(fn (object $row) => (array) $row)->values()->all();
+        /** @var list<StoredLine> $rows `quote_lines` mají sloupce položky konceptu se stejnými typy */
+        $rows = $revision->lines();
 
         return array_map(DraftLine::fromRow(...), $rows);
     }

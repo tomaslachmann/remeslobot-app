@@ -55,7 +55,7 @@ use Tests\Support\Rules;
  * | firma má jen peníze `do_and_tell` | podržení čeká (jiná oblast) |
  * | řemeslník řekne Báře, ať termíny sama nepotvrzuje | karta dohody; po schválení podržení zase čeká |
  * | firma má všechno `alone` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
- * | firma má peníze `alone` | ruční platbu Bára zapíše sama; vystavení dokladu a změna ceny dál čekají na podpis (#1613) |
+ * | firma má peníze `alone`, nebo všechno `alone` | zápis platby, vystavení dokladu i změna ceny jdou dál na kartu (#1613) |
  * | zákazník, který ve firmě není (cizí nebo neznámé ID) | povolení se nedá |
  * | akce bez zákazníka | platí jen dohoda firmy |
  * | akce s podpisem v povolené oblasti | povolení se nedá, dokud dohoda není podepsaná (TODO(#58)) |
@@ -178,8 +178,8 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
     'podržení bez zákazníka: dohoda firmy' => [HoldAppointment::class, fn () => null, true],
     'změna ceny v ceníku' => [ChangePriceListItemPrice::class, fn (Appointments $scene) => $scene->customerId, false],
     'smazání konceptu dokladu' => [DeleteDocumentDraft::class, fn () => null, false],
-    // #1613: ruční platba je v oblasti peněz bez podpisu; doklad v ní je, ale s podpisem zařízení.
-    'ruční platba' => [RecordManualPayment::class, fn (Appointments $scene) => $scene->customerId, true],
+    // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě „ve všem jednej sama“.
+    'ruční platba' => [RecordManualPayment::class, fn (Appointments $scene) => $scene->customerId, false],
     'vystavení dokladu' => [IssueDocument::class, fn (Appointments $scene) => $scene->customerId, false],
     'neznámý zákazník' => [HoldAppointment::class, fn () => (string) Str::uuid7(), false],
     'zákazník jiné firmy' => [HoldAppointment::class, fn () => Appointments::scene()->customerId, false],
@@ -219,8 +219,8 @@ it('přehled pro složku a Šuplík: oblasti s dohodou, úroveň a jestli dnes n
 
     expect($overview(new RuleTarget))->toBe([
         ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-        // Oblast peněz deklaruje ruční platba (#1613): dohoda ji povolí.
-        ['area' => 'money', 'level' => 'alone', 'allows' => true],
+        // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613).
+        ['area' => 'money', 'level' => 'alone', 'allows' => false],
     ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
         ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
@@ -229,16 +229,17 @@ it('přehled pro složku a Šuplík: oblasti s dohodou, úroveň a jestli dnes n
 });
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz; doklad má podpis zařízení.
-it('s povolením peněz se změna ceny ani vystavení dokladu bez podpisu neprovedou, ruční platba ano', function (string $type, bool $executes) {
-    autonomyAgreed($this->scene, 'alone', 'money');
+// Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
+it('s dohodou o penězích i „ve všem sama“ jdou zápis platby, změna ceny i vystavení dokladu dál na kartu', function (?string $area, string $type) {
+    autonomyAgreed($this->scene, 'alone', $area);
     $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
-    $verdict = app(RiskPolicy::class)->decide($forUser, $type, $this->scene->customerId)->verdict;
 
-    expect(in_array($verdict, [Verdict::Execute, Verdict::ExecuteAndNotify], true))->toBe($executes);
+    expect(app(RiskPolicy::class)->decide($forUser, $type, $this->scene->customerId)->verdict)->toBe(Verdict::Propose);
 })->with([
-    'změna ceny v ceníku' => [ChangePriceListItemPrice::class, false],
-    'vystavení dokladu' => [IssueDocument::class, false],
-    'ruční platba' => [RecordManualPayment::class, true],
+    'peníze: ruční platba' => ['money', RecordManualPayment::class],
+    've všem: ruční platba' => [null, RecordManualPayment::class],
+    'peníze: změna ceny v ceníku' => ['money', ChangePriceListItemPrice::class],
+    'peníze: vystavení dokladu' => ['money', IssueDocument::class],
 ]);
 
 it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (review #1804 L3)', function () {

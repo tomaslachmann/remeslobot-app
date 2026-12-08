@@ -55,7 +55,7 @@ use Tests\Support\Rules;
  * | firma bez výchozích dohod | termín čeká na řemeslníka, karta |
  * | cena, sleva, šablona z myšlení | karta, jako dnes |
  * | faktura (asistent) | odmítnuto, jako dnes |
- * | ruční platba (parťák za uživatele) | karta, jako dnes: oblast peněz výchozí dohoda nepovolí (#1613) |
+ * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
  * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
  */
 
@@ -200,7 +200,7 @@ it('výchozí dohody dají povolení jen oblasti termínů: cena, sleva i šablo
     'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
 ]);
 
-// #1613: zařazení akcí do oblastí peněz a zpráv nic nemění, dokud řemeslník takovou dohodu sám neuzavře.
+// #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“) ve firmě s výchozími dohodami nic nemění.
 it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
     $scene = defaultAutonomyBase();
     $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);

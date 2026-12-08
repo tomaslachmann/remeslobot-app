@@ -47,7 +47,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
         .'Vystavené faktury a kolik na nich zbývá ukáže list_records s kind invoices. Když tam fakturu nevidíš, nesuď z toho, že není, a nástroj zavolej: řekne ti, proč platbu zapsat nejde. '
         .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
-        .'Bez povolené oblasti peníze se platba nezapíše hned, řemeslník ji potvrdí na kartě; s povolenou ji nástroj zapíše rovnou a vrátí, kolik zbývá.';
+        .'Platba se nezapíše hned, řemeslník ji vždy potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'

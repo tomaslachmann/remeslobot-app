@@ -8,6 +8,6 @@ namespace App\Domain\Actions\Risk;
  * bez povolení (vždy karta). Žádná oblast ji nemá mezi značkami, takže ji registr {@see ActionAreas} čte jako typ bez
  * oblasti; architektonický test hlídá, že každá akce na povolení deklaruje oblast, nebo tuhle značku.
  *
- * Zakladatel 25. 11. 2026 (#1613): změna ceníku a mazání „Vždy kartou s Face ID“, i po povolení peněz.
+ * Zařazení každé akce je v tabulce PR #1850 a ticketu #1613; co rozhodl zakladatel, je označené tam.
  */
 interface WithoutArea {}

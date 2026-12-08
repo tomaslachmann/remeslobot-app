@@ -84,15 +84,12 @@ final class People
     }
 
     /**
-     * Člověk, kterému není kam psát: smaže jeho identifikátory. V provozu identifikátory nezanikají, proto jde
-     * test mimo akce spojením vlastníka; zprávy, které z identifikátoru přišly, na něj napřed přestanou ukazovat
-     * (cizí klíč `room_messages.sender_identifier_id` je `restrict`).
+     * Člověk, kterému není kam psát: smaže všechny jeho identifikátory spojením vlastníka, mimo akce, i když na ně
+     * čeká zpráva (to `RemovePersonIdentifier` odmítne). Zprávy, které z nich přišly, na ně přestanou ukazovat
+     * (cizí klíč `room_messages.sender_identifier_id` je `on delete set null`).
      */
     public static function unreachable(string $personId): void
     {
-        $owner = DB::connection(Connections::OWNER);
-        $identifiers = $owner->table('person_identifiers')->where('person_id', $personId);
-        $owner->table('room_messages')->whereIn('sender_identifier_id', (clone $identifiers)->select('id'))->update(['sender_identifier_id' => null]);
-        $identifiers->delete();
+        DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $personId)->delete();
     }
 }

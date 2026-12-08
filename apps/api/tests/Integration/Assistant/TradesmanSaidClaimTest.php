@@ -323,6 +323,25 @@ it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ ně
         ->and(saidCards($this->scene))->toHaveCount(1);
 });
 
+it('ťuknutí z dřívějšího tahu: tvrzení se opře o id z historie i se zněním otázky (#1828)', function () {
+    $question = 'Mám Novákové napsat, že přijdeš v úterý v devět?';
+    $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
+    saidDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    saidDrain();
+    FakeModel::swap([Reply::withText('Dobře, a ještě něco?')]);
+    TradesmanTurns::run($this->scene);
+    saidDrain();
+    $tapped = TradesmanTurns::lastOutcome($this->scene);
+
+    // Slepý fake hlídá, že `id` ťuknutí model v historii dalšího tahu vidí.
+    $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $tapped]];
+    $model = TradesmanTurns::ask($this->scene, 'jo, tak jí to napiš', [saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
+
+    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])
+        ->and(saidCards($this->scene))->toHaveCount(1);
+});
+
 it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopakuje; karta vznikne až s prošlou kontrolou', function (Closure $failure) {
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => SAID_INSTRUCTION]);
     $model = FakeModel::swap([saidCall(saidClaims($this->scene)), $failure]);

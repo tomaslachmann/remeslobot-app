@@ -126,16 +126,20 @@ it('Bára dostane odpověď ve výsledku karty, ví, na co se ptala, a dokončí
         ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 
-    // Další tah: v historii je výsledek karty jednou (u výsledku, ne u odkazu), bez obsahu návrhu a bez jeho zprávy.
+    // Další tah: ťuknutí je v historii jeho odpověď s `id` a zněním otázky (#1828); výsledek karty je jednou u odkazu,
+    // bez odpovědi, kterou už nese jeho odpověď, a bez obsahu návrhu.
     $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
     $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
     $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
+    $tapped = array_values(array_filter($history, fn (array $said) => ($said['text'] ?? null) === 'Jany Novákové'));
 
     expect($outcomes)->toHaveCount(1)
-        ->and($outcomes[0])->toMatchArray(['author' => 'assistant', 'proposal_id' => $proposal, 'outcome' => ['type' => 'question', 'text' => ANSWER_QUESTION, ...tappedOutcome('Jany Novákové')]])
+        ->and($outcomes[0])->toMatchArray(['author' => 'assistant', 'proposal_id' => $proposal, 'outcome' => ['type' => 'question', 'result' => 'answered']])
+        ->and($tapped)->toHaveCount(1)
+        ->and($tapped[0])->toHaveKey('id')
+        ->and($tapped[0]['in_reply_to']['question'] ?? null)->toBe(ANSWER_QUESTION)
         ->and(array_column($history, 'proposal'))->toBe([])
-        ->and(array_column($history, 'text'))->not->toContain('Jany Novákové')
-        ->and(array_column($history, 'proposal_id'))->toBe([$proposal, $proposal]);
+        ->and(array_column($history, 'proposal_id'))->toBe([$proposal]);
 });
 
 it('otázku starší než okno historie si Bára pamatuje: odpověď ji nese s sebou', function () {

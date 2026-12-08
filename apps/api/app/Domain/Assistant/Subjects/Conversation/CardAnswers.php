@@ -165,6 +165,7 @@ final readonly class CardAnswers
 
         return $this->kinds->stored($entry->kind) instanceof SystemInput
             && $words !== null && Answer::messageOf($answer) === null && $words === $type->spokenAnswer($proposal)
+            // TODO(#1613): odpověď dohody (část C) jeho výrok není, i když rozhodne za něj.
             && $this->cards->decider($proposal) === strtolower($entry->user_id)
             ? $words : null;
     }

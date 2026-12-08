@@ -7,6 +7,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Proposals\Proposal;
 use App\Support\Text\Shortened;
 
@@ -27,7 +28,9 @@ final readonly class EntryDigest
      * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
      * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
-     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují.
+     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
+     * je jeho odpovědí na kartě (`said_on_card`, {@see CardAnswers::answers()}, #1828), nese pak jako jeho zpráva text,
+     * `id` i znění otázky.
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
@@ -36,7 +39,8 @@ final readonly class EntryDigest
     {
         $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->answers->referenced($entries);
-        $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals);
+        $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals)
+            + ($citable ? $this->saidOnCard($entries, $proposals) : []);
         [$carriers, $answered] = $this->outcomePlaces($entries, $answers);
         $outcomes = $this->outcomes->of($proposals, $answered);
         $facts = $this->facts($entries);
@@ -48,10 +52,12 @@ final readonly class EntryDigest
             $proposalId = $question === null ? $entry->proposal_id : null;
             $outcome = $proposalId !== null && ($carriers[$proposalId] ?? null) === $entry->id ? $outcomes[$proposalId] ?? null : null;
 
+            $saidOnCard = $answer['said_on_card'] ?? null;
+
             return $this->said($entry, $timezone, [
-                'id' => in_array($entry->kind, $tradesman, true) ? $entry->id : null,
+                'id' => in_array($entry->kind, $tradesman, true) || $saidOnCard !== null ? $entry->id : null,
                 'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
-                'text' => $view->text,
+                'text' => $view->text ?? $saidOnCard,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
@@ -60,6 +66,21 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Výsledky karet od systému, které jsou jeho odpovědí na kartě (`said_on_card`), s odpovědí jako u jeho zprávy;
+     * ostatní výsledky od systému chybí.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, Proposal>  $proposals
+     * @return array<string, array{in_reply_to: mixed, from: string|null, written_for_him: bool, said_on_card: string|null}>
+     */
+    private function saidOnCard(array $entries, array $proposals): array
+    {
+        $system = array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind) instanceof SystemInput);
+
+        return array_filter($this->answers->of($system, $proposals), fn (array $answer) => $answer['said_on_card'] !== null);
     }
 
     /**

@@ -126,7 +126,7 @@ it('ťuknutí zapíše výsledek od systému, ne větu za něj: vstup tahu bez t
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('')
         ->and($inputs[0]['outcome']['answer'] ?? null)->toBe($answer)
-        ->and($inputs[0])->not->toHaveKeys(['id', 'written_for_him']);
+        ->and($inputs[0])->not->toHaveKey('id');
 })->with([
     'schválení' => ['approve', 'Schváleno, je to hotové.'],
     'zamítnutí' => ['decline', 'Nechci to.'],

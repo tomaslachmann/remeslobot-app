@@ -17,8 +17,8 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
 /**
- * Odpovědi na karty u záznamů rozhovoru jako data pro model: na co se Bára ptala a kdy, fakta o neprovedení, jestli text
- * zapsal kód za řemeslníka, a výsledek karty od systému jako vstup tahu (#1820). Sdílí ho výtah historie
+ * Odpovědi na karty u záznamů rozhovoru jako data pro model: na co se Bára ptala a kdy, fakta o neprovedení, jeho
+ * odpověď ťuknutím (`said_on_card`) a výsledek karty od systému jako vstup tahu (#1820, #1828). Sdílí ho výtah historie
  * ({@see EntryDigest}). Co je znění a fakta, říká modul návrhu; tady se podle druhu nevětví.
  *
  * @phpstan-import-type AnswerContext from TurnInput
@@ -28,14 +28,14 @@ final readonly class CardAnswers
     public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private FailedSteps $failedSteps, private CardConversation $cards) {}
 
     /**
-     * Odpovědi na návrhy u vstupů tahu podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení, a jestli text
-     * zapsal kód za něj (`written_for_him`, #1823). Vstupem je i výsledek karty od systému ({@see SystemInput}, #1820); u karty,
-     * kterou na kartě vyřídil on sám, nese jeho odpověď (`said_on_card`, {@see self::saidOnCard()}).
+     * Odpovědi na návrhy u vstupů tahu podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení. Vstupem
+     * je i výsledek karty od systému ({@see SystemInput}, #1820); u karty, kterou na kartě vyřídil on sám, nese jeho
+     * odpověď (`said_on_card`, {@see self::saidOnCard()}).
      * Čas je v pásmu firmy, aby si Bára „středu“ z pondělní otázky ve čtvrtek nevyložila jako příští.
      * Co je znění a fakta, říká modul návrhu. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, written_for_him: bool, said_on_card: string|null}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, said_on_card: string|null}>
      */
     public function answers(array $entries): array
     {
@@ -65,7 +65,7 @@ final readonly class CardAnswers
      *
      * @param  array<int, ConversationEntry>  $entries
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
-     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, written_for_him: bool, said_on_card: string|null}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null, said_on_card: string|null}>
      */
     public function of(array $entries, array $proposals): array
     {
@@ -82,10 +82,10 @@ final readonly class CardAnswers
             if ($proposal === null) {
                 continue;
             }
-            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá; za jeho slova se text nebere ani tak.
+            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá.
             $type = $this->types->find($proposal->type);
             if ($type === null) {
-                $answers[$entry->id] = ['in_reply_to' => null, 'from' => null, 'written_for_him' => $this->writtenForHim($entry, $proposal), 'said_on_card' => null];
+                $answers[$entry->id] = ['in_reply_to' => null, 'from' => null, 'said_on_card' => null];
 
                 continue;
             }
@@ -94,7 +94,6 @@ final readonly class CardAnswers
             $answers[$entry->id] = [
                 'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => self::raisedAt($proposal, $timezone)],
                 'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
-                'written_for_him' => $this->writtenForHim($entry, $proposal),
                 'said_on_card' => $type instanceof SpokenAnswerType ? $this->saidOnCard($entry, $proposal, $type) : null,
             ];
             if ($isFailure) {
@@ -127,27 +126,6 @@ final readonly class CardAnswers
         }
 
         return $answers;
-    }
-
-    /**
-     * Zapsal text záznamu kód za řemeslníka po vyřízení karty (`ProposalEntries`: „Schváleno, je to hotové.“, „Nechci to.“,
-     * „Schváleno, ale nešlo to: …“, „Zrušeno, už to nechci.“)? Jeho jsou jen slova, která do karty dal, jak je uložená
-     * odpověď nese ({@see Answer::wordsOf()}: vybraná možnost nebo vlastní text). Kde karta do rozhovoru píše jiný text než
-     * uložený kód možnosti (karta učení: popisek rozsahu nebo „Ne“ místo `scope_type` / `discard`), za jeho slova nově
-     * neplatí; to je bezpečnější směr. Věta za rozhodnutí za jeho slova ani výrok neplatí (#1823, pokus P1). Porovnává
-     * se uložené pole, ne čeština.
-     *
-     * TODO(#1828): po vyřízení karty kód větu za něj už nepíše (výsledek od systému); příznak odstraní úklidový PR.
-     */
-    private function writtenForHim(ConversationEntry $entry, Proposal $proposal): bool
-    {
-        $kind = $this->kinds->stored($entry->kind);
-        // Výsledek od systému text nemá; jeho slova u něj určuje jen {@see self::saidOnCard()}.
-        if ($kind instanceof SystemInput) {
-            return false;
-        }
-
-        return Answer::wordsOf($proposal->answer ?? []) !== $kind->view($entry)->text;
     }
 
     /**

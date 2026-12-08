@@ -13,11 +13,11 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * ({@see Events\ProposalSettled}): jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177, zapsané
  * v #1158). Čte ve firmě z kontextu volajícího.
  *
- * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil:
- * u karty z jeho rozhovoru odpověď zapsaná za něj, u neprovedené karty z místnosti, jejíž výsledek jde tomu, kdo ji
- * vyřídil, výsledek od systému bez věty za něj (ADR 0049, #1820). Když kartu z cizího rozhovoru vyřídí kolega (#777),
- * řekne to vlastníkovi jen věta od Báry a tah nevznikne. Výsledek karty z místnosti, na jejíž výsledek čeká tah,
- * který na ni odpověděl, je vstupem tahu i po úspěchu ({@see self::outcomeStartsTurn()}, #1821); tatáž podmínka potlačí
+ * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil, a karta,
+ * na jejíž výsledek čeká tah, který na ni odpověděl ({@see self::awaitedInTurn()}, #1821). Vstupem je výsledek od systému
+ * bez věty za něj (ADR 0049 zásady 4 a 5, #1820, #1828); jeho zprávou je jen to, co do karty sám napsal. Když kartu
+ * z cizího rozhovoru vyřídí kolega (#777), řekne to vlastníkovi jen věta od Báry a tah nevznikne. Podmínka
+ * {@see self::outcomeStartsTurn()} platí pro zápis do rozhovoru (`ProposalEntries`) a tatáž potlačí
  * podnět Hlídače k výsledku ({@see Events\ProposalSettled}).
  */
 final readonly class CardConversation
@@ -25,7 +25,7 @@ final readonly class CardConversation
     /**
      * Pole vedle uložené odpovědi: odpověď zapsal tah, který na výsledek karty čeká (`answer_card`, #1821, #1809,
      * ADR 0049 zásada 3). Zapisuje ho `Decisions::answerForUser`, jen když to volající řekne
-     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()} a {@see self::reportsToAnsweringTurn()}.
+     * (`AnswerCardBySentence::$awaitedInTurn`); čte {@see self::awaitedInTurn()}.
      */
     public const string AWAITED = 'awaited_in_turn';
 
@@ -116,33 +116,20 @@ final readonly class CardConversation
     }
 
     /**
-     * Čeká na výsledek karty z místnosti tah, který na ni odpověděl ({@see self::AWAITED}, odpověď z nástroje
-     * `answer_card`, #1821)? Výsledek si vezme on, nebo spustí další tah (ADR 0049 zásady 3 a 4), i po úspěchu;
-     * po ťuknutí ani po zavření předání větou (#616) se nečeká a úspěch zůstává bez tahu (#802). Platí už před vyřízením.
-     * TODO(#1828): karty z jeho rozhovoru dál dostávají větu zapsanou za něj, ne výsledek od systému.
+     * Čeká na výsledek karty tah, který na ni odpověděl ({@see self::AWAITED}, odpověď z nástroje `answer_card`, #1821,
+     * #1809)? Výsledek si vezme on, nebo spustí další tah (ADR 0049 zásady 3 a 4), i po úspěchu. Karta z jeho rozhovoru,
+     * kterou nevyřídil kolega, i karta z místnosti, jejíž výsledek jde tomu, kdo ji vyřídil. Platí už před vyřízením
+     * a nezávisí na výsledku, takže čekání ({@see self::AWAITED}) i zápis výsledku do rozhovoru stojí na téže podmínce
+     * (#1828). Po ťuknutí ani po zavření předání větou (#616) se nečeká a úspěch karty z místnosti zůstává bez tahu (#802).
      */
     public function awaitedInTurn(Proposal $proposal): bool
-    {
-        return $this->owner($proposal) === null && ($proposal->answer[self::AWAITED] ?? null) === true && $this->outcomeRecipient($proposal) !== null;
-    }
-
-    /**
-     * Dostane tah, který na kartu odpověděl větou ({@see self::AWAITED}), její výsledek do rozhovoru řemeslníka jako vstup
-     * (#1809, ADR 0049 zásady 3 a 4)? Karta z místnosti podle {@see self::awaitedInTurn()}; karta z jeho rozhovoru, kterou
-     * nevyřídil kolega, dostane po vyřízení vstup jako po ťuknutí ({@see self::startsTurn()}). Platí už před vyřízením:
-     * větou dnes jdou ve vlastním rozhovoru jen schválení a otázka s možnostmi, které větu za něj zapíšou vždy.
-     * TODO(#1809): část 2 (další obsahy otázek) musí ověřit, že obsah ve vlastním rozhovoru větu za něj zapíše; jinak by
-     * tah po stropu dostal `PENDING` („výsledek dostaneš jako nový vstup“) a nic by nepřišlo.
-     * TODO(#1828): u karty z jeho rozhovoru je tím vstupem zatím věta zapsaná za něj, ne výsledek od systému.
-     */
-    public function reportsToAnsweringTurn(Proposal $proposal): bool
     {
         if (($proposal->answer[self::AWAITED] ?? null) !== true) {
             return false;
         }
         $owner = $this->owner($proposal);
 
-        return $owner === null ? $this->awaitedInTurn($proposal) : ! $this->byColleague($proposal, $owner);
+        return $owner === null ? $this->outcomeRecipient($proposal) !== null : ! $this->byColleague($proposal, $owner);
     }
 
     private function privateSubject(Proposal $proposal): bool

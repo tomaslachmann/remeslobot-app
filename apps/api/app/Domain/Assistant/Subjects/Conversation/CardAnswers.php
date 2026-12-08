@@ -42,8 +42,9 @@ final readonly class CardAnswers
 
     /**
      * Výtah vyřízené karty jako v historii ({@see CardOutcomes}) u vstupu, který je výsledkem karty od systému ({@see SystemInput},
-     * #1820). Bez znění a odpovědi, ty nese `in_reply_to` vstupu ({@see self::answers()}), a bez zprávy zákazníka: obal
-     * vstupu je opora částek (#1717).
+     * #1820, #1828): jak odpověděl a kudy (`answer`, `answered_via`) a jak to dopadlo. Odpověď nese i fakta výsledku, která
+     * dřív nesla věta za něj (číslo dokladu, co neodešlo). Bez znění, to nese `in_reply_to` vstupu ({@see self::answers()}),
+     * a bez zprávy zákazníka: obal vstupu je opora částek (#1717).
      *
      * @param  list<ConversationEntry>  $entries  vstupy tahu
      * @return array<string, array<string, mixed>> podle ID záznamu; záznam bez vyřízené karty chybí
@@ -52,9 +53,9 @@ final readonly class CardAnswers
     {
         $system = array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind) instanceof SystemInput);
         $proposals = $this->referenced(array_values($system));
-        $outcomes = $proposals === [] ? [] : $this->outcomes->of($proposals, array_fill_keys(array_keys($proposals), true));
+        $outcomes = $proposals === [] ? [] : $this->outcomes->of($proposals);
 
-        return collect($system)->mapWithKeys(fn (ConversationEntry $entry) => [$entry->id => array_diff_key($outcomes[$entry->proposal_id ?? ''] ?? [], ['customer_message' => true])])->filter()->all();
+        return collect($system)->mapWithKeys(fn (ConversationEntry $entry) => [$entry->id => array_diff_key($outcomes[$entry->proposal_id ?? ''] ?? [], ['text' => true, 'customer_message' => true])])->filter()->all();
     }
 
     /**
@@ -132,6 +133,8 @@ final readonly class CardAnswers
      * uložený kód možnosti (karta učení: popisek rozsahu nebo „Ne“ místo `scope_type` / `discard`), za jeho slova nově
      * neplatí; to je bezpečnější směr. Věta za rozhodnutí za jeho slova ani výrok neplatí (#1823, pokus P1). Porovnává
      * se uložené pole, ne čeština.
+     *
+     * TODO(#1828): po vyřízení karty kód větu za něj už nepíše (výsledek od systému); příznak odstraní úklidový PR.
      */
     private function writtenForHim(ConversationEntry $entry, Proposal $proposal): bool
     {

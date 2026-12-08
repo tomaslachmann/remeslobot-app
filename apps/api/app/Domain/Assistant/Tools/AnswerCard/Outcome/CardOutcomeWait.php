@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Tools\AnswerCard\Outcome;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\CardConversation;
@@ -16,9 +15,9 @@ use Illuminate\Contracts\Container\Container;
 
 /**
  * Po odpovědi větou tah krátce počká na výsledek karty (#1821, #1809, ADR 0049 zásady 2–4). Příkaz karty neprovádí: provede
- * ho vykonavatel mimo tah stejně jako po ťuknutí a výsledek zapíše do rozhovoru řemeslníka záznamem, který je vstupem tahu
- * ({@see CardConversation::reportsToAnsweringTurn()}): u karty z místnosti výsledek od systému, u karty z jeho rozhovoru
- * zatím věta jako po ťuknutí (TODO(#1828)). Tady se jen čeká, než ten záznam v rozhovoru je; běžící tah si ho pak vezme
+ * ho vykonavatel mimo tah stejně jako po ťuknutí a výsledek zapíše do rozhovoru řemeslníka záznamem od systému, který je
+ * vstupem tahu ({@see CardConversation::awaitedInTurn()}, #1828: u karty z místnosti i z jeho rozhovoru, bez věty za něj).
+ * Tady se jen čeká, než ten záznam v rozhovoru je; běžící tah si ho pak vezme
  * jako vstup po kole nástrojů (vstupy za běhu, #844) a navazující job tahu ho za kurzorem tahu už nenajde. Když se nedočká,
  * záznam spustí další tah. Výsledek tak dostane právě jeden tah bez značky „doručeno“.
  *
@@ -52,7 +51,7 @@ final readonly class CardOutcomeWait
         $reports = CompanyContext::run($turn->companyId, function () use ($proposalId): bool {
             $card = Proposal::query()->find($proposalId);
 
-            return $card !== null && $this->cards->reportsToAnsweringTurn($card);
+            return $card !== null && $this->cards->awaitedInTurn($card);
         });
         if (! $reports) {
             return OutcomeDelivery::Unreported;
@@ -75,15 +74,13 @@ final readonly class CardOutcomeWait
     }
 
     /**
-     * Je výsledek karty v rozhovoru řemeslníka tahu jako záznam, který je vstupem tahu (od systému, nebo věta za něj)?
+     * Je výsledek karty v rozhovoru řemeslníka tahu jako záznam od systému, který je vstupem tahu?
      *
      * @phpstan-impure čte databázi, kterou mezitím mění vykonavatel
      */
     private function reported(AssistantTurn $turn, string $proposalId): bool
     {
-        $inputs = [...$this->kinds->systemInputs(), ...$this->kinds->writtenBy(EntryAuthor::Tradesman)];
-
         return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run($turn->subjectId, fn (): bool => ConversationEntry::query()
-            ->where('proposal_id', $proposalId)->whereIn('kind', $inputs)->exists()));
+            ->where('proposal_id', $proposalId)->whereIn('kind', $this->kinds->systemInputs())->exists()));
     }
 }

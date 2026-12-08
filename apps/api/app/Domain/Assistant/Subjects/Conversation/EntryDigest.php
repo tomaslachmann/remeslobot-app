@@ -39,12 +39,14 @@ final readonly class EntryDigest
         $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals);
         $outcomes = $this->outcomes->of($proposals, $this->answeredIn($entries, $answers));
         $facts = $this->facts($entries);
+        $carriers = $this->outcomeCarriers($entries, $answers);
 
-        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman, $carriers): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
             $proposalId = $question === null ? $entry->proposal_id : null;
+            $outcome = $proposalId !== null && ($carriers[$proposalId] ?? null) === $entry->id ? $outcomes[$proposalId] ?? null : null;
 
             return $this->said($entry, $timezone, [
                 'id' => in_array($entry->kind, $tradesman, true) ? $entry->id : null,
@@ -54,10 +56,30 @@ final readonly class EntryDigest
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
                 'proposal_id' => $proposalId,
-                'outcome' => $outcomes[$proposalId ?? ''] ?? null,
+                'outcome' => $outcome,
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Který záznam nese výsledek karty: poslední, který na ni odkazuje bez znění otázky (odkaz na kartu, pak výsledek od
+     * systému, #1828). Výsledek je v historii jednou, ne u odkazu i u výsledku.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
+     * @return array<string, string> ID záznamu podle ID karty
+     */
+    private function outcomeCarriers(array $entries, array $answers): array
+    {
+        $carriers = [];
+        foreach ($entries as $entry) {
+            if ($entry->proposal_id !== null && ($answers[$entry->id]['in_reply_to'] ?? null) === null) {
+                $carriers[$entry->proposal_id] = $entry->id;
+            }
+        }
+
+        return $carriers;
     }
 
     /**

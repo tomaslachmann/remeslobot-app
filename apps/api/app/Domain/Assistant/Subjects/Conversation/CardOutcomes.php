@@ -9,6 +9,7 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
@@ -78,22 +79,27 @@ final readonly class CardOutcomes
     }
 
     /**
-     * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce). Karta, jejíž odpověď je
-     * v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy na kartu z cizího rozhovoru (#777) slova vlastníka
-     * nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí orchestrátora k review #1177 L3-2).
+     * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce), a kudy odpověď přišla
+     * (`answered_via`, {@see Answer::viaOf()}, #1828). Odpověď nese i fakta výsledku (číslo dokladu, co neodešlo), proto
+     * ji má i výsledek od systému. Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy
+     * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
+     * orchestrátora k review #1177 L3-2).
      *
      * @param  array<string, true>  $saidInHistory
-     * @return array{text: string|null, answer: string|null}
+     * @return array{text: string|null, answer: string|null, answered_via: string|null}
      */
     private function said(Proposal $proposal, array $saidInHistory): array
     {
         if (isset($saidInHistory[$proposal->id])) {
-            return ['text' => null, 'answer' => null];
+            return ['text' => null, 'answer' => null, 'answered_via' => null];
         }
+        $own = ! $this->cards->answeredByColleague($proposal);
 
         return [
             'text' => $this->wording->of($proposal),
-            'answer' => $this->cards->answeredByColleague($proposal) ? null : $this->wording->answer($proposal),
+            'answer' => $own ? $this->wording->answer($proposal) : null,
+            // Stažení odpověď nemá, kudy přišla, neříká.
+            'answered_via' => $own && $proposal->answered_by !== null ? Answer::viaOf($proposal->answer ?? []) : null,
         ];
     }
 

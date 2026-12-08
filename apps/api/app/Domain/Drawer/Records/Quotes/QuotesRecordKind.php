@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
@@ -172,14 +173,7 @@ final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
      */
     private function filtered(Builder $records, RecordQuery $query): Builder
     {
-        $person = $query->personId();
-        if ($person !== null) {
-            $records->whereIn('job_id', Job::query()->where('customer_person_id', $person)->select('id'));
-        }
-        $job = $query->filter(FilterSchema::JOB);
-        if (is_string($job)) {
-            $records->where('job_id', $job);
-        }
+        JobFilter::apply($records, $query);
         $state = $query->filter(self::STATE);
         if (is_string($state)) {
             $records->where('state', $state);

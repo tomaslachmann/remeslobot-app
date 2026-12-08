@@ -2089,6 +2089,13 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "filters[document_id]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {

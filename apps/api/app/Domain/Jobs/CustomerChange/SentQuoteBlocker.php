@@ -3,9 +3,11 @@
 namespace App\Domain\Jobs\CustomerChange;
 
 use App\Domain\Quotes\Quote;
-use Illuminate\Support\Facades\DB;
 
-/** Nabídka, která už zákazníkovi odešla (v jakémkoli stavu po konceptu): patří jemu a měnit ji nejde. */
+/**
+ * Nabídka, která už zákazníkovi odešla (stav jiný než koncept: odeslaná, schválená, odmítnutá, prošlá): patří jemu
+ * a měnit ji nejde. Koncept, který ještě nikdy neodešel, neblokuje.
+ */
 final class SentQuoteBlocker implements CustomerChangeBlocker
 {
     public function code(): string
@@ -15,6 +17,7 @@ final class SentQuoteBlocker implements CustomerChangeBlocker
 
     public function blocks(string $jobId): bool
     {
-        return DB::table('quotes')->where('job_id', $jobId)->where('state', '<>', Quote::DRAFT)->exists();
+        // Veřejné čtení `SentQuotes::ofJob` hledá odeslanou verzi; tady stačí stav nabídky ({@see Quote::DRAFT} = nikdy neodešla).
+        return Quote::query()->where('job_id', $jobId)->where('state', '<>', Quote::DRAFT)->exists();
     }
 }

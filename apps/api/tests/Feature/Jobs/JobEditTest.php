@@ -43,7 +43,7 @@ function editScene(): array
 function editBlockers($result): ?array
 {
     return $result->outcome === Outcome::Rejected && $result->data['code'] === 'customer_change_blocked'
-        ? $result->data['blockers'] ?? $result->data['data']['blockers'] ?? []
+        ? $result->data['blockers']
         : null;
 }
 
@@ -125,6 +125,13 @@ it('stejného zákazníka nemění; kontaktní osobu zakázky zákazníkem neud�
         ->and(Jobs::load($company, $job)->customer_person_id)->toBe($customer);
 });
 
+it('zakázku jiné firmy nepřejmenuje', function () {
+    [, , , $job] = editScene();
+    [, $foreign] = Companies::two();
+
+    expect(fn () => Jobs::run($foreign, new RenameJob($job, 'Cizí název', 1)))->toThrow(ModelNotFoundException::class);
+});
+
 it('člověka z jiné firmy jako zákazníka nepřijme', function () {
     [$company, , , $job] = editScene();
     [, $foreign] = Companies::two();
@@ -142,8 +149,12 @@ it('odmítne změnu zákazníka u odeslané nabídky, koncept nabídky nevadí',
     Quotes::setState($company, $quote, 'sent');
     $sent = Jobs::run($company, new ChangeJobCustomer($job, People::create($company, 'Další', '604111222', roles: []), 2));
 
+    Quotes::setState($company, $quote, 'declined');
+    $declined = Jobs::run($company, new ChangeJobCustomer($job, People::create($company, 'Třetí', '605111222', roles: []), 2));
+
     expect($draft->outcome)->toBe(Outcome::Ok)
-        ->and(editBlockers($sent))->toBe(['quote_sent']);
+        ->and(editBlockers($sent))->toBe(['quote_sent'])
+        ->and(editBlockers($declined))->toBe(['quote_sent']);
 });
 
 it('odmítne změnu zákazníka u vystaveného dokladu, koncept dokladu nevadí', function () {
@@ -169,6 +180,17 @@ it('odmítne změnu zákazníka u platného odkazu do portálu, zrušený odkaz 
 
     expect(editBlockers($active))->toBe(['portal_link_active'])
         ->and($revoked->outcome)->toBe(Outcome::Ok);
+});
+
+it('odkaz do portálu kontaktní osoby změně zákazníka nevadí', function () {
+    [$company, , $other, $job] = editScene();
+    $contact = People::create($company, 'Petr Kontakt', '603111222', roles: []);
+    Jobs::run($company, new AddJobContact($job, $contact));
+    app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $contact);
+
+    $result = Jobs::run($company, new ChangeJobCustomer($job, $other, 2));
+
+    expect($result->outcome)->toBe(Outcome::Ok);
 });
 
 it('odmítne změnu zákazníka u termínu, který drží čas, uvolněný termín nevadí', function () {

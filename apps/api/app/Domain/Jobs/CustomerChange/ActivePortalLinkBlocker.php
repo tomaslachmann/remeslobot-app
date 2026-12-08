@@ -2,9 +2,13 @@
 
 namespace App\Domain\Jobs\CustomerChange;
 
-use Illuminate\Support\Facades\DB;
+use App\Domain\CustomerPortal\PortalLink;
+use App\Domain\Jobs\JobCustomer;
 
-/** Platný odkaz do portálu vede původnímu zákazníkovi; zrušený (`revoked_at`) nic neblokuje. */
+/**
+ * Platný odkaz do portálu, který vede dosavadnímu zákazníkovi zakázky. Odkaz kontaktní osoby zůstává
+ * platný a změně nevadí; zrušený (`revoked_at`) také ne.
+ */
 final class ActivePortalLinkBlocker implements CustomerChangeBlocker
 {
     public function code(): string
@@ -14,6 +18,10 @@ final class ActivePortalLinkBlocker implements CustomerChangeBlocker
 
     public function blocks(string $jobId): bool
     {
-        return DB::table('portal_links')->where('job_id', $jobId)->whereNull('revoked_at')->exists();
+        return PortalLink::query()
+            ->where('job_id', $jobId)
+            ->where('person_id', JobCustomer::of($jobId))
+            ->whereNull('revoked_at')
+            ->exists();
     }
 }

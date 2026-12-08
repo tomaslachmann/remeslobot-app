@@ -183,6 +183,7 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        // Přejmenování zakázky (zadání orchestrátora 8. 12. 2026): třídu zvolila implementace podle vzoru CreateJob a AddJobContact.
         'App\Domain\Jobs\Actions\RenameJob' => ['free_for_user'],
         // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
         'App\Domain\Jobs\Actions\SetJobSite' => $free,

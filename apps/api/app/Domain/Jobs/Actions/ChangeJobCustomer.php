@@ -17,10 +17,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Jobs\JobStatusPolicy;
-use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Merge\UnmergedPerson;
-use App\Domain\People\Roles\PersonRole;
-use App\Domain\People\Roles\RoleAssignment;
 
 /**
  * Přepíše zákazníka rozdělané zakázky na jiného člověka téže firmy (oprava omylu při zakládání).
@@ -64,10 +61,7 @@ final readonly class ChangeJobCustomer implements ConcernsCustomer, ConfirmUntil
         }
         $this->refuseWhenBlocked($job);
 
-        if (! RoleAssignment::query()->where('person_id', $this->customerPersonId)->where('role', PersonRole::Customer)->exists()) {
-            // Zamkne člověka pro zápis dřív než sdílený zámek níž, ať se zámek v transakci nezesiluje.
-            (new AddPersonRole($this->customerPersonId, PersonRole::Customer))->handle($context);
-        }
+        JobRecords::ensureCustomerRole($context, $this->customerPersonId);
         $customer = UnmergedPerson::share($this->customerPersonId);
         if (JobContact::query()->where('job_id', $job->id)->where('person_id', $customer->id)->exists()) {
             throw new Rejection('customer_is_contact', 'Tenhle člověk je u zakázky kontaktní osoba; nejdřív ho odeber.');

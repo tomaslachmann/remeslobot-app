@@ -14,7 +14,7 @@ use Tests\Support\PriceList;
  * Šev 1 (#294): přihrádka Ceník pro aplikaci. Výpis jde přes registr druhů jako u ostatních
  * přihrádek, takže platí firma z požadavku. Nepotvrzená položka je odlišená stavem v řádku
  * (návrh 10c, 10d, 33: zákazníkovi z ní parťák nic neřekne); položky se mění hlasem, ne tady,
- * proto jen čtení.
+ * proto jen čtení. Vyřazená položka (#525) je vidět jen s filtrem `retired` a čtením podle adresy.
  */
 
 beforeEach(function () {
@@ -97,6 +97,30 @@ it('dlaždice Ceníku nese počet všech položek, potvrzených i čekajících'
 
     expect($count($empty))->toBe(0)->and($count($filled))->toBe(2);
     ApiContract::matches($filled, 'GET', '/companies/{company}/drawer');
+});
+
+it('vyřazenou položku výpis, hledání ani dlaždice nevrací; vrátí ji filtr retired a čtení podle adresy se stavem', function () {
+    $items = priceListItems($this);
+    $retired = PriceList::confirmedItem($this->firm, 'Pokládka koberce', 20000);
+    PriceList::retire($this->firm, $retired);
+    $tile = collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'price_list');
+
+    $found = CompanyContext::run($this->company, function () use ($retired) {
+        $kinds = app(RecordKinds::class);
+        $actor = Actor::tradesman($this->company, PriceList::member($this->firm));
+
+        return [
+            'rows' => $kinds->search(new TextQuery('pokládka'), $kinds->query('price_list'), $actor)->items,
+            'item' => $kinds->read("price_list/{$retired}", $actor),
+        ];
+    });
+
+    expect(priceListRecords($this)->assertOk()->json('items.*.address'))->toBe(["price_list/{$items['vinyl']}", "price_list/{$items['strips']}"])
+        ->and($tile['count'] ?? null)->toBe(2)
+        ->and(array_map(fn ($row) => $row->title, $found['rows']))->toBe(['Pokládka vinylu'])
+        ->and(priceListRecords($this, ['state' => 'retired'])->assertOk()->json('items'))->toHaveCount(1)
+        ->and(priceListRecords($this, ['state' => 'retired'])->json('items.0'))->toMatchArray(['address' => "price_list/{$retired}", 'status' => 'retired'])
+        ->and($found['item'])->toMatchArray(['address' => "price_list/{$retired}", 'name' => 'Pokládka koberce', 'state' => 'retired']);
 });
 
 it('firma A nedostane ceník firmy B: ani výpisem, ani přes ID firmy B, ani v počtu na dlaždici', function () {

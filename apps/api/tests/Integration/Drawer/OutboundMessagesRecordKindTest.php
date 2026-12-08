@@ -140,7 +140,9 @@ it('příjemce je autor vstupu, na který zpráva odpovídá, stejně jako při 
 
 it('filtr zákazníka dává u každého tvaru zprávy totéž co pravidlo příjemce při odeslání', function (string $sql) {
     $contact = People::create($this->company, 'Eva Nováková', '+420731000333');
-    CompanyActions::run($this->company, new RunStatement(str_replace(['{contact}', '{input}', '{room}', '{message}'], [$contact, $this->novak['input'], $this->novak['room'], $this->sent], $sql)));
+    foreach (explode(';', $sql) as $statement) {
+        CompanyActions::run($this->company, new RunStatement(str_replace(['{contact}', '{input}', '{room}', '{message}'], [$contact, $this->novak['input'], $this->novak['room'], $this->sent], $statement)));
+    }
     $message = Outbound::message($this->company, $this->sent);
     $recipient = Addressee::recipient($this->company->id, $message->room_id, $message->reply_to_id)->personId;
 
@@ -148,7 +150,7 @@ it('filtr zákazníka dává u každého tvaru zprávy totéž co pravidlo pří
         expect(in_array($this->sent, ($this->ids)(($this->list)(['person_id' => $person])), true))->toBe($recipient === $person);
     }
 })->with([
-    'odpověď na vstup zákazníka' => ["select 1"],
+    'odpověď na vstup zákazníka' => ['select 1'],
     'odpověď na vstup kontaktní osoby' => ["update room_messages set author_person_id = '{contact}' where id = '{input}'"],
     'zpráva bez vstupu (zahájená Bárou nebo řemeslníkem)' => ["update room_messages set reply_to_id = null where id = '{message}'"],
     'odpověď na vstup bez autora' => ["update room_messages set author_person_id = null where id = '{input}'"],

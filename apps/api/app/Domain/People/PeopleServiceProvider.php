@@ -7,10 +7,12 @@ use App\Domain\People\Events\PersonBillingDetailsChanged;
 use App\Domain\People\Events\PersonContactRefusalChanged;
 use App\Domain\People\Events\PersonCreated;
 use App\Domain\People\Events\PersonIdentifierAdded;
+use App\Domain\People\Events\PersonIdentifierRemoved;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonNameFormsRecorded;
 use App\Domain\People\Events\PersonReplyModeChanged;
 use App\Domain\People\Events\PersonRoleAdded;
+use App\Domain\People\Events\PersonRoleRemoved;
 use App\Domain\People\Events\PersonsMerged;
 use App\Domain\People\Events\PersonUnverifiedContactRecorded;
 use App\Domain\People\Identifiers\Email\EmailType;
@@ -43,7 +45,7 @@ final class PeopleServiceProvider extends ServiceProvider
         $this->app->tag([PeopleMergeStep::class], self::MERGE_STEPS);
         MergeSteps::bind($this->app, self::MERGE_STEPS);
 
-        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonRoleRemoved::class, PersonIdentifierAdded::class, PersonIdentifierRemoved::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 }

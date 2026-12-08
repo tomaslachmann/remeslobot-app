@@ -11,6 +11,8 @@ use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Actions\RecordUnverifiedContact;
+use App\Domain\People\Actions\RemovePersonIdentifier;
+use App\Domain\People\Actions\RemovePersonRole;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetReplyMode;
@@ -61,6 +63,8 @@ it('zápis lidí přes ID sloučeného se odmítne jako sloučený a nic nezměn
 })->with([
     'identifikátor' => [fn (string $id) => new AddPersonIdentifier($id, 'phone', '+420777000999')],
     'role' => [fn (string $id) => new AddPersonRole($id, PersonRole::Shop)],
+    'odebrání identifikátoru' => [fn (string $id) => new RemovePersonIdentifier($id, 'phone', '+420777000999')],
+    'odebrání role' => [fn (string $id) => new RemovePersonRole($id, PersonRole::Customer)],
     'jméno' => [fn (string $id) => new NamePerson($id, 'Jana Nováková', $forms)],
     'tvary jména' => [fn (string $id) => new RecordPersonNameForms($id, $forms)],
     'neověřený kontakt' => [fn (string $id) => new RecordUnverifiedContact($id, null, ['email' => 'jana@example.com'])],

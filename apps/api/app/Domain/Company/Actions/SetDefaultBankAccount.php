@@ -55,18 +55,18 @@ final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoC
     /**
      * Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, {@see AggregateLookup}).
      *
-     * @throws Rejection jen vlastník
+     * @throws Rejection jen vlastník; `bank_account_removed` u odebraného účtu ({@see BankAccount::chosen()})
      */
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
-        $account = AggregateLookup::find(BankAccount::class, $this->bankAccountId);
+        $account = BankAccount::chosen($this->bankAccountId);
         if ($account->is_default) {
             return ['version' => $company->version];
         }
-        BankAccount::query()->where('is_default', true)->update(['is_default' => false]);
+        BankAccount::live()->where('is_default', true)->update(['is_default' => false]);
         $account->update(['is_default' => true]);
         AggregateVersion::advance($company, $this->expectedVersion);
         $context->record(DefaultBankAccountChanged::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);

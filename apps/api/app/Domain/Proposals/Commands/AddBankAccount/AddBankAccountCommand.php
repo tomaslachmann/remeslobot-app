@@ -83,7 +83,7 @@ final readonly class AddBankAccountCommand implements ComposesText, LabelsKind
     public function validate(array $input, SubjectRef $subject): void
     {
         [$account] = self::account($input);
-        if (BankAccount::query()->where('iban', $account->iban->value)->exists()) {
+        if (BankAccount::live()->where('iban', $account->iban->value)->exists()) {
             throw new Rejection('bank_account_exists', 'Tenhle účet už firma má.');
         }
     }

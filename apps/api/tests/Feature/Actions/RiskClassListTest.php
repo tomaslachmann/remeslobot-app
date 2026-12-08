@@ -84,6 +84,8 @@ function approvedActionClasses(): array
         // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.
         'App\Domain\Company\Actions\ConfirmSignedCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
+        // Odebrání účtu (#82): účet je, kam zákazníci platí, proto stejně jako přidání a výchozí (orchestrátor 8. 12. 2026).
+        'App\Domain\Company\Actions\RemoveBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
         'App\Domain\Company\Actions\SetDefaultBankAccount' => $bankAccounts,
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.

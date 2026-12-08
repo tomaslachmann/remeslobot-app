@@ -52,12 +52,16 @@ final readonly class PaymentTerms
     /**
      * Podmínky s účtem `$bankAccountId` firmy z kontextu, bez něj s výchozím účtem firmy (bez účtu `null`).
      *
-     * @throws Rejection `invalid_due_term`, `bank_account_required` ({@see self::__construct()})
+     * Zvolený účet, který firma mezitím odebrala, vystavení odmítne kódem (přímo i ze schválené karty), takže
+     * exekutor návrhů dostane výsledek, ne výjimku.
+     *
+     * @throws Rejection `invalid_due_term`, `bank_account_required` ({@see self::__construct()}); `bank_account_removed`
+     *                   ({@see BankAccount::chosen()})
      * @throws ModelNotFoundException když účet `$bankAccountId` firma nemá (HTTP 404, {@see AggregateLookup})
      */
     public static function resolve(PaymentMethod $method, int $dueDays, ?string $bankAccountId): self
     {
-        $account = $bankAccountId === null ? BankAccount::defaultAccount() : AggregateLookup::find(BankAccount::class, $bankAccountId);
+        $account = $bankAccountId === null ? BankAccount::defaultAccount() : BankAccount::chosen($bankAccountId);
 
         return new self($method, $dueDays, $account?->snapshot());
     }

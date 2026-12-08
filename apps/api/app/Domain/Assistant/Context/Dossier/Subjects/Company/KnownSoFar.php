@@ -33,7 +33,7 @@ final readonly class KnownSoFar
             'price_list_items' => PriceListItem::confirmed()->count(),
             'people' => Person::query()->count(),
             'registry_entry' => $company->registry_entry !== null,
-            'bank_accounts' => BankAccount::query()->count(),
+            'bank_accounts' => BankAccount::live()->count(),
             'default_bank_account' => BankAccount::defaultAccount() !== null,
         ];
     }

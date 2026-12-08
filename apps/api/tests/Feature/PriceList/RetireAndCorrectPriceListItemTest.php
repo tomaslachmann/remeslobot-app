@@ -214,6 +214,17 @@ describe('oprava', function () {
             ->and(PriceList::load($a, $id)->unit_price)->toBe(36000);
     });
 
+    it('zákazník položku neopraví, ani přes odkaz, ani přes text zprávy', function (Closure $actor) {
+        $a = Companies::create('Hájek podlahy');
+        $id = PriceList::item($a);
+
+        expect(PriceList::correct($a, $id, price: 1, actor: $actor($a->id)))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'forbidden_for_customer'])
+            ->and(PriceList::load($a, $id))->unit_price->toBe(35000)->version->toBe(1);
+    })->with([
+        'odkaz' => [fn (string $company) => Actor::customerLink($company, '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e')],
+        'text zprávy' => [fn (string $company) => Actor::assistant($company)],
+    ]);
+
     it('parťák za řemeslníka opraví rovnou, vyřazení jen navrhne', function () {
         $a = Companies::create('Hájek podlahy');
         $id = PriceList::item($a);

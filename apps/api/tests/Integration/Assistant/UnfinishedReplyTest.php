@@ -103,13 +103,13 @@ it('prázdná odpověď po bloku z nástroje stačí jako dnes: model se znovu n
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
-it('prázdná odpověď po kartě stačí jako dnes: model se znovu nevolá', function () {
+it('prázdná odpověď po otázce s možnostmi stačí: odpovědí je otázka (#1816) a model se znovu nevolá', function () {
     Queue::fake();
     $scene = Appointments::scene();
     $model = TradesmanTurns::ask($scene, 'Mám jet dopoledne, nebo odpoledne?', [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']), Reply::withText(''), Reply::withText('Tohle se nezavolá.')]);
 
     expect($model->remaining())->toBe(1)
-        // Karta se do rozhovoru dostane událostí po tahu; předání tah nezaložil.
+        // Otázka v rozhovoru je konec odpovědi, ne karta; předání tah nezaložil.
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });

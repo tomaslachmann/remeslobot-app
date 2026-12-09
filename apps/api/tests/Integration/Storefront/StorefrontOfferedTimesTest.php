@@ -1,0 +1,241 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Booking\FreeWindow;
+use App\Domain\Assistant\Script\ScriptSlot;
+use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Domain\Company\MembershipState;
+use App\Domain\Rooms\Channels\Storefront\QuickReplies\OfferedTimeReplies;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Outbound;
+
+/*
+ * Časy z nabídky Báry jako tlačítka ve výloze (#1815, ADR 0049 zásada 8): tabulka chování z ticketu řádek po řádku.
+ * Časy jsou ze strukturovaných tvrzení zprávy, jen u poslední zprávy, po které zákazník nepsal.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    config(['services.gateway.storefront_url' => 'http://localhost:8080']);
+    $this->withCredentials();
+    Queue::fake();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+});
+
+/**
+ * Zákazník výlohy napíše; vrátí cookies relace a zprávu.
+ *
+ * @param  array<string, string>  $cookies
+ * @return array{array<string, string>, RoomMessage}
+ */
+function offerCustomerWrites(TestCase $test, Company $company, string $body, array $cookies = []): array
+{
+    $url = '/'.$company->slug;
+    $page = $test->withUnencryptedCookies($cookies)->call('GET', $url)->assertOk();
+    $cookies = $cookies === [] ? offerCookies($page, $cookies) : $cookies;
+    preg_match('/name="_token" value="([^"]+)"/', $page->content(), $match);
+    $sent = $test->withUnencryptedCookies($cookies)->post($url, ['_token' => $match[1], 'text' => $body])->assertStatus(303);
+    $cookies = offerCookies($sent, $cookies);
+    $test->withUnencryptedCookies($cookies);
+    $input = CompanyContext::run($company->id, fn () => RoomMessage::query()->where('body', $body)->sole());
+
+    return [$cookies, $input];
+}
+
+/**
+ * @param  array<string, string>  $cookies
+ * @return array<string, string>
+ */
+function offerCookies(TestResponse $response, array $cookies): array
+{
+    foreach ($response->headers->getCookies() as $cookie) {
+        if ($cookie->getExpiresTime() !== 0 && $cookie->getExpiresTime() <= now()->getTimestamp()) {
+            unset($cookies[$cookie->getName()]);
+
+            continue;
+        }
+        $cookies[$cookie->getName()] = (string) $cookie->getValue();
+    }
+
+    return $cookies;
+}
+
+/** Firma s jedním aktivním členem: ten je řemeslník tahu. */
+function offerCompany(string $name): Company
+{
+    $company = Companies::create($name);
+    Companies::addMember($company, Companies::user());
+
+    return $company;
+}
+
+/** Jediný aktivní člen firmy je řemeslník tahu, podle kterého se podepisují id oken a časů. */
+function offerWorker(Company $company): string
+{
+    return CompanyContext::run($company->id, fn () => (string) Membership::query()->where('state', MembershipState::Active->value)->value('user_id'));
+}
+
+function offerWindow(Company $company, string $from, string $to, ?string $worker = null): FreeWindow
+{
+    $range = new TimeRange(CarbonImmutable::parse($from, 'Europe/Prague'), CarbonImmutable::parse($to, 'Europe/Prague'));
+
+    return new FreeWindow($company->id, $worker ?? offerWorker($company), AppointmentKind::Survey, $range, 60);
+}
+
+/**
+ * Odpověď Báry s tvrzeními, odeslaná do výlohy.
+ *
+ * @param  list<array<string, mixed>>  $claims
+ */
+function offerReply(Company $company, RoomMessage $input, array $claims, string $text = 'Mohu v těchto časech.'): RoomMessage
+{
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $input->room_id, new CheckedReply($text, $claims), InitiatedBy::Reply, 'offer:'.Str::uuid7(), $input->id);
+    $message = Outbound::queued($company, $result);
+    app(Dispatcher::class)->dispatchQueued($company->id, $message->id);
+
+    return $message;
+}
+
+/** @return list<array<string, mixed>> */
+function offerMessages(TestCase $test, Company $company): array
+{
+    return $test->getJson("/api/storefront/{$company->slug}/live")->assertOk()->json('messages');
+}
+
+/** @return array<string, mixed> */
+function offerStarts(FreeWindow $window, string ...$starts): array
+{
+    return ['kind' => 'free_window', 'window_id' => $window->id, 'starts_at' => array_values($starts)];
+}
+
+it('tři časy z nabídky přijdou jako tři tlačítka od nejbližšího času', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-12 16:00');
+
+    offerReply($company, $input, [offerStarts($window, '2026-11-12T09:00:00+01:00', '2026-11-11T12:00:00+01:00', '2026-11-11T10:00:00+01:00')]);
+
+    $messages = offerMessages($this, $company);
+    expect($messages)->toHaveCount(1)
+        ->and($messages[0]['quick_replies'])->toBe(['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 12:00', 'Beru čtvrtek 12. 11. v 9:00']);
+});
+
+it('časy z nabídky jako volné časy zaměření (tvrzení slot) jsou tlačítka a stejný čas se neopakuje', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $worker = offerWorker($company);
+    $slot = fn (string $at): string => new ScriptSlot($company->id, $worker, new TimeRange(CarbonImmutable::parse($at, 'Europe/Prague'), CarbonImmutable::parse($at, 'Europe/Prague')->addHour()), Timezone::fromName('Europe/Prague'))->id;
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+
+    offerReply($company, $input, [
+        ['kind' => 'slot', 'slot_id' => $slot('2026-11-11 10:00')],
+        ['kind' => 'slot', 'slot_id' => $slot('2026-11-11 14:00')],
+        offerStarts($window, '2026-11-11T10:00:00+01:00'),
+    ]);
+
+    expect(offerMessages($this, $company)[0]['quick_replies'])->toBe(['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 14:00']);
+});
+
+it('víc než čtyři časy dá jen první čtyři', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 18:00');
+
+    offerReply($company, $input, [offerStarts($window, ...array_map(fn (int $hour): string => sprintf('2026-11-11T%02d:00:00+01:00', $hour), [8, 9, 10, 11, 12, 13]))]);
+
+    expect(offerMessages($this, $company)[0]['quick_replies'])->toHaveCount(4)->and(offerMessages($this, $company)[0]['quick_replies'][3])->toBe('Beru středa 11. 11. v 11:00');
+});
+
+it('celé okno bez vyjmenovaných časů tlačítka nemá', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+
+    offerReply($company, $input, [offerStarts(offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00'))]);
+
+    $messages = offerMessages($this, $company);
+    expect($messages)->toHaveCount(1)->and($messages[0])->not->toHaveKey('quick_replies');
+});
+
+it('zpráva bez tvrzení o časech tlačítka nemá', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Dobrý den');
+
+    offerReply($company, $input, [], 'Dobrý den, jak mohu pomoci?');
+
+    expect(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
+});
+
+it('další zpráva Báry shodí tlačítka u starší nabídky', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+    $first = offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00')]);
+    $second = offerReply($company, $input, [offerStarts($window, '2026-11-11T12:00:00+01:00')], 'Spíš v poledne.');
+
+    $messages = array_column(offerMessages($this, $company), null, 'id');
+
+    expect($messages[$first->id])->not->toHaveKey('quick_replies')
+        ->and($messages[$second->id]['quick_replies'])->toBe(['Beru středa 11. 11. ve 12:00']);
+});
+
+it('ťuknutí je zpráva zákazníka s textem tlačítka a nabídka po ní zmizí', function () {
+    $company = offerCompany('Výloha');
+    [$cookies, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+    offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00', '2026-11-11T12:00:00+01:00')]);
+    $tap = offerMessages($this, $company)[0]['quick_replies'][1];
+
+    [, $tapped] = offerCustomerWrites($this, $company, $tap, $cookies);
+
+    expect($tapped->body)->toBe('Beru středa 11. 11. ve 12:00')->and($tapped->direction->value)->toBe('inbound')
+        ->and(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
+});
+
+it('cizí, poškozené a neznámé id nic nenabídne a výloha neodpoví chybou', function () {
+    $company = offerCompany('Výloha');
+    $other = offerCompany('Jiná firma');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $foreign = offerWindow($other, '2026-11-11 08:00', '2026-11-11 16:00');
+
+    offerReply($company, $input, [
+        offerStarts($foreign, '2026-11-11T10:00:00+01:00'),
+        ['kind' => 'slot', 'slot_id' => 'survey:nesmysl'],
+        ['kind' => 'slot', 'slot_id' => 42],
+        ['kind' => 'free_window', 'window_id' => null, 'starts_at' => 'špatně'],
+        offerStarts(offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00'), 'včera', '2026-11-20T10:00:00+01:00'),
+        ['kind' => 'neznamy_druh'],
+    ]);
+
+    expect(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
+});
+
+it('zpráva jiného kanálu než výloha tlačítka nedostane', function () {
+    $company = offerCompany('Výloha');
+    $customer = Outbound::customer($company, 'sms');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+    $input = Outbound::message($company, $customer['input']);
+    $reply = offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00')]);
+
+    $offers = CompanyContext::run($company->id, fn () => app(OfferedTimeReplies::class)->for($reply->room_id, [RoomMessage::query()->findOrFail($reply->id)]));
+
+    expect($reply->channel)->toBe('sms')->and($offers)->toBe([]);
+});

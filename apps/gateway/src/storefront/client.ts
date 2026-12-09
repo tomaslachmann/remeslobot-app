@@ -14,6 +14,9 @@ const MAX_FAILED_ATTEMPTS = 8;
 const STAY_CLOSED = [1000, 1008];
 
 /** Kdo zprávu napsal; parťák je k jménu označený jako AI (pevná hranice: zákazník vždy pozná, že mluví s AI). */
+/** Čtečky obrazovky oznámí skupinu tlačítek s časy z nabídky (pevný text pro zákazníka, #1815). */
+const OFFER_LABEL = 'Nabídnuté časy';
+
 const signature = ({ kind, name }: StorefrontAuthor) => (kind === 'assistant' ? `${name} (AI)` : name);
 
 if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && replies && typing) {
@@ -21,11 +24,52 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
   const url = new URL(`/storefront/live/${encodeURIComponent(view.dataset.slug)}`, new URL(view.dataset.gateway, location.href));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const seen = new Set<string>();
+  /** Tlačítka u poslední zprávy s nabídkou; s další zprávou nebo ťuknutím mizí. */
+  let offer: HTMLElement | undefined;
   let cursor = '0:0';
   let retry = FIRST_RETRY_MS;
   let failures = 0;
   let socket: WebSocket | undefined;
   let reconnect: number | undefined;
+
+  /** Ťuknutí je zpráva zákazníka stejnou cestou jako formulář (CSRF token stránky); rozepsaný text v poli zůstane. */
+  const tap = async (text: string, buttons: HTMLButtonElement[]) => {
+    const { send, token } = view.dataset;
+    if (!send || !token || buttons[0]?.disabled) return;
+    for (const button of buttons) button.disabled = true;
+    try {
+      const response = await fetch(send, { method: 'POST', body: new URLSearchParams({ _token: token, text }), redirect: 'manual', credentials: 'same-origin' });
+      // Přijatá zpráva končí přesměrováním (303); cokoli jiného je odmítnutí a zákazník může ťuknout znovu.
+      if (response.type === 'opaqueredirect' || response.ok) {
+        offer?.remove();
+        offer = undefined;
+
+        return;
+      }
+    } catch {
+      // Výpadek spojení: tlačítka se vrátí níž.
+    }
+    for (const button of buttons) button.disabled = false;
+  };
+
+  const showOffer = (texts: string[]) => {
+    const group = document.createElement('div');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', OFFER_LABEL);
+    const buttons = texts.map((text) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+
+      return button;
+    });
+    buttons.forEach((button, index) => {
+      button.addEventListener('click', () => void tap(texts[index] ?? '', buttons));
+      group.append(button);
+    });
+    replies.append(group);
+    offer = group;
+  };
 
   const connect = () => {
     url.searchParams.set('after', cursor);
@@ -42,9 +86,12 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
         cursor = event.cursor;
         if (seen.has(event.id)) return;
         seen.add(event.id);
+        offer?.remove();
+        offer = undefined;
         const reply = document.createElement('p');
         reply.textContent = `${signature(event.author)}: ${event.text}`;
         replies.append(reply);
+        if (event.quickReplies !== undefined && event.quickReplies.length > 0) showOffer(event.quickReplies);
       }
     };
     current.onclose = ({ code }) => {

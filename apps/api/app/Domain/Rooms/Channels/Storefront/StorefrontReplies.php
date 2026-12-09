@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Channels\Storefront;
 use App\Domain\Events\EventLog;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
+use App\Domain\Rooms\Channels\Storefront\QuickReplies\OfferedTimeReplies;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
@@ -21,7 +22,7 @@ final readonly class StorefrontReplies
     /** Tolik zpráv se pošle najednou; gateway při plné stránce čte hned dál (`PAGE_SIZE` tam). */
     private const int PAGE_SIZE = 50;
 
-    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors, private MessageLinks $links) {}
+    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors, private MessageLinks $links, private OfferedTimeReplies $offers) {}
 
     /**
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
@@ -30,7 +31,7 @@ final readonly class StorefrontReplies
      * Relace výlohy sloučeného člověka (#1112) jde přes sloučení na výsledného (#1113): jeho místnost a jeho vstupy.
      * Sloučení přesunulo zprávy sloučeného do místnosti výsledného a autora přepsalo na výsledného.
      *
-     * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}>}
+     * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}, quick_replies?: list<string>}>}
      */
     public function since(string $companyId, string $session, string $after): array
     {
@@ -50,7 +51,7 @@ final readonly class StorefrontReplies
         });
     }
 
-    /** @return list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}> */
+    /** @return list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}, quick_replies?: list<string>}> */
     private function replies(string $roomId, string $personId, string $after): array
     {
         /** @var array<string, RoomMessage> $replies */
@@ -62,6 +63,7 @@ final readonly class StorefrontReplies
             return array_keys($replies);
         }, ['status' => OutboundStatus::Sent->value], $after, self::PAGE_SIZE);
 
+        $offers = $this->offers->for($roomId, array_intersect_key($replies, array_flip(array_column($sent, 'aggregate_id'))));
         $messages = [];
         foreach ($sent as $event) {
             $message = $replies[$event['aggregate_id']];
@@ -81,6 +83,8 @@ final readonly class StorefrontReplies
                 'cursor' => $event['position'],
                 // Odchozí zprávu výlohy píše jen parťák, nebo řemeslník sám: to jsou moduly registru.
                 'author' => ['kind' => $author->name(), 'name' => $author->displayName($message)],
+                // Časy z nabídky jako tlačítka jen u poslední zprávy, po které zákazník nepsal (#1815).
+                ...(isset($offers[$message->id]) ? ['quick_replies' => $offers[$message->id]] : []),
             ];
         }
 

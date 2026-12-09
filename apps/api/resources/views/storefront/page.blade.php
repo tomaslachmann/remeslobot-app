@@ -21,7 +21,7 @@
             <p role="alert">{{ $error }}</p>
         @endif
         @if ($gateway !== '')
-            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}">
+            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}">
                 <div id="storefront-replies" role="log" aria-label="Odpovědi"></div>
                 <p id="storefront-typing" role="status"></p>
             </section>

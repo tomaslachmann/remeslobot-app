@@ -5180,6 +5180,7 @@ export interface operations {
                                 kind: "assistant" | "tradesman";
                                 name: string;
                             };
+                            quick_replies?: string[];
                         }[];
                     };
                 };

@@ -4364,6 +4364,12 @@
                                                             "kind",
                                                             "name"
                                                         ]
+                                                    },
+                                                    "quick_replies": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
                                                     }
                                                 },
                                                 "required": [

@@ -33,6 +33,13 @@
           },
           "required": ["kind", "name"],
           "additionalProperties": false
+        },
+        "quickReplies": {
+          "type": "array",
+          "description": "Časy z nabídky Báry jako tlačítka (#1815): text tlačítka je zároveň zpráva, která z ťuknutí odejde. Jen u poslední zprávy, po které zákazník nepsal.",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "maxItems": 4
         }
       },
       "required": ["type", "id", "text", "cursor", "author"],

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTimes;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Support\Time\IsoTimeRange;
@@ -43,7 +44,7 @@ use Carbon\CarbonImmutable;
  * sleva a sliby mimo kalendář jdou dál na kartu.“ Tvrzení nic nepodrží ani nedomluví; cena nebo termín
  * vedle něj pošlou odpověď na kartu svou třídou rizika a „mluvím jen já“ dál navrhne vždy.
  */
-final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry
+final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry, OffersTimes
 {
     public const string NAME = 'free_window';
 
@@ -122,6 +123,24 @@ final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry
         }
 
         return self::TAKEN;
+    }
+
+    /** Vyjmenované začátky, které se do okna vejdou; celé okno (bez `starts_at`) žádný konkrétní čas nenabízí (#1815). */
+    public function offeredStarts(array $claim): array
+    {
+        $window = $this->window($claim);
+        if ($window === null) {
+            return [];
+        }
+        $starts = [];
+        foreach (self::starts($claim['starts_at'] ?? null) as $start) {
+            $during = self::during($window, $start);
+            if ($during !== null) {
+                $starts[] = $during->start;
+            }
+        }
+
+        return $starts;
     }
 
     public function riskType(): string

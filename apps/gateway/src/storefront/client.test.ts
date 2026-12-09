@@ -32,17 +32,32 @@ class FakeSocket {
  * Skript tak, jak ho dostane prohlížeč, spuštěný nad falešným DOM. Odhalí i kód, který by v
  * obyčejném skriptu neběžel (třeba `import`).
  */
-async function browser() {
+async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) => Promise<unknown> = async () => ({ type: 'opaqueredirect', ok: false })) {
   FakeSocket.opened = [];
   const { app } = await start({});
   const script = await (await fetch(`http://127.0.0.1:${app}/storefront-client.js`)).text();
 
+  /** Prvek falešného DOM: stačí to, co skript používá. */
+  const element = (tag: string) => {
+    const handlers: (() => void)[] = [];
+    const node = {
+      tag, textContent: '', type: '', disabled: false, removed: false, children: [] as unknown[], attributes: {} as Record<string, string>,
+      setAttribute: (name: string, value: string) => { node.attributes[name] = value; },
+      addEventListener: (_: string, handler: () => void) => { handlers.push(handler); },
+      append: (child: unknown) => { node.children.push(child); },
+      remove: () => { node.removed = true; },
+      click: () => { for (const handler of handlers) handler(); },
+    };
+
+    return node;
+  };
+  const appended: ReturnType<typeof element>[] = [];
   const replies: string[] = [];
   const typing = { textContent: '' };
-  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza' } };
+  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token' } };
   const nodes: Record<string, unknown> = {
     '#storefront-live': view,
-    '#storefront-replies': { append: (node: { textContent: string }) => replies.push(node.textContent) },
+    '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p') replies.push(node.textContent); } },
     '#storefront-typing': typing,
   };
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -56,7 +71,7 @@ async function browser() {
   const document = {
     visibilityState: 'visible',
     querySelector: (selector: string) => nodes[selector] ?? null,
-    createElement: () => ({ textContent: '' }),
+    createElement: element,
     addEventListener: on,
   };
   const window = {
@@ -70,9 +85,10 @@ async function browser() {
     addEventListener: on,
   };
 
-  runInNewContext(script, { document, window, location: { href: 'http://vyloha.test/podlahy' }, URL, WebSocket: FakeSocket, Math, JSON, Set, String });
+  runInNewContext(script, { document, window, location: { href: 'http://vyloha.test/podlahy' }, URL, URLSearchParams, fetch: fetchTo, WebSocket: FakeSocket, Math, JSON, Set, String });
 
   return {
+    appended,
     replies,
     typing,
     document,
@@ -200,4 +216,48 @@ it('po zavření stránky nezkouší připojení a při návratu z cache se vrá
 
   page.fire('pageshow', { persisted: true });
   expect(FakeSocket.opened).toHaveLength(2);
+});
+
+const offer = (id: string, cursor: string, quickReplies: string[]) => ({ ...message(id, cursor, { kind: 'assistant', name: 'Bára' }), quickReplies });
+const offerGroup = (page: Awaited<ReturnType<typeof browser>>) => page.appended.filter((node) => node.tag === 'div');
+
+it('časy z nabídky jsou skutečná tlačítka ve skupině s popiskem; ťuknutí odešle text tlačítka a nabídka zmizí', async () => {
+  const sent: { url: string; body: URLSearchParams }[] = [];
+  const page = await browser(async (url, init) => {
+    sent.push({ url, body: init.body });
+
+    return { type: 'opaqueredirect', ok: false };
+  });
+
+  page.last().deliver(offer('a', '1:1', ['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 12:00']));
+  const [group] = offerGroup(page);
+  const buttons = group?.children as ReturnType<typeof page.appended.at>[];
+  expect(group?.attributes).toEqual({ role: 'group', 'aria-label': 'Nabídnuté časy' });
+  expect(buttons.map((button) => [button?.tag, button?.type, button?.textContent])).toEqual([
+    ['button', 'button', 'Beru středa 11. 11. v 10:00'], ['button', 'button', 'Beru středa 11. 11. ve 12:00'],
+  ]);
+
+  buttons[1]?.click();
+  buttons[0]?.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.url).toBe('http://vyloha.test/podlahy');
+  expect(Object.fromEntries(sent[0]?.body ?? [])).toEqual({ _token: 'csrf-token', text: 'Beru středa 11. 11. ve 12:00' });
+  expect(group?.removed).toBe(true);
+});
+
+it('další zpráva nabídku zruší a odmítnuté ťuknutí tlačítka vrátí k použití', async () => {
+  const page = await browser(async () => ({ type: 'basic', ok: false }));
+
+  page.last().deliver(offer('a', '1:1', ['Beru středa 11. 11. v 10:00']));
+  const [first] = offerGroup(page);
+  const button = first?.children[0] as { click: () => void; disabled: boolean };
+  button.click();
+  expect(button.disabled).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(button.disabled).toBe(false);
+  expect(first?.removed).toBe(false);
+
+  page.last().deliver(message('b', '2:1'));
+  expect(first?.removed).toBe(true);
 });

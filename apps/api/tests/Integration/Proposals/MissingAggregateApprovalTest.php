@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\StoredEvent;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -97,6 +98,9 @@ it('ModelNotFoundException mimo akci příkazu karta nezakryje: vyřízení se v
 
     app(EventConsumers::class)->run();
 
+    // Ven projde právě holá ModelNotFoundException (ne jiná chyba z obalu a ne RejectedMissingAggregate).
+    Exceptions::assertReported(fn (ConsumerFailed $e) => $e->getPrevious() instanceof ModelNotFoundException && ! $e->getPrevious() instanceof RejectedMissingAggregate);
+    Exceptions::assertReportedCount(1);
     expect(TestCommand::$executed)->toHaveCount(1)
         ->and(Proposals::load($a, $approval)->settled_at)->toBeNull()
         ->and(array_column(missingAggregateSteps($a), 'kind'))->toBe(['proposed'])

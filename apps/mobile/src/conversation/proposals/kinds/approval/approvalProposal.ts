@@ -7,10 +7,12 @@ import { invoiceFace } from './invoice/invoiceFace';
 
 const texts = proposalTexts.approval;
 
-const replyTextOf = ({ reply }: ProposalAnswer) => {
+const replyTextOf = (input: ProposalAnswer) => {
+  const { reply } = input;
   const text = typeof reply === 'object' && reply !== null && !Array.isArray(reply) ? reply.text : undefined;
 
-  return typeof text === 'string' ? { preview: text } : {};
+  // Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038).
+  return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
 
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
@@ -51,10 +53,11 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * (`unavailable`, třeba faktura s odhadem sazby, #1507), schválení je vypnuté s tím důvodem; odpovědět jde dál.
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
+ * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
+  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
   const sentence = text ?? ownSentence;
   if (sentence === undefined) return null;
   const { approval, replies } = choicesFrom(
@@ -75,6 +78,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
       },
     },
     ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }) } } : {}),
+    ...(toCustomer ? { toCustomer } : {}),
     replies,
   };
 };

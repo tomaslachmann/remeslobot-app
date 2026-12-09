@@ -10,4 +10,6 @@ export type CommandFace = {
   readonly preview?: string;
   readonly card?: Pick<CardContent, 'lead' | 'text' | 'rows' | 'total'> & { readonly spoken?: string };
   readonly unavailable?: string;
+  /** Schválení pošle zákazníkovi zprávu řemeslníkovým jménem (#1038): karta pak u zákazníka se zákazem kontaktu upozorní. */
+  readonly toCustomer?: boolean;
 };

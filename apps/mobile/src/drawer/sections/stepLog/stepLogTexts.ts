@@ -42,8 +42,8 @@ export const stepLogTexts = {
   /** Druh, který aplikace ještě nezná (novější server). */
   unknownKind: (detail: string | null) => detail ?? 'udělala',
   /**
-   * Co krok byl: příkaz (`command`), jinak zpráva, kterou nese, jinak druh návrhu, ze kterého vznikl
-   * (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
+   * Co krok byl: příkaz (`command`), jinak co změnil (`change`), jinak zpráva, kterou nese, jinak druh
+   * návrhu, ze kterého vznikl (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
    */
   subjects: {
     message: subject('Zpráva', ({ dative }) => `Zpráva ${dative}`),
@@ -63,6 +63,9 @@ export const stepLogTexts = {
     approval: subject('Návrh ke schválení', ({ accusative }) => `Návrh pro ${accusative}`),
     question: subject('Otázka pro tebe', ({ genitive }) => `Otázka ohledně ${genitive}`),
     notice: subject('Oznámení pro tebe', ({ dative }) => `Oznámení kvůli ${dative}`),
+    /** Krok bez příkazu, zprávy i návrhu: co změnil, říká `change` (#1038). Zákazník Báře zakázal psát, nebo jí to zase dovolil. */
+    contact_refused: subject('Zákaz zpráv od Báry', ({ accusative }) => `Zákaz zpráv od Báry pro ${accusative}`),
+    contact_allowed: subject('Zrušení zákazu zpráv od Báry', ({ accusative }) => `Zrušení zákazu zpráv od Báry pro ${accusative}`),
   },
   /** Krok, jehož příkaz aplikace nezná. */
   unknownSubject: subject('Krok', ({ accusative }) => `Krok pro ${accusative}`),
@@ -108,6 +111,8 @@ export const stepLogTexts = {
     initiation_closed: yours('jsi jí psaní zákazníkům sama od sebe vypnula', 'jsi jí psaní zákazníkům sama od sebe vypnul'),
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
     silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
+    /** Zákaz kontaktu (#1038): zprávu od Báry dispečer stáhl, protože zákazník mezitím zprávy od ní zakázal. */
+    contact_refused: anyone('zákazník nechce zprávy od Báry'),
   } as Readonly<Record<string, ByGender<string>>>,
   /** Vrácení, které server odmítl (`code`); jiný kód řekne větou ze serveru. */
   undoRefused: {

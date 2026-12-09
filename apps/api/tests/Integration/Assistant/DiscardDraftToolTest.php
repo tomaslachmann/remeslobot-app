@@ -24,6 +24,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -332,18 +333,22 @@ $approveAfterDelete = function (string $draft, string $card): void {
     app(EventConsumers::class)->run();
 };
 
-it('schválení karty faktury po zahozeném konceptu skončí čistě: karta failed, nic se nevystaví, exekutor neopakuje', function () use ($approveAfterDelete) {
+// Věta, se kterou karta skončila: krok deníku vyřízení (#1874, review #1875 L4).
+$settledReason = fn (string $card): mixed => CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->value('result'))['reason'] ?? null;
+
+it('schválení karty faktury po zahozeném konceptu skončí čistě: karta failed, nic se nevystaví, exekutor neopakuje', function () use ($approveAfterDelete, $settledReason) {
     $draft = ($this->proposeInvoice)($this->job);
     $card = (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('status', ProposalStatus::Pending->value)->value('id'));
 
     $approveAfterDelete->call($this, $draft, $card);
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settledReason->call($this, $card))->toBe('Koncept faktury neexistuje.')
         ->and(DocumentDrafts::count($this->scene->company, 'documents'))->toBe(0)
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('consumer', 'proposals.executor')->count())->toBe(0);
 });
 
-it('schválení karty dobropisu po zahozeném konceptu skončí čistě: karta failed, žádný dobropis, exekutor neopakuje', function () use ($approveAfterDelete) {
+it('schválení karty dobropisu po zahozeném konceptu skončí čistě: karta failed, žádný dobropis, exekutor neopakuje', function () use ($approveAfterDelete, $settledReason) {
     $invoice = CreditNotes::invoice($this->scene->company);
     $job = DocumentDrafts::load($this->scene->company, $invoice)->job_id;
     BlindFake::knows($job, 'zakázka z přípravy testu');
@@ -357,6 +362,7 @@ it('schválení karty dobropisu po zahozeném konceptu skončí čistě: karta f
     $approveAfterDelete->call($this, $credit, $card);
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settledReason->call($this, $card))->toBe('Koncept dobropisu neexistuje.')
         ->and(DocumentDrafts::count($this->scene->company, 'documents'))->toBe(1)
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('consumer', 'proposals.executor')->count())->toBe(0);
 });

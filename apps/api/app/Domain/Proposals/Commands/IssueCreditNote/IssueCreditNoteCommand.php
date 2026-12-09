@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\IssueCreditNote;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
@@ -16,8 +17,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
-use App\Domain\Proposals\Commands\MissingAggregateRejection;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -42,7 +43,7 @@ use Illuminate\Support\Str;
  * TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu `RaiseProposal`, výmaz osobních údajů ho musí
  * najít i tam.
  */
-final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind, ReportsOutcome
+final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'issue_credit_note';
 
@@ -139,6 +140,13 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        return MissingAggregateRejection::of(fn () => $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature), self::CODE, self::DRAFT_GONE);
+        return $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature);
+    }
+
+    public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection
+    {
+        $draft = $input['document_id'] ?? null;
+
+        return is_string($draft) && $missing->concerns(Document::class, $draft) ? new Rejection(self::CODE, self::DRAFT_GONE) : null;
     }
 }

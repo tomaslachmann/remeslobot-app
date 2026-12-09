@@ -14,6 +14,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 
 /**
@@ -23,10 +24,11 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * nabízí, a zapíše se stejným rozhodnutím ({@see Decisions::answerByAgreement()}), takže příkaz karty provede
  * vykonavatel stejně jako po ťuknutí; vedle odpovědi zůstane znak, že odpověděla dohoda, ne on.
  *
- * Co dohoda schvaluje, se bere z karty, ne od volajícího (review #1858 S1): první nabízená odpověď, po které karta
- * provede příkaz hlásící se k dohodě ({@see GrantedByAgreement}), a akce, které ten příkaz provede. Brána dohod
- * ({@see RiskPolicy}: povolení oblasti) musí povolit každou z nich pro jejího zákazníka ({@see ConcernsCustomer}), stejně
- * jako u akce, kterou by Bára provedla sama. Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
+ * Co dohoda schvaluje, se bere z karty, ne od volajícího (review #1858 S1): první nabízená odpověď, která je souhlasem
+ * (závazná, {@see Answer::$binding}) a po které karta provede příkaz hlásící se k dohodě ({@see GrantedByAgreement}), a
+ * akce, které ten příkaz provede. Brána dohod ({@see RiskPolicy::decideAction()}: povolení oblasti) musí povolit každou
+ * z nich pro jejího zákazníka ({@see ConcernsCustomer}); akce, která zákazníka nedeklaruje ani není výslovně bez něj,
+ * povolení nedostane, stejně jako pod stropem verdiktu. Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
  * dodame defaulty“): karta bez takového příkazu i karta, jejíž akci dohoda nepovolí, zůstane čekat na řemeslníka
  * (`not_granted`). Souhlas s kartou, která chce podpis, neprojde (`signature_required`). Třída `FreeForUser` jako
  * odpověď větou: akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
@@ -47,14 +49,15 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
         $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
         $type = app(ProposalTypes::class)->get($proposal->type);
         foreach ($type->answerOptions($proposal)->choices as $choice) {
-            $actions = self::grantedActions($proposal, $type->answer($proposal, $choice)->value);
+            $accepted = $type->answer($proposal, $choice);
+            // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
+            $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];
             if ($actions === []) {
                 continue;
             }
             $policy = app(RiskPolicy::class);
             foreach ($actions as $action) {
-                $customer = $action instanceof ConcernsCustomer ? $action->customerId() : null;
-                if (! $policy->decide($context->actor, $action::class, $customer)->granted) {
+                if (! $policy->decideAction($context->actor, $action)->granted) {
                     throw self::notGranted();
                 }
             }

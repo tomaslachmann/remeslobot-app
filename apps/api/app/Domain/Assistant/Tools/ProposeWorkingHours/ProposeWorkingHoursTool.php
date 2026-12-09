@@ -10,7 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
-use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -61,7 +61,7 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
         .'Den, o kterém řekl, že nepracuje, pošli s prázdným seznamem ranges. '
         .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec, nejdřív se zeptej a nic nenavrhuj ani nezapisuj. '
         .'scope je company, pokud řemeslník nic jiného neřekl: „pracuju“ znamená pracovní dobu firmy. Jen me, když výslovně řekne, že doba platí jen pro něj a firma má jinou; firma musí mít pracovní dobu už nastavenou. '
-        .'Zapíše se až po jeho souhlasu. '.AnswerCardTool::ON_CARD_OR_HERE;
+        .'Zapíše se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string WITHDRAWN = 'Pracovní doba už je zapsaná přesně takhle, není co měnit. Čekající kartu s jinou dobou jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';

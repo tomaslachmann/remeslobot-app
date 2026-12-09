@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\BankAccounts\BankAccount;
@@ -88,7 +89,7 @@ function signatureRequestCard(mixed $test): string
 /** Řemeslník napíše `$text`, Bára zavolá `$replies`; vrátí výsledky nástrojů [text bez řádku o zbylých voláních, chyba]. */
 function signatureRequestTurn(mixed $test, string $text, Reply ...$replies): array
 {
-    $model = TradesmanTurns::ask($test->scene, $text, [...$replies, Reply::withText(AnswerCardTool::IN_PHONE)]);
+    $model = TradesmanTurns::ask($test->scene, $text, [...$replies, Reply::withText(CardAnswerHints::IN_PHONE)]);
     Turns::drainEvents();
 
     return array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model));

@@ -7,7 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -38,7 +38,7 @@ final readonly class ReversePaymentTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne storno zapsané platby, když řemeslník řekne, že platba nebyla (spletl se, zákazník nezaplatil, platba se vrátila). '
-        .'Platba se nesmaže, označí se jako stornovaná a doklad bude znovu k úhradě. Storno vždy potvrdí řemeslník. '.AnswerCardTool::ON_CARD_OR_HERE.' '
+        .'Platba se nesmaže, označí se jako stornovaná a doklad bude znovu k úhradě. Storno vždy potvrdí řemeslník. '.CardAnswerHints::ON_CARD_OR_HERE.' '
         .'Platby zakázky najde nástroj sám; když jich je víc, vrátí je a ty se zeptej, kterou myslí.';
 
     private const string SCHEMA = '{"type":"object","properties":{'

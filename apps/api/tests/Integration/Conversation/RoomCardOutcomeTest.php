@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
@@ -18,12 +19,14 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -460,4 +463,27 @@ it('karta bez tahu stažená členem firmy: záznam je v rozhovoru toho, kdo ji 
     expect(Proposals::load($this->scene->company, $card)->turn_id)->toBeNull();
     expectOutcomeWithoutTurn($this->scene);
     expect(outcomeCue($this->scene, $card))->not->toBeNull();
+});
+
+it('neprovedená karta druhu, který registr už nezná, tah nespustí (#1861)', function () {
+    $card = looseCard($this->scene, ['fail' => true]);
+    outcomeDecide($this->scene, $card, 'approve');
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
+
+    $starts = CompanyContext::run($this->scene->company->id, fn () => app(CardConversation::class)->startsTurn(Proposals::load($this->scene->company, $card)));
+
+    expect($starts)->toBeFalse();
+});
+
+it('neprovedená karta, na kterou odpověděla jeho zpráva: důvod nese jen výsledek od systému, jeho zpráva v historii ne (#1861)', function () {
+    $scene = $this->scene;
+    $card = looseCard($scene, ['fail' => true]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Pošli to.'], $card);
+    outcomeDecide($scene, $card, 'approve');
+
+    $history = CompanyContext::run($scene->company->id, fn () => UserContext::run($scene->workerId, fn () => app(EntryDigest::class)->briefs(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()), 'Europe/Prague')));
+    $said = collect($history)->firstWhere('text', 'Pošli to.');
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($said['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?'])->not->toHaveKey('failure_reason');
 });

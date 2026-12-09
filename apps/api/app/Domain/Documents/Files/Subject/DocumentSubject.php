@@ -26,7 +26,7 @@ final class DocumentSubject implements FileSubject
         return AggregateLookup::exists(Document::class, $id);
     }
 
-    public function jobId(string $id): string
+    public function jobId(string $id): ?string
     {
         return AggregateLookup::find(Document::class, $id)->job_id;
     }

@@ -97,7 +97,8 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             return null;
         }
         $facts = $this->billing->facts($document);
-        $customer = Job::query()->whereKey($document->job_id)->value('customer_person_id');
+        // TODO(#1879): zákazník z dokladu (`DocumentCustomer`), aby ho měl i doklad bez zakázky.
+        $customer = $document->job_id === null ? null : Job::query()->whereKey($document->job_id)->value('customer_person_id');
 
         return [
             'address' => $address->toString(),
@@ -110,7 +111,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'outstanding_hellers' => $facts->outstanding,
             'currency' => $facts->currency,
             'billing_state' => $facts->state->value,
-            'job' => (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
+            'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => is_string($customer) ? (new RecordAddress(PeopleRecordKind::NAME, $customer))->toString() : null,
         ];
     }

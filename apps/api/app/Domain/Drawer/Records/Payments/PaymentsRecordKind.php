@@ -132,7 +132,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
                 'invoice' => (new RecordAddress(InvoicesRecordKind::NAME, $document['id']))->toString(),
                 'number' => $document['number'],
                 'allocated_hellers' => $document['amount'],
-                'job' => (new RecordAddress(JobsRecordKind::NAME, $document['job_id']))->toString(),
+                'job' => $document['job_id'] === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document['job_id']))->toString(),
                 'customer' => $document['customer_id'] === null ? null : (new RecordAddress(PeopleRecordKind::NAME, $document['customer_id']))->toString(),
             ], $this->factsOf($payment)->documents),
         ];

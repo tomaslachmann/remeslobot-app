@@ -4,7 +4,7 @@ import { DocumentLines, figureList, type DocumentSection } from '@/conversation/
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { countForm } from '@/text/countForm';
-import { amountOf } from '@/text/figures';
+import { amountOf, ibanOf } from '@/text/figures';
 import { channelKinds, channelNamed } from '@/ui/conversation/channel/channelKinds';
 
 const texts = proposalTexts.invoice;
@@ -47,34 +47,32 @@ function addressOf(address: Json | undefined): string | undefined {
   return textOf([street, city, textOf(address.country)].filter(Boolean).join(', '));
 }
 
-const notesOf = (title: string, reasons: readonly string[]): DocumentSection[] => (reasons.length === 0 ? [] : [{ title, figures: reasons.map((label) => ({ label })) }]);
-
 /**
  * Karta „Vystavit a poslat“ (`issue_invoice`, #1507) ze vstupu karty (`InvoiceCardInput` na serveru): komu, kudy
  * odejde, platba a splatnost, položky se sazbami a rekapitulací DPH a k úhradě. Částky jsou z API, karta nic
  * nepočítá. Co vystavení brání (`preview.blockers`), řekne karta nad položkami a schválení vypne s tímhle důvodem;
  * stejně tak položka s odhadnutou sazbou, kdyby ji server mezi důvody neposlal. Upozornění, která vystavení nebrání,
- * karta ukáže, jen když nic nebrání. Náhled, který tahle verze aplikace nepřečte, karta neukáže a schválit nejde:
- * souhlas s něčím, co nejde přečíst, nesmí být na jedno ťuknutí. Celý náhled (odběratel, účet, součty) je po podržení.
+ * karta ukáže pod důvody (jednou, nahoře). Náhled, který tahle verze aplikace nepřečte, karta neukáže a schválit nejde:
+ * souhlas s něčím, co nejde přečíst, nesmí být na jedno ťuknutí. Celý náhled (údaje odběratele nad jméno, účet, součty) je po podržení a ukáže jen to, co karta nahoře neříká.
  */
 export function invoiceFace(input: ProposalAnswer): CommandFace {
   const preview = objectOf(input.preview);
-  const figures = preview && documentFigures(preview);
+  const { payable } = input;
+  const figures = preview && isAmount(payable) ? documentFigures(preview, payable) : undefined;
   const blockers = reasonsOf(preview?.blockers);
   const warnings = reasonsOf(preview?.warnings);
-  const { payable } = input;
   if (preview === undefined || figures === undefined || blockers === undefined || warnings === undefined || !isAmount(payable)) return { unavailable: texts.unreadable, card: { text: { body: texts.unreadable } } };
   const buyer = objectOf(preview.buyer);
   const name = textOf(buyer?.name) ?? texts.nameless;
   const account = objectOf(preview.bank_account);
   const payment = paymentOf(input);
   const stops = blockers.length > 0 ? blockers : figures.lines.some(({ estimated }) => estimated) ? [texts.estimatedRate] : [];
-  const notes = stops.length > 0 ? { title: texts.blocked, reasons: stops } : { title: texts.warnings, reasons: warnings };
+  const notes = { title: stops.length > 0 ? texts.blocked : texts.warnings, reasons: [...stops, ...warnings] };
+  const iban = textOf(account?.iban);
+  // Celý náhled je jen to, co karta nahoře neříká: odběratel nad rámec jména a bankovní účet; důvody jsou na kartě.
   const sections: DocumentSection[] = [
-    { title: texts.buyer, figures: [{ label: name }, ...figure(texts.ico, textOf(buyer?.ico)), ...figure(texts.dic, textOf(buyer?.dic)), ...figure(texts.address, addressOf(objectOf(buyer?.address)))] },
-    { title: texts.payment, figures: [...payment, ...figure(texts.account, textOf(account?.number)), ...figure(texts.iban, textOf(account?.iban))] },
-    ...notesOf(texts.blocked, stops),
-    ...notesOf(texts.warnings, warnings),
+    { title: texts.buyerDetails, figures: [...figure(texts.ico, textOf(buyer?.ico)), ...figure(texts.dic, textOf(buyer?.dic)), ...figure(texts.address, addressOf(objectOf(buyer?.address)))] },
+    { title: texts.bankAccount, figures: [...figure(texts.account, textOf(account?.number)), ...figure(texts.iban, iban && ibanOf(iban))] },
   ];
   const value = amountOf(payable);
 

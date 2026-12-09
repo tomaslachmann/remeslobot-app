@@ -36,3 +36,6 @@ export function decimalOf(value: string): string | undefined {
 
 /** Sazba nebo sleva z bazických bodů (setin procenta): 2100 je „21 %“, 1250 „12,5 %“. */
 export const percentOf = (basisPoints: number): string => `${decimalComma(basisPoints / 100)}${NBSP}%`;
+
+/** IBAN po čtyřech znacích oddělených mezerou, ať se na mobilu láme na mezeře, ne uprostřed čísla. Jen zobrazení. */
+export const ibanOf = (iban: string): string => (iban.replaceAll(/\s+/g, '').match(/.{1,4}/g) ?? []).join(' ');

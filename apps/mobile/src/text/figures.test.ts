@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { amountOf, decimalOf, percentOf } from './figures';
+import { amountOf, decimalOf, ibanOf, percentOf } from './figures';
 
 /* Částky, množství a sazby z API se jen zapíší, nic se nepočítá ani nezaokrouhluje (#1507). */
 
@@ -44,4 +44,9 @@ it.each([
   [0, '0 %'],
 ])('sazba %i bazických bodů je „%s“', (basisPoints, text) => {
   expect(spaced(percentOf(basisPoints))).toBe(text);
+});
+
+it('IBAN se zobrazí po čtyřech znacích a mezery ve vstupu se sjednotí', () => {
+  expect(ibanOf('CZ6501000000000123456789')).toBe('CZ65 0100 0000 0001 2345 6789');
+  expect(ibanOf('CZ65 0100 0000 0001 2345 67')).toBe('CZ65 0100 0000 0001 2345 67');
 });

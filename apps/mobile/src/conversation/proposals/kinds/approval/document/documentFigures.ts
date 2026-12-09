@@ -22,7 +22,7 @@ export type DocumentFigure = { readonly label: string; readonly value?: string }
 export type DocumentFigures = {
   readonly lines: readonly DocumentLine[];
   readonly recap: readonly DocumentRecap[];
-  /** Základ, DPH celkem, celkem a zaokrouhlení (jen když není nulové) v tomhle pořadí. */
+  /** Základ a DPH celkem (jen u plátce), celkem (neplátci jen když se liší od k úhradě) a zaokrouhlení (jen když není nulové). */
   readonly sums: readonly DocumentFigure[];
 };
 
@@ -79,7 +79,7 @@ function allOf<Item>(items: readonly Json[], read: (item: Json) => Item | undefi
  * opatrně: chybí-li cokoli, co karta ukazuje, nebo doklad nemá položky, je výsledek `undefined` a karta položky
  * neukáže vůbec, ne napůl. Nic se nepočítá: každá částka je z API.
  */
-export function documentFigures(preview: Json): DocumentFigures | undefined {
+export function documentFigures(preview: Json, payable: number): DocumentFigures | undefined {
   const { base, vat, total, cash_rounding: rounding } = preview;
   const lineItems = objectsOf(preview.lines);
   const recapItems = objectsOf(preview.recap);
@@ -89,7 +89,7 @@ export function documentFigures(preview: Json): DocumentFigures | undefined {
   if (lines === undefined || lines.length === 0 || recap === undefined || !isAmount(base) || !isAmount(vat) || !isAmount(total)) return undefined;
   const sums = [
     ...(untaxed ? [] : [{ label: texts.base, value: amountOf(base) }, { label: texts.vatTotal, value: amountOf(vat) }]),
-    { label: texts.total, value: amountOf(total) },
+    ...(untaxed && total === payable ? [] : [{ label: texts.total, value: amountOf(total) }]),
     ...(isAmount(rounding) && rounding !== 0 ? [{ label: texts.cashRounding, value: amountOf(rounding) }] : []),
   ];
 

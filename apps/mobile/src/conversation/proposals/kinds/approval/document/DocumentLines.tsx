@@ -35,18 +35,20 @@ export const figureList = (figures: readonly DocumentFigure[]) =>
 /**
  * Položky dokladu v kartě schválení (#1507; karta nabídky #1532 ji použije jako další modul): u každé název,
  * „množství × cena“, sazba a částka, u odhadnuté sazby viditelně „sazba je odhad“, pod nimi rekapitulace DPH.
- * Podržení položky ukáže celý náhled (příběh 41): součty a části, které podá doklad, rozbalené přímo v kartě, takže
- * je vidí i potvrzovací list před podpisem. Podržení je jen zkratka: totéž udělá viditelné tlačítko „Celý náhled“,
+ * Podržení položky ukáže celý náhled (příběh 41; jen rozbalí, sbalí ho tlačítko): součty a části, které podá doklad, rozbalené přímo v kartě, takže
+ * je vidí i potvrzovací list před podpisem. Náhled ukáže jen to, co karta nahoře neříká; když nic takového není, tlačítko ani podržení nic nedělá. Podržení je jen zkratka: totéž udělá viditelné tlačítko „Celý náhled“,
  * které najde i čtečka, a „Skrýt náhled“ ho zase sbalí. Nic se nepočítá, všechno jsou hotové texty
  * z {@link documentFigures}.
  */
-export function DocumentLines({ figures, sections }: Props) {
+export function DocumentLines({ figures, sections: all }: Props) {
   const [open, setOpen] = useState(false);
+  const sections = all.filter(({ figures: each }) => each.length > 0);
+  const hasPreview = figures.sums.length > 0 || sections.length > 0;
 
   return (
     <View>
-      <DividedRows look="widget">{figureRows(figures, () => setOpen(true))}</DividedRows>
-      {open ? (
+      <DividedRows look="widget">{figureRows(figures, () => hasPreview && setOpen(true))}</DividedRows>
+      {open && hasPreview ? (
         <View style={styles.preview}>
           <DividedRows look="widget">{figureList(figures.sums)}</DividedRows>
           {sections.map(({ title, figures: each }) => (
@@ -59,9 +61,11 @@ export function DocumentLines({ figures, sections }: Props) {
           ))}
         </View>
       ) : null}
-      <View style={styles.action}>
-        <Button variant="outline" size="S" label={open ? texts.hidePreview : texts.preview} {...(open ? {} : { accessibilityHint: texts.previewHint })} onPress={() => setOpen(!open)} />
-      </View>
+      {hasPreview ? (
+        <View style={styles.action}>
+          <Button variant="outline" size="S" label={open ? texts.hidePreview : texts.preview} {...(open ? {} : { accessibilityHint: texts.previewHint })} onPress={() => setOpen(!open)} />
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -109,7 +109,6 @@ const nonPayer = (preview: ProposalAnswer) => ({
 
 it('neplátce DPH: karta neukáže sazby, rekapitulaci ani „DPH celkem“, jen částky a k úhradě', async () => {
   const card = await showCard(withPreview(nonPayer));
-  await tap(buttonNamed(card, 'Celý náhled'));
   const shown = shownOf(card);
 
   expect(shown).toContain('24 m² × 350 Kč');
@@ -141,13 +140,19 @@ it.each([
   expect(approveOf(card)?.props.accessibilityHint).toBe('Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.');
 });
 
-it('celý náhled ukáže v kartě viditelné tlačítko i podržení položky: odběratel, platba, účet a součty', async () => {
-  const card = await showCard(invoiceProposal());
-  const preview = ['Dlouhá 12, 110 00 Praha', 'Účet', '123456789/0100', 'IBAN', 'Základ', '9 400 Kč', 'DPH celkem', 'Celkem'];
+it('celý náhled ukáže v kartě viditelné tlačítko i podržení položky: údaje odběratele, účet a součty, nic podruhé', async () => {
+  const warning = 'Na faktuře bude chybět údaj o zápisu v rejstříku.';
+  const card = await showCard(withPreview((preview) => ({ ...preview, warnings: [{ code: 'registry_entry_missing', reason: warning }], bank_account: { number: '123456789/0100', iban: 'CZ6501000000000123456789' } })));
+  const preview = ['Odběratel', 'Dlouhá 12, 110 00 Praha', 'Bankovní účet', 'Účet', '123456789/0100', 'IBAN', 'CZ65 0100 0000 0001 2345 6789', 'Základ', '9 400 Kč', 'DPH celkem', 'Celkem'];
   expect(shownOf(card)).not.toContain('123456789/0100');
+  const before = shownOf(card);
 
   await tap(buttonNamed(card, 'Celý náhled'));
-  expect(shownOf(card)).toEqual(expect.arrayContaining(preview));
+  const open = shownOf(card);
+  expect(open).toEqual(expect.arrayContaining(preview));
+  for (const repeated of ['Jan Novák', 'Platba', 'Splatnost', 'Upozornění', warning]) {
+    expect(open.filter((text) => text === repeated)).toHaveLength(before.filter((text) => text === repeated).length);
+  }
 
   await tap(buttonNamed(card, 'Skrýt náhled'));
   expect(shownOf(card)).not.toContain('123456789/0100');
@@ -155,4 +160,24 @@ it('celý náhled ukáže v kartě viditelné tlačítko i podržení položky: 
   const line = labelledOf(card).find((node) => String(node.props.accessibilityLabel).startsWith('Pokládka vinylu'));
   await act(async () => line?.props.onLongPress());
   expect(shownOf(card)).toEqual(expect.arrayContaining(preview));
+});
+
+it('odběratel jen se jménem, bez účtu a neplátce bez rozdílu k úhradě: v náhledu není nic navíc, tlačítko chybí', async () => {
+  const card = await showCard(withPreview((preview) => ({ ...nonPayer(preview), buyer: { name: 'Karel Beneš' }, bank_account: null })));
+
+  expect(buttonNamed(card, 'Celý náhled')).toBeUndefined();
+  expect(shownOf(card)).not.toEqual(expect.arrayContaining(['Odběratel']));
+  expect(shownOf(card)).not.toContain('Celkem');
+});
+
+it('neplátce s účtem: náhled je jen bankovní účet, bez řádku Celkem, a upozornění je jednou', async () => {
+  const warning = 'Na faktuře bude chybět údaj o zápisu v rejstříku.';
+  const card = await showCard(withPreview((preview) => ({ ...nonPayer(preview), buyer: { name: 'Karel Beneš' }, warnings: [{ code: 'registry_entry_missing', reason: warning }] })));
+  await tap(buttonNamed(card, 'Celý náhled'));
+  const shown = shownOf(card);
+
+  expect(shown).toEqual(expect.arrayContaining(['Bankovní účet', 'Účet', 'IBAN']));
+  expect(shown).not.toContain('Odběratel');
+  expect(shown).not.toContain('Celkem');
+  expect(shown.filter((text) => text === warning)).toHaveLength(1);
 });

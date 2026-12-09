@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Karta „Vystavit a poslat“ (#1507) z tvaru vstupu `issue_invoice` (#1160): komu a kudy, platba, položky se sazbou,
- * rekapitulace DPH a k úhradě. Podržení položky nebo „Celý náhled“ otevře list s odběratelem, účtem a součty.
+ * rekapitulace DPH a k úhradě. Podržení položky nebo „Celý náhled“ rozbalí v kartě jen to, co nahoře není (údaje odběratele nad jméno, bankovní účet, součty); sbalit jde tlačítkem. Když nic takového není, tlačítko chybí.
  */
 export const States: Story = {
   name: 'Stavy',

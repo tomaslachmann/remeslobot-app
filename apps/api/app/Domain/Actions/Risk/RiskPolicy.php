@@ -81,16 +81,17 @@ final readonly class RiskPolicy
         if ($outsideJob !== null) {
             return $outsideJob;
         }
-        $decision = $this->decideAction($actor, $action);
         if ($action instanceof ConcernsCustomer) {
+            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu.
             $customerId = $action->customerId();
+            $decision = $this->decide($actor, $action::class, $customerId);
             $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
             $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
 
             return $ceiling->scopeRefusal($decision, $inScope) ?? $ceiling->refusal($decision);
         }
 
-        return $ceiling->refusal($decision);
+        return $ceiling->refusal($this->decideAction($actor, $action));
     }
 
     /**

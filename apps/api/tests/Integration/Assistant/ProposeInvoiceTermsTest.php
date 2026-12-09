@@ -136,6 +136,7 @@ it('řečená lhůta platí, bez ní 14 dní převodem', function (array $input,
     'řekl 30 dní' => [['due_days' => 30], ['cashless', 30]],
     'nic neřekl' => [[], ['cashless', 14]],
     '0 dní' => [['due_days' => 0], ['cashless', 0]],
+    '365 dní, horní mez' => [['due_days' => 365], ['cashless', 365]],
 ]);
 
 it('nic neřekl: podmínky z poslední faktury zákazníka i na jinou zakázku, dobropis se nepočítá', function () {
@@ -190,6 +191,7 @@ it('podmínky mimo meze nebo cizí účet: nic se nezapíše a Bára dostane dů
         ->and(($this->drafts)())->toBe([])
         ->and(($this->cards)())->toBe([]);
 })->with([
+    '366 dní, těsně nad mezí' => [fn () => ['due_days' => 366], 'Lhůta splatnosti musí být 0 až 365 dní.'],
     '400 dní' => [fn () => ['due_days' => 400], 'Lhůta splatnosti musí být 0 až 365 dní.'],
     'záporná lhůta' => [fn () => ['due_days' => -1], 'Lhůta splatnosti musí být 0 až 365 dní.'],
     'účet jiné firmy' => [fn () => ['bank_account_id' => Issuing::bankAccount(Companies::create('Svoboda'))], SaidPaymentTerms::UNKNOWN_ACCOUNT],

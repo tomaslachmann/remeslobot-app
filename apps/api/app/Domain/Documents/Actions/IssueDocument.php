@@ -71,7 +71,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public int $expectedVersion,
         public int $payable,
         public string $previewDigest,
-        public PaymentMethod $paymentMethod = PaymentMethod::Cashless,
+        public PaymentMethod $paymentMethod = PaymentTerms::DEFAULT_METHOD,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
         public ?string $bankAccountId = null,
         public ?string $approvedMessage = null,
@@ -79,7 +79,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     ) {}
 
     /** Přímé vystavení: zařízení podepisuje obsah akce. */
-    public static function direct(string $documentId, int $expectedVersion, int $payable, string $previewDigest, PaymentMethod $paymentMethod = PaymentMethod::Cashless, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): self
+    public static function direct(string $documentId, int $expectedVersion, int $payable, string $previewDigest, PaymentMethod $paymentMethod = PaymentTerms::DEFAULT_METHOD, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): self
     {
         return new self($documentId, $expectedVersion, $payable, $previewDigest, $paymentMethod, $dueDays, $bankAccountId);
     }

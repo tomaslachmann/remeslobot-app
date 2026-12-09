@@ -137,7 +137,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
             $input = $restored->proposalId === null ? null : CompanyContext::run($company, fn () => data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input'));
             $draft = CompanyContext::run($company, fn () => Document::query()->find(data_get($input, 'document_id')));
 
-            return $draft instanceof Document ? $this->card($call, $run, $draft, InvoiceTerms::ofCard($input) ?? new InvoiceTerms, '') : $restored;
+            // Obnovený tah vrátí už založenou kartu dřív, než se podmínky použijí (`CommandCards::raise`): výchozí se jen předávají.
+            return $draft instanceof Document ? $this->card($call, $run, $draft, new InvoiceTerms, '') : $restored;
         }
         $job = CompanyContext::run($company, fn () => InvoiceJob::of($call, $run->turn));
         if ($job instanceof ToolOutcome) {

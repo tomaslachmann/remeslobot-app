@@ -10,7 +10,7 @@ import { buttonNamed, byType, labelledOf, readableOf, renderNative, tap, textsOf
 import { provideServices } from '@/testSupport/servicesMock';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
-import { emptyAgreements, fullAgreements, waitingRule } from './agreementsFixtures';
+import { emptyAgreements, fullAgreements, rule, waitingRule } from './agreementsFixtures';
 import type { DrawerAgreements } from './agreementsParts';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -54,6 +54,8 @@ type Screen = Awaited<ReturnType<typeof openAgreements>>['screen'];
 const headingsOf = (screen: Screen) => visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'header').map((node) => node.children.join(''));
 const labelsOf = (screen: Screen) => readableOf(screen).map((node) => String(node.props.accessibilityLabel));
 const changeButtons = (screen: Screen) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'Změnit');
+/** Návrh z novějšího serveru bez věty: kontrakt ho nezná, proto přetypování. */
+const unreadable = () => ({ ...waitingRule('p-new', 'x', '2026-11-01T10:00:00+01:00'), payload: { text: null, command: { type: 'brand_new_command', input: {} } } }) as unknown as OpenProposal;
 
 it('čte dohody jedním dotazem a ukáže pět oddílů v pořadí z návrhu', async () => {
   const { screen, server } = await openAgreements(serving(fullAgreements));
@@ -77,12 +79,15 @@ it('každá položka čtečce řekne, co je, a hned za ní je „Změnit“', as
     '„Zákazníkům piš jen ve všední dny 8–18.“, výchozí · celá firma · 1. 11. · platí natvrdo',
     '„Kolínko“ = přechodová lišta 120 Kč, z hovoru 4. 10.',
     'Zákazníkům píšeš krátce a vykáš, můj postřeh 20. 10.',
-    'Faktury Novákovi mám posílat e-mailem, ne SMS. Platí to?, čeká od 30. 10.',
   ]) {
     expect(labels).toContain(label);
     expect(after(label)).toBe('Změnit');
   }
-  expect(changeButtons(screen)).toHaveLength(9);
+  // Čekající návrh se schvaluje nebo odmítá v rozhovoru, proto „Odpovědět“.
+  expect(labels).toContain('Faktury Novákovi mám posílat e-mailem, ne SMS. Platí to?, čeká od 30. 10.');
+  expect(after('Faktury Novákovi mám posílat e-mailem, ne SMS. Platí to?, čeká od 30. 10.')).toBe('Odpovědět');
+  expect(changeButtons(screen)).toHaveLength(8);
+  expect(buttonNamed(screen, 'Odpovědět')).toBeDefined();
 });
 
 it('„Změnit“ otevře rozhovor s Bárou, druhé ťuknutí už nic nepošle', async () => {
@@ -96,11 +101,11 @@ it('„Změnit“ otevře rozhovor s Bárou, druhé ťuknutí už nic nepošle',
   expect(server.requests).toHaveLength(1);
 });
 
-it('v Dohodách není vypínač ani formulář: kromě „Změnit“ jsou tlačítka jen obrazovky (zpět, mluvit)', async () => {
+it('v Dohodách není vypínač ani formulář: kromě „Změnit“ a „Odpovědět“ jsou tlačítka jen obrazovky (zpět, mluvit)', async () => {
   const { screen } = await openAgreements(serving(fullAgreements));
   const buttons = touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel);
 
-  expect(new Set(buttons.filter((label) => label !== 'Změnit'))).toEqual(new Set(['Zpět do šuplíku', 'Mluvit']));
+  expect(new Set(buttons.filter((label) => label !== 'Změnit' && label !== 'Odpovědět'))).toEqual(new Set(['Zpět do šuplíku', 'Mluvit']));
   expect(byType(screen, 'Switch')).toEqual([]);
   // Jediné pole je lišta, kterou se mluví s Bárou; přihrádka žádné nepřidá.
   expect(byType(screen, 'TextInput').length).toBeLessThanOrEqual(1);
@@ -121,11 +126,57 @@ it('nová firma: prázdné stavy oddílů, „Čeká na tvoje ano“ chybí a pe
 });
 
 it('oddíl „Čeká na tvoje ano“ je jen, když něco čeká; návrh, který aplikace neumí ukázat, se nepočítá', async () => {
-  // Druh příkazu z novějšího serveru bez věty: kontrakt ho nezná, proto přetypování.
-  const unknown = { ...waitingRule('p-new', 'x', '2026-11-01T10:00:00+01:00'), payload: { text: null, command: { type: 'brand_new_command', input: {} } } } as unknown as OpenProposal;
-  const { screen } = await openAgreements(serving({ ...emptyAgreements, waiting: [unknown] }));
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, waiting: [unreadable()] }));
 
   expect(headingsOf(screen)).not.toContain('4 · Čeká na tvoje ano');
+});
+
+it('nerozumitelná karta ve „Čeká na tvoje ano“ se přeskočí, srozumitelná zůstane', async () => {
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, waiting: [unreadable(), waitingRule('p-ok', 'Platí to?', '2026-10-30T18:00:00+01:00')] }));
+
+  expect(headingsOf(screen)).toContain('4 · Čeká na tvoje ano');
+  expect(labelsOf(screen)).toContain('Platí to?, čeká od 30. 10.');
+  expect(touchableOf(screen).filter((node) => node.props.accessibilityLabel === 'Odpovědět')).toHaveLength(1);
+});
+
+it('pravidlo z jiného roku nese rok; neznámý původ pravidla slovo nemá, ale pravidlo zůstane', async () => {
+  const { screen } = await openAgreements(
+    serving({
+      ...emptyAgreements,
+      rules: [rule('old', 'Piš stručně.', 'sentence', '2025-09-03T10:00:00+02:00'), rule('new', 'Vykej.', 'brand_new_origin' as DrawerAgreements['rules'][number]['origin'], '2026-09-03T10:00:00+02:00')],
+    }),
+  );
+
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['„Piš stručně.“, z tvé věty · celá firma · 3. 9. 2025 · řídím se tím', '„Vykej.“, celá firma · 3. 9. · řídím se tím']));
+});
+
+it('když server poslal samostatnost, kterou aplikace nezná, oddíl se neukáže a netvrdí „Na všechno se ptám“', async () => {
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, autonomy: [{ area: 'weather', level: 'alone', allows: true }] }));
+
+  expect(headingsOf(screen)).toEqual(['Dohody', '1 · Pravidla', '2 · Co se naučila', '3 · Pevné hranice']);
+  expect(textsOf(screen)).not.toContain('Na všechno se ptám');
+});
+
+it('pevné hranice samé neznámé: oddíl se neukáže', async () => {
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, fixed_boundaries: [{ code: 'brand_new_boundary' }] }));
+
+  expect(headingsOf(screen)).not.toContain('5 · Pevné hranice');
+  expect(textsOf(screen)).not.toContain('Tyhle nejdou vypnout.');
+});
+
+it('strop zahajovaných zpráv nula říká, že Bára sama nezačne, ne „nejvýš žádnou zprávu“', async () => {
+  const { screen } = await openAgreements(serving({ ...emptyAgreements, fixed_boundaries: [{ code: 'initiated_daily_limit', per_day: 0 }] }));
+
+  expect(labelsOf(screen)).toContain('Sama zákazníkům psát nezačne');
+});
+
+it('paměť je jen první stránka: s dalšími stránkami to pod seznamem řekne, bez nich ne', async () => {
+  const more = await openAgreements(serving({ ...fullAgreements, learned: { ...fullAgreements.learned, next_cursor: 'dalsi' } }));
+  expect(textsOf(more.screen)).toContain('Tohle je posledních 2. Na starší se zeptej Báry.');
+  await unmountAll();
+
+  const all = await openAgreements(serving(fullAgreements));
+  expect(textsOf(all.screen).some((text) => text.startsWith('Tohle je posledních'))).toBe(false);
 });
 
 it('pevné hranice jen z kódů serveru, s hodinami a stropem ze serveru, bez „Změnit“ a se zámkem', async () => {

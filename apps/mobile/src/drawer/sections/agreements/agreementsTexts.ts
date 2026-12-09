@@ -38,10 +38,14 @@ export const agreementsTexts = {
     title: 'Co se naučila',
     empty: { title: 'Zatím jsem se nic nenaučila', message: 'Co mi řekneš nebo co uvidím opakovaně, si zapíšu sem.' },
     forget: 'Řekni „tohle zapomeň“ a Bára to smaže.',
+    /** Server posílá první stránku; počet je z délky seznamu. */
+    olderOnRequest: (shown: number) => `Tohle je posledních ${shown}. Na starší se zeptej Báry.`,
   },
   waiting: {
     title: 'Čeká na tvoje ano',
     since: (date: string) => `čeká od ${date}`,
+    /** Návrh se schvaluje nebo odmítá v rozhovoru, proto ne „Změnit“. */
+    respond: 'Odpovědět',
   },
   fixedBoundaries: {
     title: 'Pevné hranice',
@@ -51,6 +55,7 @@ export const agreementsTexts = {
     quietHours: (from: string, until: string) => `Mezi ${from} a ${until} zákazníkům sama nezačne`,
     initiatedDailyLimit: (messages: string) => `Sama zahájí nejvýš ${messages} zákazníkovi denně`,
     messages: { zero: 'žádnou zprávu', one: 'zprávu', few: 'zprávy', many: 'zpráv' },
+    neverInitiates: 'Sama zákazníkům psát nezačne',
     noDiscountCancelDocument: 'Slevu, storno ani doklad neudělá sama',
   },
 };

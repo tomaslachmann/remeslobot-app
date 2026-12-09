@@ -19,25 +19,32 @@ const sentences: Readonly<Record<string, (boundary: Boundary) => string | undefi
   money_never_alone: () => texts.moneyNeverAlone,
   says_it_is_ai: () => texts.saysItIsAi,
   quiet_hours: ({ from, until }) => (from === undefined || until === undefined ? undefined : texts.quietHours(from, until)),
-  initiated_daily_limit: ({ per_day: perDay }) => (perDay === undefined ? undefined : texts.initiatedDailyLimit(countForm(perDay, texts.messages))),
+  initiated_daily_limit: ({ per_day: perDay }) => (perDay === undefined ? undefined : perDay === 0 ? texts.neverInitiates : texts.initiatedDailyLimit(countForm(perDay, texts.messages))),
   no_discount_cancel_document: () => texts.noDiscountCancelDocument,
 };
+
+/** Hranice, které aplikace umí říct větou, v pořadí ze serveru; kód, který nezná, nebo bez čísla pro větu se přeskočí. */
+function sentencesOf({ fixed_boundaries: boundaries }: DrawerAgreements): readonly { readonly code: string; readonly sentence: string }[] {
+  return boundaries.flatMap((boundary) => {
+    const sentence = Object.hasOwn(sentences, boundary.code) ? sentences[boundary.code]?.(boundary) : undefined;
+
+    return sentence === undefined ? [] : [{ code: boundary.code, sentence }];
+  });
+}
 
 /**
  * Pevné hranice (návrh 33b): co Bára nikdy neudělá sama, jen ty, které pošle server, v jeho pořadí. Nejdou
  * vypnout ani změnit, proto u nich „Změnit“ není a pod nimi je zámek s „Tyhle nejdou vypnout.“ Kód, který
- * aplikace nezná, se přeskočí. Okno zpráv firmy (8–18) mezi nimi není: mění se, patří k pravidlům (#295).
+ * aplikace nezná, se přeskočí; bez jediné věty se oddíl neukáže. Okno zpráv firmy (8–18) mezi nimi není: mění se, patří k pravidlům (#295).
  */
 function FixedBoundariesBody({ agreements }: AgreementsPartProps) {
-  const rows = agreements.fixed_boundaries.flatMap((boundary) => {
-    const sentence = Object.hasOwn(sentences, boundary.code) ? sentences[boundary.code]?.(boundary) : undefined;
-
-    return sentence === undefined ? [] : [<ListRow key={boundary.code} title={sentence} />];
-  });
-
   return (
     <View style={styles.boundaries}>
-      {rows.length === 0 ? null : <RowGroup>{rows}</RowGroup>}
+      <RowGroup>
+        {sentencesOf(agreements).map(({ code, sentence }) => (
+          <ListRow key={code} title={sentence} />
+        ))}
+      </RowGroup>
       <View style={styles.locked}>
         <Icon name="lock" size={drawerSizes.logIconSize} tint={colors.text.gray} />
         <Text style={styles.note}>{texts.locked}</Text>
@@ -52,4 +59,4 @@ const styles = StyleSheet.create({
   note: { ...typography.footnote, color: colors.text.gray },
 });
 
-export const fixedBoundariesPart: AgreementsPart = { title: texts.title, shown: ({ fixed_boundaries: boundaries }) => boundaries.length > 0, Body: FixedBoundariesBody };
+export const fixedBoundariesPart: AgreementsPart = { title: texts.title, shown: (agreements) => sentencesOf(agreements).length > 0, Body: FixedBoundariesBody };

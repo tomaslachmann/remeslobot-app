@@ -23,7 +23,7 @@ function WaitingBody({ agreements, onChange }: AgreementsPartProps) {
 
         return sentence === undefined
           ? []
-          : [<ListRow key={proposal.id} title={sentence} subtitle={texts.since(shortDate(calendarDay(dateOf(proposal.created_at))))} action={{ label: agreementsTexts.change, onPress: onChange }} />];
+          : [<ListRow key={proposal.id} title={sentence} subtitle={texts.since(shortDate(calendarDay(dateOf(proposal.created_at))))} action={{ label: texts.respond, onPress: onChange }} />];
       })}
     </RowGroup>
   );

@@ -15,7 +15,7 @@ const texts = agreementsTexts.learned;
  * větou Báře, proto pod seznamem „Řekni „tohle zapomeň“…“ a u položky „Změnit“.
  */
 function LearnedBody({ agreements, onChange, now }: AgreementsPartProps) {
-  const { items } = agreements.learned;
+  const { items, next_cursor: nextCursor } = agreements.learned;
   if (items.length === 0) return <EmptyState {...texts.empty} />;
 
   return (
@@ -26,6 +26,7 @@ function LearnedBody({ agreements, onChange, now }: AgreementsPartProps) {
         ))}
       </RowGroup>
       <Text style={styles.note}>{texts.forget}</Text>
+      {nextCursor === null ? null : <Text style={styles.note}>{texts.olderOnRequest(items.length)}</Text>}
     </View>
   );
 }

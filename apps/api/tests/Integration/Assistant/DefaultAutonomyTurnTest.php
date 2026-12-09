@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
@@ -205,13 +206,13 @@ it('výchozí dohody dají povolení jen oblasti termínů: cena, sleva i šablo
     'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
 ]);
 
-// #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“) ve firmě s výchozími dohodami nic nemění.
+// #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“); část C přidala zrušení termínu z pokynu řemeslníka.
 it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
     $scene = defaultAutonomyBase();
     $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);
     $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, $scene->customerId)));
 
-    expect($granted)->toBe([HoldAppointment::class])
+    expect($granted)->toBe([CancelForTradesman::class, HoldAppointment::class])
         ->and(app(RiskPolicy::class)->decide($forUser, RecordManualPayment::class, $scene->customerId)->verdict->value)->toBe('propose');
 });
 

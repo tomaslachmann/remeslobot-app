@@ -10,6 +10,8 @@ import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingVi
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
 import { mapHint, openMap } from '@/places/map/openMap';
+import { AssignmentPanel } from './assignment/AssignmentPanel';
+import type { AssignmentState } from './assignment/useRoomAssignment';
 import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
@@ -21,6 +23,8 @@ import { roomTexts } from './roomTexts';
 type Props = {
   state: RoomHistoryState;
   composer: ComposerState;
+  /** Přiřazení místnosti bez člověka a věta po něm (#477). */
+  assignment: AssignmentState;
   now: Date;
   onBack: () => void;
   onNarrow: (jobId: string | null) => void;
@@ -30,7 +34,7 @@ type Props = {
 
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
- * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
+ * s pilulkou Báry, v místnosti bez člověka volba přiřazení (#477), filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
  * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
  * řekne, co se stalo.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
@@ -38,7 +42,7 @@ type Props = {
  * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
  * `ScreenKeyboardAvoidingView`.
  */
-export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRetry }: Props) {
+export function RoomView({ state, composer, assignment, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
   const site = room ? roomSite(room, jobId) : null;
@@ -54,6 +58,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
             <HeaderPill kind="bara" {...back} />
           </View>
         )}
+        {room ? <AssignmentPanel unassigned={room.person === null} assignment={assignment} now={now} /> : null}
         {room && room.jobs.length > 0 ? (
           <View style={styles.filter}>
             <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />

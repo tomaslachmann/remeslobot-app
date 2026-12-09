@@ -64,6 +64,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | podpis přesně ve 22:00:00, v noci změny času, u firmy v jiném pásmu | noc i ráno v čase firmy (review #1865 L5) |
  * | firma okno zpráv vypnula, podpis v noci | ráno není: zpráva odejde hned jako dřív (rozhodnutý okraj orchestrátora 9. 12. 2026, `MorningSend::holdsFollowUp()`) |
  * | zpráva čekající na ráno se vrátí, stáhne nebo neodejde | věta řekne, že odkaz neodešel, ne „odchází“ (review #1865 S1) |
+ * | zpráva čekající na ráno ráno odejde (`held_until` zůstane) | věta „Odkaz na ni odchází zákazníkovi SMS.“, ne „odejde … v …“ |
  */
 
 uses(CleanDatabase::class);
@@ -272,6 +273,18 @@ it('zpráva s fakturou, která čeká na ráno, se mezitím vrátí nebo stáhne
     'ráno ji dispečer stáhne' => [fn (Company $company, string $id) => CompanyActions::run($company, new RunStatement("update room_messages set status = 'withdrawn', status_reason = 'silent' where id = ?", [$id])), ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'],
     'odeslání selže' => [fn (Company $company, string $id) => CompanyActions::run($company, new RunStatement("update room_messages set status = 'failed', status_reason = 'rejected' where id = ?", [$id])), ' Zákazníkovi neodešla, poslat ji nešlo.'],
 ]);
+
+it('zpráva s fakturou, která čekala na ráno, ráno odejde: věta řekne, že odkaz odchází, ne kdy odejde', function () {
+    Outbound::at('2026-12-01 23:00');
+    $proposal = ($this->card)();
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+
+    CompanyActions::run($this->company, new RunStatement("update room_messages set status = 'sent' where id = ?", [$message->id]));
+
+    expect($message->held_until)->not->toBeNull()
+        ->and(($this->spoken)($proposal))->toEndWith(' Odkaz na ni odchází zákazníkovi SMS.');
+});
 
 it('firma okno zpráv vypnula: ráno není, zpráva s fakturou podepsanou v noci odejde hned jako dřív', function () {
     expect(Outbound::window($this->company, [])->ok())->toBeTrue();

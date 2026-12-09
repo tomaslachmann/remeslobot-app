@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $profile->name }}</title>
 </head>
-@php($received = 'Zpráva byla přijata.')
 <body>
+    @php($received = 'Zpráva byla přijata.')
     <main>
         <h1>{{ $profile->name }}</h1>
         @if ($profile->trade !== null)
@@ -16,9 +16,10 @@
             <p>Působnost: {{ $profile->region }}</p>
         @endif
         @if ($sent)
-            {{-- S JS vidí zákazník svou zprávu v rozhovoru; potvrzení je jen pro stránku bez něj. --}}
+            {{-- S živým spojením vidí zákazník svou zprávu v rozhovoru; potvrzení je jen bez JS a bez spojení (klient ho ukáže). --}}
             @if ($gateway !== '')
                 <noscript><p role="status">{{ $received }}</p></noscript>
+                <p id="storefront-received" role="status" hidden>{{ $received }}</p>
             @else
                 <p role="status">{{ $received }}</p>
             @endif

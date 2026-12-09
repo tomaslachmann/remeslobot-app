@@ -9,6 +9,7 @@ class FakeSocket {
   static opened: FakeSocket[] = [];
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
+  onopen: (() => void) | null = null;
   closedByClient = false;
 
   constructor(readonly url: URL) {
@@ -17,6 +18,10 @@ class FakeSocket {
 
   deliver(event: unknown): void {
     this.onmessage?.({ data: JSON.stringify(event) });
+  }
+
+  open(): void {
+    this.onopen?.();
   }
 
   drop(code = 1006): void {
@@ -54,11 +59,13 @@ async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) =
   const appended: ReturnType<typeof element>[] = [];
   const replies: string[] = [];
   const typing = { textContent: '' };
+  const received = { hidden: true };
   const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token' } };
   const nodes: Record<string, unknown> = {
     '#storefront-live': view,
     '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p') replies.push(node.textContent); } },
     '#storefront-typing': typing,
+    '#storefront-received': received,
   };
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   const on = (name: string, listener: (event: unknown) => void) => {
@@ -91,6 +98,7 @@ async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) =
     appended,
     replies,
     typing,
+    received,
     document,
     fire,
     timers,
@@ -294,4 +302,55 @@ it('výpadek spojení při odeslání tlačítka (fetch odmítne) tlačítka vr�
   expect(group?.removed).toBe(false);
   expect(group?.hidden).toBe(false);
   expect(page.appended.filter((node) => node.textContent.startsWith('Vy:')).every((node) => node.removed)).toBe(true);
+});
+
+it('dvě ťuknutí za sebou nezanechají osiřelý ani zdvojený řádek; zprávy z API nahrazují nejstarší první', async () => {
+  const page = await browser();
+  const texts = ['Ve středu 11. listopadu v 10:00', 'Ve čtvrtek 12. listopadu v 10:00'];
+  const rows = () => page.appended.filter((node) => node.textContent.startsWith('Vy:'));
+
+  page.last().deliver(offer('a', '1:1', [texts[0] ?? '']));
+  (offerGroup(page)[0]?.children[0] as { click: () => void }).click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Nová nabídka dřív, než první ťuknutí potvrdilo API.
+  page.last().deliver(offer('b', '2:1', [texts[1] ?? '']));
+  (offerGroup(page)[1]?.children[0] as { click: () => void }).click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(rows().map((node) => [node.textContent, node.removed])).toEqual([[`Vy: ${texts[0]}`, false], [`Vy: ${texts[1]}`, false]]);
+
+  page.last().deliver({ type: 'message', id: 'c1', text: texts[0], cursor: '3:1', author: { kind: 'customer', name: '' } });
+  expect(rows().map((node) => node.removed)).toEqual([true, false, false]);
+  page.last().deliver({ type: 'message', id: 'c2', text: texts[1], cursor: '4:1', author: { kind: 'customer', name: '' } });
+  expect(rows().map((node) => node.removed)).toEqual([true, true, false, false]);
+});
+
+it('odmítnuté fetch odebere jen řádek svého ťuknutí, ne druhého čekajícího', async () => {
+  let calls = 0;
+  const page = await browser(() => (++calls === 1 ? new Promise((_, reject) => setTimeout(() => reject(new Error('offline')), 5)) : new Promise(() => undefined)));
+  const rows = () => page.appended.filter((node) => node.textContent.startsWith('Vy:'));
+
+  page.last().deliver(offer('a', '1:1', ['První']));
+  (offerGroup(page)[0]?.children[0] as { click: () => void }).click();
+  page.last().deliver(offer('b', '2:1', ['Druhý']));
+  (offerGroup(page)[1]?.children[0] as { click: () => void }).click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(rows().map((node) => [node.textContent, node.removed])).toEqual([['Vy: První', true], ['Vy: Druhý', false]]);
+});
+
+it('bez živého spojení klient ukáže potvrzení odeslání, s fungujícím spojením zůstane skryté', async () => {
+  const broken = await browser();
+  expect(broken.received.hidden).toBe(true);
+  broken.last().drop();
+  expect(broken.received.hidden).toBe(false);
+
+  const working = await browser();
+  working.last().open();
+  working.last().drop();
+  expect(working.received.hidden).toBe(true);
+
+  const delivering = await browser();
+  delivering.last().deliver(message('a', '1:1'));
+  delivering.last().drop();
+  expect(delivering.received.hidden).toBe(true);
 });

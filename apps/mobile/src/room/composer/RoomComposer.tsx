@@ -19,8 +19,6 @@ const look = askFieldLooks.typing;
 /**
  * Psaní zákazníkovi pod historií (17b „Píšu sám“): pole, čip kanálu, šipka Odeslat a věta, kudy
  * a jak zpráva odejde. Když není kudy psát, řekne proč a pole neukáže (rozhodnutí manažera k #180).
- * Zákazníkovi, který nechce zprávy od Báry, nad polem připomene, že od řemeslníka mu zpráva odejde
- * (#1038); odeslání nic neblokuje.
  * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181) a „mluvím jen já“ (#182).
  */
 export function RoomComposer({ room, composer }: Props) {

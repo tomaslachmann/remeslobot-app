@@ -1,38 +1,19 @@
 <?php
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Result;
-use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
-use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\TurnFailed;
-use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
-use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\PayloadSchema;
-use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\Question\QuestionContentModule;
-use App\Domain\Proposals\Types\Question\QuestionContents;
-use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -54,7 +35,6 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
-use Tests\Support\Proposals\ChainStepCommand;
 use Tests\Support\Rules;
 
 /*
@@ -70,9 +50,9 @@ use Tests\Support\Rules;
  * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“, u zákazníka „mluvím jen já“, s dohodou jen pro jiného zákazníka | karta čeká na řemeslníka, beze změny |
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
- * | karta, která s termínem nesouvisí (otázka, schválení zprávy, řetěz bez kroku termínu) | dohoda o termínech ji neschválí (`not_granted`) |
- * | k úkonu termínu vede jen možnost, která souhlas není; akce bez deklarace zákazníka | dohoda kartu neschválí (`not_granted`) |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
+ *
+ * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
  */
 
 uses(CleanDatabase::class);
@@ -284,48 +264,6 @@ it('obnovený tah se stejným klíčem: druhou odpověď dohodou nezapíše a je
         ->and(byAgreementNextTurn($scene))->toBe(0);
 });
 
-it('karta, která s termínem nesouvisí, se dohodou o termínech schválit nedá (review #1858 S1)', function (string $type, array $payload) {
-    ChainStepCommand::register();
-    $scene = byAgreementScene();
-    $card = Proposals::id(Proposals::raise($scene->company, $type, $payload, $scene->workerId, subjectType: 'conversation'));
-    Turns::drainEvents();
-
-    $result = CompanyActions::run($scene->company, new AnswerCardByAgreement($card), actor: Actor::assistantFor($scene->company->id, $scene->workerId));
-
-    expect($result->rejectionCode(''))->toBe(AnswerCardByAgreement::NOT_GRANTED)
-        ->and(Proposals::load($scene->company, $card)->status)->toBe(ProposalStatus::Pending);
-})->with([
-    'otázka' => ['question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['Ano, zrušit', 'Ne']]],
-    'schválení zprávy' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]]],
-    'řetěz bez kroku termínu' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'chain', 'input' => ['steps' => [
-        ['type' => ChainStepCommand::NAME, 'input' => []], ['type' => ChainStepCommand::NAME, 'input' => []],
-    ]]]]],
-]);
-
-it('dohoda zapíše jen souhlas: k podržení času vede jen možnost, která souhlas není, a karta čeká (review #1858 kolo 2 L1)', function () {
-    byAgreementTestModules();
-    $scene = byAgreementScene();
-    $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'test_other_time', 'text' => 'Nabídnout jiný čas?', 'job_id' => $scene->jobId, 'worker_user_id' => $scene->workerId], $scene->workerId, subjectType: 'conversation'));
-    Turns::drainEvents();
-
-    $result = CompanyActions::run($scene->company, new AnswerCardByAgreement($card), actor: Actor::assistantFor($scene->company->id, $scene->workerId));
-
-    expect($result->rejectionCode(''))->toBe(AnswerCardByAgreement::NOT_GRANTED)
-        ->and(Proposals::load($scene->company, $card)->status)->toBe(ProposalStatus::Pending);
-});
-
-it('akce, která zákazníka nedeklaruje ani není výslovně bez něj, povolení dohody nedostane (review #1858 kolo 2 L2)', function () {
-    byAgreementTestModules();
-    $scene = byAgreementScene();
-    $card = Proposals::id(Proposals::raise($scene->company, 'approval', ['text' => 'Udělat to?', 'command' => ['type' => 'test_granted_by_agreement', 'input' => []]], $scene->workerId, subjectType: 'conversation'));
-    Turns::drainEvents();
-
-    $result = CompanyActions::run($scene->company, new AnswerCardByAgreement($card), actor: Actor::assistantFor($scene->company->id, $scene->workerId));
-
-    expect($result->rejectionCode(''))->toBe(AnswerCardByAgreement::NOT_GRANTED)
-        ->and(Proposals::load($scene->company, $card)->status)->toBe(ProposalStatus::Pending);
-});
-
 it('odpověď zapsaná dohodou není jeho výrok, i když kartu vyřídila za něj (#1613 část C)', function (bool $byAgreement, ?string $said, string $via) {
     $scene = byAgreementScene();
     $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['Ano, zrušit', 'Ne']], $scene->workerId, subjectType: 'conversation'));
@@ -354,81 +292,4 @@ it('odpověď zapsaná dohodou není jeho výrok, i když kartu vyřídila za n�
 function byAgreementAnswers(Appointments $scene, string $card): int
 {
     return CompanyContext::run($scene->company->id, fn () => DB::table('domain_events')->where('aggregate_id', $card)->where('type', 'proposal.answered')->count());
-}
-
-/**
- * Moduly jen pro testy kola 2 (review #1858): příkaz `test_granted_by_agreement` hlásící se k dohodě (se zakázkou
- * v obsahu podrží čas jako nabídka, bez ní vydá akci v oblasti termínů, která zákazníka nedeklaruje) a obsah otázky
- * `test_other_time`, jehož jediná možnost „jiný čas“ k tomu příkazu vede, ale souhlas není.
- */
-function byAgreementTestModules(): void
-{
-    $command = new class implements GrantedByAgreement
-    {
-        public function name(): string
-        {
-            return 'test_granted_by_agreement';
-        }
-
-        public function validate(array $input, SubjectRef $subject): void {}
-
-        public function requiresSignature(): bool
-        {
-            return false;
-        }
-
-        public function actor(ApprovedCommand $command): Actor
-        {
-            return Actor::tradesman($command->companyId, $command->approvedBy);
-        }
-
-        public function execute(Actor $actor, ApprovedCommand $command): Result
-        {
-            return new Result(Outcome::Ok, null);
-        }
-
-        public function grantedActions(array $input): array
-        {
-            return [isset($input['job_id'], $input['worker_user_id'])
-                ? new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::Survey, [Appointments::slot('2026-11-11 09:00')], clearOfPending: true)
-                : new class implements Action, InAppointmentsArea, RequestUntilGranted
-                {
-                    public function handle(ActionContext $context): array
-                    {
-                        return [];
-                    }
-                }];
-        }
-    };
-    $content = new readonly class extends QuestionContentModule
-    {
-        public function name(): string
-        {
-            return 'test_other_time';
-        }
-
-        public function validate(array $payload, string $code): void {}
-
-        protected function shape(): array
-        {
-            return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT, 'job_id' => PayloadSchema::ID, 'worker_user_id' => PayloadSchema::ID]);
-        }
-
-        public function options(array $payload): array
-        {
-            return ['jiný čas'];
-        }
-
-        public function command(array $payload, array $answer): CommandCall
-        {
-            return new CommandCall('test_granted_by_agreement', ['job_id' => $payload['job_id'], 'worker_user_id' => $payload['worker_user_id']]);
-        }
-    };
-    app()->instance('test.granted_by_agreement', $command);
-    app()->instance('test.other_time', $content);
-    app()->tag(['test.granted_by_agreement'], ProposalsServiceProvider::COMMANDS);
-    app()->tag(['test.other_time'], ProposalsServiceProvider::QUESTION_CONTENTS);
-    foreach ([DeferredCommands::class, QuestionContents::class, ProposalTypes::class] as $registry) {
-        app()->forgetInstance($registry);
-    }
 }

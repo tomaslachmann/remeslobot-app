@@ -225,6 +225,9 @@ it('u neprovedené karty z místnosti bez člověka dostane Bára znění karty 
     expect($input['body'])->toBe('')
         ->and($input['in_reply_to'])->toMatchArray(['failure_reason' => 'Odpověď na hovor se říká v hovoru a písemně se neposílá.', 'approved_message' => 'Termín ještě ověřím.'])
         ->and($input['in_reply_to'])->not->toHaveKey('customer')
+        // Znění schvalovací karty nese `question` už dřív (její `text`); `answer` ne: tu nese výtah karty (`outcome.answer`).
+        ->and($input['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?'])
+        ->and($input['in_reply_to'])->not->toHaveKey('answer')
         ->and($input['outcome'])->not->toHaveKey('customer');
 });
 

@@ -187,6 +187,24 @@ it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedos
     }, true],
 ]);
 
+it('2: neprovedená karta času: řemeslníkův tah dostane znění pro člověka, bez pokynů pro tah se zákazníkem (#1861)', function () {
+    [, $request] = heldBySuggestion($this);
+    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
+    [$card] = timeCards($this);
+    takenMeanwhile($this, '2026-11-12 09:00');
+    Turns::drainEvents();
+    CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
+
+    $model = FakeModel::swap([Reply::withText('Čas už je obsazený.')]);
+    TradesmanTurns::run($this->scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($inputs)->toHaveCount(1)
+        ->and($inputs[0]['from'])->toBe('failed_decision')
+        ->and($inputs[0]['in_reply_to'])->toHaveKey('question')
+        ->and($inputs[0]['in_reply_to']['question'])->not->toContain('accepted_time')->not->toContain('appointment_id');
+});
+
 it('3: oprava vlastními slovy: navazující tah a Bára podle ní dá novou kartu, podržení se zatím nemění', function () {
     [$appointment, $request] = heldBySuggestion($this);
     otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));

@@ -17,7 +17,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -27,6 +26,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -53,12 +53,15 @@ use Tests\Support\Proposals\AcceptSignatures;
 
 uses(CleanDatabase::class);
 
+afterEach(fn () => Outbound::resetClock());
+
 beforeEach(function () {
     Proposals::registerTestModules();
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     AcceptSignatures::$messages = [];
-    $this->travelTo(CarbonImmutable::parse('2026-11-26 10:00', 'Europe/Prague'));
+    // Hodiny PHP i databáze: zpráva podepsaná v noci počká na ráno podle hodin databáze (#756 A5).
+    Outbound::at('2026-11-26 10:00');
     $this->company = Companies::create('Hájek');
     $this->draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $this->room = CreditNotes::room($this->company, $this->draft);

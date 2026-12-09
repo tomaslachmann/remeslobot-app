@@ -99,6 +99,24 @@ it('když telefon PDF neotevře, řekne to a nepředstírá úspěch', async () 
   expect(textsOf(screen)).toEqual([OPEN, documentPdfTexts.viewerFailed]);
 });
 
+it('chyba prohlížeče s `code` i `message` (nativní chyba Expo) neukáže svůj text, jen čitelnou větu', async () => {
+  const { screen, pdfs } = await openWith(() => pdfReply());
+  pdfs.show = async () => Promise.reject(Object.assign(new Error('ERR_UNAVAILABLE: Sharing is not available'), { code: 'ERR_UNAVAILABLE' }));
+
+  await tap(buttonNamed(screen, OPEN));
+
+  expect(textsOf(screen)).toEqual([OPEN, documentPdfTexts.viewerFailed]);
+});
+
+it('403 ze serveru ukáže text serveru a nic se neotevře', async () => {
+  const { screen, pdfs } = await openWith(() => ({ status: 403, body: { code: 'forbidden', message: 'Tenhle doklad nesmíš otevřít.' } }));
+
+  await tap(buttonNamed(screen, OPEN));
+
+  expect(pdfs.shown).toEqual([]);
+  expect(textsOf(screen)).toEqual([OPEN, 'Tenhle doklad nesmíš otevřít.']);
+});
+
 it('během stahování tlačítko pracuje, čtečka ho slyší jako nedostupné a další ťuknutí nic nepošle', async () => {
   let release: (reply: ReturnType<typeof pdfReply>) => void = () => undefined;
   const { screen, server, pdfs } = await openWith((_request: Recorded) => new Promise((resolve) => (release = resolve)));

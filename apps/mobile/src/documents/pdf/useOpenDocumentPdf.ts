@@ -3,17 +3,30 @@ import { isNetworkFailure, isRejection } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { documentPdfTexts } from './documentPdfTexts';
 import { fetchDocumentPdf } from './fetchDocumentPdf';
+import type { PdfViewer } from './viewer/PdfViewer';
 
 /** Co otevření řeklo: PDF se ještě připravuje (žádná chyba), nebo čitelná chyba. */
 export type DocumentPdfNotice = { kind: 'preparing' | 'failed'; text: string };
 
 export type OpenDocumentPdf = { open: () => Promise<void>; busy: boolean; notice: DocumentPdfNotice | null };
 
-const failureText = (error: unknown) => {
+/** Chyba stažení: bez sítě, text serveru, jinak obecná. Chyby prohlížeče sem nepatří (viz `showInViewer`). */
+const downloadFailureText = (error: unknown) => {
   if (isNetworkFailure(error)) return documentPdfTexts.offline;
 
   return isRejection(error) ? error.message : documentPdfTexts.viewerFailed;
 };
+
+class ViewerFailure extends Error {}
+
+/** Nativní chyby Expo mají `code` i `message` jako odmítnutí serveru, proto se z prohlížeče převádějí hned. */
+async function showInViewer(viewer: PdfViewer, fileName: string, bytes: Uint8Array) {
+  try {
+    await viewer.show(fileName, bytes);
+  } catch {
+    throw new ViewerFailure();
+  }
+}
 
 /**
  * Otevře PDF vystaveného dokladu `documentId` firmy `companyId` (#1508): stáhne ho a ukáže
@@ -35,9 +48,9 @@ export function useOpenDocumentPdf(companyId: string, documentId: string): OpenD
     try {
       const pdf = await fetchDocumentPdf(api, companyId, documentId);
       if (pdf.status === 'preparing') setNotice({ kind: 'preparing', text: documentPdfTexts.preparing });
-      else await pdfViewer.show(pdf.fileName, pdf.bytes);
+      else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes);
     } catch (error) {
-      setNotice({ kind: 'failed', text: failureText(error) });
+      setNotice({ kind: 'failed', text: error instanceof ViewerFailure ? documentPdfTexts.viewerFailed : downloadFailureText(error) });
     } finally {
       running.current = false;
       setBusy(false);

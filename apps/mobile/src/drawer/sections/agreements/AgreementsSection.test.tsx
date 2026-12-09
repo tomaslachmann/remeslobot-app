@@ -208,6 +208,23 @@ it('oblast nebo úroveň, kterou aplikace nezná, se přeskočí; úroveň, kter
   expect(textsOf(screen)).not.toContain('Na všechno se ptám');
 });
 
+it('oblasti bez dohody server pošle s úrovní ask: ukážou se jako „vždy se zeptá“ bez poznámky „zatím se stejně zeptá“', async () => {
+  const { screen } = await openAgreements(
+    serving({
+      ...emptyAgreements,
+      autonomy: [
+        { area: 'appointments', level: 'do_and_tell', allows: true },
+        { area: 'money', level: 'ask', allows: false },
+        { area: 'messages', level: 'ask', allows: false },
+      ],
+    }),
+  );
+
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Termíny, udělá a řekne', 'Peníze, vždy se zeptá', 'Zprávy, vždy se zeptá']));
+  expect(labelsOf(screen).some((label) => label.includes('zatím se stejně zeptá'))).toBe(false);
+  expect(textsOf(screen)).not.toContain('Na všechno se ptám');
+});
+
 it('když čtení spadne, přihrádka to řekne místo oddílů a jde to zkusit znovu', async () => {
   const { screen } = await openAgreements(() => 'network');
 

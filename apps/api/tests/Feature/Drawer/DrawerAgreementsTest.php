@@ -57,7 +57,12 @@ it('nová firma: jen výchozí dohoda o termínech, žádná paměť, oddíl „
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
-    expect($agreements->json('autonomy'))->toBe([['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true]])
+    // Zakladatel 9. 12. 2026: oblast bez dohody se ukáže jako „vždy se zeptá“ (úroveň ask), ne jako chybějící.
+    expect($agreements->json('autonomy'))->toBe([
+        ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'money', 'level' => 'ask', 'allows' => false],
+        ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+    ])
         // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
         ->and($agreements->json('rules'))->toBe([])
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])

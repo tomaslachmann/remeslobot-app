@@ -11,6 +11,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
@@ -48,8 +49,8 @@ final readonly class AutonomyRules implements AreaPermissions
     }
 
     /**
-     * Oblasti, o kterých pro cíl `$target` platí dohoda, s její úrovní a s tím, jestli dnes něco povolí (`allows`: úroveň
-     * jednat sama v oblasti, kterou deklaruje aspoň jeden typ úkonu); oblast bez dohody chybí (parťák se zeptá). Pro
+     * Všechny oblasti v pořadí registru s úrovní pro cíl `$target` a s tím, jestli dnes něco povolí (`allows`: úroveň
+     * jednat sama v oblasti, kterou deklaruje aspoň jeden typ úkonu); oblast bez dohody má úroveň „zeptá se“. Pro
      * zákazníka „mluvím jen já“ nebo mimo firmu nic, jako u brány. Ve firmě z `CompanyContext::run()` volajícího.
      *
      * @return list<array{area: string, level: string, allows: bool}>
@@ -70,7 +71,8 @@ final readonly class AutonomyRules implements AreaPermissions
 
     /**
      * Totéž co {@see overview()}, ke každé oblasti i ID verze dohody, ze které úroveň je: přihrádka Dohody podle toho
-     * pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Dohoda, kterou přehled nepoužil
+     * pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Oblast bez dohody je v přehledu
+     * také, s úrovní „zeptá se“ a bez ID (rozhodl zakladatel 9. 12. 2026). Dohoda, kterou přehled nepoužil
      * (třeba oblast, kterou server nezná), mezi ID není.
      *
      * @return list<array{area: string, level: string, allows: bool, version_id: ?string}>
@@ -85,10 +87,8 @@ final readonly class AutonomyRules implements AreaPermissions
         $overview = [];
         foreach ($this->areas->names() as $area) {
             $rule = AreaAgreements::onTopic($layers, $area);
-            if ($rule !== null) {
-                $level = AutonomyKind::levelOf($rule->params);
-                $overview[] = ['area' => $area, 'level' => $level, 'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true), 'version_id' => $rule->versionId];
-            }
+            $level = self::levelFrom($rule);
+            $overview[] = ['area' => $area, 'level' => $level, 'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true), 'version_id' => $rule?->versionId];
         }
 
         return $overview;
@@ -97,8 +97,12 @@ final readonly class AutonomyRules implements AreaPermissions
     /** Úroveň pro oblast `$area` a cíl `$target`; bez dohody „zeptá se“. */
     private function level(RuleTarget $target, string $area): string
     {
-        $rule = AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), $area);
+        return self::levelFrom(AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), $area));
+    }
 
+    /** Jediná definice výchozí úrovně: bez dohody se parťák zeptá. */
+    private static function levelFrom(?RuleInEffect $rule): string
+    {
         return $rule === null ? AutonomyKind::ASK : AutonomyKind::levelOf($rule->params);
     }
 

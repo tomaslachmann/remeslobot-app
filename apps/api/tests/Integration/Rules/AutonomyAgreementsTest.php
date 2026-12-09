@@ -211,21 +211,28 @@ it('akce s podpisem v povolené oblasti povolení z nepodepsané dohody nedostan
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
 });
 
-it('přehled pro složku a Šuplík: oblasti s dohodou, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
+it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     autonomyAgreed($this->scene, 'alone', 'money');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
     $overview = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview($target));
 
-    expect($overview(new RuleTarget))->toBe([
-        ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-        // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613).
-        ['area' => 'money', 'level' => 'alone', 'allows' => false],
-    ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
-        ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
-        ['area' => 'money', 'level' => 'ask', 'allows' => false],
-        ['area' => 'messages', 'level' => 'ask', 'allows' => false],
-    ]);
+    $withVersions = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget));
+
+    // Oblast bez dohody nemá ID verze, ostatní ano.
+    expect($withVersions[0]['version_id'])->not->toBeNull()
+        ->and($withVersions[1]['version_id'])->not->toBeNull()
+        ->and($withVersions[2]['version_id'])->toBeNull()
+        ->and($overview(new RuleTarget))->toBe([
+            ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
+            // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613).
+            ['area' => 'money', 'level' => 'alone', 'allows' => false],
+            ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+        ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
+            ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
+            ['area' => 'money', 'level' => 'ask', 'allows' => false],
+            ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+        ]);
 });
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz; doklad má podpis zařízení.

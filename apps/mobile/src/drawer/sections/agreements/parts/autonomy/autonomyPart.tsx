@@ -22,7 +22,7 @@ function levelsOf({ autonomy }: DrawerAgreements): readonly Level[] {
 
 /**
  * Co smí Bára sama (#1446, návrh 33a): oblast a úroveň z dohod firmy o samostatnosti, jak je pošle server.
- * Oblast bez dohody server neposílá, Bára se v ní zeptá; když neposlal jedinou, je oddíl „Na všechno se ptám“.
+ * Oblast bez dohody server pošle s úrovní „zeptá se“ (ask); když neposlal jedinou (starší server), je oddíl „Na všechno se ptám“.
  * Úroveň, která dnes nic nepovolí (`allows: false`), to řekne pod oblastí. Když server něco poslal, ale nic z toho
  * aplikace nezná, oddíl se neukáže: nemá tvrdit opak dat.
  */

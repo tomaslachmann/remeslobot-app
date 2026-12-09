@@ -189,7 +189,12 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
             DOSSIER_AGREEMENTS,
             '- (dohoda řemeslníka, rozsah person, platí od …): „Sama nezahajuj zprávy.“ Řiď se tím, jak to řemeslník chce.',
         ]))
-        ->and($dossier['autonomy'])->toBe([]);
+        // Oblast bez dohody je v přehledu s výchozí úrovní „zeptá se“ (#295, #1867).
+        ->and($dossier['autonomy'])->toBe([
+            ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
+            ['area' => 'money', 'level' => 'ask', 'allows' => false],
+            ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+        ]);
 });
 
 // Řádek 1 tabulky #261: volná dohoda je ve složce; volných platí víc najednou, tón jen nejkonkrétnější.

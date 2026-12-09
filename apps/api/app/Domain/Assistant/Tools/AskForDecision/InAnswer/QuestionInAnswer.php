@@ -30,7 +30,7 @@ final readonly class QuestionInAnswer
 {
     /** Výsledek pro model: otázka je součást odpovědi, ne karta. */
     public const string ASKED = 'Otázku řemeslník uvidí na konci tvé odpovědi a možnosti pod ní jako tlačítka. '
-        .'Do odpovědi ji znovu nepiš a možnosti nevyjmenovávej; napiš jen, co k ní patří, nebo nic. Jeho odpověď přijde jako další zpráva.';
+        .'Do odpovědi ji znovu nepiš a možnosti nevyjmenovávej; napiš jen to, co k ní patří (třeba proč se ptáš), nebo nic. Jeho odpověď přijde jako další zpráva.';
 
     /** Možnosti, které jako rychlé odpovědi neprojdou; `%d` jsou meze z {@see QuickReplies}. */
     public const string OPTIONS = 'V rozhovoru dej otázce %d až %d různých možností, každou nejvýš na %d znaků, nebo žádnou, když je otevřená. Nic se nepoložilo.';

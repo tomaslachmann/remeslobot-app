@@ -142,6 +142,15 @@ it('vlastní kartu z téhož rozhovoru Bára stáhne: řemeslník ji už nevidí
         ->and(TestCommand::$executed)->toBe([]);
 });
 
+it('kartu `question` z tahu téhož rozhovoru (založenou přímo, ne nástrojem) vezme zpátky stejně jako schvalovací', function () {
+    $turnId = withdrawToolSpokenTurn($this->scene);
+    $question = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Středu, nebo čtvrtek?', 'topic_kind' => 'other'], Proposals::room($this->scene->company), turnId: $turnId)));
+    withdrawToolDrain();
+
+    expect(withdrawToolAsk($this->scene, $question))->toBe([[WithdrawProposalTool::WITHDRAWN, false]])
+        ->and(Proposals::load($this->scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn);
+});
+
 it('ID velkými písmeny je tatáž karta', function () {
     $card = withdrawToolOwnCard($this->scene);
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Answer;
 
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
@@ -20,20 +21,26 @@ use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
  * částka, stejně jako v přemýšlení, {@see TotalsCheck}), ani tah, který jednal kartou: ťuknuté „Ano“ vedle čekající
  * karty by Bára mohla vzít jako odpověď na ni (review #1869 S3).
  */
-final readonly class AnswerBody
+final class AnswerBody
 {
+    /** Otázka tahu ({@see QuestionInAnswer::of()}) načtená jednou pro {@see text()} i {@see of()}, s ID tahu, ke kterému patří. */
+    /** @var array{question: string, options: list<string>}|null */
+    private ?array $asked = null;
+
+    private ?string $askedTurn = null;
+
     public function __construct(
-        private TotalsCheck $totals,
-        private TurnThinking $thinking,
-        private QuestionInAnswer $questions,
-        private TurnJournal $journal,
+        private readonly TotalsCheck $totals,
+        private readonly TurnThinking $thinking,
+        private readonly QuestionInAnswer $questions,
+        private readonly TurnJournal $journal,
     ) {}
 
     /** Text odpovědi tak, jak jde ke kontrole: závěrečný text modelu a za ním otázka z tahu. */
     public function text(TurnEnd $end): string
     {
         $text = trim($end->reply->text());
-        $question = $this->questions->of($end->turn)['question'] ?? '';
+        $question = $this->question($end->turn)['question'] ?? '';
 
         return $question === '' || str_contains($text, $question) ? $text : trim($text."\n\n".$question);
     }
@@ -50,11 +57,22 @@ final readonly class AnswerBody
         $turn = $end->turn;
         $summed = $this->totals->summed($turn);
         $thinking = $summed ? null : $this->thinking->of($turn);
-        $options = $this->questions->of($turn)['options'] ?? [];
+        $options = $this->question($turn)['options'] ?? [];
         $replies = $options === [] || $summed || $sent !== $composed || $this->journal->steps($turn)->proposalActedOn() !== null ? null : $options;
 
         return ['text' => $sent]
             + ($thinking === null ? [] : [EntryThinking::FIELD => $thinking->body()])
             + ($replies === null ? [] : [QuickReplies::FIELD => $replies]);
+    }
+
+    /** @return array{question: string, options: list<string>}|null */
+    private function question(AssistantTurn $turn): ?array
+    {
+        if ($this->askedTurn !== $turn->id) {
+            $this->asked = $this->questions->of($turn);
+            $this->askedTurn = $turn->id;
+        }
+
+        return $this->asked;
     }
 }

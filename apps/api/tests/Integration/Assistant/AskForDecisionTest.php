@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
@@ -179,6 +180,19 @@ it('druhá otázka v téže odpovědi se nepoloží a model se to dozví; platí
 
     expect(array_column(ReplyTurns::results($model), 1))->toBe([false, true])
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(QuestionInAnswer::ONE_PER_ANSWER)
+        ->and(decisionLastApi($this->scene))->toMatchArray(['text' => "Novák zítra nemůže.\n\n".DECISION_QUESTION, 'quick_replies' => DECISION_OPTIONS]);
+});
+
+it('dvě otázky v jedné odpovědi modelu (jedno kolo, dva nástroje): první se položí, druhá dostane chybu', function () {
+    $both = new Reply([
+        new ToolCall('call_first', AskForDecisionTool::NAME, json_encode(['topic_kind' => 'other', 'question' => DECISION_QUESTION, 'options' => DECISION_OPTIONS], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+        new ToolCall('call_second', AskForDecisionTool::NAME, json_encode(['topic_kind' => 'other', 'question' => 'Mám mu to napsat hned?', 'options' => ['Ano', 'Ne']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+    ], StopReason::ToolCall);
+    $model = decisionTurn($this->scene, 'Novák zítra nemůže.', $both);
+
+    expect(ReplyTurns::results($model)[0])->toBe([QuestionInAnswer::ASKED, false])
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith(QuestionInAnswer::ONE_PER_ANSWER)
+        ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
         ->and(decisionLastApi($this->scene))->toMatchArray(['text' => "Novák zítra nemůže.\n\n".DECISION_QUESTION, 'quick_replies' => DECISION_OPTIONS]);
 });
 

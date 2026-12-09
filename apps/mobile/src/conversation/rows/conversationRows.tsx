@@ -18,6 +18,8 @@ import type { ProposalCards } from '@/conversation/proposals/useProposals';
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { QuickReplies, type QuickReplyActions } from '@/conversation/quickReplies/QuickReplies';
+import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesPlacement';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 
@@ -35,6 +37,8 @@ export type RowBase = {
   readonly complete: boolean;
   /** Text ze serveru, ne náhled ze streamu: ten může být useknutý, čtečka počká na záznam. */
   readonly final: boolean;
+  /** Rychlé odpovědi pod větou (#1817): jen u poslední zprávy rozhovoru, kterou napsala Bára; jinde chybí. */
+  readonly quickReplies?: readonly string[];
 };
 
 /**
@@ -84,6 +88,8 @@ export type RowActions = {
   readonly replyAttachment: (proposal: OpenProposal) => CardReplyAttachment;
   /** Karty v rozhovoru, na které jiná karta odkazuje (#1726): předání po neúspěšném tahu na karty, které tah založil. */
   readonly cardLinks: CardLinks;
+  /** Rychlé odpovědi pod větou Báry (#1817): `pending` je odpověď, která právě odchází (nabídka je skrytá). */
+  readonly quickReplies: QuickReplyActions;
 };
 
 /** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
@@ -94,12 +100,15 @@ type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationR
 /** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
 const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
-  assistant: ({ key, text, complete }, speaking, { onSpoken }) => (
-    <AssistantSentence
-      assistantName={conversationTexts.assistantName}
-      text={text}
-      spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
-    />
+  assistant: ({ key, text, complete, quickReplies }, speaking, { onSpoken, quickReplies: actions }) => (
+    <>
+      <AssistantSentence
+        assistantName={conversationTexts.assistantName}
+        text={text}
+        spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
+      />
+      {quickReplies && !speaking ? <QuickReplies rowKey={key} replies={quickReplies} actions={actions} /> : null}
+    </>
   ),
   thinkingStage: ({ thought, words }) => <ThinkingStage label={conversationTexts.thinking.now} thought={thought} words={words} />,
   thinkingTrace: ({ thought, fresh }) => (
@@ -190,6 +199,7 @@ export function conversationRows(
     return `${turnId}:${position}`;
   };
   const companyToday = pages[0]?.date ?? '';
+  const quickRepliesOfRow = quickRepliesPlacement(pages[0]?.entries ?? [], draft);
   const rowOf = (entry: ConversationEntry, text: string, today: boolean): ConversationRow => ({
     key: entry.turn_id === null ? entry.id : turnKey(entry.turn_id),
     view: entry.author,
@@ -200,6 +210,7 @@ export function conversationRows(
     arriving: entry.author === 'assistant' && today && entry.seq > settledSeq,
     complete: true,
     final: true,
+    ...(today ? quickRepliesOfRow(entry) : {}),
   });
   // Blok má klíč svého záznamu, ne pořadí v tahu: rozepsaná věta téhož tahu si klíč nechá, i když
   // blok přijde uprostřed psaní.

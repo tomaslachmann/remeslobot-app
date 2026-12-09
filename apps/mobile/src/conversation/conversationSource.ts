@@ -4,6 +4,12 @@ import { answer } from '@/api/answer';
 export type ConversationDay = components['schemas']['ConversationDayResource'];
 export type ConversationEntry = components['schemas']['ConversationEntryResource'];
 
+/**
+ * Rychlé odpovědi pod zprávou Báry (#1817): server pole u zprávy vynechá, nebo je pošle prázdné
+ * neposílá; typ se sjednotí tady, při čtení záznamu, ať ho dál nikdo nehlídá.
+ */
+export const quickRepliesOf = (entry: ConversationEntry): readonly string[] => entry.quick_replies ?? [];
+
 /** Kolik záznamů přijde najednou; plný počet znamená, že další ještě můžou být. */
 export const ENTRIES_PAGE = 100;
 

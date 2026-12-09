@@ -13,6 +13,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\FailureFactsType;
+use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -91,15 +92,22 @@ final readonly class CardAnswers
             }
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
             $isFailure = $proposal->outcome === SettlementOutcome::Failed;
+            $isSystemFailure = $isFailure && $this->kinds->stored($entry->kind) instanceof SystemInput;
+            // Tah po neprovedení musí vědět, co to byla za kartu a jak na ni odpověděl, i když odpověď zprávou není (#1861).
+            $question ??= $isSystemFailure ? $this->types->relayedQuestionOf($proposal) : null;
             $answers[$entry->id] = [
-                'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => self::raisedAt($proposal, $timezone)],
+                'in_reply_to' => $question === null ? null : [
+                    'question' => $question,
+                    'asked_at' => self::raisedAt($proposal, $timezone),
+                    ...($isSystemFailure ? array_filter(['answer' => $this->answerOf($proposal, $type)], fn (?string $answer) => $answer !== null) : []),
+                ],
                 'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
                 'said_on_card' => $type instanceof SpokenAnswerType ? $this->saidOnCard($entry, $proposal, $type) : null,
             ];
             if ($isFailure) {
                 $failed[$entry->id] = $proposal->id;
             }
-            if ($isFailure && $this->kinds->stored($entry->kind) instanceof SystemInput) {
+            if ($isSystemFailure) {
                 $systemFailed[] = $proposal->id;
             }
             if ($isFailure && $type instanceof FailureFactsType) {
@@ -126,6 +134,15 @@ final readonly class CardAnswers
         }
 
         return $answers;
+    }
+
+    /**
+     * Jak řemeslník na kartu odpověděl, když to výsledek karty neříká: odpověď slovy modulu druhu nese `outcome.answer`
+     * ({@see CardOutcomes}), takže tu chybí; jinak volba nebo slova, jak je uložila odpověď (kód volby, popisek karta nemá).
+     */
+    private function answerOf(Proposal $proposal, ProposalType $type): ?string
+    {
+        return $type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null ? null : Answer::wordsOf($proposal->answer ?? []);
     }
 
     /**

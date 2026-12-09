@@ -7,20 +7,26 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Things\Things;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -222,6 +228,9 @@ it('u neprovedené karty z místnosti bez člověka dostane Bára znění karty 
     expect($input['body'])->toBe('')
         ->and($input['in_reply_to'])->toMatchArray(['failure_reason' => 'Odpověď na hovor se říká v hovoru a písemně se neposílá.', 'approved_message' => 'Termín ještě ověřím.'])
         ->and($input['in_reply_to'])->not->toHaveKey('customer')
+        // Znění schvalovací karty nese `question` už dřív (její `text`); `answer` ne: tu nese výtah karty (`outcome.answer`).
+        ->and($input['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?'])
+        ->and($input['in_reply_to'])->not->toHaveKey('answer')
         ->and($input['outcome'])->not->toHaveKey('customer');
 });
 
@@ -365,4 +374,116 @@ it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, kter�
 
     expect($result->ok())->toBeFalse()
         ->and($result->rejectionCode(''))->toBe('invalid_entry');
+});
+
+/*
+ * Karta bez tahu (založil ji kód: strop zpráv, víkendová práce, nepotvrzený termín) v žádném rozhovoru nevznikla, stejně
+ * jako karta z místnosti (#1819, ADR 0049 zásada 10): výsledek dostane ten, kdo ji vyřídil. Úspěch je jen stav na kartě
+ * („Stav na kartě, žádná bublina“), selhání řekne Bára jednou a podnět Hlídače nevznikne (jedna karta, jedna reakce, #1177).
+ */
+
+/** Karta bez tahu nad novou místností; vrátí její ID. */
+function looseCard(Appointments $scene, array $input = []): string
+{
+    $payload = ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => $input]];
+    $card = Proposals::id(Proposals::send($scene->company, new RaiseProposal('approval', 'room', Proposals::room($scene->company), $payload, (string) Str::uuid7())));
+    outcomeDrain();
+
+    return $card;
+}
+
+/** Podnět Hlídače z vyřízení karty `$card`, jak by ho vzal konzument podnětů. */
+function outcomeCue(Appointments $scene, string $card): ?CueSubject
+{
+    return CompanyContext::run($scene->company->id, function () use ($card): ?CueSubject {
+        $row = DB::table('domain_events')->where('aggregate_id', $card)->where('type', (new ProposalSettled)->name())->sole();
+
+        return (new ProposalSettled)->cueSubject(StoredEvent::fromRow($row, app(EventTypes::class)));
+    });
+}
+
+it('karta bez tahu: po vyřízení je výsledek v rozhovoru toho, kdo ji vyřídil, a tah nevznikne (#1819)', function (string $decision, bool $cues) {
+    outcomeDecide($this->scene, $card = looseCard($this->scene), $decision);
+
+    expect(Proposals::load($this->scene->company, $card)->turn_id)->toBeNull();
+    expectOutcomeWithoutTurn($this->scene);
+    expect(outcomeCue($this->scene, $card) !== null)->toBe($cues);
+})->with(['schválení' => ['approve', false], 'zamítnutí: podnět Hlídače jako dřív' => ['decline', true]]);
+
+it('karta bez tahu neprovedená: Bára to řekne jednou s důvodem a podnět Hlídače nevznikne (#1819)', function () {
+    $scene = $this->scene;
+    $card = looseCard($scene, ['fail' => true]);
+    outcomeDecide($scene, $card, 'approve');
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::entries($scene))->toEqual([['proposal_outcome', ['starts_turn' => true]]])
+        ->and(outcomeCue($scene, $card))->toBeNull();
+    outcomeTurns(1);
+
+    $model = FakeModel::swap([Reply::withText('Odpověď se neposlala.')]);
+    TradesmanTurns::run($scene);
+    replayOutcome($scene, $card);
+    TradesmanTurns::run($scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and($inputs)->toHaveCount(1)
+        ->and($inputs[0])->toMatchArray(['from' => 'failed_decision', 'body' => ''])
+        ->and($inputs[0]['in_reply_to'])->toMatchArray(['failure_reason' => 'Testovací příkaz odmítnut.'])
+        ->and($inputs[0]['outcome'])->toMatchArray(['answered_via' => 'card', 'result' => 'failed']);
+    outcomeTurns(1);
+});
+
+it('karta bez tahu vyřízená kolegou: výsledek jen v jeho rozhovoru (#1819)', function () {
+    $colleague = Proposals::tradesman($this->scene->company);
+
+    Proposals::answer($this->scene->company, $colleague, looseCard($this->scene, ['fail' => true]), ['decision' => 'approve']);
+    outcomeDrain();
+
+    expect(Conversations::visible($this->scene->company, $colleague))->toBe(1)
+        ->and(outcomeKinds($this->scene))->toBe([]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $colleague);
+    outcomeTurns(1);
+});
+
+it('karta bez tahu stažená systémem do žádného rozhovoru nejde', function () {
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), looseCard($this->scene), (string) Str::uuid7());
+    outcomeDrain();
+
+    expect($withdrawn->ok())->toBeTrue()
+        ->and(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
+});
+
+it('karta bez tahu stažená členem firmy: záznam je v rozhovoru toho, kdo ji stáhl, bez tahu, podnět Hlídače vznikne jako dřív', function () {
+    $card = looseCard($this->scene);
+
+    outcomeCancel($this->scene, $card, $this->scene->workerId);
+
+    expect(Proposals::load($this->scene->company, $card)->turn_id)->toBeNull();
+    expectOutcomeWithoutTurn($this->scene);
+    expect(outcomeCue($this->scene, $card))->not->toBeNull();
+});
+
+it('neprovedená karta druhu, který registr už nezná, tah nespustí (#1861)', function () {
+    $card = looseCard($this->scene, ['fail' => true]);
+    outcomeDecide($this->scene, $card, 'approve');
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
+
+    $starts = CompanyContext::run($this->scene->company->id, fn () => app(CardConversation::class)->startsTurn(Proposals::load($this->scene->company, $card)));
+
+    expect($starts)->toBeFalse();
+});
+
+it('neprovedená karta, na kterou odpověděla jeho zpráva: důvod nese jen výsledek od systému, jeho zpráva v historii ne (#1861)', function () {
+    $scene = $this->scene;
+    $card = looseCard($scene, ['fail' => true]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Pošli to.'], $card);
+    outcomeDecide($scene, $card, 'approve');
+
+    $history = CompanyContext::run($scene->company->id, fn () => UserContext::run($scene->workerId, fn () => app(EntryDigest::class)->briefs(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()), 'Europe/Prague')));
+    $said = collect($history)->firstWhere('text', 'Pošli to.');
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($said['in_reply_to'])->toMatchArray(['question' => 'Poslat odpověď?'])->not->toHaveKey('failure_reason');
 });

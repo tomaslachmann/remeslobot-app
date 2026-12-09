@@ -84,10 +84,22 @@ final class ProposalTypes extends NamedRegistry
         $type = $this->find($proposal->type);
 
         return match (true) {
-            $type instanceof RelayedAnswerType => $type->plainQuestion($proposal) ?? $type->relayedQuestion($proposal),
+            $type instanceof RelayedAnswerType => $this->relayedQuestionOf($proposal),
             $type instanceof SpokenAnswerType => $type->spokenQuestion($proposal),
             default => null,
         };
+    }
+
+    /**
+     * Znění karty druhu, jehož odpověď předává navazující tah ({@see RelayedAnswerType}), pro model tahu řemeslníka: jediná
+     * definice pořadí. Znění pro člověka bez pokynů ({@see RelayedAnswerType::plainQuestion()}), a jen obsah, který ho nemá,
+     * své znění pro model ({@see RelayedAnswerType::relayedQuestion()}). Ostatní druhy `null`.
+     */
+    public function relayedQuestionOf(Proposal $proposal): ?string
+    {
+        $type = $this->find($proposal->type);
+
+        return $type instanceof RelayedAnswerType ? $type->plainQuestion($proposal) ?? $type->relayedQuestion($proposal) : null;
     }
 
     /**

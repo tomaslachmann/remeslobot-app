@@ -33,12 +33,13 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * ID záznamu je odvozené z návrhu, takže opakované zpracování druhý záznam nezaloží. Odkaz i odpověď
  * zapisuje jeden konzument, proto je odpověď v rozhovoru vždy až za otázkou.
  *
- * Karta z tahu nad místností v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
- * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní
+ * Karta z tahu nad místností ani karta bez tahu (založil ji kód: strop zpráv, víkendová práce, nepotvrzený termín)
+ * v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
+ * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“; #1819): Bára o ní
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
  * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
- * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde. Kde má karta místo a kdy vyřízení spustí
+ * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
 final readonly class ProposalEntries implements Consumer

@@ -16,6 +16,7 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
@@ -213,6 +214,28 @@ it('schváleno, ale termín se mezitím změnil: výsledek řekne proč, bez tec
     expect(TradesmanTurns::outcomeAnswer($scene))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
+it('neprovedená karta bez odpovědi řečí (nepotvrzený termín, „Uvolnit“): vstup nese znění karty, jeho odpověď a důvod, výtah znění ne', function () {
+    $scene = $this->scene;
+    $held = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $payload = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $held, 'version' => $scene->load($held)->version];
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('question', $payload, $held, subjectType: 'appointment', turnId: spokenTurn($scene))));
+    cardDrain();
+    Appointments::ok($scene->propose($scene->tradesman(), $held, Appointments::slot('2026-11-11 11:00')));
+
+    Proposals::answer($scene->company, $scene->workerId, $card, ['option' => 'release']);
+    cardDrain();
+    $model = FakeModel::swap([Reply::withText('Uvolnění se nepovedlo.')]);
+    TradesmanTurns::run($scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($inputs)->toHaveCount(1)
+        ->and($inputs[0]['from'])->toBe('failed_decision')
+        ->and($inputs[0]['in_reply_to'])->toMatchArray(['question' => UnconfirmedContent::QUESTION, 'answer' => 'release', 'failure_reason' => 'mezitím se to změnilo.'])
+        ->and($inputs[0]['outcome'])->not->toHaveKey('text')
+        ->and($inputs[0]['outcome'])->toMatchArray(['result' => 'failed']);
+});
+
 it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (string $subjectType) {
     $company = $this->scene->company;
     $card = raiseCard($company, cardTurn($this->scene), $subjectType, $subjectType === 'room' ? Proposals::room($company) : $this->scene->workerId);
@@ -321,15 +344,18 @@ it('o rozhovor řemeslníka se opírá jen tah v jeho režimu', function () {
     expectConversationTurns(0);
 });
 
-it('karta bez tahu v rozhovoru místo nemá', function () {
-    $card = roomCard($this->scene);
+it('karta bez tahu: výsledek dostane ten, kdo ji vyřídil, tah jen při selhání (#1819)', function (array $input, array $outcome, int $turns) {
+    $card = roomCard($this->scene, $input);
     CompanyContext::run($this->scene->company->id, fn () => DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['turn_id' => null]));
 
     decide($this->scene, $card, 'approve');
 
-    expect(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
-    expectConversationTurns(0);
-});
+    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], $outcome]);
+    expectConversationTurns($turns);
+})->with([
+    'provedeno: jen stav, žádná bublina' => [[], ['proposal_outcome', []], 0],
+    'neprovedeno: Bára to řekne' => [['fail' => true], CARD_OUTCOME, 1],
+]);
 
 it('karta se subjektem rozhovor: rozhodnutí je taky výsledek od systému, ne jeho zpráva', function () {
     $card = raiseCard($this->scene->company, cardTurn($this->scene), 'conversation', $this->scene->workerId);

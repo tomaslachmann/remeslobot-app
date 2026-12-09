@@ -119,10 +119,24 @@ function offerReply(Company $company, RoomMessage $input, array $claims, string 
     return $message;
 }
 
-/** @return list<array<string, mixed>> */
+/**
+ * Celý rozhovor relace výlohy: odpovědi i zákazníkovy zprávy v pořadí logu.
+ *
+ * @return list<array<string, mixed>>
+ */
+function offerConversation(TestCase $test, Company $company, string $after = '0:0'): array
+{
+    return $test->getJson("/api/storefront/{$company->slug}/live?after={$after}")->assertOk()->json('messages');
+}
+
+/**
+ * Jen odpovědi Báry, bez zákazníkových zpráv (ty hlídají testy rozhovoru níž).
+ *
+ * @return list<array<string, mixed>>
+ */
 function offerMessages(TestCase $test, Company $company): array
 {
-    return $test->getJson("/api/storefront/{$company->slug}/live")->assertOk()->json('messages');
+    return array_values(array_filter(offerConversation($test, $company), fn (array $message): bool => $message['author']['kind'] !== 'customer'));
 }
 
 /** @return array<string, mixed> */
@@ -273,4 +287,46 @@ it('firma s víc aktivními členy tlačítka nenabídne a výloha neodpoví chy
     offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00')]);
 
     expect(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
+});
+
+it('rozhovor má zákazníkovy zprávy (psané i ťuknuté) i odpovědi Báry v pořadí a se rozlišeným autorem', function () {
+    $company = offerCompany('Výloha');
+    [$cookies, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+    offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00')]);
+    $tap = offerMessages($this, $company)[0]['quick_replies'][0];
+    offerCustomerWrites($this, $company, $tap, $cookies);
+
+    $conversation = offerConversation($this, $company);
+
+    expect(array_map(fn (array $message): string => $message['author']['kind'], $conversation))->toBe(['customer', 'assistant', 'customer'])
+        ->and([$conversation[0]['text'], $conversation[2]['text']])->toBe(['Kdy můžete?', 'Ve středu 11. listopadu v 10:00'])
+        ->and($conversation[1]['text'])->toEndWith('Mohu v těchto časech.')
+        ->and($conversation[0]['author']['name'])->toBe('')
+        ->and($conversation[1])->not->toHaveKey('quick_replies');
+});
+
+it('kurzor `after` platí pro oba směry: po zprávě zákazníka přijdou jen novější zprávy', function () {
+    $company = offerCompany('Výloha');
+    [$cookies, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $first = offerConversation($this, $company);
+    offerReply($company, $input, [], 'Dobrý den.');
+    $second = offerConversation($this, $company, $first[0]['cursor']);
+    offerCustomerWrites($this, $company, 'Díky', $cookies);
+    $third = offerConversation($this, $company, $second[0]['cursor']);
+
+    expect(array_column($first, 'text'))->toBe(['Kdy můžete?'])
+        ->and($second)->toHaveCount(1)->and($second[0]['text'])->toEndWith('Dobrý den.')
+        ->and(array_column($third, 'text'))->toBe(['Díky']);
+});
+
+it('cizí relace, místnost ani firma zákazníkovy zprávy nevidí', function () {
+    $company = offerCompany('Výloha');
+    $other = offerCompany('Jiná firma');
+    [$mine] = offerCustomerWrites($this, $company, 'Moje zpráva');
+    [$cookies] = offerCustomerWrites($this, $company, 'Zpráva souseda');
+    offerCustomerWrites($this, $other, 'Zpráva v jiné firmě');
+
+    expect(array_column(offerConversation($this->withUnencryptedCookies($cookies), $company), 'text'))->toBe(['Zpráva souseda']);
+    expect(array_column(offerConversation($this->withUnencryptedCookies($mine), $company), 'text'))->toBe(['Moje zpráva']);
 });

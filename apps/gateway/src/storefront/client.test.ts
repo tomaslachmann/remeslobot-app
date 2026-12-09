@@ -41,7 +41,7 @@ async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) =
   const element = (tag: string) => {
     const handlers: (() => void)[] = [];
     const node = {
-      tag, textContent: '', type: '', disabled: false, removed: false, children: [] as unknown[], attributes: {} as Record<string, string>,
+      tag, textContent: '', type: '', disabled: false, hidden: false, removed: false, children: [] as unknown[], attributes: {} as Record<string, string>,
       setAttribute: (name: string, value: string) => { node.attributes[name] = value; },
       addEventListener: (_: string, handler: () => void) => { handlers.push(handler); },
       append: (child: unknown) => { node.children.push(child); },
@@ -54,10 +54,10 @@ async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) =
   const appended: ReturnType<typeof element>[] = [];
   const replies: string[] = [];
   const typing = { textContent: '' };
-  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token', sent: 'Zpráva byla přijata.' } };
+  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token' } };
   const nodes: Record<string, unknown> = {
     '#storefront-live': view,
-    '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p' && node.attributes.role === undefined) replies.push(node.textContent); } },
+    '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p') replies.push(node.textContent); } },
     '#storefront-typing': typing,
   };
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -244,12 +244,24 @@ it('časy z nabídky jsou skutečná tlačítka ve skupině s popiskem; ťuknut�
   expect(sent[0]?.url).toBe('http://vyloha.test/podlahy');
   expect(Object.fromEntries(sent[0]?.body ?? [])).toEqual({ _token: 'csrf-token', text: 'Ve středu 11. listopadu ve 12:00' });
   expect(group?.removed).toBe(true);
-  const status = page.appended.filter((node) => node.tag === 'p' && node.attributes.role === 'status');
-  expect(status.map((node) => node.textContent)).toEqual(['Zpráva byla přijata.']);
-  expect(page.replies).toEqual(['Bára (AI): Text a']);
+  // Zákazník vidí svou zprávu hned a žádné „Zpráva byla přijata.“ se neukáže.
+  expect(page.replies).toEqual(['Bára (AI): Text a', 'Vy: Ve středu 11. listopadu ve 12:00']);
+  const [optimistic] = page.appended.filter((node) => node.textContent.startsWith('Vy:'));
 
-  page.last().deliver(message('b', '2:1'));
-  expect(status[0]?.removed).toBe(true);
+  // Až zprávu pošle API, optimistický řádek zmizí a zpráva se nezdvojí.
+  page.last().deliver({ type: 'message', id: 'c', text: 'Ve středu 11. listopadu ve 12:00', cursor: '2:1', author: { kind: 'customer', name: '' } });
+  expect(optimistic?.removed).toBe(true);
+  expect(page.replies).toEqual(['Bára (AI): Text a', 'Vy: Ve středu 11. listopadu ve 12:00', 'Vy: Ve středu 11. listopadu ve 12:00']);
+  page.last().deliver({ type: 'message', id: 'c', text: 'Ve středu 11. listopadu ve 12:00', cursor: '2:1', author: { kind: 'customer', name: '' } });
+  expect(page.replies).toHaveLength(3);
+});
+
+it('zákazníkova zpráva z API je řádek s označením „Vy:“, i po obnovení stránky z historie', async () => {
+  const page = await browser();
+
+  page.last().deliver({ type: 'message', id: 'a', text: 'Kdy můžete?', cursor: '1:1', author: { kind: 'customer', name: '' } });
+  page.last().deliver(message('b', '2:1', { kind: 'assistant', name: 'Bára' }));
+  expect(page.replies).toEqual(['Vy: Kdy můžete?', 'Bára (AI): Text b']);
 });
 
 it('další zpráva nabídku zruší a odmítnuté ťuknutí tlačítka vrátí k použití', async () => {
@@ -263,6 +275,7 @@ it('další zpráva nabídku zruší a odmítnuté ťuknutí tlačítka vrátí 
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(button.disabled).toBe(false);
   expect(first?.removed).toBe(false);
+  expect(page.appended.find((node) => node.textContent.startsWith('Vy:'))?.removed).toBe(true);
 
   page.last().deliver(message('b', '2:1'));
   expect(first?.removed).toBe(true);
@@ -279,5 +292,6 @@ it('výpadek spojení při odeslání tlačítka (fetch odmítne) tlačítka vr�
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(button.disabled).toBe(false);
   expect(group?.removed).toBe(false);
-  expect(page.appended.filter((node) => node.attributes.role === 'status')).toEqual([]);
+  expect(group?.hidden).toBe(false);
+  expect(page.appended.filter((node) => node.textContent.startsWith('Vy:')).every((node) => node.removed)).toBe(true);
 });

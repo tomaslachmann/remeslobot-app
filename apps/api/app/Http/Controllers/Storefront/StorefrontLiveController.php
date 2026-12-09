@@ -21,7 +21,7 @@ final readonly class StorefrontLiveController
     /**
      * Stav výlohy pro gateway. Přístup určuje podepsaná cookie výlohy.
      *
-     * @return array{typing: bool, session_key: string, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}, quick_replies?: list<string>}>}
+     * @return array{typing: bool, session_key: string, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'customer'|'tradesman', name: string}, quick_replies?: list<string>}>}
      */
     public function __invoke(Request $request, string $slug, StorefrontReplies $replies, AssistantTurns $turns): array
     {

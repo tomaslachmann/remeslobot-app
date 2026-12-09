@@ -16,13 +16,18 @@
             <p>Působnost: {{ $profile->region }}</p>
         @endif
         @if ($sent)
-            <p role="status">{{ $received }}</p>
+            {{-- S JS vidí zákazník svou zprávu v rozhovoru; potvrzení je jen pro stránku bez něj. --}}
+            @if ($gateway !== '')
+                <noscript><p role="status">{{ $received }}</p></noscript>
+            @else
+                <p role="status">{{ $received }}</p>
+            @endif
         @endif
         @if ($error !== null)
             <p role="alert">{{ $error }}</p>
         @endif
         @if ($gateway !== '')
-            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}" data-sent="{{ $received }}">
+            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}">
                 <div id="storefront-replies" role="log" aria-label="Odpovědi"></div>
                 <p id="storefront-typing" role="status"></p>
             </section>

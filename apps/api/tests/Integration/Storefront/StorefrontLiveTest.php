@@ -61,10 +61,20 @@ function liveBrowser(TestCase $test, Company $company, string $body): array
     return $cookies;
 }
 
-/** Klíč relace je jediné, co odpověď nese navíc; žádná zpráva ani jiné pole. */
+/** Bez odpovědi (zákazníkovy vlastní zprávy v rozhovoru jsou, #1815) a bez dalších polí než klíč relace. */
 function liveIdle(AssertableJson $json, bool $typing): AssertableJson
 {
-    return $json->where('typing', $typing)->where('messages', [])->whereType('session_key', 'string');
+    return $json->where('typing', $typing)->where('messages', fn ($messages) => collect($messages)->every(fn (array $message): bool => $message['author']['kind'] === 'customer'))->whereType('session_key', 'string');
+}
+
+/**
+ * Odpovědi v rozhovoru bez zákazníkových zpráv.
+ *
+ * @return list<array<string, mixed>>
+ */
+function liveReplies(TestResponse $response): array
+{
+    return array_values(array_filter($response->json('messages'), fn (array $message): bool => $message['author']['kind'] !== 'customer'));
 }
 
 /**
@@ -108,11 +118,12 @@ it('výloha ukáže psaní během tahu a dočte jen celé odeslané zprávy po k
 
     // Později založená zpráva odejde první. Kurzor sleduje odeslání, ne vznik zprávy.
     $dispatch->dispatchQueued($company->id, $second->id);
-    $initial = $this->getJson($path)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $second->id);
+    $initial = $this->getJson($path)->assertOk();
     ApiContract::matches($initial, 'GET', '/storefront/{slug}/live');
-    $initial->assertJsonPath('messages.0.text', Outbound::message($company, $second->id)->body)
-        ->assertDontSee('Mezivýsledek modelu.');
-    $cursor = $initial->json('messages.0.cursor');
+    expect(array_column(liveReplies($initial), 'id'))->toBe([$second->id])
+        ->and(liveReplies($initial)[0]['text'])->toBe(Outbound::message($company, $second->id)->body);
+    $initial->assertDontSee('Mezivýsledek modelu.');
+    $cursor = liveReplies($initial)[0]['cursor'];
 
     $dispatch->dispatchQueued($company->id, $first->id);
     $latest = $this->getJson($path.'?after='.$cursor)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $first->id);
@@ -128,11 +139,12 @@ it('cookie nepustí k odpovědím jiné relace nebo firmy a podvrženou cookie L
     $path = "/api/storefront/{$company->slug}/live";
 
     // Tatáž relace svou odpověď dostane, takže prázdné výsledky níž nejsou náhoda.
-    $this->getJson($path)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $reply->id);
+    expect(array_column(liveReplies($this->getJson($path)->assertOk()), 'id'))->toBe([$reply->id]);
 
     liveBrowser($this, $company, 'Jiný prohlížeč');
-    $this->getJson($path.'?room_id='.$input->room_id)->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
-    $this->withUnencryptedCookies($firstCookies)->getJson($path)->assertJsonPath('messages.0.id', $reply->id);
+    $this->getJson($path.'?room_id='.$input->room_id)->assertJson(fn (AssertableJson $json) => liveIdle($json, false))
+        ->assertDontSee('Vlastní vstup')->assertJsonCount(1, 'messages');
+    expect(array_column(liveReplies($this->withUnencryptedCookies($firstCookies)->getJson($path)), 'id'))->toBe([$reply->id]);
     // V jiné firmě tato relace nepsala, živý kanál se jí neotevře.
     $this->getJson("/api/storefront/{$other->slug}/live")->assertNotFound();
 
@@ -206,17 +218,13 @@ it('stažená, nedoručená ani zadržená zpráva se ve výloze neukáže', fun
     $this->getJson("/api/storefront/{$company->slug}/live")->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
 })->with(['withdrawn', 'failed', 'held'])->after(fn () => Outbound::resetClock());
 
-it('bez odpovědi v místnosti se log událostí vůbec nečte', function () {
+it('bez odpovědi v místnosti zákazník vidí jen svou zprávu', function () {
     $company = Companies::create('Výloha');
     liveBrowser($this, $company, 'Čekám na řemeslníka.');
-    $queries = [];
-    DB::listen(function ($query) use (&$queries): void {
-        $queries[] = $query->sql;
-    });
 
-    $this->getJson("/api/storefront/{$company->slug}/live")->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
+    $live = $this->getJson("/api/storefront/{$company->slug}/live")->assertJson(fn (AssertableJson $json) => liveIdle($json, false))->assertJsonCount(1, 'messages');
 
-    expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'domain_events')))->toBe([]);
+    expect($live->json('messages.0.text'))->toBe('Čekám na řemeslníka.')->and($live->json('messages.0.author.kind'))->toBe('customer');
 });
 
 it('dotazování nad limit relace dostane 429 a formulář dál běží', function () {
@@ -272,10 +280,11 @@ function liveAuthor(TestCase $test, Company $company, string $path, Closure $que
     $input = liveInput($company, 'Kdy přijedete?');
     $message = $queue($input);
     app(Dispatcher::class)->dispatchQueued($company->id, $message->id);
-    $response = $test->getJson($path)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $message->id);
+    $response = $test->getJson($path)->assertOk();
     ApiContract::matches($response, 'GET', '/storefront/{slug}/live');
+    expect(array_column(liveReplies($response), 'id'))->toBe([$message->id]);
 
-    return $response->json('messages.0.author');
+    return liveReplies($response)[0]['author'];
 }
 
 it('zprávu, kterou řemeslník napsal sám, výloha podepíše jeho jménem', function () {

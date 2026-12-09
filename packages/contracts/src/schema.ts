@@ -5177,7 +5177,7 @@ export interface operations {
                             cursor: string;
                             author: {
                                 /** @enum {string} */
-                                kind: "assistant" | "tradesman";
+                                kind: "assistant" | "customer" | "tradesman";
                                 name: string;
                             };
                             quick_replies?: string[];

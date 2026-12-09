@@ -17,47 +17,67 @@ const STAY_CLOSED = [1000, 1008];
 const OFFER_LABEL = 'Nabídnuté časy';
 
 /** Kdo zprávu napsal; parťák je k jménu označený jako AI (pevná hranice: zákazník vždy pozná, že mluví s AI). */
-const signature = ({ kind, name }: StorefrontAuthor) => (kind === 'assistant' ? `${name} (AI)` : name);
+/** Popisek zákazníkových vlastních zpráv v rozhovoru (pevný text pro zákazníka, #1815). */
+const YOU = 'Vy';
+
+const signature = ({ kind, name }: StorefrontAuthor) => {
+  if (kind === 'customer') return YOU;
+
+  return kind === 'assistant' ? `${name} (AI)` : name;
+};
 
 if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && replies && typing) {
   const writing = `${view.dataset.assistant} píše…`;
   const url = new URL(`/storefront/live/${encodeURIComponent(view.dataset.slug)}`, new URL(view.dataset.gateway, location.href));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const seen = new Set<string>();
-  /** Tlačítka u poslední zprávy s nabídkou, po ťuknutí jejich potvrzení; s další zprávou mizí. */
+  /** Tlačítka u poslední zprávy s nabídkou; s další zprávou mizí. */
   let offer: HTMLElement | undefined;
+  /**
+   * Optimistický řádek ťuknuté zprávy, dokud ji API nepošle zpátky. Odeslání nedává zpět id zprávy, proto ho
+   * nahradí první zákazníkova zpráva, která přijde po ťuknutí (ne porovnání textu); nikdy se nezdvojí.
+   */
+  let pending: HTMLElement | undefined;
   let cursor = '0:0';
   let retry = FIRST_RETRY_MS;
   let failures = 0;
   let socket: WebSocket | undefined;
   let reconnect: number | undefined;
 
-  /** Potvrzení po ťuknutí je totéž, co stránka ukáže po odeslání formuláře; text přichází ze stránky (Blade). */
-  const confirm = () => {
-    const status = document.createElement('p');
-    status.setAttribute('role', 'status');
-    status.textContent = view.dataset.sent ?? '';
-    replies.append(status);
-    offer = status;
+  /** Zpráva zákazníka v rozhovoru; přes `textContent`, ať text nikdy není HTML. */
+  const line = (author: string, text: string) => {
+    const row = document.createElement('p');
+    row.textContent = `${author}: ${text}`;
+    replies.append(row);
+
+    return row;
   };
 
-  /** Ťuknutí je zpráva zákazníka stejnou cestou jako formulář (CSRF token stránky); rozepsaný text v poli zůstane. */
-  const tap = async (text: string, buttons: HTMLButtonElement[]) => {
+  /**
+   * Ťuknutí je zpráva zákazníka stejnou cestou jako formulář (CSRF token stránky). Zpráva se v rozhovoru ukáže hned
+   * (optimisticky) místo tlačítek; odmítnutí ji odebere a tlačítka vrátí. Až ji pošle API, nahradí ji (viz `pending`).
+   */
+  const tap = async (text: string, buttons: HTMLButtonElement[], group: HTMLElement) => {
     const { send, token } = view.dataset;
     if (!send || !token || buttons[0]?.disabled) return;
     for (const button of buttons) button.disabled = true;
+    group.hidden = true;
+    pending = line(YOU, text);
     try {
       const response = await fetch(send, { method: 'POST', body: new URLSearchParams({ _token: token, text }), redirect: 'manual', credentials: 'same-origin' });
       // Přijatá zpráva končí přesměrováním (303); cokoli jiného je odmítnutí a zákazník může ťuknout znovu.
       if (response.type === 'opaqueredirect') {
-        offer?.remove();
-        confirm();
+        group.remove();
+        offer = undefined;
 
         return;
       }
     } catch {
       // Výpadek spojení: tlačítka se vrátí níž.
     }
+    pending?.remove();
+    pending = undefined;
+    group.hidden = false;
     for (const button of buttons) button.disabled = false;
   };
 
@@ -73,7 +93,7 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
       return button;
     });
     buttons.forEach((button, index) => {
-      button.addEventListener('click', () => void tap(texts[index] ?? '', buttons));
+      button.addEventListener('click', () => void tap(texts[index] ?? '', buttons, group));
       group.append(button);
     });
     replies.append(group);
@@ -97,9 +117,11 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
         seen.add(event.id);
         offer?.remove();
         offer = undefined;
-        const reply = document.createElement('p');
-        reply.textContent = `${signature(event.author)}: ${event.text}`;
-        replies.append(reply);
+        if (event.author.kind === 'customer') {
+          pending?.remove();
+          pending = undefined;
+        }
+        line(signature(event.author), event.text);
         if (event.quickReplies !== undefined && event.quickReplies.length > 0) showOffer(event.quickReplies);
       }
     };

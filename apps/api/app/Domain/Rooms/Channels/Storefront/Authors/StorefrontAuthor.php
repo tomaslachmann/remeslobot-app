@@ -13,7 +13,7 @@ use App\Support\Registry\Named;
  */
 interface StorefrontAuthor extends Named
 {
-    /** @return 'assistant'|'tradesman' */
+    /** @return 'assistant'|'customer'|'tradesman' */
     public function name(): string;
 
     /** Jméno, kterým zpráva podepíše autora: člen firmy, který ji napsal, nebo persona parťáka. */

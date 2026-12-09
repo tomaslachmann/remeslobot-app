@@ -6,9 +6,11 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryView;
+use App\Domain\Conversation\Kinds\QuickReplies;
 use App\Http\OpenApi\Blocks\ConversationBlock;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\MissingValue;
 
 /**
  * Záznam rozhovoru pro aplikaci. Co je v `text` a `block`, říká druh záznamu (`kind`): text
@@ -24,6 +26,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * bez závěrečného textu ho má u posledního bloku, doplněné po konci tahu: `entry_added` nese jen `seq`,
  * aplikace po něm dočte blok bez `thinking` po kurzoru `after_seq`, doplnění kurzor neposune a `thinking`
  * vrátí až nové načtení dne. Tah bez bloku i bez závěrečného textu ho nemá kam uložit.
+ * `quick_replies` jsou rychlé odpovědi k odpovědi parťáka (#1816), jen u zprávy, po které nepřišla další; jinak pole v odpovědi není (záznam je má v obsahu dál).
  *
  * @property ConversationEntry $resource
  */
@@ -31,12 +34,13 @@ final class ConversationEntryResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null} */
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
         $kind = self::kind($entry);
         $view = $kind->view($entry);
+        $offered = QuickReplies::offered($entry, $view->quickReplies);
 
         return [
             'id' => $entry->id,
@@ -53,6 +57,8 @@ final class ConversationEntryResource extends JsonResource
             'step_id' => $entry->step_id,
             'turn_id' => $entry->turn_id,
             'thinking' => $view->thinking?->body(),
+            /** Rychlé odpovědi pod touto zprávou Báry (#1816): 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
+            'quick_replies' => $offered ?? new MissingValue,
         ];
     }
 

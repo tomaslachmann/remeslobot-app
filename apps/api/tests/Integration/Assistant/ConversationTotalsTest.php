@@ -8,6 +8,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Assistant\Tools\OfferQuickReplies\OfferQuickRepliesTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -103,6 +104,19 @@ it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako z
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]])
         ->and(RecordingStream::streamedText())->toBe('')
         ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:end_turn']);
+});
+
+it('tah, který sečetl peníze, rychlé odpovědi nenese (#1816): mohla by v nich být částka mimo kontrolu', function () {
+    $scene = conversationTotalsScene();
+    $owed = conversationOwed($scene);
+    TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
+        Reply::withToolCall(OfferQuickRepliesTool::NAME, ['replies' => ['Pošli upomínky', 'Zatím nic']]),
+        conversationTotalCall(),
+        Reply::withText("Lidi ti dluží {$owed}. Mám poslat upomínky?"),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}. Mám poslat upomínky?"]]);
 });
 
 it('odhad částky v přemýšlení se správnou odpovědí projde bez dalšího pokusu: přemýšlení se nekontroluje ani nedoručí', function () {

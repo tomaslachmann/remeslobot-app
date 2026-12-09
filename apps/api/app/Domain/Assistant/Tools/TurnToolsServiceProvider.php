@@ -43,6 +43,7 @@ use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
+use App\Domain\Assistant\Tools\OfferQuickReplies\OfferQuickRepliesTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
@@ -163,6 +164,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             AnswerCardTool::class,
             RecordAgreedAppointmentTool::class,
             OfferAppointmentTool::class,
+            OfferQuickRepliesTool::class,
             CancelAppointmentTool::class,
             CancelMistakenAppointmentTool::class,
             DraftCustomerMessageTool::class,

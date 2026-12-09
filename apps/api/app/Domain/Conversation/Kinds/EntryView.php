@@ -17,5 +17,7 @@ final readonly class EntryView
         public ?Block $block = null,
         public ?EntryThinking $thinking = null,
         public bool $placesProposal = true,
+        /** @var list<string>|null rychlé odpovědi uložené u odpovědi parťáka ({@see QuickReplies}, #1816) */
+        public ?array $quickReplies = null,
     ) {}
 }

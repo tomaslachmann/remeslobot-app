@@ -12,6 +12,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
+use App\Domain\Assistant\Modes\Tradesman\QuickReplies\AnswerBody;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -31,7 +32,6 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
-use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
@@ -241,7 +241,6 @@ final readonly class TradesmanMode implements RemembersToolResults
 
             return TurnFinish::done();
         }
-        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
         $draft = new Draft($text, $text, basis: [TradesmanAnswerChannel::INPUTS => $end->inputs]);
         $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
@@ -249,7 +248,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         if ($text instanceof TurnFinish) {
             return $text;
         }
-        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking->body()]);
+        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, app(AnswerBody::class)->of($end, $text));
 
         return TurnFinish::done();
     }

@@ -14,11 +14,13 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +65,7 @@ use Tests\Support\Rules;
  * | `lines: null` bez konceptu, dohoda platí | nic se nezaloží, Bára dostane, ať pošle položky |
  * | `lines: null` nad čekající kartou, dohoda platí | dohod se neptá, karta drží podmínky |
  * | dohoda jiné firmy nebo jiného zákazníka téže firmy | neplatí: karta 14 dní převodem |
+ * | dohoda platí od zápisu; výběr se řídí předaným časem tahu, ne hodinami | před zápisem ji `inEffect` nevrátí, po něm ano (mutace review #1877) |
  * | firma jen s výchozími dohodami (`DefaultAgreements`) | nejsou volné: karta 14 dní převodem bez kola navíc (review #1877 S1) |
  */
 
@@ -252,4 +255,15 @@ it('lines null bez konceptu: Bára dostane, ať pošle položky, dřív než doh
     $outcome = ($this->direct)(['lines' => null]);
 
     expect([$outcome->text, $outcome->isError])->toBe([ProposeInvoiceTool::LINES_REQUIRED, true]);
+});
+
+it('výběr dohod se řídí předaným časem tahu, ne hodinami', function () {
+    $id = ($this->agree)();
+    $inEffect = fn (CarbonImmutable $at): array => CompanyContext::run($this->scene->company->id, fn () => array_map(
+        fn ($rule) => $rule->versionId,
+        app(DossierAgreements::class)->inEffect(RuleTarget::forCustomer(Person::query()->findOrFail($this->customer), $this->job), $at),
+    ));
+
+    expect($inEffect(CarbonImmutable::now()->subDays(2)))->toBe([])
+        ->and($inEffect(CarbonImmutable::now()->addDays(2)))->toBe([$id]);
 });

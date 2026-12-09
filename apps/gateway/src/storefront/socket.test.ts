@@ -106,7 +106,7 @@ it('tlačítka s časy z nabídky (quick_replies) předá jako quickReplies, zpr
 
 it('zprávu zákazníka (autor customer) předá stejnou událostí jako odpovědi', async () => {
   const own = { id: 'own', text: 'Kdy můžete?', cursor: '1:1', author: { kind: 'customer', name: '' } };
-  const { api } = laravel(() => Response.json({ typing: false, session_key: 'relace', messages: [own] }));
+  const { api } = laravel((url) => Response.json({ typing: false, session_key: 'relace', messages: [own].filter((message) => message.cursor > (url.searchParams.get('after') ?? '0:0')) }));
   const { app } = await running(api);
   const current = connect(app);
 

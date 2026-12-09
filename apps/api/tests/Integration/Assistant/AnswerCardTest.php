@@ -379,9 +379,9 @@ it('kartu, kterou Bára založila v tomtéž tahu, jeho větou nevyřídí: nevi
         ->and(Proposals::load($this->company, $card())->status)->toBe(ProposalStatus::Pending);
 });
 
-it('slova zákazníka ani text, který za něj zapsal kód po vyřízení jiné karty, nejsou jeho slova (#1809)', function (bool $customer) {
+it('slova zákazníka ani výsledek jiné karty od systému nejsou jeho slova (#1809)', function (bool $customer) {
     Rooms::sms($this->company, '777123456', 'Jo, pošlete mi to.');
-    // Ťuknutá karta z jeho rozhovoru: její vyřízení zapíše do rozhovoru větu za něj („Nechci to.“, review #1854 L1).
+    // Ťuknutá karta z jeho rozhovoru: její vyřízení zapíše výsledek od systému, větu za něj už ne (review #1854 L1, #1828).
     TradesmanTurns::ask($this->scene, 'Pošli Novákovi potvrzení.', [Reply::withText('Dám ti to ke schválení.')]);
     Turns::drainEvents();
     $turn = collect(Turns::all($this->company))->last()->id;
@@ -392,10 +392,10 @@ it('slova zákazníka ani text, který za něj zapsal kód po vyřízení jiné 
 
     $results = SentenceAnswers::turn($this, $this->scene, 'Co dál?', sentenceChoice($card, $customer ? 'Jo, pošlete mi to' : 'Nechci to', ['decision' => $customer ? 'approve' : 'decline']));
 
-    expect(TradesmanTurns::entries($this->scene))->toContain(['text_user', ['text' => 'Nechci to.']])
+    expect(TradesmanTurns::entries($this->scene))->toContain(['proposal_outcome', ['starts_turn' => true]])->not->toContain(['text_user', ['text' => 'Nechci to.']])
         ->and($results)->toBe([[AnswerCardTool::NOT_HIS_WORDS, true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
-})->with(['slova zákazníka' => [true], 'věta zapsaná za něj' => [false]]);
+})->with(['slova zákazníka' => [true], 'výsledek ťuknuté karty' => [false]]);
 
 /*
  * Kdy (ms po 10:05:00) napsal svoje zprávy se slovy „Potvrď mu to“ a kdy vznikla karta: vyřídí ji, jen když vznikla

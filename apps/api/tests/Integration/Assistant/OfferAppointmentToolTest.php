@@ -304,12 +304,13 @@ it('kanál zmizí mezi kartou a schválením: čas zůstane podržený, zpráva 
     expect($card->outcome)->toBe(SettlementOutcome::Failed)
         ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
         ->and(askedOutbound($this))->toBe([])
-        ->and(array_last(TradesmanTurns::entries($this->scene)))->toBe(['text_user', ['text' => "Schváleno, ale nešlo to: {$reason}"]]);
+        ->and(array_last(TradesmanTurns::entries($this->scene)))->toBe(['proposal_outcome', ['starts_turn' => true]]);
 
     $model = FakeModel::swap([Reply::withText('Čas jsem podržela, ale zprávu poslat nešlo.')]);
     TradesmanTurns::run($this->scene);
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
 
     expect($input['from'])->toBe(TurnInput::FROM_FAILED_DECISION)
-        ->and($input['in_reply_to'])->toMatchArray(['done_steps' => ['hold_for_customer'], 'failure_reason' => $reason]);
+        ->and($input['in_reply_to'])->toMatchArray(['done_steps' => ['hold_for_customer'], 'failure_reason' => $reason])
+        ->and($input['outcome']['answer'] ?? null)->toBe("Schváleno, ale nešlo to: {$reason}");
 });

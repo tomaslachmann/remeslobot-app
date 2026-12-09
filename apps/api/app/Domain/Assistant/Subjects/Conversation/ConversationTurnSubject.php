@@ -82,10 +82,12 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $facts = $this->digest->facts($entries);
             $outcomes = $this->cardAnswers->systemOutcomes($entries);
 
-            // Výsledek karty od systému nemá text ani `id` pro tvrzení: slova řemeslníka to nejsou (ADR 0049 zásada 5).
+            // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
+            // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
-                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
-                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: in_array($entry->kind, $tradesman, true),
+                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,
+                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
+                citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
                 facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
                 writtenForHim: $answers[$entry->id]['written_for_him'] ?? false,
             ), $entries), null);
@@ -118,7 +120,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
     /**
      * Co řemeslník napsal v historii, kterou tah dostal ({@see describe()}), od nejstaršího: opora částky v odpovědi
-     * řemeslníkovi (#1717). Jen jeho vlastní text a čas: shrnutí, kroky Báry ani znění karty, na kterou odpověděl
+     * řemeslníkovi (#1717). Jen jeho vlastní text a čas (i ťuknutá možnost, #1828): shrnutí, kroky Báry ani znění karty, na kterou odpověděl
      * (`in_reply_to` psala Bára), sem nepatří, ty oporou nejsou.
      *
      * @return list<array{text: string, at: string}>
@@ -128,7 +130,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $timezone = TurnClock::timezone()->name;
         [, $history] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
 
-        $said = array_filter($history, fn (array $brief): bool => ($brief['author'] ?? null) === EntryAuthor::Tradesman->value && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
+        // Jeho slova jsou jeho zprávy a výsledek karty, který je jeho odpovědí na kartě: v historii s `citable` nesou `id` (#1828).
+        $said = array_filter($history, fn (array $brief): bool => (($brief['author'] ?? null) === EntryAuthor::Tradesman->value || isset($brief['id'])) && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
 
         return array_values(array_map(fn (array $brief): array => ['text' => $brief['text'], 'at' => $brief['at']], $said));
     }

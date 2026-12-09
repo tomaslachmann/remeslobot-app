@@ -7,6 +7,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Proposals\Proposal;
 use App\Support\Text\Shortened;
 
@@ -27,7 +28,9 @@ final readonly class EntryDigest
      * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
      * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
-     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují.
+     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
+     * je jeho odpovědí na kartě (`said_on_card`, {@see CardAnswers::answers()}, #1828), nese pak jako jeho zpráva text,
+     * `id` i znění otázky.
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
@@ -36,47 +39,82 @@ final readonly class EntryDigest
     {
         $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->answers->referenced($entries);
-        $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals);
-        $outcomes = $this->outcomes->of($proposals, $this->answeredIn($entries, $answers));
+        $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals)
+            + ($citable ? $this->saidOnCard($entries, $proposals) : []);
+        [$carriers, $answered] = $this->outcomePlaces($entries, $answers);
+        $outcomes = $this->outcomes->of($proposals, $answered);
         $facts = $this->facts($entries);
 
-        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman, $carriers): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
             $proposalId = $question === null ? $entry->proposal_id : null;
+            $card = $entry->proposal_id ?? '';
+            $outcome = ($carriers[$card] ?? null) === $entry->id ? $outcomes[$card] ?? null : null;
+
+            $saidOnCard = $answer['said_on_card'] ?? null;
 
             return $this->said($entry, $timezone, [
-                'id' => in_array($entry->kind, $tradesman, true) ? $entry->id : null,
+                'id' => in_array($entry->kind, $tradesman, true) || $saidOnCard !== null ? $entry->id : null,
                 'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
-                'text' => $view->text,
+                'text' => $view->text ?? $saidOnCard,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
                 'proposal_id' => $proposalId,
-                'outcome' => $outcomes[$proposalId ?? ''] ?? null,
+                'outcome' => $outcome,
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
     }
 
     /**
-     * Návrhy, na které historie nese odpověď řemeslníka se zněním (`in_reply_to`): výsledek je nemusí opakovat.
+     * Výsledky karet od systému, které jsou jeho odpovědí na kartě (`said_on_card`), s odpovědí jako u jeho zprávy;
+     * ostatní výsledky od systému chybí.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, Proposal>  $proposals
+     * @return array<string, array{in_reply_to: mixed, from: string|null, written_for_him: bool, said_on_card: string|null}>
+     */
+    private function saidOnCard(array $entries, array $proposals): array
+    {
+        $system = array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind) instanceof SystemInput);
+
+        return array_filter($this->answers->of($system, $proposals), fn (array $answer) => $answer['said_on_card'] !== null);
+    }
+
+    /**
+     * Jedním průchodem: který záznam nese výsledek karty (poslední, který na ni odkazuje bez znění otázky: odkaz na kartu,
+     * pak výsledek od systému, #1828; když takový chybí, výsledek od systému s jeho odpovědí; výsledek je v historii jednou)
+     * a na které karty historie nese jeho odpověď se zněním (`in_reply_to`), takže výsledek nemusí opakovat odpověď.
      *
      * @param  list<ConversationEntry>  $entries
      * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
-     * @return array<string, true>
+     * @return array{0: array<string, string>, 1: array<string, true>} ID záznamu podle ID karty; karty s odpovědí se zněním
      */
-    private function answeredIn(array $entries, array $answers): array
+    private function outcomePlaces(array $entries, array $answers): array
     {
+        $carriers = [];
         $answered = [];
         foreach ($entries as $entry) {
-            if ($entry->proposal_id !== null && ($answers[$entry->id]['in_reply_to'] ?? null) !== null) {
-                $answered[$entry->proposal_id] = true;
+            if ($entry->proposal_id === null) {
+                continue;
+            }
+            if (($answers[$entry->id]['in_reply_to'] ?? null) === null) {
+                $carriers[$entry->proposal_id] = $entry->id;
+
+                continue;
+            }
+            $answered[$entry->proposal_id] = true;
+            // Výsledek od systému s jeho odpovědí nese výsledek, když ho nenese odkaz: karta z místnosti odkaz v jeho
+            // rozhovoru nemá (#802) a historie je jediné místo, odkud se Bára dozví, jak dopadla (review #1856).
+            if ($this->kinds->stored($entry->kind) instanceof SystemInput) {
+                $carriers[$entry->proposal_id] ??= $entry->id;
             }
         }
 
-        return $answered;
+        return [$carriers, $answered];
     }
 
     /**

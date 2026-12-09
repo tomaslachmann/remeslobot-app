@@ -30,6 +30,19 @@ final readonly class Answer
     }
 
     /**
+     * Vlastní slova, která do karty sám napsal (pole `text` bez jeho zpráv z rozhovoru), nebo `null`: vybraná možnost
+     * ani odpověď zapsaná v rozhovoru jeho nová zpráva nejsou (#1828, ADR 0049 zásada 5).
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function typedOnCard(array $answer): ?string
+    {
+        $text = $answer['text'] ?? null;
+
+        return is_string($text) && self::messageOf($answer) === null ? $text : null;
+    }
+
+    /**
      * Jeho zprávy z tahu v rozhovoru, ve kterém ta slova řekl (#830); odpověď z karty je nemá.
      *
      * @param  array<string, mixed>  $answer

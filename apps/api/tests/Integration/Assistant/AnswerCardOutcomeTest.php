@@ -356,8 +356,8 @@ it('řemeslník během čekání napíše další zprávu: tah ji dostane spolu 
 });
 
 /**
- * Karta z jeho rozhovoru (#1809): vznikla v doběhlém tahu nad jeho rozhovorem, takže její vyřízení zapíše do rozhovoru
- * větu jako po ťuknutí (TODO(#1828): výsledek od systému). Vrátí její ID.
+ * Karta z jeho rozhovoru (#1809): vznikla v doběhlém tahu nad jeho rozhovorem. Její vyřízení zapíše do rozhovoru
+ * výsledek od systému, ne větu za něj (#1828). Vrátí její ID.
  */
 function waitConversationCard(mixed $test, string $type, array $payload): string
 {
@@ -371,15 +371,17 @@ function waitConversationCard(mixed $test, string $type, array $payload): string
     return $card;
 }
 
-it('karta z jeho rozhovoru odpovězená větou: výsledek dostane tentýž tah, Bára odpoví jednou a další job model nezavolá (#1809)', function (string $type, array $payload, array $call, string $result, string $body, int $runs, SettlementOutcome $outcome) {
+it('karta z jeho rozhovoru odpovězená větou: výsledek dostane tentýž tah, Bára odpoví jednou a další job model nezavolá (#1809)', function (string $type, array $payload, array $call, string $result, string $answer, int $runs, SettlementOutcome $outcome) {
     $card = waitConversationCard($this, $type, $payload);
 
     $model = waitTurn($this, 'Jo, ať je to vyřízené.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, ...$call], id: 'call_answer'), 'Vyřízeno.');
     Turns::drainEvents();
     $arrived = waitArrived($model);
 
+    // Výsledek od systému, ne věta za něj (#1828): odpověď a cestu nese výtah výsledku.
     expect(waitResults($model))->toBe([$result])
-        ->and(array_column($arrived, 'body'))->toBe([$body])
+        ->and(array_column($arrived, 'body'))->toBe([''])
+        ->and($arrived[0]['outcome'] ?? [])->toMatchArray(['answer' => $answer, 'answered_via' => 'conversation'])
         ->and(Proposals::load($this->company, $card)->outcome)->toBe($outcome)
         ->and(TestCommand::$executed)->toHaveCount($runs)
         ->and(waitNextTurn($this))->toBe(0)
@@ -410,8 +412,26 @@ it('karta z jeho rozhovoru, vykonavatel to do stropu nestihne: „zapsáno, nev�
 
     expect($pending)->toBe([sprintf(AnswerCardTool::PENDING, '{"decision":"approve"}')])
         ->and(waitArrived($model))->toBe([])
-        ->and(array_column($input, 'body'))->toBe(['Schváleno, je to hotové.'])
+        ->and(array_column($input, 'body'))->toBe([''])
+        ->and($input[0]['outcome'] ?? [])->toMatchArray(['answer' => 'Schváleno, je to hotové.', 'answered_via' => 'conversation', 'result' => 'approved'])
         ->and(TestCommand::$executed)->toHaveCount(1)
         ->and(waitNextTurn($this))->toBe(0)
         ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Zapsala jsem to.', 'Poslala jsem to.']);
+});
+
+it('karta z jeho rozhovoru, jejíž odpověď zprávou není (žádost o termín): na výsledek čeká jen tah, který odpověděl (dřív TODO(#1809))', function () {
+    [$appointment, $held] = waitHeld($this->scene);
+    $payload = Proposals::load($this->company, $held)->payload;
+    $card = waitConversationCard($this, 'question', $payload);
+
+    $model = waitTurn($this, 'Potvrď mu to.', waitAnswer($card, 'Potvrď mu to', 'confirm'), 'Potvrzeno.');
+    Turns::drainEvents();
+    $arrived = waitArrived($model);
+
+    expect(waitResults($model))->toBe([sprintf(AnswerCardTool::SETTLED, WAIT_CONFIRM, 'confirm_appointment')])
+        ->and(array_column($arrived, 'body'))->toBe([''])
+        ->and($arrived[0]['outcome'] ?? [])->toMatchArray(['answered_via' => 'conversation'])
+        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Potvrzeno.']);
 });

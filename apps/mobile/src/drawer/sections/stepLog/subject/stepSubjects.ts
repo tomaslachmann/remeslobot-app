@@ -5,7 +5,7 @@ import type { DrawerStep } from '../useSteps';
 type SubjectName = keyof typeof stepLogTexts.subjects;
 
 /**
- * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi.
+ * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou.
  * Nový název v `stepLogTexts.subjects` = nový záznam tady (typ to vynutí).
  */
 const icons: { readonly [Name in SubjectName]: IconName } = {
@@ -21,6 +21,7 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   remember_customer_note: 'users',
   change_price_list_item_price: 'coins',
   confirm_price_list_item: 'coins',
+  agree_rule: 'handshakeLine',
   set_weekend_reminders: 'clock',
   approval: 'checks',
   question: 'chatText',

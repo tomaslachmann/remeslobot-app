@@ -155,6 +155,13 @@ it('potvrzení položky ceníku je „Uložení do ceníku“ s ikonou ceníku, 
   expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'coins' || name === 'checks')).toEqual(['coins', 'coins']);
 });
 
+it('dohoda je v deníku „Nová dohoda“ s ikonou dohod, ne „Krok“ (#295)', async () => {
+  const { screen } = await openLog(serving([step({ id: 's-1', command: 'agree_rule', proposal: { id: 's-1', type: 'approval', outcome: 'approved' } })]));
+
+  expect(rows(screen)).toEqual(['15:07, Nová dohoda, schválil jsi ty']);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('handshakeLine');
+});
+
 it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše „zahodila“', async () => {
   const withdrawn = (id: string, kind: DrawerStep['kind'], reason: string | null) =>
     step({ id, kind, room_id: 'room-1', customer: horakova, message: message({ id, status: 'withdrawn', status_reason: reason }) });

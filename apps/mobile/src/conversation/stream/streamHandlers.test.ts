@@ -17,6 +17,7 @@ function context(draft: Draft | null, entries: readonly ConversationEntry[] = []
     endTurn: calls.endTurn,
     resumeTurn: calls.resumeTurn,
     refreshProposals: vi.fn(),
+    signatureRequested: vi.fn(),
     thinking: { thought: vi.fn(), working: vi.fn(), answer: vi.fn(), failed: vi.fn(), retracted: calls.retracted },
   };
 

@@ -42,6 +42,8 @@ export type StreamContext = {
   resumeTurn: (turnId: string) => void;
   /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
   refreshProposals: () => void;
+  /** Karta žádá o podpis (#1810): obnoví výpis a pak nabídne list s podpisem, jen když je aplikace na popředí v rozhovoru (#1811). */
+  signatureRequested: (proposalId: string) => void;
   /** Přemýšlení nad odpovědí (#705). */
   thinking: ThinkingEvents;
 };
@@ -94,8 +96,8 @@ const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {
     dispatch(turnHandlers, event, { ...context, turnId });
   },
   proposal_raised: (_, { refreshProposals }) => refreshProposals(),
-  // Žádost o podpis (#1810): karta ukáže žádost po obnově výpisu. TODO(#1811): nabídnout Face ID pro kartu sám.
-  signature_requested: (_, { refreshProposals }) => refreshProposals(),
+  // Žádost o podpis (#1810): žádost čte aplikace z obnoveného výpisu, zpráva nese jen kartu.
+  signature_requested: ({ proposal_id: proposalId }, { signatureRequested }) => signatureRequested(proposalId),
 };
 
 export const handleStreamMessage = (message: ConversationStreamMessage, context: StreamContext) => dispatch(streamHandlers, message, context);

@@ -186,6 +186,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
     <View style={styles.proposal}>
       {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
+      {proposal.signature_request ? <Text style={styles.note}>{proposalTexts.signatureWaiting}</Text> : null}
       {done.length > 0 ? (
         <View style={styles.done}>
           <Text style={styles.note}>{proposalTexts.done}</Text>

@@ -10,22 +10,22 @@ export const assignmentTexts = {
   prompt: 'Zprávy z téhle místnosti zatím nepatří žádnému člověku.',
   open: 'Přiřadit člověka',
   title: 'Komu místnost patří',
-  people: 'Vyber z lidí',
+  people: 'Nebo vyber z lidí',
   loadingPeople: 'Načítám lidi',
-  noPeople: 'Zatím tu nikoho nemáš. Založ nového níž.',
+  noPeople: 'Zatím tu nikoho nemáš. Založ nového nahoře.',
   morePeople: 'Další lidé',
   retry: 'Zkusit znovu',
   /** Hodnota vpravo u člověka, kterému se právě přiřazuje. */
   assigning: 'Přiřazuju…',
   /** Nápověda řádku člověka pro čtečku. */
   assignHint: 'Přiřadí místnost i její zprávy tomuto člověku',
-  newPerson: 'Nebo založ nového',
+  newPerson: 'Založ nového',
   nameLabel: 'Jméno nového člověka',
   create: 'Založit a přiřadit',
   report: {
     /** Server větu pro 0 přesunutých zpráv nemá (`outcomeNote` vrací `null`): neutrální volba agenta k #477. */
-    nothingMoved: (who: string) => `Místnost je teď u ${who}.`,
-    moved: (count: number, who: string) => (count === 1 ? `Zpráva z místnosti je teď u ${who}.` : `Zprávy z místnosti (${count}) jsou teď u ${who}.`),
+    nothingMoved: (who: string) => `Místnost má teď ${who}.`,
+    moved: (count: number, who: string) => (count === 1 ? `Zprávu z místnosti má teď ${who}.` : `Zprávy z místnosti (${count}) má teď ${who}.`),
     /** Časy zpráv bez odpovědi od nejstarší, oddělené „; “, jako na serveru. */
     unanswered: (times: readonly string[]) =>
       times.length === 0 ? 'Bez odpovědi nezůstala žádná.' : times.length === 1 ? `Bez odpovědi zůstala zpráva (${times[0]}).` : `Bez odpovědi zůstaly zprávy (${times.join('; ')}).`,

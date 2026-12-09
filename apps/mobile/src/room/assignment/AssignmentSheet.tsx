@@ -13,8 +13,8 @@ import { NEW_PERSON, type AssignmentState } from './useRoomAssignment';
 type Props = { assignment: AssignmentState };
 
 /**
- * Spodní list „Komu místnost patří“ (#477; návrh ho nemá, ze sdílených komponent): lidé firmy
- * řádky seznamu, ťuknutí přiřadí; pod nimi pole se jménem nového člověka a „Založit a přiřadit“.
+ * Spodní list „Komu místnost patří“ (#477; návrh ho nemá, ze sdílených komponent): nahoře pole se jménem
+ * nového člověka a „Založit a přiřadit“, pod ním lidé firmy jako řádky seznamu, ťuknutí přiřadí.
  * Proč přiřazení neprošlo, říká proužek nahoře, ať ho čtečka i oko najdou hned.
  */
 export function AssignmentSheet({ assignment }: Props) {
@@ -25,14 +25,14 @@ export function AssignmentSheet({ assignment }: Props) {
       <View style={styles.body}>
         {failure ? <InfoStrip kind="warning" message={failure} /> : null}
         <Text accessibilityRole="header" style={styles.section}>
-          {texts.people}
-        </Text>
-        <People assignment={assignment} />
-        <Text accessibilityRole="header" style={styles.section}>
           {texts.newPerson}
         </Text>
         <TextField label={texts.nameLabel} placeholder={texts.nameLabel} value={name} onChangeText={changeName} editable={busy === null} autoCapitalize="words" returnKeyType="done" onSubmitEditing={create} />
         <Button label={texts.create} icon="users" busy={busy === NEW_PERSON} disabled={!canCreate} onPress={create} />
+        <Text accessibilityRole="header" style={styles.section}>
+          {texts.people}
+        </Text>
+        <People assignment={assignment} />
       </View>
     </BottomSheet>
   );

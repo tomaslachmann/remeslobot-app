@@ -59,6 +59,8 @@ export const stepLogTexts = {
     change_price_list_item_price: subject('Nová cena v ceníku', () => 'Nová cena v ceníku'),
     /** Položka ceníku patří firmě, ne zákazníkovi; cenu nese karta a Šuplík, ne název kroku (#1552). */
     confirm_price_list_item: subject('Uložení do ceníku', () => 'Uložení do ceníku'),
+    /** Dohoda z věty řemeslníka nebo z návrhu Báry (#261); větu a rozsah nese Šuplík Dohody, ne název kroku (#295). */
+    agree_rule: subject('Nová dohoda', () => 'Nová dohoda'),
     set_weekend_reminders: subject('Připomínky termínů o víkendu', () => 'Připomínky termínů o víkendu'),
     approval: subject('Návrh ke schválení', ({ accusative }) => `Návrh pro ${accusative}`),
     question: subject('Otázka pro tebe', ({ genitive }) => `Otázka ohledně ${genitive}`),

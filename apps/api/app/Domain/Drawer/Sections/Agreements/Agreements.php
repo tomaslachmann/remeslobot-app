@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rules\Book\RuleBook;
+use App\Domain\Rules\Book\RuleBookEntry;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\RuleTarget;
 use LogicException;
@@ -38,17 +39,21 @@ final readonly class Agreements
 
     public function overview(Actor $actor): AgreementsOverview
     {
+        $firm = new RuleTarget;
+        // Dohody, které přehled samostatnosti skutečně ukazuje, se v pravidlech neopakují; ostatní (i pro zákazníky) ano.
+        $levels = $this->autonomy->overviewWithVersions($firm);
+        $shown = array_column($levels, 'version_id');
+
         return new AgreementsOverview(
-            // Samostatnost firmy z dohod (#1446); dohody pro jednotlivé zákazníky jsou mezi `rules`.
-            autonomy: $this->autonomy->overview(new RuleTarget),
-            rules: $this->rules->entries(),
+            autonomy: AutonomyRules::withoutVersions($levels),
+            rules: array_values(array_filter($this->rules->entries(), fn (RuleBookEntry $entry): bool => ! in_array($entry->rule->versionId, $shown, true))),
             learned: $this->learned($actor),
             waiting: $this->waiting(),
             fixedBoundaries: FixedBoundaries::all(),
         );
     }
 
-    /** Údaj na dlaždici přihrádky: kolik dohod teď platí. */
+    /** Údaj na dlaždici přihrádky: kolik dohod teď platí (TODO(#295): zatím všech druhů). */
     public function count(): int
     {
         return $this->rules->count();

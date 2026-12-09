@@ -21,7 +21,7 @@ type Props = {
 /**
  * Potvrzovací list před podpisem (#1784, research 04 §2b): věta Báry a obsah karty přesně jako
  * v rozhovoru (modul druhu návrhu, {@link faceOf}), pod nimi jediné „Podepsat a schválit“. Nic se tu
- * neskládá ani nepočítá: částku ukáže karta, která ji nese (TODO(#1507): karta faktury). Zavření
+ * neskládá ani nepočítá: částku ukáže karta, která ji nese (karta faktury, #1507). Zavření
  * nic neodešle.
  */
 export function SignatureSheet({ proposal, reader, onConfirm, onClose }: Props) {

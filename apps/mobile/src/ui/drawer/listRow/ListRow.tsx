@@ -18,6 +18,8 @@ type Props = {
   action?: { readonly label: string; readonly onPress: () => void };
   /** Ťuknutí na celý řádek (detail člověka, dokladu). */
   onPress?: () => void;
+  /** Podržení řádku (celý náhled dokladu v kartě); jen zkratka, totéž musí jít i viditelným tlačítkem. */
+  onLongPress?: () => void;
   /** Co ťuknutí udělá, když to z názvu není jasné („Otevře adresu v mapě“); čtečka to řekne po popisku. */
   hint?: string;
 };
@@ -29,7 +31,7 @@ const chevron: RowTrailing = { kind: 'chevron' };
  * řádky textu, vpravo hodnota, odznak nebo šipka. Jeden řádek pro zákazníky, doklady, termíny
  * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
  */
-export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, hint }: Props) {
+export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, hint }: Props) {
   const end = trailing ?? (onPress ? chevron : undefined);
   const label = [spoken ?? title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
 
@@ -41,6 +43,7 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
         accessibilityLabel={label}
         accessibilityHint={hint}
         onPress={onPress}
+        onLongPress={onLongPress}
         style={styles.content}
       >
         {leading ? (

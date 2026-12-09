@@ -40,8 +40,11 @@ export type ProposalChoice = {
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
-/** Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). */
-export type ProposalApproval = ProposalChoice & { readonly signed?: true };
+/**
+ * Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). `unavailable`: proč
+ * schválit teď nejde (#1507); tlačítko je vypnuté a čtečka ten důvod řekne, karta ho ukazuje sama.
+ */
+export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string };
 
 /** Rám návrhu: karta widgetu, nebo tichá varianta. */
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };

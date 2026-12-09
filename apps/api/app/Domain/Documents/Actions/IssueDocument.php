@@ -46,8 +46,7 @@ use Carbon\CarbonImmutable;
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,
  * otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`) dřív, než se vezme číslo.
- * TODO(#1513): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem s výchozí
- * bezhotovostní platbou a lhůtou 14 dní.
+ * Lhůta a způsob platby přijdou vstupem (z karty je posílá Bára, #1513), bez nich převodem se lhůtou 14 dní.
  *
  * Ke schválení s podpisem ho nabízí karta `issue_invoice` ({@see self::fromApproved()}, #1160): podepsaná je pak
  * zpráva souhlasu s kartou, jinak obsah akce ({@see self::direct()}); zvenku jinou zprávu předat nejde.
@@ -72,7 +71,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public int $expectedVersion,
         public int $payable,
         public string $previewDigest,
-        public PaymentMethod $paymentMethod = PaymentMethod::Cashless,
+        public PaymentMethod $paymentMethod = PaymentTerms::DEFAULT_METHOD,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
         public ?string $bankAccountId = null,
         public ?string $approvedMessage = null,
@@ -80,7 +79,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     ) {}
 
     /** Přímé vystavení: zařízení podepisuje obsah akce. */
-    public static function direct(string $documentId, int $expectedVersion, int $payable, string $previewDigest, PaymentMethod $paymentMethod = PaymentMethod::Cashless, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): self
+    public static function direct(string $documentId, int $expectedVersion, int $payable, string $previewDigest, PaymentMethod $paymentMethod = PaymentTerms::DEFAULT_METHOD, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): self
     {
         return new self($documentId, $expectedVersion, $payable, $previewDigest, $paymentMethod, $dueDays, $bankAccountId);
     }

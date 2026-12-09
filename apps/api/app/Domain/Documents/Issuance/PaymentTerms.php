@@ -18,13 +18,16 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * náhledu, takže změnu výchozího účtu mezi náhledem a vystavením vystavení odmítne. Bezhotovostní doklad bez účtu
  * vzniknout nemůže; hotovostní účet mít může i nemusí. Totéž hlídá CHECK `documents_cashless_bank_account_check`.
  *
- * Lhůta je vstup vystavení s výchozími 14 dny. Mez lhůty hlídá i CHECK `documents_due_date_check`.
- * TODO(#1513): Bára lhůtu navrhne podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem akce.
+ * Lhůta je vstup vystavení s výchozími 14 dny. Mez lhůty hlídá i CHECK `documents_due_date_check`. Bára lhůtu
+ * a způsob platby pošle z věty nebo paměti, jinak je vezme z poslední faktury zákazníka (`CustomerPaymentTerms`, #1513).
  */
 final readonly class PaymentTerms
 {
     /** Kód odmítnutí bezhotovostní platby bez účtu firmy. */
     public const string BANK_ACCOUNT_REQUIRED = 'bank_account_required';
+
+    /** Výchozí způsob platby faktury (zakladatel 22. 11. 2026); jediná definice spolu s {@see self::DEFAULT_DUE_DAYS}. */
+    public const PaymentMethod DEFAULT_METHOD = PaymentMethod::Cashless;
 
     /** Výchozí lhůta splatnosti ve dnech (zakladatel 22. 11. 2026). */
     public const int DEFAULT_DUE_DAYS = 14;

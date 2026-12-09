@@ -43,6 +43,9 @@ final class InvoiceCardInput
 
     private const string CODE = 'invalid_payload';
 
+    /** Účet, který firma nemá (cizí, neznámý, ne-UUID). */
+    private const string UNKNOWN_ACCOUNT = 'Bankovní účet karty firma nemá.';
+
     /**
      * Koncept faktury s ID `$id`, který karta smí nabídnout; jinak odmítnutí dřív, než se skládá náhled.
      *
@@ -67,6 +70,8 @@ final class InvoiceCardInput
     /**
      * Vstup karty nad konceptem `$draft` ({@see self::draft()}) v jeho aktuální verzi.
      *
+     * @param  int  $dueDays  lhůta ve dnech od vystavení; výchozí podmínky jsou {@see PaymentTerms::DEFAULT_METHOD} a
+     *                        {@see PaymentTerms::DEFAULT_DUE_DAYS}
      * @param  string|null  $bankAccountId  účet firmy; `null` = výchozí účet firmy
      * @param  string|null  $channel  kanál, kterým faktura po vystavení odejde; `null` = kanál zatím není
      * @return CardInput
@@ -74,7 +79,7 @@ final class InvoiceCardInput
      * @throws Rejection `document_lines_required`, `invalid_due_term`, odmítnutí položek a výpočtu; `invalid_payload`,
      *                   když účet `$bankAccountId` firma nemá
      */
-    public static function of(Document $draft, PaymentMethod $method = PaymentMethod::Cashless, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null, ?string $channel = null): array
+    public static function of(Document $draft, PaymentMethod $method, int $dueDays, ?string $bankAccountId = null, ?string $channel = null): array
     {
         [$terms, $paymentRejection] = self::terms($method, $dueDays, $bankAccountId);
         $day = Company::current()->today();
@@ -132,20 +137,23 @@ final class InvoiceCardInput
     }
 
     /**
-     * Platební podmínky, nebo proč je bez účtu firmy sestavit nejde (`bank_account_required` je důvod karty, ne chyba).
+     * Platební podmínky karty, nebo proč je bez účtu firmy sestavit nejde: {@see PaymentTerms::BANK_ACCOUNT_REQUIRED}
+     * je důvod karty, ne chyba. Jedna definice pro skládání karty i pro nástroj, který podmínky ověří dřív, než
+     * cokoli zapíše (`SaidPaymentTerms`, #1513).
      *
+     * @param  string  $unknownAccount  věta odmítnutí, když účet `$bankAccountId` firma nemá (cizí, neznámý, ne-UUID)
      * @return array{PaymentTerms|null, Rejection|null}
      *
-     * @throws Rejection `invalid_due_term`, `invalid_payload` (cizí nebo neznámý účet)
+     * @throws Rejection `invalid_due_term`, `bank_account_removed`, `invalid_payload` (účet, který firma nemá)
      */
-    private static function terms(PaymentMethod $method, int $dueDays, ?string $bankAccountId): array
+    public static function terms(PaymentMethod $method, int $dueDays, ?string $bankAccountId, string $unknownAccount = self::UNKNOWN_ACCOUNT): array
     {
         try {
             return [PaymentTerms::resolve($method, $dueDays, $bankAccountId), null];
         } catch (ModelNotFoundException) {
-            throw new Rejection(self::CODE, 'Bankovní účet karty firma nemá.');
+            throw new Rejection(self::CODE, $unknownAccount);
         } catch (Rejection $rejection) {
-            return $rejection->reasonCode === 'bank_account_required' ? [null, $rejection] : throw $rejection;
+            return $rejection->reasonCode === PaymentTerms::BANK_ACCOUNT_REQUIRED ? [null, $rejection] : throw $rejection;
         }
     }
 }

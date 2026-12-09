@@ -4,6 +4,7 @@ namespace Tests\Support\Documents;
 
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
@@ -31,7 +32,7 @@ final class InvoiceMessages
         return CompanyContext::run($company->id, function () use ($draft, $method) {
             $document = Document::query()->findOrFail($draft);
 
-            return InvoiceCardInput::of($document, $method, channel: InvoiceCardInput::defaultChannel($document));
+            return InvoiceCardInput::of($document, $method, PaymentTerms::DEFAULT_DUE_DAYS, channel: InvoiceCardInput::defaultChannel($document));
         });
     }
 

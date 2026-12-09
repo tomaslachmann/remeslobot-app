@@ -31,7 +31,8 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Sdílené založení karty k vystavení (`issue_invoice`) z konceptu faktury (#1160) pro nástroje, které koncept zakládají nebo
  * upravují: faktura z věty (#1506), úprava větou (#1509). Kartu {@see IssueInvoiceCommand} založí nad aktuální verzí
- * konceptu s výchozími platebními podmínkami a kanálem zákazníka ({@see InvoiceCardInput}); čeká-li na týž koncept
+ * konceptu s platebními podmínkami od nástroje ({@see InvoiceTerms}, #1513) a kanálem zákazníka
+ * ({@see InvoiceCardInput}); čeká-li na týž koncept
  * karta, nová ji nahradí (`REPLACING document_id`, {@see CommandCards}) a starý souhlas propadne. Modelu řekne částku
  * k úhradě spočítanou kódem, ať ji Bára řekne tak, jak je (vzor dobropisu), a co na faktuře bude chybět
  * (`preview.warnings`). Karta nevznikne nad tím, co fakturou z karty není (neplatné ID, vystavený doklad, dobropis)
@@ -41,7 +42,6 @@ use App\Support\Tenancy\CompanyContext;
  *
  * TODO(#1490): úprava řádků z karty (HTTP) karta nemá tah ani volání; potřebuje založení mimo tah se stejným
  * nahrazením a použije {@see InvoiceCardInput} i tenhle modul místo vlastní kopie.
- * TODO(#1513): lhůtu a způsob platby navrhne Bára; dnes jsou výchozí.
  */
 final readonly class InvoiceCards
 {
@@ -75,7 +75,7 @@ final readonly class InvoiceCards
     /**
      * Čím Bára doplní, co vystavení brání, podle kódu důvodu z `IssueBlockers` (u údajů stran {@see RequiredDetails::REASONS});
      * věta jen jmenuje existující nástroj. Kód bez věty nic nepřidá, důvod sám Bára dostane vždy.
-     * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby nabídnout i hotovost.
+     * TODO(#746): změna textu pro model bez evalu.
      */
     public const array REMEDIES = [
         RequiredDetails::SUPPLIER_NAME_MISSING => self::COMPANY_REMEDY,
@@ -86,17 +86,8 @@ final readonly class InvoiceCards
             .'Když registr firmu nevede nebo neodpovídá, řekni řemeslníkovi, že fakturu vystavíš, až bude IČO v registru, a znovu to nezkoušej.',
         RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
-        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',
+        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.',
         DocumentContent::INCOMPLETE => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
-    ];
-
-    /**
-     * Důvod pro model místo důvodu vystavení, který nabízí, co Bára odsud neumí (živé ověření 5. 12. 2026: důvod
-     * „…nebo vystav doklad v hotovosti“ převzala jako nabídku). Důvod na kartě a při přímém vystavení se nemění.
-     * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby vrátit důvod vystavení.
-     */
-    public const array MODEL_REASONS = [
-        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -110,18 +101,19 @@ final readonly class InvoiceCards
     public function __construct(private CommandCards $cards, private IssueInvoiceCommand $command) {}
 
     /**
-     * Karta vystavení konceptu `$documentId` na subjektu tahu s částkou pro model, nebo proč nevznikla. Obnovený tah
-     * druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta, řekne její částku a důvody.
+     * Karta vystavení konceptu `$documentId` s podmínkami `$terms` na subjektu tahu s částkou pro model, nebo proč
+     * nevznikla. Obnovený tah druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta,
+     * řekne její částku a důvody.
      */
-    public function raise(ToolCall $call, ToolRun $run, string $documentId): ToolOutcome
+    public function raise(ToolCall $call, ToolRun $run, string $documentId, InvoiceTerms $terms): ToolOutcome
     {
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $blocked = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($subject, $documentId, &$blocked): Deferral|ToolOutcome {
+        $outcome = $this->cards->raise($call, $run, function () use ($subject, $documentId, $terms, &$blocked): Deferral|ToolOutcome {
             try {
                 // Typ a stav konceptu napřed: náhled nad tím, co karta nenabídne, by dal zavádějící důvod.
                 $draft = InvoiceCardInput::draft($documentId);
-                $input = InvoiceCardInput::of($draft, channel: InvoiceCardInput::defaultChannel($draft));
+                $input = InvoiceCardInput::of($draft, $terms->method, $terms->dueDays, $terms->bankAccountId, InvoiceCardInput::defaultChannel($draft));
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
@@ -162,8 +154,7 @@ final readonly class InvoiceCards
         $blockers = data_get($input, 'preview.blockers');
         $blockers = is_array($blockers) ? $blockers : [];
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
-        $said = array_map(fn (mixed $reason): mixed => is_string($code = data_get($reason, 'code')) && isset(self::MODEL_REASONS[$code]) ? ['code' => $code, 'reason' => self::MODEL_REASONS[$code]] : $reason, $blockers);
-        $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($said).' '.self::remedies($blockers)));
+        $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($blockers).' '.self::remedies($blockers)));
 
         return new ToolOutcome($text.($waiting->isEmpty() ? '' : self::WITHDRAWN).($warnings === '' ? '' : sprintf(self::WARNED, $warnings)));
     }

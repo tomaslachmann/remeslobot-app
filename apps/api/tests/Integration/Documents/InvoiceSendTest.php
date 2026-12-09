@@ -23,7 +23,6 @@ use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
@@ -35,6 +34,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -57,16 +57,22 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | PDF ještě není hotové (render selže) | zpráva s odkazem odejde i tak; PDF v portálu ukáže „připravuje se“ (#278) |
  * | exekutor odpověď zpracuje znovu | druhou zprávu nezařadí a druhý odkaz nevydá |
  * | každý kanál registru | má slovo pro větu o odeslání |
+ * | podpis v pátek 19:30 | faktura vystavená, zpráva odejde hned, „Odkaz na ni odchází zákazníkovi SMS.“ |
+ * | podpis v úterý 23:00 / v pátek 23:30 | faktura vystavená hned s datem vystavení dne podpisu; zpráva počká na začátek okna zpráv firmy (středa / pondělí 8:00); věta „Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.“ (zakladatel 9. 12. 2026) |
+ * | firma okno zpráv vypnula, podpis v noci | ráno není: zpráva odejde hned jako dřív (rozhodnutý okraj, TODO v `MorningSend::holdsFollowUp()`) |
  */
 
 uses(CleanDatabase::class);
+
+afterEach(fn () => Outbound::resetClock());
 
 beforeEach(function () {
     Proposals::registerTestModules();
     InvoiceMessages::realOutbound();
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
-    $this->travelTo(CarbonImmutable::parse('2026-11-26 10:00', 'Europe/Prague'));
+    // Hodiny PHP i databáze: noc, ve které zpráva počká na ráno, se počítá z hodin databáze (#756 A5).
+    Outbound::at('2026-11-26 10:00');
     $this->company = Companies::create('Hájek');
     $this->draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $this->room = CreditNotes::room($this->company, $this->draft);
@@ -221,4 +227,33 @@ it('každý kanál registru má slovo pro větu o odeslání', function () {
     $words = array_map(fn (Channel $channel) => $channel->viaWords(), app(Channels::class)->all());
 
     expect($words)->not->toContain('')->and(app(Channels::class)->get('storefront')->viaWords())->toBe('do výlohy');
+});
+
+it('podpis v noci fakturu vystaví hned a zpráva zákazníkovi počká na ráno; večer před zdí odejde hned', function (string $at, string $issued, ?string $heldUntil, string $sentence) {
+    Outbound::at($at);
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+    $invoice = DocumentDrafts::load($this->company, $this->draft);
+
+    expect([$invoice->state, $invoice->issue_date])->toBe([Document::ISSUED, $issued])
+        ->and($message->held_until?->setTimezone('Europe/Prague')->format('Y-m-d H:i'))->toBe($heldUntil)
+        ->and(($this->spoken)($proposal))->toEndWith($sentence);
+})->with([
+    'pátek 19:30' => ['2026-11-27 19:30', '2026-11-27', null, ' Odkaz na ni odchází zákazníkovi SMS.'],
+    'úterý 23:00' => ['2026-12-01 23:00', '2026-12-01', '2026-12-02 08:00', ' Odkaz na ni odejde zákazníkovi SMS ve středu 2. prosince v 8:00.'],
+    'pátek 23:30' => ['2026-11-27 23:30', '2026-11-27', '2026-11-30 08:00', ' Odkaz na ni odejde zákazníkovi SMS v pondělí 30. listopadu v 8:00.'],
+]);
+
+it('firma okno zpráv vypnula: ráno není, zpráva s fakturou podepsanou v noci odejde hned jako dřív', function () {
+    expect(Outbound::window($this->company, [])->ok())->toBeTrue();
+    Outbound::at('2026-12-01 23:00');
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect($message->held_until)->toBeNull()
+        ->and(($this->spoken)($proposal))->toEndWith(' Odkaz na ni odchází zákazníkovi SMS.');
 });

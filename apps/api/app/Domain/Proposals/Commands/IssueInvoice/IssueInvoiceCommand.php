@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -24,7 +25,9 @@ use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
@@ -51,7 +54,8 @@ use App\Support\Time\SpokenTime;
  * v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
  * neodejde (zákaz kontaktu, žádný kontakt; `preview.unsent`); věta souhlasu řekne, kudy odkaz odchází, nebo proč
  * neodešel, podle výsledku uloženého při odeslání ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná
- * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti).
+ * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
+ * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
 final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
@@ -73,6 +77,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
 
     /** Zpráva je zařazená, ne nutně doručená: „odchází“ (review #1802). */
     private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
+
+    /** Zpráva podepsaná v noci čeká na ráno (zakladatel 9. 12. 2026: „Ano, takhle (Doporučeno)“): kanál a kdy odejde. */
+    private const string HELD = ' Odkaz na ni odejde zákazníkovi %s %s.';
 
     /** Proč zpráva s fakturou neodešla, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
     private const array UNSENT = [
@@ -138,7 +145,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
             return $issued;
         }
         if ($message->channel !== null) {
-            return $issued.sprintf(self::SENT, $this->channels->get($message->channel)->viaWords());
+            $via = $this->channels->get($message->channel)->viaWords();
+
+            return $issued.($message->heldUntil === null ? sprintf(self::SENT, $via) : sprintf(self::HELD, $via, SpokenTime::on($message->heldUntil, Company::query()->findOrFail($invoice->company_id)->timezone)));
         }
 
         return $issued.(self::UNSENT[$message->code ?? ''] ?? self::FAILED);
@@ -198,7 +207,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
         $job = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->whereKey($id)->value('job_id')) : null;
         if (is_string($id) && is_string($job)) {
             $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($id)))];
-            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims);
+            // Okno zprávy je okno šablony faktury; výpočet z kontejneru až tady (scoped služby, příkaz žije celý běh workeru).
+            $morning = app(MorningSend::class)->holdsFollowUp($command->companyId, app(MessageTemplates::class)->get(InvoiceIssuedTemplate::NAME)->sendWindow());
+            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims, $morning);
         }
 
         return $issued;

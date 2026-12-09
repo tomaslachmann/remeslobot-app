@@ -51,6 +51,24 @@ final readonly class MorningSend
     }
 
     /**
+     * Počká zpráva zákazníkovi, kterou karta pošle jako následek svého úkonu (nabídka času, zrušení termínu, faktura)
+     * a u které nikdo nevybíral mezi „Poslat“ a „Ráno v …“, na ráno jako po volbě „Ráno v …“ (`waitsForWindow`)?
+     * Jediné místo toho pravidla (zakladatel 9. 12. 2026: „Jen v noci 22–6 (Doporučeno)“, „Stejně jako ‚Ráno v …‘
+     * (Doporučeno)“, „Ano, stejné pravidlo (Doporučeno)“): spouští ho jen noční zeď ({@see QuietHours::wall()}),
+     * večer v 19:30 zpráva odejde hned; ráno je začátek okna zpráv firmy `$window` ({@see self::at()}). Platí i pro
+     * kartu, kterou schválila dohoda. Karta se vyřídí hned, čeká jen odeslání.
+     *
+     * TODO (ticket zatím není, orchestrátor o tom ví): firma, která okno zpráv vypnula, ráno nemá ({@see self::at()}
+     * je `null`), takže zpráva odejde hned i v noci. Podržet ji aspoň do konce zdi (6:00) zařazení neumí: s
+     * `waitsForWindow` počítá s oknem zprávy a vypnuté okno odmítne `initiation_closed`, které by kartu (krok řetězu)
+     * shodilo. Chce to vlastní cíl držení.
+     */
+    public function holdsFollowUp(string $companyId, string $window): bool
+    {
+        return $this->forCompany($companyId, $window) !== null;
+    }
+
+    /**
      * Je u firmy `$companyId` noc, kdy se volba „Ráno v …“ nabízí (mimo zeď 06:00–22:00)? Levná otázka předem:
      * přes den modul nemusí číst nic dalšího. Ve výpisu jednou.
      */

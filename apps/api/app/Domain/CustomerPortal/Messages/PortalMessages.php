@@ -12,6 +12,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
@@ -30,7 +32,8 @@ use Throwable;
  * šablonu (modul registru `MessageTemplates` s odkazem `portal`) a svá tvrzení; podle druhu dokladu se tu nevětví.
  *
  * Zprávu posílá parťák na výslovný souhlas řemeslníka na kartě (původ `tradesman`): odejde hned v kterémkoli kanálu,
- * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), oznámení AI jí přidá převzetí jako
+ * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), ledaže volající řekne, že počká na ráno
+ * (`$waitsForWindow`, {@see MorningSend::holdsFollowUp()}); oznámení AI jí přidá převzetí jako
  * každé šabloně parťáka (ADR 0033). Zákazníkovi, který řekl „nepište mi“, ale neodejde (#277 a #1530, tabulka
  * chování; původ `tradesman` sám zákaz kontaktu nedrží), stejně jako zákazníkovi bez místnosti nebo kanálu, kterým
  * jde teď doručit.
@@ -71,21 +74,22 @@ final readonly class PortalMessages
 
     /**
      * Pošle zákazníkovi zakázky `$jobId` šablonu `$templateId` s odkazem do portálu kanálem `$channel` pod klíčem
-     * `$idempotencyKey`; bez kanálu nic neposílá a zapíše proč. Tvrzení šablony skládá `$claims` až v uloženém bodě,
+     * `$idempotencyKey`; bez kanálu nic neposílá a zapíše proč. S `$waitsForWindow` zpráva počká na začátek okna zpráv
+     * firmy jako po „Ráno v …“, když okno není otevřené. Tvrzení šablony skládá `$claims` až v uloženém bodě,
      * takže ani jejich chyba odeslání neprotáhne ven. Pod klíčem, který už výsledek má, vrátí ten.
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    public function send(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims): PortalMessageOutcome
+    public function send(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims, bool $waitsForWindow = false): PortalMessageOutcome
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu s odkazem do portálu posílá parťák za firmu.');
 
-        return CompanyContext::run($companyId, function () use ($actor, $companyId, $jobId, $templateId, $idempotencyKey, $channel, $claims): PortalMessageOutcome {
+        return CompanyContext::run($companyId, function () use ($actor, $companyId, $jobId, $templateId, $idempotencyKey, $channel, $claims, $waitsForWindow): PortalMessageOutcome {
             $done = $this->outcome($companyId, $idempotencyKey);
             if ($done !== null) {
                 return $done;
             }
-            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($jobId)) : $this->deliver($actor, $jobId, $templateId, $idempotencyKey, $channel, $claims);
+            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($jobId)) : $this->deliver($actor, $jobId, $templateId, $idempotencyKey, $channel, $claims, $waitsForWindow);
             if ($outcome->code !== null) {
                 $this->actions->run(Actor::system($companyId), new RecordUnsentMessage($jobId, $outcome->code), self::unsentKey($idempotencyKey));
             }
@@ -95,15 +99,15 @@ final readonly class PortalMessages
     }
 
     /**
-     * Jak dopadla zpráva pod klíčem `$idempotencyKey` firmy `$companyId`: kanál zařazené zprávy, důvod z uložené stopy,
-     * nebo `null`, když se ještě neposílala.
+     * Jak dopadla zpráva pod klíčem `$idempotencyKey` firmy `$companyId`: kanál zařazené zprávy a do kdy ještě čeká na
+     * okno zpráv (`held_until`, jen dokud je ve frontě), důvod z uložené stopy, nebo `null`, když se ještě neposílala.
      */
     public function outcome(string $companyId, string $idempotencyKey): ?PortalMessageOutcome
     {
         return CompanyContext::run($companyId, function () use ($companyId, $idempotencyKey): ?PortalMessageOutcome {
-            $channel = RoomMessage::query()->where('idempotency_key', $idempotencyKey)->where('direction', MessageDirection::Outbound)->value('channel');
-            if (is_string($channel)) {
-                return PortalMessageOutcome::sent($channel);
+            $message = RoomMessage::query()->where('idempotency_key', $idempotencyKey)->where('direction', MessageDirection::Outbound)->first(['channel', 'status', 'held_until']);
+            if ($message !== null) {
+                return PortalMessageOutcome::sent($message->channel, $message->status === OutboundStatus::Queued ? $message->held_until : null);
             }
             $code = $this->actions->completed(Actor::system($companyId), RecordUnsentMessage::class, self::unsentKey($idempotencyKey))?->data['code'] ?? null;
 
@@ -117,7 +121,7 @@ final readonly class PortalMessages
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    private function deliver(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, string $channel, Closure $claims): PortalMessageOutcome
+    private function deliver(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $waitsForWindow): PortalMessageOutcome
     {
         $customer = JobCustomer::of($jobId);
         $room = RoomCustomer::roomIdOfPerson($customer);
@@ -129,7 +133,7 @@ final readonly class PortalMessages
         try {
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
             $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $jobId, $customer, "{$idempotencyKey}:link"));
-            $result = $this->outbox->send($actor, $room, $this->templates->renderLinked($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true);
+            $result = $this->outbox->send($actor, $room, $this->templates->renderLinked($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow);
             if (! $result->ok()) {
                 throw new Rejection($result->rejectionCode(PortalMessageOutcome::SEND_FAILED), $result->reason ?? 'Zpráva neodešla.');
             }

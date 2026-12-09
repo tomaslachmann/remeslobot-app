@@ -13,6 +13,8 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -30,6 +32,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -44,7 +47,10 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -314,3 +320,26 @@ it('kanál zmizí mezi kartou a schválením: čas zůstane podržený, zpráva 
         ->and($input['in_reply_to'])->toMatchArray(['done_steps' => ['hold_for_customer'], 'failure_reason' => $reason])
         ->and($input['outcome']['answer'] ?? null)->toBe("Schváleno, ale nešlo to: {$reason}");
 });
+
+/*
+ * Karta, kterou řemeslník v noci ťukne sám (zakladatel 9. 12. 2026: „Ano, stejné pravidlo (Doporučeno)“, „Jen v noci
+ * 22–6 (Doporučeno)“, „Stejně jako ‚Ráno v …‘ (Doporučeno)“): čas se podrží hned, zpráva zákazníkovi počká na začátek
+ * okna zpráv firmy (výchozí Po–Pá 8:00) a věta karty řekne, kdy odejde. Večer před zdí odejde hned.
+ */
+it('kartu ťukne v noci: čas se podrží hned, zpráva počká na ráno a věta to řekne; večer v 19:30 odejde hned', function (string $at, ?string $heldUntil, string $answer) {
+    askedTurn($this);
+    Outbound::at($at);
+
+    $card = askedApprove($this);
+    $sent = askedOutbound($this);
+
+    expect($card->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($heldUntil)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer($card)))->toBe($answer);
+})->with([
+    'úterý 23:00' => ['2026-11-10 23:00', '2026-11-11 08:00', 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.'],
+    'úterý 5:59' => ['2026-11-10 05:59', '2026-11-10 08:00', 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde v úterý 10. listopadu v 8:00.'],
+    'pondělí 19:30' => ['2026-11-09 19:30', null, 'Schváleno, je to hotové.'],
+]);

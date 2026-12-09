@@ -14,6 +14,8 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -51,13 +53,17 @@ use Tests\Support\Rules;
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
+ * | dohoda schválí kartu v noci (úterý 23:00) | úkon hned, zpráva zákazníkovi čeká do středy 8:00 a výsledek to říká (zakladatel 9. 12. 2026) |
  *
  * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
  */
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -287,6 +293,23 @@ it('odpověď zapsaná dohodou není jeho výrok, i když kartu vyřídila za n�
     'odpověď dohodou' => [true, null, 'agreement'],
     'jeho ťuknutí (kontrola, že test umí selhat)' => [false, 'Ano, zrušit', 'card'],
 ]);
+
+it('dohoda schválí kartu v noci: úkon proběhne hned, zpráva zákazníkovi počká na ráno a výsledek tahu to říká', function (string $action, AppointmentState $state) {
+    $scene = byAgreementScene();
+    // Skutečná fronta odchozích zpráv: čekání na ráno je `held_until` zařazené zprávy.
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Outbound::at('2026-11-10 23:00');
+
+    $model = byAgreementTurn($scene, $action);
+    $arrived = byAgreementArrived($model);
+    $sent = Outbound::outgoing($scene->company, HoldTurns::room($scene));
+
+    expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
+        ->and(HoldTurns::appointments($scene)[0]->state)->toBe($state)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe('2026-11-11 08:00')
+        ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved', 'answer' => 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.']);
+})->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]]);
 
 /** Kolikrát byla karta `$card` zodpovězena. */
 function byAgreementAnswers(Appointments $scene, string $card): int

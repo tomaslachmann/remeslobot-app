@@ -13,7 +13,6 @@ use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Closure;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -39,7 +38,8 @@ final class Actions
     ) {}
 
     // Cizí nebo neexistující agregát vyhodí `ModelNotFoundException` (404) až po zápisu odmítnutí
-    // do záznamu příkazu ({@see MissingAggregate}). Ne `@throws`: Scramble by ho dal do kontraktu.
+    // do záznamu příkazu ({@see MissingAggregate}), jako {@see RejectedMissingAggregate} se zapsaným
+    // odmítnutím. Ne `@throws`: Scramble by ho dal do kontraktu.
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
     {
         if (($actor->kind === ActorKind::User) !== ($action instanceof UserAction)) {
@@ -172,8 +172,7 @@ final class Actions
         return CompanyContext::run($actor->companyId, $work);
     }
 
-    /** @return Result|ModelNotFoundException<Model> */
-    private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result|ModelNotFoundException
+    private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result|RejectedMissingAggregate
     {
         $createsOwner = $action instanceof CreatesOwner;
         if (! $createsOwner) {
@@ -189,9 +188,7 @@ final class Actions
             return $this->attempt($actor, $action, $invocation, $signature, $createsOwner);
         } catch (ModelNotFoundException $e) {
             // Zákazník akce pod stropem i agregát v akci: cizí ID je odmítnutí jako ostatní (#756 A7).
-            $this->finish($actor, $invocation, Outcome::Rejected, ['code' => MissingAggregate::CODE], MissingAggregate::REASON, $createsOwner);
-
-            return $e;
+            return new RejectedMissingAggregate($this->finish($actor, $invocation, Outcome::Rejected, ['code' => MissingAggregate::CODE], MissingAggregate::REASON, $createsOwner), $e);
         }
     }
 

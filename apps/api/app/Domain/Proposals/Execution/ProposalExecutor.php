@@ -38,7 +38,8 @@ use LogicException;
  * do deníku a vloží do subjektu návrhu událost `proposal.settled`; po stažení jen „zahodil“
  * a událost. Každý zápis je samostatný příkaz s klíčem odvozeným z ID návrhu, takže opakované
  * zpracování nic neprovede dvakrát; výjimka v příkazu vrátí celou transakci konzumenta a událost
- * se zpracuje znovu. Podle druhu návrhu ani příkazu se nevětví.
+ * se zpracuje znovu, kromě agregátu, který mezitím zmizel: ten je odmítnutí ({@see MissingAggregateRejection}).
+ * Podle druhu návrhu ani příkazu se nevětví.
  *
  * Příkaz po krocích ({@see StepwiseCommand}, #352, D7) provede po jednom kroku příkazu: každý ve vlastní
  * transakci konzumenta s klíčem `proposal:{id}:command` (první) a `proposal:{id}:command:{n}` (další). Po kroku
@@ -201,7 +202,8 @@ final readonly class ProposalExecutor implements Consumer
             throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
         }
 
-        return new ExecutedCommand($actor, $module->execute($actor, $approved));
+        // Agregát, který mezitím zmizel, je odmítnutí karty, ne chyba k opakování (#1874).
+        return new ExecutedCommand($actor, MissingAggregateRejection::of($module, fn () => $module->execute($actor, $approved)));
     }
 
     private function proposal(StoredEvent $event): Proposal

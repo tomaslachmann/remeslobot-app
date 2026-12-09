@@ -12,12 +12,14 @@ export type StripKind = { readonly background: FillColor; readonly icon: IconNam
  * stavu Pozor s ikonou cloud-slash (bez signálu) se ohlásí; neutrální informace na měkké
  * Ploše s okem (kdo vidí zprávy) se jen přečte. Čekající karta (#650) je na podkladu Pozor se
  * zvonkem; proužek se sám neohlašuje, připnutí ohlásí `usePinnedCard` jednou a kartu `fresh`
- * vůbec (TODO(#652): návrh upozornění).
+ * vůbec (TODO(#652): návrh upozornění). Upozornění na trvalý stav (zákaz kontaktu, #1038) je na podkladu
+ * Pozor s trojúhelníkem a neohlašuje se: čtečka ho přečte na místě.
  */
 export const stripKinds = {
   warning: { background: colors.status.attention.background, icon: 'cloudSlash', tint: colors.status.attention.foreground, announce: true },
   info: { background: colors.fill.surfaceSoft, icon: 'eye', tint: colors.text.ink, announce: false },
   waiting: { background: colors.status.attention.background, icon: 'bell', tint: colors.status.attention.foreground, announce: false },
+  caution: { background: colors.status.attention.background, icon: 'warningTriangle', tint: colors.status.attention.foreground, announce: false },
 } as const satisfies Record<string, StripKind>;
 
 export type StripKindName = keyof typeof stripKinds;

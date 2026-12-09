@@ -6,9 +6,14 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\ApprovalWords;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use Carbon\CarbonImmutable;
 
 /**
@@ -59,15 +64,24 @@ final class MorningChoice
     }
 
     /**
-     * Do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see OffersMorning::waitingUntil()}); `null` u souhlasu
-     * bez volby nebo když už nečeká.
+     * Do kdy zpráva zákazníkovi ze souhlasu ještě čeká na okno zpráv, ať čeká po „Ráno v …“, jako následek karty v noci
+     * ({@see MorningSend::holdsFollowUp()}), nebo ji drží tiché hodiny (rozhodl orchestrátor 9. 12. 2026: věta
+     * {@see ApprovalWords::WAITING} platí u každé karty, jejíž zpráva čeká). Zprávu najde příkaz s volbou ({@see OffersMorning::waitingUntil()}),
+     * u řetězu ({@see StepwiseCommand}) je to zpráva návrhu z kroku „zpráva řemeslníka“ ({@see ApprovedMessages::heldUntil()}).
+     * Jiný příkaz zprávu návrhu nemá, takže se na ni výpis karet databáze neptá (review #1865 L3). `null`, když karta není
+     * schválená nebo zpráva nečeká.
      *
      * @param  array{DeferredCommand, CommandCall}|null  $stored
      */
     public static function waitingUntil(Proposal $proposal, ?array $stored): ?CarbonImmutable
     {
-        $morning = ($proposal->answer[OffersMorning::ANSWER] ?? false) === true;
+        if ($proposal->outcome !== SettlementOutcome::Approved || $stored === null) {
+            return null;
+        }
+        if ($stored[0] instanceof OffersMorning) {
+            return $stored[0]->waitingUntil($stored[1]->input, $proposal);
+        }
 
-        return $morning && $stored !== null && $stored[0] instanceof OffersMorning ? $stored[0]->waitingUntil($stored[1]->input, $proposal) : null;
+        return $stored[0] instanceof StepwiseCommand ? app(ApprovedMessages::class)->heldUntil($proposal->id) : null;
     }
 }

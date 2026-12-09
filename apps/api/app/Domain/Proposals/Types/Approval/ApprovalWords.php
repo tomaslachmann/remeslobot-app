@@ -27,6 +27,12 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ApprovalWords
 {
+    /**
+     * Souhlas, jehož zpráva zákazníkovi ještě čeká na okno zpráv: kdy odejde. Jedno znění pro noc i okno přes den
+     * (sobota 10:00 → pondělí 8:00), proto ne „na ráno“ (review #1865 L6, návrh ke schválení zakladatelem).
+     */
+    public const string WAITING = 'Schváleno: zpráva zákazníkovi čeká a odejde %s.';
+
     public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private Actions $actions) {}
 
     /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
@@ -65,7 +71,7 @@ final readonly class ApprovalWords
     private function approved(Proposal $proposal, ?CarbonImmutable $waits, ?DeferredCommand $command): string
     {
         if ($waits !== null) {
-            return 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde '.SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone).'.';
+            return sprintf(self::WAITING, SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone));
         }
         $note = $command instanceof ReportsOutcome ? $this->outcomeNote($proposal, $command) : null;
 

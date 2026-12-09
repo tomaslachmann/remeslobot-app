@@ -25,6 +25,8 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   approval: 'checks',
   question: 'chatText',
   notice: 'bell',
+  contact_refused: 'warningTriangle',
+  contact_allowed: 'chatText',
 };
 
 /** Krok, o kterém aplikace neví, co byl (nový příkaz i druh návrhu): obecný název a ikona. */
@@ -36,12 +38,12 @@ const isSubjectName = (name: string | null): name is SubjectName => name !== nul
 export type StepSubject = { readonly title: string; readonly icon: IconName };
 
 /**
- * Co krok byl a koho se týkal: první, co aplikace zná, z příkazu (`command`), zprávy, kterou krok
- * nese, a druhu návrhu, ze kterého vznikl. Zákazník je v pádě, který dodal model (`name_forms`);
+ * Co krok byl a koho se týkal: první, co aplikace zná, z příkazu (`command`), změny bez zprávy a návrhu
+ * (`change`, #1038), zprávy, kterou krok nese, a druhu návrhu, ze kterého vznikl. Zákazník je v pádě, který dodal model (`name_forms`);
  * bez tvarů stojí jméno za názvem tak, jak je, a bez zákazníka jen název.
  */
-export function stepSubject({ command, message, proposal, customer }: DrawerStep): StepSubject {
-  const name = [command, message === null ? null : 'message', proposal?.type ?? null].find(isSubjectName);
+export function stepSubject({ command, change, message, proposal, customer }: DrawerStep): StepSubject {
+  const name = [command, change ?? null, message === null ? null : 'message', proposal?.type ?? null].find(isSubjectName);
   const { texts, icon } = name === undefined ? unknownSubject : { texts: stepLogTexts.subjects[name], icon: icons[name] };
   const forms = customer?.name_forms ?? null;
   const shown = customer?.name ?? customer?.short_name ?? null;

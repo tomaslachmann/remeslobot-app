@@ -62,6 +62,8 @@ export type ProposalFace = {
   readonly done?: readonly string[];
   /** Karty k rozhodnutí, na které návrh odkazuje (#1726): id návrhů; ťuknutí k nim sjede v rozhovoru. */
   readonly cards?: readonly string[];
+  /** Schválení pošle zákazníkovi zprávu (#1038): karta pak u zákazníka se zákazem kontaktu upozorní, že od řemeslníka odejde. */
+  readonly toCustomer?: boolean;
   readonly replies: readonly ProposalChoice[];
 } & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
 

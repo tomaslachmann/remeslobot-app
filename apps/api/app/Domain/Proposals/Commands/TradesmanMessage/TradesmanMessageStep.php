@@ -11,8 +11,10 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 
 /**
  * Společný základ kroku řetězu „zpráva řemeslníka zákazníkovi po akci“ (#1599 nabídka času, #1602 zrušení termínu;
@@ -21,6 +23,9 @@ use App\Domain\Rooms\InitiatedBy;
  * `tradesman`): stejná odchozí hranice, kanál, okno zpráv a klíč kroku, žádná druhá cesta odeslání. Modul určí jméno,
  * svá pole vstupu a jejich ověření a co musí platit před odesláním ({@see self::refusal()}); když to neplatí, krok vrátí
  * `claims_changed` jako odpověď, jejíž tvrzení přestala platit, a zpráva neodejde.
+ *
+ * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: v noci proto počká na ráno
+ * ({@see MorningSend::holdsFollowUp()}), ať kartu ťukl řemeslník, nebo ji schválila dohoda; úkon karty proběhne hned.
  */
 abstract readonly class TradesmanMessageStep implements ChainableCommand
 {
@@ -79,7 +84,7 @@ abstract readonly class TradesmanMessageStep implements ChainableCommand
             $command->payloadHash,
             $command->subject,
             self::reply($command->input),
-            $command->answer,
+            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpWaits($command->companyId)],
             $command->idempotencyKey,
             $command->signature,
         ));

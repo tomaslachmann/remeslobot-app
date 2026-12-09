@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
+use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -239,7 +240,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 
             return TurnFinish::done();
         }
-        $sent = $answer->judged($end, $text);
+        $sent = app(AnswerCheck::class)->sent($end, $answer, $text);
 
         if ($sent instanceof TurnFinish) {
             return $sent;

@@ -3,12 +3,14 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
@@ -32,6 +34,12 @@ use Tests\TestCase;
  * | výtka odpovědi s otázkou / bez otázky | doplněk o otázce jen u odpovědi s otázkou |
  * | po výtce i nová otázka s částkou bez opory | náhradní věta bez otázky a bez tlačítek |
  * | po výtce dvě otázky v témže pokusu | druhá `ONE_PER_ANSWER`, platí první nová |
+ * | po výtce Bára otázku znovu nepoloží a nález trvá | původní otázka jde kontrolou znovu, pak náhradní věta bez tlačítek |
+ * | odpověď vrácená z jiného důvodu (useknutá) | nová otázka projde, výtka o otázce nemluví |
+ * | nová otázka po výtce s neplatnými možnostmi | chyba `OPTIONS`, zůstane původní otázka |
+ * | první pokus bez otázky, otázka až po výtce | řemeslník ji dostane i s tlačítky |
+ * | částka bez opory v možnostech | kontrola dostane i možnosti (review #1892 S1) |
+ * | podklady kontroly | volání `ask_for_decision` v nich není, ostatní nástroje ano (review #1892 S2) |
  */
 
 uses(CleanDatabase::class);
@@ -65,12 +73,12 @@ function rebukeQuestionChecks(FakeModel $model): array
     return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
 }
 
-/** Text odpovědi, jak ho dostala kontrola (`text` v podkladech). */
-function rebukeQuestionCheckedText(Prompt $check): string
+/** @return array<string, mixed> podklady, jak je dostala kontrola */
+function rebukeQuestionSubject(Prompt $check): array
 {
     $message = ReplyTurns::firstMessage($check);
 
-    return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR)['text'];
+    return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR);
 }
 
 /** Výtka, kterou Bára dostala po první vrácené odpovědi. */
@@ -106,8 +114,8 @@ it('nález v otázce: po výtce Bára otázku položí znovu bez částky a řem
     expect($model->remaining())->toBe(0)
         ->and(rebukeQuestionRebuke($model, 2))->toContain('15 100 Kč')->toEndWith(QuestionInAnswer::IN_REBUKE)
         ->and(ReplyTurns::results($model))->toBe([[QuestionInAnswer::ASKED, false], [QuestionInAnswer::ASKED, false]])
-        ->and(rebukeQuestionCheckedText($checks[0]))->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku na 15 100 Kč?")
-        ->and(rebukeQuestionCheckedText($checks[1]))->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?")
+        ->and(rebukeQuestionSubject($checks[0])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku na 15 100 Kč?\n– Pošli\n– Zatím ne")
+        ->and(rebukeQuestionSubject($checks[1])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?\n– Pošli\n– Zatím ne")
         ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
 });
 
@@ -152,4 +160,90 @@ it('po výtce platí dál jedna otázka na pokus: druhá v témže pokusu dostan
     expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false, true])
         ->and(ReplyTurns::results($model)[2][0])->toStartWith(QuestionInAnswer::ONE_PER_ANSWER)
         ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+});
+
+it('po výtce Bára otázku znovu nepoloží a nález trvá: původní otázka jde kontrolou znovu a řemeslník dostane náhradní větu bez tlačítek', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'call_first'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        Reply::withText('Adam ti dluží.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+    ]);
+
+    expect(rebukeQuestionSubject(rebukeQuestionChecks($model)[1])['text'])->toContain('upomínku na 15 100 Kč?')
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.'])->not->toHaveKey(QuickReplies::FIELD);
+});
+
+it('odpověď vrácená z jiného důvodu (useknutá): nová otázka projde a výtka o otázce nemluví', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'call_first'),
+        new Reply([new Text('Adam ti')], StopReason::MaxTokens),
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku?', 'call_again'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(rebukeQuestionRebuke($model, 2))->toBe(UnfinishedReply::CUT_REBUKE)
+        ->and(ReplyTurns::results($model))->toBe([[QuestionInAnswer::ASKED, false], [QuestionInAnswer::ASKED, false]])
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+});
+
+it('nová otázka po výtce s neplatnými možnostmi skončí chybou a zůstane původní otázka', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku?', 'call_first'),
+        Reply::withText('Adam ti dluží 15 100 Kč.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám mu napsat?', 'options' => ['Jen jedna']], id: 'call_bad'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(ReplyTurns::results($model)[1])->toBe([sprintf(QuestionInAnswer::OPTIONS, QuickReplies::MIN, QuickReplies::MAX, QuickReplies::MAX_LENGTH), true])
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+});
+
+it('první pokus bez otázky, otázka až po výtce: řemeslník ji dostane i s tlačítky', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        Reply::withText('Adam ti dluží 15 100 Kč.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku?', 'call_ask'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(rebukeQuestionRebuke($model, 1))->not->toContain(QuestionInAnswer::IN_REBUKE)
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+});
+
+it('částka bez opory v možnostech: kontrola dostane i možnosti a po výtce se otázka položí znovu', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Adamovi poslat upomínku?', 'options' => ['Ano, na 15 100 Kč', 'Ne']], id: 'call_first'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku?', 'call_again'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(rebukeQuestionSubject(rebukeQuestionChecks($model)[0])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?\n– Ano, na 15 100 Kč\n– Ne")
+        ->and(rebukeQuestionRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE)
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+});
+
+it('podklady kontroly: volání ask_for_decision v nich není, výsledky ostatních nástrojů ano', function () {
+    $scene = rebukeQuestionScene($this);
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'call_ask'),
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => SummedRecordKind::NAME], id: 'call_list'),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(array_column(rebukeQuestionSubject(rebukeQuestionChecks($model)[0])['results'], 'tool'))->toBe([ListRecordsTool::NAME]);
 });

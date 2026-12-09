@@ -41,8 +41,8 @@ final readonly class QuestionInAnswer
     public const string ONE_PER_ANSWER = 'Jednu otázku už v téhle odpovědi máš; další polož, až na ni odpoví. Tahle se nepoložila.';
 
     /** Doplněk výtky odpovědi, která nesla otázku (#1889): otázka šla kontrolou s ní a opravit ji jde jen novým voláním. */
-    public const string IN_REBUKE = 'Otázka, kterou jsi v tahu položil nástrojem '.AskForDecisionTool::NAME.', je součást téhle odpovědi a kontrola ji četla s ní. '
-        .'Když je částka bez opory v otázce, oprav ji i tam: zavolej '.AskForDecisionTool::NAME.' znovu s opravenou otázkou, do odpovědi půjde ta nová. Bez nového volání zůstane otázka původní.';
+    public const string IN_REBUKE = 'Otázka, kterou jsi v tahu položila nástrojem '.AskForDecisionTool::NAME.', je i s možnostmi součást téhle odpovědi a kontrola ji četla s ní. '
+        .'Je-li částka z nálezu v otázce nebo v možnostech, polož otázku znovu (zavolej '.AskForDecisionTool::NAME.') s opravou; do odpovědi půjde ta nová. Když ji znovu nepoložíš, zůstane původní.';
 
     /** Obnovu tahu bere až při čtení: {@see TurnRestore} stojí na katalogu nástrojů, ve kterém je i tenhle nástroj. */
     public function __construct(private TurnJournal $journal) {}

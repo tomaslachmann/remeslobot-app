@@ -9,6 +9,7 @@ import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
+import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { mapHint, openMap } from '@/places/map/openMap';
 import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
@@ -30,7 +31,8 @@ type Props = {
 
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
- * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
+ * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál. Pod hlavičkou
+ * je trvale vidět zákaz kontaktu (#1038): zákazník nechce zprávy od Báry.
  * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
  * řekne, co se stalo.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
@@ -54,6 +56,11 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
             <HeaderPill kind="bara" {...back} />
           </View>
         )}
+        {room?.person?.contact_refused === true ? (
+          <View style={styles.refusal}>
+            <ContactRefusedNotice person={room.person} />
+          </View>
+        ) : null}
         {room && room.jobs.length > 0 ? (
           <View style={styles.filter}>
             <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
@@ -91,6 +98,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.fill.paper },
   fill: { flex: 1 },
   bare: { alignItems: 'flex-start', paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
+  refusal: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   site: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, alignItems: 'flex-start' },
   failure: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s, alignItems: 'flex-start' },

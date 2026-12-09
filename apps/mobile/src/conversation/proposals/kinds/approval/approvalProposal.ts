@@ -50,6 +50,7 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * potvrzovací list a odejde podepsané; odmítnutí se nepodepisuje.
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
+ * Karta s textem, který odejde zákazníkovi (`customer_reply`, i „napiš mu…“), to řekne (`toCustomer`, #1038).
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
@@ -73,6 +74,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
       },
     },
     ...(approval ? { approval: signed ? signedApproval(approval) : approval } : {}),
+    ...(preview === undefined ? {} : { toCustomer: true }),
     replies,
   };
 };

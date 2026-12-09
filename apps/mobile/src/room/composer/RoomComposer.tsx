@@ -3,6 +3,7 @@ import { askFieldLooks } from '@/ui/bar/field/askFieldLooks';
 import { hasText } from '@/ui/bar/field/hasText';
 import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { barSizes, colors, placeholderColorProps, spacing, typography } from '@/ui/theme';
 import type { Room } from '@/room/history/roomSource';
@@ -19,6 +20,8 @@ const look = askFieldLooks.typing;
 /**
  * Psaní zákazníkovi pod historií (17b „Píšu sám“): pole, čip kanálu, šipka Odeslat a věta, kudy
  * a jak zpráva odejde. Když není kudy psát, řekne proč a pole neukáže (rozhodnutí manažera k #180).
+ * Zákazníkovi, který nechce zprávy od Báry, nad polem připomene, že od řemeslníka mu zpráva odejde
+ * (#1038); odeslání nic neblokuje.
  * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181) a „mluvím jen já“ (#182).
  */
 export function RoomComposer({ room, composer }: Props) {
@@ -35,6 +38,7 @@ export function RoomComposer({ room, composer }: Props) {
         </>
       ) : (
         <>
+          <ContactRefusedNotice person={room.person} />
           <View style={styles.row}>
             <View style={[styles.field, frameStyle(look, fieldPadding)]}>
               <View style={styles.input}>

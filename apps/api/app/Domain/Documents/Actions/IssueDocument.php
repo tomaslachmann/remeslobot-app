@@ -129,7 +129,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         return Issuance::issue($context, $document, $content, $issuedAt);
     }
 
-    /** Odběratel zakázky je ten z karty (bez karty se neporovnává). Pořadí klíčů z JSONB nehraje roli. */
+    /** Odběratel dokladu je ten z karty (bez karty se neporovnává). Pořadí klíčů z JSONB nehraje roli. */
     private function sameBuyer(Document $document): bool
     {
         return $this->expectedBuyer === null || CanonicalJson::encode(Parties::buyer($document)) === CanonicalJson::encode($this->expectedBuyer);

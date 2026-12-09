@@ -22,6 +22,6 @@ final class DocumentPdfRenderFailed implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'doc_type' => Field::code(), 'attempts' => Field::integer(), 'exception' => Field::code()];
+        return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'attempts' => Field::integer(), 'exception' => Field::code()];
     }
 }

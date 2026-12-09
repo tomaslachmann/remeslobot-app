@@ -88,7 +88,7 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $context->record(PaymentRecorded::class, $paymentId, ['job_id' => $document->job_id, 'document_id' => $document->id, 'source' => 'manual']);
+        $context->record(PaymentRecorded::class, $paymentId, ['job_id' => $document->job_id, 'person_id' => $document->person_id, 'document_id' => $document->id, 'source' => 'manual']);
 
         return [
             'payment_id' => $paymentId,

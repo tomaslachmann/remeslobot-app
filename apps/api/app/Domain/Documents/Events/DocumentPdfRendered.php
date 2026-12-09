@@ -21,6 +21,6 @@ final class DocumentPdfRendered implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'doc_type' => Field::code(), 'file_id' => Field::id(), 'render_id' => Field::id()];
+        return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'file_id' => Field::id(), 'render_id' => Field::id()];
     }
 }

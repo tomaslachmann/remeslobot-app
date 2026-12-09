@@ -85,7 +85,7 @@ it('storno označí platbu, kdo a kdy, nemaže ji ani alokaci a doklad je znovu 
         ->and(CompanyActions::events($scene['company'], 'payment.reversed'))->toEqual([[
             'type' => 'payment.reversed',
             'aggregate_id' => $scene['payment'],
-            'payload' => ['job_id' => DocumentDrafts::load($scene['company'], $scene['document'])->job_id, 'document_id' => $scene['document']],
+            'payload' => ['job_id' => DocumentDrafts::load($scene['company'], $scene['document'])->job_id, 'person_id' => null, 'document_id' => $scene['document']],
         ]]);
 });
 

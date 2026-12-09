@@ -76,7 +76,7 @@ it('vystavení dokladu: právě jeden render a jeden soubor, který patří dokl
     expect($state['renders'])->toHaveCount(1)
         ->and($state['files'])->toBe([['id' => $state['renders'][0]['file_id'], 'subject_type' => 'document', 'subject_id' => $id, 'retention_class' => 'document']])
         ->and($state['events'])->toEqual([['aggregate_id' => $id, 'payload' => [
-            'job_id' => $document->job_id, 'doc_type' => $document->doc_type, 'file_id' => $state['renders'][0]['file_id'], 'render_id' => $state['renders'][0]['id'],
+            'job_id' => $document->job_id, 'person_id' => null, 'doc_type' => $document->doc_type, 'file_id' => $state['renders'][0]['file_id'], 'render_id' => $state['renders'][0]['id'],
         ]]])
         ->and($this->fake->rendered)->toHaveCount(1);
 });
@@ -273,7 +273,7 @@ it('pokusy došly: chyba do logu, jedna událost selhání a jedno oznámení u 
 
     $document = DocumentDrafts::load($this->company, $id);
     expect($notices())->toBe([['job', $document->job_id, RenderFailures::NOTICE]])
-        ->and($failures())->toEqual([[$id, ['job_id' => $document->job_id, 'doc_type' => 'invoice', 'attempts' => 1, 'exception' => 'render_failed']]]);
+        ->and($failures())->toEqual([[$id, ['job_id' => $document->job_id, 'person_id' => null, 'doc_type' => 'invoice', 'attempts' => 1, 'exception' => 'render_failed']]]);
     Log::shouldHaveReceived('error')->with('PDF vystaveného dokladu nevzniklo ani po všech pokusech.', [
         'company_id' => $this->company->id, 'document_id' => $id, 'attempts' => 1, 'exception' => RenderFailed::class,
     ])->twice();

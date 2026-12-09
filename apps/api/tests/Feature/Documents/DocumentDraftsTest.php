@@ -24,7 +24,7 @@ it('koncept faktury nemá číslo ani řadu a událost nese jen vazbu na zakázk
         // Koncept číslo nebere: řada vznikne až prvním vystavením.
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
         ->and(CompanyActions::events($company, 'document.'))->toEqual([
-            ['type' => 'document.draft_created', 'aggregate_id' => $id, 'payload' => ['job_id' => $document->job_id, 'doc_type' => InvoiceType::NAME]],
+            ['type' => 'document.draft_created', 'aggregate_id' => $id, 'payload' => ['job_id' => $document->job_id, 'person_id' => null, 'doc_type' => InvoiceType::NAME]],
         ]);
 });
 

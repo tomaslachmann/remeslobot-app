@@ -67,7 +67,7 @@ it('vystavení dá konceptu číslo, položky a součty z položek konceptu, sna
             ['position' => 2, 'name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => null, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0, 'origin' => 'said', 'price_list_item_id' => null],
         ])
         ->and(CompanyActions::events($company, 'document.issued'))->toEqual([
-            ['type' => 'document.issued', 'aggregate_id' => $id, 'payload' => ['job_id' => $document->job_id, 'doc_type' => 'invoice', 'year' => $company->today()->year, 'number' => 1]],
+            ['type' => 'document.issued', 'aggregate_id' => $id, 'payload' => ['job_id' => $document->job_id, 'person_id' => null, 'doc_type' => 'invoice', 'year' => $company->today()->year, 'number' => 1]],
         ]);
 });
 

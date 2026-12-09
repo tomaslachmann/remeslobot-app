@@ -21,6 +21,6 @@ final class DocumentIssued implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'doc_type' => Field::code(), 'year' => Field::integer(), 'number' => Field::integer()];
+        return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'year' => Field::integer(), 'number' => Field::integer()];
     }
 }

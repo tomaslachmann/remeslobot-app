@@ -89,7 +89,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
                 citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
                 facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
-                writtenForHim: $answers[$entry->id]['written_for_him'] ?? false,
             ), $entries), null);
         });
     }

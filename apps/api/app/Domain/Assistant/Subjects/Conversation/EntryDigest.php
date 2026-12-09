@@ -75,7 +75,7 @@ final readonly class EntryDigest
      *
      * @param  list<ConversationEntry>  $entries
      * @param  array<string, Proposal>  $proposals
-     * @return array<string, array{in_reply_to: mixed, from: string|null, written_for_him: bool, said_on_card: string|null}>
+     * @return array<string, array{in_reply_to: mixed, from: string|null, said_on_card: string|null}>
      */
     private function saidOnCard(array $entries, array $proposals): array
     {

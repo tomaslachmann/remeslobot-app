@@ -75,10 +75,6 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
         if ($said === null || trim($said) === '') {
             return null;
         }
-        // Text, který za něj po vyřízení karty zapsal kód, jeho výrok není (#1823, pokus P1).
-        if ($answer !== null && $answer['written_for_him']) {
-            return null;
-        }
         $question = $answer['in_reply_to']['question'] ?? null;
 
         // Kontrola potřebuje jen slova, ne ID záznamu.

@@ -58,8 +58,8 @@ final readonly class HisWordsInTurn
     }
 
     /**
-     * Jeho vstupy tohoto tahu: text, který za něj po vyřízení karty zapsal kód, jeho slova nejsou (#1823); co do karty
-     * sám napsal, ano.
+     * Jeho vstupy tohoto tahu. Po vyřízení karty kód větu za něj nepíše (výsledek od systému, #1828): co do karty sám
+     * napsal nebo ťukl, jsou jeho slova; důvod neprovedení (`failed_decision`) ne.
      *
      * @return list<TurnInput>
      */
@@ -69,7 +69,7 @@ final readonly class HisWordsInTurn
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
 
-        return array_values(array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->writtenForHim && $input->from !== TurnInput::FROM_FAILED_DECISION));
+        return array_values(array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
     }
 
     /**

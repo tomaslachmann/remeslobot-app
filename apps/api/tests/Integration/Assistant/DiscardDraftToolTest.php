@@ -17,11 +17,15 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -43,6 +47,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 
 /*
  * Zahození konceptu faktury nebo dobropisu (#1514, UC-10 story #51): `discard_draft` nad akcí `DeleteDocumentDraft`.
@@ -55,6 +60,7 @@ use Tests\Support\PriceList;
  * | koncept dobropisu s čekající kartou `issue_credit_note` | smazán, karta stažená |
  * | karta se stáhne jen u téhož `document_id` | karta jiného konceptu zůstane čekat |
  * | řemeslník kartu mezitím vyřídil | koncept zůstane, výsledek to říká (CARD_DECIDED) |
+ * | karta zůstala čekat (rozhovor jiného člena), koncept je pryč; schválení | karta `failed`, nic se nevystaví, exekutor neskončí v `retrying` |
  * | smazání selže po stažení karty (souběžná úprava) | koncept zůstal, karta stažená, výsledek to říká (KEPT) |
  * | koncept podle jména zákazníka | jeho jediný koncept |
  * | doklad vystavený (podle ID i podle zakázky) | odmítnuto, Bára nabídne dobropis, doklad zůstane |
@@ -314,4 +320,43 @@ it('smazání selže po stažení karty (souběžná úprava konceptu): koncept 
         ->and(($this->drafts)())->toBe([$draft])
         ->and(($this->cardStates)($draft))->toBe([ProposalStatus::Withdrawn->value])
         ->and(($this->events)())->toBe([]);
+});
+
+// Karta v rozhovoru jiného člena se nestáhne, koncept smaže `discard_draft`; řemeslník pak kartu schválí.
+$approveAfterDelete = function (string $draft, string $card): void {
+    $version = DocumentDrafts::load($this->scene->company, $draft)->version;
+    CompanyActions::run($this->scene->company, new DeleteDocumentDraft($draft, $version));
+    $hash = Proposals::load($this->scene->company, $card)->payload_hash;
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature($hash, Issuing::SIGNED));
+    Turns::drainEvents();
+    app(EventConsumers::class)->run();
+};
+
+it('schválení karty faktury po zahozeném konceptu skončí čistě: karta failed, nic se nevystaví, exekutor neopakuje', function () use ($approveAfterDelete) {
+    $draft = ($this->proposeInvoice)($this->job);
+    $card = (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('status', ProposalStatus::Pending->value)->value('id'));
+
+    $approveAfterDelete->call($this, $draft, $card);
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(DocumentDrafts::count($this->scene->company, 'documents'))->toBe(0)
+        ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('consumer', 'proposals.executor')->count())->toBe(0);
+});
+
+it('schválení karty dobropisu po zahozeném konceptu skončí čistě: karta failed, žádný dobropis, exekutor neopakuje', function () use ($approveAfterDelete) {
+    $invoice = CreditNotes::invoice($this->scene->company);
+    $job = DocumentDrafts::load($this->scene->company, $invoice)->job_id;
+    BlindFake::knows($job, 'zakázka z přípravy testu');
+    FakeModel::swap([Reply::withToolCall(ProposeCreditNoteTool::NAME, ['job_id' => $job, 'document_number' => null, 'corrections' => [CreditNotes::quantity(2, '1')], 'reason' => CreditNotes::REASON], id: 'call_credit'), Reply::withText('Máš to na kartě.')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Udělej dobropis.']);
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+    $credit = (string) CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('original_document_id', $invoice)->value('id'));
+    $card = (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('status', ProposalStatus::Pending->value)->value('id'));
+
+    $approveAfterDelete->call($this, $credit, $card);
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(DocumentDrafts::count($this->scene->company, 'documents'))->toBe(1)
+        ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('consumer', 'proposals.executor')->count())->toBe(0);
 });

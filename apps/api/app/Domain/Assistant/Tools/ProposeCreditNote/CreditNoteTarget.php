@@ -71,7 +71,7 @@ final class CreditNoteTarget
      * Koncept dobropisu k faktuře, který karta znovu použije, nebo `null`. Koncept po odmítnuté kartě zůstává a další
      * návrh ho použije; nejvýš jeden na fakturu.
      *
-     * TODO(#292): přihrádka Doklady má koncepty opravných dokladů bez čekající karty skrýt, nebo nabídnout smazání.
+     * Koncept bez čekající karty jde zahodit nástrojem `discard_draft` (#1514). TODO(#292): přihrádka Doklady má takové koncepty skrýt.
      */
     public static function draft(Document $invoice): ?Document
     {

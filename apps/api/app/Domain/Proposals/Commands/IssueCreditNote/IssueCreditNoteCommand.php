@@ -11,10 +11,10 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\CreditNotes\Corrections;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
@@ -123,7 +123,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         }
         [$invoice] = IssueCreditNote::prepared($document, Corrections::from($input['corrections'], self::CODE), $payable, $reason, PayloadFields::count($input, 'due_days', self::CODE), Company::current()->today());
         $customer = $this->subjects->get($subject->type)->customerId($subject->id);
-        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of((string) $invoice->job_id))) {
+        if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($invoice))) {
             throw new Rejection(self::CODE, 'Faktura nepatří zákazníkovi, u kterého karta vzniká.');
         }
     }

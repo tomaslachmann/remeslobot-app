@@ -6,6 +6,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
+use App\Domain\Documents\Actions\IssueCreditNote;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Files\Retention\DocumentRetention;
+use App\Domain\Documents\Files\Subject\DocumentSubject;
+use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Actions\AttachFile;
 use App\Domain\Files\Internal\Actions\DeleteFile;
@@ -38,8 +45,12 @@ use App\Domain\Rules\Actions\AgreeRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Proposals;
@@ -114,6 +125,48 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],
     'místo realizace zakázky' => [fn (array $a) => new SetJobSite($a['scene']->jobId, 'Dlouhá 12, Kolín')],
+]);
+
+/**
+ * Doklady zákazníka A u jeho zakázky: vystavená faktura s ruční platbou a koncept dobropisu k ní.
+ *
+ * @return array{scene: Appointments, invoice: string, payment: string, credit: string}
+ */
+function customerDocuments(): array
+{
+    $scene = Appointments::scene();
+    $invoice = DocumentDrafts::create($scene->company, InvoiceType::NAME, $scene->jobId);
+    // Zákazník ze SMS nemá jméno a odběratel bez jména vystavit nejde.
+    CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', ['Jan Novák', $scene->customerId]));
+    CompanyActions::run($scene->company, new IssueDocumentContent($invoice, lumpSum: 237500));
+    $paid = CompanyActions::run($scene->company, new RecordManualPayment($invoice, 100000), actor: $scene->tradesman());
+
+    return [
+        'scene' => $scene,
+        'invoice' => $invoice,
+        'payment' => CompanyActions::string($paid->data['payment_id'] ?? null, 'Platba nevznikla: '.$paid->reason),
+        'credit' => DocumentDrafts::create($scene->company, CreditNoteType::NAME, $scene->jobId, $invoice),
+    ];
+}
+
+// Doklady a platby jsou jen v režimu řemeslníka, proto parťák řemeslníka (jako u dohod). Zákazník dokladu je jedna
+// funkce (`DocumentCustomer`, #1878); před dokladem na člověka (#1884) ji tu hlídá strop dohod.
+it('akce nad dokladem zákazníka A deklaruje zákazníka A a pod stropem zákazníka B se neprovede', function (Closure $action) {
+    $a = customerDocuments();
+    $scene = $a['scene'];
+    $b = $scene->otherCustomer();
+    GrantedAreas::install(true);
+    /** @var Action&ConcernsCustomer $subject */
+    $subject = $action($a);
+
+    $result = app(Actions::class)->run(GateCeiling::under($scene->assistantFor(), $subject::class, $b->customerId), $subject);
+
+    expect(CompanyContext::run($scene->company->id, fn () => $subject->customerId()))->toBe($scene->customerId)
+        ->and([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::OUTSIDE_SCOPE]);
+})->with([
+    'vystavení dobropisu' => [fn (array $a) => IssueCreditNote::direct($a['credit'], 1, [['line' => 1, 'quantity' => '0', 'amount' => null]], -237500, 'Sleva')],
+    'storno platby' => [fn (array $a) => new ReversePayment($a['payment'])],
+    'rezervace souboru k dokladu' => [fn (array $a) => new ReserveFile(hash('sha256', 'doklad'), 'application/pdf', 1, DocumentSubject::NAME, $a['invoice'], DocumentRetention::NAME, Origin::System)],
 ]);
 
 // Dohodu navrhuje jen parťák řemeslníka (zákaznický ji nemá vůbec); i jeho strop zákazníka B dohodu pro zákazníka A nepustí (#261, review #1265 L5).

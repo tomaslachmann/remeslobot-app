@@ -10,21 +10,20 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\SpokenTime;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Časy z nabídky Báry jako tlačítka ve výloze (#1815, ADR 0049 zásada 8). Tlačítka jsou rychlé odpovědi jen pro
  * zprávu, která je poslední odchozí v místnosti a po které zákazník ještě nic nepsal; po další zprávě Báry nebo
  * zákazníka zmizí. Časy jsou ze strukturovaných tvrzení zprávy ({@see OffersTimes}), text nikdo neparsuje (ADR 0041).
  *
- * Ťuknutí odešle zákazníkovu zprávu stejnou cestou jako napsanou ({@see self::TAKE}), původ „ťuknuto“ se u zprávy
+ * Ťuknutí odešle zákazníkovu zprávu stejnou cestou jako napsanou (text tlačítka, {@see self::text()}), původ „ťuknuto“ se u zprávy
  * výlohy neukládá (nemá kam bez migrace). Čte v kontextu firmy zprávy.
  */
 final readonly class OfferedTimeReplies
 {
-    /** Text tlačítka i zprávy, která z něj odejde: jediné místo pevného textu pro zákazníka (ke schválení zakladatelem). */
-    public const string TAKE = 'Beru %s';
-
     public function __construct(private ClaimKinds $kinds) {}
 
     /**
@@ -57,9 +56,9 @@ final readonly class OfferedTimeReplies
             if ($message->id !== $latest || (is_string($answered) && CarbonImmutable::parse($answered) > $message->created_at)) {
                 continue;
             }
-            $starts = $this->starts($message);
+            $starts = $this->starts($message, $timezone);
             if ($starts !== []) {
-                $offers[$message->id] = array_map(fn (CarbonImmutable $start): string => sprintf(self::TAKE, SpokenTime::of($start, $timezone)), $starts);
+                $offers[$message->id] = array_map(fn (CarbonImmutable $start): string => self::text($start, $timezone), $starts);
             }
         }
 
@@ -67,18 +66,31 @@ final readonly class OfferedTimeReplies
     }
 
     /**
-     * Různé začátky z tvrzení zprávy, od nejbližšího, nejvýš {@see QuickReplies::MAX}.
+     * Text tlačítka i zprávy, která z něj odejde, např. „Ve středu 11. listopadu v 10:00“: jediné místo pevného textu
+     * pro zákazníka (ke schválení zakladatelem).
+     */
+    public static function text(CarbonImmutable $start, Timezone $timezone): string
+    {
+        return Str::ucfirst(SpokenTime::on($start, $timezone));
+    }
+
+    /**
+     * Různé začátky z tvrzení zprávy, které ještě nenastaly a jejichž text se vejde do {@see QuickReplies::MAX_LENGTH}
+     * (delší se vynechá, neořezává), od nejbližšího, nejvýš {@see QuickReplies::MAX}.
      *
      * @return list<CarbonImmutable>
      */
-    private function starts(RoomMessage $message): array
+    private function starts(RoomMessage $message, Timezone $timezone): array
     {
+        $now = CarbonImmutable::now();
         $starts = [];
         foreach ($message->claims ?? [] as $claim) {
             $kind = is_string($claim['kind'] ?? null) ? $this->kinds->onSide($claim['kind'], tradesman: false) : null;
             if ($kind instanceof OffersTimes) {
                 foreach ($kind->offeredStarts($claim) as $start) {
-                    $starts[$start->getTimestamp()] = $start;
+                    if ($start > $now && mb_strlen(self::text($start, $timezone)) <= QuickReplies::MAX_LENGTH) {
+                        $starts[$start->getTimestamp()] = $start;
+                    }
                 }
             }
         }

@@ -7,6 +7,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Company\MembershipState;
+use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Rooms\Channels\Storefront\QuickReplies\OfferedTimeReplies;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
@@ -39,7 +40,10 @@ beforeEach(function () {
     $this->withCredentials();
     Queue::fake();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-10 12:00', 'Europe/Prague'));
 });
+
+afterEach(fn () => CarbonImmutable::setTestNow());
 
 /**
  * Zákazník výlohy napíše; vrátí cookies relace a zprávu.
@@ -136,7 +140,7 @@ it('tři časy z nabídky přijdou jako tři tlačítka od nejbližšího času'
 
     $messages = offerMessages($this, $company);
     expect($messages)->toHaveCount(1)
-        ->and($messages[0]['quick_replies'])->toBe(['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 12:00', 'Beru čtvrtek 12. 11. v 9:00']);
+        ->and($messages[0]['quick_replies'])->toBe(['Ve středu 11. listopadu v 10:00', 'Ve středu 11. listopadu ve 12:00', 'Ve čtvrtek 12. listopadu v 9:00']);
 });
 
 it('časy z nabídky jako volné časy zaměření (tvrzení slot) jsou tlačítka a stejný čas se neopakuje', function () {
@@ -152,7 +156,7 @@ it('časy z nabídky jako volné časy zaměření (tvrzení slot) jsou tlačít
         offerStarts($window, '2026-11-11T10:00:00+01:00'),
     ]);
 
-    expect(offerMessages($this, $company)[0]['quick_replies'])->toBe(['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 14:00']);
+    expect(offerMessages($this, $company)[0]['quick_replies'])->toBe(['Ve středu 11. listopadu v 10:00', 'Ve středu 11. listopadu ve 14:00']);
 });
 
 it('víc než čtyři časy dá jen první čtyři', function () {
@@ -162,7 +166,7 @@ it('víc než čtyři časy dá jen první čtyři', function () {
 
     offerReply($company, $input, [offerStarts($window, ...array_map(fn (int $hour): string => sprintf('2026-11-11T%02d:00:00+01:00', $hour), [8, 9, 10, 11, 12, 13]))]);
 
-    expect(offerMessages($this, $company)[0]['quick_replies'])->toHaveCount(4)->and(offerMessages($this, $company)[0]['quick_replies'][3])->toBe('Beru středa 11. 11. v 11:00');
+    expect(offerMessages($this, $company)[0]['quick_replies'])->toHaveCount(4)->and(offerMessages($this, $company)[0]['quick_replies'][3])->toBe('Ve středu 11. listopadu v 11:00');
 });
 
 it('celé okno bez vyjmenovaných časů tlačítka nemá', function () {
@@ -194,7 +198,7 @@ it('další zpráva Báry shodí tlačítka u starší nabídky', function () {
     $messages = array_column(offerMessages($this, $company), null, 'id');
 
     expect($messages[$first->id])->not->toHaveKey('quick_replies')
-        ->and($messages[$second->id]['quick_replies'])->toBe(['Beru středa 11. 11. ve 12:00']);
+        ->and($messages[$second->id]['quick_replies'])->toBe(['Ve středu 11. listopadu ve 12:00']);
 });
 
 it('ťuknutí je zpráva zákazníka s textem tlačítka a nabídka po ní zmizí', function () {
@@ -206,7 +210,7 @@ it('ťuknutí je zpráva zákazníka s textem tlačítka a nabídka po ní zmiz�
 
     [, $tapped] = offerCustomerWrites($this, $company, $tap, $cookies);
 
-    expect($tapped->body)->toBe('Beru středa 11. 11. ve 12:00')->and($tapped->direction->value)->toBe('inbound')
+    expect($tapped->body)->toBe('Ve středu 11. listopadu ve 12:00')->and($tapped->direction->value)->toBe('inbound')
         ->and(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
 });
 
@@ -238,4 +242,35 @@ it('zpráva jiného kanálu než výloha tlačítka nedostane', function () {
     $offers = CompanyContext::run($company->id, fn () => app(OfferedTimeReplies::class)->for($reply->room_id, [RoomMessage::query()->findOrFail($reply->id)]));
 
     expect($reply->channel)->toBe('sms')->and($offers)->toBe([]);
+});
+
+it('uplynulý čas tlačítko nemá, budoucí ve stejné zprávě zůstane, a když nezbude žádný, zpráva tlačítka nemá', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-09 08:00', '2026-11-11 16:00');
+
+    offerReply($company, $input, [offerStarts($window, '2026-11-09T10:00:00+01:00', '2026-11-11T10:00:00+01:00')]);
+    expect(offerMessages($this, $company)[0]['quick_replies'])->toBe(['Ve středu 11. listopadu v 10:00']);
+
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-12 08:00', 'Europe/Prague'));
+    expect(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
+});
+
+it('nejdelší možný text tlačítka se vejde do limitu rychlé odpovědi', function () {
+    $zone = Timezone::fromName('Europe/Prague');
+    $longest = collect(range(0, 6))->map(fn (int $day) => CarbonImmutable::parse('2026-11-23 12:00', 'Europe/Prague')->addDays($day))
+        ->map(fn (CarbonImmutable $at): string => OfferedTimeReplies::text($at, $zone))->sortByDesc(fn (string $text): int => mb_strlen($text))->first();
+
+    expect($longest)->toBe('Ve čtvrtek 26. listopadu ve 12:00')->and(mb_strlen($longest))->toBeLessThanOrEqual(QuickReplies::MAX_LENGTH);
+});
+
+it('firma s víc aktivními členy tlačítka nenabídne a výloha neodpoví chybou', function () {
+    $company = offerCompany('Výloha');
+    [, $input] = offerCustomerWrites($this, $company, 'Kdy můžete?');
+    $window = offerWindow($company, '2026-11-11 08:00', '2026-11-11 16:00');
+    Companies::addMember($company, Companies::user());
+
+    offerReply($company, $input, [offerStarts($window, '2026-11-11T10:00:00+01:00')]);
+
+    expect(offerMessages($this, $company)[0])->not->toHaveKey('quick_replies');
 });

@@ -93,7 +93,7 @@ it('předá jen typing a celou zprávu, po výpadku dočte od klientova kurzoru'
 });
 
 it('tlačítka s časy z nabídky (quick_replies) předá jako quickReplies, zpráva bez nich je nemá', async () => {
-  const offer = { id: 'offer', text: 'Mohu v těchto časech.', cursor: '1:2', author: { kind: 'assistant', name: 'Bára' }, quick_replies: ['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 12:00'] };
+  const offer = { id: 'offer', text: 'Mohu v těchto časech.', cursor: '1:2', author: { kind: 'assistant', name: 'Bára' }, quick_replies: ['Ve středu 11. listopadu v 10:00', 'Ve středu 11. listopadu ve 12:00'] };
   const plain = { id: 'plain', text: 'Dobrý den.', cursor: '2:3', author: { kind: 'assistant', name: 'Bára' } };
   const { api } = laravel((url) => Response.json({ typing: false, session_key: 'relace', messages: [offer, plain].filter((message) => message.cursor > (url.searchParams.get('after') ?? '0:0')) }));
   const { app } = await running(api);

@@ -12,8 +12,9 @@ use Carbon\CarbonImmutable;
 interface OffersTimes
 {
     /**
-     * Začátky nabízených časů; prázdné, když tvrzení žádný konkrétní čas nenabízí (celé okno) nebo je neplatné. Nikdy
-     * nevyhazuje výjimku: neznámé, cizí nebo poškozené id se přeskočí. Běží v kontextu firmy zprávy.
+     * Začátky nabízených časů; prázdné, když tvrzení žádný konkrétní čas nenabízí (celé okno) nebo je neplatné. Výjimku
+     * nevyhazuje, protože id okna nebo času se čte přes `fromId`/`instant`, které při neznámém, cizím nebo poškozeném
+     * id vrátí null, a takové tvrzení se přeskočí. Běží v kontextu firmy zprávy.
      *
      * @param  array<string, mixed>  $claim  tvrzení, jak ho poslal model
      * @return list<CarbonImmutable>

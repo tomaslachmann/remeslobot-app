@@ -13,10 +13,10 @@ const MAX_FAILED_ATTEMPTS = 8;
 /** Server spojení ukončil záměrně (přístup, dlouhý klid); znovu až po návratu na stránku. */
 const STAY_CLOSED = [1000, 1008];
 
-/** Kdo zprávu napsal; parťák je k jménu označený jako AI (pevná hranice: zákazník vždy pozná, že mluví s AI). */
 /** Čtečky obrazovky oznámí skupinu tlačítek s časy z nabídky (pevný text pro zákazníka, #1815). */
 const OFFER_LABEL = 'Nabídnuté časy';
 
+/** Kdo zprávu napsal; parťák je k jménu označený jako AI (pevná hranice: zákazník vždy pozná, že mluví s AI). */
 const signature = ({ kind, name }: StorefrontAuthor) => (kind === 'assistant' ? `${name} (AI)` : name);
 
 if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && replies && typing) {
@@ -24,13 +24,22 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
   const url = new URL(`/storefront/live/${encodeURIComponent(view.dataset.slug)}`, new URL(view.dataset.gateway, location.href));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const seen = new Set<string>();
-  /** Tlačítka u poslední zprávy s nabídkou; s další zprávou nebo ťuknutím mizí. */
+  /** Tlačítka u poslední zprávy s nabídkou, po ťuknutí jejich potvrzení; s další zprávou mizí. */
   let offer: HTMLElement | undefined;
   let cursor = '0:0';
   let retry = FIRST_RETRY_MS;
   let failures = 0;
   let socket: WebSocket | undefined;
   let reconnect: number | undefined;
+
+  /** Potvrzení po ťuknutí je totéž, co stránka ukáže po odeslání formuláře; text přichází ze stránky (Blade). */
+  const confirm = () => {
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = view.dataset.sent ?? '';
+    replies.append(status);
+    offer = status;
+  };
 
   /** Ťuknutí je zpráva zákazníka stejnou cestou jako formulář (CSRF token stránky); rozepsaný text v poli zůstane. */
   const tap = async (text: string, buttons: HTMLButtonElement[]) => {
@@ -40,9 +49,9 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
     try {
       const response = await fetch(send, { method: 'POST', body: new URLSearchParams({ _token: token, text }), redirect: 'manual', credentials: 'same-origin' });
       // Přijatá zpráva končí přesměrováním (303); cokoli jiného je odmítnutí a zákazník může ťuknout znovu.
-      if (response.type === 'opaqueredirect' || response.ok) {
+      if (response.type === 'opaqueredirect') {
         offer?.remove();
-        offer = undefined;
+        confirm();
 
         return;
       }

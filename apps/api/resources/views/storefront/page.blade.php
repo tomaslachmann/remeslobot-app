@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $profile->name }}</title>
 </head>
+@php($received = 'Zpráva byla přijata.')
 <body>
     <main>
         <h1>{{ $profile->name }}</h1>
@@ -15,13 +16,13 @@
             <p>Působnost: {{ $profile->region }}</p>
         @endif
         @if ($sent)
-            <p role="status">Zpráva byla přijata.</p>
+            <p role="status">{{ $received }}</p>
         @endif
         @if ($error !== null)
             <p role="alert">{{ $error }}</p>
         @endif
         @if ($gateway !== '')
-            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}">
+            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}" data-sent="{{ $received }}">
                 <div id="storefront-replies" role="log" aria-label="Odpovědi"></div>
                 <p id="storefront-typing" role="status"></p>
             </section>

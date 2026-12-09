@@ -54,10 +54,10 @@ async function browser(fetchTo: (url: string, init: { body: URLSearchParams }) =
   const appended: ReturnType<typeof element>[] = [];
   const replies: string[] = [];
   const typing = { textContent: '' };
-  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token' } };
+  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza', send: 'http://vyloha.test/podlahy', token: 'csrf-token', sent: 'Zpráva byla přijata.' } };
   const nodes: Record<string, unknown> = {
     '#storefront-live': view,
-    '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p') replies.push(node.textContent); } },
+    '#storefront-replies': { append: (node: ReturnType<typeof element>) => { appended.push(node); if (node.tag === 'p' && node.attributes.role === undefined) replies.push(node.textContent); } },
     '#storefront-typing': typing,
   };
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -229,12 +229,12 @@ it('časy z nabídky jsou skutečná tlačítka ve skupině s popiskem; ťuknut�
     return { type: 'opaqueredirect', ok: false };
   });
 
-  page.last().deliver(offer('a', '1:1', ['Beru středa 11. 11. v 10:00', 'Beru středa 11. 11. ve 12:00']));
+  page.last().deliver(offer('a', '1:1', ['Ve středu 11. listopadu v 10:00', 'Ve středu 11. listopadu ve 12:00']));
   const [group] = offerGroup(page);
   const buttons = group?.children as ReturnType<typeof page.appended.at>[];
   expect(group?.attributes).toEqual({ role: 'group', 'aria-label': 'Nabídnuté časy' });
   expect(buttons.map((button) => [button?.tag, button?.type, button?.textContent])).toEqual([
-    ['button', 'button', 'Beru středa 11. 11. v 10:00'], ['button', 'button', 'Beru středa 11. 11. ve 12:00'],
+    ['button', 'button', 'Ve středu 11. listopadu v 10:00'], ['button', 'button', 'Ve středu 11. listopadu ve 12:00'],
   ]);
 
   buttons[1]?.click();
@@ -242,14 +242,20 @@ it('časy z nabídky jsou skutečná tlačítka ve skupině s popiskem; ťuknut�
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(sent).toHaveLength(1);
   expect(sent[0]?.url).toBe('http://vyloha.test/podlahy');
-  expect(Object.fromEntries(sent[0]?.body ?? [])).toEqual({ _token: 'csrf-token', text: 'Beru středa 11. 11. ve 12:00' });
+  expect(Object.fromEntries(sent[0]?.body ?? [])).toEqual({ _token: 'csrf-token', text: 'Ve středu 11. listopadu ve 12:00' });
   expect(group?.removed).toBe(true);
+  const status = page.appended.filter((node) => node.tag === 'p' && node.attributes.role === 'status');
+  expect(status.map((node) => node.textContent)).toEqual(['Zpráva byla přijata.']);
+  expect(page.replies).toEqual(['Bára (AI): Text a']);
+
+  page.last().deliver(message('b', '2:1'));
+  expect(status[0]?.removed).toBe(true);
 });
 
 it('další zpráva nabídku zruší a odmítnuté ťuknutí tlačítka vrátí k použití', async () => {
   const page = await browser(async () => ({ type: 'basic', ok: false }));
 
-  page.last().deliver(offer('a', '1:1', ['Beru středa 11. 11. v 10:00']));
+  page.last().deliver(offer('a', '1:1', ['Ve středu 11. listopadu v 10:00']));
   const [first] = offerGroup(page);
   const button = first?.children[0] as { click: () => void; disabled: boolean };
   button.click();
@@ -260,4 +266,18 @@ it('další zpráva nabídku zruší a odmítnuté ťuknutí tlačítka vrátí 
 
   page.last().deliver(message('b', '2:1'));
   expect(first?.removed).toBe(true);
+});
+
+it('výpadek spojení při odeslání tlačítka (fetch odmítne) tlačítka vrátí a potvrzení neukáže', async () => {
+  const page = await browser(async () => { throw new Error('offline'); });
+
+  page.last().deliver(offer('a', '1:1', ['Ve středu 11. listopadu v 10:00']));
+  const [group] = offerGroup(page);
+  const button = group?.children[0] as { click: () => void; disabled: boolean };
+  button.click();
+  expect(button.disabled).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(button.disabled).toBe(false);
+  expect(group?.removed).toBe(false);
+  expect(page.appended.filter((node) => node.attributes.role === 'status')).toEqual([]);
 });

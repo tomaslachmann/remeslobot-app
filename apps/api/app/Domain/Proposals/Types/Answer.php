@@ -2,6 +2,8 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Proposals\CardConversation;
+
 /**
  * Odpověď řemeslníka v uloženém tvaru. Závazná odpověď (souhlas s penězi nebo s něčím
  * pro zákazníka) potřebuje podpis zařízení, když ho návrh vyžaduje.
@@ -10,10 +12,16 @@ final readonly class Answer
 {
     /**
      * Pole vedle uložené odpovědi: kartu podle dohody o samostatnosti vyřídila Bára sama, řemeslník neodpověděl
-     * (#1613 část C). Zapisuje ho `Decisions::answerByAgreement`; čte {@see self::byAgreement()}.
-     * TODO(#1819): mobil u karty vyřízené dohodou ukazuje „Tvoje odpověď: …“ (apps/mobile/src/conversation/proposals/proposalTexts.ts); popisek podle by_agreement, znění schvaluje zakladatel.
+     * (#1613 část C). Zapisuje ho `Decisions::answerByAgreement`; čte {@see self::byAgreement()}. Popisek ukazuje
+     * mobil (`proposalTexts.byAgreement`).
      */
     public const string BY_AGREEMENT = 'by_agreement';
+
+    /** Pole vedle odpovědi: jeho zprávy z tahu v rozhovoru (#830). Zapisuje `Decisions`; čte {@see self::messageOf()}. */
+    public const string MESSAGE = 'message';
+
+    /** Pole vedle odpovědi: jeho slova, podle kterých Bára vybrala možnost (#1604). Zapisuje `Decisions::answerForUser`. */
+    public const string SAID = 'said';
 
     /**
      * @param  array<string, mixed>  $value
@@ -56,9 +64,21 @@ final readonly class Answer
      */
     public static function messageOf(array $answer): ?string
     {
-        $message = $answer['message'] ?? null;
+        $message = $answer[self::MESSAGE] ?? null;
 
         return is_string($message) ? $message : null;
+    }
+
+    /**
+     * Odpověď bez značek systému vedle ní ({@see self::BY_AGREEMENT}, {@see self::MESSAGE}, {@see self::SAID},
+     * {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
+     *
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     */
+    public static function given(array $answer): array
+    {
+        return array_diff_key($answer, [self::BY_AGREEMENT => true, self::MESSAGE => true, self::SAID => true, CardConversation::AWAITED => true]);
     }
 
     /**

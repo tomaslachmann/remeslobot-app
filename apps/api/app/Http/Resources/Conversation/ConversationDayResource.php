@@ -4,7 +4,6 @@ namespace App\Http\Resources\Conversation;
 
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Conversation\ConversationPage;
-use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Http\OpenApi\Json\JsonObject;
@@ -75,7 +74,7 @@ final class ConversationDayResource extends JsonResource
 
         return [
             'proposal_id' => $proposal->id,
-            'answer' => array_diff_key($answer, [Answer::BY_AGREEMENT => true, CardConversation::AWAITED => true, 'message' => true, 'said' => true]),
+            'answer' => Answer::given($answer),
             'answered_via' => CardOutcomes::via($answer),
         ];
     }

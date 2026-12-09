@@ -73,7 +73,7 @@ export function useSignaturePrompt({ signals, proposals, choose, pending, reader
       const request = proposal?.signature_request;
       if (proposal === undefined || request === undefined) continue;
       done(proposalId);
-      const approval = faceOf(proposal, reader)?.approval ;
+      const approval = faceOf(proposal, reader)?.approval;
       if (approval === undefined || !isSigned(approval) || prompted.current.get(proposalId) === request.requested_at) continue;
       prompted.current.set(proposalId, request.requested_at);
       choose(proposal, approval);

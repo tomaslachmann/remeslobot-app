@@ -3,17 +3,26 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\Commands\HoldForCustomer\HoldForCustomerCommand;
+use App\Domain\Proposals\ProposalStatus;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\ApiContract;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 
 /*
  * Stopa vyřízené karty (#1811): karta, kterou ten den vyřídil on sám, zmizí z výpisu otevřených, ale den
- * rozhovoru nese jeho odpověď a cestu, kudy přišla (ťuknutí, věta v rozhovoru; dohodu rozpozná jednotkový test), aby aplikace ukázala
+ * rozhovoru nese jeho odpověď a cestu, kudy přišla (ťuknutí, věta v rozhovoru, dohoda), aby aplikace ukázala
  * po větě i po dohodě stopu, jakou ukáže po ťuknutí. Karta kolegy ani jiný den ji nenese.
  */
 
@@ -57,6 +66,23 @@ it('karta vyřízená větou v rozhovoru nese cestu conversation a jeho slova ne
     answerBySentence($this->firm, $this->userId, $card, ['option' => 'v pátek'], 'jo, v pátek');
 
     expect(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['option' => 'v pátek'], 'answered_via' => 'conversation']]);
+});
+
+it('karta schválená dohodou nese cestu agreement a značku dohody v odpovědi ne (review #1860 kolo 2 L3)', function () {
+    Queue::fake();
+    // Firma vzniklá přes API má výchozí dohody nové firmy (dohoda o termínech „proveď a oznam“).
+    $scene = Appointments::scene($this->firm, workerId: $this->userId);
+    // Středa příštího týdne v 9: pracovní doba scény je po–pá 8–16, dohody firmy platí od jejího založení.
+    $start = now('Europe/Prague')->addWeek()->startOfWeek()->addDays(2)->setTime(9, 0);
+    $hold = HoldForCustomerCommand::input($scene->jobId, $scene->workerId, AppointmentKind::Survey, [['starts_at' => $start->toIso8601String(), 'ends_at' => $start->addHour()->toIso8601String()]]);
+    $card = Proposals::id(Proposals::raise($this->firm, 'approval', ['text' => 'Podržet středu v 9?', 'command' => ['type' => HoldForCustomerCommand::NAME, 'input' => $hold]], HoldTurns::room($scene)));
+    Turns::drainEvents();
+
+    $result = CompanyActions::run($this->firm, new AnswerCardByAgreement($card), actor: Actor::assistantFor($this->firm->id, $this->userId));
+
+    expect($result->ok())->toBeTrue()
+        ->and(Proposals::load($this->firm, $card)->status)->toBe(ProposalStatus::Answered)
+        ->and(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'agreement']]);
 });
 
 it('odpověď dohody se pozná podle značky, ne podle jeho slov', function () {

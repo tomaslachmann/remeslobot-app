@@ -50,7 +50,7 @@ final class Decisions
      */
     public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null): array
     {
-        return self::forUser($context, $proposalId, ['text' => $said], ['message' => $message]);
+        return self::forUser($context, $proposalId, ['text' => $said], [Answer::MESSAGE => $message]);
     }
 
     /**
@@ -68,7 +68,7 @@ final class Decisions
      */
     public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null, bool $awaitedInTurn = false): array
     {
-        return self::forUser($context, $proposalId, $answer, ['said' => $said, 'message' => $message, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+        return self::forUser($context, $proposalId, $answer, [Answer::SAID => $said, Answer::MESSAGE => $message, CardConversation::AWAITED => $awaitedInTurn ?: null]);
     }
 
     /**

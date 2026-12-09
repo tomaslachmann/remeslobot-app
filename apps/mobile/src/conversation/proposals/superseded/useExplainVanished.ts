@@ -2,17 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { faceOf } from '@/conversation/proposals/conversationProposals';
-import type { ProposalChoice } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
 import type { DayTraces, DecidedProposal } from './useSupersededToday';
-
-/** Odpověď, kterou by volba poslala: tatáž `send`, jaká běží po ťuknutí, jen s cílem, který si odpověď zapíše a nic neodešle. */
-function sentBy(choice: ProposalChoice): Record<string, unknown> {
-  let sent: unknown;
-  void choice.send({ answer: async (answer) => void (sent = answer), confirmCancel: async () => undefined }, { 'Idempotency-Key': '' });
-
-  return typeof sent === 'object' && sent !== null ? (sent as Record<string, unknown>) : {};
-}
 
 /**
  * Stopa karty, kterou vyřídil řemeslník sám a která zmizela z výpisu (#1811): stejná věta jako po ťuknutí, „Tvoje odpověď:
@@ -26,8 +17,8 @@ function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | unde
   const face = faceOf(proposal, reader);
   const choices = [...(face?.approval ? [face.approval] : []), ...(face?.replies ?? [])];
   const said = decision.answer as Record<string, unknown>;
-  const chosen = choices.find((choice) => {
-    const sent = Object.entries(sentBy(choice));
+  const chosen = choices.find(({ answer }) => {
+    const sent = Object.entries(answer ?? {});
 
     return sent.length > 0 && sent.every(([key, value]) => said[key] === value);
   })?.label;

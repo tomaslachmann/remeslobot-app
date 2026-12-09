@@ -56,6 +56,27 @@ final readonly class AutonomyRules implements AreaPermissions
      */
     public function overview(RuleTarget $target): array
     {
+        return self::withoutVersions($this->overviewWithVersions($target));
+    }
+
+    /**
+     * @param  list<array{area: string, level: string, allows: bool, version_id: ?string}>  $items
+     * @return list<array{area: string, level: string, allows: bool}>
+     */
+    public static function withoutVersions(array $items): array
+    {
+        return array_map(fn (array $item): array => ['area' => $item['area'], 'level' => $item['level'], 'allows' => $item['allows']], $items);
+    }
+
+    /**
+     * Totéž co {@see overview()}, ke každé oblasti i ID verze dohody, ze které úroveň je: přihrádka Dohody podle toho
+     * pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Dohoda, kterou přehled nepoužil
+     * (třeba oblast, kterou server nezná), mezi ID není.
+     *
+     * @return list<array{area: string, level: string, allows: bool, version_id: ?string}>
+     */
+    public function overviewWithVersions(RuleTarget $target): array
+    {
         if ($target->personId !== null && $this->customer($target->personId) === null) {
             return [];
         }
@@ -66,24 +87,11 @@ final readonly class AutonomyRules implements AreaPermissions
             $rule = AreaAgreements::onTopic($layers, $area);
             if ($rule !== null) {
                 $level = AutonomyKind::levelOf($rule->params);
-                $overview[] = ['area' => $area, 'level' => $level, 'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true)];
+                $overview[] = ['area' => $area, 'level' => $level, 'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true), 'version_id' => $rule->versionId];
             }
         }
 
         return $overview;
-    }
-
-    /**
-     * ID verzí dohod o samostatnosti, ze kterých je {@see overview()} pro cíl `$target` složený: oddíl, který
-     * přehled ukazuje, je nemá opakovat jako obyčejná pravidla. Ve firmě z `CompanyContext::run()` volajícího.
-     *
-     * @return list<string>
-     */
-    public function overviewVersionIds(RuleTarget $target): array
-    {
-        $ids = array_map(fn ($rule): ?string => $rule->versionId, $this->rules->layered(AutonomyKind::NAME, $target));
-
-        return array_values(array_filter($ids, fn (?string $id): bool => $id !== null));
     }
 
     /** Úroveň pro oblast `$area` a cíl `$target`; bez dohody „zeptá se“. */

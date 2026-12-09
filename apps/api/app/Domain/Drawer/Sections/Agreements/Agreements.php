@@ -40,11 +40,12 @@ final readonly class Agreements
     public function overview(Actor $actor): AgreementsOverview
     {
         $firm = new RuleTarget;
-        // Dohody, ze kterých je přehled samostatnosti, se v pravidlech neopakují; dohody pro jednotlivé zákazníky jsou mezi nimi.
-        $shown = $this->autonomy->overviewVersionIds($firm);
+        // Dohody, které přehled samostatnosti skutečně ukazuje, se v pravidlech neopakují; ostatní (i pro zákazníky) ano.
+        $levels = $this->autonomy->overviewWithVersions($firm);
+        $shown = array_column($levels, 'version_id');
 
         return new AgreementsOverview(
-            autonomy: $this->autonomy->overview($firm),
+            autonomy: AutonomyRules::withoutVersions($levels),
             rules: array_values(array_filter($this->rules->entries(), fn (RuleBookEntry $entry): bool => ! in_array($entry->rule->versionId, $shown, true))),
             learned: $this->learned($actor),
             waiting: $this->waiting(),

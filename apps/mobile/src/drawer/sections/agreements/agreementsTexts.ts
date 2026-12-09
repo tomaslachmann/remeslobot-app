@@ -54,6 +54,7 @@ export const agreementsTexts = {
     saysItIsAi: 'Vždy řekne, že je AI',
     quietHours: (from: string, until: string) => `Mezi ${from} a ${until} zákazníkům sama nezačne`,
     initiatedDailyLimit: (messages: string) => `Sama zahájí nejvýš ${messages} zákazníkovi denně`,
+    /** `zero` je prázdné, protože strop 0 říká celá věta `neverInitiates`, ne tvar slova. */
     messages: { zero: '', one: 'zprávu', few: 'zprávy', many: 'zpráv' },
     neverInitiates: 'Sama zákazníkům psát nezačne',
     noDiscountCancelDocument: 'Slevu, storno ani doklad neudělá sama',

@@ -105,6 +105,22 @@ it('dohoda o samostatnosti firmy je jen v „Co smí Bára sama“; ta pro člov
         ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toEqualCanonicalizing([$forPerson, $tone]);
 });
 
+it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije konkrétnější), zůstává v pravidlech', function () {
+    $this->travelTo(now()->addMinute());
+    $general = Rules::id(Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']));
+    $this->travelTo(now()->addMinutes(2));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    $this->travelTo(now()->addMinutes(3));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
+    $this->travelTo(now()->addMinutes(4));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
+
+    $agreements = drawerAgreements($this)->assertOk();
+
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['appointments', 'messages', 'money'])
+        ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toBe([$general]);
+});
+
 it('nahrazená verze v pravidlech není', function () {
     $old = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům tykám.'));
     $this->travelTo('2026-11-04 10:00:00');

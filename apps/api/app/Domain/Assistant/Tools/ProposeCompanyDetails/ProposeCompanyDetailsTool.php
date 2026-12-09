@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -25,9 +26,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Text\Blank;
 
 /**
@@ -191,13 +190,11 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
      */
     private function withApproval(ToolOutcome $outcome, string $companyId): ToolOutcome
     {
-        $cardId = $outcome->proposalId ?? $outcome->waitingCardId;
-        if ($outcome->isError || $cardId === null) {
+        if ($outcome->isError || ($card = CardInResult::cardOf($outcome, $companyId)) === null) {
             return $outcome;
         }
-        $card = CompanyContext::run($companyId, fn (): ?Proposal => Proposal::query()->find($cardId));
 
-        return $outcome->saying($outcome->text.' '.($card?->requires_signature ? CardAnswerHints::IN_PHONE_SIGNED : CardAnswerHints::ON_CARD_OR_HERE));
+        return $outcome->saying($outcome->text.' '.($card->requires_signature ? CardAnswerHints::IN_PHONE_SIGNED : CardAnswerHints::ON_CARD_OR_HERE));
     }
 
     /**

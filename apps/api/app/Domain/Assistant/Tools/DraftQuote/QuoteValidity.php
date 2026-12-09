@@ -2,13 +2,10 @@
 
 namespace App\Domain\Assistant\Tools\DraftQuote;
 
-use App\Domain\Assistant\Context\Dossier\DossierAgreements;
+use App\Domain\Assistant\Tools\JobCustomerAgreements\JobCustomerAgreements;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use App\Domain\Quotes\QuoteRevision;
-use App\Domain\Rules\RuleTarget;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
@@ -16,7 +13,7 @@ use Carbon\CarbonImmutable;
  * Platnost verze nabídky z volání `draft_quote` (#1529; zakladatel 25. 11. 2026: „Bára se zeptá a zapamatuje
  * (Doporučeno)“). Počet dní `valid_days` posílá model z věty řemeslníka nebo z dohody o platnosti; kód z něj spočítá
  * poslední den platnosti od dneška firmy. Úprava bez `valid_days` platnost verze nechá, jen propadlou ne. Nová nabídka
- * (i úprava s propadlou platností) bez `valid_days` nevznikne: Bára dostane dohody, které pro zakázku platí ({@see DossierAgreements}), a když z nich platnost plyne,
+ * (i úprava s propadlou platností) bez `valid_days` nevznikne: Bára dostane dohody, které pro zakázku platí ({@see JobCustomerAgreements}), a když z nich platnost plyne,
  * pošle ji podle dohody bez ptaní; jinak se řemeslníka zeptá a nabídne dohodu pro příště (`propose_rule`). Dohodu
  * kód nečte ani nevykládá (ADR 0041). Volá se ve firmě tahu.
  */
@@ -51,9 +48,7 @@ final class QuoteValidity
         if ($current !== null && ! $current->lapsedOn($today)) {
             return $current->valid_until;
         }
-        $customer = Person::query()->find($job->customer_person_id);
-        $company = Company::query()->findOrFail($job->company_id);
-        $agreements = app(DossierAgreements::class)->of(RuleTarget::forCustomer($customer, $job->id), $now, $company->timezone);
+        $agreements = app(JobCustomerAgreements::class)->of($job, $now);
 
         return ToolOutcome::error($agreements === null ? self::ASK : self::FROM_AGREEMENTS."\n\n".$agreements);
     }

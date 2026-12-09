@@ -91,7 +91,7 @@ function invoiceCardStates(Appointments $scene): array
 it('karta z konceptu čeká u řemeslníka a model dostane částku z kódu', function () {
     Issuing::bankAccount($this->scene->company);
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
 
     expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.', false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
@@ -101,7 +101,7 @@ it('zákazník bez kontaktu: karta je bez kanálu a model dostane, že se faktur
     Issuing::bankAccount($this->scene->company);
     $default = CompanyContext::run($this->scene->company->id, fn () => InvoiceCardInput::defaultChannel(Document::query()->findOrFail($this->draft)));
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
     $input = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload['command']['input']);
 
     expect($default)->toBeNull()
@@ -117,7 +117,7 @@ it('zákazník řekl „nepište mi“: karta kanál neslibuje a model dostane, 
     CompanyActions::run($company, new SetContactRefusal($customer, true));
     Turns::drainEvents();
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
     $input = CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload['command']['input']);
 
     expect([$input['channel'], $input['preview']['unsent']])->toBe([null, 'customer_refused'])
@@ -127,10 +127,10 @@ it('zákazník řekl „nepište mi“: karta kanál neslibuje a model dostane, 
 it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu', function () {
     Issuing::bankAccount($this->scene->company);
     $cards = app(InvoiceCards::class);
-    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
     Issuing::draft($this->scene->company, [Issuing::freeRow(150000)], $this->draft);
 
-    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft, new InvoiceTerms);
 
     expect($outcome->text)->toBe(ProposeDecision::PENDING.' '.CommandCards::REPLACED.' Faktura na kartě je na 3 000 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.')
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'withdrawn'], ['payable' => 300000, 'status' => 'pending']]);
@@ -142,8 +142,8 @@ it('obnovený tah druhou kartu nezaloží a řekne tutéž částku', function (
     $run = invoiceCardsRun($this->scene, 1);
     $call = new ToolCall('call_a', 'propose_test', '{}');
 
-    $first = $cards->raise($call, $run, $this->draft);
-    $again = $cards->raise($call, $run, $this->draft);
+    $first = $cards->raise($call, $run, $this->draft, new InvoiceTerms);
+    $again = $cards->raise($call, $run, $this->draft, new InvoiceTerms);
 
     expect([$again->text, $again->proposalId])->toBe([$first->text, $first->proposalId])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
@@ -152,9 +152,9 @@ it('obnovený tah druhou kartu nezaloží a řekne tutéž částku', function (
 it('stejný koncept z jiného tahu: druhá karta nevznikne a nic se nestáhne', function () {
     Issuing::bankAccount($this->scene->company);
     $cards = app(InvoiceCards::class);
-    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
 
-    $again = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+    $again = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft, new InvoiceTerms);
 
     expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
@@ -164,11 +164,11 @@ it('čekají karty dvou konceptů: opakované volání řekne částku karty té
     Issuing::bankAccount($this->scene->company);
     $other = Issuing::draft($this->scene->company, [Issuing::freeRow(150000)]);
     $cards = app(InvoiceCards::class);
-    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
-    $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $other);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
+    $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $other, new InvoiceTerms);
 
-    $first = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), invoiceCardsRun($this->scene, 3), $this->draft);
-    $second = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), invoiceCardsRun($this->scene, 4), $other);
+    $first = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), invoiceCardsRun($this->scene, 3), $this->draft, new InvoiceTerms);
+    $second = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), invoiceCardsRun($this->scene, 4), $other, new InvoiceTerms);
 
     expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', InvoiceCards::UNSENT)])
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['pending', 'pending']);
@@ -177,7 +177,7 @@ it('čekají karty dvou konceptů: opakované volání řekne částku karty té
 it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím ho doplnit (živé zkoušení 4. 12. 2026)', function (Closure $before, string $reasons) {
     $before($this->scene->company, $this->draft);
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
 
     expect([$outcome->text, $outcome->isError])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '2 800 Kč', $reasons), false])
         ->and($outcome->proposalId)->toBeNull()
@@ -194,10 +194,10 @@ it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím
 it('čekající karta ke konceptu, který teď vystavit nejde, se stáhne a nová nevznikne', function () {
     Issuing::bankAccount($this->scene->company);
     $cards = app(InvoiceCards::class);
-    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
     CompanyActions::run($this->scene->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->scene->company, $this->draft)->job_id]));
 
-    $outcome = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+    $outcome = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft, new InvoiceTerms);
 
     expect($outcome->text)->toStartWith('Koncept faktury je uložený na 2 800 Kč.')->toContain('zákazník zakázky nemá jméno', InvoiceCards::WITHDRAWN)
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['withdrawn']);
@@ -206,7 +206,7 @@ it('čekající karta ke konceptu, který teď vystavit nejde, se stáhne a nov�
 it('fakturu vystavit nejde a na faktuře by něco chybělo: model dostane důvod i upozornění', function () {
     CompanyActions::run($this->scene->company, new RunStatement('update companies set registry_entry = null where id = ?', [$this->scene->company->id]));
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
 
     expect($outcome->text)->toStartWith('Koncept faktury je uložený na 2 800 Kč.')
         ->toEndWith(sprintf(InvoiceCards::WARNED, 'Na faktuře bude chybět údaj o zápisu v rejstříku; faktura platí i tak, doplnit ho jde v údajích firmy.'))
@@ -216,7 +216,7 @@ it('fakturu vystavit nejde a na faktuře by něco chybělo: model dostane důvod
 it('čekající kartu, kterou řemeslník mezitím vyřídil, stažení nestáhne a model ví proč', function () {
     Issuing::bankAccount($this->scene->company);
     $cards = app(InvoiceCards::class);
-    $old = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft)->proposalId;
+    $old = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms)->proposalId;
     CompanyActions::run($this->scene->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->scene->company, $this->draft)->job_id]));
     // Souhlas projde mezi tím, co modul kartu najde jako čekající, a jejím stažením (jiné spojení, mimo transakci tahu).
     Proposal::retrieved(function (Proposal $card) use (&$old) {
@@ -226,7 +226,7 @@ it('čekající kartu, kterou řemeslník mezitím vyřídil, stažení nestáhn
         }
     });
 
-    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft, new InvoiceTerms);
 
     expect([$outcome->text, $outcome->isError])->toBe([CommandCards::DECIDED_MEANWHILE, true])
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['answered']);
@@ -242,13 +242,13 @@ it('firma bez zápisu v rejstříku: karta vznikne a model dostane upozornění'
     Issuing::bankAccount($this->scene->company);
     CompanyActions::run($this->scene->company, new RunStatement('update companies set registry_entry = null where id = ?', [$this->scene->company->id]));
 
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms);
 
     expect($outcome->text)->toEndWith(sprintf(InvoiceCards::WARNED, 'Na faktuře bude chybět údaj o zápisu v rejstříku; faktura platí i tak, doplnit ho jde v údajích firmy.'));
 });
 
 it('karta nevznikne nad tím, co fakturou z karty není; model dostane čistý důvod', function (Closure $draft, string $text) {
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $draft($this->scene->company));
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $draft($this->scene->company), new InvoiceTerms);
 
     expect([$outcome->text, $outcome->isError])->toBe([InvoiceCards::NOT_PROPOSED.$text, true])
         ->and(invoiceCardStates($this->scene))->toBe([]);

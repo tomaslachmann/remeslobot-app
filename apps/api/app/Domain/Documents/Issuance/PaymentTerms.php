@@ -26,6 +26,9 @@ final readonly class PaymentTerms
     /** Kód odmítnutí bezhotovostní platby bez účtu firmy. */
     public const string BANK_ACCOUNT_REQUIRED = 'bank_account_required';
 
+    /** Výchozí způsob platby faktury (zakladatel 22. 11. 2026); jediná definice spolu s {@see self::DEFAULT_DUE_DAYS}. */
+    public const PaymentMethod DEFAULT_METHOD = PaymentMethod::Cashless;
+
     /** Výchozí lhůta splatnosti ve dnech (zakladatel 22. 11. 2026). */
     public const int DEFAULT_DUE_DAYS = 14;
 

@@ -74,7 +74,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
         .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník neschválí; jeho souhlas ji vystaví a pošle zákazníkovi odkaz na ni, výsledek ti řekne kudy. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Když vystavení něco brání (účet, údaje firmy nebo zákazníka, sazba), uloží se jen koncept a karta nevznikne: výsledek ti řekne, co chybí a čím to doplnit. '
-        .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a karta vznikne nad týmž konceptem. '
+        .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a stejnými podmínkami a karta vznikne nad týmž konceptem. '
         .'Lhůtu splatnosti a způsob platby pošli, jak je řemeslník řekl nebo jak si je u zákazníka pamatuješ; jinak null a nástroj je doplní.';
 
     public function __construct(private Actions $actions, private CommandCards $cards, private InvoiceCards $invoiceCards) {}
@@ -95,9 +95,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
                 'lines' => ['type' => ['array', 'null'], 'description' => 'Všechny položky faktury v pořadí; null, když měníš jen splatnost nebo způsob platby čekajícího konceptu – položky zůstanou.', 'items' => SaidInvoiceLines::schema()],
-                'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null, když nevíš – nástroj vezme lhůtu z poslední faktury zákazníka, jinak 14 dní.'],
-                'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null, když to neřekl – nástroj vezme způsob z poslední faktury zákazníka, jinak převod.'],
-                'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, jen když řemeslník chce jiný než výchozí; jinak null.'),
+                'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null nechá lhůtu čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak 14 dní.'],
+                'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null nechá způsob čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak převod.'],
+                'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, když řemeslník řekl, na jaký účet; null nechá účet čekající karty téhle faktury, jinak výchozí účet. Zpět na výchozí účet: pošli jeho ID z list_bank_accounts.'),
             ],
             'required' => ['job_id', 'name', 'person_id', 'lines', 'due_days', 'payment_method', 'bank_account_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

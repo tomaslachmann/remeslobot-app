@@ -7,17 +7,21 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\SaidPaymentTerms;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -36,6 +40,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 
 /*
  * Lhůta splatnosti, způsob platby a účet v `propose_invoice` (#1513, nástroj na entitu: zakladatel 9. 12. 2026 „Nástroj
@@ -47,8 +52,14 @@ use Tests\Support\PriceList;
  * |---|---|
  * | řemeslník řekl 30 dní | karta 30 dní převodem, žádná věta o zdroji |
  * | nic neřekl, zákazník fakturu nemá | 14 dní převodem |
- * | nic neřekl, poslední faktura zákazníka (i na jinou zakázku) 7 dní hotově, po ní dobropis | karta 7 dní hotově, Bára dostane, odkud podmínky jsou |
- * | řekl jen lhůtu, poslední faktura hotově | lhůta z věty, způsob z faktury |
+ * | nic neřekl, poslední faktura zákazníka (i na jinou zakázku) 7 dní hotově, po ní dobropis a novější koncept | karta 7 dní hotově, Bára dostane, že obojí je z poslední faktury |
+ * | řekl jen lhůtu, poslední faktura hotově | lhůta z věty, způsob z faktury; věta jmenuje jen způsob |
+ * | poslední faktura 7 dní hotově, čekající karta 30 dní převodem, úprava položek | 30 dní převodem, žádná věta o zdroji |
+ * | čekající karta hotově s druhým účtem, řekl převod nebo výchozí účet | řečené přebije kartu, zbytek z karty |
+ * | čekající karta s druhým účtem, úprava položek | účet karty zůstane |
+ * | obnovený tah po kartě 30 dní hotově | žádná druhá karta, tatáž karta i text |
+ * | souhlas s kartou 30 dní | splatnost = den vystavení + 30 |
+ * | firma bez účtu, čekající karta hotově, `lines: null` s převodem | nová karta nevznikne, stará se stáhne; Bára to dostane i s radou poslat cash |
  * | hotově, firma bez účtu | karta hotově bez důvodu vystavení |
  * | 0 dní | karta 0 dní |
  * | 400 dní / -1 | `invalid_due_term`, nic se nezapíše |
@@ -85,11 +96,15 @@ beforeEach(function () {
 
         return [explode("\n\nV tomto tahu", $result[0])[0], $result[1]];
     };
-    // Přímé volání nástroje mimo bránu: okraje, které by brána odmítla schématem, musí odmítnout i kód.
-    $this->direct = function (array $input) use ($company): ToolOutcome {
+    // Běh nástroje v novém tahu; týž běh podruhé je obnovený tah.
+    $this->run = function () use ($company): ToolRun {
         $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-        $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($company->id, $this->scene->workerId));
-        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_direct', ProposeInvoiceTool::NAME, (string) json_encode(($this->input)($input))), $run);
+
+        return new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($company->id, $this->scene->workerId));
+    };
+    // Přímé volání nástroje mimo bránu: okraje, které by brána odmítla schématem, musí odmítnout i kód.
+    $this->direct = function (array $input, ?ToolRun $run = null): ToolOutcome {
+        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_direct', ProposeInvoiceTool::NAME, (string) json_encode(($this->input)($input))), $run ?? ($this->run)());
         Turns::drainEvents();
 
         return $outcome;
@@ -127,23 +142,26 @@ it('nic neřekl: podmínky z poslední faktury zákazníka i na jinou zakázku, 
     $company = $this->scene->company;
     Issuing::bankAccount($company);
     ($this->issued)($this->job, PaymentMethod::Cashless, 21);
-    $last = ($this->issued)(Jobs::create($company, $this->customer, 'Plot'), PaymentMethod::Cash, 7);
+    $fence = Jobs::create($company, $this->customer, 'Plot');
+    $last = ($this->issued)($fence, PaymentMethod::Cash, 7);
     expect(CreditNotes::issue($company, $last, [CreditNotes::quantity(1, '1')], -140000)->ok())->toBeTrue();
+    // Novější koncept faktury zákazníka se nepočítá: bere se vystavená faktura.
+    DocumentDrafts::create($company, job: $fence);
 
     [$result, $error] = ($this->call)([]);
 
     expect($error)->toBeFalse()
-        ->and($result)->toEndWith(sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 7, 'cash'))
+        ->and($result)->toEndWith(sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 7, payment_method cash'))
         ->and(($this->cards)())->toBe([['pending', 'cash', 7, null, []]]);
 });
 
-it('řečená lhůta přebije fakturu, nevyřčený způsob platby se z ní vezme', function () {
+it('řečená lhůta přebije fakturu, nevyřčený způsob platby se z ní vezme a věta jmenuje jen ten', function () {
     Issuing::bankAccount($this->scene->company);
     ($this->issued)($this->job, PaymentMethod::Cash, 7);
 
     [$result] = ($this->call)(['due_days' => 30]);
 
-    expect($result)->toEndWith(sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 30, 'cash'))
+    expect($result)->toEndWith(sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'payment_method cash'))
         ->and(($this->cards)())->toBe([['pending', 'cash', 30, null, []]]);
 });
 
@@ -210,4 +228,80 @@ it('úprava položek bez podmínek drží podmínky čekající karty', function
     ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
 
     expect(array_map(fn (array $card) => array_slice($card, 0, 3), ($this->cards)()))->toBe([['withdrawn', 'cash', 30], ['pending', 'cash', 30]]);
+});
+
+it('čekající karta má přednost před poslední fakturou: úprava položek drží 30 dní převodem bez věty o zdroji', function () {
+    Issuing::bankAccount($this->scene->company);
+    ($this->issued)(Jobs::create($this->scene->company, $this->customer, 'Plot'), PaymentMethod::Cash, 7);
+    ($this->call)(['due_days' => 30, 'payment_method' => 'cashless']);
+
+    [$result, $error] = ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
+
+    expect($error)->toBeFalse()
+        ->and($result)->not->toContain('poslední faktury')
+        ->and(array_map(fn (array $card) => array_slice($card, 0, 3), ($this->cards)()))->toBe([['withdrawn', 'cashless', 30], ['pending', 'cashless', 30]]);
+});
+
+it('řečený způsob platby nebo účet přebije čekající kartu, zbytek zůstane z karty', function (Closure $said, Closure $expected) {
+    $company = $this->scene->company;
+    $default = Issuing::bankAccount($company);
+    $second = Issuing::bankAccount($company, Issuing::OTHER_IBAN, default: false);
+    BlindFake::knows($second, 'druhý účet firmy; Bára ho má z list_bank_accounts, test ten krok vynechává');
+    BlindFake::knows($default, 'výchozí účet firmy; Bára ho má z list_bank_accounts, test ten krok vynechává');
+    ($this->call)(['due_days' => 30, 'payment_method' => 'cash', 'bank_account_id' => $second]);
+
+    [, $error] = ($this->call)(['lines' => null, ...$said($default)]);
+
+    expect($error)->toBeFalse()
+        ->and(array_map(fn (array $card) => array_slice($card, 0, 4), ($this->cards)()))->toBe([['withdrawn', 'cash', 30, $second], ['pending', ...$expected($default, $second)]]);
+})->with([
+    'převodem' => [fn () => ['payment_method' => 'cashless'], fn ($default, $second) => ['cashless', 30, $second]],
+    'výchozí účet' => [fn ($default) => ['bank_account_id' => $default], fn ($default) => ['cash', 30, $default]],
+]);
+
+it('úprava položek bez podmínek nechá účet čekající karty', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    $second = Issuing::bankAccount($company, Issuing::OTHER_IBAN, default: false);
+    BlindFake::knows($second, 'druhý účet firmy; Bára ho má z list_bank_accounts, test ten krok vynechává');
+    ($this->call)(['bank_account_id' => $second]);
+
+    ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
+
+    expect(array_map(fn (array $card) => array_slice($card, 0, 4), ($this->cards)()))->toBe([['withdrawn', 'cashless', 14, $second], ['pending', 'cashless', 14, $second]]);
+});
+
+it('obnovený tah po kartě 30 dní hotově vezme podmínky z karty a druhou kartu nezaloží', function () {
+    Issuing::bankAccount($this->scene->company);
+    $run = ($this->run)();
+    $first = ($this->direct)(['due_days' => 30, 'payment_method' => 'cash'], $run);
+
+    $again = ($this->direct)([], $run);
+
+    expect([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId])
+        ->and(array_map(fn (array $card) => array_slice($card, 0, 3), ($this->cards)()))->toBe([['pending', 'cash', 30]]);
+});
+
+it('souhlas s kartou 30 dní vystaví fakturu se splatností den vystavení plus 30 dní', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    $outcome = ($this->direct)(['due_days' => 30]);
+
+    $hash = Proposals::load($company, (string) $outcome->proposalId)->payload_hash;
+    Proposals::answer($company, $this->scene->workerId, (string) $outcome->proposalId, ['decision' => 'approve'], new DeviceSignature($hash, Issuing::SIGNED));
+    Turns::drainEvents();
+    $issued = CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::ISSUED)->sole());
+
+    expect([$issued->payment_method, $issued->due_date])->toBe(['cashless', (string) LocalDate::fromString((string) $issued->issue_date)->plusDays(30)]);
+});
+
+it('firma bez účtu: lines null s převodem kartu nezaloží a čekající hotovostní kartu stáhne; Bára to dostane i s radou', function () {
+    ($this->call)(['payment_method' => 'cash']);
+
+    [$result, $error] = ($this->call)(['lines' => null, 'payment_method' => 'cashless']);
+
+    expect($error)->toBeFalse()
+        ->and($result)->toContain(InvoiceCards::WITHDRAWN)
+        ->and($result)->toContain(InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED])
+        ->and(array_map(fn (array $card) => array_slice($card, 0, 3), ($this->cards)()))->toBe([['withdrawn', 'cash', 14]]);
 });

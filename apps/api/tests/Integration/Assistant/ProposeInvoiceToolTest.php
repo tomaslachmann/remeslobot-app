@@ -176,7 +176,7 @@ it('zakázka s vystavenou fakturou: další koncept a karta bez otázky, Bára d
     [$result] = ($this->call)([]);
 
     // Vystavené faktury jsou hotově se lhůtou 14 dní a karta je převezme (#1513).
-    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '5 800 Kč', 2).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 14, 'cash'), false])
+    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '5 800 Kč', 2).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 14, payment_method cash'), false])
         ->and(array_column(($this->drafts)(), 'job'))->toBe([$this->job]);
 })->with(['otevřená' => ['in_progress'], 'stará hotová' => ['completed']]);
 
@@ -467,5 +467,5 @@ it('zakázka s fakturou zrušenou dobropisem: Bára dostane čistý součet a po
 
     [$result] = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '0 Kč', 1).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 14, 'cash'), false]);
+    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '0 Kč', 1).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 14, payment_method cash'), false]);
 });

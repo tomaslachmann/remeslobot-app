@@ -8,13 +8,13 @@ use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 
 /**
  * Platební podmínky, se kterými karta faktury vznikne ({@see InvoiceCards::raise()}, #1513): způsob platby, lhůta
- * splatnosti ve dnech od vystavení a účet firmy (`null` = výchozí účet). Bez nich výchozí 14 dní převodem
- * (zakladatel 22. 11. 2026). Meze a účet ověří {@see PaymentTerms} při skládání karty; tady se jen nesou.
+ * splatnosti ve dnech od vystavení a účet firmy (`null` = výchozí účet). Bez nich výchozí podmínky z jediné definice
+ * ({@see PaymentTerms::DEFAULT_METHOD}, {@see PaymentTerms::DEFAULT_DUE_DAYS}). Meze a účet ověří {@see PaymentTerms} při skládání karty; tady se jen nesou.
  */
 final readonly class InvoiceTerms
 {
     public function __construct(
-        public PaymentMethod $method = PaymentMethod::Cashless,
+        public PaymentMethod $method = PaymentTerms::DEFAULT_METHOD,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
         public ?string $bankAccountId = null,
     ) {}

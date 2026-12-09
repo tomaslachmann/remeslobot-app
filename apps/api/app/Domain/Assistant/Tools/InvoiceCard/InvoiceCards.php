@@ -105,7 +105,7 @@ final readonly class InvoiceCards
      * nevznikla. Obnovený tah druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta,
      * řekne její částku a důvody.
      */
-    public function raise(ToolCall $call, ToolRun $run, string $documentId, InvoiceTerms $terms = new InvoiceTerms): ToolOutcome
+    public function raise(ToolCall $call, ToolRun $run, string $documentId, InvoiceTerms $terms): ToolOutcome
     {
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $blocked = null;

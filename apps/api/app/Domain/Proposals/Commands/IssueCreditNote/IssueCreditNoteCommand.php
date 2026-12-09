@@ -17,6 +17,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\MissingAggregateRejection;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -49,6 +50,9 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
     private const string OUTCOME = 'Dobropis %s k faktuře %s je vystavený, %s. Zákazníkovi dobropis neodešel.';
 
     private const string CODE = 'invalid_payload';
+
+    /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
+    private const string DRAFT_GONE = 'Koncept dobropisu neexistuje.';
 
     public function __construct(private Actions $actions, private ProposalSubjects $subjects) {}
 
@@ -135,6 +139,6 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        return $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature);
+        return MissingAggregateRejection::of(fn () => $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature), self::CODE, self::DRAFT_GONE);
     }
 }

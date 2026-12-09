@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
@@ -337,6 +338,17 @@ it('stažená karta (řemeslník potvrdil zrušení): výtah nese withdrawn, zpr
     CustomerReplyCards::drain();
 
     expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'text' => 'Poslat odpověď?', 'answer' => 'Zrušeno, už to nechci.', 'answered_via' => 'card', 'result' => 'withdrawn', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA]);
+});
+
+it('karta stažená parťákem (ne členem firmy): výtah nese withdrawn, ale ne odpověď ani answered_via (#1828)', function () {
+    $reply = CustomerReplyCards::raised($this->scene->company, DIGEST_ASKED, DIGEST_REPLY);
+    expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), $reply['card'], (string) Str::uuid7())->ok())->toBeTrue();
+    CustomerReplyCards::drain();
+
+    $card = Proposals::load($this->scene->company, $reply['card']);
+    $outcome = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(CardOutcomes::class)->of([$card->id => $card])[$card->id]));
+
+    expect($outcome)->toMatchArray(['type' => 'approval', 'result' => 'withdrawn'])->not->toHaveKeys(['answer', 'answered_via']);
 });
 
 it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník podle identifikátoru', function () {

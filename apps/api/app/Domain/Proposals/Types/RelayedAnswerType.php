@@ -13,7 +13,8 @@ interface RelayedAnswerType extends ProposalType
     /**
      * Na co se Bára řemeslníka zeptala, jak to dostane navazující tah (#1073, review #1081, S2); `null` =
      * znění nemá. Na rozdíl od {@see SpokenAnswerType::spokenQuestion()} z odpovědi nedělá zprávu
-     * v rozhovoru řemeslníka.
+     * v rozhovoru řemeslníka. Bere ho i výpis čekajících karet pro odpověď větou, když druh nemá
+     * {@see self::plainQuestion()} ({@see ProposalTypes::sentenceQuestionOf()}, #1809).
      */
     public function relayedQuestion(Proposal $proposal): ?string;
 

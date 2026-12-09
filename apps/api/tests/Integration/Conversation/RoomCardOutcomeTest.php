@@ -448,3 +448,13 @@ it('karta bez tahu stažená systémem do žádného rozhovoru nejde', function 
         ->and(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);
 });
+
+it('karta bez tahu stažená členem firmy: záznam je v rozhovoru toho, kdo ji stáhl, bez tahu, podnět Hlídače vznikne jako dřív', function () {
+    $card = looseCard($this->scene);
+
+    outcomeCancel($this->scene, $card, $this->scene->workerId);
+
+    expect(Proposals::load($this->scene->company, $card)->turn_id)->toBeNull();
+    expectOutcomeWithoutTurn($this->scene);
+    expect(outcomeCue($this->scene, $card))->not->toBeNull();
+});

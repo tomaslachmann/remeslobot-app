@@ -39,7 +39,7 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
  * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
- * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde. Kde má karta místo a kdy vyřízení spustí
+ * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
 final readonly class ProposalEntries implements Consumer

@@ -221,10 +221,15 @@ it('příkaz skončí neprovedením: tah dostane failed_decision s důvodem, Bá
 
     $model = waitTurn($this, 'Potvrď mu to.', waitAnswer($card, 'Potvrď mu to', 'confirm'), 'Nepovedlo se, termín se mezitím změnil.');
     Turns::drainEvents();
-    [$arrived] = waitArrived($model);
+    $inputs = waitArrived($model);
+    [$arrived] = $inputs;
 
     expect(waitResults($model))->toBe([sprintf(AnswerCardTool::SETTLED, WAIT_CONFIRM, 'confirm_appointment')])
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        // Tentýž tah vzal oba výsledky: kartu, na kterou odpověděl (`conversation`), i ťuknutou `$tapped` (`card`), obě `failed`.
+        ->and($inputs)->toHaveCount(2)
+        ->and(array_column(array_column($inputs, 'outcome'), 'answered_via'))->toEqualCanonicalizing(['conversation', 'card'])
+        ->and(array_column(array_column($inputs, 'outcome'), 'result'))->toBe(['failed', 'failed'])
         ->and($arrived['from'])->toBe('failed_decision')
         ->and($arrived['in_reply_to']['failure_reason'])->toBeString()->not->toBe('')
         ->and($arrived['outcome']['result'])->toBe('failed')

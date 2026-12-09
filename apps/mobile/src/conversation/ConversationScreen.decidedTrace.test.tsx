@@ -110,3 +110,10 @@ it('odpověď, kterou karta nenabízí a není to text, nechá „Už vyřízeno
 
   expect(textsOf(screen)).toContain('Už vyřízeno.');
 });
+
+it('odpověď s klíčem navíc (ranní volba) nesedne na obecnější volbu, kterou karta nabízí', async () => {
+  const screen = await vanished(approval, [decision(approval.id, { decision: 'approve', morning: true }, 'conversation')]);
+
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(textsOf(screen)).not.toContain('Tvoje odpověď: Schválit');
+});

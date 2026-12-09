@@ -20,7 +20,7 @@ function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | unde
   const chosen = choices.find(({ answer }) => {
     const sent = Object.entries(answer ?? {});
 
-    return sent.length > 0 && sent.every(([key, value]) => said[key] === value);
+    return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
   })?.label;
   const words = [said['option'], said['text']].find((value) => typeof value === 'string');
   const label = chosen ?? (typeof words === 'string' ? words : undefined);

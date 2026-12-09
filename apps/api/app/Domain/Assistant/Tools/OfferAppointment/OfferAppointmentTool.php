@@ -10,6 +10,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -76,7 +77,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     public const string NOT_RAISED = 'Karta nevznikla, zákazníkovi nic neodešlo. ';
 
-    public const string READY = 'Karta je u něj. Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až kartu schválí, čas se zákazníkovi podrží a zpráva odejde. Řekni mu jednou větou, že to má ke schválení.';
+    public const string READY = 'Karta je u něj. Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až kartu schválí, čas se zákazníkovi podrží a zpráva odejde. Jednou větou: '.AnswerCardTool::ON_CARD_OR_HERE;
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

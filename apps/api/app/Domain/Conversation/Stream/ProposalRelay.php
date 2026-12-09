@@ -24,7 +24,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
  * aplikace návrh najde při další obnově výpisu.
  *
  * Žádost o podpis karty ({@see ProposalSignatureRequested}, #1810) dostane jen ten, kdo o podpis žádá, zprávou
- * `signature_requested` s ID karty, stejnou cestou po commitu.
+ * `signature_requested` s ID karty, stejnou cestou po commitu, a jen dokud žádost na kartě platí.
  *
  * TODO(#596): po zavedení rolí poslat zprávu jen členům, kteří návrh smí vidět.
  */
@@ -47,7 +47,11 @@ final readonly class ProposalRelay implements Consumer
         if ($event->is(ProposalSignatureRequested::class)) {
             /** @var array{requested_by: string} $payload schéma typu události */
             $payload = $event->payload;
-            dispatch(new RelayStreamMessage($event->companyId, $payload['requested_by'], StreamMessage::signatureRequested($event->aggregateId)))->afterCommit();
+            // Jen žádost, která pořád platí a je jeho: karta mezitím vyřízená, změněná nebo s novější žádostí zprávu nepošle.
+            $request = Proposal::query()->find($event->aggregateId)?->signatureRequest();
+            if ($request !== null && $request['requested_by'] === $payload['requested_by']) {
+                dispatch(new RelayStreamMessage($event->companyId, $payload['requested_by'], StreamMessage::signatureRequested($event->aggregateId)))->afterCommit();
+            }
 
             return;
         }

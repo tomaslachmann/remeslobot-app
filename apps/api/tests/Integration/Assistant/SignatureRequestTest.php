@@ -3,8 +3,12 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RequestSignature;
@@ -15,6 +19,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,6 +34,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversation\RecordingStream;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Signatures\DeviceKey;
@@ -47,6 +53,10 @@ use Tests\Support\Signatures\DeviceKey;
  * | dvě karty s podpisem, nejasná věta | Bára se zeptá: bez volání nástroje se nezapíše nic; žádost jen u karty, kterou pak vybere |
  * | karta se změní nebo ji Bára stáhne | žádost zaniká |
  * | žádost z věty mimo parťáka za uživatele, nebo u karty bez podpisu | odmítnutí, nic se nezapíše |
+ * | karta s podpisem z tahu zákazníka nebo z myšlení | žádost při vzniku nedostane; z tahu jeho rozhovoru ano |
+ * | karta ze soukromého rozhovoru kolegy | žádost z věty 404, nic se nezapíše |
+ * | obnovený tah `answer_card` | jedna žádost, jedna událost |
+ * | karta se změní dřív, než relé žádost zpracuje | stream nic nepošle |
  */
 
 uses(CleanDatabase::class);
@@ -209,3 +219,54 @@ it('žádost z věty jen od parťáka za uživatele a jen u karty s podpisem', f
     'karta bez podpisu' => [false, 'assistant', 'signature_not_required'],
     'řemeslník sám' => [true, 'tradesman', 'answer_by_tradesman'],
 ]);
+
+it('žádost při vzniku dostane jen karta s podpisem z tahu jeho rozhovoru, ne z tahu zákazníka ani z myšlení', function (AssistantMode $mode, bool $requested) {
+    TradesmanTurns::ask($this->scene, 'Ahoj.', [Reply::withText('Ahoj.')]);
+    $own = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman->value)->sole());
+    $turn = (string) Str::uuid7();
+    // Tah jiného režimu ve firmě: kopie jeho tahu s jiným režimem a ID.
+    $row = (array) DB::connection(Connections::OWNER)->table('assistant_turns')->where('id', $own->id)->sole();
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([...$row, 'id' => $turn, 'mode' => $mode->value]);
+
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $this->room, requiresSignature: true, turnId: $turn)));
+
+    expect(Proposals::load($this->company, $card)->signatureRequest() !== null)->toBe($requested);
+})->with([
+    'jeho rozhovor' => [AssistantMode::Tradesman, true],
+    'tah zákazníka' => [AssistantMode::Customer, false],
+    'myšlení' => [AssistantMode::Watcher, false],
+]);
+
+it('žádost z věty u karty ze soukromého rozhovoru kolegy: 404 a nic se nezapíše', function () {
+    $colleague = Proposals::tradesman($this->company);
+    $card = Proposals::id(Proposals::raise($this->company, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $colleague, requiresSignature: true, subjectType: 'conversation'));
+
+    expect(fn () => app(Actions::class)->run(Actor::assistantFor($this->company->id, $this->scene->workerId), new RequestSignature($card, 'Jo, pošli to'), (string) Str::uuid7()))
+        ->toThrow(ModelNotFoundException::class)
+        ->and(Proposals::load($this->company, $card)->signature_request)->toBeNull();
+});
+
+it('obnovený tah answer_card žádost nezapíše podruhé: jedna událost', function () {
+    $card = signatureRequestCard($this);
+    signatureRequestTurn($this, 'Jo, pošli to.', signatureRequestAnswer($card, 'Jo, pošli to', 'approve'));
+    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman->value)->sole()->turn());
+    $key = DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', 'like', '%RequestSignature')->sole()->idempotency_key;
+    $call = new ToolCall('call_approve', AnswerCardTool::NAME, json_encode(['proposal_id' => $card, 'said' => 'Jo, pošli to', 'answer' => ['decision' => 'approve']], JSON_THROW_ON_ERROR));
+
+    $again = app(AnswerCardTool::class)->run($call, new ToolRun($turn, substr((string) $key, 0, -strlen(':signature')), Actor::assistantFor($this->company->id, $this->scene->workerId)));
+    Turns::drainEvents();
+
+    expect($again->text)->toBe(AnswerCardTool::SIGNATURE_REQUESTED)
+        ->and(array_column(People::events($this->company, 'proposal.signature_requested'), 'type'))->toBe(['proposal.signature_requested'])
+        ->and(signatureRequestStreamed())->toHaveCount(1);
+});
+
+it('relé nepošle žádost, která mezitím neplatí', function () {
+    $card = signatureRequestCard($this);
+    app(Actions::class)->run(Actor::assistantFor($this->company->id, $this->scene->workerId), new RequestSignature($card, 'Jo, pošli to'), (string) Str::uuid7());
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['status' => 'withdrawn']);
+
+    app(EventConsumers::class)->run();
+
+    expect(signatureRequestStreamed())->toBe([]);
+});

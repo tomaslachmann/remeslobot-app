@@ -68,7 +68,7 @@
       "additionalProperties": false
     },
     "signature_requested": {
-      "description": "Karta proposal_id žádá řemeslníka o podpis zařízení (#1810): vznikla z jeho pokynu v rozhovoru, nebo větou souhlasil s kartou, která podpis chce. Jde jen tomu, kdo o podpis žádá. Aplikace na popředí v rozhovoru mu hned nabídne Face ID nebo kód pro tu kartu; žádost (signature_request) i obsah karty čte z výpisu návrhů (GET /companies/{company}/proposals). Žádost není schválení: po zrušení karta dál čeká a jde schválit ťuknutím. Co aplikace nestihla, najde ve výpisu jako signature_request na kartě.",
+      "description": "Karta proposal_id žádá řemeslníka o podpis zařízení (#1810): vznikla z jeho pokynu v rozhovoru, nebo větou souhlasil s kartou, která podpis chce. Jde jen tomu, kdo o podpis žádá. Aplikace na popředí v rozhovoru mu hned nabídne Face ID nebo kód pro tu kartu, ale jen když ji ve výpisu návrhů (GET /companies/{company}/proposals) najde s žádostí (signature_request); odtud čte žádost i obsah karty. Žádost není schválení: po zrušení karta dál čeká a jde schválit ťuknutím. Co aplikace nestihla, najde ve výpisu jako signature_request na kartě.",
       "type": "object",
       "properties": {
         "type": { "const": "signature_requested" },

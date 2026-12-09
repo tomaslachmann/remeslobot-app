@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -56,7 +57,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         .'Položky faktury ti vypíše volání s corrections null; když jejich výpis od tohoto nástroje už máš, pošli rovnou opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
         .'Když z jeho věty nepoznáš položku nebo o kolik, zeptej se ho a nic neposílej. '
         .'Čeká-li k faktuře karta dobropisu, nová ji nahradí: pošli všechny opravy, které mají platit, v jednom volání. '
-        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě. '
+        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned, až po jeho souhlasu. '.AnswerCardTool::IN_PHONE_SIGNED.' '
         .'Částku dobropisu ti vrátí nástroj; řekni ji tak, jak je, sama ji nepočítej. Zákazníkovi dobropis sám neodchází.';
 
     /** TODO(#746): změna textu pro model bez evalu. */

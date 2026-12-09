@@ -12,6 +12,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -64,7 +65,7 @@ final readonly class AddPriceListItemTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Zapíše do ceníku firmy položku, kterou ti řemeslník výslovně řekl: název, jednotku a cenu za jednotku. '
-        .'Platit začne až po jeho souhlasu s podpisem na kartě „Uložit do ceníku?“, tak mu řekni, že ji má ke schválení. '
+        .'Platit začne až po jeho souhlasu s kartou „Uložit do ceníku?“. '.AnswerCardTool::IN_PHONE_SIGNED.' '
         .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
         .'Název pošli v základním tvaru (1. pád). Když řekl jednotku, která v seznamu není, nezapisuj a zeptej se, kterou ze seznamu myslí. '
         .'Sazbu DPH pošli jen tehdy, když ji řemeslník výslovně řekl, jinak null a platí výchozí sazba firmy. '

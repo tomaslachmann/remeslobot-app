@@ -53,6 +53,7 @@ final readonly class AnswerCardTool implements TurnTool
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
+        // TODO(#1811): Face ID z žádosti nabídne mobil; dnes jen obnoví výpis karet.
         .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
@@ -91,14 +92,17 @@ final readonly class AnswerCardTool implements TurnTool
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
-    /** Co Bára řemeslníkovi řekne, když jeho souhlas s kartou s podpisem čeká na podpis v telefonu (#1810; schvaluje zakladatel). */
+    /** Co Bára řekne, když souhlas s kartou s podpisem čeká na podpis v telefonu (#1810; schvaluje zakladatel). */
     public const string IN_PHONE = 'Potvrď mi to ještě v telefonu.';
 
-    /**
-     * Souhlas s kartou, která chce podpis zařízení, větou kartu neschválí (ADR 0049 zásada 7; zakladatel 6. 12. 2026: „Věta +
-     * Face ID“): zapíše se žádost o podpis ({@see RequestSignature}) a telefon nabídne Face ID nebo kód sám (#1810).
-     */
+    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7). TODO(#1811): Face ID nabídne mobil. */
     public const string SIGNATURE_REQUESTED = 'Tahle karta chce jeho podpis v telefonu: na kartě je teď žádost o podpis a telefon mu sám nabídne Face ID nebo kód. Nic se neschválilo ani neprovedlo, dokud to nepodepíše. Řekni mu jen: „'.self::IN_PHONE.'“';
+
+    /** Jedna věta nástrojů, které zakládají kartu bez podpisu (#1810): odpovědět jde i větou, kartu hledat nemusí. TODO(#746): bez evalu. */
+    public const string ON_CARD_OR_HERE = 'Řekni mu, že to má ke schválení; odpovědět může na kartě i tady větou, kartu hledat nemusí.';
+
+    /** Věta nástrojů s kartou s podpisem (#1810): jen režim řemeslníka, žádost o podpis tedy vznikne s kartou. TODO(#1811), TODO(#746). */
+    public const string IN_PHONE_SIGNED = 'Schválí to podpisem, který mu telefon nabídne sám, kartu hledat nemusí. Řekni mu jen: „'.self::IN_PHONE.'“';
 
     /** Karta už nečeká: její stav a stav termínů, na které odkazuje, jako JSON. U vypršelé karty termínu nabídne novou (#1599). */
     public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když šlo o termín, karta vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';

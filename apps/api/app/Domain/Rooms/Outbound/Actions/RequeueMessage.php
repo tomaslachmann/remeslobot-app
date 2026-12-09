@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -89,6 +90,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
     public function handle(ActionContext $context): array
     {
+        // Okno zpráv se čte pod sdíleným zámkem nastavení jako u zařazení a převzetí ({@see QueueMessage},
+        // {@see ClaimMessage}); pořadí zámků je stejné: nejdřív nastavení, pak zpráva (review #1865 kolo 2, L1).
+        OutboundSettingsLock::shared($context);
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
 
         if (! $this->approved($message)) {

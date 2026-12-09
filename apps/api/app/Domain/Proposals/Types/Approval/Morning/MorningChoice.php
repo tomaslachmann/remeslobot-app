@@ -10,6 +10,7 @@ use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\ApprovalWords;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
@@ -64,8 +65,8 @@ final class MorningChoice
 
     /**
      * Do kdy zpráva zákazníkovi ze souhlasu ještě čeká na okno zpráv, ať čeká po „Ráno v …“, jako následek karty v noci
-     * ({@see MorningSend::holdsFollowUp()}), nebo ji drží tiché hodiny (rozhodl orchestrátor 9. 12. 2026: věta „Schváleno
-     * na ráno…“ platí u každé karty, jejíž zpráva čeká). Zprávu najde příkaz s volbou ({@see OffersMorning::waitingUntil()}),
+     * ({@see MorningSend::holdsFollowUp()}), nebo ji drží tiché hodiny (rozhodl orchestrátor 9. 12. 2026: věta
+     * {@see ApprovalWords::WAITING} platí u každé karty, jejíž zpráva čeká). Zprávu najde příkaz s volbou ({@see OffersMorning::waitingUntil()}),
      * u řetězu ({@see StepwiseCommand}) je to zpráva návrhu z kroku „zpráva řemeslníka“ ({@see ApprovedMessages::heldUntil()}).
      * Jiný příkaz zprávu návrhu nemá, takže se na ni výpis karet databáze neptá (review #1865 L3). `null`, když karta není
      * schválená nebo zpráva nečeká.

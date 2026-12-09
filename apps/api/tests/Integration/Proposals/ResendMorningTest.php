@@ -3,13 +3,16 @@
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Testing\TestResponse;
@@ -289,4 +292,21 @@ it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kart
         ->and($spoken)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.')
         ->and(Outbound::zulu(Outbound::message($card['company'], $card['message'])->held_until))->toBe('2026-11-04 07:00')
         ->and(resendMorningSpoken($card))->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.');
+});
+
+it('firma s vypnutým oknem zpráv: schválené „Poslat znovu?“ u zprávy Báry skončí initiation_closed a karta je neprovedeno', function () {
+    $card = resendMorningCard($this, 'unknown', InitiatedBy::Assistant);
+    $before = count(TestTransport::$sent);
+    Outbound::window($card['company'], []);
+    Outbound::at('2026-11-03 23:30');
+
+    resendMorningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
+    $discarded = CompanyContext::run($card['company']->id, fn () => AssistantStep::query()->where('proposal_id', $card['proposal'])->where('kind', 'discarded')->first());
+    Outbound::dispatch('2026-11-04 08:00');
+
+    // Zprávu Báry dřív stáhl až dispečer; nový pokus ji teď nezařadí vůbec, odmítne ji stejně jako zařazení (review #1865 kolo 2, L2).
+    expect(Proposals::load($card['company'], $card['proposal'])->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($discarded?->result['reason'])->toBe(QuietHours::initiationClosed()->getMessage())
+        ->and(Outbound::message($card['company'], $card['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
+        ->and(TestTransport::$sent)->toHaveCount($before);
 });

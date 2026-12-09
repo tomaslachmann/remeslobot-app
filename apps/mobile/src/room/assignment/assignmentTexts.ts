@@ -29,8 +29,6 @@ export const assignmentTexts = {
     /** Časy zpráv bez odpovědi od nejstarší, oddělené „; “, jako na serveru. */
     unanswered: (times: readonly string[]) =>
       times.length === 0 ? 'Bez odpovědi nezůstala žádná.' : times.length === 1 ? `Bez odpovědi zůstala zpráva (${times[0]}).` : `Bez odpovědi zůstaly zprávy (${times.join('; ')}).`,
-    /** Řádek zprávy bez odpovědi: kdy přišla a co v ní stojí. */
-    message: (time: string, body: string) => `${time} · ${body}`,
     dismiss: 'Rozumím',
   },
 } as const;

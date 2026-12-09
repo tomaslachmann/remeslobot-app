@@ -4,9 +4,12 @@ import { expect, it, vi } from 'vitest';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { buttonNamed, byType, tap, textsOf, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, renderNative, tap, textsOf, visibleToReaderOf } from '@/testSupport/renderNative';
 import { company, horakova, message, openRoom, room, roomId, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
 import { provideServices } from '@/testSupport/servicesMock';
+import { AssignmentPanel } from './assignment/AssignmentPanel';
+import { people as assignmentPeople } from './assignment/stories/assignmentSamples';
+import type { AssignmentState } from './assignment/useRoomAssignment';
 import type { Room, RoomMessage } from './history/roomSource';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -104,7 +107,7 @@ it('výběr člověka přiřadí místnost jemu; Bára hned řekne, kolik zpráv
 
   expect(writes()).toEqual([{ path: ASSIGN, body: { person_id: horakova } }]);
   expect(keys()).not.toContain('chybí');
-  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Jana Horáková. Bez odpovědi zůstala zpráva (dnes 15:20).\ndnes 15:20 · Kape mi baterie, kdy byste mohl?');
+  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Jana Horáková. Bez odpovědi zůstala zpráva (dnes 15:20).\nKape mi baterie, kdy byste mohl?');
   expect(byType(screen, 'Modal')).toEqual([]);
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
   expect(header(screen)).toBe('Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy');
@@ -136,7 +139,7 @@ it('založení nového člověka ho založí se jménem z pole a místnost při�
     { path: PEOPLE, body: { name: 'Eva Kučerová' } },
     { path: ASSIGN, body: { person_id: dvorak } },
   ]);
-  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Eva Kučerová. Bez odpovědi zůstala zpráva (dnes 15:20).\ndnes 15:20 · Kape mi baterie, kdy byste mohl?');
+  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Eva Kučerová. Bez odpovědi zůstala zpráva (dnes 15:20).\nKape mi baterie, kdy byste mohl?');
 });
 
 const second = message('customer', 'sms', 'Ozvete se?', [4, 15, 40]);
@@ -153,26 +156,33 @@ it.each([
   await tap(buttonNamed(screen, 'Jana Horáková, +420 777 123 456'));
   await settle();
 
-  const lines = listed.map(({ body, created_at }) => `dnes ${new Date(created_at).getHours()}:${String(new Date(created_at).getMinutes()).padStart(2, '0')} · ${body}`);
+  const lines = listed.map(({ body }) => body);
   expect(textsOf(screen)).toContain([sentence, ...lines].join('\n'));
   expect(textsOf(screen).some((text) => text.includes('Přiřadila jsem'))).toBe(false);
 });
 
-it('dvojí ťuknutí během běžícího přiřazení pošle jeden požadavek a ostatní řádky jsou neaktivní', async () => {
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const { writes } = serveUnassigned({ assigned: () => ({ status: 200, body: assignment(3, []).body }) });
+it('dvojí ťuknutí na řádek pošle jeden požadavek', async () => {
+  const { writes } = serveUnassigned();
   const screen = await openSheet();
-  const target = buttonNamed(screen, 'Jana Horáková, +420 777 123 456');
+  const row = buttonNamed(screen, 'Jana Horáková, +420 777 123 456');
   await act(async () => {
-    target?.props.onPress();
-    target?.props.onPress();
-    release();
-    await gate;
+    row?.props.onPress();
+    row?.props.onPress();
   });
   await settle();
 
   expect(writes()).toEqual([{ path: ASSIGN, body: { person_id: horakova } }]);
+});
+
+it('během přiřazení jsou všechny řádky lidí neaktivní', async () => {
+  const choose = vi.fn();
+  const state = { open: true, people: assignmentPeople, busy: 'p-horakova', conflict: null, assigned: null, failure: null, choose } as unknown as AssignmentState;
+  const screen = await renderNative(<AssignmentPanel unassigned assignment={state} now={new Date()} />);
+
+  const rows = byType(screen, 'Pressable').filter((node) => node.props.accessibilityHint === 'Přiřadí místnost i její zprávy tomuto člověku');
+  expect(rows).toHaveLength(assignmentPeople.length);
+  expect(rows.map((node) => node.props.disabled)).toEqual(rows.map(() => true));
+  expect(rows.map((node) => node.props.accessibilityState)).toEqual(rows.map(() => ({ disabled: true })));
 });
 
 it('souběh: místnost mezitím přiřadil někdo jiný; věta serveru zůstane, i když místnost už člověka má, dokud ji řemeslník neodklepne', async () => {

@@ -50,15 +50,15 @@ function People({ assignment }: Props) {
         <DividedRows look="widget">
           {people.map((person) => (
             // Během přiřazení jsou řádky neaktivní: ťuknutí na jiný nic tiše neudělá.
-            <View key={person.id} accessibilityState={{ disabled: busy !== null }} pointerEvents={busy === null ? 'auto' : 'none'}>
-              <ListRow
-                title={assignableName(person)}
-                {...(person.name !== null && person.identifier !== null ? { subtitle: person.identifier } : {})}
-                {...(busy === person.id ? { trailing: { kind: 'value', text: texts.assigning } } : {})}
-                hint={texts.assignHint}
-                onPress={() => choose(person)}
-              />
-            </View>
+            <ListRow
+              key={person.id}
+              title={assignableName(person)}
+              {...(person.name !== null && person.identifier !== null ? { subtitle: person.identifier } : {})}
+              {...(busy === person.id ? { trailing: { kind: 'value', text: texts.assigning } } : {})}
+              hint={texts.assignHint}
+              disabled={busy !== null}
+              onPress={() => choose(person)}
+            />
           ))}
         </DividedRows>
       )}

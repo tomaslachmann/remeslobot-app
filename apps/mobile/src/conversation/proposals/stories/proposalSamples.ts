@@ -48,3 +48,56 @@ export const collisionResolution: ProposalOf<'question'> = {
   answer_options: [{ option: 'accept' }, { option: 'decline' }],
   free_text_field: 'text',
 };
+
+/** Položka konceptu faktury v náhledu karty (`InvoiceCardInput::of()` na serveru). */
+const invoiceLine = (name: string, quantity: string, unit: string, unitPrice: number, total: number, vatEstimated = false) => ({
+  name,
+  quantity,
+  unit,
+  unit_price: unitPrice,
+  vat_code: 'reduced',
+  vat_rate_bp: 1200,
+  vat_estimated: vatEstimated,
+  total,
+});
+
+/**
+ * Karta „Vystavit a poslat“ (#1507) ve tvaru vstupu `issue_invoice` ze serveru: Novákovi SMS, převodem se splatností
+ * 14 dní. `estimated`: u pokládky je sazba DPH jen odhad a vystavení to brání (`preview.blockers`).
+ */
+export const invoiceProposal = ({ estimated = false, channel = 'sms' as string | null } = {}): ProposalOf<'approval'> => ({
+  ...base,
+  id: estimated ? 'p-invoice-estimated' : 'p-invoice',
+  type: 'approval',
+  requires_signature: true,
+  payload: {
+    text: channel === null ? 'Vystavit fakturu na 10 528 Kč (Jan Novák)? Zákazníkovi ji nemám kudy poslat.' : 'Vystavit fakturu na 10 528 Kč (Jan Novák) a poslat ji zákazníkovi SMS?',
+    command: {
+      type: 'issue_invoice',
+      input: {
+        document_id: '0193a3c4-0000-7000-8000-000000000001',
+        expected_version: 3,
+        payable: 1052800,
+        preview_digest: 'f00d',
+        payment_method: 'cashless',
+        due_days: 14,
+        bank_account_id: null,
+        channel,
+        preview: {
+          buyer: { person_id: 'c-1', name: 'Jan Novák', ico: null, dic: null, address: { street: 'Dlouhá', building_number: '12', city: 'Praha', postal_code: '110 00', country: null } },
+          lines: [invoiceLine('Pokládka vinylu', '24.000', 'square_metre', 35000, 940800, estimated), invoiceLine('Lišty', '12.500', 'metre', 4000, 56000), invoiceLine('Doprava', '1', 'lump_sum', 50000, 56000)],
+          recap: [{ vat_mode: 'standard', vat_code: 'reduced', vat_rate_bp: 1200, base: 940000, vat: 112800, total: 1052800 }],
+          base: 940000,
+          vat: 112800,
+          total: 1052800,
+          cash_rounding: 0,
+          bank_account: { number: '123456789/0100', iban: 'CZ6501000000000123456789' },
+          blockers: estimated ? [{ code: 'document_incomplete', reason: 'U položky Pokládka vinylu je sazba DPH jen odhad.' }] : [],
+          warnings: [],
+          unsent: channel === null ? 'no_contact' : null,
+        },
+      },
+    },
+  },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+});

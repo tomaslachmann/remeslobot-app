@@ -1,0 +1,38 @@
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import { invoiceProposal } from './proposalSamples';
+
+const idle: ProposalState = { busy: null, failure: null, outcome: null };
+const noop = () => undefined;
+
+const meta = {
+  title: 'Rozhovor/Karta faktury',
+  component: ProposalCard,
+  args: { proposal: invoiceProposal(), state: idle, arriving: false, onChoose: noop, onOpenRoom: noop },
+} satisfies Meta<typeof ProposalCard>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/**
+ * Karta „Vystavit a poslat“ (#1507) z tvaru vstupu `issue_invoice` (#1160): komu a kudy, platba, položky se sazbou,
+ * rekapitulace DPH a k úhradě. Podržení položky nebo „Celý náhled“ otevře list s odběratelem, účtem a součty.
+ */
+export const States: Story = {
+  name: 'Stavy',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Schválit podpisem · bez odhadu sazby" layout="column">
+        <ProposalCard proposal={invoiceProposal()} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
+      </StorySection>
+      <StorySection title="Sazba je odhad · schválení vypnuté s důvodem" layout="column">
+        <ProposalCard proposal={invoiceProposal({ estimated: true })} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
+      </StorySection>
+      <StorySection title="Bez kanálu · jen se vystaví" layout="column">
+        <ProposalCard proposal={invoiceProposal({ channel: null })} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
+      </StorySection>
+    </StoryPage>
+  ),
+};

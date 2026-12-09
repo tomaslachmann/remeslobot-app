@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Internal;
 
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -10,6 +11,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\UserContext;
+use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -89,5 +91,21 @@ final readonly class VisibleProposals
     public function pending(): Builder
     {
         return $this->visible()->where(fn (Builder $any) => $any->whereIn('id', $this->open()->select('id'))->orWhereIn('id', $this->informing()->select('id')));
+    }
+
+    /**
+     * Karty, které ve dni `$date` firmy z kontextu vyřídil člen `$userId` (ťuknutím, větou v rozhovoru nebo dohodou, která
+     * jedná za něj; `answered_by` je on), od nejstarší, ze stejného výběru jako {@see visible()}. Pro stopu vyřízené karty
+     * v aplikaci: karta po vyřízení z výpisu otevřených zmizí. Kartu vyřízenou kolegou ani stažení tu nejsou.
+     *
+     * @return list<Proposal>
+     */
+    public function decidedOn(LocalDate $date, string $userId): array
+    {
+        $day = Company::current()->timezone->days($date, $date);
+
+        return array_values($this->visible()->where('status', ProposalStatus::Answered)->where('answered_by', $userId)
+            ->where('answered_at', '>=', $day->start)->where('answered_at', '<', $day->end)
+            ->orderBy('answered_at')->orderBy('id')->get()->all());
     }
 }

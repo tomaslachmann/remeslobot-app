@@ -42,6 +42,8 @@ export const proposalTexts = {
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
+  /** Karta vyřízená dohodou o samostatnosti (#1819): neodpovídal on, tak se netváří, že ano. Návrh znění, schvaluje zakladatel. */
+  byAgreement: 'Schváleno podle dohody.',
   /**
    * Karta, ke které se odpovídá (7j, #1084). Nápověda drží slova návrhu 7j („připne se k tvé odpovědi“),
    * proužek a křížek „připnutou kartu“ neříkají: to je od #650 karta nahoře v rozhovoru. Znění je volba agenta.

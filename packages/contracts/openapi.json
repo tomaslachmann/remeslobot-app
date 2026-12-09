@@ -5025,6 +5025,29 @@
                                 "superseded_at"
                             ]
                         }
+                    },
+                    "decided_proposals": {
+                        "type": "array",
+                        "description": "Karty, kter\u00e9 ten den vy\u0159\u00eddil on s\u00e1m a kter\u00e9 proto z v\u00fdpisu otev\u0159en\u00fdch karet zmizely, od nejstar\u0161\u00ed: z nich aplikace slo\u017e\u00ed stopu \u201eTvoje odpov\u011b\u010f: \u2026\u201c stejnou, jakou uk\u00e1\u017ee po \u0165uknut\u00ed. `answer` je jeho odpov\u011b\u010f tak, jak ji karta nab\u00edzela v `answer_options` (u vlastn\u00edch slov `{\"text\": \u2026}`; bez jeho zpr\u00e1v a slov z rozhovoru a bez zna\u010dek syst\u00e9mu), `answered_via` kudy p\u0159i\u0161la: `card` (\u0165uknut\u00edm nebo slovy do karty), `conversation` (B\u00e1ra ji zapsala podle jeho v\u011bty) nebo `agreement` (podle dohody o samostatnosti odpov\u011bd\u011bla B\u00e1ra sama, on ne). Karta vy\u0159\u00edzen\u00e1 kolegou nebo sta\u017een\u00e1 tu nen\u00ed. Pr\u00e1zdn\u00fd seznam: ten den \u017e\u00e1dnou kartu nevy\u0159\u00eddil.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "proposal_id": {
+                                    "type": "string"
+                                },
+                                "answer": {
+                                    "$ref": "#/components/schemas/JsonObject"
+                                },
+                                "answered_via": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "proposal_id",
+                                "answer",
+                                "answered_via"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -5032,7 +5055,8 @@
                     "entries",
                     "previous_day",
                     "changes",
-                    "superseded_proposals"
+                    "superseded_proposals",
+                    "decided_proposals"
                 ],
                 "title": "ConversationDayResource"
             },

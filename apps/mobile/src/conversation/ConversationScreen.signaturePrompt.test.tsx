@@ -22,8 +22,8 @@ afterEach(unmountAll);
 const [vector] = answerVectors.vectors;
 if (vector === undefined) throw new Error('Vektor souhlasu chybí.');
 
-const card = (request?: { requested_at: string }) => ({
-  id: vector.proposal_id,
+const card = (request?: { requested_at: string }, id: string = vector.proposal_id) => ({
+  id,
   type: 'approval',
   status: 'pending',
   payload: vector.payload,
@@ -57,8 +57,8 @@ async function conversation(shown: () => unknown[]) {
 }
 
 const sheetOpen = (screen: TestInstance) => textsOf(screen).includes(SHEET);
-const request = async (socket: { emit: (message: never) => void }) => {
-  await act(async () => socket.emit({ type: 'signature_requested', proposal_id: vector.proposal_id } as never));
+const request = async (socket: { emit: (message: never) => void }, proposalId: string = vector.proposal_id) => {
+  await act(async () => socket.emit({ type: 'signature_requested', proposal_id: proposalId } as never));
   await settle();
 };
 
@@ -152,4 +152,21 @@ it('telefon, který podepisovat neumí, list nedostane', async () => {
   await request(socket);
 
   expect(sheetOpen(screen)).toBe(false);
+});
+
+it('dva podpisy po sobě: dotaz na obličej přepne aplikaci na inactive a po podpisu první karty se otevře list druhé', async () => {
+  const { screen, server, socket } = await conversation(() => [card({ requested_at: FIRST }), card({ requested_at: FIRST }, 'karta-2')]);
+  await request(socket);
+  await request(socket, 'karta-2');
+  expect(sheetOpen(screen)).toBe(true);
+
+  act(() => setAppState('inactive' as never));
+  await tap(buttonNamed(screen, 'Podepsat a schválit'));
+  await settle();
+  expect(requests(server, 'POST', ANSWER)).toHaveLength(1);
+  act(() => setAppState('active'));
+  await settle();
+
+  expect(sheetOpen(screen)).toBe(true);
+  expect(requests(server, 'POST', `${PROPOSALS_PATH}/karta-2/answer`)).toEqual([]);
 });

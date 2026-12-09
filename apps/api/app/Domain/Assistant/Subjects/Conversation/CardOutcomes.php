@@ -121,7 +121,7 @@ final readonly class CardOutcomes
      *
      * @param  array<string, mixed>  $answer
      */
-    private static function via(array $answer): string
+    public static function via(array $answer): string
     {
         return match (true) {
             Answer::byAgreement($answer) => self::VIA_AGREEMENT,

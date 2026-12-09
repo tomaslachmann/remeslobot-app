@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { faceOf } from '@/conversation/proposals/conversationProposals';
-import type { OpenProposal, ProposalApproval, ProposalChoice } from '@/conversation/proposals/proposalModule';
+import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
+import { isSigned } from '@/conversation/proposals/signature/useSignatureConfirmation';
 import { useServices } from '@/services/ServicesContext';
 import type { ReaderGender } from '@/session/useReaderGender';
 
@@ -11,10 +12,11 @@ const NONE: ReadonlySet<string> = new Set();
  * Karty, o jejichž podpis server požádal (zpráva streamu `signature_requested`, #1810), dokud je aplikace
  * na popředí v rozhovoru: `note` se zavolá po obnově výpisu karet a žádost zapíše jen tehdy. Zpráva, která
  * dorazí s aplikací v pozadí nebo s rozhovorem překrytým místností, se zahodí: karta čeká a ukazuje to sama.
- * Odchod z popředí zapsané žádosti zruší, po návratu se list sám neotevře.
+ * Odchod z popředí (pozadí, místnost přes rozhovor) zapsané žádosti zruší, po návratu se list sám neotevře; přechodný stav `inactive` (dotaz na obličej) ne.
  */
 export function useSignatureSignals(focused: boolean) {
   const [wanted, setWanted] = useState<ReadonlySet<string>>(NONE);
+  const [active, setActive] = useState(AppState.currentState === 'active');
   const inView = useRef(focused);
 
   useEffect(() => {
@@ -23,8 +25,11 @@ export function useSignatureSignals(focused: boolean) {
   }, [focused]);
 
   useEffect(() => {
+    // `inactive` (iOS, dotaz na obličej, přepínač aplikací) žádosti nechává: po podpisu první karty se otevře list druhé.
+    // Z popředí je jen `background`.
     const subscription = AppState.addEventListener('change', (status) => {
-      if (status !== 'active') setWanted(NONE);
+      setActive(status === 'active');
+      if (status === 'background') setWanted(NONE);
     });
 
     return () => subscription.remove();
@@ -35,7 +40,7 @@ export function useSignatureSignals(focused: boolean) {
   }, []);
   const done = useCallback((proposalId: string) => setWanted((current) => new Set([...current].filter((id) => id !== proposalId))), []);
 
-  return { wanted, note, done };
+  return { wanted, active, note, done };
 }
 
 type Prompt = {
@@ -59,21 +64,21 @@ type Prompt = {
 export function useSignaturePrompt({ signals, proposals, choose, pending, reader, focused }: Prompt) {
   const { signer } = useServices();
   const prompted = useRef(new Map<string, string>());
-  const { wanted, done } = signals;
+  const { wanted, active, done } = signals;
 
   useEffect(() => {
-    if (!focused || pending !== null || !signer.supported || AppState.currentState !== 'active') return;
+    if (!focused || pending !== null || !signer.supported || !active) return;
     for (const proposalId of wanted) {
       const proposal = proposals.find(({ id }) => id === proposalId);
       const request = proposal?.signature_request;
       if (proposal === undefined || request === undefined) continue;
       done(proposalId);
-      const approval = faceOf(proposal, reader)?.approval as ProposalApproval | undefined;
-      if (approval?.signed !== true || prompted.current.get(proposalId) === request.requested_at) continue;
+      const approval = faceOf(proposal, reader)?.approval ;
+      if (approval === undefined || !isSigned(approval) || prompted.current.get(proposalId) === request.requested_at) continue;
       prompted.current.set(proposalId, request.requested_at);
       choose(proposal, approval);
 
       return;
     }
-  }, [choose, done, focused, pending, proposals, reader, signer.supported, wanted]);
+  }, [active, choose, done, focused, pending, proposals, reader, signer.supported, wanted]);
 }

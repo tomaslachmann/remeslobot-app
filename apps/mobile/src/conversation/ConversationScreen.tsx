@@ -57,12 +57,12 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
+  const reader = useReaderGender();
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).
   const signature = useSignatureConfirmation(cards);
-  const reader = useReaderGender();
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
   const { shownText, waiting, onChangeText, submit } = useComposer(reply.send ?? send, clearSendError, explainBusy);

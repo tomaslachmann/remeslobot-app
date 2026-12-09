@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -72,7 +73,7 @@ final readonly class ProposeBankAccountTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi bankovní účet firmy, na který mu platí zákazníci: nový účet přidá, účet, který firma už má, nastaví jako výchozí. '
         .'Pošli číslo účtu nebo IBAN přesně, jak ho řekl řemeslník, nic nedopočítávej, a pošli ho hned: číslo ověří kód a řekne ti, jestli nesedí nebo na co se zeptat. Výchozí účet je ten, na který zákazníci platí a který je na fakturách a v QR platbě. '
-        .'Zapíše se až po jeho souhlasu s podpisem na kartě, tak mu řekni, že ho má ke schválení. Číslo účtu si nepamatuj, účty má firma a přečteš je přes list_bank_accounts.';
+        .'Zapíše se až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED.' Číslo účtu si nepamatuj, účty má firma a přečteš je přes list_bank_accounts.';
 
     public function __construct(private CommandCards $cards, private AddBankAccountCommand $add, private SetDefaultBankAccountCommand $setDefault) {}
 

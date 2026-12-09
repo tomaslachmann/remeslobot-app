@@ -325,26 +325,7 @@ it('karta schválení: model má její odpovědi v open_proposals a „ne, tohle
         ->and(Proposals::load($this->company, $other)->status)->toBe(ProposalStatus::Pending);
 });
 
-it('karta s podpisem: souhlas větou neprojde, nic se nezapíše a Bára dostane pravdivý důvod; odmítnutí větou projde (#1809)', function () {
-    $card = sentenceApproval($this, requiresSignature: true);
-    TestCommand::$executed = [];
-
-    SentenceAnswers::later($this);
-    $model = TradesmanTurns::ask($this->scene, 'Jo, pošli to.', [sentenceChoice($card, 'Jo, pošli to', ['decision' => 'approve']), Reply::withText('Potvrď to na kartě.')]);
-    Turns::drainEvents();
-    $waiting = Proposals::load($this->company, $card);
-
-    expect(collect(sentenceOpenCards($model))->firstWhere('id', $card))->toMatchArray(['requires_signature' => true])
-        ->and(array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model)))->toBe([[AnswerCardTool::SIGNATURE_REQUIRED, true]])
-        ->and($waiting->status)->toBe(ProposalStatus::Pending)
-        ->and($waiting->answer)->toBeNull()
-        ->and(TestCommand::$executed)->toBe([]);
-
-    SentenceAnswers::turn($this, $this->scene, 'Ne, nakonec to neposílej.', sentenceChoice($card, 'nakonec to neposílej', ['decision' => 'decline'], 'call_decline'));
-
-    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Declined)
-        ->and(TestCommand::$executed)->toBe([]);
-});
+// Karta s podpisem (souhlas větou = žádost o podpis, odmítnutí větou bez podpisu) je v SignatureRequestTest (#1810).
 
 it('odpověď, kterou karta nenabízí, se nezapíše: vlastní slova u schválení, podvržené pole i text, který neřekl (#1809)', function (bool $question, ?array $choice) {
     $card = $question ? Proposals::question($this->company, $this->room) : sentenceApproval($this);

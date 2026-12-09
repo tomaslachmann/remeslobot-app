@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
@@ -60,7 +61,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
-        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník na kartě neschválí; jeho souhlas ji vystaví a pošle zákazníkovi odkaz na ni, výsledek ti řekne kudy. '
+        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník neschválí; jeho souhlas ji vystaví a pošle zákazníkovi odkaz na ni, výsledek ti řekne kudy. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Když vystavení něco brání (účet, údaje firmy nebo zákazníka, sazba), uloží se jen koncept a karta nevznikne: výsledek ti řekne, co chybí a čím to doplnit. '
         .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a karta vznikne nad týmž konceptem.';
 

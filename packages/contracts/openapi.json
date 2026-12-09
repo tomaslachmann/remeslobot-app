@@ -7866,6 +7866,31 @@
                         "format": "uuid",
                         "description": "N\u00e1vrh, kter\u00fd tento n\u00e1vrh pr\u00e1v\u011b nahradil (CONTEXT: Nahrazen\u00ed ot\u00e1zky). Kdy\u017e z v\u00fdpisu zmiz\u00ed n\u00e1vrh, na kter\u00fd jin\u00fd n\u00e1vrh takto ukazuje, \u0159emesln\u00edk ho nerozhodl: pat\u0159\u00ed mu stopa \u201esta\u017eeno, nahrazeno nov\u011bj\u0161\u00ed ot\u00e1zkou\u201c, ne \u201eU\u017e vy\u0159\u00edzeno.\u201c. Ukazuje jen o \u010dl\u00e1nek zp\u011bt; \u00fapln\u00fd seznam nahrazen\u00fdch ot\u00e1zek dne je v `superseded_proposals` u dne rozhovoru. Chyb\u00ed, kdy\u017e n\u00e1vrh \u017e\u00e1dn\u00fd nenahradil."
                     },
+                    "signature_request": {
+                        "type": "object",
+                        "properties": {
+                            "requested_by": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "requested_at": {
+                                "type": "string"
+                            },
+                            "said": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "requested_by",
+                            "requested_at",
+                            "said"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Karta \u017e\u00e1d\u00e1 o podpis za\u0159\u00edzen\u00ed (#1810, zpr\u00e1va streamu `signature_requested`): `requested_by` je u\u017eivatel, kter\u00fd o podpis \u017e\u00e1d\u00e1, `requested_at` okam\u017eik \u017e\u00e1dosti (ISO 8601 v UTC), `said` jeho slova, kter\u00fdmi s kartou v rozhovoru souhlasil (`null` u karty, kter\u00e1 si o podpis \u0159ekla sama p\u0159i vzniku z jeho pokynu). \u017d\u00e1dost nen\u00ed schv\u00e1len\u00ed: karta d\u00e1l \u010dek\u00e1, souhlas jde jen podepsanou odpov\u011bd\u00ed jako po \u0165uknut\u00ed a po zru\u0161en\u00ed podpisu karta \u010dek\u00e1 d\u00e1l. Plat\u00ed jen pro obsah karty, ke kter\u00e9mu vznikla; chyb\u00ed bez \u017e\u00e1dosti, po zm\u011bn\u011b karty a u karty bez podpisu."
+                    },
                     "morning_at": {
                         "type": "string",
                         "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."

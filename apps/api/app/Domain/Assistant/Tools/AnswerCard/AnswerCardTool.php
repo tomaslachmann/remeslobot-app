@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -20,6 +21,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\ProposalWithdrawal;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
@@ -41,7 +43,7 @@ use Carbon\CarbonImmutable;
  * Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že vznikla dřív, než to napsal
  * ({@see self::couldSee()}), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}: ne text od systému
  * ani zapsaný za něj, ne slova zákazníka) a co hlídá akce (čeká, druh odpověď větou dovolí, odpověď je jedna z nabízených,
- * souhlas s kartou s podpisem bez podpisu neprojde). Karta, která už nečeká, nic nezapíše a model dostane její stav.
+ * souhlas s kartou s podpisem bez podpisu neprojde a místo něj se zapíše žádost o podpis, #1810). Karta, která už nečeká, nic nezapíše a model dostane její stav.
  * Krok v deníku tahu nese kartu a příkaz ({@see ToolOutcome::$proposalId}). Jen režim řemeslníka (`ToolModeSidesTest`).
  */
 final readonly class AnswerCardTool implements TurnTool
@@ -52,7 +54,8 @@ final readonly class AnswerCardTool implements TurnTool
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
-        .'U karty s requires_signature souhlas větou nejde, ať ji podepíše na kartě; odmítnout větou jde.';
+        // TODO(#1811): Face ID z žádosti nabídne mobil; dnes jen obnoví výpis karet.
+        .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
 
@@ -90,11 +93,8 @@ final readonly class AnswerCardTool implements TurnTool
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
-    /**
-     * Souhlas s kartou, která chce podpis zařízení, větou neprojde (ADR 0049 zásada 7; zakladatel 6. 12. 2026: „Věta +
-     * Face ID“). TODO(#1810): výzva k podpisu, kterou telefon nabídne sám.
-     */
-    public const string SIGNATURE_REQUIRED = 'Tuhle kartu musí schválit sám podpisem na kartě, větou to nejde. Nic se nezapsalo.';
+    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7). TODO(#1811): Face ID nabídne mobil. */
+    public const string SIGNATURE_REQUESTED = 'Tahle karta chce jeho podpis v telefonu: na kartě je teď žádost o podpis a telefon mu sám nabídne Face ID nebo kód. Nic se neschválilo ani neprovedlo, dokud to nepodepíše. Řekni mu jen: „'.CardAnswerHints::IN_PHONE.'“';
 
     /** Karta už nečeká: její stav a stav termínů, na které odkazuje, jako JSON. U vypršelé karty termínu nabídne novou (#1599). */
     public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když šlo o termín, karta vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';
@@ -188,6 +188,12 @@ final readonly class AnswerCardTool implements TurnTool
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
+        if ($result->rejectionCode('') === 'signature_required') {
+            // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
+            $result = $this->actions->run($run->actor(), new RequestSignature($card->id, trim($said)), $run->idempotencyKey.':signature');
+
+            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
+        }
 
         return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }
@@ -240,7 +246,6 @@ final readonly class AnswerCardTool implements TurnTool
         return match ($result->rejectionCode('')) {
             'not_answered_by_sentence' => self::NOT_BY_SENTENCE,
             'invalid_answer' => self::INVALID_ANSWER,
-            'signature_required' => self::SIGNATURE_REQUIRED,
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };

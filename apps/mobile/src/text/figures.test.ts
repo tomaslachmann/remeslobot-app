@@ -11,7 +11,7 @@ it.each([
   [1052800, '10 528 Kč'],
   [847050, '8 470,50 Kč'],
   [123456789, '1 234 567,89 Kč'],
-  [-40, '-0,40 Kč'],
+  [-40, '\u22120,40 Kč'],
 ])('%i haléřů je „%s“', (hellers, text) => {
   expect(spaced(amountOf(hellers))).toBe(text);
 });

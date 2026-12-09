@@ -3,11 +3,14 @@ import { decimalComma } from './decimalComma';
 /** Nezlomitelná mezera: číslo se od měny ani uprostřed tisíců nezalomí. */
 const NBSP = ' ';
 
+/** Znaménko minus (U+2212), ne spojovník: nezalomí se od čísla a čtečka ho přečte jako minus. */
+const MINUS = '\u2212';
+
 /** Značka měny (ISO 4217); neznámá měna zůstane kódem, aby se částka nevydávala za koruny. */
 const symbols: Readonly<Record<string, string>> = { CZK: 'Kč' };
 
 /**
- * Částka v haléřích z API, jak ji čte člověk: „8 470 Kč“, „8 470,50 Kč“, „-0,40 Kč“. Haléře jen když jsou;
+ * Částka v haléřích z API, jak ji čte člověk: „8 470 Kč“, „8 470,50 Kč“, „−0,40 Kč“ (znaménko minus U+2212). Haléře jen když jsou;
  * nic se nepočítá ani nezaokrouhluje, jen zapíše (stejně jako `SpokenAmount` na serveru).
  */
 export function amountOf(hellers: number, currency = 'CZK'): string {
@@ -16,7 +19,7 @@ export function amountOf(hellers: number, currency = 'CZK'): string {
   const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
   const symbol = Object.hasOwn(symbols, currency) ? symbols[currency] : currency;
 
-  return `${hellers < 0 ? '-' : ''}${grouped}${rest === 0 ? '' : `,${String(rest).padStart(2, '0')}`}${NBSP}${symbol}`;
+  return `${hellers < 0 ? MINUS : ''}${grouped}${rest === 0 ? '' : `,${String(rest).padStart(2, '0')}`}${NBSP}${symbol}`;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { CommandFace } from '@/conversation/proposals/kinds/approval/approvalProposal';
+import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
 import { documentFigures, isAmount, objectOf, objectsOf, type DocumentFigure } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 import { DocumentLines, figureList, type DocumentSection } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
@@ -63,7 +63,7 @@ export function invoiceFace(input: ProposalAnswer): CommandFace {
   const blockers = reasonsOf(preview?.blockers);
   const warnings = reasonsOf(preview?.warnings);
   const { payable } = input;
-  if (preview === undefined || figures === undefined || blockers === undefined || warnings === undefined || !isAmount(payable)) return { unavailable: texts.unreadable };
+  if (preview === undefined || figures === undefined || blockers === undefined || warnings === undefined || !isAmount(payable)) return { unavailable: texts.unreadable, card: { text: { body: texts.unreadable } } };
   const buyer = objectOf(preview.buyer);
   const name = textOf(buyer?.name) ?? texts.nameless;
   const account = objectOf(preview.bank_account);

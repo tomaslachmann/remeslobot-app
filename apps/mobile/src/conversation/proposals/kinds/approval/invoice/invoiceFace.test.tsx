@@ -99,6 +99,35 @@ it('upozornění, které vystavení nebrání, karta ukáže a schválit jde', a
   expect(approveOf(card)?.props.accessibilityState).toMatchObject({ disabled: false });
 });
 
+const nonPayer = (preview: ProposalAnswer) => ({
+  ...preview,
+  lines: (preview.lines as ProposalAnswer[]).map((line) => ({ ...line, vat_code: null, vat_rate_bp: 0 })),
+  recap: [{ vat_mode: 'non_payer', vat_code: null, vat_rate_bp: 0, base: 1052800, vat: 0, total: 1052800 }],
+  base: 1052800,
+  vat: 0,
+});
+
+it('neplátce DPH: karta neukáže sazby, rekapitulaci ani „DPH celkem“, jen částky a k úhradě', async () => {
+  const card = await showCard(withPreview(nonPayer));
+  await tap(buttonNamed(card, 'Celý náhled'));
+  const shown = shownOf(card);
+
+  expect(shown).toContain('24 m² × 350 Kč');
+  expect(shown).toContain('K úhradě');
+  expect(shown.filter((text) => text.includes('DPH') || text.startsWith('základ'))).toEqual([]);
+});
+
+it.each([
+  ['splatnost při vystavení (0 dní)', { due_days: 0 }, ['Splatnost', 'Při vystavení']],
+  ['platba hotově bez účtu', { payment_method: 'cash', bank_account_id: null }, ['Platba', 'Hotově']],
+])('%s', async (_, change, expected) => {
+  const proposal = invoiceProposal();
+  const input = proposal.payload.command.input as ProposalAnswer;
+  const card = await showCard({ ...proposal, payload: { ...proposal.payload, command: { type: 'issue_invoice', input: { ...input, ...change } } } });
+
+  expect(shownOf(card)).toEqual(expect.arrayContaining(expected));
+});
+
 it.each([
   ['položka bez částky', (preview: ProposalAnswer) => ({ ...preview, lines: [{ name: 'Pokládka', quantity: '1', unit: 'piece', unit_price: 100, vat_rate_bp: 2100 }] })],
   ['bez položek', (preview: ProposalAnswer) => ({ ...preview, lines: [] })],
@@ -107,6 +136,7 @@ it.each([
   const card = await showCard(withPreview(change));
 
   expect(shownOf(card)).not.toContain('K úhradě');
+  expect(shownOf(card)).toContain('Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.');
   expect(approveOf(card)?.props.accessibilityState).toMatchObject({ disabled: true });
   expect(approveOf(card)?.props.accessibilityHint).toBe('Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.');
 });

@@ -2,22 +2,10 @@ import { customerMessageContent } from '@/conversation/proposals/customer/messag
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
-import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { CommandFace } from './commandFace';
 import { invoiceFace } from './invoice/invoiceFace';
 
 const texts = proposalTexts.approval;
-
-/**
- * Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde (`preview` jako text,
- * nebo vlastní obsah karty `card` s tím, co místo nadpisu řekne čtečka). `unavailable`: proč schválit teď nejde;
- * schválení je pak vypnuté a čtečka ten důvod řekne.
- */
-export type CommandFace = {
-  readonly sentence?: string;
-  readonly preview?: string;
-  readonly card?: Pick<CardContent, 'lead' | 'text' | 'rows' | 'total'> & { readonly spoken?: string };
-  readonly unavailable?: string;
-};
 
 const replyTextOf = ({ reply }: ProposalAnswer) => {
   const text = typeof reply === 'object' && reply !== null && !Array.isArray(reply) ? reply.text : undefined;

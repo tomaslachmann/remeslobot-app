@@ -22,7 +22,7 @@ type Props = {
 function figureRows({ lines, recap }: DocumentFigures, onHold: () => void) {
   return [
     ...lines.map(({ name, quantity, vat, estimated, total }, index) => (
-      <ListRow key={`line-${index}`} title={name} subtitle={[quantity, vat, ...(estimated ? [texts.estimated] : [])].join(' · ')} trailing={{ kind: 'price', price: total }} onLongPress={onHold} />
+      <ListRow key={`line-${index}`} title={name} subtitle={[quantity, ...(vat === undefined ? [] : [vat]), ...(estimated ? [texts.estimated] : [])].join(' · ')} trailing={{ kind: 'price', price: total }} onLongPress={onHold} />
     )),
     ...recap.map(({ vat, base, tax }, index) => <ListRow key={`recap-${index}`} title={vat} subtitle={base} trailing={{ kind: 'value', text: tax }} onLongPress={onHold} />),
   ];

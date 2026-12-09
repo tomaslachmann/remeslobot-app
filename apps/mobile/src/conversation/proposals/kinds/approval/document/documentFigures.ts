@@ -7,7 +7,7 @@ const texts = proposalTexts.document;
 export type DocumentLine = {
   readonly name: string;
   readonly quantity: string;
-  readonly vat: string;
+  readonly vat?: string;
   readonly estimated: boolean;
   readonly total: string;
 };
@@ -47,11 +47,11 @@ function quantityOf(quantity: string, unit: unknown): string {
   return label === undefined ? quantity : `${quantity} ${label}`;
 }
 
-function lineOf({ name, quantity, unit, unit_price: unitPrice, vat_rate_bp: rate, vat_estimated: estimated, total }: Json): DocumentLine | undefined {
+function lineOf(untaxed: boolean, { name, quantity, unit, unit_price: unitPrice, vat_rate_bp: rate, vat_estimated: estimated, total }: Json): DocumentLine | undefined {
   const amount = typeof quantity === 'string' ? decimalOf(quantity) : undefined;
   if (typeof name !== 'string' || amount === undefined || !isAmount(unitPrice) || !isAmount(rate) || !isAmount(total)) return undefined;
 
-  return { name, quantity: texts.line(quantityOf(amount, unit), amountOf(unitPrice)), vat: texts.vat(percentOf(rate)), estimated: estimated === true, total: amountOf(total) };
+  return { name, quantity: texts.line(quantityOf(amount, unit), amountOf(unitPrice)), ...(untaxed ? {} : { vat: texts.vat(percentOf(rate)) }), estimated: estimated === true, total: amountOf(total) };
 }
 
 function recapOf({ vat_rate_bp: rate, base, vat }: Json): DocumentRecap | undefined {
@@ -59,6 +59,12 @@ function recapOf({ vat_rate_bp: rate, base, vat }: Json): DocumentRecap | undefi
 
   return { vat: texts.vat(percentOf(rate)), base: texts.recapBase(amountOf(base)), tax: amountOf(vat) };
 }
+
+/**
+ * Doklad neplátce DPH: každý řádek rekapitulace je v režimu `non_payer` (server u něj posílá sazbu 0 a daň 0).
+ * Karta pak sazbu, rekapitulaci ani „DPH celkem“ neukáže, ať neplátce nevypadá jako plátce s nulovou daní.
+ */
+const isNonPayer = (recap: readonly Json[]): boolean => recap.length > 0 && recap.every(({ vat_mode: mode }) => mode === 'non_payer');
 
 /** Všechny prvky přečtené, nebo `undefined`, když jediný nejde přečíst: polovičatý doklad karta neukáže. */
 function allOf<Item>(items: readonly Json[], read: (item: Json) => Item | undefined): readonly Item[] | undefined {
@@ -77,15 +83,15 @@ export function documentFigures(preview: Json): DocumentFigures | undefined {
   const { base, vat, total, cash_rounding: rounding } = preview;
   const lineItems = objectsOf(preview.lines);
   const recapItems = objectsOf(preview.recap);
-  const lines = lineItems && allOf(lineItems, lineOf);
+  const untaxed = recapItems !== undefined && isNonPayer(recapItems);
+  const lines = lineItems && allOf(lineItems, (line) => lineOf(untaxed, line));
   const recap = recapItems && allOf(recapItems, recapOf);
   if (lines === undefined || lines.length === 0 || recap === undefined || !isAmount(base) || !isAmount(vat) || !isAmount(total)) return undefined;
   const sums = [
-    { label: texts.base, value: amountOf(base) },
-    { label: texts.vatTotal, value: amountOf(vat) },
+    ...(untaxed ? [] : [{ label: texts.base, value: amountOf(base) }, { label: texts.vatTotal, value: amountOf(vat) }]),
     { label: texts.total, value: amountOf(total) },
     ...(isAmount(rounding) && rounding !== 0 ? [{ label: texts.cashRounding, value: amountOf(rounding) }] : []),
   ];
 
-  return { lines, recap, sums };
+  return { lines, recap: untaxed ? [] : recap, sums };
 }

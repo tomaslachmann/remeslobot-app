@@ -27,7 +27,6 @@ use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
-use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
@@ -205,7 +204,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     public function stream(AssistantTurn $turn): Closure
     {
         $relay = new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id,
-            withheld: $this->totals->summed($turn), withholding: [GetTotalTool::NAME]);
+            withheld: $this->totals->summed($turn), withholding: TotalsCheck::TOOLS);
 
         return $relay(...);
     }

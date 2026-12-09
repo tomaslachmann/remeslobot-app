@@ -131,6 +131,7 @@ use App\Domain\Assistant\Subjects\Room\RoomUnassignmentSettlement;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
+use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\WithdrawAssignedRoomCards;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -205,6 +206,9 @@ final class AssistantServiceProvider extends ServiceProvider
 
     /** Zdroje otevřených věcí složky ({@see OpenItemSource}). */
     public const string OPEN_ITEMS = 'assistant.open_items';
+
+    /** Druhy výpočtu kalkulačky `calculate` ({@see CalculationOperations}, #1890). */
+    public const string CALCULATIONS = 'assistant.calculations';
 
     /** Témata předání v tvrzení `handoff` ({@see HandoffTopics}, #64). */
     public const string HANDOFF_TOPICS = 'assistant.handoff_topics';

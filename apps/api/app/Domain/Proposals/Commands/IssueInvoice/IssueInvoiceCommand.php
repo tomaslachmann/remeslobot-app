@@ -21,6 +21,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\MissingAggregateRejection;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -94,6 +95,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
     private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
 
     private const string CODE = 'invalid_payload';
+
+    /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
+    private const string DRAFT_GONE = 'Koncept faktury neexistuje.';
 
     public function __construct(private Actions $actions, private ProposalSubjects $subjects, private Channels $channels, private PortalMessages $messages) {}
 
@@ -192,7 +196,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $issued = $this->actions->run($actor, IssueDocument::fromApproved($command), $command->idempotencyKey, $command->signature);
+        $issued = MissingAggregateRejection::of(fn () => $this->actions->run($actor, IssueDocument::fromApproved($command), $command->idempotencyKey, $command->signature), self::CODE, self::DRAFT_GONE);
 
         return $issued->ok() ? $this->handOver($issued, $actor, $command) : $issued;
     }

@@ -17,6 +17,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Actions\RestoreProposal;
@@ -328,14 +329,15 @@ it('dva souběžné tahy na 4 kartách skončí na 5 kartách', function () {
         ->and(capOverflows($this->company))->toHaveCount(1);
 });
 
-it('na plném stropu se ptá Bára v rozhovoru s řemeslníkem: karta vznikne', function () {
+it('na plném stropu založí Bára kartu v rozhovoru s řemeslníkem: karta vznikne', function () {
     Config::set('assistant.cards.company_daily', 0);
     $scene = Appointments::scene();
-    $model = TradesmanTurns::ask($scene, 'Zeptej se mě na čtvrtek.', [
-        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Platí čtvrtek u Nováků?'], id: 'call_ask'),
-        Reply::withText('Zeptala jsem se.'),
+    // Otázka v rozhovoru kartu nezakládá (#1816), kartu tu založí dohoda.
+    $model = TradesmanTurns::ask($scene, 'Ráno mi nevolej.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => 'free', 'sentence' => 'Ráno nevolej.', 'scope' => 'company', 'about_price_or_discount' => false], id: 'call_rule'),
+        Reply::withText('Máš to na kartě.'),
     ]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(AskForDecisionTool::ASKED)
-        ->and(capTypes($scene->company))->toBe(['question']);
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(capTypes($scene->company))->toBe(['approval']);
 });

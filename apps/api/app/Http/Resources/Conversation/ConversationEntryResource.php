@@ -6,9 +6,12 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryView;
+use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Http\OpenApi\Blocks\ConversationBlock;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\MissingValue;
 
 /**
  * Záznam rozhovoru pro aplikaci. Co je v `text` a `block`, říká druh záznamu (`kind`): text
@@ -24,6 +27,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * bez závěrečného textu ho má u posledního bloku, doplněné po konci tahu: `entry_added` nese jen `seq`,
  * aplikace po něm dočte blok bez `thinking` po kurzoru `after_seq`, doplnění kurzor neposune a `thinking`
  * vrátí až nové načtení dne. Tah bez bloku i bez závěrečného textu ho nemá kam uložit.
+ * `quick_replies` jsou možnosti otázky na konci odpovědi parťáka (#1816), jen u zprávy, po které nepřišla další; jinak pole
+ * v odpovědi není (záznam je má v obsahu dál). Stránka záznamů to zjistí jedním dotazem ({@see newCollection()}).
  *
  * @property ConversationEntry $resource
  */
@@ -31,12 +36,17 @@ final class ConversationEntryResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null} */
+    /** Poslední záznam, po kterém rychlé odpovědi mizí ({@see QuickReplies::lastSeqs()}), když ho zjistila stránka. */
+    private ?int $lastSeq = null;
+
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null, quick_replies: list<string>|MissingValue} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
         $kind = self::kind($entry);
         $view = $kind->view($entry);
+        $offered = $view->quickReplies === null ? null
+            : QuickReplies::offered($entry, $view->quickReplies, $this->lastSeq ?? QuickReplies::lastSeqs([$entry->user_id])[$entry->user_id] ?? 0);
 
         return [
             'id' => $entry->id,
@@ -53,7 +63,33 @@ final class ConversationEntryResource extends JsonResource
             'step_id' => $entry->step_id,
             'turn_id' => $entry->turn_id,
             'thinking' => $view->thinking?->body(),
+            /** Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
+            'quick_replies' => $offered ?? new MissingValue,
         ];
+    }
+
+    /**
+     * Stránka záznamů zjistí, po kterém záznamu rychlé odpovědi mizí, jedním dotazem pro všechny (review #1869 S2), ne
+     * dotazem na každý záznam; jen když některý záznam nějaké nese.
+     *
+     * @param  mixed  $resource
+     */
+    protected static function newCollection($resource): AnonymousResourceCollection
+    {
+        $collection = new AnonymousResourceCollection($resource, self::class);
+        /** @var list<self> $items */
+        $items = $collection->collection?->all() ?? [];
+        $offering = array_filter($items, fn (self $item) => array_key_exists(QuickReplies::FIELD, $item->resource->body));
+        $users = array_values(array_unique(array_map(fn (self $item) => (string) $item->resource->user_id, $offering)));
+
+        if ($users !== []) {
+            $last = QuickReplies::lastSeqs($users);
+            foreach ($items as $item) {
+                $item->lastSeq = $last[$item->resource->user_id] ?? 0;
+            }
+        }
+
+        return $collection;
     }
 
     /** @return array{type: string, slots: array<string, mixed>}|null */

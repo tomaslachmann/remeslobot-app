@@ -6,7 +6,7 @@ use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
-use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
@@ -342,15 +342,16 @@ it('odpověď, kterou karta nenabízí, se nezapíše: vlastní slova u schvále
 ]);
 
 it('kartu, kterou Bára založila v tomtéž tahu, jeho větou nevyřídí: neviděl ji (review #1812 B1)', function () {
-    $said = 'Zeptej se mě, jestli mu mám volat.';
-    $card = fn (): string => sentenceCards($this, 'text')[0]->id;
+    // Otázka v rozhovoru kartu nezakládá (#1816), kartu tu založí dohoda.
+    $said = 'Nabídky mi urguj až po pěti dnech, platí.';
+    $card = fn (): string => CompanyContext::run($this->company->id, fn () => Proposal::query()->where('type', 'approval')->sole()->id);
 
     $model = TradesmanTurns::ask($this->scene, $said, [
-        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám mu volat?', 'options' => ['ano', 'ne']], id: 'call_ask'),
+        Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => 'free', 'sentence' => 'Nabídky urguj po pěti dnech.', 'scope' => 'company', 'about_price_or_discount' => false], id: 'call_rule'),
         function () use ($card, $said): Reply {
-            BlindFake::knows($card(), 'test pojistky: kartu založil tenhle tah a výsledek ask_for_decision její ID modelu neříká; fake ho posílá schválně');
+            BlindFake::knows($card(), 'test pojistky: kartu založil tenhle tah a fake na ni odpovídá jeho větou schválně');
 
-            return sentenceAnswer($card(), $said, 'ano', 'call_self');
+            return sentenceChoice($card(), $said, ['decision' => 'approve'], 'call_self');
         },
         Reply::withText('Máš to na kartě.'),
     ]);

@@ -10,8 +10,10 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
+use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -31,7 +33,6 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
-use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
@@ -63,7 +64,7 @@ use Closure;
  * Výsledky nástrojů si Bára pamatuje do dalších tahů rozhovoru ({@see RemembersToolResults}, #1660): rozhodnutí
  * zakladatele 27. 11. 2026 „Střední (Doporučeno)“, výsledky z posledních 6 zpráv, nejvýš 3 dny staré.
  */
-final readonly class TradesmanMode implements RemembersToolResults
+final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 {
     use NoModeContext;
     use NoToolCallAdvice;
@@ -219,7 +220,7 @@ final readonly class TradesmanMode implements RemembersToolResults
     }
 
     /**
-     * Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
+     * Celá odpověď parťáka s přemýšlením a otázkou z tahu ({@see AnswerBody}, #1816) jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
      * Odpověď, která neskončila řádně, nebo ticho bez bloku jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
      *
      * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
@@ -230,7 +231,8 @@ final readonly class TradesmanMode implements RemembersToolResults
     public function finish(TurnEnd $end): TurnFinish
     {
         $turn = $end->turn;
-        $text = trim($end->reply->text());
+        $answer = app(AnswerBody::class);
+        $text = $answer->text($end);
         $unfinished = UnfinishedReply::of($end->reply) ?? ($this->silent($end, $text) ? UnfinishedReply::silent() : null);
 
         if ($unfinished !== null) {
@@ -241,15 +243,14 @@ final readonly class TradesmanMode implements RemembersToolResults
 
             return TurnFinish::done();
         }
-        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
         $draft = new Draft($text, $text, basis: [TradesmanAnswerChannel::INPUTS => $end->inputs]);
-        $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
+        $sent = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 
-        if ($text instanceof TurnFinish) {
-            return $text;
+        if ($sent instanceof TurnFinish) {
+            return $sent;
         }
-        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking->body()]);
+        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $answer->of($end, $text, $sent));
 
         return TurnFinish::done();
     }

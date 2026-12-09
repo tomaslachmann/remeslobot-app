@@ -11,8 +11,8 @@ use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\Conversation;
@@ -205,6 +205,12 @@ it('délka na pojistce kol běží do konce posledního volání, ne „Přemý�
         ->toBeGreaterThanOrEqual(30);
 });
 
+/** Volání, které založí kartu a zapíše odkaz na ni do rozhovoru (otázka v rozhovoru kartu nezakládá, #1816). */
+function blockThinkingCard(): Reply
+{
+    return Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => 'free', 'sentence' => 'Ráno nevolej.', 'scope' => 'company', 'about_price_or_discount' => false]);
+}
+
 it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', function () {
     Queue::fake();
     $scene = Appointments::scene();
@@ -212,7 +218,7 @@ it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', functi
 
     TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [
         freeTimeOn('2026-11-10', 'Mrknu do kalendáře.'),
-        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']),
+        blockThinkingCard(),
         function (): Reply {
             Turns::drainEvents();
 
@@ -231,7 +237,7 @@ it('na pojistce kol s odkazem na návrh za posledním blokem zůstane přemýšl
 
     TradesmanTurns::ask($scene, 'Kdy mám volno?', [
         freeTimeOn('2026-11-09', 'Začnu dneškem.'),
-        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']),
+        blockThinkingCard(),
         ...freeTimeDays(1, TurnRounds::LIMIT - 3),
         function (): Reply {
             Turns::drainEvents();

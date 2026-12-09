@@ -5152,6 +5152,13 @@
                             "text",
                             "duration_ms"
                         ]
+                    },
+                    "quick_replies": {
+                        "type": "array",
+                        "description": "Rychl\u00e9 odpov\u011bdi pod touto zpr\u00e1vou B\u00e1ry (#1816): mo\u017enosti ot\u00e1zky na jej\u00edm konci, 2 a\u017e 4 kr\u00e1tk\u00e9 v\u011bty v 1. osob\u011b \u0159emesln\u00edka. \u0164uknut\u00ed po\u0161le text jako oby\u010dejnou zpr\u00e1vu, nic neschvaluje. Pole je jen u zpr\u00e1vy, po kter\u00e9 nep\u0159i\u0161la dal\u0161\u00ed zpr\u00e1va (\u0159emesln\u00edkova ani dal\u0161\u00ed odpov\u011b\u010f B\u00e1ry); jinak a u zpr\u00e1vy bez nich chyb\u00ed. Nenahrazuj\u00ed psan\u00ed ani hlas.",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [

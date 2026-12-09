@@ -204,7 +204,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     public function stream(AssistantTurn $turn): Closure
     {
         $relay = new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id,
-            withheld: $this->totals->summed($turn), withholding: TotalsCheck::TOOLS);
+            withheld: $this->totals->summed($turn), withholding: $this->totals->tools());
 
         return $relay(...);
     }

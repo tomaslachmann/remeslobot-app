@@ -11,9 +11,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\SourcedResult;
+use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
@@ -23,7 +23,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * výpočtu jsou moduly v {@see CalculationOperations}. Výsledek je oporou kontroly částek jako výsledek
  * každého jiného nástroje tahu ({@see CheckFacts::results()}), kontrola o kalkulačce nic neví. Zákazník nástroj nemá.
  */
-final readonly class CalculateTool implements Free, TurnTool
+final readonly class CalculateTool implements Free, SumsMoney
 {
     public const string NAME = 'calculate';
 
@@ -35,9 +35,9 @@ final readonly class CalculateTool implements Free, TurnTool
     {
         $this->definition = new Tool(
             self::NAME,
-            'Spočítá částky: součet, rozdíl nebo násobek (cena krát množství). Použij ho, kdykoli chceš říct částku, kterou si '
-                .'sama dopočítáváš z částek, které znáš z nástrojů nebo od řemeslníka; sama nepočítej. Výsledek smíš říct. '
-                .'Částky bere jen takové, které znáš z nástrojů nebo od řemeslníka, nic si nedomýšlej. Druhy: '
+            'Spočítá částky: součet, rozdíl nebo násobek (cena krát množství). Použij ho, když chceš říct částku, kterou bys jinak sama dopočítávala z částek '
+                .'z výsledků nástrojů v tomhle tahu nebo ze slov řemeslníka; sama nepočítej. Výsledek smíš říct. Částky z dřívějších tahů mu nedávej, '
+                .'nemají oporu, a nic si nedomýšlej. Součet záznamů ze šuplíku ti dá get_total, ne calculate. Druhy: '
                 .implode('; ', array_map(fn ($operation) => $operation->description(), $operations->all())).'.',
             json_encode(['type' => 'object', 'properties' => [
                 'operation' => ['type' => 'string', 'enum' => $operations->names(), 'description' => 'Druh výpočtu.'],
@@ -86,8 +86,8 @@ final readonly class CalculateTool implements Free, TurnTool
         if ($operation === null) {
             return ToolOutcome::error('Neznámý druh výpočtu. Použij: '.implode(', ', $this->operations->names()).'.');
         }
-        if (! is_array($amounts) || ! array_is_list($amounts) || array_filter($amounts, is_int(...)) !== $amounts) {
-            return ToolOutcome::error('amounts musí být seznam celých čísel, částek v haléřích (1 Kč = 100).');
+        if (! is_array($amounts) || $amounts === [] || ! array_is_list($amounts) || array_filter($amounts, is_int(...)) !== $amounts) {
+            return ToolOutcome::error('amounts musí být neprázdný seznam celých čísel, částek v haléřích (1 Kč = 100).');
         }
         $quantity = $input['quantity'] ?? null;
         if ($quantity !== null && ! is_string($quantity)) {
@@ -97,7 +97,7 @@ final readonly class CalculateTool implements Free, TurnTool
         try {
             $result = $operation->calculate($amounts, $quantity);
         } catch (Rejection $rejection) {
-            return ToolOutcome::error($rejection->getMessage());
+            return ToolOutcome::error($rejection->reasonCode === 'amount_out_of_range' ? 'Výsledek je moc velký, nic se nespočítalo. Zkontroluj částky: jsou v haléřích (1 Kč = 100).' : $rejection->getMessage());
         }
 
         return SourcedResult::of(self::NAME, [

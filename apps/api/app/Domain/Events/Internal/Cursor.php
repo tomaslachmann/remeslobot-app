@@ -89,26 +89,32 @@ final class Cursor
 
     /**
      * Události pod hranicí {@see self::boundary()} v pořadí čtení: jen pozice a agregát. Čte pod RLS
-     * v kontextu firmy; pole payloadu i typ jsou v kódu volajících, ne ze vstupu.
+     * v kontextu firmy; pole payloadu i typy jsou v kódu volajících, ne ze vstupu. Událost vyhovuje, když
+     * vyhovuje aspoň jednomu výběru (typ a přesná shoda polí payloadu).
      *
+     * @param  non-empty-list<array{type: string, payload: array<string, string>}>  $selectors
      * @param  list<string>  $aggregateIds
-     * @param  array<string, string>  $payload
      * @return list<array{aggregate_id: string, position: string}>
      */
-    public static function settled(string $type, array $aggregateIds, array $payload, Position $after, string $boundary, int $limit): array
+    public static function settled(array $selectors, array $aggregateIds, Position $after, string $boundary, int $limit): array
     {
-        $matches = implode('', array_map(fn (string $field) => sprintf(" and payload->>'%s' = ?", $field), array_keys($payload)));
+        $choices = [];
+        $values = [];
+        foreach ($selectors as $selector) {
+            $choices[] = '(type = ?'.implode('', array_map(fn (string $field) => sprintf(" and payload->>'%s' = ?", $field), array_keys($selector['payload']))).')';
+            array_push($values, $selector['type'], ...array_values($selector['payload']));
+        }
         $rows = DB::select(
             sprintf(
                 "select aggregate_id, tx_id::text || ':' || seq::text as position
                  from domain_events
-                 where type = ? and aggregate_id = any(?::uuid[])%s
+                 where (%s) and aggregate_id = any(?::uuid[])
                    and (tx_id, seq) > (?::xid8, ?::bigint)
                    and tx_id < ?::xid8
                  order by tx_id, seq limit ?",
-                $matches,
+                implode(' or ', $choices),
             ),
-            [$type, '{'.implode(',', $aggregateIds).'}', ...array_values($payload), $after->txId, $after->seq, $boundary, $limit],
+            [...$values, '{'.implode(',', $aggregateIds).'}', $after->txId, $after->seq, $boundary, $limit],
         );
 
         /** @var list<array{aggregate_id: string, position: string}> */

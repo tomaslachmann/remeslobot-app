@@ -6,8 +6,8 @@ use App\Domain\Rooms\AuthorKind;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr autorů odchozích zpráv výlohy (#1211): parťák a řemeslník, který píše sám. Zákazník
- * svou zprávu ve výloze nevidí, proto pro něj modul není.
+ * Registr autorů zpráv výlohy (#1211): parťák, řemeslník, který píše sám, a zákazník, který svou zprávu
+ * ve výloze vidí taky (#1815).
  *
  * @extends NamedRegistry<StorefrontAuthor>
  */

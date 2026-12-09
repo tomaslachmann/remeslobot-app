@@ -4353,6 +4353,7 @@
                                                                 "type": "string",
                                                                 "enum": [
                                                                     "assistant",
+                                                                    "customer",
                                                                     "tradesman"
                                                                 ]
                                                             },
@@ -4364,6 +4365,12 @@
                                                             "kind",
                                                             "name"
                                                         ]
+                                                    },
+                                                    "quick_replies": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
                                                     }
                                                 },
                                                 "required": [

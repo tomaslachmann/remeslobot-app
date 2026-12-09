@@ -92,6 +92,28 @@ it('předá jen typing a celou zprávu, po výpadku dočte od klientova kurzoru'
   await expect.poll(() => resumed.received).toEqual([{ type: 'typing', active: false }, { type: 'message', ...second }]);
 });
 
+it('tlačítka s časy z nabídky (quick_replies) předá jako quickReplies, zpráva bez nich je nemá', async () => {
+  const offer = { id: 'offer', text: 'Mohu v těchto časech.', cursor: '1:2', author: { kind: 'assistant', name: 'Bára' }, quick_replies: ['Ve středu 11. listopadu v 10:00', 'Ve středu 11. listopadu ve 12:00'] };
+  const plain = { id: 'plain', text: 'Dobrý den.', cursor: '2:3', author: { kind: 'assistant', name: 'Bára' } };
+  const { api } = laravel((url) => Response.json({ typing: false, session_key: 'relace', messages: [offer, plain].filter((message) => message.cursor > (url.searchParams.get('after') ?? '0:0')) }));
+  const { app } = await running(api);
+  const current = connect(app);
+
+  await current.opened;
+  const { quick_replies: quickReplies, ...rest } = offer;
+  await expect.poll(() => current.received).toEqual([{ type: 'typing', active: false }, { type: 'message', ...rest, quickReplies }, { type: 'message', ...plain }]);
+});
+
+it('zprávu zákazníka (autor customer) předá stejnou událostí jako odpovědi', async () => {
+  const own = { id: 'own', text: 'Kdy můžete?', cursor: '1:1', author: { kind: 'customer', name: '' } };
+  const { api } = laravel((url) => Response.json({ typing: false, session_key: 'relace', messages: [own].filter((message) => message.cursor > (url.searchParams.get('after') ?? '0:0')) }));
+  const { app } = await running(api);
+  const current = connect(app);
+
+  await current.opened;
+  await expect.poll(() => current.received).toEqual([{ type: 'typing', active: false }, { type: 'message', ...own }]);
+});
+
 describe('odmítnutí', () => {
   it('cizí origin a cookie, kterou nepotvrdil Laravel: spojení přijme a zavře 1008, ať prohlížeč nezkouší znovu', async () => {
     const { api, requests } = laravel(() => Response.json({}, { status: 404 }));

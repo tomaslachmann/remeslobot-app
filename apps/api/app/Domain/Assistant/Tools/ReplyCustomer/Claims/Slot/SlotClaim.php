@@ -8,6 +8,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTimes;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
@@ -25,7 +26,7 @@ use App\Support\Time\SpokenTime;
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628). Výjimkou je čas, který
  * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812).
  */
-final readonly class SlotClaim implements Free, GuidesRetry, SingleIdClaim
+final readonly class SlotClaim implements Free, GuidesRetry, OffersTimes, SingleIdClaim
 {
     public const string NAME = 'slot';
 
@@ -67,6 +68,17 @@ final readonly class SlotClaim implements Free, GuidesRetry, SingleIdClaim
         $slot = is_string($id) && $worker !== null ? ScriptSlot::fromId($id, $company->id, $worker, $company->timezone) : null;
 
         return $slot === null ? null : app(OwnAppointmentAdvice::class)->of($worker, $slot->during, $script);
+    }
+
+    /** Začátek nabízeného času ze `slot_id` téže firmy a řemeslníka tahu; cizí nebo neznámé id nic nenabízí (#1815). */
+    public function offeredStarts(array $claim): array
+    {
+        $id = $claim['slot_id'] ?? null;
+        $worker = TurnWorker::userId();
+        $company = Company::current();
+        $slot = is_string($id) && $worker !== null ? ScriptSlot::fromId($id, $company->id, $worker, $company->timezone) : null;
+
+        return $slot === null ? [] : [$slot->during->start];
     }
 
     public function riskType(): string

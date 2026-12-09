@@ -93,6 +93,20 @@ final class EventLog
      */
     public function settledAfter(string $type, Closure $aggregateIds, array $payload, string $after, int $limit): array
     {
+        return $this->settledAfterAny([['type' => $type, 'payload' => $payload]], $aggregateIds, $after, $limit);
+    }
+
+    /**
+     * Jako {@see self::settledAfter()}, ale ve společném pořadí a s jednou hranicí pro víc druhů událostí: událost
+     * vyhovuje, když vyhovuje aspoň jednomu výběru. Jeden kurzor tak platí pro všechny druhy a žádná událost se
+     * mezi druhy nepřeskočí.
+     *
+     * @param  non-empty-list<array{type: class-string<EventType>, payload: array<string, string>}>  $selectors
+     * @param  Closure(): list<string>  $aggregateIds
+     * @return list<array{aggregate_id: string, position: string}>
+     */
+    public function settledAfterAny(array $selectors, Closure $aggregateIds, string $after, int $limit): array
+    {
         CompanyContext::active();
         $boundary = Cursor::boundary();
         $ids = $aggregateIds();
@@ -101,7 +115,10 @@ final class EventLog
         }
         [$txId, $seq] = explode(':', $after, 2);
 
-        return Cursor::settled($this->types->get($type)->name(), $ids, $payload, new Position($txId, (int) $seq), $boundary, $limit);
+        return Cursor::settled(
+            array_map(fn (array $selector): array => ['type' => $this->types->get($selector['type'])->name(), 'payload' => $selector['payload']], $selectors),
+            $ids, new Position($txId, (int) $seq), $boundary, $limit,
+        );
     }
 
     /**

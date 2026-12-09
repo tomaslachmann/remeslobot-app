@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
+use App\Domain\Assistant\Tools\ProposeInvoice\SaidPaymentTerms;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
@@ -101,7 +102,7 @@ beforeEach(function () {
     ];
     // Řemeslník napíše větu a Bára zavolá nástroj s každým vstupem; vrátí výsledky nástroje [text, chyba].
     $this->call = function (array ...$inputs): array {
-        $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(ProposeInvoiceTool::NAME, ['job_id' => null, 'name' => 'Jan Novák', 'person_id' => null, 'lines' => $this->lines, ...$input], id: "call_invoice_{$i}"), $inputs, array_keys($inputs));
+        $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(ProposeInvoiceTool::NAME, ['job_id' => null, 'name' => 'Jan Novák', 'person_id' => null, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input], id: "call_invoice_{$i}"), $inputs, array_keys($inputs));
         $model = FakeModel::swap([...$calls, Reply::withText('Máš to na kartě.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novákovi fakturuj podlahu.']);
         TradesmanTurns::run($this->scene);
@@ -121,7 +122,7 @@ beforeEach(function () {
     $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($company->id, $this->scene->workerId));
     $this->direct = function () use ($run): ToolOutcome {
-        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_restored', ProposeInvoiceTool::NAME, (string) json_encode(['job_id' => $this->job, 'name' => null, 'person_id' => null, 'lines' => $this->lines])), $run);
+        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_restored', ProposeInvoiceTool::NAME, (string) json_encode(['job_id' => $this->job, 'name' => null, 'person_id' => null, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])), $run);
         Turns::drainEvents();
 
         return $outcome;
@@ -174,7 +175,8 @@ it('zakázka s vystavenou fakturou: další koncept a karta bez otázky, Bára d
 
     [$result] = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '5 800 Kč', 2), false])
+    // Vystavené faktury jsou hotově se lhůtou 14 dní a karta je převezme (#1513).
+    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '5 800 Kč', 2).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 14, payment_method cash'), false])
         ->and(array_column(($this->drafts)(), 'job'))->toBe([$this->job]);
 })->with(['otevřená' => ['in_progress'], 'stará hotová' => ['completed']]);
 
@@ -241,7 +243,7 @@ it('firma bez účtu: koncept bez karty; po doplnění účtu táž věta založ
     [[$second]] = ($this->call)([]);
     [[$third]] = ($this->call)([]);
 
-    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.'))->not->toContain('hotovost')
+    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'))
         ->and($second)->toBe(($this->pending)(1900000))
         ->and($third)->toBe(($this->pending)(1900000))
         ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['pending', []]])
@@ -352,7 +354,7 @@ it('přepsaný koncept, který vystavit nejde: Bára dostane důvod i položky, 
 
     [[$result, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
 
-    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', InvoiceCards::MODEL_REASONS[PaymentTerms::BANK_ACCOUNT_REQUIRED].' '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
+    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
         ->and(($this->cards)())->toBe([]);
 });
 
@@ -465,5 +467,5 @@ it('zakázka s fakturou zrušenou dobropisem: Bára dostane čistý součet a po
 
     [$result] = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '0 Kč', 1), false]);
+    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '0 Kč', 1).sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 14, payment_method cash'), false]);
 });

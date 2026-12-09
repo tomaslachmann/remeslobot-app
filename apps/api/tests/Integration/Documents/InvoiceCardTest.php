@@ -109,7 +109,7 @@ it('firma se zápisem v rejstříku: karta bez upozornění', function () {
 it('karta s jiným než výchozím účtem firmy vystaví fakturu na ten účet', function () {
     Issuing::bankAccount($this->company);
     $other = Issuing::bankAccount($this->company, Issuing::OTHER_IBAN, default: false);
-    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, bankAccountId: $other, channel: 'sms'));
+    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, PaymentTerms::DEFAULT_DUE_DAYS, $other, channel: 'sms'));
     $proposal = ($this->card)($input);
 
     CreditNotes::approveCard($this->company, $proposal);
@@ -122,7 +122,7 @@ it('zvolený účet firma mezitím odebrala: nic se nevystaví, návrh failed s 
     $company = $this->company;
     Issuing::bankAccount($company);
     $other = Issuing::bankAccount($company, Issuing::OTHER_IBAN, default: false);
-    $input = CompanyContext::run($company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, bankAccountId: $other, channel: 'sms'));
+    $input = CompanyContext::run($company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, PaymentTerms::DEFAULT_DUE_DAYS, $other, channel: 'sms'));
     $proposal = ($this->card)($input);
     CompanyActions::run($company, new RunStatement('update company_bank_accounts set removed_at = now() where id = ?', [$other]));
 

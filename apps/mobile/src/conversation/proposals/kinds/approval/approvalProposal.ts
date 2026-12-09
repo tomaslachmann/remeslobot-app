@@ -2,22 +2,24 @@ import { customerMessageContent } from '@/conversation/proposals/customer/messag
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { CommandFace } from './commandFace';
+import { invoiceFace } from './invoice/invoiceFace';
 
 const texts = proposalTexts.approval;
 
-/** Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde. */
-type CommandFace = { readonly sentence?: string; readonly preview?: string };
-
-const replyTextOf = ({ reply }: ProposalAnswer) => {
+const replyTextOf = (input: ProposalAnswer) => {
+  const { reply } = input;
   const text = typeof reply === 'object' && reply !== null && !Array.isArray(reply) ? reply.text : undefined;
 
-  return typeof text === 'string' ? { preview: text } : {};
+  // Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038).
+  return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
 
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
 const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
+  ['issue_invoice', invoiceFace],
 ]);
 
 /** Schválení, které odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */
@@ -47,13 +49,15 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Schválení (7j): věta, karta s tím, co odejde, pod ní jediné schválení a odpověď. Bez věty a bez
  * příkazu, kterému aplikace rozumí, se karta přeskočí: souhlas s něčím, co nejde přečíst, nesmí být
  * na jedno ťuknutí. Návrh s `requires_signature` se schvaluje podpisem zařízení (#1784): schválení otevře
- * potvrzovací list a odejde podepsané; odmítnutí se nepodepisuje.
+ * potvrzovací list a odejde podepsané; odmítnutí se nepodepisuje. Když příkaz řekne, proč schválit nejde
+ * (`unavailable`, třeba faktura s odhadem sazby, #1507), schválení je vypnuté s tím důvodem; odpovědět jde dál.
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
+ * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
+  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
   const sentence = text ?? ownSentence;
   if (sentence === undefined) return null;
   const { approval, replies } = choicesFrom(
@@ -67,12 +71,14 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
     widget: {
       kind: 'card',
       content: {
-        header: { title: texts.title, badge: 'waitingForYou' },
+        header: { title: texts.title, badge: 'waitingForYou', ...(spoken === undefined ? {} : { spoken: `${texts.title}: ${spoken}` }) },
         ...(message ? { quote: customerWords(proposal, message) } : {}),
         ...(preview === undefined ? {} : { text: { title: message ? texts.myReply : texts.forCustomer, body: preview } }),
+        ...card,
       },
     },
-    ...(approval ? { approval: signed ? signedApproval(approval) : approval } : {}),
+    ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }) } } : {}),
+    ...(toCustomer ? { toCustomer } : {}),
     replies,
   };
 };

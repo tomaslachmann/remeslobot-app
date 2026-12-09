@@ -11,6 +11,7 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import { openExternal } from '@/links/external/openExternal';
+import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { mapHint, openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
@@ -157,6 +158,8 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * Co tah stihl zapsat (`done`, #1726), je pod větou jako hotové věty od serveru. Na karty, na které návrh odkazuje
  * (`cards`), vede pod kartou tlačítko za každou, která je v načteném rozhovoru: posune k ní, nic neposílá, jde
  * proto i bez signálu.
+ * Karta, jejíž schválení pošle zákazníkovi zprávu (`toCustomer`), nad sebou upozorní na zákaz kontaktu (#1038),
+ * ať to řemeslník vidí před schválením; schválit jde dál.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
@@ -174,7 +177,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, done = [], cards = [], widget, approval, replies } = face;
+  const { sentence, note, done = [], cards = [], widget, approval, replies, toCustomer = false } = face;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -197,6 +200,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
           ))}
         </View>
       ) : null}
+      {toCustomer ? <ContactRefusedNotice person={proposal.customer} /> : null}
       {widget ? (
         <Widget
           {...widget}
@@ -208,9 +212,9 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
                 approval: {
                   label: approval.label,
                   onPress: () => onChoose(proposal, approval),
-                  disabled: locked,
+                  disabled: locked || approval.unavailable !== undefined,
                   busy: state.busy === approval.label,
-                  accessibilityHint: hint,
+                  accessibilityHint: hint ?? approval.unavailable,
                 },
               }
             : {})}

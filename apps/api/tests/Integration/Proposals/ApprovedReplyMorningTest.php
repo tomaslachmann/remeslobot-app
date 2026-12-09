@@ -232,7 +232,7 @@ it('Bára dostane pravdu: schválená odpověď čeká a odejde ráno, po odesl�
     $waiting = morningSpoken($card);
     Outbound::dispatch('2026-11-09 08:00');
 
-    expect($waiting)->toBe('Schváleno na ráno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
+    expect($waiting)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
         ->and(morningSpoken($card))->toBe('Schváleno, je to hotové.');
 });
 
@@ -251,6 +251,16 @@ it('výchozí zůstává Poslat: odpověď schválená v noci bez volby odejde h
     'bez pole' => [['decision' => 'approve']],
     'morning false' => [['decision' => 'approve', 'morning' => false]],
 ]);
+
+it('zprávu Hlídače schválenou v noci bez volby drží tiché hodiny a Bára slyší, kdy odejde (rozhodl orchestrátor 9. 12. 2026)', function () {
+    $card = morningCard($this, '2026-11-03 23:30', InitiatedBy::Assistant);
+
+    morningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
+    $queued = morningApproved($card);
+
+    expect(Outbound::zulu($queued->held_until))->toBe('2026-11-04 07:00')
+        ->and(morningSpoken($card))->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.');
+});
 
 it('odpověď na ráno jde do té doby vrátit a ráno neodejde', function () {
     $card = morningCard($this, '2026-11-03 23:30');

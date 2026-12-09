@@ -162,6 +162,20 @@ it('dohoda je v deníku „Nová dohoda“ s ikonou dohod, ne „Krok“ (#295)'
   expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('handshakeLine');
 });
 
+it('zapnutí a zrušení zákazu kontaktu jsou kroky s vlastním názvem podle `change`, ne „Krok“ (#1038)', async () => {
+  const changed = (id: string, change: DrawerStep['change']) => step({ id, room_id: 'room-1', customer: horakova, change });
+  const { screen } = await openLog(serving([changed('s-2', 'contact_allowed'), changed('s-1', 'contact_refused')]));
+
+  expect(rows(screen)).toEqual(['15:07, Zrušení zákazu zpráv od Báry pro Horákovou, udělala sama', '15:07, Zákaz zpráv od Báry pro Horákovou, udělala sama']);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'chatText' || name === 'warningTriangle' || name === 'checks')).toEqual(['chatText', 'warningTriangle']);
+});
+
+it('zpráva stažená kvůli zákazu kontaktu řekne proč (#1038)', async () => {
+  const { screen } = await openLog(serving([step({ room_id: 'room-1', customer: horakova, message: message({ status: 'withdrawn', status_reason: 'contact_refused' }) })]));
+
+  expect(rows(screen)).toEqual(['15:07, Zpráva Horákové, nakonec neposlala, protože zákazník nechce zprávy od Báry']);
+});
+
 it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše „zahodila“', async () => {
   const withdrawn = (id: string, kind: DrawerStep['kind'], reason: string | null) =>
     step({ id, kind, room_id: 'room-1', customer: horakova, message: message({ id, status: 'withdrawn', status_reason: reason }) });

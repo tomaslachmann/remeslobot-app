@@ -192,6 +192,15 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
     }
 
+    /**
+     * Počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu), v noci na ráno
+     * ({@see MorningSend::holdsFollowUp()})? Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     */
+    public static function followUpWaits(string $companyId): bool
+    {
+        return app(MorningSend::class)->holdsFollowUp($companyId, ApprovedReply::WINDOW);
+    }
+
     public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
         app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW);

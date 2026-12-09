@@ -142,6 +142,12 @@ export const PriceListItem = storyOf('Uložení do ceníku', [
   step('10:50', { kind: 'proposed', command: 'confirm_price_list_item', proposal: { id: 'n-7', type: 'approval', outcome: 'declined' }, customer: undefined }),
   step('10:40', { kind: 'discarded', command: 'confirm_price_list_item', proposal: { id: 'n-8', type: 'approval', outcome: 'declined' }, customer: undefined }),
 ]);
+/** Zákaz kontaktu (#1038): zapnutí a zrušení jsou kroky bez zprávy a návrhu pojmenované podle `change`; zpráva stažená kvůli zákazu řekne proč. */
+export const ContactRefusal = storyOf('Zákaz kontaktu', [
+  step('12:10', { change: 'contact_allowed' }),
+  step('11:40', { message: message({ status: 'withdrawn', status_reason: 'contact_refused' }) }),
+  step('11:30', { change: 'contact_refused' }),
+]);
 export const UndoRefused = storyOf('Vrácení neprošlo', [reply('14:40', { status: 'dispatching' })], {}, 'Už je na cestě k zákazníkovi, vrátit ji nejde.');
 export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as LoggedStep]);
 export const More = storyOf('S další stránkou', design.slice(0, 2), { hasMore: true });

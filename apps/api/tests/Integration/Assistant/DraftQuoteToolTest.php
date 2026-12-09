@@ -22,6 +22,7 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -259,12 +260,22 @@ it('plátce: volná položka bez sazby má odhad a Bára dostane, u kterých pol
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_column(QuoteRevision::query()->firstOrFail()->lines(), 'vat_estimated')))->toBe([true, false]);
 });
 
-it('platnost neznámá a dohoda o ní není: nic se nezapíše, Bára se zeptá a nabídne dohodu', function () {
+it('platnost neznámá a dohoda o ní není: nic se nezapíše, Bára se zeptá a nabídne dohodu', function (Closure $before) {
+    $before($this->scene->company);
+
     [[$text, $error]] = ($this->call)(['valid_days' => null]);
 
     expect([$text, $error])->toBe([QuoteValidity::ASK, true])
         ->and(($this->quotes)())->toBe([]);
-});
+})->with([
+    'žádné dohody' => [fn () => null],
+    // Výchozí dohody nové firmy (autonomie) nejsou volné dohody, a tak se Bára zeptá (review #1877 S1).
+    'jen výchozí dohody firmy' => [function ($company) {
+        foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
+            Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
+        }
+    }],
+]);
 
 it('platnost neznámá a dohoda platí: Bára ji dostane, pošle platnost podle ní a nabídka vznikne bez otázky', function () {
     Rules::agree($this->scene->company, 'free', 'company', null, 'Nabídky platí 14 dní.');

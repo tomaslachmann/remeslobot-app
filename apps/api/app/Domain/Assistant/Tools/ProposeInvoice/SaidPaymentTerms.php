@@ -18,7 +18,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * Platební podmínky z volání `propose_invoice` (#1513, nástroj na entitu: zakladatel 9. 12. 2026 „Nástroj na entitu
  * (Doporučeno)“). Co model pošle (věta řemeslníka nebo paměť), platí. Pole `null` doplní kód: napřed podmínky čekající
  * karty téhož konceptu (úprava položek splatnost nevrátí), pak poslední vystavená faktura zákazníka
- * ({@see CustomerPaymentTerms}), jinak 14 dní převodem a výchozí účet firmy. Účet z poslední faktury se nebere.
+ * ({@see CustomerPaymentTerms}), jinak 14 dní převodem a výchozí účet firmy. Účet z poslední faktury se nebere. Co
+ * kód doplnil bez karty, nese `$filled`: u zákazníka s dohodami se podle toho Bára napřed zeptá dohod
+ * ({@see AgreedPaymentTerms}, #1876).
  *
  * Podmínky se ověří dřív, než nástroj cokoli zapíše, touž funkcí jako karta ({@see InvoiceCardInput::terms()}): lhůta
  * 0–365 dní, účet firmy, který neodebrala. Převod bez účtu chybou není: karta pak nevznikne a Bára dostane důvod
@@ -32,8 +34,11 @@ final readonly class SaidPaymentTerms
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string UNKNOWN_ACCOUNT = 'bank_account_id není účet firmy; vezmi ID z list_bank_accounts, nebo pošli null.';
 
-    /** @param  list<string>  $fromLastInvoice  pole, která přišla z poslední faktury zákazníka, s hodnotou („due_days 7“) */
-    public function __construct(public InvoiceTerms $terms, public array $fromLastInvoice) {}
+    /**
+     * @param  list<string>  $filled  pole, která model nepošle a čekající karta nenese, s hodnotou od kódu („due_days 7“)
+     * @param  bool  $fromLastInvoice  hodnoty `$filled` jsou z poslední faktury zákazníka, ne výchozí
+     */
+    public function __construct(public InvoiceTerms $terms, public array $filled, public bool $fromLastInvoice) {}
 
     /**
      * Podmínky volání `$call` nad čekajícím konceptem `$draft` (`null` = koncept teprve vznikne) zákazníka
@@ -59,17 +64,17 @@ final readonly class SaidPaymentTerms
             $account ?? $card?->bankAccountId,
         );
         InvoiceCardInput::terms($terms->method, $terms->dueDays, $terms->bankAccountId, self::UNKNOWN_ACCOUNT);
-        $fromLast = $last === null ? [] : array_values(array_filter([
-            $days === null ? 'due_days '.$last['due_days'] : null,
-            $method === null ? 'payment_method '.$last['method']->value : null,
+        $filled = $card !== null ? [] : array_values(array_filter([
+            $days === null ? 'due_days '.$terms->dueDays : null,
+            $method === null ? 'payment_method '.$terms->method->value : null,
         ]));
 
-        return new self($terms, $fromLast);
+        return new self($terms, $filled, $last !== null);
     }
 
     /** Věta pro model, která jmenuje jen pole z poslední faktury zákazníka; bez nich prázdná. */
     public function sentence(): string
     {
-        return $this->fromLastInvoice === [] ? '' : sprintf(self::FROM_LAST_INVOICE, implode(', ', $this->fromLastInvoice));
+        return $this->fromLastInvoice && $this->filled !== [] ? sprintf(self::FROM_LAST_INVOICE, implode(', ', $this->filled)) : '';
     }
 }

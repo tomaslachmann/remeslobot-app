@@ -45,7 +45,8 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see CommandCards}). Úplný seznam položek je i tvar úpravy větou (#1509).
  *
  * Lhůtu splatnosti, způsob platby a účet pošle model, nebo je doplní kód ({@see SaidPaymentTerms}, #1513); ověří se
- * spolu s položkami dřív, než se cokoli zapíše. `lines: null` položky čekajícího konceptu nechá a změní jen podmínky;
+ * spolu s položkami dřív, než se cokoli zapíše. U zákazníka s dohodami kód lhůtu ani způsob sám nedoplní a vrátí
+ * Báře dohody ({@see AgreedPaymentTerms}, #1876). `lines: null` položky čekajícího konceptu nechá a změní jen podmínky;
  * jinak seznam položek nahrazuje celý koncept jako dosud.
  *
  * Třída nástroje je založení konceptu (volné za uživatele, jako `propose_credit_note`): koncept nic neposílá. Jen
@@ -77,7 +78,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a stejnými podmínkami a karta vznikne nad týmž konceptem. '
         .'Lhůtu splatnosti a způsob platby pošli, jak je řemeslník řekl nebo jak si je u zákazníka pamatuješ; jinak null a nástroj je doplní.';
 
-    public function __construct(private Actions $actions, private CommandCards $cards, private InvoiceCards $invoiceCards) {}
+    public function __construct(private Actions $actions, private CommandCards $cards, private InvoiceCards $invoiceCards, private AgreedPaymentTerms $agreed) {}
 
     public function name(): string
     {
@@ -95,7 +96,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
                 'lines' => ['type' => ['array', 'null'], 'description' => 'Všechny položky faktury v pořadí; null, když měníš jen splatnost nebo způsob platby čekajícího konceptu – položky zůstanou.', 'items' => SaidInvoiceLines::schema()],
-                'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null nechá lhůtu čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak 14 dní.'],
+                // TODO(#746): změna textu pro model bez evalu (věta o dohodě, #1876).
+                'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null nechá lhůtu čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak 14 dní. Když řemeslník řekne, že to tak zákazník má vždycky, nabídni mu dohodu (propose_rule).'],
                 'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null nechá způsob čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak převod.'],
                 'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, když řemeslník řekl, na jaký účet; null nechá účet čekající karty téhle faktury, jinak výchozí účet. Zpět na výchozí účet: pošli jeho ID z list_bank_accounts.'),
             ],
@@ -158,6 +160,11 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
         if ($lines === null && $existing === null) {
             return ToolOutcome::error(self::LINES_REQUIRED);
+        }
+        // Zákazník s dohodami: podmínky, které by kód doplnil sám, napřed podle dohody (#1876); nic se nezapíše.
+        $agreed = CompanyContext::run($company, fn () => $this->agreed->ask($terms, $job, $run->turn->startedAt));
+        if ($agreed !== null) {
+            return $agreed;
         }
         $draft = $existing ?? $this->draft($job, $run);
         if ($draft instanceof ToolOutcome) {

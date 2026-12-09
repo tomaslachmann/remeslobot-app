@@ -25,7 +25,10 @@ use App\Support\Tenancy\CompanyContext;
  * akcí {@see DeleteDocumentDraft}. Koncept určí {@see DraftTarget} (`document_id`, zakázka nebo zákazník; víc konceptů =
  * Bára se zeptá, který) a verzi pro akci bere kód z konceptu, ne model. Čekající karta k vystavení téhož konceptu
  * (`issue_invoice`, `issue_credit_note`) se stáhne stejnou cestou jako jinde ({@see CommandCards::withdrawn()}) dřív,
- * než se koncept smaže; koncept dobropisu karty nemá a smaže se bez ní. Vystavený doklad nástroj odmítne a pošle na
+ * než se koncept smaže; i koncept dobropisu může kartu k vystavení mít a stahuje se stejně, bez karty se smaže bez ní.
+ * Stažení karty a smazání konceptu jsou dva agregáty, každý ve vlastní transakci (ADR 0038), takže nejdou do jedné:
+ * selže-li smazání po stažení (zastaralá verze, souběžná úprava, doklad mezitím vystavený), koncept zůstává a výsledek
+ * to říká včetně stažené karty ({@see self::KEPT}). Vystavený doklad nástroj odmítne a pošle na
  * dobropis. Zapisuje se rovnou bez karty (koncept nic neposílá, třída rizika akce je volná za uživatele); v deníku
  * zůstane krok `DiscardDraftStep`. Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
@@ -50,9 +53,15 @@ final readonly class DiscardDraftTool implements TurnTool
     public const string WITHDRAWN = ' Čekající kartu k jeho vystavení jsem stáhla.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    public const string KEPT = 'Koncept zůstal, nezahodil se: %s Čekající kartu k vystavení jsem přitom stáhla; když ho chce řemeslník vystavit, navrhni fakturu znovu (propose_invoice).';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string CARD_DECIDED = 'Nic se nezahodilo: čekající kartu k vystavení konceptu řemeslník mezitím vyřídil. Ověř si, co teď platí (doklad mohl být vystaven), a zeptej se ho znovu.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
     public const string ALREADY = 'Koncept už je zahozený, nic se nezměnilo.';
 
-    public function __construct(private Actions $actions, private CommandCards $cards) {}
+    public function __construct(private Actions $actions, private CommandCards $cards, private TurnSubjects $subjects) {}
 
     public function name(): string
     {
@@ -93,7 +102,7 @@ final readonly class DiscardDraftTool implements TurnTool
 
     /**
      * Zahodí koncept; obnovený tah, který už koncept zahodil, řekne totéž a nic nemění. Karty se stahují napřed: koncept
-     * se smaže, jen když řemeslník žádnou čekající kartu mezitím nevyřídil.
+     * se smaže, jen když řemeslník žádnou čekající kartu mezitím nevyřídil. Selže-li smazání po stažení, říká to {@see self::KEPT}.
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
@@ -107,28 +116,32 @@ final readonly class DiscardDraftTool implements TurnTool
         if (! $draft instanceof Document) {
             return $draft;
         }
-        $facts = (string) json_encode(CompanyContext::run($company, fn () => DraftTarget::facts([$draft]))[0], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $withdrawn = $this->withdrawCards($run, $draft);
         if ($withdrawn instanceof ToolOutcome) {
             return $withdrawn;
         }
+        // Co Bára řekne o konceptu, se čte před smazáním: smazáním zmizí i položky.
+        $facts = (string) json_encode(CompanyContext::run($company, fn () => DraftTarget::facts([$draft]))[0], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $result = $this->actions->run($run->actor(), new DeleteDocumentDraft($draft->id, $draft->version), $key);
+        if (! $result->ok()) {
+            $reason = (string) $result->reason;
 
-        return ToolOutcome::fromAction($result, $result->ok()
-            ? sprintf(self::DISCARDED, $facts, $withdrawn ? self::WITHDRAWN : '')
-            : 'Nic se nezměnilo. '.(string) $result->reason);
+            return ToolOutcome::fromAction($result, $withdrawn ? sprintf(self::KEPT, $reason) : "Nic se nezměnilo. {$reason}");
+        }
+
+        return ToolOutcome::fromAction($result, sprintf(self::DISCARDED, $facts, $withdrawn ? self::WITHDRAWN : ''));
     }
 
     /** Stáhne čekající karty k vystavení konceptu; `true`, když nějaká byla, nebo chyba, že ji řemeslník mezitím vyřídil. */
     private function withdrawCards(ToolRun $run, Document $draft): bool|ToolOutcome
     {
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        $subject = $this->subjects->proposalSubjectOf($run->turn);
         $waiting = CompanyContext::run($run->turn->companyId, fn () => collect(self::CARD_COMMANDS)
             ->flatMap(fn (string $command) => CommandCards::pending($subject, $command, ['document_id' => [$draft->id]])));
         foreach ($waiting as $card) {
             $withdrawn = $this->cards->withdrawn($run, $card->id, '');
             if ($withdrawn?->isError === true) {
-                return $withdrawn;
+                return ToolOutcome::error(self::CARD_DECIDED);
             }
         }
 

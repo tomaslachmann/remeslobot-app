@@ -18,12 +18,15 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -49,6 +52,10 @@ use Tests\Support\PriceList;
  * |---|---|
  * | „zahoď tu fakturu pro Nováka“: koncept s čekající kartou | koncept smazán i s položkami, karta stažená, krok v deníku (DirectWriteStepLogTest) |
  * | koncept dobropisu bez karty | smazán bez karty |
+ * | koncept dobropisu s čekající kartou `issue_credit_note` | smazán, karta stažená |
+ * | karta se stáhne jen u téhož `document_id` | karta jiného konceptu zůstane čekat |
+ * | řemeslník kartu mezitím vyřídil | koncept zůstane, výsledek to říká (CARD_DECIDED) |
+ * | smazání selže po stažení karty (souběžná úprava) | koncept zůstal, karta stažená, výsledek to říká (KEPT) |
  * | koncept podle jména zákazníka | jeho jediný koncept |
  * | doklad vystavený (podle ID i podle zakázky) | odmítnuto, Bára nabídne dobropis, doklad zůstane |
  * | dva koncepty zakázky | nic se nesmaže, výčet s ID; s document_id jde smazat ten vybraný |
@@ -86,6 +93,20 @@ beforeEach(function () {
     $this->events = fn (): array => array_column(CompanyActions::events($company, 'document.draft_deleted'), 'aggregate_id');
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => DB::table('proposals')->orderBy('created_at')->pluck('status')->all());
     $this->invoice = fn (): string => DocumentDrafts::create($company, job: $this->job);
+    // Řemeslník řekne fakturu, Bára zavolá `propose_invoice`: vznikne koncept a čekající karta `issue_invoice`; vrátí ID konceptu.
+    $this->proposeInvoice = function (string $job): string {
+        $this->bank ??= Issuing::bankAccount($this->scene->company);
+        $lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
+        FakeModel::swap([Reply::withToolCall(ProposeInvoiceTool::NAME, ['job_id' => $job, 'name' => null, 'person_id' => null, 'lines' => $lines], id: 'call_invoice'), Reply::withText('Máš to na kartě.')]);
+        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Fakturuj práci.']);
+        TradesmanTurns::run($this->scene);
+        Turns::drainEvents();
+
+        return (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('documents')->where('job_id', $job)->where('state', Document::DRAFT)->orderByDesc('created_at')->value('id'));
+    };
+    // Co se děje s kartami jednoho konceptu: stavy karet `issue_invoice` a `issue_credit_note` podle `document_id`.
+    $this->cardStates = fn (string $document): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereIn(DB::raw("payload->'command'->>'type'"), ['issue_invoice', 'issue_credit_note'])
+        ->whereRaw("payload->'command'->'input'->>'document_id' = ?", [$document])->orderBy('created_at')->pluck('status')->all());
     Turns::drainEvents();
 });
 
@@ -218,4 +239,79 @@ it('nástroj je jen pro režim řemeslníka a nad akcí, která je volná za už
     expect($tool->modes())->toBe([AssistantMode::Tradesman])
         ->and($tool->riskType())->toBe(DeleteDocumentDraft::class)
         ->and(class_implements(DeleteDocumentDraft::class))->toContain(FreeForUser::class, CustomerNever::class);
+});
+
+it('koncept dobropisu s čekající kartou issue_credit_note se smaže a karta se stáhne', function () {
+    $invoice = CreditNotes::invoice($this->scene->company);
+    $job = DocumentDrafts::load($this->scene->company, $invoice)->job_id;
+    BlindFake::knows($job, 'zakázka z přípravy testu');
+    FakeModel::swap([Reply::withToolCall(ProposeCreditNoteTool::NAME, ['job_id' => $job, 'document_number' => null, 'corrections' => [CreditNotes::quantity(2, '1')], 'reason' => CreditNotes::REASON], id: 'call_credit'), Reply::withText('Máš to na kartě.')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Udělej dobropis.']);
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+    $credit = (string) CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('original_document_id', $invoice)->value('id'));
+    BlindFake::knows($credit, 'koncept dobropisu z předchozího volání');
+
+    expect(($this->cardStates)($credit))->toBe([ProposalStatus::Pending->value]);
+
+    $outcome = ($this->discard)(['document_id' => $credit]);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith('Koncept je zahozený')->toContain('"type":"credit_note"', DiscardDraftTool::WITHDRAWN)
+        ->and(($this->cardStates)($credit))->toBe([ProposalStatus::Withdrawn->value])
+        ->and(($this->events)())->toBe([$credit])
+        ->and(DocumentDrafts::load($this->scene->company, $invoice)->state)->toBe(Document::ISSUED);
+});
+
+it('stáhne se jen karta téhož konceptu; karta jiného konceptu zůstane čekat', function () {
+    $first = ($this->proposeInvoice)($this->job);
+    $other = DocumentDrafts::job($this->scene->company, '777000111');
+    BlindFake::knows($other, 'jiná zakázka z přípravy testu');
+    $second = ($this->proposeInvoice)($other);
+    BlindFake::knows($first, 'koncept z předchozího volání');
+
+    $outcome = ($this->discard)(['document_id' => $first]);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and(($this->cardStates)($first))->toBe([ProposalStatus::Withdrawn->value])
+        ->and(($this->cardStates)($second))->toBe([ProposalStatus::Pending->value])
+        ->and(($this->drafts)())->toBe([$second]);
+});
+
+it('kartu řemeslník mezitím vyřídil: koncept zůstane a výsledek to říká', function () {
+    $draft = ($this->proposeInvoice)($this->job);
+    BlindFake::knows($draft, 'koncept z předchozího volání');
+    // Karta se vyřídí ve chvíli, kdy ji nástroj načte jako čekající, ještě před stažením.
+    Event::listen('eloquent.retrieved: '.Proposal::class, function (Proposal $card) {
+        CompanyActions::run($this->scene->company, new RunStatement('update proposals set status = ?, answer = ?::jsonb, answered_at = now() where id = ?', [ProposalStatus::Answered->value, '{"decision":"approve"}', $card->id]));
+    });
+
+    $outcome = ($this->discard)(['document_id' => $draft]);
+    Event::forget('eloquent.retrieved: '.Proposal::class);
+
+    expect([$outcome->text, $outcome->isError])->toBe([DiscardDraftTool::CARD_DECIDED, true])
+        ->and(($this->drafts)())->toBe([$draft])
+        ->and(($this->cardStates)($draft))->toBe([ProposalStatus::Answered->value])
+        ->and(($this->events)())->toBe([]);
+});
+
+it('smazání selže po stažení karty (souběžná úprava konceptu): koncept zůstal, karta je stažená a výsledek to říká', function () {
+    $draft = ($this->proposeInvoice)($this->job);
+    BlindFake::knows($draft, 'koncept z předchozího volání');
+    // Souběžná úprava: hned po stažení karty se posune verze konceptu, takže akce smazání s načtenou verzí odmítne.
+    $bumped = false;
+    DB::listen(function (QueryExecuted $query) use ($draft, &$bumped) {
+        if (! $bumped && str_starts_with($query->sql, 'update "proposals"') && in_array(ProposalStatus::Withdrawn->value, $query->bindings, true)) {
+            $bumped = true;
+            DB::afterCommit(fn () => CompanyActions::run($this->scene->company, new RunStatement('update documents set version = version + 1 where id = ?', [$draft])));
+        }
+    });
+
+    $outcome = ($this->discard)(['document_id' => $draft]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toStartWith('Koncept zůstal, nezahodil se:')->toContain('propose_invoice')->not->toContain('Nic se nezměnilo')
+        ->and(($this->drafts)())->toBe([$draft])
+        ->and(($this->cardStates)($draft))->toBe([ProposalStatus::Withdrawn->value])
+        ->and(($this->events)())->toBe([]);
 });

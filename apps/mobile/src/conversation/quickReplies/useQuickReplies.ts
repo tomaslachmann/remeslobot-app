@@ -3,23 +3,24 @@ import type { QuickReplyActions } from './QuickReplies';
 
 /**
  * Ťuknutí na rychlou odpověď (#1817) pošle její text zprávou řemeslníka stejnou cestou jako lišta
- * (`send` z `useComposer`). Nabídka zmizí hned, ne až po odpovědi serveru; když zpráva neodejde,
- * vrátí se a jde ťuknout znovu. Za odeslání se nepovažuje nic víc: po doručení nabídku skryje
- * záznam, který přišel po zprávě Báry (`quickRepliesPlacement`).
+ * (`sendText` z `useComposer`). Nabídka zmizí hned, ne až po odpovědi serveru; když zpráva neodejde,
+ * vrátí se a jde ťuknout znovu. Po doručení ji skryje záznam, který přišel po zprávě Báry
+ * (`quickRepliesPlacement`). `suppressed`: nabídka je skrytá, i když nic neodchází (připojená karta:
+ * text z lišty by šel jako odpověď na ni, a možnost patří k otázce Báry).
  */
-export function useQuickReplies(send: (text: string) => Promise<boolean>): QuickReplyActions {
-  const [pending, setPending] = useState<string | null>(null);
+export function useQuickReplies(send: (text: string) => Promise<boolean>, suppressed: boolean): QuickReplyActions {
+  const [sending, setSending] = useState(false);
   const running = useRef(false);
 
-  const onReply = (rowKey: string, text: string) => {
-    if (running.current) return;
+  const onReply = (text: string) => {
+    if (running.current || suppressed) return;
     running.current = true;
-    setPending(rowKey);
+    setSending(true);
     void send(text).finally(() => {
       running.current = false;
-      setPending(null);
+      setSending(false);
     });
   };
 
-  return { pending, onReply };
+  return { busy: sending || suppressed, onReply };
 }

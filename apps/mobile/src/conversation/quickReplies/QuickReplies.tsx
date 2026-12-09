@@ -1,19 +1,19 @@
 import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 
-/** Co obrazovka dává nabídce: která odpověď odchází (nabídka se skryje) a co udělá ťuknutí. */
+/** Co obrazovka dává nabídce: `busy` = nabídka je skrytá (odpověď odchází, nebo je připojená karta). */
 export type QuickReplyActions = {
-  readonly pending: string | null;
-  readonly onReply: (rowKey: string, text: string) => void;
+  readonly busy: boolean;
+  readonly onReply: (text: string) => void;
 };
 
-type Props = { rowKey: string; replies: readonly string[]; actions: QuickReplyActions };
+type Props = { replies: readonly string[]; busy: boolean; onReply: (text: string) => void };
 
 /**
  * Rychlé odpovědi pod zprávou Báry (#1817): tytéž bubliny jako navrhované odpovědi v kartě otázky
- * (`SuggestedReplies`). Dokud některá odchází, nabídka zmizí, takže druhé ťuknutí není kam.
+ * (`SuggestedReplies`). Dokud je `busy`, nabídka není vidět, takže druhé ťuknutí není kam.
  */
-export function QuickReplies({ rowKey, replies, actions }: Props) {
-  if (actions.pending !== null) return null;
+export function QuickReplies({ replies, busy, onReply }: Props) {
+  if (busy) return null;
 
-  return <SuggestedReplies replies={replies.map((label) => ({ label }))} onReply={({ label }) => actions.onReply(rowKey, label)} />;
+  return <SuggestedReplies replies={replies.map((label) => ({ label }))} onReply={({ label }) => onReply(label)} />;
 }

@@ -6,12 +6,11 @@ import { spacing } from '@/ui/theme';
 import { QuickReplies } from './QuickReplies';
 
 const noop = () => undefined;
-const idle = { pending: null, onReply: noop };
 
 const meta = {
   title: 'Rozhovor/Rychlé odpovědi pod zprávou',
   component: QuickReplies,
-  args: { rowKey: 'turn-1:0', replies: ['Napiš mu dnes.', 'Až zítra.'], actions: idle },
+  args: { replies: ['Napiš mu dnes.', 'Až zítra.'], busy: false, onReply: noop },
 } satisfies Meta<typeof QuickReplies>;
 
 export default meta;
@@ -26,25 +25,25 @@ export const Under: Story = {
       <StorySection title="Dvě možnosti" layout="column">
         <View style={styles.message}>
           <AssistantSentence assistantName="Bára" text="Dvořák nabídku bere. Mám mu napsat dnes, nebo až zítra?" />
-          <QuickReplies rowKey="a" replies={['Napiš mu dnes.', 'Až zítra.']} actions={idle} />
+          <QuickReplies replies={['Napiš mu dnes.', 'Až zítra.']} busy={false} onReply={noop} />
         </View>
       </StorySection>
       <StorySection title="Čtyři možnosti" layout="column">
         <View style={styles.message}>
           <AssistantSentence assistantName="Bára" text="Kdy se u Horákové zastavíš?" />
-          <QuickReplies rowKey="b" replies={['Dnes po obědě.', 'Zítra ráno.', 'Ve čtvrtek.', 'Zavolám jí sám.']} actions={idle} />
+          <QuickReplies replies={['Dnes po obědě.', 'Zítra ráno.', 'Ve čtvrtek.', 'Zavolám jí sám.']} busy={false} onReply={noop} />
         </View>
       </StorySection>
       <StorySection title="Dlouhá možnost (40 znaků)" layout="column">
         <View style={styles.message}>
           <AssistantSentence assistantName="Bára" text="Jak mám nabídku poslat?" />
-          <QuickReplies rowKey="c" replies={['Pošli to e-mailem i jako SMS, prosím.', 'Jen SMS.']} actions={idle} />
+          <QuickReplies replies={['Pošli to e-mailem i jako SMS, prosím.', 'Jen SMS.']} busy={false} onReply={noop} />
         </View>
       </StorySection>
       <StorySection title="Odpověď odchází (nabídka skrytá)" layout="column">
         <View style={styles.message}>
           <AssistantSentence assistantName="Bára" text="Jak mám nabídku poslat?" />
-          <QuickReplies rowKey="d" replies={['Jen SMS.']} actions={{ pending: 'd', onReply: noop }} />
+          <QuickReplies replies={['Jen SMS.']} busy onReply={noop} />
         </View>
       </StorySection>
     </StoryPage>

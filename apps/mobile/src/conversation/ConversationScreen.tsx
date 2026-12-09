@@ -67,7 +67,7 @@ function Conversation({ userId, companyId }: Props) {
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
   const { shownText, waiting, onChangeText, submit, sendText } = useComposer(reply.send ?? send, clearSendError, explainBusy);
-  const quickReplies = useQuickReplies(sendText);
+  const quickReplies = useQuickReplies(sendText, reply.attached);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
@@ -145,7 +145,7 @@ function Conversation({ userId, companyId }: Props) {
                 data={rows}
                 keyExtractor={(row) => row.key}
                 renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies })}
-                extraData={quickReplies.pending}
+                extraData={quickReplies.busy}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

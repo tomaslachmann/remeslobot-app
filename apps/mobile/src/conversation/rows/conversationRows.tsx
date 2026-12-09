@@ -1,5 +1,4 @@
 import type { ReactElement, Ref } from 'react';
-import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import { ThinkingStage } from '@/ui/conversation/thinking/ThinkingStage';
 import { ThinkingTrace } from '@/ui/conversation/thinking/ThinkingTrace';
@@ -15,11 +14,12 @@ import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
+import type { QuickReplyActions } from '@/conversation/quickReplies/QuickReplies';
+import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesPlacement';
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import type { ReaderGender } from '@/session/useReaderGender';
-import { QuickReplies, type QuickReplyActions } from '@/conversation/quickReplies/QuickReplies';
-import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesPlacement';
+import { AssistantRow } from './assistant/AssistantRow';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 
@@ -101,14 +101,13 @@ type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationR
 const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
   assistant: ({ key, text, complete, quickReplies }, speaking, { onSpoken, quickReplies: actions }) => (
-    <>
-      <AssistantSentence
-        assistantName={conversationTexts.assistantName}
-        text={text}
-        spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
-      />
-      {quickReplies && !speaking ? <QuickReplies rowKey={key} replies={quickReplies} actions={actions} /> : null}
-    </>
+    <AssistantRow
+      text={text}
+      complete={complete}
+      speaking={speaking}
+      onDone={() => onSpoken(key, text)}
+      quickReplies={quickReplies && { replies: quickReplies, ...actions }}
+    />
   ),
   thinkingStage: ({ thought, words }) => <ThinkingStage label={conversationTexts.thinking.now} thought={thought} words={words} />,
   thinkingTrace: ({ thought, fresh }) => (

@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
@@ -15,10 +16,17 @@ use InvalidArgumentException;
  * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus a nese její
  * text (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí; karta založená před #685
  * ho nemá. `withdrawal.channel` je kanál stažené zprávy (#547), karta založená před ním ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
+ * Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class InitiatedLimitContent extends QuestionContentModule
+final readonly class InitiatedLimitContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'initiated_limit';
+
+    /** Co se stalo, jako karta v aplikaci (`proposalTexts.initiatedLimit`): strop za den a den v ISO 8601. */
+    public const string SENTENCE = 'Strop zpráv zákazníkovi (%d za den) byl %s plný, další jsem neposlala.';
+
+    /** Otázka a možnosti pro model u odpovědi větou (review #1855 B1); jen u karty se staženou zprávou. */
+    public const string QUESTION = 'Poslat ji i tak? Poslat i tak (send_anyway): stažená zpráva zákazníkovi odejde. Neposílat (do_not_send): neodejde.';
 
     private const string SEND = 'send_anyway';
 
@@ -69,6 +77,15 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
     public function options(array $payload): array
     {
         return isset($payload['withdrawal']) ? [self::SEND, self::SKIP] : [];
+    }
+
+    /** Karta bez stažené zprávy (před #682) jen oznamuje, možnosti nemá. */
+    public function relayedQuestion(array $payload): string
+    {
+        /** @var array{limit: int, local_date: string, withdrawal?: array<string, mixed>} $payload ověřený obsah */
+        $sentence = sprintf(self::SENTENCE, $payload['limit'], $payload['local_date']);
+
+        return isset($payload['withdrawal']) ? "{$sentence} ".self::QUESTION : $sentence;
     }
 
     public function command(array $payload, array $answer): ?CommandCall

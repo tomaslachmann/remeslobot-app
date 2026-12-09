@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Rules\RuleOrigin;
 
@@ -20,9 +21,9 @@ use App\Domain\Rules\RuleOrigin;
  * Možnosti jsou typy rozsahů a „Ne“ (`discard`). Po volbě rozsahu karta provede odložený příkaz potvrzení dohody
  * ({@see AgreeRuleCommand}, původ `proposal`, odkaz na kartu); dohodu tak zapíše řemeslník, který vybral. „Ne“ ani
  * odpověď vlastními slovy nic nezapíše a odpověď zůstane v záznamu návrhu (§2.6). Do rozhovoru jde popisek volby,
- * ne její kód.
+ * ne její kód. Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class LearningContent extends QuestionContentModule
+final readonly class LearningContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'learning';
 

@@ -14,6 +14,9 @@ const replyTextOf = ({ reply }: ProposalAnswer) => {
   return typeof text === 'string' ? { preview: text } : {};
 };
 
+/** Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038). */
+const sentByTradesman = ({ initiated_by }: ProposalAnswer) => initiated_by === 'tradesman';
+
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
 const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
   ['customer_reply', replyTextOf],
@@ -50,12 +53,13 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * potvrzovací list a odejde podepsané; odmítnutí se nepodepisuje.
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
- * Karta s textem, který odejde zákazníkovi (`customer_reply`, i „napiš mu…“), to řekne (`toCustomer`, #1038).
+ * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const { sentence: ownSentence, preview } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
   const sentence = text ?? ownSentence;
+  const input = Array.isArray(command.input) ? {} : command.input;
   if (sentence === undefined) return null;
   const { approval, replies } = choicesFrom(
     options,
@@ -74,7 +78,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
       },
     },
     ...(approval ? { approval: signed ? signedApproval(approval) : approval } : {}),
-    ...(preview === undefined ? {} : { toCustomer: true }),
+    ...(preview !== undefined && command.type === 'customer_reply' && sentByTradesman(input) ? { toCustomer: true } : {}),
     replies,
   };
 };

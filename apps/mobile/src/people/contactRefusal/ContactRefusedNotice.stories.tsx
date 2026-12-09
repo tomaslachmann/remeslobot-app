@@ -3,8 +3,8 @@ import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ContactRefusedNotice } from './ContactRefusedNotice';
 
 /**
- * Upozornění na zákaz kontaktu (#1038): stejný řádek v hlavičce místnosti, u „Píšu sám“ a na kartě
- * se zprávou zákazníkovi. Bez zákazu se neukáže nic. Dlouhé jméno se nezkracuje.
+ * Upozornění na zákaz kontaktu (#1038): jeden proužek pod hlavičkou místnosti a řádek na kartě
+ * se zprávou, kterou řemeslník pošle svým jménem. Bez zákazu se neukáže nic. Dlouhé jméno se nezkracuje.
  */
 const novak = { name: 'Karel Novák', short_name: 'Novák', identifier: null };
 
@@ -29,6 +29,12 @@ export const Variants: Story = {
       </StorySection>
       <StorySection title="Bez krátkého jména: celé jméno, nezkrácené" layout="column">
         <ContactRefusedNotice person={{ name: 'Marie Nováková-Procházková', short_name: null, identifier: null, contact_refused: true }} />
+      </StorySection>
+      <StorySection title="Bez jména i krátkého jména: ukáže se identifikátor" layout="column">
+        <ContactRefusedNotice person={{ name: null, short_name: null, identifier: '+420 777 123 456', contact_refused: true }} />
+      </StorySection>
+      <StorySection title="Řemeslník psát nemůže: jen stav" layout="column">
+        <ContactRefusedNotice person={{ ...novak, contact_refused: true }} sendable={false} />
       </StorySection>
       <StorySection title="Bez zákazu: nic" layout="column">
         <ContactRefusedNotice person={novak} />

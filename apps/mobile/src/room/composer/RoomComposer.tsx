@@ -3,7 +3,6 @@ import { askFieldLooks } from '@/ui/bar/field/askFieldLooks';
 import { hasText } from '@/ui/bar/field/hasText';
 import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { IconButton } from '@/ui/controls/iconButton/IconButton';
-import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { barSizes, colors, placeholderColorProps, spacing, typography } from '@/ui/theme';
 import type { Room } from '@/room/history/roomSource';
@@ -38,7 +37,6 @@ export function RoomComposer({ room, composer }: Props) {
         </>
       ) : (
         <>
-          <ContactRefusedNotice person={room.person} />
           <View style={styles.row}>
             <View style={[styles.field, frameStyle(look, fieldPadding)]}>
               <View style={styles.input}>

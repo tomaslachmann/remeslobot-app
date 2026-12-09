@@ -24,7 +24,7 @@ function show(proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice:
 
 const heardNotices = (card: TestInstance) => visibleToReaderOf(card).filter((node) => node.type === 'Text' && node.children.includes(NOTICE));
 
-it('karta se zprávou zákazníkovi se zákazem má řádek upozornění a čtečka ho přečte před schválením', async () => {
+it('karta se zprávou od řemeslníka zákazníkovi se zákazem má řádek upozornění a čtečka ho přečte před schválením', async () => {
   const card = await show(forCustomer(approval('room-1'), true));
 
   const [line] = heardNotices(card);
@@ -40,6 +40,21 @@ it('se zákazem schválení jde: ťuknutí pošle schválení jako vždy', async
   await tap(buttonNamed(card, 'Schválit'));
 
   expect(chosen.map((choice) => choice.answer)).toEqual([{ decision: 'approve' }]);
+});
+
+it.each([
+  ['odpověď Báry zákazníkovi, který napsal sám (odejde od Báry)', 'reply'],
+  ['zpráva zahájená Bárou, kterou zákaz na serveru zastaví', 'assistant'],
+])('%s: řádek není, i když zákazník zákaz má', async (_origin, initiatedBy) => {
+  const card = await show(forCustomer(approval('room-1', initiatedBy), true));
+
+  expect(heardNotices(card)).toEqual([]);
+});
+
+it('karta, jejíž příkaz nenese původ, řádek nemá (čte se defenzivně)', async () => {
+  const proposal = { ...approval('room-1'), payload: { command: { type: 'customer_reply', input: { reply: { text: 'Dobrý den.' } } }, text: 'Pošlu mu tohle?' } } as OpenProposal;
+
+  expect(heardNotices(await show(forCustomer(proposal, true)))).toEqual([]);
 });
 
 it('bez zákazu karta se zprávou zákazníkovi řádek nemá', async () => {

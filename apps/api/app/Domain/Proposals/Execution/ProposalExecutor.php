@@ -203,7 +203,7 @@ final readonly class ProposalExecutor implements Consumer
         }
 
         // Agregát, který mezitím zmizel, je odmítnutí karty, ne chyba k opakování (#1874).
-        return new ExecutedCommand($actor, MissingAggregateRejection::of($module, fn () => $module->execute($actor, $approved)));
+        return new ExecutedCommand($actor, MissingAggregateRejection::of($module, $approved, fn () => $module->execute($actor, $approved)));
     }
 
     private function proposal(StoredEvent $event): Proposal

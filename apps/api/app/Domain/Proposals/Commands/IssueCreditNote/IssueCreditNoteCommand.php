@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\IssueCreditNote;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
@@ -142,8 +143,10 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         return $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature);
     }
 
-    public function missingAggregate(): Rejection
+    public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection
     {
-        return new Rejection(self::CODE, self::DRAFT_GONE);
+        $draft = $input['document_id'] ?? null;
+
+        return is_string($draft) && $missing->concerns(Document::class, $draft) ? new Rejection(self::CODE, self::DRAFT_GONE) : null;
     }
 }

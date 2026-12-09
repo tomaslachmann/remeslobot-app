@@ -18,6 +18,15 @@ final readonly class Result
         public bool $replayed = false,
     ) {}
 
+    /**
+     * Odmítnutí akce jako výsledek: data odmítnutí s jeho kódem v `code`, věta v `reason`. Jediný převod
+     * {@see Rejection} na výsledek (záznam příkazu v `Actions::run` i odmítnutí karty v exekutoru návrhů).
+     */
+    public static function rejected(Rejection $rejection, ?string $invocationId = null): self
+    {
+        return new self(Outcome::Rejected, $invocationId, [...$rejection->data, 'code' => $rejection->reasonCode], $rejection->getMessage());
+    }
+
     public function ok(): bool
     {
         return $this->outcome === Outcome::Ok;

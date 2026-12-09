@@ -225,7 +225,9 @@ final class Actions
 
     private function rejected(Actor $actor, string $invocation, Rejection $rejection, bool $createsOwner): Result
     {
-        return $this->finish($actor, $invocation, Outcome::Rejected, [...$rejection->data, 'code' => $rejection->reasonCode], $rejection->getMessage(), createsOwner: $createsOwner);
+        $rejected = Result::rejected($rejection);
+
+        return $this->finish($actor, $invocation, $rejected->outcome, $rejected->data, $rejected->reason, createsOwner: $createsOwner);
     }
 
     /**

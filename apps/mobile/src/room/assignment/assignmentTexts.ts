@@ -1,9 +1,10 @@
 /**
  * Texty přiřazení místnosti bez člověka (#477). Návrh obrazovku nemá: věty a popisky jsou volby
  * agenta k #477 ze sdílených komponent, vzhled schvaluje zakladatel ve Storybooku. Věta po
- * přiřazení je Bářina (rozhodnutí zakladatele 5. 11. 2026 „Bára to řekne hned“); „Bez odpovědi
- * nezůstala žádná.“ je stejná jako ve větě souhlasu karty na serveru. Počty stojí v závorce,
- * ať se nic neskloňuje a jméno zůstane v 1. pádě, jak ho dodal server.
+ * přiřazení (rozhodnutí zakladatele 5. 11. 2026 „Bára to řekne hned“) má znění věty souhlasu karty
+ * z `apps/api/app/Domain/Proposals/Commands/AssignRoom/AssignRoomCommand.php` (`outcomeNote`,
+ * konstanty MOVED, MOVED_ONE, UNANSWERED, UNANSWERED_ONE, ALL_ANSWERED); změní-li se tam, změní se i tady.
+ * Jméno zůstává v 1. pádě, jak ho dodal server; nic se neskloňuje.
  */
 export const assignmentTexts = {
   prompt: 'Zprávy z téhle místnosti zatím nepatří žádnému člověku.',
@@ -22,9 +23,12 @@ export const assignmentTexts = {
   nameLabel: 'Jméno nového člověka',
   create: 'Založit a přiřadit',
   report: {
-    assigned: (name: string) => `Přiřadila jsem místnost: ${name}.`,
-    moved: (count: number) => (count === 0 ? 'Žádná zpráva nepřibyla.' : count === 1 ? 'Přibyla zpráva z místnosti.' : `Přibyly zprávy z místnosti (${count}).`),
-    unanswered: (count: number) => (count === 0 ? 'Bez odpovědi nezůstala žádná.' : count === 1 ? 'Bez odpovědi zůstala zpráva:' : `Bez odpovědi zůstaly zprávy (${count}):`),
+    /** Server větu pro 0 přesunutých zpráv nemá (`outcomeNote` vrací `null`): neutrální volba agenta k #477. */
+    nothingMoved: (who: string) => `Místnost je teď u ${who}.`,
+    moved: (count: number, who: string) => (count === 1 ? `Zpráva z místnosti je teď u ${who}.` : `Zprávy z místnosti (${count}) jsou teď u ${who}.`),
+    /** Časy zpráv bez odpovědi od nejstarší, oddělené „; “, jako na serveru. */
+    unanswered: (times: readonly string[]) =>
+      times.length === 0 ? 'Bez odpovědi nezůstala žádná.' : times.length === 1 ? `Bez odpovědi zůstala zpráva (${times[0]}).` : `Bez odpovědi zůstaly zprávy (${times.join('; ')}).`,
     /** Řádek zprávy bez odpovědi: kdy přišla a co v ní stojí. */
     message: (time: string, body: string) => `${time} · ${body}`,
     dismiss: 'Rozumím',

@@ -1,4 +1,5 @@
 import type { ApiClient, components, paths } from '@remeslobot/contracts';
+import { fullName } from '@/people/names/personNames';
 import { answer } from '@/api/answer';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 
@@ -6,6 +7,9 @@ type PeopleAnswer = paths['/companies/{company}/rooms/{room}/assignment/people']
 
 /** Člověk firmy, kterému jde místnost přiřadit: jméno, nebo aspoň identifikátor pro čtení. */
 export type AssignablePerson = PeopleAnswer['people'][number];
+
+/** Jak se člověk firmy ukáže v seznamu a ve větě po přiřazení: celé jméno, bez něj identifikátor. */
+export const assignableName = (person: AssignablePerson): string => fullName({ ...person, short_name: null });
 
 /** Stránka lidí v pořadí ID; `next_after` je kurzor další stránky, nebo `null`. */
 export type PeoplePage = { readonly people: readonly AssignablePerson[]; readonly next_after: string | null };

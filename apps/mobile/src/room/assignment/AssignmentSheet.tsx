@@ -1,5 +1,4 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { fullName } from '@/people/names/personNames';
 import { Button } from '@/ui/controls/button/Button';
 import { TextField } from '@/ui/controls/field/TextField';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
@@ -8,6 +7,7 @@ import { BottomSheet } from '@/ui/sheet/BottomSheet';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { assignmentTexts as texts } from './assignmentTexts';
+import { assignableName } from './assignmentSource';
 import { NEW_PERSON, type AssignmentState } from './useRoomAssignment';
 
 type Props = { assignment: AssignmentState };
@@ -49,14 +49,16 @@ function People({ assignment }: Props) {
       ) : (
         <DividedRows look="widget">
           {people.map((person) => (
-            <ListRow
-              key={person.id}
-              title={fullName({ ...person, short_name: null })}
-              {...(person.name !== null && person.identifier !== null ? { subtitle: person.identifier } : {})}
-              {...(busy === person.id ? { trailing: { kind: 'value', text: texts.assigning } } : {})}
-              hint={texts.assignHint}
-              onPress={() => choose(person)}
-            />
+            // Během přiřazení jsou řádky neaktivní: ťuknutí na jiný nic tiše neudělá.
+            <View key={person.id} accessibilityState={{ disabled: busy !== null }} pointerEvents={busy === null ? 'auto' : 'none'}>
+              <ListRow
+                title={assignableName(person)}
+                {...(person.name !== null && person.identifier !== null ? { subtitle: person.identifier } : {})}
+                {...(busy === person.id ? { trailing: { kind: 'value', text: texts.assigning } } : {})}
+                hint={texts.assignHint}
+                onPress={() => choose(person)}
+              />
+            </View>
           ))}
         </DividedRows>
       )}

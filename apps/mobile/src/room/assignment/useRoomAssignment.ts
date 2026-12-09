@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
 import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
-import { fullName } from '@/people/names/personNames';
 import { hasText } from '@/ui/bar/field/hasText';
 import type { AssignedRoom } from './assignmentReport';
-import type { AssignablePerson, AssignmentSource } from './assignmentSource';
+import { assignableName, type AssignablePerson, type AssignmentSource } from './assignmentSource';
 
 /** Co běží: přiřazení člověka s tímhle ID, nebo založení nového (`NEW_PERSON`). */
 export const NEW_PERSON = 'new';
@@ -25,6 +24,8 @@ export type AssignmentState = {
   readonly busy: string | null;
   /** Proč poslední přiřazení neprošlo. */
   readonly failure: string | null;
+  /** Věta serveru, že místnost mezitím přiřadil někdo jiný; zůstane, dokud ji řemeslník neodklepne. */
+  readonly conflict: string | null;
   /** Hotové přiřazení, o kterém Bára mluví, dokud ho řemeslník neodklepne. */
   readonly assigned: AssignedRoom | null;
   readonly show: () => void;
@@ -35,6 +36,7 @@ export type AssignmentState = {
   readonly changeName: (name: string) => void;
   readonly create: () => void;
   readonly dismiss: () => void;
+  readonly dismissConflict: () => void;
 };
 
 const asRejection = (error: unknown): Rejection => (isRejection(error) ? error : rejectionOf(error));
@@ -55,6 +57,7 @@ export function useRoomAssignment(source: AssignmentSource, newKey: () => string
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<string | null>(null);
   const [assigned, setAssigned] = useState<AssignedRoom | null>(null);
   const [assignWrite] = useState(() => new IdempotentWrite(newKey));
   const [createWrite] = useState(() => new IdempotentWrite(newKey));
@@ -108,8 +111,14 @@ export function useRoomAssignment(source: AssignmentSource, newKey: () => string
         assigningTo.current = null;
         creating.current = null;
       }
-      setFailure(rejection.message);
-      if (rejection.code === 'room_already_assigned') onAssigned();
+      if (rejection.code === 'room_already_assigned') {
+        // Po načtení má místnost člověka a list zmizí: větu ukáže panel i bez něj.
+        setConflict(rejection.message);
+        setOpen(false);
+        onAssigned();
+      } else {
+        setFailure(rejection.message);
+      }
     } finally {
       running.current = false;
       setBusy(null);
@@ -136,21 +145,26 @@ export function useRoomAssignment(source: AssignmentSource, newKey: () => string
     canCreate: hasText(name) && busy === null,
     busy,
     failure,
+    conflict,
     assigned,
     show: () => {
       setOpen(true);
-      setFailure(null);
       if (people === null) void read(null);
     },
-    close: () => setOpen(false),
+    // Chyba, kterou list ukazoval, je viděná; ta, co přišla po zavření, zůstane k novému otevření.
+    close: () => {
+      setOpen(false);
+      setFailure(null);
+    },
     more: () => void read(nextAfter),
     retryPeople: () => void read(people === null ? null : nextAfter),
-    choose: (person) => void attempt(person.id, () => assign(person.id, fullName({ ...person, short_name: null }))),
+    choose: (person) => void attempt(person.id, () => assign(person.id, assignableName(person))),
     changeName: setName,
     create: () => {
       const typed = name.trim();
       if (typed !== '') void attempt(NEW_PERSON, () => create(typed));
     },
     dismiss: () => setAssigned(null),
+    dismissConflict: () => setConflict(null),
   };
 }

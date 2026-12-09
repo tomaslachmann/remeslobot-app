@@ -18,6 +18,7 @@ const state = (overrides: Partial<AssignmentState> = {}): AssignmentState => ({
   canCreate: false,
   busy: null,
   failure: null,
+  conflict: null,
   assigned: null,
   show: noop,
   close: noop,
@@ -27,6 +28,7 @@ const state = (overrides: Partial<AssignmentState> = {}): AssignmentState => ({
   changeName: noop,
   create: noop,
   dismiss: noop,
+  dismissConflict: noop,
   ...overrides,
 });
 
@@ -58,6 +60,12 @@ export const Assigning: Story = { name: 'List · přiřazuju vybranému', args: 
 export const Typed: Story = { name: 'List · jméno nového vyplněné', args: { assignment: opened({ name: 'Eva Kučerová', canCreate: true }) } };
 export const Creating: Story = { name: 'List · zakládám nového', args: { assignment: opened({ name: 'Eva Kučerová', busy: NEW_PERSON }) } };
 export const Failed: Story = { name: 'List · přiřazení neprošlo', args: { assignment: opened({ failure: 'Tato místnost už má přiřazeného člověka.' }) } };
+
+/** Souběh: místnost mezitím přiřadil někdo jiný, po načtení má člověka; věta serveru zůstane, dokud ji řemeslník neodklepne. */
+export const Conflict: Story = {
+  name: 'Místnost mezitím přiřazena jinde',
+  render: () => <AssignmentPanel unassigned={false} assignment={state({ conflict: 'Tato místnost už má přiřazeného člověka.' })} now={new Date()} />,
+};
 
 /** Co Bára řekne hned po přiřazení: kolik zpráv přibylo a které zůstaly bez odpovědi. */
 export const Reports: Story = {

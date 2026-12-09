@@ -104,15 +104,13 @@ it('výběr člověka přiřadí místnost jemu; Bára hned řekne, kolik zpráv
 
   expect(writes()).toEqual([{ path: ASSIGN, body: { person_id: horakova } }]);
   expect(keys()).not.toContain('chybí');
-  expect(textsOf(screen)).toEqual(
-    expect.arrayContaining(['Přiřadila jsem místnost: Jana Horáková. Přibyly zprávy z místnosti (3). Bez odpovědi zůstala zpráva:', 'dnes 15:20 · Kape mi baterie, kdy byste mohl?']),
-  );
+  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Jana Horáková. Bez odpovědi zůstala zpráva (dnes 15:20).\ndnes 15:20 · Kape mi baterie, kdy byste mohl?');
   expect(byType(screen, 'Modal')).toEqual([]);
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
   expect(header(screen)).toBe('Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy');
 
   await tap(buttonNamed(screen, 'Rozumím'));
-  expect(textsOf(screen).some((text) => text.startsWith('Přiřadila jsem'))).toBe(false);
+  expect(textsOf(screen).some((text) => text.startsWith('Zprávy z místnosti'))).toBe(false);
 });
 
 it('člověk bez jména se v seznamu ukáže identifikátorem a věta po přiřazení taky', async () => {
@@ -121,7 +119,7 @@ it('člověk bez jména se v seznamu ukáže identifikátorem a věta po přiřa
   await tap(buttonNamed(screen, '+420 603 118 427'));
   await settle();
 
-  expect(textsOf(screen)).toContain('Přiřadila jsem místnost: +420 603 118 427. Přibyla zpráva z místnosti. Bez odpovědi nezůstala žádná.');
+  expect(textsOf(screen)).toContain('Zpráva z místnosti je teď u +420 603 118 427. Bez odpovědi nezůstala žádná.');
 });
 
 it('založení nového člověka ho založí se jménem z pole a místnost přiřadí jemu', async () => {
@@ -138,21 +136,64 @@ it('založení nového člověka ho založí se jménem z pole a místnost při�
     { path: PEOPLE, body: { name: 'Eva Kučerová' } },
     { path: ASSIGN, body: { person_id: dvorak } },
   ]);
-  expect(textsOf(screen)).toContain('Přiřadila jsem místnost: Eva Kučerová. Přibyly zprávy z místnosti (3). Bez odpovědi zůstala zpráva:');
+  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Eva Kučerová. Bez odpovědi zůstala zpráva (dnes 15:20).\ndnes 15:20 · Kape mi baterie, kdy byste mohl?');
 });
 
+const second = message('customer', 'sms', 'Ozvete se?', [4, 15, 40]);
+
 it.each([
-  ['žádná zpráva', 0, [], 'Přiřadila jsem místnost: Jana Horáková. Žádná zpráva nepřibyla.'],
-  ['všechny zodpovězené', 4, [], 'Přiřadila jsem místnost: Jana Horáková. Přibyly zprávy z místnosti (4). Bez odpovědi nezůstala žádná.'],
-  ['dvě bez odpovědi', 5, [unanswered, message('customer', 'sms', 'Ozvete se?', [4, 15, 40])], 'Přiřadila jsem místnost: Jana Horáková. Přibyly zprávy z místnosti (5). Bez odpovědi zůstaly zprávy (2):'],
-])('věta po přiřazení odpovídá datům ze serveru: %s', async (_, moved, messages, sentence) => {
+  ['žádná zpráva', 0, [], 'Místnost je teď u Jana Horáková.', []],
+  ['jedna zpráva, zodpovězená', 1, [], 'Zpráva z místnosti je teď u Jana Horáková. Bez odpovědi nezůstala žádná.', []],
+  ['všechny zodpovězené', 4, [], 'Zprávy z místnosti (4) jsou teď u Jana Horáková. Bez odpovědi nezůstala žádná.', []],
+  ['jedna bez odpovědi', 3, [unanswered], 'Zprávy z místnosti (3) jsou teď u Jana Horáková. Bez odpovědi zůstala zpráva (dnes 15:20).', [unanswered]],
+  ['dvě bez odpovědi', 5, [unanswered, second], 'Zprávy z místnosti (5) jsou teď u Jana Horáková. Bez odpovědi zůstaly zprávy (dnes 15:20; dnes 15:40).', [unanswered, second]],
+])('věta po přiřazení odpovídá větě serveru a datům: %s', async (_, moved, messages, sentence, listed) => {
   serveUnassigned({ assigned: () => assignment(moved, messages) });
   const screen = await openSheet();
   await tap(buttonNamed(screen, 'Jana Horáková, +420 777 123 456'));
   await settle();
 
+  const lines = listed.map(({ body, created_at }) => `dnes ${new Date(created_at).getHours()}:${String(new Date(created_at).getMinutes()).padStart(2, '0')} · ${body}`);
+  expect(textsOf(screen)).toContain([sentence, ...lines].join('\n'));
+  expect(textsOf(screen).some((text) => text.includes('Přiřadila jsem'))).toBe(false);
+});
+
+it('dvojí ťuknutí během běžícího přiřazení pošle jeden požadavek a ostatní řádky jsou neaktivní', async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const { writes } = serveUnassigned({ assigned: () => ({ status: 200, body: assignment(3, []).body }) });
+  const screen = await openSheet();
+  const target = buttonNamed(screen, 'Jana Horáková, +420 777 123 456');
+  await act(async () => {
+    target?.props.onPress();
+    target?.props.onPress();
+    release();
+    await gate;
+  });
+  await settle();
+
+  expect(writes()).toEqual([{ path: ASSIGN, body: { person_id: horakova } }]);
+});
+
+it('souběh: místnost mezitím přiřadil někdo jiný; věta serveru zůstane, i když místnost už člověka má, dokud ji řemeslník neodklepne', async () => {
+  const sentence = 'Tato místnost už má přiřazeného člověka.';
+  const { server, services } = fakeServices((request) => {
+    if (request.path.endsWith('/messages')) return { status: 200, body: { messages: [unanswered] } };
+    if (request.path === PEOPLE) return { status: 200, body: { people: companyPeople, next_after: null } };
+    if (request.path === ASSIGN) return { status: 422, body: { code: 'room_already_assigned', message: sentence } };
+
+    return { status: 200, body: server.requests.some(({ path }) => path === ASSIGN) ? room : hiddenRoom };
+  });
+  provideServices(services);
+  const screen = await openSheet();
+  await tap(buttonNamed(screen, 'Jana Horáková, +420 777 123 456'));
+  await settle();
+
+  expect(header(screen)).toBe('Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy');
   expect(textsOf(screen)).toContain(sentence);
-  expect(textsOf(screen).filter((text) => text.includes(' · ') && !text.startsWith('Místnost'))).toEqual(messages.map(({ body, created_at }) => `dnes ${new Date(created_at).getHours()}:${new Date(created_at).getMinutes()} · ${body}`));
+  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  await tap(buttonNamed(screen, 'Rozumím'));
+  expect(textsOf(screen)).not.toContain(sentence);
 });
 
 it('odmítnutí serveru se ukáže v listu, místnost zůstane bez člověka a další pokus je nová akce', async () => {
@@ -190,7 +231,7 @@ it('po výpadku sítě se zopakuje se stejným klíčem a založený člověk se
   const [created, assigned, retried] = keys();
   expect(retried).toBe(assigned);
   expect(assigned).not.toBe(created);
-  expect(textsOf(screen)).toContain('Přiřadila jsem místnost: Eva Kučerová. Přibyly zprávy z místnosti (3). Bez odpovědi nezůstala žádná.');
+  expect(textsOf(screen)).toContain('Zprávy z místnosti (3) jsou teď u Eva Kučerová. Bez odpovědi nezůstala žádná.');
 });
 
 it('když se lidé nenačtou, list řekne proč a „Zkusit znovu“ je načte', async () => {

@@ -145,6 +145,16 @@ it.each([
   expect(rows(screen)).toEqual(['15:07, Návrh pro Horákovou, navrhla, schválil jsi ty']);
 });
 
+it('potvrzení položky ceníku je „Uložení do ceníku“ s ikonou ceníku, ne „Krok“; zamítnuté má stejný název a „zamítl jsi“ (#1552)', async () => {
+  const confirmation = (id: string, kind: DrawerStep['kind'], outcome: 'approved' | 'declined') =>
+    step({ id, kind, command: 'confirm_price_list_item', proposal: { id, type: 'approval', outcome } });
+  const { screen } = await openLog(serving([confirmation('s-3', 'did', 'approved'), confirmation('s-2', 'proposed', 'declined'), confirmation('s-1', 'discarded', 'declined')]));
+
+  expect(rows(screen)).toEqual(['15:07, Uložení do ceníku, schválil jsi ty', '15:07, Uložení do ceníku, navrhla, zamítl jsi', '15:07, Uložení do ceníku, zahodila, zamítl jsi']);
+  // Zahozený řádek ikonu nemá (návrh 11h); provedený i navržený mají ikonu ceníku, ne obecnou.
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'coins' || name === 'checks')).toEqual(['coins', 'coins']);
+});
+
 it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše „zahodila“', async () => {
   const withdrawn = (id: string, kind: DrawerStep['kind'], reason: string | null) =>
     step({ id, kind, room_id: 'room-1', customer: horakova, message: message({ id, status: 'withdrawn', status_reason: reason }) });

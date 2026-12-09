@@ -8,13 +8,12 @@ use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\EntryView;
-use App\Domain\Conversation\Kinds\QuickReplies;
 use App\Domain\Conversation\Kinds\TextBody;
 
 /**
  * Odpověď parťáka řemeslníkovi: `{"text": …}`, celý text po streamu (režim `tradesman`, #219), s
  * přemýšlením `{"text": …, "thinking": {…}}`, když si Bára před odpovědí něco promýšlela (#705), a s rychlými odpovědmi
- * `{"text": …, "quick_replies": […]}`, když k ní nějaké připojila (#1816).
+ * `{"text": …, "quick_replies": […]}`, když odpověď končí otázkou s možnostmi (#1816).
  */
 final readonly class TextAssistantKind implements EntryKind
 {

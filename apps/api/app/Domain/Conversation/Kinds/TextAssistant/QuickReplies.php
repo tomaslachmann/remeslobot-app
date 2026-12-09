@@ -1,17 +1,19 @@
 <?php
 
-namespace App\Domain\Conversation\Kinds;
+namespace App\Domain\Conversation\Kinds\TextAssistant;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\EntryContent;
+use App\Domain\Conversation\Kinds\EntryKinds;
 
 /**
- * Rychlé odpovědi pod zprávou Báry (#1816, ADR 0049 zásada 8): 2 až 4 krátké věty v 1. osobě řemeslníka, které
- * k odpovědi připojila. Patří k té zprávě, nejsou to karty, nic nečeká a nemají stav. Uložené jsou v obsahu
- * odpovědi (`quick_replies`), aplikace je dostane jen u zprávy, po které nepřišla další. Kód hlídá jen tvar
- * (počet a délku), textu nerozumí (ADR 0041); ťuknutí je obyčejná zpráva řemeslníka, nic neschvaluje.
+ * Rychlé odpovědi pod zprávou Báry (#1816, ADR 0049 zásada 8): 2 až 4 krátké věty v 1. osobě řemeslníka, možnosti
+ * otázky, kterou Bára v rozhovoru položila do odpovědi (`ask_for_decision`). Patří k té zprávě, nejsou to karty, nic
+ * nečeká a nemají stav. Uložené jsou v obsahu odpovědi (`quick_replies`), aplikace je dostane jen u zprávy, po které
+ * nepřišla další. Kód hlídá jen tvar (počet a délku), textu nerozumí (ADR 0041); ťuknutí je obyčejná zpráva řemeslníka.
  */
 final class QuickReplies
 {
@@ -76,19 +78,35 @@ final class QuickReplies
 
     /**
      * Co aplikace u záznamu ukáže: uložené odpovědi, dokud po zprávě nepřišla další, ať řemeslníkova (jakýkoli druh
-     * záznamu, který píše on, {@see EntryKinds::writtenBy()}), nebo další odpověď téhož druhu; pak `null`. Dotaz jde jen
-     * u záznamu, který nějaké odpovědi má.
+     * záznamu, který píše on, {@see EntryKinds::writtenBy()}), nebo další odpověď Báry; pak `null`.
      *
      * @param  list<string>|null  $stored
+     * @param  int  $lastSeq  poslední takový záznam v rozhovoru uživatele ({@see self::lastSeqs()})
      * @return list<string>|null
      */
-    public static function offered(ConversationEntry $entry, ?array $stored): ?array
+    public static function offered(ConversationEntry $entry, ?array $stored, int $lastSeq): ?array
     {
-        if ($stored === null) {
-            return null;
-        }
-        $later = ConversationEntry::query()->where('user_id', $entry->user_id)->where('seq', '>', $entry->seq)->whereIn('kind', [$entry->kind, ...app(EntryKinds::class)->writtenBy(EntryAuthor::Tradesman)])->exists();
+        return $stored !== null && (int) $entry->seq >= $lastSeq ? $stored : null;
+    }
 
-        return $later ? null : $stored;
+    /**
+     * Poslední záznam, po kterém nabídka zmizí (odpověď Báry nebo cokoli od řemeslníka), v rozhovoru každého
+     * z uživatelů, jedním dotazem na celou stránku (review #1869 S2). Uživatel bez takového záznamu chybí.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, int>
+     */
+    public static function lastSeqs(array $userIds): array
+    {
+        $kinds = [TextAssistantKind::NAME, ...app(EntryKinds::class)->writtenBy(EntryAuthor::Tradesman)];
+
+        $last = [];
+        foreach (ConversationEntry::query()->whereIn('user_id', $userIds)->whereIn('kind', $kinds)->groupBy('user_id')->selectRaw('user_id, max(seq) as last_seq')->toBase()->get() as $row) {
+            if (is_string($row->user_id) && is_numeric($row->last_seq)) {
+                $last[$row->user_id] = (int) $row->last_seq;
+            }
+        }
+
+        return $last;
     }
 }

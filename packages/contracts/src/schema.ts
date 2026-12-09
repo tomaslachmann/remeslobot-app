@@ -1514,7 +1514,7 @@ export interface components {
                 text: string;
                 duration_ms: number;
             } | null;
-            /** @description Rychlé odpovědi pod touto zprávou Báry (#1816): 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
+            /** @description Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
             quick_replies?: string[];
         };
         /** ConversationSeenResource */

@@ -4,7 +4,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\Internal\TurnLoop;
-use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
@@ -74,9 +74,10 @@ it('tah nic nezapsal: karta předání je jako dnes, bez nových polí', functio
 });
 
 it('tah založil kartu ke schválení: předání na ni odkáže a nezdvojí ji, věta o ní se nepíše', function () {
-    $payload = ($this->failedTurn)([Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?'], id: 'call_ask'), $this->cost]);
-    $cards = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->get()
-        ->filter(fn (object $p) => json_decode($p->payload, true)['kind'] !== 'handoff')->pluck('id')->all());
+    // Otázka v rozhovoru kartu nezakládá (#1816), kartu tu založí dohoda.
+    $rule = ['kind' => 'free', 'sentence' => 'Cestu k Novákům počítej vždycky.', 'scope' => 'company', 'about_price_or_discount' => false];
+    $payload = ($this->failedTurn)([Reply::withToolCall(ProposeRuleTool::NAME, $rule, id: 'call_rule'), $this->cost]);
+    $cards = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->pluck('id')->all());
 
     expect($cards)->toHaveCount(1)
         ->and($payload['waiting_cards'])->toBe($cards)

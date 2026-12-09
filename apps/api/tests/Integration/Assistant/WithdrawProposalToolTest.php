@@ -8,7 +8,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
@@ -141,15 +140,6 @@ it('vlastní kartu z téhož rozhovoru Bára stáhne: řemeslník ji už nevidí
         ->and($proposal->answered_by)->toBeNull()
         ->and(withdrawToolWaits($this->scene, $card))->toBeFalse()
         ->and(TestCommand::$executed)->toBe([]);
-});
-
-it('otázku, kterou Bára položila v dřívějším tahu téhož rozhovoru, vezme zpátky stejně', function () {
-    TradesmanTurns::ask($this->scene, 'Kdy k Novákům?', [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Středu, nebo čtvrtek?', 'options' => ['středa', 'čtvrtek']]), Reply::withText('Zeptala jsem se.')]);
-    withdrawToolDrain();
-    $question = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole());
-
-    expect(withdrawToolAsk($this->scene, $question->id))->toBe([[WithdrawProposalTool::WITHDRAWN, false]])
-        ->and(Proposals::load($this->scene->company, $question->id)->status)->toBe(ProposalStatus::Withdrawn);
 });
 
 it('ID velkými písmeny je tatáž karta', function () {

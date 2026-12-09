@@ -7,6 +7,9 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
+use App\Domain\Assistant\Modes\AsksInAnswer;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -24,6 +27,9 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * Ptá se jím i Hlídač (#1157): myšlení mluví s řemeslníkem, ne se zákazníkem, a otázka jde bez schválení
  * (třída rizika je založení návrhu). Čekající otázky Hlídač nevidí, odkazy na ně nemá ani tady.
  * Odpověď na otázku z myšlení založí podnět (#1178) a další myšlení ji má ve složce, takže i tam platí {@see self::ASKED}.
+ *
+ * Kartu zakládá jen tam, kde v rozhovoru nikdo není (myšlení). V rozhovoru s řemeslníkem ({@see AsksInAnswer}) je otázka
+ * součást odpovědi Báry s možnostmi k ťuknutí a nic nečeká ({@see QuestionInAnswer}, #1816, ADR 0049 zásada 8).
  */
 final readonly class AskForDecisionTool implements TradesmanQuestionTool
 {
@@ -32,11 +38,10 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /**
      * TODO(#707): k ladění s promptfoo. „Každé rozhodnutí je samostatná otázka“ proti sdílenému textu
      * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu možností.
-     * Popis sdílí rozhovor s řemeslníkem i myšlení. V myšlení „napiš rovnou do odpovědi“ neplatí (text mimo
-     * nástroje nikdo nečte); vyvažují to instrukce Hlídače. Odpověď přijde i tam, v dalším myšlení (#1178).
+     * Popis sdílí rozhovor s řemeslníkem i myšlení. Kdy otázku položit a kdy napsat rovnou do odpovědi, říkají
+     * instrukce režimu (v myšlení text mimo nástroje nikdo nečte). Odpověď přijde i tam, v dalším myšlení (#1178).
      */
-    private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí; jeho odpověď ti přijde jako další vstup. '
-        .'Obyčejný doplňující dotaz napiš rovnou do odpovědi. '
+    private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí nebo ať vybere z možností; jeho odpověď ti přijde jako další vstup. '
         .'Každé rozhodnutí je samostatná otázka.';
 
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
@@ -46,7 +51,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /** Výsledek pro model: odpověď ještě nemá, tak s ní nepočítá. */
     public const string ASKED = 'Otázka je položená. Odpověď ještě nemáš, tak s ní zatím nepočítej; přijde jako další vstup.';
 
-    public function __construct(private TextQuestion $question) {}
+    public function __construct(private TextQuestion $question, private QuestionInAnswer $inAnswer, private TurnModes $modes) {}
 
     public function name(): string
     {
@@ -80,6 +85,6 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->question->ask($call, $run, self::ASKED);
+        return $this->modes->of($run->turn->mode) instanceof AsksInAnswer ? $this->inAnswer->ask($call, $run) : $this->question->ask($call, $run, self::ASKED);
     }
 }

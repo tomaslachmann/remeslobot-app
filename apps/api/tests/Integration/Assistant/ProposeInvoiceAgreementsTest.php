@@ -18,6 +18,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,9 @@ use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 /*
@@ -50,13 +53,17 @@ use Tests\Support\Rules;
  * | totéž, poslední faktura 7 dní hotově | Bára dostane dohody a 7 dní hotově z poslední faktury |
  * | druhé volání s lhůtou podle dohody | karta s ní, bez věty o poslední faktuře |
  * | řekl jen lhůtu, způsob ne, dohoda platí | nic se nezapíše; Bára dostane dohody a jen chybějící způsob |
+ * | totéž, poslední faktura hotově | jen chybějící způsob se zdrojem z poslední faktury |
+ * | volná dohoda u zakázky nebo pro celou firmu | vrátí se stejně jako dohoda u zákazníka |
+ * | koncept bez čekající karty (karta odmítnutá), úprava položek nebo `lines: null`, dohoda platí | nic se nezapíše |
  * | řemeslník u faktury řekl lhůtu i způsob | karta s nimi, dohod se neptá, dohoda se nemění |
  * | dohoda ukončená (`EndRule`) | jako bez dohod: karta 14 dní převodem |
  * | zákazník bez dohody | beze změny proti #1513: karta 14 dní převodem |
  * | čekající karta 30 dní hotově, pak dohoda a úprava položek bez podmínek | dohod se neptá, nová karta drží 30 dní hotově |
  * | `lines: null` bez konceptu, dohoda platí | nic se nezaloží, Bára dostane, ať pošle položky |
  * | `lines: null` nad čekající kartou, dohoda platí | dohod se neptá, karta drží podmínky |
- * | dohoda jiné firmy | neplatí: karta 14 dní převodem |
+ * | dohoda jiné firmy nebo jiného zákazníka téže firmy | neplatí: karta 14 dní převodem |
+ * | firma jen s výchozími dohodami (`DefaultAgreements`) | nejsou volné: karta 14 dní převodem bez kola navíc (review #1877 S1) |
  */
 
 uses(CleanDatabase::class);
@@ -140,6 +147,41 @@ it('dohoda platí a podmínky neřekl: nic se nezapíše, Bára dostane dohody a
     'poslední faktura 7 dní hotově' => [fn ($test) => ($test->issued)(Jobs::create($test->scene->company, $test->customer, 'Plot'), PaymentMethod::Cash, 7), [], 'due_days 7, payment_method cash'.AgreedPaymentTerms::LAST_INVOICE],
     'řekl jen lhůtu' => [fn () => null, ['due_days' => 10], 'payment_method cashless'],
     'řekl jen způsob' => [fn () => null, ['payment_method' => 'cash'], 'due_days 14'],
+    'poslední faktura hotově, řekl jen lhůtu' => [fn ($test) => ($test->issued)(Jobs::create($test->scene->company, $test->customer, 'Plot'), PaymentMethod::Cash, 7), ['due_days' => 10], 'payment_method cash'.AgreedPaymentTerms::LAST_INVOICE],
+]);
+
+it('volná dohoda u zakázky i pro celou firmu se vrátí jako dohoda u zákazníka', function (string $scope, Closure $scopeId) {
+    Rules::id(Rules::agree($this->scene->company, 'free', $scope, $scopeId($this), 'Splatnost vždycky 21 dní.'));
+
+    $outcome = ($this->direct)([]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toStartWith(sprintf(AgreedPaymentTerms::FROM_AGREEMENTS, 'due_days 14, payment_method cashless'))
+        ->and($outcome->text)->toContain('Splatnost vždycky 21 dní.')
+        ->and(($this->cards)())->toBe([]);
+})->with([
+    'zakázka' => ['job', fn ($test) => $test->job],
+    'firma' => ['company', fn () => null],
+]);
+
+it('koncept bez čekající karty: s dohodou úprava položek ani lines null nic nezapíše', function (Closure $input) {
+    $card = ($this->direct)([]);
+    Appointments::ok(Proposals::answer($this->scene->company, $this->scene->workerId, (string) $card->proposalId, ['decision' => 'decline']));
+    Turns::drainEvents();
+    ($this->agree)();
+    $written = ($this->written)();
+    $lines = CompanyContext::run($this->scene->company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('name')->all());
+
+    $outcome = ($this->direct)($input($this));
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toContain('Novák má splatnost vždycky 30 dní.')
+        ->and(($this->written)())->toBe($written)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('name')->all()))->toBe($lines)
+        ->and(array_column(($this->cards)(), 0))->toBe(['answered']);
+})->with([
+    'úprava položek' => [fn ($test) => ['lines' => ($test->more)()]],
+    'lines null' => [fn () => ['lines' => null]],
 ]);
 
 it('dohoda platí: Bára ji dostane, druhým voláním pošle lhůtu podle ní a karta vznikne bez věty o poslední faktuře', function () {
@@ -177,6 +219,12 @@ it('bez platné dohody beze změny proti #1513: karta 14 dní převodem', functi
     'zákazník bez dohody' => [fn () => null],
     'dohoda ukončená' => [fn ($test) => Appointments::ok(CompanyActions::run($test->scene->company, new EndRule(($test->agree)()), actor: Rules::tradesman($test->scene->company)))],
     'dohoda jiné firmy' => [fn () => Rules::id(Rules::agree(Companies::create('Svoboda'), 'free', 'company', null, 'Splatnost vždycky 30 dní.'))],
+    'dohoda jiného zákazníka' => [fn ($test) => Rules::id(Rules::agree($test->scene->company, 'free', 'person', People::create($test->scene->company, 'Petr Dvořák', '777000222'), 'Dvořák má splatnost vždycky 30 dní.'))],
+    'jen výchozí dohody firmy' => [function ($test) {
+        foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
+            Rules::id(CompanyActions::run($test->scene->company, $agreement, actor: Rules::tradesman($test->scene->company)));
+        }
+    }],
 ]);
 
 it('čekající karta drží své podmínky: dohoda uzavřená po ní se u úpravy položek neptá', function (Closure $input) {

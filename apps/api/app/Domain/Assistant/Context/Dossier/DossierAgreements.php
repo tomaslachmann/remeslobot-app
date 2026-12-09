@@ -33,13 +33,14 @@ final readonly class DossierAgreements
 
     public function __construct(private RulesInEffect $rules, private RuleKinds $kinds) {}
 
-    /** Blok dohod pro `$target` k okamžiku `$at`, začátky platnosti v pásmu firmy; `null`, když žádná dohoda neplatí. */
-    public function of(RuleTarget $target, CarbonImmutable $at, Timezone $timezone): ?string
+    /**
+     * Blok dohod pro `$target` k okamžiku `$at`, začátky platnosti v pásmu firmy; `null`, když žádná dohoda neplatí.
+     *
+     * @param  list<string>|null  $kinds  jen dohody těchto druhů ({@see self::inEffect()}); `null` = všech
+     */
+    public function of(RuleTarget $target, CarbonImmutable $at, Timezone $timezone, ?array $kinds = null): ?string
     {
-        $agreements = array_filter(
-            array_merge(...array_map(fn (RuleKind $kind) => $this->rules->all($kind->name(), $target, $at), $this->kinds->all())),
-            fn (RuleInEffect $rule) => $rule->source === RuleSource::Agreement,
-        );
+        $agreements = $this->inEffect($target, $at, $kinds);
         if ($agreements === []) {
             return null;
         }
@@ -47,8 +48,26 @@ final readonly class DossierAgreements
         return implode("\n", [self::HEADING, ...array_map(
             fn (RuleInEffect $rule) => '- ('.$rule->source->label().', rozsah '.$rule->scopeType.self::since($rule, $timezone).'): '
                 .$rule->source->cite($rule->sentence, self::FOLLOW),
-            array_values($agreements),
+            $agreements,
         )]);
+    }
+
+    /**
+     * Dohody řemeslníka (ne výchozí věty druhů), které pro `$target` k okamžiku `$at` platí: jediný výběr dohod pro
+     * složku, tah zákazníka i nástroje. `$kinds` je výběr podle druhu (třeba jen volné dohody bez výchozích dohod
+     * firmy), ne podle obsahu; `null` = všechny druhy.
+     *
+     * @param  list<string>|null  $kinds
+     * @return list<RuleInEffect>
+     */
+    public function inEffect(RuleTarget $target, CarbonImmutable $at, ?array $kinds = null): array
+    {
+        $kinds ??= array_map(fn (RuleKind $kind) => $kind->name(), $this->kinds->all());
+
+        return array_values(array_filter(
+            array_merge(...array_map(fn (string $kind) => $this->rules->all($kind, $target, $at), $kinds)),
+            fn (RuleInEffect $rule) => $rule->source === RuleSource::Agreement,
+        ));
     }
 
     private static function since(RuleInEffect $rule, Timezone $timezone): string

@@ -23,7 +23,7 @@ final readonly class AgreedPaymentTerms
         .'jinak %s.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string LAST_INVOICE = ' (z poslední faktury zákazníka; řekni mu to)';
+    public const string LAST_INVOICE = ' (z poslední faktury zákazníka; řekni to řemeslníkovi)';
 
     public function __construct(private JobCustomerAgreements $agreements) {}
 

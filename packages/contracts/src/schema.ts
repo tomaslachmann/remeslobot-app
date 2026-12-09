@@ -2242,6 +2242,13 @@ export interface components {
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
              */
             supersedes_id?: string;
+            /** @description Karta žádá o podpis zařízení (#1810, zpráva streamu `signature_requested`): `requested_by` je uživatel, který o podpis žádá, `requested_at` okamžik žádosti (ISO 8601 v UTC), `said` jeho slova, kterými s kartou v rozhovoru souhlasil (`null` u karty, která si o podpis řekla sama při vzniku z jeho pokynu). Žádost není schválení: karta dál čeká, souhlas jde jen podepsanou odpovědí jako po ťuknutí a po zrušení podpisu karta čeká dál. Platí jen pro obsah karty, ke kterému vznikla; chybí bez žádosti, po změně karty a u karty bez podpisu. */
+            signature_request?: {
+                /** Format: uuid */
+                requested_by: string;
+                requested_at: string;
+                said: string | null;
+            };
             /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
             morning_at?: string;
         };

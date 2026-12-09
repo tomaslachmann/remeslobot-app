@@ -40,6 +40,12 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
         .'Zápis píše Bára z řeči zákazníka a může ho doplnit firma: aplikace ho ukáže jako podklad z rozhovoru, ne jako výrok Báry ani závazek. '
         .'Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.';
 
+    /** Žádost o podpis karty (#1810). */
+    private const string SIGNATURE_REQUEST = 'Karta žádá o podpis zařízení (#1810, zpráva streamu `signature_requested`): `requested_by` je uživatel, který o podpis žádá, '
+        .'`requested_at` okamžik žádosti (ISO 8601 v UTC), `said` jeho slova, kterými s kartou v rozhovoru souhlasil (`null` u karty, která si o podpis řekla sama při vzniku z jeho pokynu). '
+        .'Žádost není schválení: karta dál čeká, souhlas jde jen podepsanou odpovědí jako po ťuknutí a po zrušení podpisu karta čeká dál. '
+        .'Platí jen pro obsah karty, ke kterému vznikla; chybí bez žádosti, po změně karty a u karty bez podpisu.';
+
     public function shouldHandle(Type $type): bool
     {
         return $type instanceof ObjectType && $type->name === OpenProposalResource::class;
@@ -117,6 +123,10 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'supersedes_id' => [
                 ...PayloadSchema::ID,
                 'description' => 'Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.',
+            ],
+            'signature_request' => [
+                ...PayloadSchema::object(['requested_by' => PayloadSchema::ID, 'requested_at' => ['type' => 'string'], 'said' => ['type' => ['string', 'null']]]),
+                'description' => self::SIGNATURE_REQUEST,
             ],
             'morning_at' => [
                 'type' => 'string',

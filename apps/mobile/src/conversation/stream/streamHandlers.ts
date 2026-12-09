@@ -94,6 +94,8 @@ const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {
     dispatch(turnHandlers, event, { ...context, turnId });
   },
   proposal_raised: (_, { refreshProposals }) => refreshProposals(),
+  // Žádost o podpis (#1810): karta ukáže žádost po obnově výpisu. TODO(#1811): nabídnout Face ID pro kartu sám.
+  signature_requested: (_, { refreshProposals }) => refreshProposals(),
 };
 
 export const handleStreamMessage = (message: ConversationStreamMessage, context: StreamContext) => dispatch(streamHandlers, message, context);

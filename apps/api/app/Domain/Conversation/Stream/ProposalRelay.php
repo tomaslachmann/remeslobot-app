@@ -7,6 +7,7 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Events\ProposalSignatureRequested;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -21,6 +22,9 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
  * ({@see RelayStreamMessage}): nedrží transakci a návrh nemůže shodit. Členy čte v kontextu firmy
  * události. Pád mezi commitem a předáním zprávu ztratí (kurzor je už posunutý a job se neopakuje);
  * aplikace návrh najde při další obnově výpisu.
+ *
+ * Žádost o podpis karty ({@see ProposalSignatureRequested}, #1810) dostane jen ten, kdo o podpis žádá, zprávou
+ * `signature_requested` s ID karty, stejnou cestou po commitu.
  *
  * TODO(#596): po zavedení rolí poslat zprávu jen členům, kteří návrh smí vidět.
  */
@@ -40,6 +44,13 @@ final readonly class ProposalRelay implements Consumer
 
     public function handle(StoredEvent $event): void
     {
+        if ($event->is(ProposalSignatureRequested::class)) {
+            /** @var array{requested_by: string} $payload schéma typu události */
+            $payload = $event->payload;
+            dispatch(new RelayStreamMessage($event->companyId, $payload['requested_by'], StreamMessage::signatureRequested($event->aggregateId)))->afterCommit();
+
+            return;
+        }
         if (! $event->is(ProposalRaised::class)) {
             return;
         }

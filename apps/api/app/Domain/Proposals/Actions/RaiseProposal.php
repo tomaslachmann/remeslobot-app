@@ -19,6 +19,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnCardCap;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\InformsOnly;
@@ -33,7 +34,8 @@ use Carbon\CarbonImmutable;
  * Obsah, subjekt a podpis ověří moduly druhu a subjektu; druh, který obsah doplňuje
  * ({@see CompletesPayload}), ho doplní před ověřením. Navazující krok naplánuje podle druhu.
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
- * volajícího podpis jen přidá, ubrat ho nemůže.
+ * volajícího podpis jen přidá, ubrat ho nemůže. Karta s podpisem z tahu rozhovoru řemeslníka
+ * ({@see TurnOrigins::conversationOwner()}) dostane hned žádost o podpis ({@see RequestSignature}, #1810).
  *
  * Pojistka proti opakování (#226): návrh s klíčem skupiny (`group_key`), pod kterým ve firmě už jiný
  * návrh čeká ({@see ProposalStatus::open()}), odmítne s důvodem `already_pending` a ID čekajícího návrhu
@@ -166,6 +168,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'requires_signature' => $requiresSignature,
             'turn_id' => $this->turnId,
         ]);
+        // Karta s podpisem z jeho pokynu v rozhovoru si o podpis řekne hned (#1810, zakladatel 6. 12. 2026: „Ano, hned“).
+        $owner = $requiresSignature && $this->turnId !== null ? app(TurnOrigins::class)->conversationOwner($this->turnId) : null;
+        if ($owner !== null) {
+            RequestSignature::record($context, $proposal, $owner, null);
+        }
 
         return ['proposal_id' => $proposal->id, 'payload_hash' => $proposal->payload_hash, 'status' => ProposalStatus::Pending->value];
     }

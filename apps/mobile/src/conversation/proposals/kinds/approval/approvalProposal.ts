@@ -6,16 +6,15 @@ import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 const texts = proposalTexts.approval;
 
 /** Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde. */
-type CommandFace = { readonly sentence?: string; readonly preview?: string };
+type CommandFace = { readonly sentence?: string; readonly preview?: string; readonly toCustomer?: boolean };
 
-const replyTextOf = ({ reply }: ProposalAnswer) => {
+const replyTextOf = (input: ProposalAnswer) => {
+  const { reply } = input;
   const text = typeof reply === 'object' && reply !== null && !Array.isArray(reply) ? reply.text : undefined;
 
-  return typeof text === 'string' ? { preview: text } : {};
+  // Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038).
+  return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
-
-/** Odpověď Báry zákazníkovi (`reply`) ani zpráva zahájená Bárou (`assistant`) od řemeslníka neodcházejí; jeho jménem jde jen `tradesman` (#1038). */
-const sentByTradesman = ({ initiated_by }: ProposalAnswer) => initiated_by === 'tradesman';
 
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
 const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
@@ -57,9 +56,8 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
+  const { sentence: ownSentence, preview, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
   const sentence = text ?? ownSentence;
-  const input = Array.isArray(command.input) ? {} : command.input;
   if (sentence === undefined) return null;
   const { approval, replies } = choicesFrom(
     options,
@@ -78,7 +76,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
       },
     },
     ...(approval ? { approval: signed ? signedApproval(approval) : approval } : {}),
-    ...(preview !== undefined && command.type === 'customer_reply' && sentByTradesman(input) ? { toCustomer: true } : {}),
+    ...(toCustomer ? { toCustomer } : {}),
     replies,
   };
 };

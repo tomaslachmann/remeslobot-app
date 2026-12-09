@@ -10,11 +10,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -80,7 +80,7 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
     /** Zákazník dokladu, jak ho ukazují karty plateb (zápis i storno). */
     public static function customer(Document $document): string
     {
-        return Person::query()->with('identifiers')->findOrFail(Job::query()->findOrFail($document->job_id)->customer_person_id)->cardLabel();
+        return Person::query()->with('identifiers')->findOrFail(DocumentCustomer::of($document))->cardLabel();
     }
 
     public function validate(array $input, SubjectRef $subject): void

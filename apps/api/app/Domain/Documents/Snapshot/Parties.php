@@ -5,13 +5,14 @@ namespace App\Domain\Documents\Snapshot;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobCustomer;
+use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Document;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Person;
 
 /**
  * Strany dokladu zafixované při vystavení (ADR 0003 a 0039): dodavatel z údajů firmy a odběratel (CONTEXT:
- * Odběratel) ze zákazníka zakázky. Pozdější změna firmy ani zákazníka vystavený doklad nezmění. Snapshot je
+ * Odběratel) ze zákazníka dokladu. Pozdější změna firmy ani zákazníka vystavený doklad nezmění. Snapshot je
  * osobní údaj: patří jen do dokladu, ne do logu událostí.
  *
  * Obě strany mají stejný tvar jména, IČO, DIČ a adresy po částech; chybějící údaj je `null`. Povinné údaje stran
@@ -44,15 +45,15 @@ final class Parties
     }
 
     /**
-     * Zákazník zakázky `$jobId` ve firmě z kontextu s fakturačními údaji (CONTEXT: Fakturační údaje člověka), jak je
+     * Zákazník dokladu `$document` ({@see DocumentCustomer}) ve firmě z kontextu s fakturačními údaji (CONTEXT: Fakturační údaje člověka), jak je
      * má v okamžiku vystavení. Jméno odběratele je fakturační název (obchodní firma, na kterou si zákazník nechá
      * fakturovat); bez něj jméno člověka (`display_name`), které u OSVČ i u firmy jako člověka sedí.
      *
      * @return array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
      */
-    public static function buyer(string $jobId): array
+    public static function buyer(Document $document): array
     {
-        $person = AggregateLookup::find(Person::class, JobCustomer::of($jobId));
+        $person = AggregateLookup::find(Person::class, DocumentCustomer::of($document));
         $billing = BillingDetails::of($person);
 
         return [

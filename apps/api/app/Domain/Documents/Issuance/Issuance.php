@@ -61,7 +61,7 @@ final class Issuance
         $issueDate = $company->timezone->localDate($issuedAt);
         $year = $issueDate->year;
         $supplier = Parties::supplier($company, $content->payment->bankAccount);
-        $buyer = Parties::buyer($document->job_id);
+        $buyer = Parties::buyer($document);
         RequiredDetails::check($supplier, $buyer, $content->lines);
         $type = app(DocumentTypes::class)->get($document->doc_type);
         if (! $type->payableFits($content->totals->total, $content->totals->payable, $content->payment->method)) {

@@ -88,7 +88,7 @@ final class InvoiceCardInput
         $lines = $priced->content();
         $totals = $priced->totals->toArray();
         $supplier = Parties::supplier(Company::current(), $terms?->bankAccount);
-        $facts = new InvoiceDraftFacts($draft, $day, $lines, $supplier, Parties::buyer($draft->job_id), $terms, $paymentRejection);
+        $facts = new InvoiceDraftFacts($draft, $day, $lines, $supplier, Parties::buyer($draft), $terms, $paymentRejection);
 
         return [
             'document_id' => $draft->id,

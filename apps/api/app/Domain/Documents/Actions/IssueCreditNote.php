@@ -18,11 +18,11 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
 use App\Domain\Documents\CreditNotes\InvoiceCredits;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
@@ -96,7 +96,7 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
 
     public function customerId(): string
     {
-        return JobCustomer::of(AggregateLookup::find(Document::class, $this->documentId)->job_id);
+        return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
     }
 
     /** @throws Rejection */

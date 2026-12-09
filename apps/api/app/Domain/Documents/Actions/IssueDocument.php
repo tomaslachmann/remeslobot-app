@@ -14,6 +14,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
@@ -21,7 +22,6 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -100,7 +100,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
 
     public function customerId(): string
     {
-        return JobCustomer::of(AggregateLookup::find(Document::class, $this->documentId)->job_id);
+        return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
     }
 
     /** @throws Rejection */
@@ -132,7 +132,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     /** Odběratel zakázky je ten z karty (bez karty se neporovnává). Pořadí klíčů z JSONB nehraje roli. */
     private function sameBuyer(Document $document): bool
     {
-        return $this->expectedBuyer === null || CanonicalJson::encode(Parties::buyer($document->job_id)) === CanonicalJson::encode($this->expectedBuyer);
+        return $this->expectedBuyer === null || CanonicalJson::encode(Parties::buyer($document)) === CanonicalJson::encode($this->expectedBuyer);
     }
 
     /**

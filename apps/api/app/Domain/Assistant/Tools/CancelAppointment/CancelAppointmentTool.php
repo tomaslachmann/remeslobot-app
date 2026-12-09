@@ -9,6 +9,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -38,7 +39,8 @@ use App\Support\Time\SpokenTime;
  * Zrušení termínu se zprávou zákazníkovi z věty řemeslníka (#1602, story #1597 UC-4): `cancel_appointment(said,
  * appointment_id, text, claims)`. Řemeslník řekne „Nováka ve středu zruš, nestihnu to“ a Bára založí kartu se zněním
  * zprávy (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“). Po schválení řetěz termín zruší (domluvený)
- * nebo stáhne (nabídka čekající na zákazníka) a pak odešle zprávu; když zrušení selže, zpráva neodejde.
+ * nebo stáhne (nabídka čekající na zákazníka) a pak odešle zprávu; když zrušení selže, zpráva neodejde. S platnou dohodou
+ * o termínech kartu hned schválí dohoda ({@see CardByAgreement}, #1613 část C) a provede se tentýž řetěz jako po ťuknutí.
  *
  * Třída rizika je založení návrhu ({@see RaiseProposal}) jako u `offer_appointment`: nástroj jen založí kartu, zruší a
  * napíše až schválení, takže režim řemeslníka zákazníkovi sám nepíše (invariant §1.3, `TradesmanModeTest`). Třídu
@@ -54,7 +56,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 {
     public const string NAME = 'cancel_appointment';
 
-    private const string DESCRIPTION = 'Zruší termín a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho zrušíš („Nováka ve středu zruš, nestihnu to“). Domluvený termín se zruší, nabídka, která čeká na zákazníka, se stáhne. Vznikne karta se zprávou: termín se zruší a zpráva odejde, až ji schválí. '
+    private const string DESCRIPTION = 'Zruší termín a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho zrušíš („Nováka ve středu zruš, nestihnu to“). Domluvený termín se zruší, nabídka, která čeká na zákazníka, se stáhne. Vznikne karta se zprávou: termín se zruší a zpráva odejde, až ji schválí on, nebo hned dohoda o termínech. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. Když jen přemýšlí nahlas, nevolej to. '
         .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: v 1. osobě, krátce a slušně, nic, co neřekl, nepřidávej. Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Do claims dej jeho zprávy, o které se zpráva opírá. '
         .'Když termín zapsal omylem a zákazník o něm nic neví, volej '.CancelMistakenAppointmentTool::NAME.'.';
@@ -78,7 +80,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
 
     public function name(): string
     {
@@ -133,7 +135,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+            return $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
@@ -146,7 +148,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         [$deferral, $message] = $card;
 
         return app(DictationCheck::class)->refusal($call, $run, $message)
-            ?? ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
+            ?? $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
     }
 
     /**

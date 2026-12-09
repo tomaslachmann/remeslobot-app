@@ -40,6 +40,9 @@ final readonly class CardOutcomes
     /** Odpověď za něj zapsala Bára podle jeho zpráv v rozhovoru (`answer_card`, `close_handoff`). */
     public const string VIA_CONVERSATION = 'conversation';
 
+    /** Neodpověděl on: kartu podle dohody o samostatnosti vyřídila Bára sama ({@see Answer::byAgreement()}, #1613 část C). */
+    public const string VIA_AGREEMENT = 'agreement';
+
     public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
@@ -88,9 +91,9 @@ final readonly class CardOutcomes
 
     /**
      * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce), a kudy odpověď přišla
-     * (`answered_via`: odpověď z rozhovoru nese jeho zprávy, {@see Answer::messageOf()}, odpověď z karty ne; #1828).
-     * TODO(#1613): část C přidá odpověď dohody. Odpověď nese i fakta výsledku (číslo dokladu, co neodešlo), proto
-     * ji má i výsledek od systému. Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy
+     * (`answered_via`: odpověď z rozhovoru nese jeho zprávy, {@see Answer::messageOf()}, odpověď z karty ne; #1828;
+     * odpověď dohody nese znak dohody, {@see Answer::byAgreement()}). Odpověď nese i fakta výsledku (číslo dokladu,
+     * co neodešlo), proto ji má i výsledek od systému. Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy
      * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
      * orchestrátora k review #1177 L3-2).
      *
@@ -109,8 +112,22 @@ final readonly class CardOutcomes
             'text' => $this->wording->of($proposal),
             'answer' => $own ? $this->wording->answer($proposal) : null,
             // Kartu, kterou nevyřídil člen firmy (stažení systémem nebo zákazníkem), nikdo z firmy neodpověděl.
-            'answered_via' => $own && $decided ? (Answer::messageOf($proposal->answer ?? []) === null ? self::VIA_CARD : self::VIA_CONVERSATION) : null,
+            'answered_via' => $own && $decided ? self::via($proposal->answer ?? []) : null,
         ];
+    }
+
+    /**
+     * Kudy přišla odpověď člena firmy na kartu: dohoda, rozhovor (nese jeho zprávy), nebo karta.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    private static function via(array $answer): string
+    {
+        return match (true) {
+            Answer::byAgreement($answer) => self::VIA_AGREEMENT,
+            Answer::messageOf($answer) !== null => self::VIA_CONVERSATION,
+            default => self::VIA_CARD,
+        };
     }
 
     /**

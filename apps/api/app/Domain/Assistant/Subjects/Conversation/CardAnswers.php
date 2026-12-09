@@ -130,9 +130,9 @@ final readonly class CardAnswers
 
     /**
      * Jediná definice, kdy je výsledek karty od systému jeho výrokem (ADR 0049 zásada 9: ťuknutí je jeho zpráva, #1828):
-     * výsledek v jeho rozhovoru u karty, kterou na kartě vyřídil on sám (rozhodl on a odpověď nenese jeho zprávy
-     * z rozhovoru), a jen když jeho uložená slova ({@see Answer::wordsOf()}: vybraná možnost) jsou i to, co karta říká,
-     * že odpověděl ({@see SpokenAnswerType::spokenAnswer()}). Text, který zapsal kód (znění výsledku, „Schváleno…“), ani
+     * výsledek v jeho rozhovoru u karty, kterou na kartě vyřídil on sám (rozhodl on, odpověď nenese jeho zprávy
+     * z rozhovoru a nezapsala ji dohoda, {@see Answer::byAgreement()}, #1613 část C), a jen když jeho uložená slova
+     * ({@see Answer::wordsOf()}: vybraná možnost) jsou i to, co karta říká, že odpověděl ({@see SpokenAnswerType::spokenAnswer()}). Text, který zapsal kód (znění výsledku, „Schváleno…“), ani
      * kód možnosti, který karta řekne jinak (karta učení), jeho slova nejsou (#1823). Jinak `null`. Čte ji vstup tahu
      * (text a `id` pro tvrzení, z textu pak kontrola jeho slov `HisWordsInTurn`) i opora tvrzení `tradesman_said`.
      */
@@ -143,7 +143,8 @@ final readonly class CardAnswers
 
         return $this->kinds->stored($entry->kind) instanceof SystemInput
             && $words !== null && Answer::messageOf($answer) === null && $words === $type->spokenAnswer($proposal)
-            // TODO(#1613): odpověď dohody (část C) jeho výrok není, i když rozhodne za něj.
+            // Odpověď dohody jeho výrok není, i když `answered_by` je on: dohoda jedná za něj.
+            && ! Answer::byAgreement($answer)
             && $this->cards->decider($proposal) === strtolower($entry->user_id)
             ? $words : null;
     }

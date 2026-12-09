@@ -9,7 +9,6 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
@@ -19,6 +18,7 @@ use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -33,9 +33,11 @@ use Closure;
  *
  * Třída rizika jako u zrušení a uvolnění: na potvrzení, dokud řemeslník oblast nepovolí ({@see ConfirmUntilGranted}).
  * Bára ji bez povolení provede jen ze schválené karty se zprávou; zrušení omylu bez zprávy je
- * {@see CancelMistakenAppointment}. Verze je povinná: ruší se termín ve verzi, kterou karta ukázala.
+ * {@see CancelMistakenAppointment}. Verze je povinná: ruší se termín ve verzi, kterou karta ukázala. Patří do oblasti
+ * termínů ({@see InAppointmentsArea}; zakladatel 8. 12. 2026: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu
+ * zrušení hned schválí dohoda (#1613 část C).
  */
-final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
+final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, InAppointmentsArea
 {
     /** Termín už začal nebo proběhl. */
     public const string STARTED = 'appointment_started';

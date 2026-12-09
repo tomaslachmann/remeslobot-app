@@ -13,6 +13,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
@@ -30,9 +31,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * zakladatel 4. 12. 2026: „Odmítnout a zeptat (Doporučeno)“) ho držet nesmí. Hlídá to při vzniku karty
  * {@see self::ensureFree()} a při provedení akce pod zámkem pracovníka (`clearOfPending`), takže stav, který se mezi
  * kartou a schválením změnil, kartu ukončí pravdivým selháním a zpráva zákazníkovi neodejde (řetěz na prvním selhání
- * skončí). Zakázka musí patřit zákazníkovi místnosti karty, ať zpráva jde tomu, komu se čas drží.
+ * skončí). Zakázka musí patřit zákazníkovi místnosti karty, ať zpráva jde tomu, komu se čas drží. Kartu smí schválit
+ * dohoda o termínech, která podržení pro zákazníka zakázky povolí ({@see GrantedByAgreement}, #1613 část C).
  */
-final readonly class HoldForCustomerCommand implements ChainableCommand
+final readonly class HoldForCustomerCommand implements ChainableCommand, GrantedByAgreement
 {
     public const string NAME = 'hold_for_customer';
 
@@ -111,12 +113,26 @@ final readonly class HoldForCustomerCommand implements ChainableCommand
         return Actor::tradesman($command->companyId, $command->approvedBy);
     }
 
+    public function grantedActions(array $input): array
+    {
+        return [self::hold($input)];
+    }
+
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
+        return $this->actions->run($actor, self::hold($command->input), $command->idempotencyKey);
+    }
+
+    /**
+     * Podržení, které příkaz z ověřeného vstupu provede.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function hold(array $input): HoldAppointment
+    {
         /** @var array{job_id: string, worker_user_id: string, kind: string, parts: list<array<string, string>>} $input ověřený vstup */
-        $input = $command->input;
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return $this->actions->run($actor, new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true), $command->idempotencyKey);
+        return new HoldAppointment($input['job_id'], $input['worker_user_id'], AppointmentKind::from($input['kind']), $parts, clearOfPending: true);
     }
 }

@@ -12,6 +12,7 @@ use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
@@ -68,6 +69,21 @@ final class Decisions
     public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null, bool $awaitedInTurn = false): array
     {
         return self::forUser($context, $proposalId, $answer, ['said' => $said, 'message' => $message, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+    }
+
+    /**
+     * Kartu vyřídí dohoda o samostatnosti (#1613 část C; zakladatel 8. 12. 2026: „Kartu schválí dohoda“): stejné
+     * rozhodnutí a vyřízení jako {@see self::answerForUser()}, bez jeho zpráv a slov, se znakem {@see Answer::BY_AGREEMENT}
+     * vedle odpovědi, ať odpověď dohody není jeho výrok. Jestli dohoda platí, hlídá volající akce.
+     *
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function answerByAgreement(ActionContext $context, string $proposalId, array $answer, bool $awaitedInTurn = false): array
+    {
+        return self::forUser($context, $proposalId, $answer, [Answer::BY_AGREEMENT => true, CardConversation::AWAITED => $awaitedInTurn ?: null]);
     }
 
     /**

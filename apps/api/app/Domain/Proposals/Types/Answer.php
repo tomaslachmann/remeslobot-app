@@ -9,6 +9,13 @@ namespace App\Domain\Proposals\Types;
 final readonly class Answer
 {
     /**
+     * Pole vedle uložené odpovědi: kartu podle dohody o samostatnosti vyřídila Bára sama, řemeslník neodpověděl
+     * (#1613 část C). Zapisuje ho `Decisions::answerByAgreement`; čte {@see self::byAgreement()}.
+     * TODO(#1819): mobil u karty vyřízené dohodou ukazuje „Tvoje odpověď: …“ (apps/mobile/src/conversation/proposals/proposalTexts.ts); popisek podle by_agreement, znění schvaluje zakladatel.
+     */
+    public const string BY_AGREEMENT = 'by_agreement';
+
+    /**
      * @param  array<string, mixed>  $value
      */
     public function __construct(
@@ -52,5 +59,16 @@ final readonly class Answer
         $message = $answer['message'] ?? null;
 
         return is_string($message) ? $message : null;
+    }
+
+    /**
+     * Odpověděla podle dohody Bára sama ({@see self::BY_AGREEMENT})? Pak to není jeho odpověď ani výrok, i když
+     * `answered_by` je on: dohoda jedná za něj.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function byAgreement(array $answer): bool
+    {
+        return ($answer[self::BY_AGREEMENT] ?? null) === true;
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Documents\Actions\IssueCreditNote;
@@ -31,6 +32,8 @@ use Tests\Support\Risk\UndeclaredCommit;
 function approvedActionAreas(): array
 {
     return [
+        // Zrušení termínu z pokynu řemeslníka: zakladatel 8. 12. 2026 „Vše do termínů (Doporučeno)“ (#1613 část C).
+        CancelForTradesman::class => 'appointments',
         // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
         HoldAppointment::class => 'appointments',
     ];

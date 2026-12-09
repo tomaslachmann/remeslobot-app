@@ -224,6 +224,9 @@ function approvedActionClasses(): array
         // Úprava potvrzené položky (#525, zakladatel 8. 12. 2026: „Nová akce pro změnu názvu, jednotky nebo DPH potvrzené položky, s podpisem jako změna ceny.“).
         'App\Domain\PriceList\Actions\EditConfirmedPriceListItem' => $settings,
         'App\Domain\PriceList\Actions\RetirePriceListItem' => $settings,
+        // Kartu z pokynu řemeslníka vyřídí dohoda (#1613 část C, zakladatel 8. 12. 2026: „Kartu schválí dohoda (Doporučeno)“):
+        // sama nic neposílá, jestli dohoda platí, rozhodne akce bránou dohod; třídu rizika zvolila implementace jako u odpovědi větou.
+        'App\Domain\Proposals\Actions\AnswerCardByAgreement' => ['free_for_user'],
         // Odpověď na kartu termínu větou (#1604): totéž jako ťuknutí, řemeslník to řekl sám; sama nic neposílá.
         'App\Domain\Proposals\Actions\AnswerCardBySentence' => ['free_for_user'],
         // Zavření předání v rozhovoru (#616): sama nic neposílá, jedná jen ten, kdo jedná za uživatele.

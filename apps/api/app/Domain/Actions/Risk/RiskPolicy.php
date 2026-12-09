@@ -82,18 +82,30 @@ final readonly class RiskPolicy
             return $outsideJob;
         }
         if ($action instanceof ConcernsCustomer) {
+            // Zákazník jednou: tatáž hodnota pro rozhodnutí i pro rozsah stropu.
             $customerId = $action->customerId();
             $decision = $this->decide($actor, $action::class, $customerId);
-
             $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
             $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
 
             return $ceiling->scopeRefusal($decision, $inScope) ?? $ceiling->refusal($decision);
         }
 
-        return $ceiling->refusal($action instanceof ConcernsNoCustomer
-            ? $this->decide($actor, $action::class)
-            : $this->fold($actor, $action::class, fn (): bool => false));
+        return $ceiling->refusal($this->decideAction($actor, $action));
+    }
+
+    /**
+     * Rozhodnutí pro skutečnou akci: povolení oblasti v rozsahu jejího zákazníka ({@see ConcernsCustomer}), akce
+     * výslovně bez zákazníka ({@see ConcernsNoCustomer}) jen s povoleními pro všechny. Akce, která neřekne ani jedno,
+     * povolení oblasti nedostane (fail-closed, review #348 S3). Čte ho strop verdiktu i schválení karty dohodou.
+     */
+    public function decideAction(Actor $actor, Action $action): RiskDecision
+    {
+        return match (true) {
+            $action instanceof ConcernsCustomer => $this->decide($actor, $action::class, $action->customerId()),
+            $action instanceof ConcernsNoCustomer => $this->decide($actor, $action::class),
+            default => $this->fold($actor, $action::class, fn (): bool => false),
+        };
     }
 
     /**

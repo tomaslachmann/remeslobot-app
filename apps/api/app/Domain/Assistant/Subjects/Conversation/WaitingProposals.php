@@ -17,7 +17,8 @@ use App\Support\Tenancy\UserContext;
  * druh, stav, kdy vznikl a obsah ({@see EntryDigest::proposal()}), termíny, na které odkazuje, a kdo a co
  * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá). `id` je stejné jako `proposal_id` v historii,
  * takže parťák pozná kartu, na kterou se řemeslník ptá. U karty, na kterou smí Bára odpovědět za něj podle jeho věty
- * (`answer_card`, #1809), i odpovědi, které karta nabízí k ťuknutí (`answer_choices`), jestli bere jeho vlastní slova
+ * (`answer_card`, #1809), i na co se karta ptá a co znamenají její možnosti (`answer_question`, {@see ProposalTypes::sentenceQuestionOf()},
+ * review #1855 B1), odpovědi, které karta nabízí k ťuknutí (`answer_choices`), jestli bere jeho vlastní slova
  * (`answer_own_words`) a jestli souhlas chce podpis (`requires_signature`); říká to druh karty
  * ({@see ProposalTypes::sentenceAnswersOf()}), popis nástroje proto druhy nevyjmenovává. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
@@ -87,13 +88,15 @@ final readonly class WaitingProposals
     /**
      * Odpovědi větou; u karty s podpisem i `requires_signature`, ať model souhlas větou nezkouší naslepo (review #1812 L1).
      *
-     * @return array{answer_choices?: list<array<string, mixed>>, answer_own_words?: bool, requires_signature?: true} nic u karty, na kterou se větou neodpovídá
+     * @return array{answer_question?: string, answer_choices?: list<array<string, mixed>>, answer_own_words?: bool, requires_signature?: true} nic u karty, na kterou se větou neodpovídá
      */
     private function answers(Proposal $proposal): array
     {
         $answers = $this->types->sentenceAnswersOf($proposal);
+        $question = $this->types->sentenceQuestionOf($proposal);
 
         return $answers === null ? [] : [
+            ...($question === null ? [] : ['answer_question' => $question]),
             'answer_choices' => $answers->choices,
             'answer_own_words' => $answers->freeTextField !== null,
             ...($proposal->requires_signature ? ['requires_signature' => true] : []),

@@ -7,6 +7,7 @@ use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Support\Registry\Named;
 
@@ -149,8 +150,9 @@ interface QuestionContent extends Named
     public function leavesCustomerWaiting(array $answer): bool;
 
     /**
-     * Znění otázky jen pro navazující tah (#1073): obsah, jehož odpověď zprávou v rozhovoru není,
-     * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see plainQuestion()}.
+     * Znění otázky pro navazující tah (#1073): obsah, jehož odpověď zprávou v rozhovoru není,
+     * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see plainQuestion()}. Bere ho i výpis čekajících karet
+     * pro odpověď větou, když obsah {@see plainQuestion()} nemá ({@see ProposalTypes::sentenceQuestionOf()}, #1809).
      *
      * @param  array<string, mixed>  $payload  ověřený obsah
      */

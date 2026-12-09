@@ -3,6 +3,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { networkFailure } from '@/api/rejection';
 import { createQueryClient } from '@/query/createQueryClient';
+import { memoryAssignment } from './assignment/stories/assignmentSamples';
+import { useRoomAssignment } from './assignment/useRoomAssignment';
 import { useRoomComposer } from './composer/useRoomComposer';
 import { useRoomHistoryOf } from './history/useRoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
@@ -122,8 +124,10 @@ function RoomWithHistory({ source, jobId }: Props) {
   const { state, history } = useRoomHistoryOf(source, storyRoom, jobId);
   const [now] = useState(() => new Date());
   const composer = useRoomComposer(history, state.room, newKey);
+  const [assignmentSource] = useState(() => memoryAssignment());
+  const assignment = useRoomAssignment(assignmentSource, newKey, history.refreshRoom);
 
-  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} />;
+  return <RoomView state={state} composer={composer} assignment={assignment} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} />;
 }
 
 /** Každý příběh má vlastní cache, ať si příběhy historii nepůjčují. */
@@ -163,7 +167,7 @@ export const PlnaStranka: Story = { name: 'Plná stránka', args: { source: memo
 /** Místnost, ve které se ještě nic nenapsalo. */
 export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };
 
-/** Hovor ze skrytého čísla: volající zprávy nevidí a člověk v místnosti není. */
+/** Hovor ze skrytého čísla: volající zprávy nevidí a člověk v místnosti není; „Přiřadit člověka“ přiřadí v paměti (#477). */
 export const SkryteCislo: Story = {
   name: 'Skryté číslo',
   args: { source: memory([{ id: 'h1', author_kind: 'customer', ...nobody, status: null, channel: 'phone', body: 'Vzkaz: ozvěte se.', job_id: null, created_at: at(0, 10, 5) }], hiddenRoom) },

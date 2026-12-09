@@ -21,6 +21,16 @@ it('ťuknutí na řádek otevře detail', async () => {
   expect(onPress).toHaveBeenCalledOnce();
 });
 
+it('neaktivní řádek ťuknutí nepustí a čtečce řekne, že je nedostupný', async () => {
+  const onPress = vi.fn();
+  const row = await renderNative(<ListRow title="Jana Horáková" onPress={onPress} disabled />);
+
+  await tap(byLabel(row, 'Jana Horáková'));
+
+  expect(onPress).not.toHaveBeenCalled();
+  expect(byLabel(row, 'Jana Horáková')?.props.accessibilityState).toEqual({ disabled: true });
+});
+
 it('řádek s ťuknutím a bez obsahu vpravo má šipku, řádek bez ťuknutí ne', async () => {
   const opens = await renderNative(<ListRow leading={jana} title="Jana Horáková" onPress={vi.fn()} />);
   const plain = await renderNative(<ListRow leading={jana} title="Jana Horáková" />);

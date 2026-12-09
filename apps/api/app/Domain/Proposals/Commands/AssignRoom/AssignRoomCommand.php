@@ -41,9 +41,9 @@ final readonly class AssignRoomCommand implements InternalCommand, LabelsKind, R
     public const string NAME = 'assign_room';
 
     /** Doplněk věty souhlasu: kolik zpráv přibylo a u koho jsou. */
-    private const string MOVED = 'Zprávy z místnosti (%d) jsou teď u %s.';
+    private const string MOVED = 'Zprávy z místnosti (%d) má teď %s.';
 
-    private const string MOVED_ONE = 'Zpráva z místnosti je teď u %s.';
+    private const string MOVED_ONE = 'Zprávu z místnosti má teď %s.';
 
     private const string UNANSWERED = ' Bez odpovědi zůstaly zprávy (%s).';
 

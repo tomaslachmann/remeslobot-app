@@ -8,12 +8,14 @@ use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
+use App\Domain\Assistant\Tools\InvoiceCard\InvoiceTerms;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\RequiredDetails;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -53,7 +55,8 @@ use Tests\Support\Documents\Issuing;
  * | firma bez zápisu v rejstříku | karta vznikne, model dostane upozornění |
  * | vystavit nejde a chybí zápis v rejstříku | karta nevznikne, model dostane důvod i upozornění |
  * | čekající karta vyřízená mezi nalezením a stažením | `DECIDED_MEANWHILE`, karta zůstane vyřízená |
- * | každý kód důvodu vystavení | má radu; důvod pro model jen u známého kódu |
+ * | každý kód důvodu vystavení | má radu; firma bez účtu dostane i cestu hotově (#1513) |
+ * | podmínky od nástroje: hotově, 0 dní, firma bez účtu | karta je nese a vznikne bez důvodu vystavení (#1513) |
  * | ID není UUID, koncept cizí firmy, vystavená faktura | karta nevznikne, model dostane čistý důvod |
  */
 
@@ -181,7 +184,7 @@ it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím
         ->and(invoiceCardStates($this->scene))->toBe([])
         ->and(DocumentDrafts::load($this->scene->company, $this->draft)->state)->toBe('draft');
 })->with([
-    'firma bez účtu: hotovost se nenabízí' => [fn () => null, 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.'],
+    'firma bez účtu: důvod vystavení i cesta hotově (#1513)' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'],
     'zákazník bez jména' => [function (Company $company, string $draft) {
         Issuing::bankAccount($company);
         CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id]));
@@ -232,8 +235,7 @@ it('čekající kartu, kterou řemeslník mezitím vyřídil, stažení nestáhn
 it('každý kód, kterým moduly registru IssueBlockers vystavení brání, má radu, čím ho doplnit', function () {
     $codes = [...array_keys(RequiredDetails::REASONS), PaymentTerms::BANK_ACCOUNT_REQUIRED, DocumentContent::INCOMPLETE];
 
-    expect(array_diff($codes, array_keys(InvoiceCards::REMEDIES)))->toBe([])
-        ->and(array_diff(array_keys(InvoiceCards::MODEL_REASONS), $codes))->toBe([]);
+    expect(array_diff($codes, array_keys(InvoiceCards::REMEDIES)))->toBe([]);
 });
 
 it('firma bez zápisu v rejstříku: karta vznikne a model dostane upozornění', function () {
@@ -255,3 +257,11 @@ it('karta nevznikne nad tím, co fakturou z karty není; model dostane čistý d
     'koncept cizí firmy' => [fn () => Issuing::draft(Companies::create('Svoboda'), [Issuing::freeRow()]), 'Koncept faktury neexistuje.'],
     'vystavená faktura' => [fn (Company $company) => CreditNotes::invoice($company), 'Doklad už je vystavený.'],
 ]);
+
+it('karta nese podmínky od nástroje: hotově se splatností v den vystavení vznikne i bez účtu firmy (#1513)', function () {
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft, new InvoiceTerms(PaymentMethod::Cash, 0));
+    $input = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload['command']['input']);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and([$input['payment_method'], $input['due_days'], $input['bank_account_id'], $input['preview']['blockers']])->toBe(['cash', 0, null, []]);
+});

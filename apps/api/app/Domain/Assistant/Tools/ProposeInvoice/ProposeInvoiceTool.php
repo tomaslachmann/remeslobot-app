@@ -8,10 +8,12 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
+use App\Domain\Assistant\Tools\InvoiceCard\InvoiceTerms;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -21,6 +23,8 @@ use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
@@ -40,6 +44,10 @@ use App\Support\Tenancy\CompanyContext;
  * vznikne nad týmž konceptem, nová karta s jiným náhledem starou nahradí a stejná karta podruhé nevznikne
  * ({@see CommandCards}). Úplný seznam položek je i tvar úpravy větou (#1509).
  *
+ * Lhůtu splatnosti, způsob platby a účet pošle model, nebo je doplní kód ({@see SaidPaymentTerms}, #1513); ověří se
+ * spolu s položkami dřív, než se cokoli zapíše. `lines: null` položky čekajícího konceptu nechá a změní jen podmínky;
+ * jinak seznam položek nahrazuje celý koncept jako dosud.
+ *
  * Třída nástroje je založení konceptu (volné za uživatele, jako `propose_credit_note`): koncept nic neposílá. Jen
  * v režimu řemeslník; vlastníka od člena nástroj nerozlišuje.
  */
@@ -48,6 +56,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
     public const string NAME = 'propose_invoice';
 
     private const string FAILED = 'Karta faktury nešla založit';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string LINES_REQUIRED = InvoiceJob::NOT_PROPOSED.'zakázka zatím koncept faktury nemá, pošli lines se všemi položkami.';
 
     /**
      * TODO(#746): změna textu pro model bez evalu. TODO(#1659): s fakturou na kontakt větu o zákazníkovi bez zakázky změnit.
@@ -63,7 +74,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
         .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník neschválí; jeho souhlas ji vystaví a pošle zákazníkovi odkaz na ni, výsledek ti řekne kudy. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Když vystavení něco brání (účet, údaje firmy nebo zákazníka, sazba), uloží se jen koncept a karta nevznikne: výsledek ti řekne, co chybí a čím to doplnit. '
-        .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a karta vznikne nad týmž konceptem.';
+        .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a karta vznikne nad týmž konceptem. '
+        .'Lhůtu splatnosti a způsob platby pošli, jak je řemeslník řekl nebo jak si je u zákazníka pamatuješ; jinak null a nástroj je doplní.';
 
     public function __construct(private Actions $actions, private CommandCards $cards, private InvoiceCards $invoiceCards) {}
 
@@ -82,9 +94,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka.'),
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
-                'lines' => ['type' => 'array', 'description' => 'Všechny položky faktury v pořadí.', 'items' => SaidInvoiceLines::schema()],
+                'lines' => ['type' => ['array', 'null'], 'description' => 'Všechny položky faktury v pořadí; null, když měníš jen splatnost nebo způsob platby čekajícího konceptu – položky zůstanou.', 'items' => SaidInvoiceLines::schema()],
+                'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null, když nevíš – nástroj vezme lhůtu z poslední faktury zákazníka, jinak 14 dní.'],
+                'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null, když to neřekl – nástroj vezme způsob z poslední faktury zákazníka, jinak převod.'],
+                'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, jen když řemeslník chce jiný než výchozí; jinak null.'),
             ],
-            'required' => ['job_id', 'name', 'person_id', 'lines'],
+            'required' => ['job_id', 'name', 'person_id', 'lines', 'due_days', 'payment_method', 'bank_account_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
@@ -119,47 +134,54 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $company = $run->turn->companyId;
         $restored = $this->cards->raised($run, self::FAILED);
         if ($restored !== null) {
-            $draft = $restored->proposalId === null ? null : CompanyContext::run($company, fn () => Document::query()->find(data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input.document_id')));
+            $input = $restored->proposalId === null ? null : CompanyContext::run($company, fn () => data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input'));
+            $draft = CompanyContext::run($company, fn () => Document::query()->find(data_get($input, 'document_id')));
 
-            return $draft instanceof Document ? $this->card($call, $run, $draft, '') : $restored;
+            return $draft instanceof Document ? $this->card($call, $run, $draft, InvoiceTerms::ofCard($input) ?? new InvoiceTerms, '') : $restored;
         }
         $job = CompanyContext::run($company, fn () => InvoiceJob::of($call, $run->turn));
         if ($job instanceof ToolOutcome) {
             return $job;
         }
+        // Položky i podmínky se ověří dřív, než se cokoli zapíše.
+        $said = $call->input['lines'] ?? null;
+        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         try {
-            $lines = CompanyContext::run($company, fn () => SaidInvoiceLines::from($call->input['lines'] ?? null));
+            [$existing, $lines, $terms] = CompanyContext::run($company, function () use ($call, $job, $said, $subject): array {
+                $existing = InvoiceJob::draft($job);
+
+                return [$existing, $said === null ? null : SaidInvoiceLines::from($said), SaidPaymentTerms::of($call, $subject, $existing, $job->customer_person_id)];
+            });
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());
         }
-        $draft = $this->draft($job, $run);
+        if ($lines === null && $existing === null) {
+            return ToolOutcome::error(self::LINES_REQUIRED);
+        }
+        $draft = $existing ?? $this->draft($job, $run);
         if ($draft instanceof ToolOutcome) {
             return $draft;
         }
-        $replaced = $this->revise($draft, $lines, $run);
+        $replaced = $lines === null ? '' : $this->revise($draft, $lines, $run);
 
-        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $replaced);
+        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$replaced);
     }
 
-    /** Karta nad konceptem s větou o vyfakturovaném na zakázce (bez konceptu samého) a o nahrazených položkách. */
-    private function card(ToolCall $call, ToolRun $run, Document $draft, string $replaced): ToolOutcome
+    /** Karta nad konceptem s podmínkami `$terms` a větou o vyfakturovaném na zakázce (bez konceptu samého) a o podmínkách a položkách. */
+    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said): ToolOutcome
     {
-        $outcome = $this->invoiceCards->raise($call, $run, $draft->id);
+        $outcome = $this->invoiceCards->raise($call, $run, $draft->id, $terms);
         if ($outcome->isError) {
             return $outcome;
         }
         $invoiced = CompanyContext::run($run->turn->companyId, fn () => JobInvoiced::sentence(Job::query()->findOrFail($draft->job_id), except: $draft->id));
 
-        return $outcome->saying($outcome->text.$invoiced.$replaced);
+        return $outcome->saying($outcome->text.$invoiced.$said);
     }
 
-    /** Čekající koncept faktury zakázky, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */
+    /** Nově založený koncept faktury zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */
     private function draft(Job $job, ToolRun $run): Document|ToolOutcome
     {
-        $existing = CompanyContext::run($run->turn->companyId, fn () => InvoiceJob::draft($job));
-        if ($existing !== null) {
-            return $existing;
-        }
         $created = $this->actions->run($run->actor(), new CreateDocumentDraft($job->id, InvoiceType::NAME), "{$run->idempotencyKey}:draft");
         $id = $created->data['document_id'] ?? null;
         if (! $created->ok() || ! is_string($id)) {

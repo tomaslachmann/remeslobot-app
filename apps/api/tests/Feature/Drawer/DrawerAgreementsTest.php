@@ -25,17 +25,14 @@ beforeEach(function () {
     $this->firm = Companies::find($this->company);
 });
 
-/** Výchozí dohoda každé registrované firmy (#1791). */
-const DRAWER_DEFAULT_AGREEMENT = 'Ve věcech o termínech jednej sama a dej vědět.';
-
 /**
- * Pravidla přihrádky bez výchozí dohody registrace, v pořadí výpisu.
+ * Pravidla přihrádky v pořadí výpisu (výchozí dohodu o termínech ukazuje přehled samostatnosti, ne pravidla).
  *
  * @return list<array<string, mixed>>
  */
 function drawerOwnRules(TestResponse $agreements): array
 {
-    return array_values(array_filter((array) $agreements->json('rules'), fn (array $rule) => $rule['sentence'] !== DRAWER_DEFAULT_AGREEMENT));
+    return array_values((array) $agreements->json('rules'));
 }
 
 /** Přihrádka Dohody, jak ji čte přihlášený řemeslník. */
@@ -61,8 +58,8 @@ it('nová firma: jen výchozí dohoda o termínech, žádná paměť, oddíl „
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
     expect($agreements->json('autonomy'))->toBe([['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true]])
-        ->and($agreements->json('rules.*.sentence'))->toBe([DRAWER_DEFAULT_AGREEMENT])
-        ->and($agreements->json('rules.0.origin'))->toBe('default')
+        // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
+        ->and($agreements->json('rules'))->toBe([])
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
         ->and($agreements->json('fixed_boundaries.*.code'))->toBe(['money_never_alone', 'says_it_is_ai', 'quiet_hours', 'initiated_daily_limit', 'no_discount_cancel_document'])
@@ -94,6 +91,18 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
         ])
         ->and($rules[1]['enforced'])->toBeFalse()
         ->and($rules[1]['scope']['label'])->toBe('celá firma');
+});
+
+it('dohoda o samostatnosti firmy je jen v „Co smí Bára sama“; ta pro člověka a běžné pravidlo zůstávají v pravidlech', function () {
+    $novak = People::create($this->firm, 'Jan Novák', '777123456');
+    $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
+    $forPerson = Rules::id(Rules::agree($this->firm, 'autonomy', 'person', $novak, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+
+    $agreements = drawerAgreements($this)->assertOk();
+
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toContain('messages', 'appointments')
+        ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toEqualCanonicalizing([$forPerson, $tone]);
 });
 
 it('nahrazená verze v pravidlech není', function () {

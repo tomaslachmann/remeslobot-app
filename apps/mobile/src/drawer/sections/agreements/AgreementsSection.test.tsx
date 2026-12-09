@@ -164,7 +164,7 @@ it('pevné hranice samé neznámé: oddíl se neukáže', async () => {
   expect(textsOf(screen)).not.toContain('Tyhle nejdou vypnout.');
 });
 
-it('strop zahajovaných zpráv nula říká, že Bára sama nezačne, ne „nejvýš žádnou zprávu“', async () => {
+it('strop zahajovaných zpráv nula říká, že Bára sama nezačne', async () => {
   const { screen } = await openAgreements(serving({ ...emptyAgreements, fixed_boundaries: [{ code: 'initiated_daily_limit', per_day: 0 }] }));
 
   expect(labelsOf(screen)).toContain('Sama zákazníkům psát nezačne');

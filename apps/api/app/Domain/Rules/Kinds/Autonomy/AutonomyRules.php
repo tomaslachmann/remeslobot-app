@@ -73,6 +73,19 @@ final readonly class AutonomyRules implements AreaPermissions
         return $overview;
     }
 
+    /**
+     * ID verzí dohod o samostatnosti, ze kterých je {@see overview()} pro cíl `$target` složený: oddíl, který
+     * přehled ukazuje, je nemá opakovat jako obyčejná pravidla. Ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * @return list<string>
+     */
+    public function overviewVersionIds(RuleTarget $target): array
+    {
+        $ids = array_map(fn ($rule): ?string => $rule->versionId, $this->rules->layered(AutonomyKind::NAME, $target));
+
+        return array_values(array_filter($ids, fn (?string $id): bool => $id !== null));
+    }
+
     /** Úroveň pro oblast `$area` a cíl `$target`; bez dohody „zeptá se“. */
     private function level(RuleTarget $target, string $area): string
     {

@@ -12,6 +12,8 @@ import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
 import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
 import { DeviceIdentity } from '@/device/DeviceIdentity';
 import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
+import { nativePdfViewer } from '@/documents/pdf/viewer/nativePdfViewer';
+import type { PdfViewer } from '@/documents/pdf/viewer/PdfViewer';
 import { Session } from '@/session/Session';
 import type { DeviceSigner } from '@/signature/deviceSigner';
 import { nativeDeviceSigner } from '@/signature/nativeDeviceSigner';
@@ -36,6 +38,8 @@ export type Services = {
   sha256Hex: (value: string) => Promise<string>;
   /** Stream rozhovoru z gateway (#219). */
   openConversationSocket: OpenConversationSocket;
+  /** Systémový náhled nebo sdílení PDF dokladu z dočasného souboru (#1508). */
+  pdfViewer: PdfViewer;
 };
 
 /**
@@ -75,5 +79,6 @@ export function createServices(): Services {
       token: () => session?.token() ?? null,
       open: openNativeSocket,
     }),
+    pdfViewer: nativePdfViewer,
   };
 }

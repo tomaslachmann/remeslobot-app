@@ -30,6 +30,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     dropped: () => socket.listener?.onClose(),
   };
   const signing = { current: noSigner };
+  /** PDF, která telefon otevřel; test selhání náhledu si podstrčí vlastní `show` do `pdfs.show`. */
+  const pdfs = { shown: [] as { fileName: string; bytes: Uint8Array }[], show: async (fileName: string, bytes: Uint8Array) => void pdfs.shown.push({ fileName, bytes }) };
   const signer: DeviceSigner = {
     get supported() {
       return signing.current.supported;
@@ -46,6 +48,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     sha256Hex,
     signer,
     signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, newUuid),
+    pdfViewer: { show: (fileName, bytes) => pdfs.show(fileName, bytes) },
     openConversationSocket: (companyId, listener) => {
       socket.companies.push(companyId);
       socket.listener = listener;
@@ -57,5 +60,5 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     },
   };
 
-  return { server, store, services, socket, signing };
+  return { server, store, services, socket, signing, pdfs };
 }

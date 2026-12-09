@@ -4,8 +4,8 @@ import type { SecretStore } from '@/storage/SecretStore';
 
 /** Zaznamenaný požadavek; `query` jsou parametry adresy (`job_id=…&limit=50`). */
 export type Recorded = { method: string; path: string; query: Record<string, string>; headers: Headers; body: unknown };
-/** `text`: syrové tělo (např. HTML z proxy) místo JSON. */
-type Reply = { status: number; body?: unknown; text?: string } | 'network';
+/** `text`: syrové tělo (např. HTML z proxy) místo JSON; `headers` k němu (PDF s `Content-Disposition`). */
+type Reply = { status: number; body?: unknown; text?: string; headers?: Record<string, string> } | 'network';
 type Handler = (request: Recorded) => Reply | Promise<Reply>;
 
 /**
@@ -28,7 +28,7 @@ export function fakeServer(handler: Handler, { retryInterruptedWrites = false } 
     const reply = await handler(recorded);
     if (reply === 'network') throw new TypeError('Network request failed');
 
-    if (reply.text !== undefined) return new Response(reply.text, { status: reply.status, headers: { 'Content-Type': 'text/html' } });
+    if (reply.text !== undefined) return new Response(reply.text, { status: reply.status, headers: { 'Content-Type': 'text/html', ...reply.headers } });
 
     return reply.body === undefined ? new Response(null, { status: reply.status }) : Response.json(reply.body, { status: reply.status });
   };

@@ -107,6 +107,8 @@ export const proposalTexts = {
     nameless: 'Zákazník bez jména',
     channel: 'Kudy odejde',
     unsent: 'Neodejde, jen se vystaví',
+    /** Důvod, proč faktura bez kanálu neodejde, podle kódu `preview.unsent` (`PortalMessageOutcome` na serveru); neznámý kód má `unsent`. */
+    unsentReasons: { customer_refused: 'Neodejde: zákazník nechce zprávy od Báry', no_contact: 'Neodejde: u zákazníka chybí kontakt' } as Readonly<Record<string, string>>,
     payment: 'Platba',
     methods: { cash: 'Hotově', cashless: 'Převodem' } as Readonly<Record<string, string>>,
     due: 'Splatnost',

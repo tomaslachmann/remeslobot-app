@@ -30,8 +30,11 @@ export const States: Story = {
       <StorySection title="Sazba je odhad · schválení vypnuté s důvodem" layout="column">
         <ProposalCard proposal={invoiceProposal({ estimated: true })} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
       </StorySection>
-      <StorySection title="Bez kanálu · jen se vystaví" layout="column">
+      <StorySection title="Bez kanálu · zákazníkovi chybí kontakt" layout="column">
         <ProposalCard proposal={invoiceProposal({ channel: null })} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
+      </StorySection>
+      <StorySection title="Bez kanálu · zákazník nechce zprávy" layout="column">
+        <ProposalCard proposal={invoiceProposal({ channel: null, unsent: 'customer_refused' })} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
       </StorySection>
     </StoryPage>
   ),

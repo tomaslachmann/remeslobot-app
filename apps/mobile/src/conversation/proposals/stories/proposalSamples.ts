@@ -65,7 +65,7 @@ const invoiceLine = (name: string, quantity: string, unit: string, unitPrice: nu
  * Karta „Vystavit a poslat“ (#1507) ve tvaru vstupu `issue_invoice` ze serveru: Novákovi SMS, převodem se splatností
  * 14 dní. `estimated`: u pokládky je sazba DPH jen odhad a vystavení to brání (`preview.blockers`).
  */
-export const invoiceProposal = ({ estimated = false, channel = 'sms' as string | null } = {}): ProposalOf<'approval'> => ({
+export const invoiceProposal = ({ estimated = false, channel = 'sms' as string | null, unsent = 'no_contact' } = {}): ProposalOf<'approval'> => ({
   ...base,
   id: estimated ? 'p-invoice-estimated' : 'p-invoice',
   type: 'approval',
@@ -94,7 +94,7 @@ export const invoiceProposal = ({ estimated = false, channel = 'sms' as string |
           bank_account: { number: '123456789/0100', iban: 'CZ6501000000000123456789' },
           blockers: estimated ? [{ code: 'document_incomplete', reason: 'U položky Pokládka vinylu je sazba DPH jen odhad.' }] : [],
           warnings: [],
-          unsent: channel === null ? 'no_contact' : null,
+          unsent: channel === null ? unsent : null,
         },
       },
     },

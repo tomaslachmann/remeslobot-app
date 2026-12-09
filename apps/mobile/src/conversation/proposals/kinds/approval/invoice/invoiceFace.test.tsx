@@ -85,10 +85,17 @@ it('odhad sazby vypne schválení, i kdyby ho server mezi důvody neposlal', asy
   expect(approveOf(card)?.props.accessibilityHint).toBe('U položky je sazba DPH jen odhad. Než fakturu schválíš, potvrď sazbu.');
 });
 
-it('bez kanálu karta řekne, že faktura neodejde', async () => {
-  const shown = shownOf(await showCard(invoiceProposal({ channel: null })));
+it.each([
+  ['customer_refused', 'Neodejde: zákazník nechce zprávy od Báry'],
+  ['no_contact', 'Neodejde: u zákazníka chybí kontakt'],
+  [{ code: 'customer_refused' }, 'Neodejde: zákazník nechce zprávy od Báry'],
+  ['něco_nového', 'Neodejde, jen se vystaví'],
+  [null, 'Neodejde, jen se vystaví'],
+  [7, 'Neodejde, jen se vystaví'],
+])('bez kanálu a s důvodem %j karta řekne „%s“', async (unsent, text) => {
+  const card = await showCard(withPreview((preview) => ({ ...preview, unsent }), invoiceProposal({ channel: null })));
 
-  expect(shown).toEqual(expect.arrayContaining(['Kudy odejde', 'Neodejde, jen se vystaví']));
+  expect(shownOf(card)).toEqual(expect.arrayContaining(['Kudy odejde', text]));
 });
 
 it('upozornění, které vystavení nebrání, karta ukáže a schválit jde', async () => {

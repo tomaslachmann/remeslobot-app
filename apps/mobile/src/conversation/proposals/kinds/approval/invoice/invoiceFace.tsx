@@ -24,9 +24,16 @@ function reasonsOf(value: unknown): readonly string[] | undefined {
   return reasons?.every((each) => each !== undefined) ? (reasons as string[]) : undefined;
 }
 
+/** Proč faktura neodejde: server posílá v `preview.unsent` kód řetězcem (`customer_refused`, `no_contact`); čte se i objekt s `code`. */
+function unsentText(unsent: unknown): string {
+  const code = typeof unsent === 'string' ? unsent : textOf(objectOf(unsent)?.code);
+
+  return code !== undefined && Object.hasOwn(texts.unsentReasons, code) ? texts.unsentReasons[code]! : texts.unsent;
+}
+
 /** Kanál, kterým faktura po schválení odejde; bez kanálu se jen vystaví. Kanál, který aplikace nezná, řádek nemá. */
-function channelOf(channel: unknown): DocumentFigure[] {
-  if (channel === null) return [{ label: texts.channel, value: texts.unsent }];
+function channelOf(channel: unknown, unsent: unknown): DocumentFigure[] {
+  if (channel === null) return [{ label: texts.channel, value: unsentText(unsent) }];
   const name = typeof channel === 'string' ? channelNamed(channel) : undefined;
 
   return figure(texts.channel, name && channelKinds[name].label);
@@ -79,7 +86,7 @@ export function invoiceFace(input: ProposalAnswer): CommandFace {
   return {
     card: {
       spoken: texts.spoken(name, countForm(figures.lines.length, proposalTexts.document.items), value),
-      lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel), ...payment]),
+      lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel, preview.unsent), ...payment]),
       ...(notes.reasons.length > 0 ? { text: { title: notes.title, body: notes.reasons.join('\n') } } : {}),
       rows: [<DocumentLines key="lines" figures={figures} sections={sections} />],
       total: { label: texts.payable, value },

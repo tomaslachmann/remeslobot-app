@@ -41,6 +41,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;

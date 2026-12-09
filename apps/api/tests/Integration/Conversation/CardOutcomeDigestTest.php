@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;

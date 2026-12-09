@@ -57,6 +57,8 @@ export const stepLogTexts = {
     release_lost_collision: subject('Uvolnění souběžného termínu', ({ accusative }) => `Uvolnění souběžného termínu pro ${accusative}`),
     remember_customer_note: subject('Poznámka od zákazníka', ({ genitive }) => `Poznámka od ${genitive}`),
     change_price_list_item_price: subject('Nová cena v ceníku', () => 'Nová cena v ceníku'),
+    /** Položka ceníku patří firmě, ne zákazníkovi; cenu nese karta a Šuplík, ne název kroku (#1552). */
+    confirm_price_list_item: subject('Uložení do ceníku', () => 'Uložení do ceníku'),
     set_weekend_reminders: subject('Připomínky termínů o víkendu', () => 'Připomínky termínů o víkendu'),
     approval: subject('Návrh ke schválení', ({ accusative }) => `Návrh pro ${accusative}`),
     question: subject('Otázka pro tebe', ({ genitive }) => `Otázka ohledně ${genitive}`),

@@ -16,6 +16,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
@@ -27,6 +28,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
@@ -109,7 +111,10 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         $now = app(RoomTimeline::class)->clock();
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
-        $heldUntil = $this->waitsForWindow ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
+        // Zprávu, kterou tiché hodiny drží (zpráva Báry), podrží už nový pokus stejně jako zařazení ({@see QueueMessage}),
+        // ne až převzetí po okně na vrácení: věta souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
+        $held = $this->waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
+        $heldUntil = $held ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
         $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $reason === null ? $message->confirmed_at : $this->confirmedAt($now));
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);

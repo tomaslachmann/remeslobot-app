@@ -2,12 +2,15 @@
 
 namespace App\Domain\CustomerPortal\Messages;
 
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonImmutable;
 
 /**
  * Jak dopadla zpráva zákazníkovi s odkazem do portálu ({@see PortalMessages}, #277): zařazená kanálem `$channel`,
  * nebo neodešla s kódem `$code`. Kód je stálý: vlastní kódy níž, odmítnutí hranice odchozích zpráv
- * (`unreachable_channel`, …) nebo odmítnutí vydání odkazu. Zařazená zpráva, která ještě čeká na ráno, nese `$heldUntil`.
+ * (`unreachable_channel`, …), odmítnutí vydání odkazu, nebo stav zařazené zprávy, která k zákazníkovi nedojde
+ * (`undone`, `withdrawn`, `failed`, {@see OutboundStatus::dropped()}). Zařazená zpráva, která
+ * ještě čeká na ráno, nese `$heldUntil`.
  * Volající z něj skládá větu pro řemeslníka.
  */
 final readonly class PortalMessageOutcome

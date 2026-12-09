@@ -186,7 +186,7 @@ it('Bára dostane pravdu: nový pokus čeká a odejde ráno, po odeslání je ho
     $waiting = resendMorningSpoken($card);
     Outbound::dispatch('2026-11-09 08:00');
 
-    expect($waiting)->toBe('Schváleno na ráno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
+    expect($waiting)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
         ->and(Outbound::message($card['company'], $card['message'])->status)->toBe(OutboundStatus::Sent)
         ->and(resendMorningSpoken($card))->toBe('Schváleno, je to hotové.');
 });
@@ -272,17 +272,21 @@ it('nový pokus na ráno, který čeká přes zakázaný víkend, se hned při z
         ->and($asked)->toHaveCount(1);
 });
 
-it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kartě, drží ho jen tiché hodiny, a Bára slyší, kdy odejde', function () {
+it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kartě, drží ho jen tiché hodiny hned od zařazení, a Bára slyší, kdy odejde', function () {
     $card = resendMorningCard($this, 'unknown', InitiatedBy::Assistant);
     Outbound::at('2026-11-03 23:30');
 
     resendMorningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
     $requeued = Outbound::message($card['company'], $card['message']);
+    // Věta se čte ještě v okně na vrácení, než zprávu převezme dispečer (review #1865 L4): čekání už musí být zapsané.
+    $spoken = resendMorningSpoken($card);
     Outbound::dispatch('2026-11-03 23:32');
 
-    // Zprávu Báry drží tiché hodiny jako každou jinou (převzetí); věta „na ráno“ platí u každé karty, jejíž zpráva čeká
-    // (rozhodl orchestrátor 9. 12. 2026), takže Bára slyší pravdu i tady (otevřený bod z #199).
-    expect([$requeued->status, $requeued->held_until])->toBe([OutboundStatus::Queued, null])
+    // Zprávu Báry drží tiché hodiny jako každou jinou; nový pokus ji podrží hned jako zařazení. Věta o čekání platí u každé
+    // karty, jejíž zpráva čeká (rozhodl orchestrátor 9. 12. 2026), takže Bára slyší pravdu i tady (otevřený bod z #199).
+    expect($requeued->status)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu($requeued->held_until))->toBe('2026-11-04 07:00')
+        ->and($spoken)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.')
         ->and(Outbound::zulu(Outbound::message($card['company'], $card['message'])->held_until))->toBe('2026-11-04 07:00')
-        ->and(resendMorningSpoken($card))->toBe('Schváleno na ráno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.');
+        ->and(resendMorningSpoken($card))->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.');
 });

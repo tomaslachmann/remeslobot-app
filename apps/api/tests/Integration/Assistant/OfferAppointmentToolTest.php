@@ -339,7 +339,7 @@ it('kartu ťukne v noci: čas se podrží hned, zpráva počká na ráno a věta
         ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($heldUntil)
         ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer($card)))->toBe($answer);
 })->with([
-    'úterý 23:00' => ['2026-11-10 23:00', '2026-11-11 08:00', 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.'],
-    'úterý 5:59' => ['2026-11-10 05:59', '2026-11-10 08:00', 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde v úterý 10. listopadu v 8:00.'],
+    'úterý 23:00' => ['2026-11-10 23:00', '2026-11-11 08:00', 'Schváleno: zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.'],
+    'úterý 5:59' => ['2026-11-10 05:59', '2026-11-10 08:00', 'Schváleno: zpráva zákazníkovi čeká a odejde v úterý 10. listopadu v 8:00.'],
     'pondělí 19:30' => ['2026-11-09 19:30', null, 'Schváleno, je to hotové.'],
 ]);

@@ -32,8 +32,8 @@ use Throwable;
  * šablonu (modul registru `MessageTemplates` s odkazem `portal`) a svá tvrzení; podle druhu dokladu se tu nevětví.
  *
  * Zprávu posílá parťák na výslovný souhlas řemeslníka na kartě (původ `tradesman`): odejde hned v kterémkoli kanálu,
- * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), ledaže volající řekne, že počká na ráno
- * (`$waitsForWindow`, {@see MorningSend::holdsFollowUp()}); oznámení AI jí přidá převzetí jako
+ * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), jen zprávu, kterou karta posílá jako
+ * následek svého úkonu (`$followUp`), v noci podrží do rána ({@see MorningSend::holdsFollowUp()}); oznámení AI jí přidá převzetí jako
  * každé šabloně parťáka (ADR 0033). Zákazníkovi, který řekl „nepište mi“, ale neodejde (#277 a #1530, tabulka
  * chování; původ `tradesman` sám zákaz kontaktu nedrží), stejně jako zákazníkovi bez místnosti nebo kanálu, kterým
  * jde teď doručit.
@@ -74,22 +74,23 @@ final readonly class PortalMessages
 
     /**
      * Pošle zákazníkovi zakázky `$jobId` šablonu `$templateId` s odkazem do portálu kanálem `$channel` pod klíčem
-     * `$idempotencyKey`; bez kanálu nic neposílá a zapíše proč. S `$waitsForWindow` zpráva počká na začátek okna zpráv
-     * firmy jako po „Ráno v …“, když okno není otevřené. Tvrzení šablony skládá `$claims` až v uloženém bodě,
-     * takže ani jejich chyba odeslání neprotáhne ven. Pod klíčem, který už výsledek má, vrátí ten.
+     * `$idempotencyKey`; bez kanálu nic neposílá a zapíše proč. Zpráva, kterou karta posílá jako následek svého úkonu
+     * (`$followUp`), v noci počká na ráno podle okna zpráv šablony ({@see MorningSend::holdsFollowUp()}). Tvrzení šablony
+     * skládá `$claims` až v uloženém bodě, takže ani jejich chyba odeslání neprotáhne ven. Pod klíčem, který už výsledek
+     * má, vrátí ten.
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    public function send(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims, bool $waitsForWindow = false): PortalMessageOutcome
+    public function send(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims, bool $followUp = false): PortalMessageOutcome
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu s odkazem do portálu posílá parťák za firmu.');
 
-        return CompanyContext::run($companyId, function () use ($actor, $companyId, $jobId, $templateId, $idempotencyKey, $channel, $claims, $waitsForWindow): PortalMessageOutcome {
+        return CompanyContext::run($companyId, function () use ($actor, $companyId, $jobId, $templateId, $idempotencyKey, $channel, $claims, $followUp): PortalMessageOutcome {
             $done = $this->outcome($companyId, $idempotencyKey);
             if ($done !== null) {
                 return $done;
             }
-            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($jobId)) : $this->deliver($actor, $jobId, $templateId, $idempotencyKey, $channel, $claims, $waitsForWindow);
+            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($jobId)) : $this->deliver($actor, $jobId, $templateId, $idempotencyKey, $channel, $claims, $followUp);
             if ($outcome->code !== null) {
                 $this->actions->run(Actor::system($companyId), new RecordUnsentMessage($jobId, $outcome->code), self::unsentKey($idempotencyKey));
             }
@@ -100,12 +101,17 @@ final readonly class PortalMessages
 
     /**
      * Jak dopadla zpráva pod klíčem `$idempotencyKey` firmy `$companyId`: kanál zařazené zprávy a do kdy ještě čeká na
-     * okno zpráv (`held_until`, jen dokud je ve frontě), důvod z uložené stopy, nebo `null`, když se ještě neposílala.
+     * okno zpráv (`held_until`, jen dokud je ve frontě); zpráva, která k zákazníkovi nedojde (vrácená, stažená,
+     * neodeslaná, {@see OutboundStatus::dropped()}), jako neodeslaná s kódem svého stavu; důvod z uložené stopy, nebo
+     * `null`, když se ještě neposílala. Čte se živě: zpráva čekající na ráno se mezitím může vrátit nebo stáhnout.
      */
     public function outcome(string $companyId, string $idempotencyKey): ?PortalMessageOutcome
     {
         return CompanyContext::run($companyId, function () use ($companyId, $idempotencyKey): ?PortalMessageOutcome {
             $message = RoomMessage::query()->where('idempotency_key', $idempotencyKey)->where('direction', MessageDirection::Outbound)->first(['channel', 'status', 'held_until']);
+            if ($message !== null && $message->status !== null && in_array($message->status, OutboundStatus::dropped(), true)) {
+                return PortalMessageOutcome::unsent($message->status->value);
+            }
             if ($message !== null) {
                 return PortalMessageOutcome::sent($message->channel, $message->status === OutboundStatus::Queued ? $message->held_until : null);
             }
@@ -121,13 +127,15 @@ final readonly class PortalMessages
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    private function deliver(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $waitsForWindow): PortalMessageOutcome
+    private function deliver(Actor $actor, string $jobId, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $followUp): PortalMessageOutcome
     {
         $customer = JobCustomer::of($jobId);
         $room = RoomCustomer::roomIdOfPerson($customer);
         if ($room === null || RoomCustomer::refused($room)) {
             return PortalMessageOutcome::unsent($this->unsentReason($jobId));
         }
+        // Okno zprávy je okno šablony; výpočet z kontejneru až tady (scoped služby, volající žije celý běh workeru).
+        $waitsForWindow = $followUp && app(MorningSend::class)->holdsFollowUp((string) $actor->companyId, $this->templates->get($templateId)->sendWindow());
         // Uložený bod: odmítnutí i výjimka vrátí vydání odkazu i zprávu, transakce volajícího (vystavení) běží dál.
         DB::beginTransaction();
         try {

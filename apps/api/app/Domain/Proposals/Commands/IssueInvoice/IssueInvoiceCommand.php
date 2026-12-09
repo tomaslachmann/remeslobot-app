@@ -26,8 +26,8 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
-use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
@@ -86,6 +86,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Zákazníkovi neodešla: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.',
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.',
+        // Zpráva čekající na ráno se mezitím vrátila nebo stáhla (review #1865 S1); neodeslaná (`failed`) je {@see self::FAILED}.
+        OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
+        OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',
     ];
 
     private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
@@ -128,7 +131,8 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
     /**
      * „Faktura 2026000001 (Jan Novák) je vystavená na 9 200 Kč se splatností 10. prosince. Odkaz na ni odchází
      * zákazníkovi SMS.“ Číslo, částka a splatnost z vystaveného dokladu, kanál ze zprávy zařazené při vystavení; když
-     * zpráva není, důvod uložený při odeslání ({@see PortalMessages::outcome()}), ne dnešní stav zákazníka.
+     * zpráva není, důvod uložený při odeslání ({@see PortalMessages::outcome()}), ne dnešní stav zákazníka. Zpráva, která
+     * se vrátila nebo stáhla dřív, než odešla, je neodeslaná se svým stavem (věta se čte živě).
      */
     public function outcomeNote(Result $result): ?string
     {
@@ -207,9 +211,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
         $job = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->whereKey($id)->value('job_id')) : null;
         if (is_string($id) && is_string($job)) {
             $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($id)))];
-            // Okno zprávy je okno šablony faktury; výpočet z kontejneru až tady (scoped služby, příkaz žije celý běh workeru).
-            $morning = app(MorningSend::class)->holdsFollowUp($command->companyId, app(MessageTemplates::class)->get(InvoiceIssuedTemplate::NAME)->sendWindow());
-            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims, $morning);
+            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims, followUp: true);
         }
 
         return $issued;

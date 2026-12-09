@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -65,18 +66,21 @@ final class MorningChoice
      * Do kdy zpráva zákazníkovi ze souhlasu ještě čeká na okno zpráv, ať čeká po „Ráno v …“, jako následek karty v noci
      * ({@see MorningSend::holdsFollowUp()}), nebo ji drží tiché hodiny (rozhodl orchestrátor 9. 12. 2026: věta „Schváleno
      * na ráno…“ platí u každé karty, jejíž zpráva čeká). Zprávu najde příkaz s volbou ({@see OffersMorning::waitingUntil()}),
-     * jinak je to zpráva návrhu ({@see ApprovedMessages::heldUntil()}). `null`, když karta není schválená nebo zpráva nečeká.
+     * u řetězu ({@see StepwiseCommand}) je to zpráva návrhu z kroku „zpráva řemeslníka“ ({@see ApprovedMessages::heldUntil()}).
+     * Jiný příkaz zprávu návrhu nemá, takže se na ni výpis karet databáze neptá (review #1865 L3). `null`, když karta není
+     * schválená nebo zpráva nečeká.
      *
      * @param  array{DeferredCommand, CommandCall}|null  $stored
      */
     public static function waitingUntil(Proposal $proposal, ?array $stored): ?CarbonImmutable
     {
-        if ($proposal->outcome !== SettlementOutcome::Approved) {
+        if ($proposal->outcome !== SettlementOutcome::Approved || $stored === null) {
             return null;
         }
+        if ($stored[0] instanceof OffersMorning) {
+            return $stored[0]->waitingUntil($stored[1]->input, $proposal);
+        }
 
-        return $stored !== null && $stored[0] instanceof OffersMorning
-            ? $stored[0]->waitingUntil($stored[1]->input, $proposal)
-            : app(ApprovedMessages::class)->heldUntil($proposal->id);
+        return $stored[0] instanceof StepwiseCommand ? app(ApprovedMessages::class)->heldUntil($proposal->id) : null;
     }
 }

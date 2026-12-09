@@ -58,10 +58,9 @@ final readonly class MorningSend
      * večer v 19:30 zpráva odejde hned; ráno je začátek okna zpráv firmy `$window` ({@see self::at()}). Platí i pro
      * kartu, kterou schválila dohoda. Karta se vyřídí hned, čeká jen odeslání.
      *
-     * TODO (ticket zatím není, orchestrátor o tom ví): firma, která okno zpráv vypnula, ráno nemá ({@see self::at()}
-     * je `null`), takže zpráva odejde hned i v noci. Podržet ji aspoň do konce zdi (6:00) zařazení neumí: s
-     * `waitsForWindow` počítá s oknem zprávy a vypnuté okno odmítne `initiation_closed`, které by kartu (krok řetězu)
-     * shodilo. Chce to vlastní cíl držení.
+     * Rozhodnutý okraj (orchestrátor 9. 12. 2026): firma s vypnutým oknem zpráv v noci neposílá přes držení, protože by
+     * spadla na `initiation_closed`; zpráva odejde hned. Ráno taková firma nemá ({@see self::at()} je `null`) a zařazení
+     * s `waitsForWindow` by vypnuté okno odmítlo, což by kartu (krok řetězu) shodilo.
      */
     public function holdsFollowUp(string $companyId, string $window): bool
     {

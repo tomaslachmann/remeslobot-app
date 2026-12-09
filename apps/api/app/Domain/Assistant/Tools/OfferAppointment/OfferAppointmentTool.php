@@ -7,7 +7,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -161,7 +160,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return $this->waiting($call, $run, $raised);
+            return $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
         }
         $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
@@ -180,7 +179,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         // Kontrola proti jeho slovům až nad kartou, která může vzniknout: obsazený čas ani nedosažitelný zákazník volání modelu nestojí.
         // Z kontejneru až při volání: registr rozhodnutí brány, který kontrola čte, závisí na nástrojích.
         return app(DictationCheck::class)->refusal($call, $run, $message)
-            ?? $this->raised($call, $run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
+            ?? $this->raised($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
     }
 
     /**
@@ -229,19 +228,13 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     }
 
     /** Výsledek založení karty; čas, který mezitím někdo zabral, řekne po pravdě. */
-    private function raised(ToolCall $call, ToolRun $run, Result $raised): ToolOutcome
+    private function raised(ToolRun $run, Result $raised): ToolOutcome
     {
         $code = $raised->rejectionCode('');
 
         return in_array($code, ['time_taken', 'collides_with_hold'], true)
             ? ToolOutcome::fromAction($raised, $this->refused($run, $code, $raised->data))
-            : $this->waiting($call, $run, $raised);
-    }
-
-    /** Karta čeká na něj, nebo ji hned schválí dohoda o termínech, která podržení pro tohoto zákazníka povolí. */
-    private function waiting(ToolCall $call, ToolRun $run, Result $raised): ToolOutcome
-    {
-        return $this->agreement->outcome($run, $raised, HoldAppointment::class, $this->person($call, $run->turn), self::READY, self::FAILED);
+            : $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
     }
 
     /**

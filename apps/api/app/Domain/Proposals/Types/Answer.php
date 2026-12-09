@@ -11,6 +11,7 @@ final readonly class Answer
     /**
      * Pole vedle uložené odpovědi: kartu podle dohody o samostatnosti vyřídila Bára sama, řemeslník neodpověděl
      * (#1613 část C). Zapisuje ho `Decisions::answerByAgreement`; čte {@see self::byAgreement()}.
+     * TODO(#1819): mobil u karty vyřízené dohodou ukazuje „Tvoje odpověď: …“ (apps/mobile/src/conversation/proposals/proposalTexts.ts); popisek podle by_agreement, znění schvaluje zakladatel.
      */
     public const string BY_AGREEMENT = 'by_agreement';
 

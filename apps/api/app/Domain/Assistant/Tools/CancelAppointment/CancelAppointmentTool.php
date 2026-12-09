@@ -3,10 +3,8 @@
 namespace App\Domain\Assistant\Tools\CancelAppointment;
 
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -137,7 +135,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return $this->waiting($call, $run, $raised);
+            return $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
@@ -150,13 +148,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         [$deferral, $message] = $card;
 
         return app(DictationCheck::class)->refusal($call, $run, $message)
-            ?? $this->waiting($call, $run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
-    }
-
-    /** Karta čeká na něj, nebo ji hned schválí dohoda o termínech, která zrušení pro tohoto zákazníka povolí. */
-    private function waiting(ToolCall $call, ToolRun $run, Result $raised): ToolOutcome
-    {
-        return $this->agreement->outcome($run, $raised, CancelForTradesman::class, $this->person($call, $run->turn), self::READY, self::FAILED);
+            ?? $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
     }
 
     /**

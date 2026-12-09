@@ -5,11 +5,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
-use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
@@ -18,8 +18,11 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -30,6 +33,8 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
@@ -42,10 +47,12 @@ use Tests\Support\Rules;
  *
  * | situace | výsledek |
  * |---|---|
- * | „zeptej se jí na středu v 9“ / „zruš mu středu“ s výchozí dohodou | karta vyřízená dohodou, řetěz jako po ťuknutí, výsledek dostane tentýž tah, další tah nevznikne |
- * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“ | karta čeká na řemeslníka, beze změny |
+ * | „zeptej se jí na středu v 9“ / „zruš mu středu“ s výchozí dohodou nebo s dohodou jen pro tohoto zákazníka | karta vyřízená dohodou, řetěz jako po ťuknutí, výsledek dostane tentýž tah, další tah nevznikne |
+ * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“, u zákazníka „mluvím jen já“, s dohodou jen pro jiného zákazníka | karta čeká na řemeslníka, beze změny |
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
- * | možnost karty zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
+ * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
+ * | karta, která s termínem nesouvisí (otázka, schválení zprávy) | dohoda o termínech ji neschválí (`not_granted`) |
+ * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
  */
 
 uses(CleanDatabase::class);
@@ -62,7 +69,9 @@ beforeEach(function () {
 
 /**
  * Scéna tahu řemeslníka; firma s výchozími dohodami (`$agreements` = 'defaults'), bez nich ('none'), s ukončenými ('ended'),
- * nebo s dohodou o termínech, kterou řemeslník změnil na „zeptej se“ ('forbidden').
+ * s dohodou o termínech, kterou řemeslník změnil na „zeptej se“ ('forbidden'), s výchozími dohodami a zákazníkem
+ * „mluvím jen já“ ('silent'), nebo s ukončenými dohodami firmy a dohodou o termínech jen pro jiného zákazníka
+ * ('other_customer') či jen pro zákazníka scény ('this_customer').
  */
 function byAgreementScene(string $agreements = 'defaults'): Appointments
 {
@@ -73,10 +82,18 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     }
     // Dohoda platí aspoň chvíli: ukončení ani nahrazení ve stejném okamžiku verze dohody nedovolí.
     test()->travel(1)->minutes();
-    foreach ($agreements === 'ended' || $agreements === 'forbidden' ? $agreed : [] as $id => $agreement) {
-        Appointments::ok($agreements === 'ended'
+    $ended = in_array($agreements, ['ended', 'other_customer', 'this_customer'], true);
+    foreach ($ended || $agreements === 'forbidden' ? $agreed : [] as $id => $agreement) {
+        Appointments::ok($ended
             ? CompanyActions::run($scene->company, new EndRule($id), actor: $scene->tradesman())
             : Rules::agree($scene->company, $agreement->kind, 'company', null, Rules::COMPOSED, [...$agreement->params, 'level' => AutonomyKind::ASK], supersedes: $id));
+    }
+    $person = ['other_customer' => fn () => $scene->otherCustomer()->customerId, 'this_customer' => fn () => $scene->customerId][$agreements] ?? null;
+    if ($person !== null) {
+        Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, PersonScopeType::NAME, $person(), Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+    }
+    if ($agreements === 'silent') {
+        Outbound::silent($scene->company, $scene->customerId);
     }
     Turns::drainEvents();
     BlindFake::knows($scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
@@ -147,8 +164,8 @@ function byAgreementNextTurn(Appointments $scene): int
     return count(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
 }
 
-it('řemeslník: s výchozí dohodou kartu nabídky času i zrušení hned schválí dohoda, řetěz proběhne jako po ťuknutí a výsledek dostane tentýž tah', function (string $action, AppointmentState $state) {
-    $scene = byAgreementScene();
+it('řemeslník: s platnou dohodou kartu nabídky času i zrušení hned schválí dohoda, řetěz proběhne jako po ťuknutí a výsledek dostane tentýž tah', function (string $action, AppointmentState $state, string $agreements) {
+    $scene = byAgreementScene($agreements);
 
     $model = byAgreementTurn($scene, $action);
     $arrived = byAgreementArrived($model);
@@ -164,9 +181,10 @@ it('řemeslník: s výchozí dohodou kartu nabídky času i zrušení hned schv�
         ->and($arrived[0])->not->toHaveKeys(['id', 'from'])
         ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved'])
         ->and(byAgreementNextTurn($scene))->toBe(0);
-})->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]]);
+})->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]])
+    ->with(['výchozí dohoda firmy' => 'defaults', 'dohoda jen pro tohoto zákazníka, dohoda firmy ukončená' => 'this_customer']);
 
-it('bez platné dohody o termínech (firma bez výchozích dohod, ukončená dohoda) karta čeká na řemeslníka jako dnes', function (string $action, string $agreements, string $ready, int $appointments) {
+it('bez platné dohody o termínech pro tohoto zákazníka karta čeká na řemeslníka jako dnes', function (string $action, string $agreements, string $ready, int $appointments) {
     $scene = byAgreementScene($agreements);
 
     $model = byAgreementTurn($scene, $action);
@@ -183,6 +201,10 @@ it('bez platné dohody o termínech (firma bez výchozích dohod, ukončená doh
     'zrušení, bez výchozích dohod' => ['cancel', 'none', CancelAppointmentTool::READY, 1],
     'zrušení, ukončená dohoda' => ['cancel', 'ended', CancelAppointmentTool::READY, 1],
     'zrušení, dohoda změněná na „zeptej se“' => ['cancel', 'forbidden', CancelAppointmentTool::READY, 1],
+    'nabídka, zákazník „mluvím jen já“' => ['offer', 'silent', OfferAppointmentTool::READY, 0],
+    'zrušení, zákazník „mluvím jen já“' => ['cancel', 'silent', CancelAppointmentTool::READY, 1],
+    'nabídka, dohoda jen pro jiného zákazníka a dohoda firmy ukončená' => ['offer', 'other_customer', OfferAppointmentTool::READY, 0],
+    'zrušení, dohoda jen pro jiného zákazníka a dohoda firmy ukončená' => ['cancel', 'other_customer', CancelAppointmentTool::READY, 1],
 ]);
 
 it('provedení po schválení dohodou selže (čas mezitím zabral jiný domluvený termín): neprovedení jako po ťuknutí a zákazníkovi nic', function () {
@@ -200,19 +222,88 @@ it('provedení po schválení dohodou selže (čas mezitím zabral jiný domluve
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
 });
 
-it('možnost karty zapsaná dohodou není jeho výrok, i když kartu vyřídila za něj (#1613 část C)', function () {
+it('vykonavatel do stropu čekání nedoběhne: „vyřizuji“, karta zodpovězená jednou a výsledek spustí právě jeden další tah', function () {
+    $scene = byAgreementScene();
+    CardOutcomeWaits::stalled();
+
+    $model = byAgreementTurn($scene, 'offer');
+    $card = byAgreementCard($scene);
+    $next = FakeModel::swap([Reply::withText('Nabídla jsem jí středu.')]);
+    TradesmanTurns::run($scene);
+    $input = json_decode(Turns::inputsOf($next->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect(byAgreementResult($model))->toBe(CardByAgreement::PENDING)
+        ->and(byAgreementArrived($model))->toBe([])
+        ->and(byAgreementAnswers($scene, $card->id))->toBe(1)
+        ->and($card->answer)->toMatchArray(['by_agreement' => true, 'awaited_in_turn' => true])
+        ->and($input[0]['outcome'] ?? [])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved'])
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(1)
+        ->and(byAgreementNextTurn($scene))->toBe(0);
+});
+
+it('obnovený tah se stejným klíčem: druhou odpověď dohodou nezapíše a jen znovu počká na výsledek', function () {
+    $scene = byAgreementScene();
+    [$text, $tool, $input] = byAgreementCall($scene, 'offer');
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_by_agreement'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    CardOutcomeWaits::$waits = 0;
+    TradesmanTurns::run($scene);
+    Turns::drainEvents();
+    $card = byAgreementCard($scene);
+
+    expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
+        ->and(CardOutcomeWaits::$waits)->toBeGreaterThan(0)
+        ->and(byAgreementAnswers($scene, $card->id))->toBe(1)
+        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AnswerCardByAgreement::class)->count()))->toBe(1)
+        ->and(byAgreementArrived($model))->toHaveCount(1)
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(1)
+        ->and(byAgreementNextTurn($scene))->toBe(0);
+});
+
+it('karta, která s termínem nesouvisí, se dohodou o termínech schválit nedá (review #1858 S1)', function (string $type, array $payload) {
+    $scene = byAgreementScene();
+    $card = Proposals::id(Proposals::raise($scene->company, $type, $payload, $scene->workerId, subjectType: 'conversation'));
+    Turns::drainEvents();
+
+    $result = CompanyActions::run($scene->company, new AnswerCardByAgreement($card), actor: Actor::assistantFor($scene->company->id, $scene->workerId));
+
+    expect($result->rejectionCode(''))->toBe(AnswerCardByAgreement::NOT_GRANTED)
+        ->and(Proposals::load($scene->company, $card)->status)->toBe(ProposalStatus::Pending);
+})->with([
+    'otázka' => ['question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['Ano, zrušit', 'Ne']]],
+    'schválení zprávy' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]]],
+]);
+
+it('odpověď zapsaná dohodou není jeho výrok, i když kartu vyřídila za něj (#1613 část C)', function (bool $byAgreement, ?string $said, string $via) {
     $scene = byAgreementScene();
     $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['Ano, zrušit', 'Ne']], $scene->workerId, subjectType: 'conversation'));
     Turns::drainEvents();
-
-    Appointments::ok(CompanyActions::run($scene->company, new AnswerCardByAgreement($card, ['option' => 'Ano, zrušit'], HoldAppointment::class, $scene->customerId), actor: Actor::assistantFor($scene->company->id, $scene->workerId)));
+    Appointments::ok(Proposals::answer($scene->company, $scene->workerId, $card, ['option' => 'Ano, zrušit']));
     Turns::drainEvents();
+    // Dohoda kartu otázky schválit nesmí (test výše); podmínku výroku proto zkouší uložená odpověď se znakem dohody.
+    if ($byAgreement) {
+        $stored = Proposals::load($scene->company, $card)->answer;
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['answer' => json_encode([...$stored, 'by_agreement' => true], JSON_THROW_ON_ERROR)]);
+    }
     [$answer, $outcome] = UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($card): array {
         $entry = ConversationEntry::query()->where('proposal_id', $card)->where('kind', 'proposal_outcome')->sole();
 
         return [app(CardAnswers::class)->answers([$entry])[$entry->id], app(CardAnswers::class)->systemOutcomes([$entry])[$entry->id]];
     }));
 
-    expect($answer['said_on_card'])->toBeNull()
-        ->and($outcome['answered_via'])->toBe('agreement');
-});
+    expect($answer['said_on_card'])->toBe($said)
+        ->and($outcome['answered_via'])->toBe($via);
+})->with([
+    'odpověď dohodou' => [true, null, 'agreement'],
+    'jeho ťuknutí (kontrola, že test umí selhat)' => [false, 'Ano, zrušit', 'card'],
+]);
+
+/** Kolikrát byla karta `$card` zodpovězena. */
+function byAgreementAnswers(Appointments $scene, string $card): int
+{
+    return CompanyContext::run($scene->company->id, fn () => DB::table('domain_events')->where('aggregate_id', $card)->where('type', 'proposal.answered')->count());
+}

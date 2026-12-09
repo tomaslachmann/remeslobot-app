@@ -4,24 +4,32 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Internal\Decisions;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\ProposalTypes;
 
 /**
  * Kartu, kterou Bára založila z pokynu řemeslníka, vyřídí dohoda o samostatnosti místo něj (#1613 část C; zakladatel
  * 8. 12. 2026: „Kartu schválí dohoda (Doporučeno)“: „Bára založí stejnou kartu jako dnes a odpověď na ni zapíše dohoda
- * místo řemeslníka. Provedení, pořadí kroků a hlášení selhání zůstávají.“). Odpověď je jedna z odpovědí karty ve tvaru
- * odpovědi z karty a zapíše se stejným rozhodnutím ({@see Decisions::answerByAgreement()}), takže příkaz karty provede
+ * místo řemeslníka. Provedení, pořadí kroků a hlášení selhání zůstávají.“). Odpověď je jedna z odpovědí, které karta
+ * nabízí, a zapíše se stejným rozhodnutím ({@see Decisions::answerByAgreement()}), takže příkaz karty provede
  * vykonavatel stejně jako po ťuknutí; vedle odpovědi zůstane znak, že odpověděla dohoda, ne on.
  *
- * Jestli dohoda platí, rozhodne brána dohod pro typ akce, kterou příkaz karty provede (`$grantedType`), a zákazníka,
- * kterého se týká, stejně jako u akce, kterou by Bára provedla sama ({@see RiskPolicy}: povolení oblasti). Žádný výchozí
- * stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen dodame defaulty“): bez platné dohody akce nic nezapíše
- * (`not_granted`) a karta čeká na řemeslníka. Souhlas s kartou, která chce podpis, neprojde (`signature_required`).
- * Třída `FreeForUser` jako odpověď větou: akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
+ * Co dohoda schvaluje, se bere z karty, ne od volajícího (review #1858 S1): první nabízená odpověď, po které karta
+ * provede příkaz hlásící se k dohodě ({@see GrantedByAgreement}), a akce, které ten příkaz provede. Brána dohod
+ * ({@see RiskPolicy}: povolení oblasti) musí povolit každou z nich pro jejího zákazníka ({@see ConcernsCustomer}), stejně
+ * jako u akce, kterou by Bára provedla sama. Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
+ * dodame defaulty“): karta bez takového příkazu i karta, jejíž akci dohoda nepovolí, zůstane čekat na řemeslníka
+ * (`not_granted`). Souhlas s kartou, která chce podpis, neprojde (`signature_required`). Třída `FreeForUser` jako
+ * odpověď větou: akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
  */
 final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer, FreeForUser
 {
@@ -29,12 +37,6 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
 
     public function __construct(
         public string $proposalId,
-        /** @var array<string, mixed> jedna z odpovědí karty ve tvaru odpovědi z karty */
-        public array $answer,
-        /** @var class-string typ akce, kterou příkaz karty provede; o jeho oblasti rozhoduje dohoda */
-        public string $grantedType,
-        /** Zákazník, kterého se karta týká (rozsah dohody); `null` = jen dohody firmy. */
-        public ?string $personId,
         /** Čeká na výsledek karty tah, který ji založil? Říká to volající. */
         public bool $awaitedInTurn = false,
     ) {}
@@ -42,10 +44,48 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        if (! app(RiskPolicy::class)->decide($context->actor, $this->grantedType, $this->personId)->granted) {
-            throw new Rejection(self::NOT_GRANTED, 'Dohoda tenhle úkon nepovoluje, karta čeká na řemeslníka.');
+        $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
+        $type = app(ProposalTypes::class)->get($proposal->type);
+        foreach ($type->answerOptions($proposal)->choices as $choice) {
+            $actions = self::grantedActions($proposal, $type->answer($proposal, $choice)->value);
+            if ($actions === []) {
+                continue;
+            }
+            $policy = app(RiskPolicy::class);
+            foreach ($actions as $action) {
+                $customer = $action instanceof ConcernsCustomer ? $action->customerId() : null;
+                if (! $policy->decide($context->actor, $action::class, $customer)->granted) {
+                    throw self::notGranted();
+                }
+            }
+
+            return Decisions::answerByAgreement($context, $proposal->id, $choice, $this->awaitedInTurn);
         }
 
-        return Decisions::answerByAgreement($context, $this->proposalId, $this->answer, $this->awaitedInTurn);
+        throw self::notGranted();
+    }
+
+    /**
+     * Akce, které by karta po odpovědi `$answer` provedla a o kterých rozhoduje dohoda; `[]`, když po ní karta žádný
+     * příkaz hlásící se k dohodě neprovede. Vyřízení se jen spočítá na kopii karty, uložená karta se nemění.
+     *
+     * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
+     * @return list<Action>
+     *
+     * @throws Rejection
+     */
+    private static function grantedActions(Proposal $proposal, array $answer): array
+    {
+        $probe = clone $proposal;
+        $probe->answer = $answer;
+        $call = app(ProposalTypes::class)->get($proposal->type)->settle($probe)->command;
+        $command = $call === null ? null : app(DeferredCommands::class)->find($call->name);
+
+        return $command instanceof GrantedByAgreement ? $command->grantedActions($call->input) : [];
+    }
+
+    private static function notGranted(): Rejection
+    {
+        return new Rejection(self::NOT_GRANTED, 'Dohoda tenhle úkon nepovoluje, karta čeká na řemeslníka.');
     }
 }

@@ -45,7 +45,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
 {
     public const string NAME = 'approval';
 
-    public const string APPROVE = 'approve';
+    private const string APPROVE = 'approve';
 
     private const string DECLINE = 'decline';
 

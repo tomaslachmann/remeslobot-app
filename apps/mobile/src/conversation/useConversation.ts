@@ -19,13 +19,15 @@ export const DRAFT_SILENCE_MS = 30_000;
 
 const NO_ENTRIES: readonly ConversationEntry[] = [];
 
+const noop = () => undefined;
+
 const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
 
 /**
  * Rozhovor řemeslníka s Bárou: stránky dnů z API v cache TanStack Query a stream z gateway.
  * Klíč cache nese i uživatele: rozhovor je soukromý a telefon může střídat účty.
  */
-export function useConversation(userId: string, companyId: string) {
+export function useConversation(userId: string, companyId: string, onSignatureRequested: (proposalId: string) => void = noop) {
   const { api, newUuid, openConversationSocket } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
@@ -86,9 +88,15 @@ export function useConversation(userId: string, companyId: string) {
 
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
+  // Žádost o podpis se čte z výpisu: list se nabízí až po jeho obnově (#1811).
+  const signatureRequested = useCallback(
+    (proposalId: string) => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }).then(() => onSignatureRequested(proposalId)),
+    [client, companyId, onSignatureRequested, userId],
+  );
+
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, resumeTurn, refreshProposals, thinking: thinkingEvents }),
-    [catchUp, endTurn, refreshProposals, resumeTurn, thinkingEvents, today, turnHeard, turnSeen],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, resumeTurn, refreshProposals, signatureRequested, thinking: thinkingEvents }),
+    [catchUp, endTurn, refreshProposals, resumeTurn, signatureRequested, thinkingEvents, today, turnHeard, turnSeen],
   );
 
   useEffect(

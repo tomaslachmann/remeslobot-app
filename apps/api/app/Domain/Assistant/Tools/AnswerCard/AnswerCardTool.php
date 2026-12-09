@@ -54,7 +54,7 @@ final readonly class AnswerCardTool implements TurnTool
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
-        // TODO(#1811): Face ID z žádosti nabídne mobil; dnes jen obnoví výpis karet.
+        // TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne.
         .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
@@ -93,7 +93,7 @@ final readonly class AnswerCardTool implements TurnTool
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
-    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7). TODO(#1811): Face ID nabídne mobil. */
+    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7). TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne. */
     public const string SIGNATURE_REQUESTED = 'Tahle karta chce jeho podpis v telefonu: na kartě je teď žádost o podpis a telefon mu sám nabídne Face ID nebo kód. Nic se neschválilo ani neprovedlo, dokud to nepodepíše. Řekni mu jen: „'.CardAnswerHints::IN_PHONE.'“';
 
     /** Karta už nečeká: její stav a stav termínů, na které odkazuje, jako JSON. U vypršelé karty termínu nabídne novou (#1599). */

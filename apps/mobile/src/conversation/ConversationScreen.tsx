@@ -22,6 +22,7 @@ import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
 import { SignatureSheet } from './proposals/signature/SignatureSheet';
 import { useSignatureConfirmation } from './proposals/signature/useSignatureConfirmation';
+import { useSignaturePrompt, useSignatureSignals } from './proposals/signature/useSignaturePrompt';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, proposalRowKey, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
@@ -48,18 +49,22 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId);
+  const signals = useSignatureSignals(focused);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
+  const reader = useReaderGender();
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).
   const signature = useSignatureConfirmation(cards);
+  // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
+  useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
   const { shownText, waiting, onChangeText, submit } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
@@ -85,7 +90,6 @@ function Conversation({ userId, companyId }: Props) {
   };
   const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
-  const reader = useReaderGender();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   const openSection = (section: DrawerSectionName) =>

@@ -1484,6 +1484,12 @@ export interface components {
                 successor_id: string;
                 superseded_at: string;
             }[];
+            /** @description Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil. */
+            decided_proposals: {
+                proposal_id: string;
+                answer: components["schemas"]["JsonObject"];
+                answered_via: string;
+            }[];
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {

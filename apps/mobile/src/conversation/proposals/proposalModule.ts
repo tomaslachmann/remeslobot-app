@@ -29,9 +29,14 @@ export type ProposalTarget = {
   readonly confirmCancel: (key: IdempotencyHeader) => Promise<unknown>;
 };
 
-/** Jedna volba pod návrhem: popisek a co odešle. Klíč idempotence drží `useProposals`. */
+/**
+ * Jedna volba pod návrhem: popisek a co odešle. Klíč idempotence drží `useProposals`. `answer` je odpověď jako data
+ * (stopa vyřízené karty podle ní pozná, kterou volbu server uložil); `send` ji posílá, jiná než `answer` odejít nesmí.
+ * Volba bez `answer` (zrušení nabídky) není odpověď.
+ */
 export type ProposalChoice = {
   readonly label: string;
+  readonly answer?: ProposalAnswer;
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
@@ -64,6 +69,9 @@ export type ProposalFace = {
  */
 export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender) => ProposalFace | null;
 
+/** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
+const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });
+
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
  * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení.
@@ -76,7 +84,7 @@ export function choicesFrom(
   const choice = (answer: ProposalAnswer): ProposalChoice[] => {
     const label = labelOf(answer);
 
-    return label === undefined ? [] : [{ label, send: (target, key) => target.answer(answer, key) }];
+    return label === undefined ? [] : [answerChoice(label, answer)];
   };
   const approval = options.filter(isPrimary).flatMap(choice)[0];
 
@@ -87,4 +95,4 @@ export function choicesFrom(
  * Hotová odpověď vlastními slovy: popisek je zároveň text, který odejde v poli `field`
  * (`free_text_field` z výpisu), třeba `{"text": "Dobře."}`.
  */
-export const writtenChoice = (field: string, text: string): ProposalChoice => ({ label: text, send: (target, key) => target.answer({ [field]: text }, key) });
+export const writtenChoice = (field: string, text: string): ProposalChoice => answerChoice(text, { [field]: text });

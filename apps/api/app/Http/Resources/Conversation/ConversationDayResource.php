@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources\Conversation;
 
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Conversation\ConversationPage;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Answer;
+use App\Http\OpenApi\Json\JsonObject;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * poslední dřívější den s věcmi složený do jednoho řádku (`previous_day.line`, „pátek · 5 věcí“;
  * `null`, když takový není) a u dneška jedna věta o tom, co se změnilo (`changes.sentence`; od
  * Minule, bez něj od začátku dneška, kdy `seen_seq` a `seen_on` jsou null; u jiného dne `null`).
- * `superseded_proposals` je stopa otázek, které ten den Bára nahradila novější (#693).
+ * `superseded_proposals` je stopa otázek, které ten den Bára nahradila novější (#693); `decided_proposals` stopa karet, které ten den vyřídil on (#1811).
  *
  * @property ConversationPage $resource
  */
@@ -21,7 +24,7 @@ final class ConversationDayResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: FoldedDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>} */
+    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: FoldedDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>, decided_proposals: list<array{proposal_id: string, answer: array<string, mixed>, answered_via: string}>} */
     public function toArray(Request $request): array
     {
         $page = $this->resource;
@@ -45,6 +48,12 @@ final class ConversationDayResource extends JsonResource
              * @var list<array{proposal_id: string, successor_id: string, superseded_at: string}>
              */
             'superseded_proposals' => array_map(self::trace(...), $page->replacements),
+            /**
+             * Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil.
+             *
+             * @var list<array{proposal_id: string, answer: JsonObject, answered_via: string}>
+             */
+            'decided_proposals' => array_map(self::decision(...), $page->decided),
         ];
     }
 
@@ -55,6 +64,18 @@ final class ConversationDayResource extends JsonResource
             'proposal_id' => (string) $replacement->supersedes_id,
             'successor_id' => $replacement->id,
             'superseded_at' => $replacement->created_at?->toIso8601ZuluString() ?? '',
+        ];
+    }
+
+    /** @return array{proposal_id: string, answer: array<string, mixed>, answered_via: string} */
+    private static function decision(Proposal $proposal): array
+    {
+        $answer = $proposal->answer ?? [];
+
+        return [
+            'proposal_id' => $proposal->id,
+            'answer' => Answer::given($answer),
+            'answered_via' => CardOutcomes::via($answer),
         ];
     }
 }

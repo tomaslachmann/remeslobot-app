@@ -21,8 +21,9 @@ const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
 ]);
 
 /** Schválení, které odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */
-const signedApproval = ({ label, send }: ProposalChoice): ProposalApproval => ({
+const signedApproval = ({ label, answer, send }: ProposalChoice): ProposalApproval => ({
   label,
+  ...(answer ? { answer } : {}),
   signed: true,
   send: (target, key) => send({ ...target, answer: (answer, requestKey) => target.answer(answer, requestKey, { signed: true }) }, key),
 });

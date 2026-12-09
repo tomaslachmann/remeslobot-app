@@ -380,8 +380,8 @@ it('slova zákazníka ani výsledek jiné karty od systému nejsou jeho slova (#
 
 /*
  * Kdy (ms po 10:05:00) napsal svoje zprávy se slovy „Potvrď mu to“ a kdy vznikla karta: vyřídí ji, jen když vznikla
- * aspoň o celou sekundu dřív než poslední z nich (review #1854 S1). Karta bez tahu, bez vlastníka i příjemce výsledku
- * do tahu nic nehlásí: Bára dostane `ANSWERED` a nečeká.
+ * aspoň o celou sekundu dřív než poslední z nich (review #1854 S1). Výsledek karty bez tahu jde tomu, kdo na ni odpověděl
+ * (#1819): tah na něj počká a dostane `SETTLED` jako u karty z místnosti.
  */
 it('karta, která vznikla až po jeho zprávě (žádost o termín bez tahu), se jeho větou nevyřídí; založená před ní ano (review #1854 S1)', function (array $messagesAt, int $cardAt, bool $answered) {
     $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
@@ -401,8 +401,8 @@ it('karta, která vznikla až po jeho zprávě (žádost o termín bez tahu), se
 
     expect(Proposals::load($this->company, $card)->turn_id)->toBeNull()
         ->and(array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model)))
-        ->toBe([$answered ? [sprintf(AnswerCardTool::ANSWERED, '{"option":"confirm"}'), false] : [AnswerCardTool::NOT_SEEN, true]])
-        ->and(CardOutcomeWaits::$waits)->toBe(0)
+        ->toBe([$answered ? [sprintf(AnswerCardTool::SETTLED, '{"option":"confirm"}', 'confirm_appointment'), false] : [AnswerCardTool::NOT_SEEN, true]])
+        ->and(CardOutcomeWaits::$waits > 0)->toBe($answered)
         ->and(Proposals::load($this->company, $card)->status)->toBe($answered ? ProposalStatus::Answered : ProposalStatus::Pending);
 })->with([
     'po jeho zprávě' => [[0], 1000, false],

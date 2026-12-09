@@ -13,7 +13,7 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * ({@see Events\ProposalSettled}): jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177, zapsané
  * v #1158). Čte ve firmě z kontextu volajícího.
  *
- * Tah spustí jen karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil, a karta,
+ * Tah spustí neprovedená karta, karta s odpovědí řečí ({@see SpokenAnswerType::spokenAnswer()}) v rozhovoru toho, kdo ji vyřídil, a karta,
  * na jejíž výsledek čeká tah, který na ni odpověděl ({@see self::awaitedInTurn()}, #1821). Vstupem je výsledek od systému
  * bez věty za něj (ADR 0049 zásady 4 a 5, #1820, #1828); jeho zprávou je jen to, co do karty sám napsal. Když kartu
  * z cizího rozhovoru vyřídí kolega (#777), řekne to vlastníkovi jen věta od Báry a tah nevznikne. Podmínka
@@ -46,10 +46,14 @@ final readonly class CardConversation
         return $proposal->turn_id === null ? null : $this->origins->conversationOwner($proposal->turn_id);
     }
 
-    /** Kdo dostane výsledek karty bez místa v rozhovoru (#802); karta, kterou nevyřídil člověk, nikdo. */
+    /**
+     * Kdo dostane výsledek karty bez místa v rozhovoru (#802): kdo ji vyřídil. Platí i pro kartu bez tahu, kterou založil kód
+     * (strop zpráv, víkendová práce, nepotvrzený termín): ta v žádném rozhovoru nevznikla stejně jako karta z místnosti
+     * (ADR 0049 zásada 10, #1819). Karta, kterou nevyřídil člověk, nikdo.
+     */
     public function outcomeRecipient(Proposal $proposal): ?string
     {
-        return $proposal->turn_id !== null && $this->origins->outcomeGoesToDecider($proposal->turn_id) ? $this->decider($proposal) : null;
+        return $proposal->turn_id === null || $this->origins->outcomeGoesToDecider($proposal->turn_id) ? $this->decider($proposal) : null;
     }
 
     /** Vyřídil kartu v rozhovoru `$userId` někdo jiný (#777)? U soukromého subjektu nikdo jiný nemohl. */
@@ -93,16 +97,21 @@ final readonly class CardConversation
         return $deciders;
     }
 
-    /** Spustí vyřízení karty tah v rozhovoru řemeslníka? */
+    /**
+     * Spustí vyřízení karty tah v rozhovoru řemeslníka? Selhání vždy: vstupem je výsledek od systému s důvodem, věta za něj
+     * potřeba není (#1828), takže i karta, jejíž odpověď zprávou není, neselže potichu (#1819). Jinak jen karta z jeho
+     * rozhovoru s odpovědí řečí; úspěch karty bez místa v rozhovoru zůstává bez tahu (#802, „Stav na kartě, žádná bublina“).
+     */
     public function startsTurn(Proposal $proposal): bool
     {
-        $userId = $this->owner($proposal) ?? ($proposal->outcome === SettlementOutcome::Failed ? $this->outcomeRecipient($proposal) : null);
+        $failed = $proposal->outcome === SettlementOutcome::Failed;
+        $userId = $this->owner($proposal) ?? ($failed ? $this->outcomeRecipient($proposal) : null);
         $type = $this->types->find($proposal->type);
 
         return $userId !== null
+            && $type !== null
             && ! $this->byColleague($proposal, $userId)
-            && $type instanceof SpokenAnswerType
-            && $type->spokenAnswer($proposal) !== null;
+            && ($failed || ($type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null));
     }
 
     /**

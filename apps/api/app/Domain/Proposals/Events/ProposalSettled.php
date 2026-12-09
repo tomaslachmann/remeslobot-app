@@ -38,7 +38,7 @@ use App\Domain\Proposals\WithdrawnBy;
  *
  * Jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177 S1, zapsané v #1158): když výsledek
  * karty spustí tah v rozhovoru řemeslníka (karta z jeho rozhovoru, #761, neprovedená karta, jejíž
- * výsledek jde tomu, kdo ji vyřídil, #823, nebo karta, na jejíž výsledek čeká tah, #1821), zareaguje Bára tam
+ * výsledek jde tomu, kdo ji vyřídil, i karta bez tahu, #823, #1819, nebo karta, na jejíž výsledek čeká tah, #1821), zareaguje Bára tam
  * a podnět nevznikne. Podmínku sdílí se zápisem do rozhovoru ({@see CardConversation::outcomeStartsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
  * kolegou (#777) vlastník dostane jen jako větu, tah nevznikne, a podnět proto ano.
  */

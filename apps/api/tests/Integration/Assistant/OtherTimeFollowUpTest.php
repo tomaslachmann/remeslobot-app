@@ -159,7 +159,7 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
 });
 
-it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedostane a řemeslníkovi se nic nezapíše', function (Closure $meanwhile, bool $collides) {
+it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedostane a řemeslník dostane výsledek od systému, ne svou zprávu (#1819)', function (Closure $meanwhile, bool $collides) {
     [$appointment, $request] = heldBySuggestion($this);
     otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
     [$card] = timeCards($this);
@@ -173,7 +173,8 @@ it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedos
     expect(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(settledReason($this, $card->id) === ProposeAppointmentTime::COLLIDES)->toBe($collides)
         ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1)
-        ->and(tradesmanEcho($this))->toBe($echo)
+        // Selhání řekne Bára v jeho rozhovoru jedním tahem (#1819); jeho zpráva to není.
+        ->and(tradesmanEcho($this))->toBe([$echo[0], $echo[1] + 1])
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00'])
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe($before);
@@ -232,7 +233,7 @@ it('3: potvrzení a odmítnutí podržení navazující tah nespustí', function
     'odmítnout' => ['decline', AppointmentState::Released],
 ]);
 
-it('3: neprovedené potvrzení nebo odmítnutí podržení se řemeslníkovi nezapíše jako jeho zpráva', function (string $option) {
+it('3: neprovedené potvrzení nebo odmítnutí podržení se řemeslníkovi nezapíše jako jeho zpráva; Bára mu ho řekne jedním tahem (#1819)', function (string $option) {
     [, $request] = heldBySuggestion($this);
     $echo = tradesmanEcho($this);
     // Bez doběhnutí událostí: karta ještě čeká, když řemeslník ťukne.
@@ -241,7 +242,7 @@ it('3: neprovedené potvrzení nebo odmítnutí podržení se řemeslníkovi nez
     CardAnswers::answer($this->scene, $request, ['option' => $option]);
 
     expect(Proposals::load($this->company, $request)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(tradesmanEcho($this))->toBe($echo);
+        ->and(tradesmanEcho($this))->toBe([$echo[0], $echo[1] + 1]);
     FollowUpTurns::assertNoJob();
 })->with(['confirm', 'decline']);
 

@@ -13,10 +13,13 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Things\Things;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
@@ -365,4 +368,83 @@ it('výsledek karty s polem starts_turn false je chyba zápisu: výsledek, kter�
 
     expect($result->ok())->toBeFalse()
         ->and($result->rejectionCode(''))->toBe('invalid_entry');
+});
+
+/*
+ * Karta bez tahu (založil ji kód: strop zpráv, víkendová práce, nepotvrzený termín) v žádném rozhovoru nevznikla, stejně
+ * jako karta z místnosti (#1819, ADR 0049 zásada 10): výsledek dostane ten, kdo ji vyřídil. Úspěch je jen stav na kartě
+ * („Stav na kartě, žádná bublina“), selhání řekne Bára jednou a podnět Hlídače nevznikne (jedna karta, jedna reakce, #1177).
+ */
+
+/** Karta bez tahu nad novou místností; vrátí její ID. */
+function looseCard(Appointments $scene, array $input = []): string
+{
+    $payload = ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => $input]];
+    $card = Proposals::id(Proposals::send($scene->company, new RaiseProposal('approval', 'room', Proposals::room($scene->company), $payload, (string) Str::uuid7())));
+    outcomeDrain();
+
+    return $card;
+}
+
+/** Podnět Hlídače z vyřízení karty `$card`, jak by ho vzal konzument podnětů. */
+function outcomeCue(Appointments $scene, string $card): ?CueSubject
+{
+    return CompanyContext::run($scene->company->id, function () use ($card): ?CueSubject {
+        $row = DB::table('domain_events')->where('aggregate_id', $card)->where('type', (new ProposalSettled)->name())->sole();
+
+        return (new ProposalSettled)->cueSubject(StoredEvent::fromRow($row, app(EventTypes::class)));
+    });
+}
+
+it('karta bez tahu: po vyřízení je výsledek v rozhovoru toho, kdo ji vyřídil, a tah nevznikne (#1819)', function (string $decision, bool $cues) {
+    outcomeDecide($this->scene, $card = looseCard($this->scene), $decision);
+
+    expect(Proposals::load($this->scene->company, $card)->turn_id)->toBeNull();
+    expectOutcomeWithoutTurn($this->scene);
+    expect(outcomeCue($this->scene, $card) !== null)->toBe($cues);
+})->with(['schválení' => ['approve', false], 'zamítnutí: podnět Hlídače jako dřív' => ['decline', true]]);
+
+it('karta bez tahu neprovedená: Bára to řekne jednou s důvodem a podnět Hlídače nevznikne (#1819)', function () {
+    $scene = $this->scene;
+    $card = looseCard($scene, ['fail' => true]);
+    outcomeDecide($scene, $card, 'approve');
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::entries($scene))->toEqual([['proposal_outcome', ['starts_turn' => true]]])
+        ->and(outcomeCue($scene, $card))->toBeNull();
+    outcomeTurns(1);
+
+    $model = FakeModel::swap([Reply::withText('Odpověď se neposlala.')]);
+    TradesmanTurns::run($scene);
+    replayOutcome($scene, $card);
+    TradesmanTurns::run($scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and($inputs)->toHaveCount(1)
+        ->and($inputs[0])->toMatchArray(['from' => 'failed_decision', 'body' => ''])
+        ->and($inputs[0]['in_reply_to'])->toMatchArray(['failure_reason' => 'Testovací příkaz odmítnut.'])
+        ->and($inputs[0]['outcome'])->toMatchArray(['answered_via' => 'card', 'result' => 'failed']);
+    outcomeTurns(1);
+});
+
+it('karta bez tahu vyřízená kolegou: výsledek jen v jeho rozhovoru (#1819)', function () {
+    $colleague = Proposals::tradesman($this->scene->company);
+
+    Proposals::answer($this->scene->company, $colleague, looseCard($this->scene, ['fail' => true]), ['decision' => 'approve']);
+    outcomeDrain();
+
+    expect(Conversations::visible($this->scene->company, $colleague))->toBe(1)
+        ->and(outcomeKinds($this->scene))->toBe([]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $colleague);
+    outcomeTurns(1);
+});
+
+it('karta bez tahu stažená systémem do žádného rozhovoru nejde', function () {
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), looseCard($this->scene), (string) Str::uuid7());
+    outcomeDrain();
+
+    expect($withdrawn->ok())->toBeTrue()
+        ->and(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
 });

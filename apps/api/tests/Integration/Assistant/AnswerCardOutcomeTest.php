@@ -231,10 +231,12 @@ it('příkaz skončí neprovedením: tah dostane failed_decision s důvodem, Bá
         ->and(waitCommandRuns($this, $card))->toBe(1)
         ->and(waitNextTurn($this))->toBe(0)
         ->and(waitSaid($this))->toBe(['Nepovedlo se, termín se mezitím změnil.'])
-        // Jedna karta, jedna reakce (#1177): výsledek řekne tah, podnět ne; po ťuknutí tah nevznikne a podnět zůstává.
+        // Jedna karta, jedna reakce (#1177): výsledek řekne tah, podnět ne. Selhání po ťuknutí taky (#1819, dřív podnět):
+        // vezme ho tentýž tah, a proto další job nic nenajde.
         ->and(waitCue($this, $card))->toBeNull()
         ->and(Proposals::load($this->company, $tapped)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(waitCue($this, $tapped))->not->toBeNull();
+        ->and(waitCue($this, $tapped))->toBeNull()
+        ->and(count(array_filter(waitOutcomeEntry($this), fn (array $body) => $body === ['starts_turn' => true])))->toBe(2);
 });
 
 it('jeho vlastní slova (karta bez příkazu): zapsáno, termín se nezměnil, slova se zákazníkovi předají jednou a Bára odpoví jednou', function () {
@@ -434,4 +436,20 @@ it('karta z jeho rozhovoru, jejíž odpověď zprávou není (žádost o termín
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
         ->and(waitNextTurn($this))->toBe(0)
         ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Potvrzeno.']);
+});
+
+it('karta z jeho rozhovoru, jejíž odpověď zprávou není, po ťuknutí neprojde: Bára to řekne jednou a podnět Hlídače nevznikne (#1819)', function () {
+    [$appointment, $held] = waitHeld($this->scene);
+    $card = waitConversationCard($this, 'question', Proposals::load($this->company, $held)->payload);
+    waitBumpVersion($appointment);
+
+    Proposals::answer($this->company, $this->scene->workerId, $card, ['option' => 'confirm']);
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(waitOutcomeEntry($this))->toBe([['starts_turn' => true]])
+        ->and(waitCue($this, $card))->toBeNull()
+        ->and(waitNextTurn($this, [Reply::withText('Termín se mezitím změnil, potvrzení neprošlo.')]))->toBe(1)
+        ->and(waitNextTurn($this))->toBe(0)
+        ->and(waitSaid($this))->toBe(['Dám ti to ke schválení.', 'Termín se mezitím změnil, potvrzení neprošlo.']);
 });

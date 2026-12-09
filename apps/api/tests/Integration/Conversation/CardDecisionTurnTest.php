@@ -321,15 +321,18 @@ it('o rozhovor řemeslníka se opírá jen tah v jeho režimu', function () {
     expectConversationTurns(0);
 });
 
-it('karta bez tahu v rozhovoru místo nemá', function () {
-    $card = roomCard($this->scene);
+it('karta bez tahu: výsledek dostane ten, kdo ji vyřídil, tah jen při selhání (#1819)', function (array $input, array $outcome, int $turns) {
+    $card = roomCard($this->scene, $input);
     CompanyContext::run($this->scene->company->id, fn () => DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['turn_id' => null]));
 
     decide($this->scene, $card, 'approve');
 
-    expect(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
-    expectConversationTurns(0);
-});
+    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], $outcome]);
+    expectConversationTurns($turns);
+})->with([
+    'provedeno: jen stav, žádná bublina' => [[], ['proposal_outcome', []], 0],
+    'neprovedeno: Bára to řekne' => [['fail' => true], CARD_OUTCOME, 1],
+]);
 
 it('karta se subjektem rozhovor: rozhodnutí je taky výsledek od systému, ne jeho zpráva', function () {
     $card = raiseCard($this->scene->company, cardTurn($this->scene), 'conversation', $this->scene->workerId);

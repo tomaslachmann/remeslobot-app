@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
@@ -20,6 +23,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\People;
+use Tests\Support\Risk\GateCeiling;
+use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Koncept faktury na člověka bez zakázky (#1885, story #1659, ADR 0002): typ dokladu říká, jestli smí být bez zakázky,
@@ -176,6 +181,37 @@ it('sloučení lidí převede koncept na výsledného a posune verzi; vystavený
         // TODO(#1882): vystavený doklad bez zakázky převede sloučení až výjimka v ochraně neměnnosti.
         ->and(DocumentDrafts::load($company, $issued)->person_id)->toBe($from)
         ->and(DocumentDrafts::load($company, $jobDraft)->only(['person_id', 'version']))->toBe(['person_id' => null, 'version' => 1]);
+});
+
+it('sloučení lidí s rozepsaným dobropisem: koncept přejde na výsledného, faktura zůstane a dobropis se nevystaví', function () {
+    // Dnešní chování zdokumentované; TODO(#1882): faktura sloučeného člověka se převede a dobropis pak půjde vystavit.
+    $company = Companies::create('Hájek');
+    $from = People::create($company, 'Petr Svoboda', '+420777100300');
+    $into = People::create($company, 'Petr Svoboda', '+420777100301');
+    $invoice = personInvoice($company, $from);
+    $creditNote = CompanyActions::string(personDraft($company, $from, CreditNoteType::NAME, $invoice)->data['document_id'] ?? null, 'Dobropis nevznikl.');
+
+    People::merge($company, $from, $into);
+
+    expect(DocumentDrafts::load($company, $creditNote)->only(['person_id', 'version', 'original_document_id']))->toBe(['person_id' => $into, 'version' => 2, 'original_document_id' => $invoice])
+        ->and(DocumentDrafts::load($company, $invoice)->person_id)->toBe($from)
+        ->and(personDraft($company, $into, CreditNoteType::NAME, $invoice)->rejectionCode('ok'))->toBe('invalid_original');
+});
+
+it('strop dohod: platba na fakturu člověka A se pod stropem člověka B odmítne a nic nezapíše', function () {
+    $company = Companies::create('Hájek');
+    $a = People::create($company, 'Petr Svoboda', '+420777100300');
+    $b = People::create($company, 'Jana Horáková', '+420777100301');
+    $owner = Companies::user();
+    Companies::addMember($company, $owner);
+    $invoice = personInvoice($company, $a);
+    GrantedAreas::install(true);
+    $payment = new RecordManualPayment($invoice, 100000);
+
+    $result = app(Actions::class)->run(GateCeiling::under(Actor::assistantFor($company->id, $owner->id), $payment::class, $b), $payment);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::OUTSIDE_SCOPE])
+        ->and(CompanyActions::count($company, 'payments'))->toBe(0);
 });
 
 it('cizí člověk ani cizí faktura bez zakázky koncept nezaloží: 404', function () {

@@ -21,9 +21,9 @@ interface DocumentType extends Named
     public function corrects(): ?string;
 
     /**
-     * Smí koncept tohoto typu vzniknout přímo na člověka, bez zakázky (ADR 0002, #1885)? Kladně jen faktura. Typ, který
-     * něco opravuje ({@see self::corrects()}), zařazení nevolí: dědí ho z opravovaného dokladu (dobropis k faktuře bez
-     * zakázky patří témuž člověku), takže se u něj tato odpověď nepoužije.
+     * Smí koncept tohoto typu vzniknout přímo na člověka, bez zakázky (ADR 0002, #1885)? Kladně faktura a dobropis. Typ,
+     * který něco opravuje ({@see self::corrects()}), zařazení nevolí: jádro ho porovná s opravovaným dokladem
+     * (dobropis k faktuře bez zakázky patří témuž člověku, jinak `invalid_original`); jádro se podle typu nevětví.
      */
     public function allowsWithoutJob(): bool;
 

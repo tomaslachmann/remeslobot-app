@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
@@ -61,7 +62,7 @@ final readonly class RenderFailures
     {
         $jobId = $owner['job_id'] ?? null;
         $personId = $owner['person_id'] ?? null;
-        $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson($personId) : null;
+        $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
 
         return match (true) {
             is_string($jobId) => [JobSubject::NAME, $jobId],

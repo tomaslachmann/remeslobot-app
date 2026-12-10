@@ -18,6 +18,7 @@ use App\Domain\Documents\Rendering\RenderFailures;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
@@ -357,6 +358,23 @@ it('doklad na člověka bez zakázky: oznámení o chybějícím PDF jde do mís
     expect($notices())->toBe([['room', $room, RenderFailures::NOTICE]])
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'document.pdf_render_failed')->orderBy('aggregate_id')->pluck('aggregate_id')->all()))
         ->toEqualCanonicalizing([$withRoom, $withoutRoom]);
+});
+
+it('doklad sloučeného člověka: oznámení o chybějícím PDF jde do místnosti výsledného člověka (#1885, L3)', function () {
+    DocumentDrafts::withDocumentDetails($this->company);
+    $into = People::create($this->company, 'Jana Horáková', '+420777100301');
+    $from = People::create($this->company, 'Jana Horáková', '+420777100300');
+    Rooms::sms($this->company, '+420777100300', roomPersonId: $from);
+    $id = CompanyActions::string(CompanyActions::run($this->company, CreateDocumentDraft::forPerson($from, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept na člověka nevznikl.');
+    DocumentDrafts::issue($this->company, $id);
+    People::merge($this->company, $from, $into);
+
+    ($this->pushed)()[0]->failed(new RenderFailed('Render PDF selhal (fake).'));
+
+    $subjects = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')->pluck('subject_id')->all());
+    $current = CompanyContext::run($this->company->id, fn () => RoomCustomer::roomIdOfPerson($into));
+    // Po sloučení vede místnost sloučeného jinam: oznámení patří do místnosti výsledného člověka.
+    expect($current)->toBeString()->and($subjects)->toBe([$current]);
 });
 
 it('selhání renderu zapíše jen systém', function () {

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Krok sloučení lidí pro doklady (#1885): koncepty dokladů bez zakázky na sloučeného člověka přejdou na výsledného
  * a posunou verzi jako zakázky v `JobsMergeStep`, takže karta schválená nad starou verzí nic nevystaví. Odběratele
  * vezme vystavení až z výsledného člověka (`Parties::buyer`). Doklady u zakázky se nemění: zákazníka mají ze zakázky.
+ * Dobropis k faktuře sloučeného člověka: koncept přejde na výsledného, faktura zůstane (TODO(#1882)).
  * TODO(#1882): vystavené doklady bez zakázky převede výjimka v ochraně neměnnosti (jen zařazení).
  */
 final readonly class DocumentsMergeStep implements MergeStep

@@ -25,10 +25,10 @@ final readonly class CreditNoteType implements DocumentType
         return InvoiceType::NAME;
     }
 
-    /** Sám bez zakázky nevzniká; k faktuře bez zakázky ano, zařazení dědí z ní ({@see self::corrects()}). */
+    /** Smí být na člověka; jestli je to ten správný, ověří `CreateDocumentDraft` podle opravované faktury ({@see self::corrects()}). */
     public function allowsWithoutJob(): bool
     {
-        return false;
+        return true;
     }
 
     /** Číslo ve tvaru faktury s předponou `D` (`D2026000015`). */

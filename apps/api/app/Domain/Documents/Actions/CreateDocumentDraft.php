@@ -62,13 +62,13 @@ final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeF
     private function owner(DocumentType $type): array
     {
         if (($this->jobId === null) === ($this->personId === null)) {
-            throw new Rejection('owner_required', 'Doklad patří buď zakázce, nebo člověku.');
+            throw new Rejection('owner_required', 'Doklad musí patřit buď zakázce, nebo člověku, ne oběma a ne nikomu.');
         }
         if ($this->jobId !== null) {
             return ['job_id' => AggregateLookup::find(Job::class, $this->jobId)->id, 'person_id' => null];
         }
         $person = UnmergedPerson::share((string) $this->personId);
-        if ($type->corrects() === null && ! $type->allowsWithoutJob()) {
+        if (! $type->allowsWithoutJob()) {
             throw new Rejection('job_required', 'Tenhle typ dokladu patří vždy k zakázce.');
         }
 
@@ -92,6 +92,8 @@ final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeF
             throw new Rejection('original_required', 'Doklad musí odkazovat na doklad, který opravuje.');
         }
         $original = AggregateLookup::find(Document::class, $this->originalDocumentId);
+        // TODO(#1882): faktura sloučeného člověka zůstává na něm, takže dobropis k ní (koncept založený před sloučením
+        // přešel na výsledného člověka) neprojde zařazením; vystavení i `share()` ho odmítnou, dokud ji #1882 nepřevede.
         $sameOwner = $original->job_id === $owner['job_id'] && $original->person_id === $owner['person_id'];
         if ($original->doc_type !== $corrects || $original->state !== Document::ISSUED || ! $sameOwner) {
             throw new Rejection('invalid_original', 'Opravit jde jen vystavený doklad, který tento typ opravuje, u téže zakázky nebo téhož člověka.');

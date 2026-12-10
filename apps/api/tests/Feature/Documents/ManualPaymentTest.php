@@ -73,7 +73,7 @@ it('„Novák zaplatil“: platba ručně s původem, kdo a kdy to řekl, a dokl
     $allocation = CompanyContext::run($company->id, fn () => DB::table('payment_allocations')->first());
     expect($result->outcome)->toBe(Outcome::Ok)
         ->and($result->data)->toMatchArray(['outstanding' => 0, 'billing_state' => 'paid'])
-        ->and($payment)->toMatchObject(['source' => 'manual', 'amount' => 237500, 'currency' => 'CZK', 'told_by' => $owner->id, 'paid_on' => $company->timezone->localDate(now()->subDay())->__toString()])
+        ->and($payment)->toMatchObject(['source' => 'manual', 'amount' => 237500, 'currency' => 'CZK', 'told_by' => $owner->id, 'paid_on' => $company->timezone->localDate(CarbonImmutable::parse($toldAt))->__toString()])
         ->and(CarbonImmutable::parse($payment->told_at)->toAtomString())->toBe(CarbonImmutable::parse($toldAt)->toAtomString())
         ->and($allocation)->toMatchObject(['payment_id' => $payment->id, 'document_id' => $id, 'amount' => 237500])
         ->and(paymentDocumentState($company, $id))->toBe(BillingState::Paid)

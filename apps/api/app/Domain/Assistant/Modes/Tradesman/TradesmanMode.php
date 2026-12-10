@@ -14,14 +14,11 @@ use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
+use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
-use App\Domain\Assistant\Outgoing\Draft;
-use App\Domain\Assistant\Outgoing\OutgoingChannels;
-use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
-use App\Domain\Assistant\Outgoing\TurnEndVerdict;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
@@ -243,9 +240,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 
             return TurnFinish::done();
         }
-        $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
-        $draft = new Draft($text, $text, basis: [TradesmanAnswerChannel::INPUTS => $end->inputs]);
-        $sent = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
+        $sent = app(AnswerCheck::class)->sent($end, $answer, $text);
 
         if ($sent instanceof TurnFinish) {
             return $sent;

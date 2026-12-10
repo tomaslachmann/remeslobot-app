@@ -12,9 +12,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\RecordFilterGuide;
 use App\Domain\Assistant\Tools\SourcedResult;
+use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Drawer\Records\RecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * druh bez míry, cizí míru a součet od člena, který není vlastník, odmítne registr dřív, než se cokoli načte
  * (zakladatel 9. 11. 2026: „Finance jen majitel“). Zákazník nástroj nemá.
  */
-final readonly class GetTotalTool implements Free, TurnTool
+final readonly class GetTotalTool implements Free, SumsMoney
 {
     public const string NAME = 'get_total';
 

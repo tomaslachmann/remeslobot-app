@@ -14,6 +14,12 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
+use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
+use App\Domain\Assistant\Tools\Calculate\Operations\Divide\DivideOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Multiply\MultiplyOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Subtract\SubtractOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Sum\SumOperation;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
@@ -203,6 +209,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ListRecordsTool::class,
             GetRecordTool::class,
             GetTotalTool::class,
+            CalculateTool::class,
             AnswerSearchTool::class,
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
@@ -212,6 +219,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
+        CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).

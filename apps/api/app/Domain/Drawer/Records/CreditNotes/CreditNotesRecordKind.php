@@ -5,14 +5,15 @@ namespace App\Domain\Drawer\Records\CreditNotes;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
-use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
@@ -22,7 +23,6 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
-use App\Domain\Jobs\Job;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,7 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * řádek i míry faktur. Oba druhy jsou jeden agregát `Document` rozlišený `doc_type`.
  *
  * Číslo a částka jsou z {@see IssuedPayment}, položky a součty z uloženého dokladu; nic se nepočítá znovu. Hledá se
- * podle jména zákazníka zakázky, filtruje se podle zákazníka a zakázky ({@see JobFilter}). Doklady jen vlastník
+ * podle jména zákazníka, filtruje se podle zákazníka a zakázky ({@see DocumentFilter}). Doklady jen vlastník
  * (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
  *
  * TODO(#850): hledání číslem dokladu (dnes jménem zákazníka, od nejnovějšího, ne podle shody), filtr podle faktury.
@@ -58,7 +58,7 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky, jejíž dobropisy chceš.'),
+            FilterSchema::PERSON => FilterSchema::reference('Zákazník, jehož dobropisy chceš (i bez zakázky).'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, jejíž dobropisy chceš.'),
         ]);
     }
@@ -70,14 +70,14 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        $found = JobFilter::apply(JobFilter::ofCustomerMatching($records, $text), $query)->orderByDesc('issued_at')->orderByDesc('id');
+        $found = DocumentFilter::apply(DocumentFilter::ofCustomerMatching($records, $text), $query)->orderByDesc('issued_at')->orderByDesc('id');
 
         return $query->top($found, fn (Document $document) => $this->row($document));
     }
 
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
-        return $query->page(JobFilter::apply($records, $query), fn (Document $document) => $this->row($document), 'issued_at');
+        return $query->page(DocumentFilter::apply($records, $query), fn (Document $document) => $this->row($document), 'issued_at');
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
@@ -87,8 +87,6 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
             return null;
         }
         $payment = IssuedPayment::of($document);
-        // TODO(#1879): zákazník z dokladu (`DocumentCustomer`), aby ho měl i doklad bez zakázky.
-        $customer = $document->job_id === null ? null : Job::query()->whereKey($document->job_id)->value('customer_person_id');
 
         return [
             'address' => $address->toString(),
@@ -110,7 +108,7 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
             ], DocumentLines::of($document)),
             'invoice' => $document->original_document_id === null ? null : (new RecordAddress(InvoicesRecordKind::NAME, $document->original_document_id))->toString(),
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
-            'customer' => is_string($customer) ? (new RecordAddress(PeopleRecordKind::NAME, $customer))->toString() : null,
+            'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),
         ];
     }
 

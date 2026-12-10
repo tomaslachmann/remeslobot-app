@@ -6,10 +6,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\BillingState;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
-use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Measure;
 use App\Domain\Drawer\Records\OwnerOnly;
@@ -20,15 +21,15 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
-use App\Domain\Jobs\Job;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `invoices` (#52 část B2, první díl #850): vystavené faktury se stavem úhrady, aby Bára věděla, co
  * zákazník dluží, a platbu „Novák zaplatil“ zapsala k dokladu, o kterém ví. Hledá se podle jména zákazníka
- * zakázky; filtruje se podle zákazníka a zakázky (zakázky dokladu) a stavu úhrady. Stav i zbytek jsou odvozené
- * ({@see InvoiceBilling}), nikdy zapsané; kolik kdo dluží sečte kód mírou `amount_due` (`get_total`), ne model.
+ * dokladu (zákazník zakázky, nebo člověk, na kterého zní faktura bez zakázky); filtruje se podle zákazníka,
+ * zakázky a stavu úhrady ({@see DocumentFilter}). Stav i zbytek jsou odvozené ({@see InvoiceBilling}), nikdy
+ * zapsané; kolik kdo dluží sečte kód mírou `amount_due` (`get_total`), ne model.
  *
  * Finance vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. TODO(#850): hledání číslem dokladu a odběratelem
@@ -62,7 +63,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky, jejíž faktury chceš.'),
+            FilterSchema::PERSON => FilterSchema::reference('Zákazník, jehož faktury chceš (i bez zakázky).'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, jejíž faktury chceš.'),
             self::BILLING => FilterSchema::oneOf(
                 [BillingState::Payable->value, BillingState::Overdue->value, BillingState::Paid->value],
@@ -78,8 +79,8 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        // Doklad nemá vlastní text k hledání; hledá se jménem zákazníka zakázky.
-        JobFilter::ofCustomerMatching($records, $text);
+        // Doklad nemá vlastní text k hledání; hledá se jménem zákazníka dokladu.
+        DocumentFilter::ofCustomerMatching($records, $text);
         $found = $this->filtered($records, $query)->orderByDesc('issued_at')->orderByDesc('id');
 
         return $query->top($found, fn (Document $document) => $this->row($document));
@@ -97,8 +98,6 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             return null;
         }
         $facts = $this->billing->facts($document);
-        // TODO(#1879): zákazník z dokladu (`DocumentCustomer`), aby ho měl i doklad bez zakázky.
-        $customer = $document->job_id === null ? null : Job::query()->whereKey($document->job_id)->value('customer_person_id');
 
         return [
             'address' => $address->toString(),
@@ -112,7 +111,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'currency' => $facts->currency,
             'billing_state' => $facts->state->value,
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
-            'customer' => is_string($customer) ? (new RecordAddress(PeopleRecordKind::NAME, $customer))->toString() : null,
+            'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),
         ];
     }
 
@@ -154,7 +153,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
      */
     private function filtered(Builder $records, RecordQuery $query): Builder
     {
-        JobFilter::apply($records, $query);
+        DocumentFilter::apply($records, $query);
         $state = $query->filter(self::BILLING);
         if (is_string($state)) {
             $this->billing->onlyIn($records, BillingState::from($state));

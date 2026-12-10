@@ -76,11 +76,15 @@ it('detail nese fakturu, ke které patří, položky, součty a důvod opravy z 
         ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price_hellers', 'vat_rate_bp']);
 });
 
-it('dobropis na člověka bez zakázky se čte bez zakázky a zákazníka: odkazy jsou null, výpis ho ukáže', function () {
-    PersonDocuments::move($this->company, $this->secondCredit, People::create($this->company, 'Petr Svoboda', '+420777100300'));
+it('dobropis na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->company, $this->secondCredit, $person);
 
-    expect(($this->read)($this->secondCredit))->toMatchArray(['job' => null, 'customer' => null])
-        ->and(($this->ids)(($this->list)()))->toContain($this->secondCredit);
+    expect(($this->read)($this->secondCredit))->toMatchArray(['job' => null, 'customer' => "people/{$person}"])
+        ->and(($this->ids)(($this->list)()))->toContain($this->secondCredit)
+        ->and(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->secondCredit])
+        ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->secondCredit])
+        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->credit]);
 });
 
 it('filtruje podle zakázky a hledá jménem zákazníka; faktura, koncept dobropisu a doklad jiné firmy mezi dobropisy nejsou', function () {

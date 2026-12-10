@@ -103,10 +103,11 @@ it('detail nese částku, den, zdroj, storno a fakturu s adresami zakázky a zá
         ->and(($this->read)($this->first)['reversed'])->toBeFalse();
 });
 
-it('platba na fakturu na člověka bez zakázky se čte s fakturou bez zakázky a zákazníka', function () {
-    PersonDocuments::move($this->company, $this->dvorakInvoice, People::create($this->company, 'Petr Svoboda', '+420777100300'));
+it('platba na fakturu na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->company, $this->dvorakInvoice, $person);
 
-    // Doklad bez zakázky se do dotazu na zakázky nesmí dostat jako null (`->filter()` v `PaymentFacts`).
+    // Doklad bez zakázky se do dotazu na zakázky nesmí dostat jako null.
     $jobBindings = [];
     DB::listen(function ($query) use (&$jobBindings) {
         if (str_contains($query->sql, 'from "jobs"')) {
@@ -119,9 +120,11 @@ it('platba na fakturu na člověka bez zakázky se čte s fakturou bez zakázky 
         'number' => '2026000002',
         'allocated_hellers' => 480000,
         'job' => null,
-        'customer' => null,
+        'customer' => "people/{$person}",
     ]])->and(($this->ids)(($this->list)()))->toContain($this->dvorak)
-        ->and($jobBindings)->not->toContain(null);
+        ->and($jobBindings)->not->toContain(null)
+        ->and(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->dvorak])
+        ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->dvorak]);
 });
 
 it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jménem zákazníka', function () {

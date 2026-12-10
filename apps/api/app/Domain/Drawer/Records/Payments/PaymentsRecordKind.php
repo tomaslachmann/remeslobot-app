@@ -10,9 +10,9 @@ use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\Payment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
-use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
@@ -34,7 +34,7 @@ use WeakMap;
  * Druh záznamu `payments` (#850): platby (CONTEXT: Platba), které řemeslník zapsal ({@see RecordManualPayment})
  * a případně stornoval. Platba se nemaže ani nemění, jen stornuje, proto výpis ukazuje i stornované se stavem
  * `reversed`; do zaplaceného na faktuře se nepočítají ({@see InvoicesRecordKind}); stornovanou definuje {@see Payment::whereReversed()}, tu samou mají součty v {@see ActiveAllocations}. Filtruje se podle zákazníka, zakázky
- * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle jména zákazníka zakázky.
+ * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle jména zákazníka dokladu.
  * Řádek i detail jsou z platby a jejích alokací ({@see PaymentFacts}); nic se nepočítá znovu.
  *
  * Platby jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
@@ -79,7 +79,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky, jejíž platby chceš.'),
+            FilterSchema::PERSON => FilterSchema::reference('Zákazník, jehož platby chceš (i bez zakázky).'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, jejíž platby chceš.'),
             self::DOCUMENT => FilterSchema::reference('Doklad (faktura), na který platba šla.'),
             ...FilterSchema::period('Den, kdy byla platba zaplacena'),
@@ -101,7 +101,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        $found = $this->filtered($records->whereIn('id', Payment::idsAllocatedTo(JobFilter::ofCustomerMatching(Document::query(), $text))), $query)->orderByDesc('paid_on')->orderByDesc('id');
+        $found = $this->filtered($records->whereIn('id', Payment::idsAllocatedTo(DocumentFilter::ofCustomerMatching(Document::query(), $text))), $query)->orderByDesc('paid_on')->orderByDesc('id');
 
         return $query->top($found, fn (Payment $payment) => $this->row($payment));
     }
@@ -133,7 +133,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
                 'number' => $document['number'],
                 'allocated_hellers' => $document['amount'],
                 'job' => $document['job_id'] === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document['job_id']))->toString(),
-                'customer' => $document['customer_id'] === null ? null : (new RecordAddress(PeopleRecordKind::NAME, $document['customer_id']))->toString(),
+                'customer' => (new RecordAddress(PeopleRecordKind::NAME, $document['customer_id']))->toString(),
             ], $this->factsOf($payment)->documents),
         ];
     }
@@ -162,7 +162,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
     {
         $document = $query->filter(self::DOCUMENT);
         if ($query->personId() !== null || is_string($query->filter(FilterSchema::JOB)) || is_string($document)) {
-            $documents = JobFilter::apply(Document::query(), $query);
+            $documents = DocumentFilter::apply(Document::query(), $query);
             $records->whereIn('id', Payment::idsAllocatedTo(is_string($document) ? $documents->whereKey($document) : $documents));
         }
         $state = $query->filter(self::STATE);

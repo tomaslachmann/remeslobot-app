@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/companies/{company}/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Přehled účtu firmy pro obrazovku Účet (#1630): tarif, minuty měsíce, strop doplatku, útrata
+         *     modelu proti stropům, stav firmy a důvod úsporného režimu; řádek platby jen se zapnutými platbami
+         * @description Čte každý uživatel firmy (role se nerozlišují); cizí firma je 404. Nic nezapisuje.
+         */
+        get: operations["companies.account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/business-register/search": {
         parameters: {
             query?: never;
@@ -1345,6 +1366,33 @@ export interface components {
          * @enum {string}
          */
         AccountGender: "female" | "male";
+        /** AccountOverviewResource */
+        AccountOverviewResource: {
+            plan: string;
+            minutes: {
+                used: number;
+                included: number;
+                month_start: string;
+            };
+            overage_cap: number;
+            model_spend: {
+                spent: number | null;
+                soft_cap: number;
+                hard_cap: number;
+                /** @enum {string} */
+                state: "below" | "soft" | "hard";
+            };
+            /** @enum {string} */
+            mode: "trial" | "active" | "reduced";
+            mode_reason: string | null;
+            payment: {
+                price_point: number;
+                price_point_with_vat: number;
+                currency: string;
+                billing_period: string;
+                trial_ends_at: string | null;
+            } | null;
+        };
         /**
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
@@ -2928,6 +2976,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "companies.account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `AccountOverviewResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOverviewResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.business-register.search": {
         parameters: {
             query?: never;

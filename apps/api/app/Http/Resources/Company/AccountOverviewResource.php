@@ -9,12 +9,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Přehled účtu firmy (#1630). Částky v haléřích. `minutes` a `overage_cap` jsou za měsíc minut od
- * `minutes.month_start`; minuty měsíce zatím nic nepočítá (#321). `model_spend.spent` je útrata za
- * model v kalendářním měsíci firmy, předběžná, a `null`, když ji bez kurzu ČNB nejde převést;
- * `state` je stav stropu útraty (`below`, `soft`: Bára šetří, `hard`: tvrdý strop) včetně úsporného
- * režimu z útraty. `mode` je stav firmy, `mode_reason` důvod úsporného režimu (`trial_end`,
- * `hard_cap`, `payment_failed`), jinak `null`. `payment` je `null`, dokud jsou platby vypnuté
- * (pilot); jinak cenový bod bez DPH a s DPH, měna, období platby a konec zkušebního období, dokud trvá.
+ * `minutes.month_start`; minuty měsíce zatím nic nepočítá, takže `minutes.used` je zatím 0 a `month_start`
+ * se neposouvá (#321). `model_spend.spent` je útrata za model v kalendářním měsíci firmy, předběžná, a `null`,
+ * když ji bez kurzu ČNB nejde převést. `model_spend.state` je verdikt systému o stropu útraty (`below`,
+ * `soft`: Bára šetří, `hard`: tvrdý strop, včetně úsporného režimu z útraty), ne porovnání částek: klient ho
+ * z `spent` a stropů nepočítá, jen zobrazí; čte se zvlášť od částky, takže se při souběžné útratě mohou o chvíli
+ * rozejít. `mode` je stav firmy, `mode_reason` důvod úsporného režimu (`trial_end`, `hard_cap`,
+ * `payment_failed`), jinak `null`. `payment` je `null`, dokud jsou platby vypnuté (pilot); jinak cenový bod bez
+ * DPH a s DPH, měna, období platby a konec zkušebního období, dokud trvá.
  *
  * @property AccountSnapshot $resource
  */

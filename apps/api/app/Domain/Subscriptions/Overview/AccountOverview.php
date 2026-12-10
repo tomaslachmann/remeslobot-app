@@ -50,10 +50,12 @@ final readonly class AccountOverview
 
         return new AccountSnapshot(
             plan: $subscription->plan,
+            // TODO(#321): minuty měsíce zatím nic nepočítá, `minutes_used_month` a `minutes_month_start` se neposouvají.
             minutesUsed: $subscription->minutes_used_month,
             minutesIncluded: $subscription->minutes_included,
             minutesMonthStart: $subscription->minutes_month_start,
             overageCap: $subscription->overage_cap,
+            // Stav stropu je verdikt `SpendingCap` (zahrnuje i úsporný režim z útraty), ne porovnání částek; čte se zvlášť od útraty.
             spend: new ModelSpend($this->spentThisMonth($company, $today), $this->soft->hellers(), $this->hard->hellers(), $this->cap->state($company->id)),
             mode: $company->mode,
             modeReason: $company->mode_reason,

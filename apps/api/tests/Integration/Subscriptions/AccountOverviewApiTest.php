@@ -2,12 +2,15 @@
 
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
+use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Subscriptions\Overview\AccountOverview;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -31,7 +34,7 @@ beforeEach(function () {
     $this->company = Companies::find($this->companyId);
 });
 
-function accountOf(object $test): Illuminate\Testing\TestResponse
+function accountOf(object $test): TestResponse
 {
     return $test->withToken($test->token)->getJson("/api/companies/{$test->companyId}/account");
 }
@@ -79,6 +82,44 @@ it('firma v úsporném režimu z tvrdého stropu vrátí stav a důvod', functio
         ->and($response->json('mode_reason'))->toBe('hard_cap')
         ->and($response->json('model_spend.state'))->toBe('hard');
     ApiContract::matches($response, 'GET', ACCOUNT_PATH);
+});
+
+it('úsporný režim z konce zkoušky nebo selhané platby: důvod se vrátí a stav stropu zůstane podle útraty', function (string $reason) {
+    CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
+
+    $response = accountOf($this)->assertOk();
+
+    expect($response->json('mode'))->toBe('reduced')
+        ->and($response->json('mode_reason'))->toBe($reason)
+        ->and($response->json('model_spend.state'))->toBe('below');
+    ApiContract::matches($response, 'GET', ACCOUNT_PATH);
+})->with(['konec zkoušky' => TrialEndReason::NAME, 'selhaná platba' => PaymentFailedReason::NAME]);
+
+it('útrata minulého měsíce se do měsíčního součtu nepočítá', function () {
+    CompanySpends::rate('2026-10-01', 20_000);
+    CompanySpends::spent($this->company, '2026-10-31', 500 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
+    CompanySpends::spent($this->company, '2026-11-01', 100 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
+
+    expect(accountOf($this)->assertOk()->json('model_spend'))
+        ->toBe(['spent' => 10_000, 'soft_cap' => 10_000, 'hard_cap' => 30_000, 'state' => 'soft']);
+});
+
+it('měsíc se počítá v pásmu firmy: půlnoc v Tokiu už je nový měsíc', function () {
+    // 30. 11. 23:30 v Praze je v Tokiu 1. 12. 07:30.
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 23:30', 'Europe/Prague'));
+    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->companyId)->update(['timezone' => 'Asia/Tokyo']);
+    $company = Companies::find($this->companyId);
+    CompanySpends::rate('2026-11-01', 20_000);
+    CompanySpends::spent($company, '2026-11-30', 500 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
+    CompanySpends::spent($company, '2026-12-01', 20 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
+
+    expect(accountOf($this)->assertOk()->json('model_spend.spent'))->toBe(2_000);
+});
+
+it('firma bez předplatného je 404: přehled nic nevymýšlí', function () {
+    DB::connection(Connections::OWNER)->table('subscriptions')->where('company_id', $this->companyId)->delete();
+
+    accountOf($this)->assertNotFound();
 });
 
 it('se zapnutými platbami: cenový bod bez DPH a s DPH, měna, období a konec zkušebního období', function () {

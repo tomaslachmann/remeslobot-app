@@ -51,7 +51,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Údaje firmy na dokladech a verze pro jejich změnu */
+        /**
+         * Údaje firmy na dokladech, verze pro jejich změnu a bankovní účty firmy
+         * @description Účty jsou jen ke čtení: číslo, IBAN a který je výchozí (výchozí první). Přidat účet nebo změnit výchozí jde
+         *     jen přes Báru a kartu s podpisem. Číst smí každý uživatel firmy; cizí firma je 404.
+         */
         get: operations["companies.details.show"];
         /**
          * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá)
@@ -1366,6 +1370,12 @@ export interface components {
             /** @constant */
             status: "answered";
         };
+        /** BankAccountResource */
+        BankAccountResource: {
+            number: string;
+            iban: string;
+            default: boolean;
+        };
         /** BusinessAddressResource */
         BusinessAddressResource: {
             street: string | null;
@@ -1437,6 +1447,7 @@ export interface components {
             source: "register" | "manual" | null;
             confirmed_at: string | null;
             version: number;
+            bank_accounts: components["schemas"]["BankAccountResource"][];
         };
         /** CompanyMembershipResource */
         CompanyMembershipResource: {

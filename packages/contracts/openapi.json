@@ -137,7 +137,8 @@
         "/companies/{company}/details": {
             "get": {
                 "operationId": "companies.details.show",
-                "summary": "\u00dadaje firmy na dokladech a verze pro jejich zm\u011bnu",
+                "description": "\u00da\u010dty jsou jen ke \u010dten\u00ed: \u010d\u00edslo, IBAN a kter\u00fd je v\u00fdchoz\u00ed (v\u00fdchoz\u00ed prvn\u00ed). P\u0159idat \u00fa\u010det nebo zm\u011bnit v\u00fdchoz\u00ed jde\njen p\u0159es B\u00e1ru a kartu s podpisem. \u010c\u00edst sm\u00ed ka\u017ed\u00fd u\u017eivatel firmy; ciz\u00ed firma je 404.",
+                "summary": "\u00dadaje firmy na dokladech, verze pro jejich zm\u011bnu a bankovn\u00ed \u00fa\u010dty firmy",
                 "tags": [
                     "CompanyDetails"
                 ],
@@ -4584,6 +4585,26 @@
                 ],
                 "title": "AnsweredProposalResource"
             },
+            "BankAccountResource": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "default": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "number",
+                    "iban",
+                    "default"
+                ],
+                "title": "BankAccountResource"
+            },
             "BusinessAddressResource": {
                 "type": "object",
                 "properties": {
@@ -4837,6 +4858,12 @@
                     },
                     "version": {
                         "type": "integer"
+                    },
+                    "bank_accounts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankAccountResource"
+                        }
                     }
                 },
                 "required": [
@@ -4852,7 +4879,8 @@
                     "registry_entry_source",
                     "source",
                     "confirmed_at",
-                    "version"
+                    "version",
+                    "bank_accounts"
                 ],
                 "title": "CompanyDetailsResource"
             },

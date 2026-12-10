@@ -35,14 +35,14 @@ final readonly class CalculateTool implements Free, SumsMoney
     {
         $this->definition = new Tool(
             self::NAME,
-            'Spočítá částky: součet, rozdíl nebo násobek (cena krát množství). Použij ho, když chceš říct částku, kterou bys jinak sama dopočítávala z částek '
+            'Spočítá částky: součet, rozdíl, násobek nebo podíl. Použij ho, když chceš říct částku, kterou bys jinak sama dopočítávala z částek '
                 .'z výsledků nástrojů v tomhle tahu nebo ze slov řemeslníka; sama nepočítej. Výsledek smíš říct. Částky z dřívějších tahů mu nedávej, '
                 .'nemají oporu, a nic si nedomýšlej. Součet záznamů ze šuplíku ti dá get_total, ne calculate. Druhy: '
                 .implode('; ', array_map(fn ($operation) => $operation->description(), $operations->all())).'.',
             json_encode(['type' => 'object', 'properties' => [
                 'operation' => ['type' => 'string', 'enum' => $operations->names(), 'description' => 'Druh výpočtu.'],
                 'amounts' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Částky v haléřích (1 Kč = 100), celá čísla, v pořadí podle druhu výpočtu.'],
-                'quantity' => ['type' => 'string', 'description' => 'Jen u multiply: množství jako desetinné číslo s tečkou, třeba "2.5".'],
+                'quantity' => ['type' => 'string', 'description' => 'Jen u multiply a divide: množství nebo dělitel jako desetinné číslo s tečkou, třeba "2.5".'],
             ], 'required' => ['operation', 'amounts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
         );
     }

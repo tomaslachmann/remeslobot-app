@@ -1,13 +1,14 @@
 <?php
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\Tools\Calculate\Operations\Divide\DivideOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Multiply\MultiplyOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Subtract\SubtractOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Sum\SumOperation;
 
 /*
  * Druhy výpočtu kalkulačky `calculate` (#1890): počítá kód celočíselně v haléřích, násobek zaokrouhluje stejně
- * jako částka položky faktury (half-up od nuly, množství na tři desetinná místa).
+ * jako částka položky faktury (half-up od nuly, množství na tři desetinná místa); podíl stejně, přesně bez floatů.
  */
 
 it('sečte dvě i víc částek', function (array $amounts, int $expected) {
@@ -32,6 +33,20 @@ it('vynásobí cenu množstvím jako položka faktury, i s desetinným množstv�
     'tři desetinná místa' => [100, '0.333', 33],
 ]);
 
+it('vydělí částku dělitelem na haléř half-up od nuly', function (int $amount, string $divisor, int $expected) {
+    expect((new DivideOperation)->calculate([$amount], $divisor))->toBe($expected);
+})->with([
+    'beze zbytku' => [600000, '3', 200000],
+    'zaokrouhleno dolů' => [595000, '3', 198333],
+    'malá částka dolů' => [100, '3', 33],
+    'půlhaléř a víc nahoru' => [200, '3', 67],
+    'přesně půl haléře nahoru' => [5, '2', 3],
+    'záporný dělenec' => [-200, '3', -67],
+    'záporný dělitel' => [200, '-3', -67],
+    'desetinný dělitel' => [100000, '2.5', 40000],
+    'dělitel na tři desetinná místa' => [1000, '0.333', 3003],
+]);
+
 it('vstup, který k operaci nesedí, odmítne větou pro model', function (object $operation, array $amounts, ?string $quantity) {
     expect(fn () => $operation->calculate($amounts, $quantity))->toThrow(Rejection::class);
 })->with([
@@ -43,5 +58,11 @@ it('vstup, který k operaci nesedí, odmítne větou pro model', function (objec
     'násobek dvou částek' => [new MultiplyOperation, [100, 200], '2'],
     'množství slovem' => [new MultiplyOperation, [100], 'dva'],
     'množství s čárkou' => [new MultiplyOperation, [100], '2,5'],
+    'podíl bez dělitele' => [new DivideOperation, [100], null],
+    'podíl dvou částek' => [new DivideOperation, [100, 200], '2'],
+    'dělitel slovem' => [new DivideOperation, [100], 'dva'],
+    'dělitel s čárkou' => [new DivideOperation, [100], '2,5'],
+    'dělení nulou' => [new DivideOperation, [100], '0'],
+    'dělení desetinnou nulou' => [new DivideOperation, [100], '0.0'],
     'součet mimo bigint' => [new SumOperation, [PHP_INT_MAX, 1], null],
 ]);

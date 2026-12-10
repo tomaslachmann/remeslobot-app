@@ -97,6 +97,7 @@ it('relace výlohy sloučeného dostane odpovědi z místnosti výsledného, i n
     $before = Outbound::queued($company, Outbound::send($company, (string) $input->roomId, new HandoffTemplate, InitiatedBy::Reply, $input->messageId));
     app(Dispatcher::class)->dispatchQueued($company->id, $before->id);
     People::merge($company, $from, $into);
+    // Výloha od #1871 ukazuje i vlastní zprávu zákazníka (vstup), ne jen odpovědi.
     // Odpověď na vstup, který sloučení přesunulo, vznikne v místnosti výsledného.
     $after = Outbound::queued($company, Outbound::send($company, (string) $input->roomId, new HandoffTemplate, InitiatedBy::Reply, $input->messageId, 'test:after'));
     app(Dispatcher::class)->dispatchQueued($company->id, $after->id);
@@ -104,7 +105,7 @@ it('relace výlohy sloučeného dostane odpovědi z místnosti výsledného, i n
     $replies = app(StorefrontReplies::class)->since($company->id, 'relace-a', '0:0');
 
     expect($replies['room_id'])->toBe($target)
-        ->and(array_column($replies['messages'], 'id'))->toBe([$before->id, $after->id])
+        ->and(array_column($replies['messages'], 'id'))->toBe([(string) $input->messageId, $before->id, $after->id])
         ->and(app(StorefrontReplies::class)->since($company->id, 'relace-b', '0:0'))->toBe(['room_id' => null, 'messages' => []]);
 });
 

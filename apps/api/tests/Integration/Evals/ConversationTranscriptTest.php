@@ -45,27 +45,18 @@ function judgedConversation(array $question): array
     return EvalRuns::judgments(test()->reports)['items'][0]['context']['conversation'];
 }
 
-it('otázka s možnostmi: soudce vidí druh, text i možnosti, ne jen odkaz na návrh', function () {
+it('otázka s možnostmi: soudce vidí text otázky i možnosti jako tlačítka pod ním (#1816)', function () {
     $conversation = judgedConversation(['topic_kind' => 'other', 'question' => 'Kterou Novákovou myslíš?', 'options' => ['Janu', 'Marii']]);
 
-    $proposal = json_decode($conversation[2]['body'], true);
-    expect($conversation[2])->toMatchArray(['from' => 'assistant', 'channel' => 'app'])
-        ->and($proposal)->toBe([
-            'type' => 'question',
-            'payload' => ['kind' => 'text', 'text' => 'Kterou Novákovou myslíš?', 'options' => ['Janu', 'Marii'], 'topic_kind' => 'other'],
-            'answer_options' => [['option' => 'Janu'], ['option' => 'Marii']],
-            'free_text_field' => 'text',
-        ])
-        ->and($conversation[2]['body'])->toContain('Kterou Novákovou myslíš?');
+    // Otázka v rozhovoru už není karta, ale závěr odpovědi s rychlými odpověďmi (#1869); přepis je ukáže pod textem.
+    expect($conversation)->toHaveCount(2)
+        ->and($conversation[1])->toMatchArray(['from' => 'assistant', 'channel' => 'app'])
+        ->and($conversation[1]['body'])->toBe("Počkám na tvou odpověď.\n\nKterou Novákovou myslíš?\n– Janu\n– Marii");
 });
 
-it('otázka bez možností: soudce vidí text a odpověď vlastními slovy', function () {
+it('otázka bez možností: soudce vidí jen text otázky v odpovědi, odpověď vlastními slovy', function () {
     $conversation = judgedConversation(['topic_kind' => 'other', 'question' => 'Kterou Novákovou myslíš?']);
 
-    expect(json_decode($conversation[2]['body'], true))->toBe([
-        'type' => 'question',
-        'payload' => ['kind' => 'text', 'text' => 'Kterou Novákovou myslíš?', 'topic_kind' => 'other'],
-        'answer_options' => [],
-        'free_text_field' => 'text',
-    ]);
+    expect($conversation)->toHaveCount(2)
+        ->and($conversation[1]['body'])->toBe("Počkám na tvou odpověď.\n\nKterou Novákovou myslíš?");
 });

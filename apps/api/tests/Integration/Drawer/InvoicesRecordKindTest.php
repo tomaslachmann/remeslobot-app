@@ -16,6 +16,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -86,6 +87,14 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
         ]);
+});
+
+it('faktura na člověka bez zakázky se čte bez zakázky a zákazníka: odkazy jsou null, výpis ji ukáže', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->company, $this->untouched, $person);
+
+    expect(($this->read)($this->untouched))->toMatchArray(['number' => '2026000002', 'billing_state' => 'payable', 'job' => null, 'customer' => null])
+        ->and(($this->ids)(($this->list)()))->toContain($this->untouched);
 });
 
 it('výpis řadí podle vystavení, ne podle vzniku konceptu', function () {

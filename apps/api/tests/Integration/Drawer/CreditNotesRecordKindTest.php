@@ -12,6 +12,8 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\People;
 
 /*
  * Druh záznamu `credit_notes` (#850): vlastník v šuplíku vidí vystavené dobropisy se zápornou částkou, fakturou, ke
@@ -72,6 +74,13 @@ it('detail nese fakturu, ke které patří, položky, součty a důvod opravy z 
         ->and($read['totals']['payable'])->toBe(-10000)
         ->and($read['lines'])->not->toBeEmpty()
         ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price_hellers', 'vat_rate_bp']);
+});
+
+it('dobropis na člověka bez zakázky se čte bez zakázky a zákazníka: odkazy jsou null, výpis ho ukáže', function () {
+    PersonDocuments::move($this->company, $this->secondCredit, People::create($this->company, 'Petr Svoboda', '+420777100300'));
+
+    expect(($this->read)($this->secondCredit))->toMatchArray(['job' => null, 'customer' => null])
+        ->and(($this->ids)(($this->list)()))->toContain($this->secondCredit);
 });
 
 it('filtruje podle zakázky a hledá jménem zákazníka; faktura, koncept dobropisu a doklad jiné firmy mezi dobropisy nejsou', function () {

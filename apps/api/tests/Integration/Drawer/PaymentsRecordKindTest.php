@@ -19,6 +19,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -100,6 +101,27 @@ it('detail nese částku, den, zdroj, storno a fakturu s adresami zakázky a zá
             'customer' => "people/{$this->novakPerson}",
         ]])
         ->and(($this->read)($this->first)['reversed'])->toBeFalse();
+});
+
+it('platba na fakturu na člověka bez zakázky se čte s fakturou bez zakázky a zákazníka', function () {
+    PersonDocuments::move($this->company, $this->dvorakInvoice, People::create($this->company, 'Petr Svoboda', '+420777100300'));
+
+    // Doklad bez zakázky se do dotazu na zakázky nesmí dostat jako null (`->filter()` v `PaymentFacts`).
+    $jobBindings = [];
+    DB::listen(function ($query) use (&$jobBindings) {
+        if (str_contains($query->sql, 'from "jobs"')) {
+            $jobBindings = [...$jobBindings, ...$query->bindings];
+        }
+    });
+
+    expect(($this->read)($this->dvorak)['invoices'])->toBe([[
+        'invoice' => "invoices/{$this->dvorakInvoice}",
+        'number' => '2026000002',
+        'allocated_hellers' => 480000,
+        'job' => null,
+        'customer' => null,
+    ]])->and(($this->ids)(($this->list)()))->toContain($this->dvorak)
+        ->and($jobBindings)->not->toContain(null);
 });
 
 it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jménem zákazníka', function () {

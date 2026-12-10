@@ -36,6 +36,8 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
@@ -291,4 +293,16 @@ it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty,
 
     expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-1 150 Kč', ''), false])
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
+});
+
+it('dobropis k faktuře na člověka bez zakázky nástroj nezaloží: LogicException (TODO #1885), dnes nedosažitelné přes volání', function () {
+    $id = ($this->issueInvoice)();
+    PersonDocuments::move($this->scene->company, $id, People::create($this->scene->company, 'Petr Svoboda', '+420777100300'));
+    $invoice = DocumentDrafts::load($this->scene->company, $id);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
+    $draft = new ReflectionMethod(ProposeCreditNoteTool::class, 'draft');
+
+    expect(fn () => $draft->invoke(app(ProposeCreditNoteTool::class), $invoice, $run))->toThrow(LogicException::class, 'nemá zakázku');
+    expect(($this->credits)())->toBe([]);
 });

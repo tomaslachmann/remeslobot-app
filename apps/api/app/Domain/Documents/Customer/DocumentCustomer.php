@@ -2,10 +2,8 @@
 
 namespace App\Domain\Documents\Customer;
 
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -23,14 +21,12 @@ final class DocumentCustomer
      */
     public static function of(Document $document): string
     {
-        return $document->job_id === null
-            ? AggregateLookup::find(Person::class, (string) $document->person_id)->id
-            : JobCustomer::of($document->job_id);
+        return self::ofMany([$document])[$document->id];
     }
 
     /**
-     * Zákazníci víc dokladů naráz (výpis stránky): dva dotazy místo jednoho až dvou na doklad. Stejný výsledek jako
-     * {@see self::of()} pro každý doklad.
+     * Zákazníci víc dokladů naráz (výpis stránky): dva dotazy místo jednoho až dvou na doklad. Jediná logika, nad
+     * kterou stojí i {@see self::of()}.
      *
      * @param  iterable<Document>  $documents
      * @return array<string, string> ID člověka podle ID dokladu

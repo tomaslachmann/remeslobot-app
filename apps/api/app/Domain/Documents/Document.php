@@ -77,7 +77,7 @@ final class Document extends Model
      */
     public function recorded(ActionContext $context, string $event, array $payload = []): array
     {
-        $context->record($event, $this->id, ['job_id' => $this->job_id, 'person_id' => $this->person_id, 'doc_type' => $this->doc_type, ...$payload]);
+        $context->record($event, $this->id, [...DocumentOwner::of($this), 'doc_type' => $this->doc_type, ...$payload]);
 
         return ['document_id' => $this->id, 'version' => $this->version];
     }

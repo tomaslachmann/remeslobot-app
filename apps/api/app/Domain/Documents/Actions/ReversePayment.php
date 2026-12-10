@@ -13,6 +13,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Documents\Events\PaymentReversed;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,7 @@ final readonly class ReversePayment implements Action, AlwaysConfirm, ConcernsCu
         }
         $now = now();
         DB::table('payments')->where('id', $this->paymentId)->update(['reversed_at' => $now, 'reversed_by' => $context->actor->id, 'updated_at' => $now]);
-        $context->record(PaymentReversed::class, $this->paymentId, ['job_id' => $document->job_id, 'person_id' => $document->person_id, 'document_id' => $document->id]);
+        $context->record(PaymentReversed::class, $this->paymentId, [...DocumentOwner::of($document), 'document_id' => $document->id]);
 
         return [
             'payment_id' => $this->paymentId,

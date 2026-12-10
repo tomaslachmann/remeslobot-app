@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Events;
 
+use App\Domain\Documents\Document;
 use App\Domain\Events\Schema\Field;
 
 /**
@@ -16,5 +17,15 @@ final class DocumentOwner
     public static function fields(): array
     {
         return ['job_id' => Field::id()->nullable(), 'person_id' => Field::id()->nullable()];
+    }
+
+    /**
+     * Hodnoty polí {@see self::fields()} z dokladu: jediné místo, které z dokladu opisuje, komu patří.
+     *
+     * @return array{job_id: string|null, person_id: string|null}
+     */
+    public static function of(Document $document): array
+    {
+        return ['job_id' => $document->job_id, 'person_id' => $document->person_id];
     }
 }

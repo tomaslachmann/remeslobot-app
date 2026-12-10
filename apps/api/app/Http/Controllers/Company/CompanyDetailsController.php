@@ -11,6 +11,8 @@ use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\BusinessRegister\RegisterSearch;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
+use App\Domain\Company\BankAccounts\BankAccount;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Http\Controllers\Controller;
@@ -35,7 +37,7 @@ final class CompanyDetailsController extends Controller
      */
     public function show(): CompanyDetailsResource
     {
-        return CompanyDetailsResource::current();
+        return new CompanyDetailsResource(Company::current(), BankAccount::listed());
     }
 
     /**
@@ -106,6 +108,8 @@ final class CompanyDetailsController extends Controller
     /** Aktuální údaje firmy pro odpověď, čtené v jejím kontextu. */
     private static function current(string $company): CompanyDetailsResource
     {
-        return CompanyContext::run(strtolower($company), fn () => CompanyDetailsResource::current());
+        [$details, $accounts] = CompanyContext::run(strtolower($company), fn () => [Company::current(), BankAccount::listed()]);
+
+        return new CompanyDetailsResource($details, $accounts);
     }
 }

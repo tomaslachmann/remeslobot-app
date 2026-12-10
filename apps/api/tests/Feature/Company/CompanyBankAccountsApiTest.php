@@ -55,7 +55,7 @@ it('cizí firma je 404 a její účty se neukážou', function () {
 it('bez přihlášení je 401: zákazník se do aplikace nepřihlašuje a účty firmy z API nedostane', function () {
     Issuing::bankAccount($this->company);
 
-    $this->getJson("/api/companies/{$this->companyId}/details")->assertUnauthorized()->assertDontSee(Issuing::ACCOUNT_IBAN);
+    $this->flushHeaders()->getJson("/api/companies/{$this->companyId}/details")->assertUnauthorized()->assertDontSee(Issuing::ACCOUNT_IBAN);
 });
 
 it('ruční změna údajů vrátí v odpovědi i účty firmy', function () {

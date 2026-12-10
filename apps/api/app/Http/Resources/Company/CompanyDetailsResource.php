@@ -7,9 +7,9 @@ use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Http\Resources\BusinessRegister\BusinessAddressResource;
 use App\Http\Resources\BusinessRegister\EconomicActivityResource;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -24,19 +24,15 @@ final class CompanyDetailsResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @param Collection<int, BankAccount> $accounts */
-    private function __construct(Company $company, private readonly Collection $accounts)
+    /**
+     * Účty se předávají hotové: čtou se v kontextu firmy (RLS), ne až při serializaci odpovědi, která už může
+     * běžet mimo něj.
+     *
+     * @param  Collection<int, BankAccount>  $accounts
+     */
+    public function __construct(Company $company, private readonly Collection $accounts)
     {
         parent::__construct($company);
-    }
-
-    /**
-     * Údaje firmy z kontextu i s jejími účty. Účty se čtou hned, v kontextu firmy (RLS), ne až při serializaci
-     * odpovědi, která už může běžet mimo něj.
-     */
-    public static function current(): self
-    {
-        return new self(Company::current(), BankAccount::listed());
     }
 
     /** @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, legal_form: string|null, legal_form_name: string|null, economic_activities: AnonymousResourceCollection<int, EconomicActivityResource>|null, address: BusinessAddressResource|null, registry_entry: string|null, registry_entry_source: 'register'|'manual'|null, source: 'register'|'manual'|null, confirmed_at: string|null, version: int, bank_accounts: AnonymousResourceCollection<int, BankAccountResource>} */

@@ -38,6 +38,7 @@ use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -53,6 +54,7 @@ use Tests\Support\Proposals;
  * | řemeslník řekl 30 dní | karta 30 dní převodem, žádná věta o zdroji |
  * | nic neřekl, zákazník fakturu nemá | 14 dní převodem |
  * | nic neřekl, poslední faktura zákazníka (i na jinou zakázku) 7 dní hotově, po ní dobropis a novější koncept | karta 7 dní hotově, Bára dostane, že obojí je z poslední faktury |
+ * | nic neřekl, poslední faktura zní na zákazníka bez zakázky, 7 dní hotově | karta 7 dní hotově z ní (#1879) |
  * | řekl jen lhůtu, poslední faktura hotově | lhůta z věty, způsob z faktury; věta jmenuje jen způsob |
  * | poslední faktura 7 dní hotově, čekající karta 30 dní převodem, úprava položek | 30 dní převodem, žádná věta o zdroji |
  * | čekající karta hotově s druhým účtem, řekl převod nebo výchozí účet | řečené přebije kartu, zbytek z karty |
@@ -148,6 +150,20 @@ it('nic neřekl: podmínky z poslední faktury zákazníka i na jinou zakázku, 
     expect(CreditNotes::issue($company, $last, [CreditNotes::quantity(1, '1')], -140000)->ok())->toBeTrue();
     // Novější koncept faktury zákazníka se nepočítá: bere se vystavená faktura.
     DocumentDrafts::create($company, job: $fence);
+
+    [$result, $error] = ($this->call)([]);
+
+    expect($error)->toBeFalse()
+        ->and($result)->toEndWith(sprintf(SaidPaymentTerms::FROM_LAST_INVOICE, 'due_days 7, payment_method cash'))
+        ->and(($this->cards)())->toBe([['pending', 'cash', 7, null, []]]);
+});
+
+it('nic neřekl: podmínky z poslední faktury na zákazníka bez zakázky (#1879)', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    ($this->issued)($this->job, PaymentMethod::Cashless, 21);
+    $own = ($this->issued)(Jobs::create($company, $this->customer, 'Plot'), PaymentMethod::Cash, 7);
+    PersonDocuments::move($company, $own, $this->customer);
 
     [$result, $error] = ($this->call)([]);
 

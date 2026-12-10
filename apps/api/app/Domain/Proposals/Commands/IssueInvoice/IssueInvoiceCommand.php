@@ -12,13 +12,13 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\InvoiceClaim;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
@@ -179,7 +179,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
             throw new Rejection('stale_version', 'Koncept faktury se mezitím změnil.');
         }
         $customer = $this->subjects->get($subject->type)->customerId($subject->id);
-        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of($draft->job_id))) {
+        if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($draft))) {
             throw new Rejection(self::CODE, 'Faktura nepatří zákazníkovi, u kterého karta vzniká.');
         }
         self::assertCurrent($input, InvoiceCardInput::of($draft, $method, $dueDays, $account, $channel));

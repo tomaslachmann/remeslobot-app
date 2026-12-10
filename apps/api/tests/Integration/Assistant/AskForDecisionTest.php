@@ -62,7 +62,8 @@ use Tests\Support\Proposals;
  * | zpráva kolegy v jeho rozhovoru | nabídku u mě neschová |
  * | druhá otázka v téže odpovědi | chyba pro model, platí první |
  * | možnosti mimo tvar rychlých odpovědí | chyba pro model, nic se nepoložilo |
- * | tah s kartou, tah se součtem peněz, odpověď nahrazená kontrolou | bez možností |
+ * | tah s kartou, odpověď nahrazená kontrolou | bez možností |
+ * | tah se součtem peněz, který kontrolou projde | s možnostmi: jdou kontrolou s odpovědí (review #1892 S1) |
  * | obnovený tah | vlastní volání za druhou otázku nepovažuje |
  */
 
@@ -217,7 +218,7 @@ it('tah, který jednal kartou, otázku řekne bez možností: ťuknuté „Ano�
     expect(decisionLastApi($this->scene))->toMatchArray(['text' => "Dohodu máš na kartě.\n\nPlatí to i pro Nováka?"])->not->toHaveKey('quick_replies');
 });
 
-it('tah, který sečetl peníze: otázka jde kontrolou s odpovědí a možnosti nedostane; nahrazená odpověď otázku ztratí', function (array $checks, string $text) {
+it('tah, který sečetl peníze: otázka jde kontrolou i s možnostmi; prošlá odpověď je má, nahrazená otázku i možnosti ztratí', function (array $checks, string $text, ?array $replies) {
     ['scene' => $scene] = RecordTools::scene();
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
@@ -228,11 +229,12 @@ it('tah, který sečetl peníze: otázka jde kontrolou s odpovědí a možnosti 
     $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [$total, decisionAsk(['Pošli upomínky', 'Zatím nic'], 'Mám poslat upomínky?'), ...$checks]);
     $checked = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
 
-    expect(json_encode($checked[0]->messages, JSON_UNESCAPED_UNICODE))->toContain('Mám poslat upomínky?')
-        ->and(decisionLastApi($scene))->toMatchArray(['text' => $text])->not->toHaveKey('quick_replies');
+    expect(ReplyTurns::firstMessage($checked[0]))->toContain(trim(json_encode("Mám poslat upomínky?\n– Pošli upomínky\n– Zatím nic", JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), '"'))
+        ->and(decisionLastApi($scene))->toMatchArray(['text' => $text])
+        ->and(decisionLastApi($scene)['quick_replies'] ?? null)->toBe($replies);
 })->with([
-    'projde' => [[Reply::withText('Lidi ti něco dluží.'), ReplyTurns::checkPasses()], "Lidi ti něco dluží.\n\nMám poslat upomínky?"],
-    'nahrazená' => [[Reply::withText('Dluží ti 12 400 Kč.'), ReplyTurns::checkFinds('12 400 Kč'), Reply::withText('Dluží ti 12 500 Kč.'), ReplyTurns::checkFinds('12 500 Kč')], 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.'],
+    'projde' => [[Reply::withText('Lidi ti něco dluží.'), ReplyTurns::checkPasses()], "Lidi ti něco dluží.\n\nMám poslat upomínky?", ['Pošli upomínky', 'Zatím nic']],
+    'nahrazená' => [[Reply::withText('Dluží ti 12 400 Kč.'), ReplyTurns::checkFinds('12 400 Kč'), Reply::withText('Dluží ti 12 500 Kč.'), ReplyTurns::checkFinds('12 500 Kč')], 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.', null],
 ]);
 
 it('obnovený tah: vlastní volání pod týmž klíčem za druhou otázku nepovažuje', function () {

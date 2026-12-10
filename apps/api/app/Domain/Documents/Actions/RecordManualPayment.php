@@ -14,9 +14,9 @@ use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\PaymentRecorded;
-use App\Domain\Jobs\JobCustomer;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +51,7 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
 
     public function customerId(): string
     {
-        return JobCustomer::of(AggregateLookup::find(Document::class, $this->documentId)->job_id);
+        return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
     }
 
     /** @throws Rejection */

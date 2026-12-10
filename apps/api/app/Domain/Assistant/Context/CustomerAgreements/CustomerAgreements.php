@@ -8,8 +8,6 @@ use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\People\Person;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -32,7 +30,7 @@ final readonly class CustomerAgreements
     public const string CUSTOMER_HEADING = 'Dohody s řemeslníkem jen pro tohoto zákazníka, jeho roli, jeho skupinu (stálý nebo nový zákazník) nebo jeho zakázky '
         .'(platí vedle dohod pro všechny zákazníky; když si odporují, platí ta pro konkrétnější rozsah, na stejném rozsahu ta novější):';
 
-    public function __construct(private RulesInEffect $rules, private CustomerJobs $jobs) {}
+    public function __construct(private DossierAgreements $dossier, private CustomerJobs $jobs) {}
 
     /**
      * Bloky dohod pro tah zákazníka `$personId` k okamžiku `$at`: pro všechny zákazníky (vrstva 4) a jen pro tohoto
@@ -96,10 +94,7 @@ final readonly class CustomerAgreements
     /** @return list<RuleInEffect> */
     private function agreements(RuleTarget $target, CarbonImmutable $at): array
     {
-        return array_values(array_filter(
-            $this->rules->all(FreeKind::NAME, $target, $at),
-            fn (RuleInEffect $rule) => $rule->source === RuleSource::Agreement,
-        ));
+        return $this->dossier->inEffect($target, $at, [FreeKind::NAME]);
     }
 
     /** @param  list<RuleInEffect>  $rules */

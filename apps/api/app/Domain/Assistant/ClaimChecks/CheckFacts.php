@@ -12,6 +12,7 @@ use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\ReachDetails;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -61,12 +62,17 @@ final readonly class CheckFacts
      * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
      * model dostal ({@see TurnRestore::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
      * Kód výsledek nečte, jen ho předá; paměť nástrojů z dřívějších tahů tu není, takže co je jen v ní, oporu nemá.
+     * Otázky řemeslníkovi ({@see TradesmanQuestionTool}) tu nejsou: jejich znění napsala Bára sama a nic nedokládá
+     * (review #1892 S2: nepodložená částka v otázce by jinak stála doslova v podkladech).
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string}>
      */
     public function results(AssistantTurn $turn): array
     {
-        return array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $this->restore->succeeded($turn));
+        $asking = array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool));
+        $evidencing = array_filter($this->restore->succeeded($turn), fn (array $pair): bool => ! in_array($pair[0]->name, $asking, true));
+
+        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $evidencing));
     }
 
     /**

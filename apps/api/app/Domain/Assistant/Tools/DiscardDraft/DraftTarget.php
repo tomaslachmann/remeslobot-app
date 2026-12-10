@@ -7,10 +7,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -57,9 +56,7 @@ final class DraftTarget
         if ($target instanceof ToolOutcome) {
             return $target;
         }
-        // TODO(#1879): koncept na člověka (`person_id`) bez zakázky se tu nenajde.
-        $documents = Document::query()->when($target instanceof Job, fn (Builder $query) => $query->where('job_id', $target->id))
-            ->when($target instanceof Person, fn (Builder $query) => $query->whereIn('job_id', Job::query()->where('customer_person_id', $target->id)->select('id')));
+        $documents = $target instanceof Job ? Document::query()->where('job_id', $target->id) : CustomerDocuments::of(Document::query(), $target->id);
         $drafts = (clone $documents)->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get();
 
         return match ($drafts->count()) {

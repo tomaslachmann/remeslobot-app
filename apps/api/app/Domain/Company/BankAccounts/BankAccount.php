@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -71,6 +72,27 @@ final class BankAccount extends Model
         }
 
         return $account;
+    }
+
+    /**
+     * Živé účty firmy z kontextu, jak je čte Bára (`list_bank_accounts`) i aplikace (údaje firmy, #1559):
+     * výchozí první, ostatní podle přidání.
+     *
+     * @return Collection<int, self>
+     */
+    public static function listed(): Collection
+    {
+        return self::live()->orderByDesc('is_default')->orderBy('created_at')->orderBy('id')->get();
+    }
+
+    /**
+     * Účet ke čtení: zápis čísla, IBAN a jestli je výchozí.
+     *
+     * @return array{number: string, iban: string, default: bool}
+     */
+    public function described(): array
+    {
+        return [...$this->snapshot(), 'default' => $this->is_default];
     }
 
     /** Výchozí účet firmy z kontextu; `null`, dokud firma žádný účet nemá. */

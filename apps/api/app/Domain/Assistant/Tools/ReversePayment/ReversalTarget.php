@@ -93,7 +93,7 @@ final class ReversalTarget
      */
     private static function active(string $jobId): array
     {
-        // TODO(#1879): doklad na člověka (`person_id`) bez zakázky se tu nenajde.
+        // TODO(#1904): doklad na člověka (`person_id`) bez zakázky se tu nenajde.
         $documents = Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->get()
             ->mapWithKeys(fn (Document $document) => [$document->id => IssuedPayment::of($document)->documentNumber]);
         $rows = ActiveAllocations::query()->whereIn('a.document_id', $documents->keys()->all())

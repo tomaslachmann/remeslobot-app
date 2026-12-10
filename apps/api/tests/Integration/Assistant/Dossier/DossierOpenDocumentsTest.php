@@ -11,6 +11,7 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
@@ -19,11 +20,12 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\InvoiceReminderTemplate;
 
 /*
- * Otevřené doklady ve složce zakázky a firmy (#1517, story #1516): Bára ví, co je k úhradě a po splatnosti, kolik
+ * Otevřené doklady ve složce zakázky, člověka a firmy (#1517, story #1516): Bára ví, co je k úhradě a po splatnosti, kolik
  * zbývá, co a kdy řemeslník řekl, že přišlo, a kolik připomínek odešlo; přeplatek po dobropisu je fakt. Stav a částky
  * jsou z `DocumentBilling::balances()`, v haléřích. Faktury jsou vystavené 5. 11. 2026 se splatností 19. 11.
  *
@@ -35,6 +37,7 @@ use Tests\Support\Outbound\InvoiceReminderTemplate;
  * | faktura plně dobropisovaná | nic |
  * | zaplaceno a pak dobropis 2 000 | „přeplatek 2 000“ |
  * | koncept | nic |
+ * | člověk (místnost) | doklady jeho zakázek i doklad na něj bez zakázky (#1879) |
  * | doklad jiné firmy | nikdy |
  */
 
@@ -158,14 +161,27 @@ it('zaplaceno a pak dobropis 2 000: uhrazená faktura se záporným zbytkem je v
         ->and($item['payments'] ?? [])->toHaveCount(1);
 });
 
-it('uhrazená faktura bez přeplatku ve složce není a člověk (místnost) doklady ve složce nemá', function () {
+it('uhrazená faktura bez přeplatku ve složce není, ani u zakázky, ani u člověka (místnost)', function () {
     $paid = dossierDocumentIssued($this->company, $this->job, 1240000);
     dossierDocumentPaid($this->company, $this->owner->id, $paid);
     $open = dossierDocumentIssued($this->company, $this->job, 300000);
     $room = CreditNotes::room($this->company, $open);
 
     expect(array_column(dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$open])
-        ->and(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00'))->toBeNull();
+        ->and(array_column(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$open]);
+});
+
+it('u člověka (místnost) jsou doklady jeho zakázek i doklad na něj bez zakázky; ve složce zakázky ten bez zakázky není (#1879)', function () {
+    $onJob = dossierDocumentIssued($this->company, $this->job, 1240000);
+    $room = CreditNotes::room($this->company, $onJob);
+    $person = CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
+    $own = dossierDocumentIssued($this->company, $this->job, 300000);
+    PersonDocuments::move($this->company, $own, $person);
+    $stranger = dossierDocumentIssued($this->company, DocumentDrafts::job($this->company), 50000);
+
+    expect(array_column(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$onJob, $own])
+        ->and(array_column(dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$onJob])
+        ->and(array_column(dossierDocuments($this->company, CueSubject::COMPANY, $this->company->id, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$onJob, $own, $stranger]);
 });
 
 it('doklad jiné firmy není nikdy ve složce zakázky ani firmy', function () {

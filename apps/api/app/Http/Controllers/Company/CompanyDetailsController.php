@@ -11,6 +11,7 @@ use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\BusinessRegister\RegisterSearch;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
+use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
@@ -29,11 +30,14 @@ use LogicException;
 final class CompanyDetailsController extends Controller
 {
     /**
-     * Údaje firmy na dokladech a verze pro jejich změnu.
+     * Údaje firmy na dokladech, verze pro jejich změnu a bankovní účty firmy.
+     *
+     * Účty jsou jen ke čtení: číslo, IBAN a který je výchozí (výchozí první). Přidat účet nebo změnit výchozí jde
+     * jen přes Báru a kartu s podpisem. Číst smí každý uživatel firmy; cizí firma je 404.
      */
     public function show(): CompanyDetailsResource
     {
-        return new CompanyDetailsResource(Company::current());
+        return new CompanyDetailsResource(Company::current(), BankAccount::listed());
     }
 
     /**
@@ -104,6 +108,8 @@ final class CompanyDetailsController extends Controller
     /** Aktuální údaje firmy pro odpověď, čtené v jejím kontextu. */
     private static function current(string $company): CompanyDetailsResource
     {
-        return new CompanyDetailsResource(CompanyContext::run(strtolower($company), fn () => Company::current()));
+        [$details, $accounts] = CompanyContext::run(strtolower($company), fn () => [Company::current(), BankAccount::listed()]);
+
+        return new CompanyDetailsResource($details, $accounts);
     }
 }

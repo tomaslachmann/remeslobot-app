@@ -15,8 +15,10 @@ use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\DeviceSignature;
@@ -64,6 +66,7 @@ use Tests\Support\Proposals;
  * | karta zůstala čekat (rozhovor jiného člena), koncept je pryč; schválení | karta `failed`, nic se nevystaví, exekutor neskončí v `retrying` |
  * | smazání selže po stažení karty (souběžná úprava) | koncept zůstal, karta stažená, výsledek to říká (KEPT) |
  * | koncept podle jména zákazníka | jeho jediný koncept |
+ * | koncept na zákazníka bez zakázky (`person_id`) | najde se; s konceptem jeho zakázky výčet obou (#1879) |
  * | doklad vystavený (podle ID i podle zakázky) | odmítnuto, Bára nabídne dobropis, doklad zůstane |
  * | dva koncepty zakázky | nic se nesmaže, výčet s ID; s document_id jde smazat ten vybraný |
  * | zakázka bez konceptu | není co zahodit |
@@ -162,6 +165,24 @@ it('podle jména zákazníka se zahodí jeho jediný koncept', function () {
 
     expect($outcome->isError)->toBeFalse()
         ->and(($this->events)())->toBe([$draft]);
+});
+
+it('koncept na zákazníka bez zakázky se najde jeho person_id; s konceptem jeho zakázky jsou to dva a Bára dostane výčet (#1879)', function () {
+    $company = $this->scene->company;
+    $person = Jobs::load($company, $this->job)->customer_person_id;
+    BlindFake::knows($person, 'zákazník zakázky z přípravy testu; Bára ho má z hledání');
+    $forPerson = fn (): string => CompanyActions::string(CompanyActions::run($company, CreateDocumentDraft::forPerson($person, InvoiceType::NAME))->data['document_id'] ?? null, 'Koncept na člověka nevznikl.');
+    $alone = $forPerson();
+
+    $first = ($this->discard)(['person_id' => $person]);
+    $draft = ($this->invoice)();
+    $own = $forPerson();
+    $which = ($this->discard)(['person_id' => $person]);
+
+    expect($first->isError)->toBeFalse()
+        ->and(($this->events)())->toBe([$alone])
+        ->and($which->text)->toStartWith('Nic se nezahodilo')->toContain($draft)->toContain($own)
+        ->and(($this->drafts)())->toBe([$draft, $own]);
 });
 
 it('vystavený doklad se nezahodí, ať ho pošle ID nebo zakázka; Bára dostane dobropis', function () {

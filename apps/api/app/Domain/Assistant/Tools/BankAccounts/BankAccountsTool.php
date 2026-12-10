@@ -62,8 +62,7 @@ final readonly class BankAccountsTool implements Free, TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $accounts = CompanyContext::run($run->turn->companyId, fn (): array => BankAccount::live()->orderByDesc('is_default')->orderBy('created_at')->get()
-            ->map(fn (BankAccount $account): array => [...$account->snapshot(), 'default' => $account->is_default])->all());
+        $accounts = CompanyContext::run($run->turn->companyId, fn (): array => BankAccount::listed()->map(fn (BankAccount $account): array => $account->described())->all());
 
         return $accounts === [] ? new ToolOutcome(self::NONE) : SourcedResult::of(self::NAME, ['accounts' => $accounts]);
     }

@@ -15,7 +15,9 @@ use Tests\TestCase;
 uses(TestCase::class);
 
 /** Výjimky: `jméno nástroje => důvod`. Nástroj sem patří jen s důvodem, proč musí být na obou stranách. */
-const TOOLS_ON_BOTH_SIDES = [];
+const TOOLS_ON_BOTH_SIDES = [
+    'calculate_date' => 'Čisté počítání s daty (#1896): nečte data firmy ani zákazníka, jen kalendář svátků, a dny a data se pletou v obou rozhovorech stejně; výklad orchestrátora k potvrzení zakladatelem.',
+];
 
 /**
  * Jména nástrojů, které má současně režim řemeslníka i režim strany zákazníka.

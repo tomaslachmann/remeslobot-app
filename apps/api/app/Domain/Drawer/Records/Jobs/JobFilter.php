@@ -2,6 +2,7 @@
 
 namespace App\Domain\Drawer\Records\Jobs;
 
+use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
@@ -11,8 +12,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Zúžení záznamů, které patří zakázce (doklad, platba přes doklad), podle zákazníka a zakázky z filtrů dotazu
- * a podle jména zákazníka z textu: jediné místo pro druhy, jejichž záznam nese `job_id`, ale ne zákazníka.
+ * Zúžení záznamů, které patří zakázce (nabídka), podle zákazníka a zakázky z filtrů dotazu a podle jména zákazníka
+ * z textu: jediné místo pro druhy, jejichž záznam nese `job_id`, ale ne zákazníka. Doklady mají vlastní
+ * {@see DocumentFilter}, protože zákazník může být i bez zakázky.
  */
 final class JobFilter
 {
@@ -28,6 +30,20 @@ final class JobFilter
         if ($person !== null) {
             $records->whereIn('job_id', Job::query()->where('customer_person_id', $person)->select('id'));
         }
+
+        return self::ofJob($records, $query);
+    }
+
+    /**
+     * Záznamy zakázky z filtru `job` dotazu (bez filtru beze změny).
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $records  záznamy s `job_id`
+     * @return Builder<TModel>
+     */
+    public static function ofJob(Builder $records, RecordQuery $query): Builder
+    {
         $job = $query->filter(FilterSchema::JOB);
         if (is_string($job)) {
             $records->where('job_id', $job);

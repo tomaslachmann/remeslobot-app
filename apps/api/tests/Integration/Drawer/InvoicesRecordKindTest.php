@@ -101,6 +101,16 @@ it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde 
         ->and(($this->ids)(($this->search)('novak')))->toBe([$this->partly]);
 });
 
+it('faktura na jiného člověka bez zakázky se ve výpisu podle person_id neobjeví (#1879)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    $stranger = People::create($this->company, 'Eva Cizí', '+420777100399');
+    PersonDocuments::move($this->company, $this->untouched, $person);
+    PersonDocuments::move($this->company, $this->paid, $stranger);
+
+    expect(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->untouched])
+        ->and(($this->ids)(($this->list)(['person_id' => $stranger])))->toBe([$this->paid]);
+});
+
 it('výpis řadí podle vystavení, ne podle vzniku konceptu', function () {
     $older = DocumentDrafts::create($this->company, job: $this->novak);
     test()->travel(1)->minutes();

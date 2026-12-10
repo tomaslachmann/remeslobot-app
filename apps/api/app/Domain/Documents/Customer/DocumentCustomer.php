@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Customer;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Documents\Document;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -25,5 +26,40 @@ final class DocumentCustomer
         return $document->job_id === null
             ? AggregateLookup::find(Person::class, (string) $document->person_id)->id
             : JobCustomer::of($document->job_id);
+    }
+
+    /**
+     * Zákazníci víc dokladů naráz (výpis stránky): dva dotazy místo jednoho až dvou na doklad. Stejný výsledek jako
+     * {@see self::of()} pro každý doklad.
+     *
+     * @param  iterable<Document>  $documents
+     * @return array<string, string> ID člověka podle ID dokladu
+     *
+     * @throws ModelNotFoundException zakázka nebo člověk ve firmě není
+     */
+    public static function ofMany(iterable $documents): array
+    {
+        $jobIds = [];
+        $personIds = [];
+        foreach ($documents as $document) {
+            if ($document->job_id === null) {
+                $personIds[(string) $document->person_id] = true;
+            } else {
+                $jobIds[$document->job_id] = true;
+            }
+        }
+        /** @var array<string, string> $jobCustomers */
+        $jobCustomers = $jobIds === [] ? [] : Job::query()->whereIn('id', array_keys($jobIds))->pluck('customer_person_id', 'id')->all();
+        /** @var array<string, string> $people */
+        $people = $personIds === [] ? [] : Person::query()->whereIn('id', array_keys($personIds))->pluck('id', 'id')->all();
+
+        $customers = [];
+        foreach ($documents as $document) {
+            $customers[$document->id] = $document->job_id === null
+                ? $people[(string) $document->person_id] ?? throw (new ModelNotFoundException)->setModel(Person::class, [(string) $document->person_id])
+                : $jobCustomers[$document->job_id] ?? throw (new ModelNotFoundException)->setModel(Job::class, [$document->job_id]);
+        }
+
+        return $customers;
     }
 }

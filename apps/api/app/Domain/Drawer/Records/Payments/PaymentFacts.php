@@ -33,7 +33,7 @@ final readonly class PaymentFacts
         }
         $allocations = Payment::allocationsOf(array_map(fn (Payment $payment) => $payment->id, $payments));
         $documents = Document::query()->whereIn('id', $allocations->pluck('document_id')->unique()->values()->all())->get()->keyBy('id');
-        $customers = array_map(fn (Document $document) => DocumentCustomer::of($document), $documents->all());
+        $customers = DocumentCustomer::ofMany($documents);
         $byPayment = [];
         foreach ($allocations as $allocation) {
             $document = $documents[$allocation->document_id] ?? throw new LogicException("Platba {$allocation->payment_id} míří na doklad {$allocation->document_id}, který ve firmě není.");

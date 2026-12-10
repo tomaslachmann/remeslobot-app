@@ -4,7 +4,6 @@ namespace App\Domain\Drawer\Records\Documents;
 
 use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
-use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
@@ -29,12 +28,8 @@ final class DocumentFilter
         if ($person !== null) {
             CustomerDocuments::of($documents, $person);
         }
-        $job = $query->filter(FilterSchema::JOB);
-        if (is_string($job)) {
-            $documents->where('job_id', $job);
-        }
 
-        return $documents;
+        return JobFilter::ofJob($documents, $query);
     }
 
     /**

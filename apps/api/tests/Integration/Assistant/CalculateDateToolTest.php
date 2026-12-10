@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\CalculateDate\CalculateDateTool;
 use App\Domain\Assistant\Tools\CalculateDate\Operations\CalendarOperations;
 use App\Domain\Assistant\Tools\CalculateDate\Operations\Day\DayOperation;
@@ -20,7 +22,9 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\FixedHolidays;
+use Tests\Support\Rooms;
 
 /*
  * Kalendářní nástroj `calculate_date` (#1896, zakladatel 10. 12. 2026: „Nebylo by dobre mit i nejake kalendarni tool
@@ -128,7 +132,7 @@ it('chybu pro model dá neplatné datum, rok bez svátků a posun bez čísla', 
     expect($isError)->toBeTrue()->and($text)->toContain($hint);
 })->with([
     'neexistující den' => [['operation' => 'day', 'date' => '2026-02-30'], InputDays::INVALID_DATE],
-    'rok bez svátků' => [['operation' => 'day', 'date' => '2040-01-10'], 'Svátky pro některý rok'],
+    'pracovní dny v roce bez svátků' => [['operation' => 'working_days', 'date' => '2040-01-10', 'count' => 1], 'Svátky pro některý rok'],
     'posun bez čísla' => [['operation' => 'shift', 'date' => '2026-11-09'], 'count'],
 ]);
 
@@ -159,6 +163,8 @@ it('operace odmítnou vstup, který nesedí, větou pro model', function (object
     'rozdíl bez druhého dne' => [new DifferenceOperation, ['date' => '2026-11-09'], 'invalid_date'],
     'posun s jednotkou měsíc' => [new ShiftOperation, ['date' => '2026-11-09', 'count' => 1, 'unit' => 'months'], 'invalid_shift'],
     'posun o desítky let' => [new ShiftOperation, ['date' => '2026-11-09', 'count' => 5200, 'unit' => 'weeks'], 'shift_out_of_range'],
+    'posun za konec kalendáře' => [new ShiftOperation, ['date' => '9999-12-31', 'count' => 1], 'shift_out_of_range'],
+    'pracovní dny za konec kalendáře' => [new WorkingDaysOperation, ['date' => '9999-12-31', 'count' => 1], 'working_days_out_of_range'],
     'rozdíl přes desítky let' => [new DifferenceOperation, ['date' => '2026-01-01', 'to' => '2060-01-01'], 'difference_out_of_range'],
     'pracovní dny s desetinným číslem' => [new WorkingDaysOperation, ['date' => '2026-11-09', 'count' => '2'], 'invalid_count'],
 ]);
@@ -168,4 +174,75 @@ it('pracovní týden bez jediného dne nemá žádný pracovní den', function (
 
     expect(WorkingDays::shift($empty, LocalDate::fromString('2026-11-09'), 1, new FixedHolidays))->toBeNull()
         ->and(WorkingDays::shift($empty, LocalDate::fromString('2026-11-09'), 0, new FixedHolidays))->toBeNull();
+});
+
+it('rok mimo tabulku svátků: den a posun dají datum a den v týdnu bez pracovního dne a svátku, s poznámkou', function () {
+    [$isError, $day] = calendarToolResult(['operation' => 'day', 'date' => '2040-01-10']);
+    [, $shift] = calendarToolResult(['operation' => 'shift', 'date' => '2025-12-20', 'count' => 14]);
+
+    expect($isError)->toBeFalse()
+        ->and($day['date'])->toBe(['date' => '2040-01-10', 'weekday' => 'úterý', 'week' => 'týden č. 2', 'weekend' => false])
+        ->and($day['holidays_note'])->toContain('Svátky pro rok')
+        ->and($shift['result'])->toMatchArray(['date' => '2026-01-03', 'weekday' => 'sobota', 'weekend' => true, 'working_day' => false])
+        ->and($shift['date'])->not->toHaveKeys(['working_day', 'holiday'])
+        ->and($shift['holidays_note'])->toContain('chybí working_day a holiday');
+});
+
+it('rozdíl v roce bez svátků dá kalendářní dny a o pracovních dnech řekne, že je nespočítal', function () {
+    [$isError, $body] = calendarToolResult(['operation' => 'difference', 'date' => '2025-12-20', 'to' => '2026-01-03']);
+
+    expect($isError)->toBeFalse()
+        ->and($body['days'])->toBe(14)
+        ->and($body)->not->toHaveKey('working_days')
+        ->and($body['working_days_note'])->toContain('Pracovní dny nespočítané');
+});
+
+it('víkendový svátek je víkend i svátek zároveň', function () {
+    [, $body] = calendarToolResult(['operation' => 'day', 'date' => '2026-12-26']);
+
+    expect($body['date'])->toMatchArray(['weekday' => 'sobota', 'working_day' => false, 'weekend' => true])
+        ->and($body['date']['holiday'])->toBeString()->not->toBe('');
+});
+
+it('záporný rozdíl počítá pracovní dny jako working_days se záporným count: od neděle zpět je pátek', function () {
+    $holidays = ['2026-12-24', '2026-12-25'];
+    $difference = fn (string $date, string $to) => calendarOperationResult(new DifferenceOperation, ['date' => $date, 'to' => $to]);
+
+    expect($difference('2026-11-15', '2026-11-13'))->toMatchArray(['days' => -2, 'working_days' => -1])
+        ->and($difference('2026-11-13', '2026-11-15'))->toMatchArray(['days' => 2, 'working_days' => 0])
+        ->and($difference('2026-12-28', '2026-12-23'))->toMatchArray(['days' => -5, 'working_days' => -1])
+        ->and($difference('2026-12-23', '2026-12-28'))->toMatchArray(['days' => 5, 'working_days' => 1])
+        ->and($holidays)->toHaveCount(2);
+});
+
+it('posun o vrácený počet pracovních dní z date dá to, dopředu i zpět, když je to pracovní den', function (string $date, string $to) {
+    $hours = WorkingHours::default(Timezone::fromName('Europe/Prague'));
+    $holidays = new FixedHolidays('2026-12-24', '2026-12-25');
+    $count = calendarOperationResult(new DifferenceOperation, ['date' => $date, 'to' => $to])['working_days'];
+
+    expect((string) WorkingDays::shift($hours, LocalDate::fromString($date), $count, $holidays))->toBe($to);
+})->with([
+    'dopředu přes víkend' => ['2026-11-13', '2026-11-17'],
+    'zpět přes víkend' => ['2026-11-17', '2026-11-13'],
+    'dopředu přes svátky' => ['2026-12-23', '2026-12-28'],
+    'zpět přes svátky' => ['2026-12-28', '2026-12-23'],
+    'zpět z víkendu' => ['2026-11-15', '2026-11-12'],
+    'zpět ze svátku' => ['2026-12-25', '2026-12-22'],
+]);
+
+it('nástroj proběhne i v tahu zákazníka a vrátí totéž tělo', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($company, '+420777000111', 'Kdy bude pátek 13.?')->roomId;
+    $model = FakeModel::swap([
+        Reply::withToolCall(CalculateDateTool::NAME, ['operation' => 'day', 'date' => '2026-11-13'], id: 'call_calendar'),
+        Reply::withText('Je to pátek.'),
+        ReplyTurns::forcedFails(),
+    ]);
+
+    Turns::run($company, $room, AssistantMode::Customer);
+    [[$content, $isError]] = ReplyTurns::results($model);
+    $body = json_decode(explode("\n\nV tomto tahu", $content)[0], true, 16, JSON_THROW_ON_ERROR)['body'];
+
+    expect($isError)->toBeFalse()
+        ->and($body['date'])->toMatchArray(['date' => '2026-11-13', 'weekday' => 'pátek', 'working_day' => true, 'holiday' => null]);
 });

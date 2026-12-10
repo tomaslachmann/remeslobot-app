@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\CalculateDate\Operations\CalendarOperation;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\WorkingHours;
+use InvalidArgumentException;
 
 /** Datum o počet kalendářních dní nebo týdnů dál či zpět. */
 final readonly class ShiftOperation implements CalendarOperation
@@ -39,6 +40,10 @@ final readonly class ShiftOperation implements CalendarOperation
             throw new Rejection('shift_out_of_range', 'Posun je moc velký, nejvýš deset let. Zkontroluj count a unit.');
         }
 
-        return ['date' => $from, 'result' => $from->plusDays($days)];
+        try {
+            return ['date' => $from, 'result' => $from->plusDays($days)];
+        } catch (InvalidArgumentException) {
+            throw new Rejection('shift_out_of_range', 'Výsledek je mimo kalendář. Zkontroluj datum a posun.');
+        }
     }
 }

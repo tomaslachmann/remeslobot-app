@@ -23,7 +23,6 @@ use App\Support\Time\LocalDate;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
-use InvalidArgumentException;
 
 /**
  * Kalendářní nástroj `calculate_date` (#1896, zakladatel 10. 12. 2026: „Nebylo by dobre mit i nejake kalendarni
@@ -38,6 +37,8 @@ final readonly class CalculateDateTool implements Free, TurnTool
 
     private const string USE = 'Vypočetl to kód v kalendáři firmy, ty nic nepřepočítávej. Datum, den v týdnu a svátek říkej přesně tak, jak jsou ve výsledku.';
 
+    private const string HOLIDAYS_NOTE = 'Svátky pro rok některého z dnů nemám, proto u něj chybí working_day a holiday. Datum a den v týdnu platí, pracovní den ani svátek o něm neříkej.';
+
     private Tool $definition;
 
     public function __construct(private CalendarOperations $operations)
@@ -48,7 +49,7 @@ final readonly class CalculateDateTool implements Free, TurnTool
             'Počítá s daty: den v týdnu a týden k datu, datum o počet dní, týdnů nebo pracovních dní dál či zpět, rozdíl dvou dat. '
                 .'Použij ho vždy, když potřebuješ den v týdnu nebo datum, které není v seznamu dnů v kontextu, a u každého posunu, rozdílu '
                 .'a počítání pracovních dní; data ani dny nepočítej z hlavy. Zítřek, příští středu a podobné si převeď na data podle kontextu sama, '
-                .'nástroj bere a vrací data YYYY-MM-DD. Nečte kalendář firmy: termíny, volno a zakázky najdeš v jiných nástrojích. '
+                .'nástroj bere a vrací data YYYY-MM-DD. Nečte kalendář firmy: co v něm je (termíny, volno) najdeš v get_day_schedule, get_week_schedule a list_calendar_entries, částky počítá calculate; tyhle nástroje používej, jen když je máš k dispozici. '
                 .'Pracovní den je pondělí až pátek mimo státní svátek. Druhy: '
                 .implode('; ', array_map(fn ($operation) => $operation->description(), $operations->all())).'.',
             json_encode(['type' => 'object', 'properties' => [
@@ -103,39 +104,44 @@ final readonly class CalculateDateTool implements Free, TurnTool
         [$timezone, $now] = CompanyContext::run($run->turn->companyId, fn () => [TurnClock::timezone(), TurnClock::now()]);
         $hours = WorkingHours::default($timezone);
 
+        $unknown = false;
         try {
             $body = ['operation' => $operation->name()];
             foreach ($operation->calculate($call, $hours, $holidays) as $key => $value) {
                 $body[$key] = $value instanceof LocalDate ? self::day($value, $hours, $holidays, $now) : $value;
+                $unknown = $unknown || (is_array($body[$key]) && ! array_key_exists('working_day', $body[$key]));
             }
         } catch (Rejection $rejection) {
             return ToolOutcome::error($rejection->getMessage());
         } catch (HolidaysNotCovered) {
             return ToolOutcome::error('Svátky pro některý rok z toho počítání nemám, takže nevím, které dny jsou pracovní. Neodhaduj, řekni, že to teď nespočítáš.');
-        } catch (InvalidArgumentException) {
-            return ToolOutcome::error('Výsledek je mimo kalendář. Zkontroluj data a posun.');
         }
 
-        return SourcedResult::of(self::NAME, $body + ['use' => self::USE]);
+        return SourcedResult::of(self::NAME, $body + ($unknown ? ['holidays_note' => self::HOLIDAYS_NOTE] : []) + ['use' => self::USE]);
     }
 
     /**
      * Den pro model ve tvaru kontextu tahu ({@see TurnClock::day()}: datum, den v týdnu česky, týden) a k tomu, jestli je
      * pracovní den, víkend nebo svátek (a který).
      *
-     * @return array{date: string, weekday: string, week: string, working_day: bool, weekend: bool, holiday: string|null}
+     * @return array{date: string, weekday: string, week: string, weekend: bool, working_day?: bool, holiday?: string|null}
      */
     private static function day(LocalDate $date, WorkingHours $hours, DatabaseHolidayCalendar $holidays, CarbonImmutable $now): array
     {
         $at = CarbonImmutable::parse((string) $date, $now->getTimezone());
 
-        return [
+        $day = [
             'date' => (string) $date,
             'weekday' => TurnClock::weekday($at),
             'week' => TurnClock::weekLabel($now, $at) ?? 'týden č. '.$at->isoWeek,
-            'working_day' => WorkingDays::is($hours, $date, $holidays),
             'weekend' => $date->dayOfWeek() >= 6,
-            'holiday' => $holidays->name($date),
         ];
+
+        try {
+            return $day + ['working_day' => WorkingDays::is($hours, $date, $holidays), 'holiday' => $holidays->name($date)];
+        } catch (HolidaysNotCovered) {
+            // Datum a den v týdnu platí v každém roce, svátky jen tam, kam tabulka sahá (S2 review #1900).
+            return $day;
+        }
     }
 }

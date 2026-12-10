@@ -7,6 +7,7 @@ use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
  * Dnešek a pásmo pro kontext tahu v pásmu firmy: rozhovor s řemeslníkem i místnost zákazníka (#444) ho
@@ -68,7 +69,7 @@ final class TurnClock
      */
     public static function weekLabel(CarbonImmutable $now, CarbonImmutable $day): ?string
     {
-        $mondays = fn (CarbonImmutable $at): int => LocalDate::fromString($at->startOfWeek()->format('Y-m-d'))->utcMidnight();
+        $mondays = fn (CarbonImmutable $at): int => LocalDate::fromString($at->startOfWeek(CarbonInterface::MONDAY)->format('Y-m-d'))->utcMidnight();
 
         return self::WEEK_LABELS[intdiv($mondays($day) - $mondays($now), 7 * 86400)] ?? null;
     }

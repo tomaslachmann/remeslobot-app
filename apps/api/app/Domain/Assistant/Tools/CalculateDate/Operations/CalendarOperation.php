@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Support\Registry\Named;
 use App\Support\Time\HolidayCalendar;
+use App\Support\Time\HolidaysNotCovered;
 use App\Support\Time\LocalDate;
 use App\Support\Time\WorkingHours;
 
@@ -20,8 +21,9 @@ interface CalendarOperation extends Named
 
     /**
      * @param  WorkingHours  $hours  pracovní týden, podle kterého se počítají pracovní dny
-     * @return array<string, LocalDate|int> pojmenované výsledky: dny jádro popíše, čísla zůstanou
+     * @return array<string, LocalDate|int|string> pojmenované výsledky: dny jádro popíše, čísla a věty pro model zůstanou
      *
+     * @throws HolidaysNotCovered rok bez svátků, když operace potřebuje pracovní dny a bez nich se neobejde
      * @throws Rejection vstup nesedí k operaci nebo je mimo rozsah; věta je pro model
      */
     public function calculate(ToolCall $call, WorkingHours $hours, HolidayCalendar $holidays): array;

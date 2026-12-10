@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\InputDays;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
+use InvalidArgumentException;
 
 /** Datum o počet pracovních dní dál či zpět, nebo nejbližší pracovní den. */
 final readonly class WorkingDaysOperation implements CalendarOperation
@@ -34,8 +35,13 @@ final readonly class WorkingDaysOperation implements CalendarOperation
             throw new Rejection('invalid_count', 'Pracovní dny chtějí count jako celé číslo, záporné je zpět, nejvýš '.self::MAX_COUNT.'.');
         }
 
-        $result = WorkingDays::shift($hours, $from, $count, $holidays)
-            ?? throw new Rejection('no_working_day', 'Pracovní den jsem nenašla, firma nemá pracovní týden.');
+        try {
+            $result = WorkingDays::shift($hours, $from, $count, $holidays);
+        } catch (InvalidArgumentException) {
+            throw new Rejection('working_days_out_of_range', 'Výsledek je mimo kalendář. Zkontroluj datum a count.');
+        }
+        // Firma bez pracovního týdne (`WorkingHours::default` ho má vždy) nemá pracovní den k nalezení.
+        $result ?? throw new Rejection('no_working_day', 'Firma nemá pracovní týden, pracovní den nelze určit.');
 
         return ['date' => $from, 'result' => $result];
     }

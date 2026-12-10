@@ -4,7 +4,6 @@ namespace App\Domain\Documents\Customer;
 
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -19,22 +18,8 @@ final class CustomerDocuments
      */
     public static function of(Builder $documents, string $customerId): Builder
     {
-        return self::ofAny($documents, Person::query()->whereKey($customerId));
-    }
-
-    /**
-     * Doklady kteréhokoli z vybraných lidí.
-     *
-     * @param  Builder<Document>  $documents
-     * @param  Builder<Person>  $customers
-     * @return Builder<Document>
-     */
-    public static function ofAny(Builder $documents, Builder $customers): Builder
-    {
-        $ids = fn () => (clone $customers)->select('id');
-
         return $documents->where(fn (Builder $owned) => $owned
-            ->whereIn('job_id', Job::query()->whereIn('customer_person_id', $ids())->select('id'))
-            ->orWhereIn('person_id', $ids()));
+            ->whereIn('job_id', Job::query()->where('customer_person_id', $customerId)->select('id'))
+            ->orWhere('person_id', $customerId));
     }
 }

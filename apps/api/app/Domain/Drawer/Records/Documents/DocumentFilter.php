@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records\Documents;
 
 use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
@@ -13,8 +14,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Zúžení dokladů (faktury, dobropisy, doklady plateb) podle zákazníka a zakázky z filtrů dotazu a podle jména
- * zákazníka z textu. Zákazník dokladu je zákazník jeho zakázky, nebo člověk, na kterého doklad zní bez zakázky
- * ({@see CustomerDocuments}, #1879).
+ * zákazníka z textu. Zákazník dokladu je zákazník jeho zakázky ({@see JobFilter}), nebo člověk, na kterého doklad
+ * zní bez zakázky ({@see CustomerDocuments}, #1879).
  */
 final class DocumentFilter
 {
@@ -28,8 +29,12 @@ final class DocumentFilter
         if ($person !== null) {
             CustomerDocuments::of($documents, $person);
         }
+        $job = $query->filter(FilterSchema::JOB);
+        if (is_string($job)) {
+            $documents->where('job_id', $job);
+        }
 
-        return JobFilter::ofJob($documents, $query);
+        return $documents;
     }
 
     /**
@@ -40,6 +45,7 @@ final class DocumentFilter
      */
     public static function ofCustomerMatching(Builder $documents, TextQuery $text): Builder
     {
-        return CustomerDocuments::ofAny($documents, $text->apply(Person::query(), PersonSearch::COLUMNS));
+        return $documents->where(fn (Builder $owned) => JobFilter::ofCustomerMatching($owned, $text)
+            ->orWhereIn('person_id', $text->apply(Person::query(), PersonSearch::COLUMNS)->select('id')));
     }
 }

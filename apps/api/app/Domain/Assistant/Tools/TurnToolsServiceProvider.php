@@ -20,6 +20,12 @@ use App\Domain\Assistant\Tools\Calculate\Operations\Divide\DivideOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Multiply\MultiplyOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Subtract\SubtractOperation;
 use App\Domain\Assistant\Tools\Calculate\Operations\Sum\SumOperation;
+use App\Domain\Assistant\Tools\CalculateDate\CalculateDateTool;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\CalendarOperations;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Day\DayOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Difference\DifferenceOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Shift\ShiftOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\WorkingDays\WorkingDaysOperation;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
@@ -210,6 +216,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             GetRecordTool::class,
             GetTotalTool::class,
             CalculateTool::class,
+            CalculateDateTool::class,
             AnswerSearchTool::class,
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
@@ -221,6 +228,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
         $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
         CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
+        $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
+        CalendarOperations::bind($this->app, CalendarOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).

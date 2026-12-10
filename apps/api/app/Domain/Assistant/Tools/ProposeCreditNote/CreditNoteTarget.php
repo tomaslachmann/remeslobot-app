@@ -55,6 +55,7 @@ final class CreditNoteTarget
             return ToolOutcome::error(self::NO_JOB);
         }
         $type = app(CreditNoteType::class)->corrects();
+        // TODO(#1879): faktura na člověka (`person_id`) bez zakázky se tu nenajde.
         $issued = JobDocumentChoice::issued($jobId, $type);
         if ($issued === []) {
             return ToolOutcome::error(Document::query()->where('job_id', $jobId)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);

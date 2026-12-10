@@ -6,6 +6,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\People;
 
 it('koncept nemá číslo, řadu ani okamžik vystavení a vystavený doklad má všechny tři', function (string $assignment) {
     $company = Companies::create('Hájek');
@@ -90,4 +91,27 @@ it('položka dokladu má v dokladu jedinečné pořadí', function () {
     DocumentDrafts::addLine($company, $id);
 
     expect(fn () => DocumentDrafts::addLine($company, $id))->toThrow(QueryException::class, 'unique constraint');
+});
+
+it('doklad patří právě jedné straně: zakázce, nebo člověku', function (string $assignment) {
+    $company = Companies::create('Hájek');
+    $id = DocumentDrafts::create($company);
+
+    expect(fn () => CompanyActions::run($company, new RunStatement("update documents set {$assignment} where id = ?", [$id])))
+        ->toThrow(QueryException::class, 'documents_customer_check');
+})->with([
+    'se zakázkou i člověkem' => ['person_id = (select customer_person_id from jobs where jobs.id = documents.job_id)'],
+    'bez zakázky i člověka' => ['job_id = null'],
+]);
+
+it('doklad na člověka bez zakázky databáze přijme, na člověka cizí firmy ne', function () {
+    [$a, $b] = Companies::two();
+    $id = DocumentDrafts::create($a);
+    $own = People::create($a, 'Petr Svoboda', '777100200');
+    $foreign = People::create($b, 'Eva Cizí', '777100201');
+    $toPerson = fn (string $person) => CompanyActions::run($a, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $id]));
+
+    expect(fn () => $toPerson($foreign))->toThrow(QueryException::class, 'foreign key');
+    $toPerson($own);
+    expect(DocumentDrafts::load($a, $id))->job_id->toBeNull()->person_id->toBe($own);
 });

@@ -20,6 +20,7 @@ final class JobDocumentChoice
      */
     public static function issued(string $jobId, ?string $type = null): array
     {
+        // TODO(#1879): doklad na člověka (`person_id`) bez zakázky se tu nenajde.
         $query = Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED);
         if ($type !== null) {
             $query->where('doc_type', $type);

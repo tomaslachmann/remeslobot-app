@@ -182,6 +182,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($outcome->isError) {
             return $outcome;
         }
+        // TODO(#1880): koncept na člověka nemá zakázku (`job_id`), věta o vyfakturovaném na zakázce ho nepokryje.
         $invoiced = CompanyContext::run($run->turn->companyId, fn () => JobInvoiced::sentence(Job::query()->findOrFail($draft->job_id), except: $draft->id));
 
         return $outcome->saying($outcome->text.$invoiced.$said);

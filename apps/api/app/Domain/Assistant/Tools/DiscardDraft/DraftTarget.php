@@ -57,6 +57,7 @@ final class DraftTarget
         if ($target instanceof ToolOutcome) {
             return $target;
         }
+        // TODO(#1879): koncept na člověka (`person_id`) bez zakázky se tu nenajde.
         $documents = Document::query()->when($target instanceof Job, fn (Builder $query) => $query->where('job_id', $target->id))
             ->when($target instanceof Person, fn (Builder $query) => $query->whereIn('job_id', Job::query()->where('customer_person_id', $target->id)->select('id')));
         $drafts = (clone $documents)->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get();

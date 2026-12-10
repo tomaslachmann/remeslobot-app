@@ -87,7 +87,8 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
             return null;
         }
         $payment = IssuedPayment::of($document);
-        $customer = Job::query()->whereKey($document->job_id)->value('customer_person_id');
+        // TODO(#1879): zákazník z dokladu (`DocumentCustomer`), aby ho měl i doklad bez zakázky.
+        $customer = $document->job_id === null ? null : Job::query()->whereKey($document->job_id)->value('customer_person_id');
 
         return [
             'address' => $address->toString(),
@@ -108,7 +109,7 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
                 'vat_rate_bp' => $line->vat_rate_bp,
             ], DocumentLines::of($document)),
             'invoice' => $document->original_document_id === null ? null : (new RecordAddress(InvoicesRecordKind::NAME, $document->original_document_id))->toString(),
-            'job' => (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
+            'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => is_string($customer) ? (new RecordAddress(PeopleRecordKind::NAME, $customer))->toString() : null,
         ];
     }

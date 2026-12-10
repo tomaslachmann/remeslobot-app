@@ -35,6 +35,7 @@ final readonly class RenderFailures
         $failure = $this->actions->run(Actor::system($companyId), new RecordDocumentRenderFailure($documentId, $attempts, $kind));
         $jobId = $failure->ok() ? ($failure->data['job_id'] ?? null) : throw new RuntimeException("Selhání renderu PDF nejde zapsat: {$failure->reason}");
         if (! is_string($jobId)) {
+            // TODO(#1885): doklad na člověka nemá zakázku, oznámení o chybějícím PDF se zatím nezakládá.
             return;
         }
         $notice = new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], "document-pdf-failed:{$documentId}");

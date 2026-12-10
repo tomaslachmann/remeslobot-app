@@ -44,6 +44,7 @@ final readonly class PortalDocuments
      */
     public static function page(PortalLink $link, Company $company): array
     {
+        // TODO(#1881): odkaz na člověka ukáže i doklady bez zakázky (`person_id`).
         $documents = DocumentBilling::issuedForJobs([$link->job_id]);
         if ($documents === []) {
             return [];
@@ -60,6 +61,7 @@ final readonly class PortalDocuments
     public function pdf(PortalLink $link, string $documentId): ?RenderedPdfFile
     {
         $id = strtolower($documentId);
+        // TODO(#1881): odkaz na člověka ukáže i doklady bez zakázky (`person_id`).
         $shown = Str::isUuid($id) && CompanyContext::run($link->company_id, fn (): bool => in_array($id, self::idsOfJob($link->job_id), true));
 
         return $shown ? $this->pdf->read(Actor::system($link->company_id), $id) : null;

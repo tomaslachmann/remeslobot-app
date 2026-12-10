@@ -16,6 +16,7 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Vstup karty „Vystavit a poslat“ (`issue_invoice`, #1160) z konceptu faktury: verze konceptu, platební podmínky,
@@ -122,7 +123,7 @@ final class InvoiceCardInput
                 'blockers' => IssueBlockers::of($facts),
                 'warnings' => $supplier['registry_entry'] === null ? [self::NO_REGISTRY_ENTRY] : [],
                 // Proč faktura bez kanálu neodejde (#277): text karty i Bára to řeknou po pravdě.
-                'unsent' => $channel === null ? app(PortalMessages::class)->unsentReason($draft->job_id) : null,
+                'unsent' => $channel === null ? app(PortalMessages::class)->unsentReason(self::job($draft)) : null,
             ],
         ];
     }
@@ -133,7 +134,16 @@ final class InvoiceCardInput
      */
     public static function defaultChannel(Document $draft): ?string
     {
-        return app(PortalMessages::class)->defaultChannel($draft->job_id);
+        return app(PortalMessages::class)->defaultChannel(self::job($draft));
+    }
+
+    /**
+     * Zakázka konceptu, přes kterou dnes jde kanál i portál. TODO(#1880): faktura bez zakázky půjde přes odkaz na člověka;
+     * do té doby ji karta faktury nedostane (koncept na člověka vznikne až s #1885 a #1880).
+     */
+    private static function job(Document $draft): string
+    {
+        return $draft->job_id ?? throw new LogicException("Koncept {$draft->id} nemá zakázku: kanál ani portál pro něj zatím nejsou.");
     }
 
     /**

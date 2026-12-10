@@ -27,6 +27,7 @@ use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -83,6 +84,14 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
         ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
+});
+
+it('koncept faktury na člověka bez zakázky kartu nedostane: kanál se nenajde, LogicException (TODO #1880)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $this->draft]));
+    $draft = DocumentDrafts::load($this->company, $this->draft);
+
+    expect(fn () => CompanyContext::run($this->company->id, fn () => InvoiceCardInput::defaultChannel($draft)))->toThrow(LogicException::class, 'nemá zakázku');
 });
 
 it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odchází', function () {

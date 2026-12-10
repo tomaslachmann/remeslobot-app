@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
@@ -67,6 +68,8 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/contacts', [ContactController::class, 'state'])->whereUuid('company')->name('contacts.state');
         Route::put('/companies/{company}/contacts', [ContactController::class, 'sync'])->whereUuid('company')->middleware('idempotent')->name('contacts.sync');
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
+        // Přehled účtu (#1630): tarif, minuty, útrata modelu, stav firmy; jen čtení.
+        Route::get('/companies/{company}/account', AccountOverviewController::class)->whereUuid('company')->name('companies.account');
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
         Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')

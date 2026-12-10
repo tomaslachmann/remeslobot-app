@@ -20,6 +20,54 @@
         }
     ],
     "paths": {
+        "/companies/{company}/account": {
+            "get": {
+                "operationId": "companies.account",
+                "description": "\u010cte ka\u017ed\u00fd u\u017eivatel firmy (role se nerozli\u0161uj\u00ed); ciz\u00ed firma je 404. Nic nezapisuje.",
+                "summary": "P\u0159ehled \u00fa\u010dtu firmy pro obrazovku \u00da\u010det (#1630): tarif, minuty m\u011bs\u00edce, strop doplatku, \u00fatrata\nmodelu proti strop\u016fm, stav firmy a d\u016fvod \u00fasporn\u00e9ho re\u017eimu; \u0159\u00e1dek platby jen se zapnut\u00fdmi platbami",
+                "tags": [
+                    "AccountOverview"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`AccountOverviewResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccountOverviewResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/business-register/search": {
             "post": {
                 "operationId": "companies.business-register.search",
@@ -4542,6 +4590,124 @@
                     "male"
                 ],
                 "title": "AccountGender"
+            },
+            "AccountOverviewResource": {
+                "type": "object",
+                "properties": {
+                    "plan": {
+                        "type": "string"
+                    },
+                    "minutes": {
+                        "type": "object",
+                        "properties": {
+                            "used": {
+                                "type": "integer"
+                            },
+                            "included": {
+                                "type": "integer"
+                            },
+                            "month_start": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "used",
+                            "included",
+                            "month_start"
+                        ]
+                    },
+                    "overage_cap": {
+                        "type": "integer"
+                    },
+                    "model_spend": {
+                        "type": "object",
+                        "properties": {
+                            "spent": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "soft_cap": {
+                                "type": "integer"
+                            },
+                            "hard_cap": {
+                                "type": "integer"
+                            },
+                            "state": {
+                                "type": "string",
+                                "enum": [
+                                    "below",
+                                    "soft",
+                                    "hard"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "spent",
+                            "soft_cap",
+                            "hard_cap",
+                            "state"
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "trial",
+                            "active",
+                            "reduced"
+                        ]
+                    },
+                    "mode_reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "payment": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "price_point": {
+                                "type": "integer"
+                            },
+                            "price_point_with_vat": {
+                                "type": "integer"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "billing_period": {
+                                "type": "string"
+                            },
+                            "trial_ends_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "price_point",
+                            "price_point_with_vat",
+                            "currency",
+                            "billing_period",
+                            "trial_ends_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "plan",
+                    "minutes",
+                    "overage_cap",
+                    "model_spend",
+                    "mode",
+                    "mode_reason",
+                    "payment"
+                ],
+                "title": "AccountOverviewResource"
             },
             "AnswerRequest": {
                 "type": "object",

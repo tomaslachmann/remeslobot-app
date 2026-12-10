@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Subjects;
 
 use App\Domain\Company\Company;
+use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -18,8 +19,8 @@ final class TurnClock
     /** Na kolik dní dopředu (dnešek včetně) kontext tahu dává kalendář: dva týdny. */
     public const int CALENDAR_DAYS = 14;
 
-    /** Označení týdne (od pondělí) podle odstupu od dnešního týdne; 14 dní zasáhne nejvýš tři týdny (#221). */
-    private const array WEEK_LABELS = ['tento týden', 'příští týden', 'týden po příštím'];
+    /** Označení týdne (od pondělí) podle odstupu od dnešního týdne v týdnech; 14 dní zasáhne nejvýš tři týdny (#221). */
+    private const array WEEK_LABELS = [-1 => 'minulý týden', 0 => 'tento týden', 1 => 'příští týden', 2 => 'týden po příštím'];
 
     /** Teď v pásmu firmy. */
     public static function now(): CarbonImmutable
@@ -53,13 +54,23 @@ final class TurnClock
     public static function calendar(CarbonImmutable $now): array
     {
         $days = [];
-        $sinceMonday = $now->isoWeekday() - 1;
         for ($offset = 0; $offset < self::CALENDAR_DAYS; $offset++) {
             $day = $now->addDays($offset);
-            $days[] = ['date' => $day->format('Y-m-d'), 'weekday' => self::weekday($day), 'week' => self::WEEK_LABELS[intdiv($sinceMonday + $offset, 7)]];
+            $days[] = ['date' => $day->format('Y-m-d'), 'weekday' => self::weekday($day), 'week' => self::weekLabel($now, $day) ?? ''];
         }
 
         return $days;
+    }
+
+    /**
+     * Označení týdne, do kterého leží `$day`, podle dnešního `$now` (týden začíná pondělím), nebo `null`,
+     * když je den dál než týden po příštím nebo dřív než minulý týden: tam model uvidí jen datum.
+     */
+    public static function weekLabel(CarbonImmutable $now, CarbonImmutable $day): ?string
+    {
+        $mondays = fn (CarbonImmutable $at): int => LocalDate::fromString($at->startOfWeek()->format('Y-m-d'))->utcMidnight();
+
+        return self::WEEK_LABELS[intdiv($mondays($day) - $mondays($now), 7 * 86400)] ?? null;
     }
 
     /** Den v týdnu česky (pro model, aby „zítra“ a „ve čtvrtek“ přepočítal na data). */

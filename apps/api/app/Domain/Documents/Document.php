@@ -3,6 +3,7 @@
 namespace App\Domain\Documents;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Events\EventType;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -68,8 +69,7 @@ final class Document extends Model
     }
 
     /**
-     * Událost s vazbou na zakázku a typem dokladu, bez obsahu, a výsledek akce.
-     * TODO(#1893): doklad bez zakázky ponese v události svého člověka (`person_id`); dnes ho žádná cesta nevytvoří (#1885).
+     * Událost s vazbou na zakázku nebo člověka dokladu ({@see DocumentOwner}) a typem dokladu, bez obsahu, a výsledek akce.
      *
      * @param  class-string<EventType>  $event
      * @param  array<string, mixed>  $payload  další pole schématu události (čísla, vazby, kódy změn), bez obsahu dokladu
@@ -77,7 +77,7 @@ final class Document extends Model
      */
     public function recorded(ActionContext $context, string $event, array $payload = []): array
     {
-        $context->record($event, $this->id, ['job_id' => $this->job_id, 'doc_type' => $this->doc_type, ...$payload]);
+        $context->record($event, $this->id, [...DocumentOwner::of($this), 'doc_type' => $this->doc_type, ...$payload]);
 
         return ['document_id' => $this->id, 'version' => $this->version];
     }

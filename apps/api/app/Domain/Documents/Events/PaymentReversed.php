@@ -32,6 +32,6 @@ final class PaymentReversed implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'document_id' => Field::id()];
+        return [...DocumentOwner::fields(), 'document_id' => Field::id()];
     }
 }

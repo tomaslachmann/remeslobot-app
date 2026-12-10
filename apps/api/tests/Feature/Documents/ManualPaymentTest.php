@@ -80,7 +80,7 @@ it('„Novák zaplatil“: platba ručně s původem, kdo a kdy to řekl, a dokl
         ->and(CompanyActions::events($company, 'payment.'))->toEqual([[
             'type' => 'payment.recorded',
             'aggregate_id' => $payment->id,
-            'payload' => ['job_id' => DocumentDrafts::load($company, $id)->job_id, 'document_id' => $id, 'source' => 'manual'],
+            'payload' => ['job_id' => DocumentDrafts::load($company, $id)->job_id, 'person_id' => null, 'document_id' => $id, 'source' => 'manual'],
         ]]);
 });
 

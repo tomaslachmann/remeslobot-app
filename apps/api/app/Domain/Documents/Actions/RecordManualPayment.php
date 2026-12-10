@@ -16,6 +16,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Documents\Events\PaymentRecorded;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
@@ -88,7 +89,7 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $context->record(PaymentRecorded::class, $paymentId, ['job_id' => $document->job_id, 'document_id' => $document->id, 'source' => 'manual']);
+        $context->record(PaymentRecorded::class, $paymentId, [...DocumentOwner::of($document), 'document_id' => $document->id, 'source' => 'manual']);
 
         return [
             'payment_id' => $paymentId,

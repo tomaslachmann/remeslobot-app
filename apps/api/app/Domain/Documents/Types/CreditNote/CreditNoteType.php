@@ -25,6 +25,12 @@ final readonly class CreditNoteType implements DocumentType
         return InvoiceType::NAME;
     }
 
+    /** Sám bez zakázky nevzniká; k faktuře bez zakázky ano, zařazení dědí z ní ({@see self::corrects()}). */
+    public function allowsWithoutJob(): bool
+    {
+        return false;
+    }
+
     /** Číslo ve tvaru faktury s předponou `D` (`D2026000015`). */
     public function documentNumber(int $year, int $number): string
     {

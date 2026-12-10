@@ -21,6 +21,13 @@ interface DocumentType extends Named
     public function corrects(): ?string;
 
     /**
+     * Smí koncept tohoto typu vzniknout přímo na člověka, bez zakázky (ADR 0002, #1885)? Kladně jen faktura. Typ, který
+     * něco opravuje ({@see self::corrects()}), zařazení nevolí: dědí ho z opravovaného dokladu (dobropis k faktuře bez
+     * zakázky patří témuž člověku), takže se u něj tato odpověď nepoužije.
+     */
+    public function allowsWithoutJob(): bool;
+
+    /**
      * Sedí částka k úhradě `$payable` k součtu `$total` při způsobu platby `$method`? Pojistka vystavení
      * (`Issuance`): faktura chce přesně součet zaokrouhlený na jednotku způsobu platby, dobropis jako rozdíl dvou
      * zaokrouhlení (`DocumentTotals::correction()`) jen násobek jednotky blíž než o jednotku (review #1411, L2).

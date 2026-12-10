@@ -30,7 +30,6 @@ use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
-use LogicException;
 
 /**
  * Dobropis z věty řemeslníka `propose_credit_note` (#54, B2): „U Svobody jsem účtoval o hodinu víc.“ Kterou položku
@@ -248,9 +247,9 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($existing !== null) {
             return $existing;
         }
-        // TODO(#1885): dobropis k faktuře bez zakázky patří témuž člověku; dnes faktura bez zakázky nevzniká.
-        $job = $invoice->job_id ?? throw new LogicException("Faktura {$invoice->id} nemá zakázku: dobropis na člověka zatím nejde.");
-        $created = $this->actions->run($run->actor(), new CreateDocumentDraft($job, CreditNoteType::NAME, $invoice->id), "{$run->idempotencyKey}:draft");
+        // Dobropis patří tam, kam jeho faktura: zakázce, nebo bez ní témuž člověku (#1885).
+        $draft = new CreateDocumentDraft($invoice->job_id, CreditNoteType::NAME, $invoice->id, $invoice->person_id);
+        $created = $this->actions->run($run->actor(), $draft, "{$run->idempotencyKey}:draft");
         $id = $created->data['document_id'] ?? null;
         if (! $created->ok() || ! is_string($id)) {
             return ToolOutcome::fromAction($created, CreditNoteTarget::NOT_PROPOSED.(string) $created->reason);

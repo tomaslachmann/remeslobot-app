@@ -7,10 +7,14 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -18,7 +22,8 @@ use Throwable;
 /**
  * Render PDF dokladu, kterému došly pokusy (#1452): chyba do logu aplikace, trvalá událost
  * `document.pdf_render_failed` v logu firmy pro ruční kontrolu v administraci (zakladatel 25. 11. 2026)
- * a oznámení řemeslníkovi u zakázky dokladu. Opakování nic nezdvojí; doklad s hotovým renderem nedostane nic.
+ * a oznámení řemeslníkovi u zakázky dokladu, u dokladu bez zakázky v místnosti jeho člověka. Opakování nic nezdvojí;
+ * doklad s hotovým renderem nedostane nic.
  */
 final readonly class RenderFailures
 {
@@ -33,16 +38,37 @@ final readonly class RenderFailures
             'company_id' => $companyId, 'document_id' => $documentId, 'attempts' => $attempts, 'exception' => $exception === null ? null : $exception::class,
         ]);
         $failure = $this->actions->run(Actor::system($companyId), new RecordDocumentRenderFailure($documentId, $attempts, $kind));
-        $jobId = $failure->ok() ? ($failure->data['job_id'] ?? null) : throw new RuntimeException("Selhání renderu PDF nejde zapsat: {$failure->reason}");
-        if (! is_string($jobId)) {
-            // TODO(#1885): doklad na člověka nemá zakázku, oznámení o chybějícím PDF se zatím nezakládá.
+        $failure->ok() || throw new RuntimeException("Selhání renderu PDF nejde zapsat: {$failure->reason}");
+        $subject = CompanyContext::run($companyId, fn () => self::subject($failure->data));
+        if ($subject === null) {
             return;
         }
-        $notice = new RaiseProposal(NoticeType::NAME, JobSubject::NAME, $jobId, ['text' => self::NOTICE], "document-pdf-failed:{$documentId}");
+        $notice = new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => self::NOTICE], "document-pdf-failed:{$documentId}");
         $result = $this->proposals->raise(Actor::system($companyId), $notice);
         if (! $result->ok()) {
             throw new RuntimeException("Oznámení o chybějícím PDF dokladu nejde založit: {$result->reason}");
         }
+    }
+
+    /**
+     * Kde oznámení řemeslník uvidí: u zakázky dokladu, u dokladu bez zakázky v místnosti jeho člověka (#1885). `null`, když
+     * PDF mezitím vzniklo (akce nevrátí ani jedno), nebo když člověk místnost nemá: selhání pak zůstává jen v logu
+     * aplikace a v události pro administraci.
+     *
+     * @param  array<string, mixed>  $owner  výsledek {@see RecordDocumentRenderFailure}
+     * @return array{string, string}|null typ a ID subjektu návrhu
+     */
+    private static function subject(array $owner): ?array
+    {
+        $jobId = $owner['job_id'] ?? null;
+        $personId = $owner['person_id'] ?? null;
+        $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
+
+        return match (true) {
+            is_string($jobId) => [JobSubject::NAME, $jobId],
+            is_string($roomId) => [RoomSubject::NAME, $roomId],
+            default => null,
+        };
     }
 
     /**

@@ -23,6 +23,12 @@ final readonly class InvoiceType implements DocumentType
         return null;
     }
 
+    /** Faktura smí být i bez zakázky, přímo na člověka (ADR 0002). */
+    public function allowsWithoutJob(): bool
+    {
+        return true;
+    }
+
     /**
      * Rok a pořadí doplněné nulami na 10 číslic (`2026000015`), stejné jako VS (ADR 0048). Mez pořadí hlídá už
      * řada při vystavení; výjimka tu je pojistka.

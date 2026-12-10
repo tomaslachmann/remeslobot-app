@@ -295,14 +295,16 @@ it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty,
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
 });
 
-it('dobropis k faktuře na člověka bez zakázky nástroj nezaloží: LogicException (TODO #1885), dnes nedosažitelné přes volání', function () {
+it('koncept dobropisu k faktuře na člověka bez zakázky patří témuž člověku (#1885); cesta přes volání čeká na #1879', function () {
     $id = ($this->issueInvoice)();
-    PersonDocuments::move($this->scene->company, $id, People::create($this->scene->company, 'Petr Svoboda', '+420777100300'));
+    $person = People::create($this->scene->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->scene->company, $id, $person);
     $invoice = DocumentDrafts::load($this->scene->company, $id);
     $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
-    $draft = new ReflectionMethod(ProposeCreditNoteTool::class, 'draft');
+    $draft = (new ReflectionMethod(ProposeCreditNoteTool::class, 'draft'))->invoke(app(ProposeCreditNoteTool::class), $invoice, $run);
 
-    expect(fn () => $draft->invoke(app(ProposeCreditNoteTool::class), $invoice, $run))->toThrow(LogicException::class, 'nemá zakázku');
-    expect(($this->credits)())->toBe([]);
+    expect($draft)->toBeInstanceOf(Document::class)
+        ->and($draft->only(['job_id', 'person_id', 'original_document_id', 'state']))->toBe(['job_id' => null, 'person_id' => $person, 'original_document_id' => $id, 'state' => Document::DRAFT])
+        ->and(($this->credits)())->toBe([Document::DRAFT]);
 });

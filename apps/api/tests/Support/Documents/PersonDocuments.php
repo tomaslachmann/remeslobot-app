@@ -7,9 +7,10 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Doklad na člověka bez zakázky pro testy: žádná cesta aplikace ho zatím nezaloží (#1885), proto se vystavený
- * doklad přesune pod člověka příkazem vlastníka databáze s vypnutým triggerem neměnnosti, jako zásah mimo aplikaci.
- * Změnu vidí jen testy bez obalující transakce (Integration).
+ * Vystavený doklad přesunutý pod člověka bez zakázky, zkratka pro testy, kterým stačí hotový doklad u zakázky:
+ * příkazem vlastníka databáze s vypnutým triggerem neměnnosti, jako zásah mimo aplikaci. Cestu aplikace (koncept na
+ * člověka `CreateDocumentDraft::forPerson`, #1885) zkouší `PersonDocumentDraftsTest`. Změnu vidí jen testy bez
+ * obalující transakce (Integration).
  */
 final class PersonDocuments
 {

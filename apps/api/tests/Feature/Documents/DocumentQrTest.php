@@ -101,6 +101,11 @@ it('typ dokladu, který platební údaje nenese, nemá QR ani účet a VS v tisk
             return $this->invoice->corrects();
         }
 
+        public function allowsWithoutJob(): bool
+        {
+            return $this->invoice->allowsWithoutJob();
+        }
+
         public function payableFits(int $total, int $payable, PaymentMethod $method): bool
         {
             return $this->invoice->payableFits($total, $payable, $method);

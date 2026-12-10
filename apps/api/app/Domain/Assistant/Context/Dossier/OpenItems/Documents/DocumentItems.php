@@ -85,6 +85,7 @@ final readonly class DocumentItems implements OpenItemSource
     private function issued(array $focus): array
     {
         $query = Document::query()->where('state', Document::ISSUED);
+        // TODO(#1879): doklad na člověka (`person_id`) bez zakázky se tu nenajde.
         if ($focus['job_id'] !== null) {
             $query->where('job_id', $focus['job_id']);
         } elseif (! isset($focus['company_wide'])) {

@@ -221,6 +221,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $channel = $command->input['channel'] ?? null;
         $id = $issued->data['document_id'] ?? null;
         $job = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->whereKey($id)->value('job_id')) : null;
+        // TODO(#1881): doklad na člověka nemá zakázku, zprávu zákazníkovi zatím neposíláme (a nezapisujeme proč).
         if (is_string($id) && is_string($job)) {
             $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($id)))];
             $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims, followUp: true);

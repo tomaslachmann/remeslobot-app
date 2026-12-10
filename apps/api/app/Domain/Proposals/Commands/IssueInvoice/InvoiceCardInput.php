@@ -138,7 +138,7 @@ final class InvoiceCardInput
     }
 
     /**
-     * Zakázka konceptu, přes kterou dnes jde kanál i portál. TODO(#1881): faktura bez zakázky půjde přes odkaz na člověka;
+     * Zakázka konceptu, přes kterou dnes jde kanál i portál. TODO(#1880): faktura bez zakázky půjde přes odkaz na člověka;
      * do té doby ji karta faktury nedostane (koncept na člověka vznikne až s #1885 a #1880).
      */
     private static function job(Document $draft): string

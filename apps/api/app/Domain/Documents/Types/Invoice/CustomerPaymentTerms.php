@@ -19,6 +19,7 @@ final class CustomerPaymentTerms
     /** @return array{method: PaymentMethod, due_days: int}|null `null`, když zákazník vystavenou fakturu nemá */
     public static function lastInvoice(string $customerId): ?array
     {
+        // TODO(#1879): doklad na člověka (`person_id`) bez zakázky se tu nenajde.
         $invoice = Document::query()->where('doc_type', InvoiceType::NAME)->where('state', Document::ISSUED)
             ->whereIn('job_id', Job::query()->select('id')->where('customer_person_id', $customerId))
             ->orderByDesc('seal_no')->first();

@@ -9,31 +9,38 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Jobs\JobCustomer;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Support\Database\TransactionLock;
 
 /**
- * „Otevřel“ (#278, jedna cesta pro doklad i nabídku #1538): zákazník otevřel stránku portálu zakázky a každý předmět,
- * který mu stránka ukazuje a který ještě otevřený není, dostane do svého logu událost „otevřel“ svého druhu
- * ({@see PortalOpening}). Zapíše se jen jednou, při prvním otevření: souběžná otevření téže zakázky drží zámek a znovu
- * se ptají, co je neotevřené. Zapisuje jen zákazník přes odkaz, nikdy řemeslník v aplikaci ani parťák; zakázku hlídá
- * strop odkazu (`ConcernsJob`). Volný zápis bez dopadu ven (`Free`).
+ * „Otevřel“ (#278, jedna cesta pro doklad i nabídku #1538): zákazník otevřel stránku odkazu do portálu (zakázky i na
+ * člověka, #1915) a každý předmět, který mu stránka ukazuje a který ještě otevřený není, dostane do svého logu událost
+ * „otevřel“ svého druhu ({@see PortalOpening}). Zapíše se jen jednou, při prvním otevření: souběžná otevření téže
+ * stránky drží zámek a znovu se ptají, co je neotevřené. Zapisuje jen zákazník přes odkaz, nikdy řemeslník v aplikaci
+ * ani parťák. Zakázku i zákazníka bere z odkazu a strop odkazu je hlídá (`ConcernsJob`, `ConcernsCustomer`): odkaz
+ * zakázky deklaruje svou zakázku, odkaz na člověka žádnou. Volný zápis bez dopadu ven (`Free`).
  */
 final readonly class RecordPortalOpening implements Action, ConcernsCustomer, ConcernsJob, Free
 {
     /** Otevření zapisuje jen zákazník přes svůj odkaz. */
     public const string CUSTOMER_ONLY = 'portal_opening_customer_only';
 
-    public function __construct(public string $jobId) {}
+    /** Vstup záznamu příkazu je jen ID odkazu, ne model (bez otisku tokenu a údajů příjemce). */
+    public string $linkId;
 
-    public function jobId(): string
+    public function __construct(PortalLink $link)
     {
-        return $this->jobId;
+        $this->linkId = $link->id;
+    }
+
+    public function jobId(): ?string
+    {
+        return $this->link()->withJob(fn (string $jobId): string => $jobId, fn (): ?string => null);
     }
 
     public function customerId(): string
     {
-        return JobCustomer::of($this->jobId);
+        return $this->link()->customerId();
     }
 
     /** @throws Rejection */
@@ -42,10 +49,13 @@ final readonly class RecordPortalOpening implements Action, ConcernsCustomer, Co
         if ($context->actor->kind !== ActorKind::CustomerLink || $context->actor->id === null) {
             throw new Rejection(self::CUSTOMER_ONLY, 'Otevření v portálu zapisuje jen zákazník přes svůj odkaz.');
         }
-        TransactionLock::acquire('portal_opening', "{$context->companyId()}:{$this->jobId}");
+        // Stránku sdílí všechny odkazy téže zakázky, odkazy na člověka jeho doklady bez zakázky.
+        $link = $this->link();
+        $page = $link->withJob(fn (string $jobId): string => $jobId, fn (): string => $link->person_id);
+        TransactionLock::acquire('portal_opening', "{$context->companyId()}:{$page}");
         $openings = app(PortalOpenings::class);
         $recorded = [];
-        foreach ($openings->unopened($this->jobId) as $kind => $ids) {
+        foreach ($openings->unopened($link) as $kind => $ids) {
             foreach ($ids as $id) {
                 $openings->get($kind)->record($context, $id);
                 $recorded[] = $id;
@@ -53,5 +63,11 @@ final readonly class RecordPortalOpening implements Action, ConcernsCustomer, Co
         }
 
         return ['opened' => $recorded];
+    }
+
+    /** Odkaz akce, načtený ve firmě akce (odkaz jiné firmy nenajde, 404). */
+    private function link(): PortalLink
+    {
+        return PortalLink::query()->findOrFail($this->linkId);
     }
 }

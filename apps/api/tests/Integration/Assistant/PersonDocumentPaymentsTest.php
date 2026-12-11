@@ -17,6 +17,7 @@ use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -45,6 +46,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
  * | oblast peníze povolená jen pro zákazníka dokladu | platba se zapíše sama: strop dohod platí pro zákazníka dokladu |
  * | `job_id` cizí zakázky a `person_id` jiného zákazníka, dohoda jen pro `person_id` | karta na doklad zakázky: `job_id` má přednost |
+ * | neznámé `job_id` a `person_id` s otevřenou fakturou | `NO_JOB`, ne přechod na zákazníka, nic nevznikne |
  * | `job_id` a dohoda jen pro zákazníka té zakázky | platba se zapíše sama |
  * | `person_id` zákazníka bez dokladu, doklad má jiný | rada bez věty o dokladu bez zakázky, nic nevznikne |
  * | storno s `payment_id` platby jiného zákazníka | `GONE` |
@@ -216,4 +218,14 @@ it('storno s person_id a payment_id platby jiného zákazníka: GONE, výpis jen
     expect($error)->toBeTrue()
         ->and($text)->toStartWith(sprintf('Storno se nenavrhlo: platba %s mezi platnými platbami není', $foreign))->toContain($own)->not->toContain($foreign.':')
         ->and(($this->cards)(ReversePaymentCommand::NAME))->toBe([]);
+});
+
+it('neznámé job_id i s person_id: NO_JOB, žádný přechod na zákazníka, nic nevznikne', function () {
+    ($this->invoice)(237500, true);
+    $unknown = (string) Str::uuid7();
+    BlindFake::knows($unknown, 'neexistující zakázka z přípravy testu');
+
+    expect(($this->pay)('Novák zaplatil.', ['job_id' => $unknown]))->toBe([PaymentTarget::NO_JOB, true])
+        ->and(($this->cards)(RecordPaymentCommand::NAME))->toBe([])
+        ->and(($this->payments)())->toBe(0);
 });

@@ -4,7 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
-use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -27,8 +26,8 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
-use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -39,6 +38,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | Výsledek |
  * |---|---|
+ * | koncept faktury na člověka bez zakázky (#1907) | výchozí kanál zákazníka jako u zakázky |
  * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví ani neodejde |
  * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou, splatností a „Odkaz na ni odchází zákazníkovi SMS.“ (bez upozornění na rejstřík); odeslání zákazníkovi zkouší `InvoiceSendTest` |
  * | firma má zápis v rejstříku | karta bez upozornění |
@@ -87,14 +87,14 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
 });
 
-it('koncept faktury na člověka bez zakázky: karta bez kanálu s důvodem without_job (#1880, odkaz na člověka až #1881)', function () {
-    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+it('koncept faktury na člověka bez zakázky: výchozí kanál jako u zakázky, karta fakturu vystaví i pošle (#1907)', function () {
+    $person = Jobs::load($this->company, (string) DocumentDrafts::load($this->company, $this->draft)->job_id)->customer_person_id;
     CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $this->draft]));
     $draft = DocumentDrafts::load($this->company, $this->draft);
 
     $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of($draft, PaymentMethod::Cash, 14, null, InvoiceCardInput::defaultChannel($draft)));
 
-    expect([$input['channel'], $input['preview']['unsent']])->toBe([null, PortalMessageOutcome::WITHOUT_JOB]);
+    expect([$input['channel'], $input['preview']['unsent']])->toBe(['sms', null]);
 });
 
 it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odchází', function () {

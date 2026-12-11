@@ -69,7 +69,15 @@ final class RoomCustomer
      */
     public static function refused(string $roomId): bool
     {
-        return self::person($roomId)?->contact_refused === true;
+        $personId = self::of($roomId);
+
+        return $personId !== null && self::personRefused($personId);
+    }
+
+    /** Řekl člověk `$personId` „nepište mi“ (#1038)? Jediné místo pravidla pro místnost i člověka, který ji ještě nemá. */
+    public static function personRefused(string $personId): bool
+    {
+        return Person::query()->find($personId)?->contact_refused === true;
     }
 
     /** Je člověk v režimu „mluvím jen já“? Jediné místo pravidla pro bránu i hranici odchozích zpráv. */

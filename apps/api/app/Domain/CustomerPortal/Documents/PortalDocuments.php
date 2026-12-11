@@ -27,16 +27,6 @@ final readonly class PortalDocuments
     public function __construct(private RenderedPdf $pdf) {}
 
     /**
-     * ID vystavených dokladů zakázky ({@see DocumentBilling::issuedForJobs()}): co stránka ukazuje. Volá se v kontextu firmy.
-     *
-     * @return list<string>
-     */
-    public static function idsOfJob(string $jobId): array
-    {
-        return self::ids(DocumentBilling::issuedForJobs([$jobId]));
-    }
-
-    /**
      * ID vystavených dokladů, které ukazuje stránka odkazu `$link` ({@see PortalLink::issuedDocuments()}). Volá se
      * v kontextu firmy.
      *

@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
@@ -144,6 +145,17 @@ it('odkaz dostane jen zákazník zakázky nebo její kontaktní osoba', function
 
     expect(portalIssueRefusal(Rules::tradesman($company), $job, $stranger))->toBe(IssuePortalLink::NOT_RECIPIENT)
         ->and(portalLinks()->open(portalToken($company, $job, $contact))?->person_id)->toBe($contact)
+        ->and(Jobs::count($company, 'portal_links'))->toBe(1);
+});
+
+it('odkaz kontaktní osobě patří zákazníkovi zakázky: strop jeho rozsahu vydání pustí, strop kontaktní osoby ne', function () {
+    [$company, $customer, $job] = portalScene();
+    $contact = People::create($company, 'Petr Výbor', '+420777000222');
+    Jobs::run($company, new AddJobContact($job, $contact));
+    $under = fn (string $scope): Actor => Rules::tradesman($company)->under(VerdictCeiling::gate(Verdict::Execute, $scope, true));
+
+    expect(portalIssueRefusal($under($customer), $job, $contact))->toBeNull()
+        ->and(portalIssueRefusal($under($contact), $job, $contact))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
         ->and(Jobs::count($company, 'portal_links'))->toBe(1);
 });
 

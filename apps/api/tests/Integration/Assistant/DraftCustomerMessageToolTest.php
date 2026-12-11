@@ -23,6 +23,7 @@ use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -289,13 +290,18 @@ it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s p
         ->and(draftCards($this->scene)[0]['subject_id'])->toBe($second['room']);
 });
 
-it('člověku, který nikdy nepsal, není kam napsat: karta nevznikne, ať po schválení nepřijde „nešlo to“', function () {
-    People::create($this->scene->company, 'Jana Nováková', '+420777555444');
+it('člověk, který nikdy nepsal, se zapsaným číslem: karta mu založí místnost a po schválení zpráva odejde SMS (#1926)', function () {
+    $person = People::create($this->scene->company, 'Jana Nováková', '+420777555444');
 
-    $model = draftCall($this->scene, checked: false);
+    draftCall($this->scene);
+    $room = CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($person));
+    Proposals::answer($this->scene->company, $this->scene->workerId, (string) draftCards($this->scene)[0]['id'], ['decision' => 'approve']);
+    draftDrain();
 
-    expect(draftResult($model))->toBe(DraftCustomerMessageTool::UNREACHABLE)
-        ->and(draftCards($this->scene))->toBe([]);
+    expect($room)->not->toBeNull()
+        ->and(draftCards($this->scene)[0]['subject_id'])->toBe($room)
+        ->and(draftOutbound($this->scene))->toHaveCount(1)
+        ->and(draftOutbound($this->scene)[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->body->toBe(DRAFT_TEXT);
 });
 
 it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_id ji model založí', function () {
@@ -409,6 +415,7 @@ it('když po schválení není kam psát, výsledek od systému Báře řekne li
     $before = TradesmanTurns::entries($this->scene);
     $card = (string) draftCards($this->scene)[0]['id'];
     DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+    People::unreachable($target['person']);
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
     draftDrain();
@@ -437,6 +444,7 @@ it('#777 Bára řekne výsledek jménem kolegy a zákazníka, jednou a jen vlast
 
     if ($removeMessages) {
         DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+        People::unreachable($target['person']);
     }
 
     expect(Proposals::answer($company, $colleague, $card, ['decision' => $decision])->ok())->toBeTrue();
@@ -466,6 +474,7 @@ it('#777 bez 4. pádu jména a bez jména člena věta nic neskloňuje ani neur�
     draftCall($this->scene);
     $card = (string) draftCards($this->scene)[0]['id'];
     DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+    People::unreachable($target['person']);
 
     expect(Proposals::answer($this->scene->company, $colleague, $card, ['decision' => 'approve'])->ok())->toBeTrue();
     draftDrain();

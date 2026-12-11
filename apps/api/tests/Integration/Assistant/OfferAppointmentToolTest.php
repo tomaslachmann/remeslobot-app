@@ -17,6 +17,7 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -213,14 +214,37 @@ it('čekající žádost jiného zákazníka v tom čase kartu nezaloží: Bára
         ->and(askedCards($this))->toBe([]);
 });
 
-it('zákazník, kterému není kam napsat: karta nevznikne a Bára nabídne zápis jako domluvený', function () {
-    $job = Jobs::create($this->scene->company, People::create($this->scene->company, 'Jan Novák', '+420602333444'));
+it('zákazník jen se zapsaným číslem, bez rozhovoru: karta mu založí místnost a po schválení zpráva odejde SMS na jeho číslo (#1926)', function () {
+    $customer = People::create($this->scene->company, 'Jan Novák', '+420602333444');
+    $job = Jobs::create($this->scene->company, $customer);
     BlindFake::knows($job, 'zakázka zákazníka bez místnosti z přípravy testu');
+
+    [$result, $error] = askedTurn($this, ['job_id' => $job]);
+    $room = CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($customer));
+    $card = askedApprove($this);
+    $sent = askedOutbound($this);
+
+    expect([$result, $error])->toBe([OfferAppointmentTool::READY, false])
+        ->and($room)->not->toBeNull()
+        ->and($card->subject_id)->toBe($room)
+        ->and($card->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(askedAppointments($this, $job))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)
+        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?');
+});
+
+it('zákazník bez kontaktu: karta nevznikne, místnost taky ne, a Bára nabídne zápis jako domluvený', function () {
+    $customer = People::create($this->scene->company, 'Jan Novák', '+420602333444');
+    People::unreachable($customer);
+    $job = Jobs::create($this->scene->company, $customer);
+    BlindFake::knows($job, 'zakázka zákazníka bez kontaktu z přípravy testu');
 
     [$result, $error] = askedTurn($this, ['job_id' => $job], checked: false);
 
     expect([$result, $error])->toBe([OfferAppointmentTool::UNREACHABLE, true])
         ->and($result)->toContain('record_agreed_appointment')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($customer)))->toBeNull()
         ->and(askedCards($this))->toBe([])
         ->and(askedAppointments($this, $job))->toBe([]);
 });
@@ -298,11 +322,13 @@ it('zákazník s místností, kterému teď není jak doručit: karta nevznikne 
  * Zbytkové riziko přijaté orchestrátorem (review #1780 kolo 1, L2): když po podržení zprávu poslat nejde, termín dál
  * čeká na zákazníka a nic se samo neuvolní; řemeslník to slyší po pravdě stávající cestou neprovedeného řetězu.
  * Zákaz kontaktu ani „mluvím jen já“ zprávu řemeslníka nezastaví a nedosažitelné číslo ji jen zařadí (selže až
- * doručení), proto kanál tady mizí s poslední zprávou zákazníka (jako po výmazu, #73).
+ * doručení), proto kanál tady mizí s poslední zprávou zákazníka (jako po výmazu, #73) i s jeho číslem (#1926).
  */
 it('kanál zmizí mezi kartou a schválením: čas zůstane podržený, zpráva neodejde a řemeslník i Bára slyší provedený krok a důvod', function () {
     askedTurn($this);
     DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', HoldTurns::room($this->scene))->where('direction', 'inbound')->delete();
+    // Bez zprávy zákazníka by šla na zapsané číslo (#1926); kanál mizí až s ním.
+    People::unreachable($this->scene->customerId);
 
     $card = askedApprove($this);
     $reason = 'Zákazníkovi není kam napsat, žádná jeho zpráva tu není.';

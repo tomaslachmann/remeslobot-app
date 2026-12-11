@@ -10,7 +10,6 @@ use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
-use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\TurnFailed;
@@ -237,7 +236,7 @@ it('zahozený koncept dokladu je jeden krok document_draft_discarded s příkaze
 });
 
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, DiscardDraftTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, DiscardDraftTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

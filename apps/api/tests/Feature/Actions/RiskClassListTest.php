@@ -51,8 +51,6 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         // Termín domluvený mimo aplikaci zapíše řemeslník nebo Bára na jeho výslovný pokyn, bez karty (#1598, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
         'App\Domain\Appointments\Actions\RecordAgreedAppointment' => $people,
-        // Přesun domluvený mimo aplikaci zapíše Bára na výslovný pokyn bez karty, cestou #1598 (#1601, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
-        'App\Domain\Appointments\Actions\RecordAgreedReschedule' => $people,
         'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,

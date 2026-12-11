@@ -9,7 +9,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
-use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\HoldForCustomer\HoldForCustomerCommand;
 use App\Support\Tenancy\CompanyContext;
@@ -17,9 +16,9 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 
 /**
- * Termín z `appointment_id`, který řemeslník chce přesunout (#1601), a jeho nový čas: jediné místo, kde ho najdou
- * nástroje {@see RescheduleAppointmentTool} (přesun kartou se zprávou) a {@see RecordAgreedRescheduleTool} (přesun
- * domluvený mimo aplikaci), a kde se po pravdě řekne, proč přesunout nejde. Přesunout jde domluvený termín a nabídku
+ * Termín z `appointment_id`, který řemeslník chce přesunout (#1601), a jeho nový čas: jediné místo, kde ho najde
+ * nástroj {@see RescheduleAppointmentTool} (přesun kartou se zprávou; TODO(#1913): i přesun domluvený mimo aplikaci)
+ * a kde se po pravdě řekne, proč přesunout nejde. Přesunout jde domluvený termín a nabídku
  * čekající na zákazníka. Který termín a čas myslí, určí model (ADR 0041); kód hledá ve firmě tahu, čte stav a čas
  * převede stejně jako zápis domluveného ({@see AgreedParts}). Texty jsou pro model. TODO(#746): texty bez evalu.
  */
@@ -78,7 +77,8 @@ final class MovableAppointment
         try {
             HoldForCustomerCommand::ensureFree($appointment->worker_user_id, $during, $appointment->ownTimeIds());
         } catch (Rejection $rejection) {
-            return self::taken($rejection->reasonCode, $rejection->data, $companyId, $taken) ?? throw $rejection;
+            // `ensureFree()` odmítá jen obsazený čas; jiný důvod řekne po pravdě.
+            return self::taken($rejection->reasonCode, $rejection->data, $companyId, $taken) ?? self::NOT_MOVED.$rejection->getMessage();
         }
 
         return $during;

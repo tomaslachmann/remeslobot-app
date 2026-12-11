@@ -2,11 +2,10 @@
 
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
-use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
-use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\MovableAppointment;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
@@ -15,10 +14,10 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -33,8 +32,8 @@ use Tests\Support\Proposals;
 /*
  * Přesun termínu z věty řemeslníka (#1601, story #1597 UC-3). Se zprávou zákazníkovi (`reschedule_appointment`) vznikne
  * karta (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“); po schválení nový čas čeká na zákazníka a původní
- * platí, dokud ho zákazník nepotvrdí. Přesun domluvený mimo aplikaci (`record_agreed_reschedule`) Bára zapíše sama na
- * výslovný pokyn, bez zprávy, s krokem v deníku (cesta #1598). Který termín a čas myslí, pozná model (tady fake); kód
+ * platí, dokud ho zákazník nepotvrdí. Schválení dohodou o termínech je v `AppointmentCardByAgreementTest`; přesun
+ * domluvený mimo aplikaci je TODO(#1913). Který termín a čas myslí, pozná model (tady fake); kód
  * hlídá jeho slova, stav, volno a čas ve zprávě. Přes šev: tah řemeslníka s fake modelem, schválení karty a konzumenti
  * událostí. Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je pondělí 9. 11. 2026 10:00, domluvený termín středa 9:00.
  */
@@ -54,7 +53,7 @@ beforeEach(function () {
     BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
 });
 
-const RESCHEDULE_DRAFT = 'Dobrý den, termín bych potřeboval přesunout na {time:1}. Hodí se vám to?';
+const RESCHEDULE_DRAFT = 'Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám {time:1}?';
 
 /** Čtvrtek 12. 11. 2026 10:00: nový čas z věty. */
 const RESCHEDULE_PARTS = [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]];
@@ -84,24 +83,6 @@ function rescheduleTurn(mixed $test, string $id, array $input = [], bool $checke
     return [explode("\n\n", $result)[0], $error];
 }
 
-/**
- * Přesun domluvený mimo aplikaci: Bára zavolá `record_agreed_reschedule` nad `$id` (`$calls`krát v jednom tahu, jako
- * obnovený tah). Vrátí první řádek výsledku posledního volání a jestli je to chyba.
- *
- * @param  list<array<string, mixed>>  $parts
- * @return array{0: string, 1: bool}
- */
-function rescheduleAgreedTurn(mixed $test, string $id, array $parts = RESCHEDULE_PARTS, int $calls = 1): array
-{
-    $call = fn (int $n) => fn () => Reply::withToolCall(RecordAgreedRescheduleTool::NAME, ['said' => 'domluvili jsme', 'appointment_id' => $id, 'parts' => $parts], id: 'call_moved_'.$n);
-    $model = TradesmanTurns::ask($test->scene, 'S Novákem jsme se domluvili, přesuň to na čtvrtek na deset.', [...array_map($call, range(1, $calls)), Reply::withText('Hotovo.')]);
-    $results = ReplyTurns::results($model);
-    Turns::drainEvents();
-    [$result, $error] = end($results);
-
-    return [explode("\n\n", $result)[0], $error];
-}
-
 /** @return array{0: AppointmentState, 1: ?EndReason} stav termínu a důvod konce */
 function rescheduleState(mixed $test, string $id): array
 {
@@ -114,6 +95,12 @@ function rescheduleState(mixed $test, string $id): array
 function rescheduleOf(mixed $test, string $id): ?Appointment
 {
     return CompanyContext::run($test->scene->company->id, fn () => Appointment::query()->where('replaces_appointment_id', $id)->first());
+}
+
+/** Začátek termínu `$id`, čtený v kontextu firmy (části termínu chrání RLS). */
+function rescheduleStartsAt(mixed $test, string $id): CarbonImmutable
+{
+    return CompanyContext::run($test->scene->company->id, fn () => Appointment::query()->findOrFail($id)->startsAt());
 }
 
 /** @return list<Proposal> karty schválení firmy */
@@ -149,7 +136,7 @@ it('„přesuň Nováka na čtvrtek 10:00“, volno: karta se zněním a oběma 
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
         ->and($cards[0]->payload['text'])->toContain('Domluvený termín '.rescheduleSpoken('2026-11-11 09:00').' platí, dokud zákazník nový nepotvrdí. Nabídnu termín '.rescheduleSpoken('2026-11-12 10:00'))
-        ->and($cards[0]->payload['text'])->toContain('„Dobrý den, termín bych potřeboval přesunout na '.rescheduleSpoken('2026-11-12 10:00').'. Hodí se vám to?“')
+        ->and($cards[0]->payload['text'])->toContain('„Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám '.rescheduleSpoken('2026-11-12 10:00').'?“')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['propose_appointment_time', 'offered_time_message'])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(rescheduleOf($this, $this->agreedId))->toBeNull()
@@ -166,10 +153,10 @@ it('po schválení nový čas čeká na zákazníka, původní platí a odejde j
 
     expect($card->outcome)->toBe(SettlementOutcome::Approved)
         ->and($moved?->state)->toBe(AppointmentState::AwaitingCustomer)
-        ->and($moved?->startsAt()->equalTo(Appointments::at('2026-11-12 10:00')))->toBeTrue()
+        ->and(rescheduleStartsAt($this, (string) $moved?->id)->equalTo(Appointments::at('2026-11-12 10:00')))->toBeTrue()
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0]->body)->toBe('Dobrý den, termín bych potřeboval přesunout na '.rescheduleSpoken('2026-11-12 10:00').'. Hodí se vám to?')
+        ->and($sent[0]->body)->toBe('Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám '.rescheduleSpoken('2026-11-12 10:00').'?')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });
@@ -198,12 +185,14 @@ it('zákazník nový čas odmítne: původní platí a řemeslník dostane ozná
         ->and(array_column($this->scene->changeTexts(), 0))->toContain($moved);
 });
 
-it('zákazník nereaguje: přesun má lhůtu a časovač čekání na zákazníka jako každá nabídka, původní platí', function () {
+it('zákazník nereaguje: přesun má lhůtu z jediné definice (12:00 dalšího pracovního dne) a časovač jako každá nabídka, původní platí', function () {
     rescheduleTurn($this, $this->agreedId);
     rescheduleApprove($this);
     $moved = rescheduleOf($this, $this->agreedId);
+    $deadline = CompanyContext::run($this->scene->company->id, fn () => app(HoldDeadline::class)->regular(CarbonImmutable::now()));
 
-    expect($moved?->hold_expires_at)->not->toBeNull()
+    expect($moved?->hold_expires_at?->equalTo($deadline))->toBeTrue()
+        ->and($deadline->equalTo(Appointments::at('2026-11-10 12:00')))->toBeTrue()
         ->and($moved?->timer)->not->toBeNull()
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null]);
 });
@@ -242,14 +231,14 @@ it('termín mezitím zrušený: při vzniku karty to Bára řekne, mezi kartou a
         ->and(rescheduleOutbound($this))->toHaveCount($before);
 })->with(['před kartou' => true, 'mezi kartou a schválením' => false]);
 
-it('zákazník, kterému teď není kam napsat: karta nevznikne a Bára nabídne zápis přesunu jako domluveného', function () {
+it('zákazník, kterému teď není kam napsat: karta nevznikne, Bára to řemeslníkovi řekne a termín platí', function () {
     People::unreachable($this->scene->customerId);
 
     [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
 
     expect([$result, $error])->toBe([RescheduleAppointmentTool::UNREACHABLE, true])
-        ->and($result)->toContain(RecordAgreedRescheduleTool::NAME)
-        ->and(rescheduleCards($this))->toBe([]);
+        ->and(rescheduleCards($this))->toBe([])
+        ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null]);
 });
 
 it('přesun, který už čeká na zákazníka: druhý přesun původního nejde, Bára dostane id čekajícího', function () {
@@ -273,63 +262,25 @@ it('nabídka čekající na zákazníka: karta „změním na“, po schválení
 
     expect($text)->toContain('Nabídku termínu '.rescheduleSpoken('2026-11-13 09:00').' změním na termín '.rescheduleSpoken('2026-11-12 10:00'))
         ->and($card->outcome)->toBe(SettlementOutcome::Approved)
-        ->and($this->scene->load($offered)->startsAt()->equalTo(Appointments::at('2026-11-12 10:00')))->toBeTrue()
+        ->and(rescheduleStartsAt($this, $offered)->equalTo(Appointments::at('2026-11-12 10:00')))->toBeTrue()
         ->and(rescheduleState($this, $offered))->toBe([AppointmentState::AwaitingCustomer, null])
         ->and(array_slice(rescheduleOutbound($this), $before))->toHaveCount(1);
 });
 
-it('bez jeho slov z tahu karta nevznikne ani se nic nepřesune', function (bool $card) {
-    [$result, $error] = $card ? rescheduleTurn($this, $this->agreedId, ['said' => 'přesuň i pátek'], checked: false) : [null, null];
-    if (! $card) {
-        $call = fn () => Reply::withToolCall(RecordAgreedRescheduleTool::NAME, ['said' => 'přesuň i pátek', 'appointment_id' => $this->agreedId, 'parts' => RESCHEDULE_PARTS], id: 'call_moved');
-        [[$result, $error]] = ReplyTurns::results(TradesmanTurns::ask($this->scene, 'S Novákem domluveno, přesuň to na čtvrtek.', [$call, Reply::withText('Dobře.')]));
-    }
+it('bez jeho slov z tahu karta nevznikne ani se nic nepřesune', function () {
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, ['said' => 'přesuň i pátek'], checked: false);
 
-    expect([explode("\n\n", (string) $result)[0], $error])->toBe([HisWordsInTurn::NOT_HIS_WORDS, true])
-        ->and(rescheduleOf($this, $this->agreedId))->toBeNull();
-})->with(['karta' => true, 'domluvený' => false]);
-
-it('přesun domluvený mimo aplikaci: původní nahrazený, nový domluvený, zákazníkovi nic a v deníku krok s novým časem', function () {
-    $before = count(rescheduleOutbound($this));
-
-    [$result, $error] = rescheduleAgreedTurn($this, $this->agreedId);
-    $moved = rescheduleOf($this, $this->agreedId);
-    $step = CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('result->change', 'appointment_agreed')->sole());
-
-    expect($error)->toBeFalse()
-        ->and($result)->toStartWith(explode('%s', RecordAgreedRescheduleTool::RECORDED)[0])
-        ->and($result)->toContain('2026-11-12T10:00:00+01:00')
-        ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Cancelled, EndReason::Superseded])
-        ->and(rescheduleState($this, (string) $moved?->id))->toBe([AppointmentState::Agreed, null])
+    expect([$result, $error])->toBe([HisWordsInTurn::NOT_HIS_WORDS, true])
         ->and(rescheduleCards($this))->toBe([])
-        ->and(rescheduleOutbound($this))->toHaveCount($before)
-        ->and($step->result)->toMatchArray(['change' => 'appointment_agreed', 'period' => ['starts_at' => '2026-11-12T10:00:00+01:00', 'ends_at' => '2026-11-12T11:00:00+01:00']]);
-});
-
-it('obnovený tah se stejným voláním přesunu domluveného: hotový výsledek a jeden přesun', function () {
-    [$result, $error] = rescheduleAgreedTurn($this, $this->agreedId, calls: 2);
-
-    expect($error)->toBeFalse()
-        ->and($result)->toStartWith(explode('%s', RecordAgreedRescheduleTool::ALREADY_RECORDED)[0])
-        ->and(CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->where('replaces_appointment_id', $this->agreedId)->count()))->toBe(1);
-});
-
-it('přesun domluvený mimo aplikaci na obsazený čas: nic se nezapíše a Bára nabídne volno', function () {
-    $this->scene->agreed(Appointments::slot('2026-11-12 10:00'));
-    HoldTurns::consumers();
-
-    [$result, $error] = rescheduleAgreedTurn($this, $this->agreedId);
-
-    expect([$result, $error])->toBe([RecordAgreedAppointmentTool::TIME_TAKEN, true])
-        ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(rescheduleOf($this, $this->agreedId))->toBeNull();
 });
 
-it('termín, který už začal: přesunout nejde kartou ani jako domluvený', function (bool $card) {
+it('termín, který už začal: karta nevznikne', function () {
     $this->travelTo(Appointments::at('2026-11-11 09:30'));
 
-    [$result, $error] = $card ? rescheduleTurn($this, $this->agreedId, checked: false) : rescheduleAgreedTurn($this, $this->agreedId);
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
 
     expect([$result, $error])->toBe([MovableAppointment::STARTED, true])
+        ->and(rescheduleCards($this))->toBe([])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null]);
-})->with(['karta' => true, 'domluvený' => false]);
+});

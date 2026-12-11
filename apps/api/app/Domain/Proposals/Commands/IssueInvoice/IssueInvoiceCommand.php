@@ -16,6 +16,7 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\InvoiceClaim;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -240,7 +241,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     /** Klíč zprávy zákazníkovi s vystavenou fakturou `$documentId`: jedna zpráva na vystavení. */
     private static function messageKey(string $documentId): string
     {
-        return "invoice:{$documentId}:issued_message";
+        return IssuedMessageKey::of($documentId);
     }
 
     /**

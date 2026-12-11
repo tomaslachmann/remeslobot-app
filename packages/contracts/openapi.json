@@ -1719,6 +1719,62 @@
                 }
             }
         },
+        "/companies/{company}/documents/{document}/story": {
+            "get": {
+                "operationId": "companies.documents.story",
+                "description": "Kroky jdou od nejstar\u0161\u00edho: vystaveno, PDF p\u0159ipraveno, odesl\u00e1no z\u00e1kazn\u00edkovi, otev\u0159eno v port\u00e1lu, platby a jejich storno, dobropisy.\n\u010cte ho u\u017eivatel firmy dokladu. Koncept, doklad jin\u00e9 firmy a neexistuj\u00edc\u00ed doklad jsou stejn\u00e9 404, a\u0165 odpov\u011b\u010f\nneprozrad\u00ed, jestli doklad existuje. P\u0159\u00edb\u011bh obsahuje jen druhy krok\u016f a \u010dasy, ne \u010d\u00e1stky ani text zpr\u00e1v.\n\n`steps` jsou kroky od nejstar\u0161\u00edho, `at` je \u010das kroku v p\u00e1smu firmy (ISO 8601). `kind` je `issued` (vystaveno),\n`pdf_ready` (PDF p\u0159ipraveno), `sent` (odesl\u00e1no z\u00e1kazn\u00edkovi kan\u00e1lem `channel`, nap\u0159. `sms`), `opened` (z\u00e1kazn\u00edk poprv\u00e9\notev\u0159el doklad v port\u00e1lu: jednou, s prvn\u00edm \u010dasem), `payment_recorded` (platba zaps\u00e1na), `payment_reversed` (platba\nstornov\u00e1na) a `correction` (vystaven dobropis `document_id`). `channel` je jen u `sent` a `document_id` jen u\n`correction`, jinak `null`. Druh\u016f m\u016f\u017ee p\u0159ib\u00fdt (upom\u00ednky), nezn\u00e1m\u00fd druh mobil p\u0159esko\u010d\u00ed.",
+                "summary": "P\u0159\u00edb\u011bh vystaven\u00e9ho dokladu: co se s n\u00edm stalo a kdy, pro \u0160upl\u00edk a detail zak\u00e1zky (#1511)",
+                "tags": [
+                    "DocumentStory"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DocumentStoryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DocumentStoryResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",
@@ -5878,6 +5934,48 @@
                     "segments"
                 ],
                 "title": "DictationWindowRequest"
+            },
+            "DocumentStoryResource": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "description": "Kroky p\u0159\u00edb\u011bhu od nejstar\u0161\u00edho: k\u00f3d kroku, \u010das v p\u00e1smu firmy (ISO 8601), kan\u00e1l u odesl\u00e1n\u00ed a dobropis u kroku dobropisu.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string"
+                                },
+                                "at": {
+                                    "type": "string"
+                                },
+                                "channel": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "document_id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "at",
+                                "channel",
+                                "document_id"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "steps"
+                ],
+                "title": "DocumentStoryResource"
             },
             "DocumentViewRequest": {
                 "type": "object",

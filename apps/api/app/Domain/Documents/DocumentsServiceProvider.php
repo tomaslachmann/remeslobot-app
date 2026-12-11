@@ -20,10 +20,16 @@ use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rendering\RenderIssuedDocuments;
+use App\Domain\Documents\Story\DocumentStory;
+use App\Domain\Documents\Story\Sources\CreditNoteSource;
+use App\Domain\Documents\Story\Sources\DocumentEventSource;
+use App\Domain\Documents\Story\Sources\SentMessageSource;
+use App\Domain\Documents\Story\StorySource;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Events\EventLog;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
@@ -45,6 +51,9 @@ final class DocumentsServiceProvider extends ServiceProvider
     /** Adaptéry renderu PDF ({@see PdfRenderer}) se registrují pod tímto tagem. */
     public const string PDF_RENDERERS = 'documents.pdf_renderers';
 
+    /** Zdroje kroků příběhu dokladu ({@see StorySource}) se registrují pod tímto tagem. */
+    public const string STORY_SOURCES = 'documents.story_sources';
+
     public function register(): void
     {
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
@@ -60,6 +69,26 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+
+        // Příběh vystaveného dokladu (#1511): kroky čte z logu událostí; zdroje jsou moduly pod tagem.
+        $sources = [
+            'issued' => fn (Application $app) => DocumentEventSource::first($app->make(EventLog::class), 'issued', DocumentIssued::class),
+            'pdf_ready' => fn (Application $app) => DocumentEventSource::first($app->make(EventLog::class), 'pdf_ready', DocumentPdfRendered::class),
+            'sent' => fn (Application $app) => new SentMessageSource($app->make(EventLog::class)),
+            'payment_recorded' => fn (Application $app) => DocumentEventSource::each($app->make(EventLog::class), 'payment_recorded', PaymentRecorded::class),
+            'payment_reversed' => fn (Application $app) => DocumentEventSource::each($app->make(EventLog::class), 'payment_reversed', PaymentReversed::class),
+            'correction' => fn (Application $app) => new CreditNoteSource($app->make(EventLog::class)),
+        ];
+        foreach ($sources as $step => $make) {
+            $this->app->bind(self::STORY_SOURCES.".{$step}", $make);
+            $this->app->tag([self::STORY_SOURCES.".{$step}"], self::STORY_SOURCES);
+        }
+        $this->app->bind(DocumentStory::class, function (Application $app): DocumentStory {
+            /** @var iterable<StorySource> $stories */
+            $stories = $app->tagged(self::STORY_SOURCES);
+
+            return new DocumentStory($stories);
+        });
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.
         $this->app->singleton(FakeRenderer::class);

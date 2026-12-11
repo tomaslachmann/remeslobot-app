@@ -185,6 +185,26 @@ final class EventLog
     }
 
     /**
+     * Události typu `$type` ve firmě z `CompanyContext::run()`, od nejstarší, jejichž payload obsahuje všechna pole
+     * `$payload` (shoda hodnot, ne schématu), a je-li zadán `$aggregateId`, jen nad tímto agregátem. Čtení pro příběh
+     * dokladu (#1511): co se s dokladem stalo, i když událost nese doklad jen v payloadu.
+     *
+     * @param  class-string<EventType>  $type
+     * @param  array<string, mixed>  $payload
+     * @return list<StoredEvent>
+     */
+    public function matching(string $type, array $payload = [], ?string $aggregateId = null): array
+    {
+        CompanyContext::active();
+        $query = DB::table(self::TABLE)->where('type', $this->types->get($type)->name())->whereRaw('payload @> ?::jsonb', [Jsonb::encode((object) $payload)]);
+        if ($aggregateId !== null) {
+            $query->where('aggregate_id', $aggregateId);
+        }
+
+        return array_values(array_map(fn (stdClass $row) => StoredEvent::fromRow($row, $this->types), $query->orderBy('seq')->get()->all()));
+    }
+
+    /**
      * Nejvýš `$limit` posledních událostí agregátů druhu `$aggregateType` na časové ose zakázek `$jobIds` od `$since`,
      * od nejstarší, ve firmě z `CompanyContext::run()` (vazba `job_id`, {@see LinksAggregates}). Čtení pro složku
      * myšlení: co se se záznamy zakázky stalo (#231).

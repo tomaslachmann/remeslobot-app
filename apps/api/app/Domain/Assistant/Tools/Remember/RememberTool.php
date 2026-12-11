@@ -153,8 +153,10 @@ final readonly class RememberTool implements TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         // Paměť vznikne jen s výslovným `false`; cokoli jiného je dohoda pro `propose_rule` (ceny a slevy odmítne tam).
-        // S řemeslníkem Bára mluví, jen když jedná za uživatele; Hlídač za nikoho nejedná ({@see WatcherMode::actor()}).
-        // TODO(#192): až Hlídač dostane aktéra za člena firmy, musí myšlení dál znamenat „s nikým nemluví“, jinak hranice #1221 padne.
+        // S řemeslníkem Bára mluví, jen když jedná za uživatele; Hlídač jinak za nikoho ({@see WatcherMode::actor()}).
+        // Za člena jedná jen volání nástroje se značkou `FollowsTradesmanAnswer` po jeho odpovědi na kartu (#1927). Aktér se
+        // počítá pro každé volání zvlášť a tenhle nástroj značku nemá, takže v myšlení tu dál jedná za nikoho a hranice #1221
+        // drží (test 6 ve `WatcherActsForAnswererTest`).
         $conversation = $run->actor()->actsForUser();
         // Číslo účtu nepatří ani do dohody, proto dřív než větev pro `propose_rule` (review #1654 S2).
         if (AccountNumberMentions::in(self::text($call->input['text'] ?? null))) {

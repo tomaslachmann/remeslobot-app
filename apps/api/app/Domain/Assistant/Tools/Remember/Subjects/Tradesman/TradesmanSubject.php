@@ -30,7 +30,8 @@ final readonly class TradesmanSubject implements RememberSubject
     public function resolve(ToolCall $call, ToolRun $run): string|ToolOutcome
     {
         // ID subjektu rozhovoru je uživatel, jemuž rozhovor patří; za uživatele jedná jen tah v rozhovoru s ním.
-        // TODO(#192): aktér myšlení musí dál znamenat „s nikým nemluví“, jinak hranice #1221 padne.
+        // Hlídač jedná za člena jen u volání nástroje se značkou `FollowsTradesmanAnswer` (#1927); `remember` ji nemá, takže
+        // v myšlení tu aktér dál znamená „s nikým nemluví“ a hranice #1221 drží.
         return $run->actor()->actsForUser() ? $run->turn->subjectId : ToolOutcome::error(self::NO_CONVERSATION);
     }
 

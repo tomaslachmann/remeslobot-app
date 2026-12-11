@@ -28,7 +28,8 @@ use App\Support\Tenancy\CompanyContext;
  * osoba je vazba na člověka s vlastním přidáním a odebráním, odebrání je vážný krok s kartou (`confirm_until_granted`).
  * Jen v rozhovoru s řemeslníkem: zákazník kontaktní osobu nezapisuje, jen ji předá (`ask_tradesman`).
  *
- * TODO(#1922): operace `remove` nad `RemoveJobContact` kartou; přidá i typ rizika volání (`CallRiskTypes`).
+ * Třída rizika nástroje je přidání (volná za uživatele) u všech operací: odebrání (#1922) je vždy karta, kterou zakládá
+ * operace `remove`, takže brána nic nepřidává a o odebrání rozhodne řemeslník kartou.
  */
 final readonly class UpdateJobContactTool implements TurnTool
 {
@@ -52,8 +53,8 @@ final readonly class UpdateJobContactTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string AFTER_CANDIDATES = self::NOT_CHANGED.'pošli '.self::NAME.' znovu s person_id zákazníka, kterého řemeslník myslí; když to z jeho slov není jasné, zeptej se ho.';
 
-    /** TODO(#746): změna textu pro model bez evalu. TODO(#1922): odebrání kontaktní osoby. */
-    private const string DESCRIPTION = 'Přidá k zakázce kontaktní osobu, když ti řemeslník řekne, že za zákazníka zakázky píše nebo volá někdo jiný. '
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string DESCRIPTION = 'Přidá k zakázce kontaktní osobu, když ti řemeslník řekne, že za zákazníka zakázky píše nebo volá někdo jiný, a odebere ji, když už nepíše. '
         .'operation: %s. Zakázku pošli v job_id; když ji neznáš, pošli zákazníka v name nebo person_id a vezme se jeho jediná otevřená zakázka. '
         .'Kontaktní osoba smí u této zakázky jednat za zákazníka (nabídka a termíny přes odkaz do portálu); zákazníkem zakázky zůstává původní zákazník. Zákazníkovi nic neodchází.';
 

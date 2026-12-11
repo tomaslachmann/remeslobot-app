@@ -130,18 +130,18 @@ final class InvoiceCardInput
 
     /**
      * Kanál, kterým faktura z konceptu po vystavení odejde ({@see IssueInvoiceCommand}); `null`, když zákazník nemá
-     * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}), a u konceptu bez zakázky: odkaz do
-     * portálu zatím patří jen zakázce. TODO(#1881): faktura bez zakázky půjde přes odkaz na člověka.
+     * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}). Koncept zakázky i koncept na člověka
+     * bez zakázky (#1907) stejně.
      */
     public static function defaultChannel(Document $draft): ?string
     {
-        return $draft->job_id === null ? null : app(PortalMessages::class)->defaultChannel($draft->job_id);
+        return app(PortalMessages::class)->defaultChannel($draft);
     }
 
-    /** Proč faktura z konceptu neodejde ({@see PortalMessageOutcome}); koncept bez zakázky zatím odkaz nemá (TODO(#1881)). */
+    /** Proč faktura z konceptu neodejde ({@see PortalMessageOutcome}). */
     private static function unsentReason(Document $draft): string
     {
-        return $draft->job_id === null ? PortalMessageOutcome::WITHOUT_JOB : app(PortalMessages::class)->unsentReason($draft->job_id);
+        return app(PortalMessages::class)->unsentReason($draft);
     }
 
     /**

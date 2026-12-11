@@ -55,7 +55,7 @@ Faktura smí být na člověka bez zakázky (ADR 0002). Zakladatel 9. 12. 2026 z
 - **„Otevřel“.** Zákazník, který otevře odkaz na člověka, dostane u dokladů na stránce „otevřel“ stejně jako u odkazu zakázky (#1915). Akce zápisu bere odkaz: zakázku deklaruje z odkazu, u odkazu na člověka žádnou (`ConcernsJob::jobId()` je `null`). Strop bez zakázky propustí jen akci, která zakázku nedeklaruje; strop zakázky akci bez zakázky dál odmítne.
 - **Platnost.** Odkaz na člověka platí, dokud ho nikdo neodvolá. Lhůta 90 dní po konci platí jen pro odkaz zakázky; odkaz na člověka žádnou zakázku, od jejíhož konce by běžela, nemá.
 - **Sloučení lidí.** Odkaz přejde na výsledného člověka, doklady bez zakázky sloučeného ale zatím zůstanou u sloučeného a stránka je neukáže (#1882).
-- **Vydání a odeslání** odkazu na člověka a zápis „otevřel“ přes něj řeší #1907.
+- **Vydání a odeslání.** Zprávu s odkazem posílá vlastník dokladu: u faktury bez zakázky dostane zákazník po souhlasu na kartě odkaz na sebe stejnou SMS jako u zakázky (#1907). „Nepište mi“ i chybějící kontakt platí stejně. Odkaz na člověka je na firmu jeden: další zpráva použije jeho platný neodvolaný odkaz a nový vznikne, až když žádný platný není (po odvolání; rozhodnutí orchestrátora 11. 12. 2026).
 
 ## Zvažované možnosti
 

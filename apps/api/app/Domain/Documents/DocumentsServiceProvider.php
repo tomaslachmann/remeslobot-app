@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents;
 
+use App\Domain\Documents\Events\DocumentAssignedToJob;
 use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Events\DocumentDraftDeleted;
 use App\Domain\Documents\Events\DocumentDraftRevised;
@@ -49,7 +50,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
         DocumentTypes::bind($this->app, self::TYPES);
 
-        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([DocumentAssignedToJob::class, DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
 
         // PDF vystaveného dokladu (#1452): render po vystavení a soubor, který patří dokladu.
         $this->app->tag([RenderIssuedDocuments::class], EventsServiceProvider::CONSUMERS);
@@ -57,7 +58,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         // Zpráva zákazníkovi s fakturou po vystavení (#277) je modul registru šablon odchozích zpráv.
         $this->app->tag([InvoiceIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
-        // Koncepty bez zakázky přejdou při sloučení lidí na výsledného člověka (#1885).
+        // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.

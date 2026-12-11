@@ -61,15 +61,17 @@ final readonly class PortalLinks
     }
 
     /**
-     * Vydá odkaz zakázky pro jejího zákazníka nebo kontaktní osobu, jehož token se odvodí z ID odkazu klíčem odkazů
-     * ({@see DerivedLinkTokens}; #277, dodatek ADR 0047), a vrátí ID odkazu. Pro zprávu, která odkaz nese jako záznam
+     * Vydá odkaz zakázky `$jobId` pro jejího zákazníka nebo kontaktní osobu, nebo s `$jobId` `null` odkaz na člověka
+     * `$personId` bez zakázky (#1907, dodatek ADR 0047), jehož token se odvodí z ID odkazu klíčem odkazů
+     * ({@see DerivedLinkTokens}; #277), a vrátí ID odkazu. Pro zprávu, která odkaz nese jako záznam
      * a adresu složí až při odeslání ({@see self::messageUrl()}): token není v návratové hodnotě, databázi ani záznamu
      * příkazu, server drží jen jeho otisk jako u náhodného odkazu. ID odkazu je z firmy a klíče `$idempotencyKey`,
-     * takže opakování i souběh pod týmž klíčem mají týž vstup a vrátí týž odkaz, i po odmítnutí.
+     * takže opakování i souběh pod týmž klíčem mají týž vstup a vrátí týž odkaz, i po odmítnutí. Má-li člověk platný
+     * odkaz na sebe, vrátí se jeho ID a nový nevznikne ({@see PortalLink::liveTwin()}).
      *
      * @throws Rejection akce odmítla (třída rizika, člověk mimo zakázku, sloučený člověk)
      */
-    public function issueLinked(Actor $actor, string $jobId, string $personId, string $idempotencyKey): string
+    public function issueLinked(Actor $actor, ?string $jobId, string $personId, string $idempotencyKey): string
     {
         $linkId = Uuid::uuid5(Uuid::NAMESPACE_URL, "remeslobot:portal-link:{$actor->companyId}:{$idempotencyKey}")->toString();
         $result = $this->actions->run($actor, new IssuePortalLink($linkId, $jobId, $personId, self::hash(DerivedLinkTokens::current($linkId))), $idempotencyKey);
@@ -77,7 +79,7 @@ final readonly class PortalLinks
             throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Odkaz do portálu se nepodařilo vydat.', $result->data);
         }
 
-        return $linkId;
+        return is_string($result->data['link_id'] ?? null) ? $result->data['link_id'] : $linkId;
     }
 
     /**

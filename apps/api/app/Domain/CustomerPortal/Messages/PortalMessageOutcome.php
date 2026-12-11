@@ -21,12 +21,6 @@ final readonly class PortalMessageOutcome
     /** Zákazník nemá místnost ani kanál, kterým mu jde teď psát. */
     public const string NO_CONTACT = 'no_contact';
 
-    /**
-     * Doklad bez zakázky (na člověka, #1880): odkaz do portálu zatím patří jen zakázce, takže zpráva s ním neodejde.
-     * TODO(#1881): s odkazem na člověka zmizí.
-     */
-    public const string WITHOUT_JOB = 'without_job';
-
     /** Odeslání spadlo na chybě (výjimka); vystavení dokladu tím netrpí, stopa je v logu chyb. */
     public const string SEND_FAILED = 'send_failed';
 

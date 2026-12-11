@@ -448,7 +448,7 @@ it('nástroj nabízí zákaznická tvrzení s jedním identifikátorem ve spole�
     $branches = $schema['properties']['claims']['items']['anyOf'];
     $kinds = ['info', 'slot', 'appointment', 'accepted_time', 'quote', 'invoice', 'dated_topic', 'corrects_message'];
     $shared = array_values(array_filter($branches, fn (array $branch) => $branch['required'] === ['kind', 'id']));
-    $violations = fn (array $claim) => SchemaValidator::violations($definition->parametersSchema, json_encode(['text' => 'Odpověď.', 'claims' => [$claim]], JSON_THROW_ON_ERROR));
+    $violations = fn (array $claim) => SchemaValidator::violations($definition->parametersSchema, json_encode(['text' => 'Odpověď.', 'claims' => [$claim], 'channel' => null], JSON_THROW_ON_ERROR));
 
     expect($definition->strict)->toBeTrue()
         ->and($shared)->toHaveCount(1)

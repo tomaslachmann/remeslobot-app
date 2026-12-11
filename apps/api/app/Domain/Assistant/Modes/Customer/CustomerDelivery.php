@@ -75,7 +75,8 @@ final readonly class CustomerDelivery
         }
         $reply = $outcome->reply;
         $sender = $actor->under(VerdictCeiling::explicit());
-        $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput()));
+        // Kanál na přání zákazníka (#1593) jen z nabídky: nedosažitelný je odmítnutí, ne tiché přepnutí.
+        $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
 
         if ($result->ok()) {
             return $outcome;

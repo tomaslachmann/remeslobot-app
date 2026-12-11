@@ -46,8 +46,9 @@ use Carbon\CarbonImmutable;
  * `assistant` (zeď 22–06, tiché hodiny, strop). Rozhodnutí zakladatele 3. 11. 2026 (review
  * #186): „Kód podle vzniku“.
  *
- * Nepovinný `channel` je kanál, o který si zákazník řekl („napište mi SMS“); pozná to model,
- * návrh ho jen nese (šev pro #104, moje rozhodnutí (implementace)).
+ * Nepovinný `channel` je kanál na přání zákazníka nebo řemeslníka („napište mi SMS“, #1593); pozná to model,
+ * návrh ho jen nese a karta ho ukáže. Odejde jen jím, a jen když jím jde zprávu při odeslání doručit (`$reachableOnly`),
+ * jinak hranice vrátí odmítnutí `unreachable_channel` a návrh skončí `failed`.
  *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
@@ -97,13 +98,14 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
      *
      * @param  array<string, mixed>  $reply  odpověď v tvaru obsahu `$content` (bez něj v tvaru `reply_customer`)
      * @param  string|null  $content  obsah odpovědi z registru ({@see ReplyContents}); `null` = napsaná odpověď
+     * @param  string|null  $channel  kanál na přání (#1593); `null` = výchozí pravidlo kanálu
      */
-    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId, ?string $content = null): CommandCall
+    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId, ?string $content = null, ?string $channel = null): CommandCall
     {
         $claims = JsonObjects::listed($reply['claims'] ?? null);
         $stored = $claims === [] ? $reply : [...$reply, 'claims' => JsonObjects::canonicalUuids($claims)];
 
-        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId, ...($content === null ? [] : ['content' => $content])]);
+        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId, ...($content === null ? [] : ['content' => $content]), ...($channel === null ? [] : ['channel' => $channel])]);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -169,6 +171,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             $delivery['key'],
             $input['reply_to_input_id'],
             $input['channel'] ?? null,
+            reachableOnly: isset($input['channel']),
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
     }

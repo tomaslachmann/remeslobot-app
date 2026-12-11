@@ -9,6 +9,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
@@ -30,6 +31,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -43,7 +45,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets}),
  * nebo zákazník místnosti `room_id` z rozhovoru, a jeho místnost; model žádnou adresu ani kanál nedodává
- * a cizí člověk dopadne jako neexistující. Jméno potřeba není (#1183): zákazníka známého jen číslem
+ * a cizí člověk dopadne jako neexistující. Kanál na přání („pošli mu to SMS“, `channel`, #1593) ověří {@see ChannelWish}
+ * proti nabídce kanálů člověka ({@see PersonContact::offer()}) a karta ho nese i ukáže. Jméno potřeba není (#1183): zákazníka známého jen číslem
  * a místností určí jeho ID, které model najde přes zakázku nebo adresu ve šuplíku, číslo nebo místnost.
  * Řemeslník diktující z místnosti zákazníka (#1212) pošle `room_id` už se zprávou v rozhovoru ({@see TextUserKind::ROOM}),
  * parťák ho dostane vedle jejího textu a pošle ho sem. Zpráva odejde jako zpráva řemeslníka (`ApprovedReply::author()`, #1211), oznámení AI jí převzetí nepřidá. Bára proto píše bez představení a rovnou věcí; krátký pozdrav jen po delším tichu podle `last_message_age` (#795).
@@ -74,7 +77,8 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         .'Komu to jde, urči jistě: person_id (ID z výsledku dřívějšího tahu použij rovnou, bez nového hledání), room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
         .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
         .'Zpráva řemeslníka, která nese room_id, je psaná z místnosti zákazníka: „napiš mu“ a „řekni mu“ míří na něj, tak pošli ten room_id a nic dalšího. Jiné určení v jeho slovech (jiný člověk, číslo) má přednost a room_id vynech. '
-        .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne.';
+        .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne. '
+        .'Když řemeslník řekne, kudy to poslat („pošli mu to SMS“), nebo že si zákazník přál jiný kanál, dej ho do channel, jinak channel vynech. Přání zákazníka, kudy mu psát, si zapamatuj přes remember k jeho člověku, bez adresy a čísla.';
 
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
@@ -100,6 +104,9 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     /** Pro model, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk (#1183). */
     public const string CONFLICT = 'Karta nevznikla: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
 
+    /** Co dál, když kanál na přání nejde ({@see ChannelWish::refusal()}). */
+    public const string OTHER_CHANNEL = 'Karta nevznikla. Řekni to řemeslníkovi a nabídni mu kanál, který jde, nebo ať zapíše kontakt.';
+
     public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
@@ -124,6 +131,7 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
                 'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
                 'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
+                ChannelWish::FIELD => app(ChannelWish::class)->schema('Kanál, kterým to poslat, jen když ho řemeslník nebo zákazník řekl (SMS je sms, e-mail email).'),
                 'claims' => [
                     'type' => 'array',
                     'minItems' => 1,
@@ -222,13 +230,17 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             return $candidates === [] ? new ToolOutcome(self::NOBODY)
                 : PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
+        $wish = app(ChannelWish::class)->refusal($call, app(PersonContact::class)->offer($person->id), self::OTHER_CHANNEL);
+        if ($wish !== null) {
+            return (new ToolOutcome($wish))->touching(...PersonTargets::addresses([$person]));
+        }
         $room = RoomCustomer::roomIdOfPerson($person->id);
         $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
 
         return $room === null || $channel === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($run, $person),
-            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),
+            $this->sentence($run, $person, app(ChannelWish::class)->words($call)),
+            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null, channel: ChannelWish::of($call)),
         );
     }
 
@@ -271,15 +283,15 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     }
 
     /**
-     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne.
+     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne, a s kanálem na přání (`$via`).
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    private function sentence(ToolRun $run, Person $person): string
+    private function sentence(ToolRun $run, Person $person, ?string $via): string
     {
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
         $recipient = array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null);
 
-        return sprintf($gender->pick(...self::CARD), $recipient === [] ? self::UNNAMED : implode(', ', $recipient));
+        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$recipient === [] ? self::UNNAMED : implode(', ', $recipient), $via])));
     }
 }

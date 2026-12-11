@@ -18,6 +18,7 @@ use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
@@ -50,6 +51,9 @@ use App\Support\Tenancy\CompanyContext;
  * {@see TurnMode::handOver()}). Když Bára věc nechává na řemeslníkovi (tvrzení `handoff`, #629), položí
  * mu otázku ({@see ReplyHandoff::handedOff()}): samotné předání končí tah a šablonu předání zákazníkovi
  * pošle režim z výsledku volání (#1069), vedle jiných tvrzení odpověď pokračuje a otázka vznikne vedle ní.
+ *
+ * Kanál na přání zákazníka (`channel`, #1593) ověří {@see ChannelWish} proti nabídce kanálů místnosti; odpověď jím odejde
+ * a karta ho ukáže. Přání si režim zákazník nepamatuje (ADR 0044), další odpověď bez něj jde výchozím kanálem.
  *
  * V místnosti bez člověka odpověď odejde, jen když má kudy odepsat: Bára se zeptá, s kým mluví (#478,
  * zakladatel: „Zeptá se, pak navrhne“); jinak jede záloha ({@see ReplyDraft}).
@@ -94,6 +98,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     public const string NOT_SENT = self::UNSENT.OutgoingText::REWRITE;
 
+    /** Co dál, když kanál na přání nejde ({@see ChannelWish::refusal()}). */
+    public const string OTHER_CHANNEL = 'Když chce zákazník psát jinudy, zeptej se ho na kontakt; tu odpověď jinudy neposílej.';
+
+    private const string CHANNEL = 'Kanál, o který si zákazník řekl („pište mi na mail“ je email), jinak null a odpověď půjde, kudy psal naposledy. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
+
     public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 
     public const string ONE_HANDOFF = 'Řemeslníkovi předej v jedné odpovědi jen jednu věc, nic neodešlo. Pošli jedno tvrzení handoff: vyber, o čem má rozhodnout, a slevu, kterou zákazník chce, dej do requested_discount_bp.';
@@ -106,7 +115,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /** Věta karty s odpovědí, která čeká na souhlas: ženský, mužský tvar. */
     private const array CARD = ['Zákazníkovi bych odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych odpověděl takhle. Můžu to poslat?'];
 
-    public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
+    /** Táž věta s kanálem na přání („e-mailem“). */
+    private const array CARD_VIA = ['Zákazníkovi bych %s odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych %s odpověděl takhle. Můžu to poslat?'];
+
+    public function __construct(private ClaimKinds $kinds, private TurnJournal $journal, private ChannelWish $wish) {}
 
     public function name(): string
     {
@@ -122,6 +134,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
                 'items' => ['anyOf' => $this->kinds->customerSchemas()],
             ],
+            ChannelWish::FIELD => $this->wish->schema(self::CHANNEL, nullable: true),
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 
@@ -151,7 +164,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         }
         $draft = $this->draft($call, $run, sends: false);
 
-        return is_array($draft) ? $this->card($run->turn, $draft) : $draft;
+        return is_array($draft) ? $this->card($run->turn, $draft, $call) : $draft;
     }
 
     /**
@@ -165,7 +178,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
         $claims = ReplyClaims::internalClaims($call, $this->kinds);
 
-        return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims]);
+        return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims], $call);
     }
 
     public function modes(): array
@@ -189,7 +202,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         $draft = $this->draft($call, $run, sends: true);
 
         return is_array($draft)
-            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims']), endsTurn: true)
+            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call)), endsTurn: true)
             : $draft;
     }
 
@@ -239,16 +252,19 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /**
      * Karta s odpovědí: věta pro řemeslníka v rodě persony, odpověď (text, který řemeslník vidí a
      * zákazník dostane, text modelu se zástupnými místy a tvrzení) a vstup, na který odpovídá.
-     * Původ `reply` je z režimu tahu, ne z modelu.
+     * Původ `reply` je z režimu tahu, ne z modelu; kanál na přání z volání `$call` karta nese i ukáže.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $draft
      */
-    private function card(AssistantTurn $turn, array $draft): Deferral
+    private function card(AssistantTurn $turn, array $draft, ToolCall $call): Deferral
     {
+        $gender = $this->persona($turn)->gender;
+        $via = $this->wish->words($call);
+
         return new Deferral(
             app(TurnSubjects::class)->proposalSubjectOf($turn),
-            $this->persona($turn)->gender->pick(...self::CARD),
-            CustomerReplyCommand::call(InitiatedBy::Reply, $draft, $turn->lastInputId),
+            $via === null ? $gender->pick(...self::CARD) : sprintf($gender->pick(...self::CARD_VIA), $via),
+            CustomerReplyCommand::call(InitiatedBy::Reply, $draft, $turn->lastInputId, channel: ChannelWish::of($call)),
         );
     }
 

@@ -9,6 +9,7 @@ use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
@@ -43,16 +44,19 @@ final readonly class ReplyDraft
     /**
      * Odpověď po kontrole, nebo proč neprošla (s dalším pokusem, nebo s koncem tahu). `$sends` = odpověď
      * odejde hned a nesmí slibovat víc, než pustila brána; na kartu jde odpověď pod stropem „navrhni“,
-     * nic neposílá a schválí ji řemeslník.
+     * nic neposílá a schválí ji řemeslník. Kanál na přání mimo nabídku místnosti je formální neúspěch s důvodem (#1593).
      *
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
         $topics = $this->handoff->topics($call, $run->turn);
-        $reply = count($topics) > 1
-            ? $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF))
-            : ($this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends))));
+        $wish = app(ChannelWish::class)->refusal($call, CompanyContext::run($run->turn->companyId, fn () => $this->outbox->offer($run->turn->subjectId)), ReplyCustomerTool::OTHER_CHANNEL);
+        $reply = match (true) {
+            count($topics) > 1 => $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF)),
+            $wish !== null => $this->judged($run, new Malformed($wish)),
+            default => $this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends))),
+        };
 
         if (count($topics) === 1) {
             $this->handoff->alongside($call, $run, $reply, $topics[0]);

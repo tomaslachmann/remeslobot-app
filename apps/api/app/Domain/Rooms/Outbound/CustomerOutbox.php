@@ -66,7 +66,9 @@ final readonly class CustomerOutbox
      * a o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}). Odpověď
      * tahu na hovor se říká v hovoru, psaná zpráva nevznikne. Čte ve firmě z `CompanyContext::run()` volajícího.
      *
-     * TODO(#104): až tah pošle odpověď kanálem, o který si zákazník řekl (`$via` v {@see self::send()}), musí tady rozhodnout tentýž kanál, ne výchozí.
+     * Kanál na přání zákazníka (`$via` v {@see self::send()}, #1593) zvolí model až v odpovědi, věta tedy platí pro výchozí kanál.
+     * Samotné oznámení se řídí kanálem, kterým zpráva opravdu odejde (převzetí, ADR 0033), takže ho odpověď jiným kanálem dostane
+     * podle toho kanálu; nanejvýš pak zákazník dostane pozdrav dvakrát (moje rozhodnutí, #1593).
      * TODO(#45): až Bára bude brát hovory, věta musí platit i pro odpověď z karty, která po hovoru odejde psaně přes `replyVia` (SMS, {@see ApprovedReply::partOfConversation()} je `false`) a oznámení dostane; teď je u hovoru vždycky `null`.
      */
     public function openingDisclosure(string $roomId, string $inputId): ?string
@@ -189,12 +191,11 @@ final readonly class CustomerOutbox
      *   neposílá psaně: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45). Zahajovaná zpráva
      *   a zpráva na pokyn řemeslníka jde po hovoru psaně;
      * - když si zákazník řekl o jiný kanál, jde zpráva jím (`$via`). Že si o něj řekl, pozná
-     *   model, ne kód; kanál předá tah nebo návrh výslovně. Šev pro #104 (nástroj tahu), moje
-     *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45;
+     *   model, ne kód; kanál předá tah (`reply_customer`) nebo návrh výslovně, vždy s `$reachableOnly` (#1593).
+     *   Hovor (`zavolejte mi`) je `spoken_in_call` pro #45;
      * - řemeslník, který píše sám, vybere kanál taky jako `$via` (#180: „řemeslník vybere kanál,
      *   výchozí je kanál, kterým zákazník psal naposledy“). S `$reachableOnly` jde zpráva jen
-     *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`. Cesta
-     *   parťáka ho nemá a mění se až s rozhodnutím o ní (e-mail čeká do #244, #36);
+     *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`;
      * - místnost bez příchozí zprávy (člověk ještě nenapsal) má jen první zprávu na zapsaný kontakt člověka
      *   (#1921, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl jinak.“): kanálem `$via`
      *   s `$reachableOnly`, ne na vstup (`$replyTo`) a ne kanálem, který by vybralo pravidlo výše.

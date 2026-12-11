@@ -14,9 +14,10 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
- * Doklady v portálu (#278): zákazník vidí jen vystavené doklady zakázky svého odkazu (faktury i dobropisy), nikdy
- * koncept ani doklad jiné zakázky, jiného člověka nebo firmy. Zakázka i firma jsou jen z odkazu. Doklad bez zakázky
- * (faktura na kontakt, ADR 0002) odkaz zakázky nemá, takže ho portál neukáže.
+ * Doklady v portálu (#278): zákazník vidí jen vystavené doklady svého odkazu (faktury i dobropisy), nikdy koncept ani
+ * doklad jiné zakázky, jiného člověka nebo firmy. Které to jsou, říká odkaz ({@see PortalLink::issuedDocuments()}):
+ * odkaz zakázky ukáže doklady zakázky, odkaz na člověka jen jeho doklady bez zakázky (ADR 0002, #1881). Zakázka,
+ * člověk i firma jsou jen z odkazu.
  *
  * PDF se za odkaz čte za systém firmy ({@see RenderedPdf}, `Files::read`): uživatel firmy to není, a který soubor smí
  * zákazník dostat, hlídá tahle třída. Hádané ID dokladu jiné zakázky dá totéž co PDF, které ještě není.
@@ -32,7 +33,18 @@ final readonly class PortalDocuments
      */
     public static function idsOfJob(string $jobId): array
     {
-        return array_map(fn (Document $document): string => $document->id, DocumentBilling::issuedForJobs([$jobId]));
+        return self::ids(DocumentBilling::issuedForJobs([$jobId]));
+    }
+
+    /**
+     * ID vystavených dokladů, které ukazuje stránka odkazu `$link` ({@see PortalLink::issuedDocuments()}). Volá se
+     * v kontextu firmy.
+     *
+     * @return list<string>
+     */
+    public static function idsOf(PortalLink $link): array
+    {
+        return self::ids($link->issuedDocuments());
     }
 
     /**
@@ -44,12 +56,11 @@ final readonly class PortalDocuments
      */
     public static function page(PortalLink $link, Company $company): array
     {
-        // TODO(#1881): odkaz na člověka ukáže i doklady bez zakázky (`person_id`).
-        $documents = DocumentBilling::issuedForJobs([$link->job_id]);
+        $documents = $link->issuedDocuments();
         if ($documents === []) {
             return [];
         }
-        $ids = array_map(fn (Document $document): string => $document->id, $documents);
+        $ids = self::ids($documents);
         $rendered = RenderedPdf::ready($ids);
         $balances = DocumentBilling::balances($documents, $company->today());
         $allocated = DocumentBilling::allocated($ids);
@@ -61,9 +72,17 @@ final readonly class PortalDocuments
     public function pdf(PortalLink $link, string $documentId): ?RenderedPdfFile
     {
         $id = strtolower($documentId);
-        // TODO(#1881): odkaz na člověka ukáže i doklady bez zakázky (`person_id`).
-        $shown = Str::isUuid($id) && CompanyContext::run($link->company_id, fn (): bool => in_array($id, self::idsOfJob($link->job_id), true));
+        $shown = Str::isUuid($id) && CompanyContext::run($link->company_id, fn (): bool => in_array($id, self::idsOf($link), true));
 
         return $shown ? $this->pdf->read(Actor::system($link->company_id), $id) : null;
+    }
+
+    /**
+     * @param  list<Document>  $documents
+     * @return list<string>
+     */
+    private static function ids(array $documents): array
+    {
+        return array_map(fn (Document $document): string => $document->id, $documents);
     }
 }

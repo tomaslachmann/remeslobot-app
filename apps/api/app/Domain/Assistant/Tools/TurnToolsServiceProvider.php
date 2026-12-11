@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\AssignDocumentToJob\AssignDocumentToJobTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
@@ -208,6 +209,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ClarifyCostTool::class,
             CancelCostTool::class,
             DiscardDraftTool::class,
+            AssignDocumentToJobTool::class,
             ProposeCreditNoteTool::class,
             SearchBusinessRegisterTool::class,
             ProposeBillingDetailsTool::class,

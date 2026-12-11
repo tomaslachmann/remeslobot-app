@@ -37,7 +37,7 @@ it('doklady zákazníka jsou doklady jeho zakázek i doklady na něj bez zakázk
         ->and($of($jobCustomer))->toBe([$viaJob]);
 });
 
-it('po sloučení lidí zůstává vystavený doklad bez zakázky na sloučeném, výsledný člověk ho zatím nemá (TODO #1882)', function () {
+it('po sloučení lidí přejde vystavený doklad bez zakázky na výsledného člověka a čtení přes něj ho najde (#1882)', function () {
     $company = Companies::create('Firma');
     $from = People::create($company, 'Petr Svoboda', '+420777100300');
     $into = People::create($company, 'Petr Svoboda st.', '+420777100301');
@@ -49,6 +49,6 @@ it('po sloučení lidí zůstává vystavený doklad bez zakázky na sloučeném
     $of = fn (string $person): array => CompanyContext::run($company->id, fn () => CustomerDocuments::of(Document::query(), $person)->pluck('id')->all());
 
     expect($merged->ok())->toBeTrue()
-        ->and($of($into))->toBe([])
-        ->and($of($from))->toBe([$id]);
+        ->and($of($into))->toBe([$id])
+        ->and($of($from))->toBe([]);
 });

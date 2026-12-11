@@ -108,10 +108,8 @@ final class PortalLink extends Model
 
     /**
      * Vystavené doklady, které stránka odkazu ukazuje, od nejstaršího: doklady zakázky odkazu, u odkazu na člověka
-     * jen jeho doklady bez zakázky (#1881). Volá se v kontextu firmy.
-     *
-     * TODO(#1882): odkaz sloučeného člověka přejde na výsledného, jeho vystavené doklady bez zakázky ale zůstanou na
-     * sloučeném záznamu, takže je stránka odkazu neukáže.
+     * jen jeho doklady bez zakázky (#1881); při sloučení lidí přejdou odkaz i doklady na výsledného (#1882). Volá se
+     * v kontextu firmy.
      *
      * @return list<Document>
      */

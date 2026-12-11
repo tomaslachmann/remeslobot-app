@@ -53,14 +53,15 @@ function drawerRuleProposal(mixed $test, string $sentence): string
     ));
 }
 
-it('nová firma: jen výchozí dohody o termínech a penězích, žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
+it('nová firma: jen výchozí dohody o termínech a o částce a splatnosti faktury, žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
     // Zakladatel 9. 12. 2026: oblast bez dohody se ukáže jako „vždy se zeptá“ (úroveň ask), ne jako chybějící.
     expect($agreements->json('autonomy'))->toBe([
         ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-        ['area' => 'money', 'level' => 'do_and_tell', 'allows' => true],
+        ['area' => 'money', 'level' => 'ask', 'allows' => false],
+        ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
         ['area' => 'messages', 'level' => 'ask', 'allows' => false],
     ])
         // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
@@ -119,10 +120,12 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']);
     $this->travelTo(now()->addMinutes(4));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
+    $this->travelTo(now()->addMinutes(5));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'invoice_facts']);
 
     $agreements = drawerAgreements($this)->assertOk();
 
-    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['appointments', 'messages', 'money'])
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['appointments', 'invoice_facts', 'messages', 'money'])
         ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toBe([$general]);
 });
 

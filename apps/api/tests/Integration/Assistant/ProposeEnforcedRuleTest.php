@@ -207,8 +207,7 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'stejný čas porad' => [fn (Company $company) => Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '06:00', 'evening' => '17:00']), ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
     'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
-    // Oblast peněz od #1930 deklaruje tvrzení o faktuře; žádný úkon nemají jen zprávy.
-    'sama ve zprávách, kde žádný úkon samostatnost nemá' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'alone', 'area' => 'messages']], 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'],
+    'sama v penězích, kde žádný úkon samostatnost nemá' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'alone', 'area' => 'money']], 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'],
     // Uložená dohoda má oblast jako `topic`, vstup karty jako `area` (review #1804 L1).
     'totéž znovu: termíny udělá a dá vědět' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama a dej vědět.“'],
     'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
@@ -216,6 +215,14 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);
+
+// Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
+it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne „nic se nemění“', function () {
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'alone', 'area' => 'invoice_facts']]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o částce a splatnosti vystavené faktury jednej sama.“ Platí pro: celá firma.');
+});
 
 it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne „nic se nemění“', function (string $kind, array $params, string $sentence) {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
@@ -377,7 +384,7 @@ it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porad
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
     expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening'])
-        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages'])
+        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages'])
         ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time')->toContain('zeptej se ho')
         ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
 });

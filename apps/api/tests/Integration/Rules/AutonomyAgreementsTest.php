@@ -214,6 +214,7 @@ it('akce s podpisem v povolené oblasti povolení z nepodepsané dohody nedostan
 it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     autonomyAgreed($this->scene, 'alone', 'money');
+    autonomyAgreed($this->scene, 'do_and_tell', 'invoice_facts');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
     $overview = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview($target));
 
@@ -222,22 +223,26 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
     // Oblast bez dohody nemá ID verze, ostatní ano.
     expect($withVersions[0]['version_id'])->not->toBeNull()
         ->and($withVersions[1]['version_id'])->not->toBeNull()
-        ->and($withVersions[2]['version_id'])->toBeNull()
+        ->and($withVersions[2]['version_id'])->not->toBeNull()
+        ->and($withVersions[3]['version_id'])->toBeNull()
         ->and($overview(new RuleTarget))->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-            // Oblast peněz deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
-            ['area' => 'money', 'level' => 'alone', 'allows' => true],
+            // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613, #1930).
+            ['area' => 'money', 'level' => 'alone', 'allows' => false],
+            // Oblast faktury deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
+            ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
             ['area' => 'appointments', 'level' => 'ask', 'allows' => false],
             ['area' => 'money', 'level' => 'ask', 'allows' => false],
+            ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
         ]);
 });
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz; doklad má podpis zařízení.
 // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
-it('s dohodou o penězích i „ve všem sama“ jdou zápis platby, změna ceny i vystavení dokladu dál na kartu', function (?string $area, string $type) {
+it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby, změna ceny i vystavení dokladu dál na kartu', function (?string $area, string $type) {
     autonomyAgreed($this->scene, 'alone', $area);
     $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
 
@@ -247,6 +252,9 @@ it('s dohodou o penězích i „ve všem sama“ jdou zápis platby, změna ceny
     've všem: ruční platba' => [null, RecordManualPayment::class],
     'peníze: změna ceny v ceníku' => ['money', ChangePriceListItemPrice::class],
     'peníze: vystavení dokladu' => ['money', IssueDocument::class],
+    // Úzká oblast faktury (#1930) pustí jen tvrzení o vystavené faktuře, ne akce s penězi.
+    'faktura: ruční platba' => ['invoice_facts', RecordManualPayment::class],
+    'faktura: vystavení dokladu' => ['invoice_facts', IssueDocument::class],
 ]);
 
 it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (review #1804 L3)', function () {

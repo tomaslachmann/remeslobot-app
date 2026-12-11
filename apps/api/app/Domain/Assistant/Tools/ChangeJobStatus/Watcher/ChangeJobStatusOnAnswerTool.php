@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\CallActor;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
+use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\Tools\ChangeJobStatus\ChangeJobStatusTool;
 use App\Domain\Assistant\Tools\ChangeJobStatus\JobStatusChange;
 use App\Domain\Assistant\Tools\Deferral;
@@ -31,7 +32,11 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
  * provedení zapíše ({@see JobPerson::jobId()} v obou). Provedení nečte nic, co podle `actsForUser()` pozná rozhovor.
  *
  * Krok v deníku má jako varianta rozhovoru (`ChangeJobStatusOnAnswerStep`); zákazníkovi nic neodchází, řemeslníkovi
- * nic nového nepřijde (odpověď už dal), změnu vrátí `reopen` jako v rozhovoru.
+ * nic nového nepřijde (odpověď už dal), změnu vrátí `reopen` jako v rozhovoru. Změna stavu je podnět jako z rozhovoru,
+ * takže mimo uzavření bez otevřeného dokladu probudí další myslící tah; ten už odpověď nemá a stav znovu nezmění.
+ *
+ * Známá mezera mimo tento nástroj (review #1937 L3): tah, který jen změnil stav, zapíše závěr tahu
+ * ({@see TurnConclusion}) jako mlčení, protože za čin bere jen návrh nebo zprávu zákazníkovi. Deník kroků je pravdivý.
  */
 final readonly class ChangeJobStatusOnAnswerTool implements FollowsTradesmanAnswer
 {
@@ -46,8 +51,10 @@ final readonly class ChangeJobStatusOnAnswerTool implements FollowsTradesmanAnsw
     public const string NOT_REOPENABLE_CLOSED = 'Stav se nezměnil: zakázka vznikla rovnou uzavřená a stav před uzavřením nemá, takže ji vrátit nejde. Dej to řemeslníkovi vědět (notify_tradesman).';
 
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník odpověděl na tvou otázku z přemýšlení (je v settled_cards) a z jeho odpovědi plyne, jak zakázka dopadla: že padlo, že je hotovo, že to zákazník zrušil. '
+        .'Holé „ne“ ani odpověď na jinou otázku k tomu nestačí. '
         .'Stav změníš rovnou, jako by ti to řekl v rozhovoru; zákazníkovi nic neodchází. Do card_id dej id té otázky a do job_id zakázku, které se odpověď týká. '
-        .'Bez jeho odpovědi stav neměň, ani podle toho, co napsal zákazník; když z odpovědi nepoznáš, jaký stav myslí, zeptej se ho. '
+        .'Bez jeho odpovědi stav neměň, ani podle toho, co napsal zákazník; když z odpovědi nepoznáš, jaký stav nebo kterou zakázku myslí, zeptej se ho. '
+        .'Důvod do close_reason ber z jeho odpovědi; když z ní neplyne, dej other. '
         .'Termíny a nabídky zakázky se tím nemění; když má zakázka termín, výsledek to řekne. '
         .JobStatusChange::RULES
         .'Když stav nejde změnit, výsledek řekne proč.';

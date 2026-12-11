@@ -331,6 +331,7 @@ it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; zn
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {
+    RiskTool::reset();
     $tools = new TurnTools([
         app(NoteTool::class),
         new LookupTool,

@@ -10,8 +10,10 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\ChangeJobStatus\JobStatusChange;
 use App\Domain\Assistant\Tools\ChangeJobStatus\Watcher\ChangeJobStatusOnAnswerTool;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
@@ -20,6 +22,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -38,7 +41,10 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | Hlídač se zeptá nad zakázkou nebo místností zákazníka, řemeslník odpoví „padlo“, myšlení zavolá nástroj s odkazem na odpověď | stav ztraceno jménem řemeslníka, krok v deníku za něj, zákazníkovi nic, druhá karta nevznikne |
- * | vlastní uzavření (padlo, zrušeno, hotovo) | podnět ze změny stavu se nad uzavřenou zakázkou zahodí, další myslící tah nevznikne |
+ * | „padlo“ (ztraceno, zrušeno) u zakázky bez otevřeného dokladu | podnět ze změny stavu se nad uzavřenou zakázkou zahodí, další myslící tah nevznikne |
+ * | „hotovo“ (i jiný stav než padlo bez dokladu) | podnět ze změny stavu probudí další myslící tah jako změna z rozhovoru (známá vlastnost); ten už odpověď nemá, takže stav znovu nezmění a krok navíc nevznikne |
+ * | „padlo“ u zakázky s čekajícím termínem | stav změněný, termín trvá, výsledek řekne dát vědět řemeslníkovi (varianta Hlídače) |
+ * | „vrať ji“ u zakázky vzniklé uzavřené | stav beze změny, výsledek řekne dát vědět řemeslníkovi (varianta Hlídače) |
  * | otázka bez odpovědi | odmítnuto třídou rizika, stav i deník beze změny |
  * | odpověď nad jinou zakázkou téhož zákazníka | odmítnuto |
  * | odpověď, jejíž podnět vzal dřívější tah | odmítnuto |
@@ -87,9 +93,10 @@ function jobStatusThought(Company $company, string $subjectId, string $subjectTy
     return $model;
 }
 
-function jobStatusCall(string $job, string $card): Reply
+/** @param array<string, mixed> $input */
+function jobStatusCall(string $job, string $card, array $input = []): Reply
 {
-    return Reply::withToolCall(ChangeJobStatusOnAnswerTool::NAME, ['card_id' => $card, 'job_id' => "jobs/{$job}", 'status' => 'lost', 'close_reason' => 'customer_rejected', 'note' => null], id: 'call_job_status');
+    return Reply::withToolCall(ChangeJobStatusOnAnswerTool::NAME, ['card_id' => $card, 'job_id' => "jobs/{$job}", 'status' => 'lost', 'close_reason' => 'customer_rejected', 'note' => null, ...$input], id: 'call_job_status');
 }
 
 /** Podnět nad subjektem z události, která s odpovědí na kartu nesouvisí (třeba zákazník napsal „zakázka padla“). */
@@ -166,7 +173,7 @@ it('odpověď, jejíž podnět vzal dřívější tah: další myšlení z jiné
         ->and(jobStatusStepActors($this->company))->toBe([]);
 });
 
-it('vlastní uzavření zakázky další myslící tah nebudí: podnět ze změny stavu se nad uzavřenou zakázkou zahodí', function () {
+it('„padlo“ bez otevřeného dokladu další myslící tah nebudí: podnět ze změny stavu se nad uzavřenou zakázkou zahodí', function () {
     $card = jobStatusQuestion($this->company, $this->job, 'job');
     jobStatusAnswer($this->company, $this->tradesman, $card);
     jobStatusThought($this->company, $this->job, 'job', [jobStatusCall($this->job, $card), ReplyTurns::silent()]);
@@ -179,4 +186,51 @@ it('vlastní uzavření zakázky další myslící tah nebudí: podnět ze změn
     expect($cue->status)->toBe(CueStatus::Dropped)
         ->and($cue->drop_reason)->toBe(CueDropReason::SubjectClosed)
         ->and(Queue::pushed(RunAssistantTurn::class)->count())->toBe($woken);
+});
+
+it('„hotovo“ další myslící tah probudí jako změna z rozhovoru, ten už odpověď nemá: stav znovu nezmění a krok navíc nevznikne', function () {
+    $card = jobStatusQuestion($this->company, $this->job, 'job');
+    jobStatusAnswer($this->company, $this->tradesman, $card);
+    $done = ['status' => 'completed', 'close_reason' => null];
+    jobStatusThought($this->company, $this->job, 'job', [jobStatusCall($this->job, $card, $done), ReplyTurns::silent()]);
+    $woken = Queue::pushed(RunAssistantTurn::class)->count();
+
+    Turns::drainEvents();
+    $changed = (string) CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'job.status_changed')->value('id'));
+    $cue = CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('source_ref', $changed)->sole());
+    $wokenAgain = Queue::pushed(RunAssistantTurn::class)->count();
+
+    $model = jobStatusThought($this->company, $this->job, 'job', [jobStatusCall($this->job, $card, $done), ReplyTurns::silent()]);
+
+    expect($cue->status)->toBe(CueStatus::Pending)
+        ->and($wokenAgain)->toBeGreaterThan($woken)
+        ->and(ReplyTurns::results($model)[0][0])->toContain(JOB_STATUS_ANSWER_FORBIDDEN)
+        ->and(Jobs::load($this->company, $this->job)->status)->toBe(JobStatus::Completed)
+        ->and(jobStatusStepActors($this->company))->toBe(["assistant:{$this->tradesman}"]);
+});
+
+it('„padlo“ u zakázky s čekajícím termínem: stav je ztraceno, termín trvá a výsledek řekne dát vědět řemeslníkovi', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene($this->company, '602999111', $this->tradesman);
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    BlindFake::knows($scene->jobId, 'zakázka s termínem z přípravy testu');
+    $card = jobStatusQuestion($this->company, $scene->jobId, 'job');
+    jobStatusAnswer($this->company, $this->tradesman, $card);
+
+    $model = jobStatusThought($this->company, $scene->jobId, 'job', [jobStatusCall($scene->jobId, $card), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(ChangeJobStatusOnAnswerTool::CHANGED, 'enquiry', 'lost').' '.ChangeJobStatusOnAnswerTool::LIVE_APPOINTMENT, false])
+        ->and(Jobs::load($this->company, $scene->jobId)->status)->toBe(JobStatus::Lost);
+});
+
+it('„vrať ji“ u zakázky vzniklé uzavřené: stav se nezmění a výsledek řekne dát vědět řemeslníkovi', function () {
+    $closed = (string) Jobs::asTradesman($this->company, new CreateJob($this->person, 'Stará koupelna', status: JobStatus::Completed))->data['job_id'];
+    BlindFake::knows($closed, 'zakázka založená rovnou dokončená z přípravy testu');
+    $card = jobStatusQuestion($this->company, $closed, 'job');
+    jobStatusAnswer($this->company, $this->tradesman, $card);
+
+    $model = jobStatusThought($this->company, $closed, 'job', [jobStatusCall($closed, $card, ['status' => JobStatusChange::REOPEN, 'close_reason' => null]), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([ChangeJobStatusOnAnswerTool::NOT_REOPENABLE_CLOSED, true])
+        ->and(Jobs::load($this->company, $closed)->status)->toBe(JobStatus::Completed);
 });

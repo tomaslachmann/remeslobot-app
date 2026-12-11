@@ -116,7 +116,7 @@ it('nová práce a odpověď přes reply_customer: poptávka i karta poptávky v
     $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
     FakeModel::swap([
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false], id: 'call_enquiry'),
-        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde se bude pracovat?', 'claims' => [], 'channel' => null], id: 'call_reply'),
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde se bude pracovat?', 'claims' => []], id: 'call_reply'),
         Reply::withText('{"checked":[]}'),
     ]);
 

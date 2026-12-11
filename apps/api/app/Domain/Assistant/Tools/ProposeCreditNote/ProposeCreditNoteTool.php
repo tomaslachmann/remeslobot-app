@@ -52,13 +52,13 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     /** Nová karta nahradí čekající kartu téhož konceptu dobropisu. */
     private const array REPLACING = ['document_id'];
 
-    /** TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním dokladů vypustit větu, že dobropis zákazníkovi neodchází. */
+    /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře (u zakázky, nebo na zákazníka bez zakázky), když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
         .'Položky faktury ti vypíše volání s corrections null; když jejich výpis od tohoto nástroje už máš, pošli rovnou opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
         .'Když z jeho věty nepoznáš položku nebo o kolik, zeptej se ho a nic neposílej. '
         .'Čeká-li k faktuře karta dobropisu, nová ji nahradí: pošli všechny opravy, které mají platit, v jednom volání. '
         .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned, až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED.' '
-        .'Částku dobropisu ti vrátí nástroj; řekni ji tak, jak je, sama ji nepočítej. Zákazníkovi dobropis sám neodchází.';
+        .'Částku dobropisu ti vrátí nástroj; řekni ji tak, jak je, sama ji nepočítej. Po souhlasu odejde zákazníkovi odkaz na dobropis, pokud mu jde psát; kudy, ti řekne nástroj.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string AMOUNT = 'Dobropis na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je.';
@@ -144,8 +144,9 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($draft instanceof ToolOutcome) {
             return $draft;
         }
-        $outcome = $this->cards->raise($call, $run, function () use ($subject, $draft, $credit): Deferral|ToolOutcome {
-            $input = ['document_id' => $draft->id, 'expected_version' => $draft->version, ...array_diff_key($credit, ['tax' => 1])];
+        $sending = CompanyContext::run($company, fn () => CreditNoteSending::input($invoice));
+        $outcome = $this->cards->raise($call, $run, function () use ($subject, $draft, $credit, $sending): Deferral|ToolOutcome {
+            $input = ['document_id' => $draft->id, 'expected_version' => $draft->version, ...array_diff_key($credit, ['tax' => 1]), ...$sending];
             try {
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
@@ -160,7 +161,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         $missing = self::missing($waiting, $credit['corrections']);
         $note = $missing === [] ? '' : sprintf(self::REPLACED, CompanyContext::run($company, fn () => InvoiceLines::spoken($invoice, $missing)));
 
-        return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).$note);
+        return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).CreditNoteSending::said($sending).$note);
     }
 
     /**
@@ -238,7 +239,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
             $tax = is_array($credit) ? $credit['tax'] : '';
         }
 
-        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), $tax);
+        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), $tax).CreditNoteSending::said($card);
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

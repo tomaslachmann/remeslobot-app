@@ -8,7 +8,6 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -23,6 +22,8 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageNote;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -105,7 +106,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
     private const string DRAFT_GONE = 'Koncept faktury neexistuje.';
 
-    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private Channels $channels, private PortalMessages $messages) {}
+    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private Channels $channels, private PortalMessages $messages, private PortalMessageNote $note) {}
 
     public function name(): string
     {
@@ -156,17 +157,8 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         }
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
-        $message = $this->messages->outcome($invoice->company_id, self::messageKey($invoice->id));
-        if ($message === null) {
-            return $issued;
-        }
-        if ($message->channel !== null) {
-            $via = $this->channels->get($message->channel)->viaWords();
 
-            return $issued.($message->heldUntil === null ? sprintf(self::SENT, $via) : sprintf(self::HELD, $via, SpokenTime::on($message->heldUntil, Company::query()->findOrFail($invoice->company_id)->timezone)));
-        }
-
-        return $issued.(self::UNSENT[$message->code ?? ''] ?? self::FAILED);
+        return $issued.$this->note->of($invoice->company_id, self::messageKey($invoice->id), new PortalMessageWording(self::SENT, self::HELD, self::UNSENT, self::FAILED));
     }
 
     public function validate(array $input, SubjectRef $subject): void

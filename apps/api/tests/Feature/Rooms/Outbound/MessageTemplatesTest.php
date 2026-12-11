@@ -8,7 +8,9 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\Documents\Messages\CreditNoteClaim;
 use App\Domain\Documents\Messages\InvoiceClaim;
+use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -88,13 +90,16 @@ it('šablony termínů nesou jen čas a lhůtu z tvrzení termínu, v pásmu fir
         ->and(fn () => Outbound::rendered(AppointmentConfirmedTemplate::NAME))->toThrow(LogicException::class);
 });
 
-it('šablona faktury je v registru, vyžaduje tvrzení faktury a odkaz do portálu a smí i do „mluvím jen já“', function () {
-    $template = app(MessageTemplates::class)->get(InvoiceIssuedTemplate::NAME);
+it('šablona dokladu je v registru, vyžaduje tvrzení dokladu a odkaz do portálu a smí i do „mluvím jen já“', function (string $name, string $claim) {
+    $template = app(MessageTemplates::class)->get($name);
 
-    // Text s hodnotami z dokladu a odkazem zkouší odeslání faktury (`InvoiceSendTest`): tvrzení skládá jen doklad, odkaz nese zpráva.
-    expect([$template->requires(), $template->link()])->toBe([[InvoiceClaim::class], PortalMessageLink::NAME])
+    // Text s hodnotami z dokladu a odkazem zkouší odeslání (`InvoiceSendTest`, `CreditNoteSendTest`): tvrzení skládá jen doklad, odkaz nese zpráva.
+    expect([$template->requires(), $template->link()])->toBe([[$claim], PortalMessageLink::NAME])
         ->and([$template->allowedWhenSilent(), $template->area(), $template->partOfConversation()])->toBe([true, null, false]);
-});
+})->with([
+    'faktura' => [InvoiceIssuedTemplate::NAME, InvoiceClaim::class],
+    'dobropis (#1447)' => [CreditNoteIssuedTemplate::NAME, CreditNoteClaim::class],
+]);
 
 it('odmítne šablonu s jinými tvrzeními, než vyžaduje, a neznámou šablonu', function (string $template, array $claims) {
     expect(fn () => Outbound::rendered($template, ...$claims))->toThrow(LogicException::class);
@@ -105,6 +110,7 @@ it('odmítne šablonu s jinými tvrzeními, než vyžaduje, a neznámou šablonu
     'cizí tvrzení místo vyžadovaného' => [VisitTemplate::NAME, [new readonly class implements TemplateClaim {}]],
     'dvě tvrzení téhož typu' => [VisitTemplate::NAME, [new VisitTime(CarbonImmutable::parse('2026-11-12 09:00')), new VisitTime(CarbonImmutable::parse('2026-11-13 09:00'))]],
     'faktura bez tvrzení' => [InvoiceIssuedTemplate::NAME, []],
+    'dobropis bez tvrzení' => [CreditNoteIssuedTemplate::NAME, []],
     'neznámá šablona' => ['no_such_template', []],
 ]);
 

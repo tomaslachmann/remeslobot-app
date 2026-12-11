@@ -32,8 +32,8 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | karta „o hodinu víc“ (−650 Kč) | text „Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?“; do souhlasu nic nevystaví |
- * | souhlas s podpisem | dobropis −650 Kč vystavený s důvodem; podpis ověřen nad zprávou souhlasu; věta souhlasu „… zbývá zaplatit 14 480 Kč. Zákazníkovi dobropis neodešel.“ |
+ * | karta „o hodinu víc“ (−650 Kč) | text „Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat ho zákazníkovi SMS?“; do souhlasu nic nevystaví |
+ * | souhlas s podpisem | dobropis −650 Kč vystavený s důvodem; podpis ověřen nad zprávou souhlasu; věta souhlasu „… zbývá zaplatit 14 480 Kč. Odkaz na něj odchází zákazníkovi SMS.“; odeslání zákazníkovi zkouší `CreditNoteSendTest` |
  * | platba 5 000 Kč mezi kartou a souhlasem | dobropis se vystaví; text karty zbytek k úhradě netvrdí, věta souhlasu řekne 9 480 Kč |
  * | faktura celá zaplacená, pak souhlas s dobropisem | věta souhlasu řekne přeplatek 650 Kč |
  * | koncept dobropisu se změní mezi kartou a souhlasem | nic se nevystaví, číslo z řady se nevezme, návrh failed |
@@ -42,7 +42,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | karta v místnosti jiného zákazníka, než je odběratel faktury | karta nevznikne |
  * | souhlas bez podpisu / s neplatným podpisem / odmítnutí | nic se nevystaví |
  * | jiný dobropis mezitím opravil celou položku | starý souhlas nic nevystaví, návrh skončí failed |
- * | vstup s polem navíc, bez důvodu, špatné opravy, cizí koncept, jiná verze, faktura místo konceptu, koncept faktury, prázdný důvod, jiná částka, oprava přes fakturu | karta nevznikne s kódem odmítnutí vystavení |
+ * | vstup s polem navíc, bez kanálu, s neznámým kanálem, s kanálem i důvodem neodeslání, bez kanálu s neznámým důvodem, bez důvodu, špatné opravy, cizí koncept, jiná verze, faktura místo konceptu, koncept faktury, prázdný důvod, jiná částka, oprava přes fakturu | karta nevznikne s kódem odmítnutí vystavení |
  * | text, který neříká vstup | karta nevznikne |
  */
 
@@ -67,7 +67,7 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
     $raised = Proposals::load($company, $proposal);
 
     expect($raised->requires_signature)->toBeTrue()
-        ->and($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?')
+        ->and($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat ho zákazníkovi SMS?')
         ->and(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::DRAFT);
 
     CreditNotes::approveCard($company, $proposal);
@@ -75,7 +75,7 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->correction_reason])->toBe([Document::ISSUED, -65000, CreditNotes::REASON])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Zákazníkovi dobropis neodešel.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 14 480 Kč. Odkaz na něj odchází zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
@@ -88,9 +88,9 @@ it('platba mezi kartou a souhlasem: dobropis se vystaví, text karty zbytek k ú
     CreditNotes::approveCard($company, $proposal);
 
     expect($paid->ok())->toBeTrue()
-        ->and(Proposals::load($company, $proposal)->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?')
+        ->and(Proposals::load($company, $proposal)->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat ho zákazníkovi SMS?')
         ->and(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::ISSUED)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 9 480 Kč. Zákazníkovi dobropis neodešel.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zbývá zaplatit 9 480 Kč. Odkaz na něj odchází zákazníkovi SMS.');
 });
 
 it('faktura celá zaplacená a pak dobropisovaná: věta souhlasu řekne přeplatek', function () {
@@ -101,7 +101,7 @@ it('faktura celá zaplacená a pak dobropisovaná: věta souhlasu řekne přepla
     CreditNotes::approveCard($company, $proposal);
 
     expect($paid->ok())->toBeTrue()
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zákazník už zaplatil o 650 Kč víc. Zákazníkovi dobropis neodešel.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Dobropis D2026000001 k faktuře 2026000001 je vystavený, zákazník už zaplatil o 650 Kč víc. Odkaz na něj odchází zákazníkovi SMS.');
 });
 
 it('koncept změněný mezi kartou a souhlasem: nic se nevystaví, číslo z řady se nevezme a návrh skončí failed', function () {
@@ -196,6 +196,11 @@ it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
         ->and(CompanyContext::run($company->id, fn () => Proposal::query()->count()))->toBe(0);
 })->with([
     'pole navíc' => [fn (array $input) => [...$input, 'send' => true], 'invalid_payload'],
+    'chybí kanál' => [fn (array $input) => array_diff_key($input, ['channel' => 1]), 'invalid_payload'],
+    'neznámý kanál' => [fn (array $input) => [...$input, 'channel' => 'pigeon'], 'invalid_payload'],
+    'kanál i důvod neodeslání' => [fn (array $input) => [...$input, 'unsent' => 'no_contact'], 'invalid_payload'],
+    'bez kanálu s neznámým důvodem' => [fn (array $input) => [...$input, 'channel' => null, 'unsent' => 'busy'], 'invalid_payload'],
+    'bez kanálu i důvodu' => [fn (array $input) => [...$input, 'channel' => null], 'invalid_payload'],
     'chybí důvod' => [fn (array $input) => array_diff_key($input, ['reason' => 1]), 'invalid_payload'],
     'částka textem' => [fn (array $input) => [...$input, 'payable' => '-650'], 'invalid_payload'],
     'opravy nejsou seznam' => [fn (array $input) => [...$input, 'corrections' => ['line' => 2, 'quantity' => '1']], 'invalid_payload'],

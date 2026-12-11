@@ -12,7 +12,8 @@ final readonly class Recipient
 {
     public function __construct(
         public string $companyId,
-        public string $roomId,
+        /** `null`: člověk místnost ještě nemá, první zpráva ji založí (#1921). */
+        public ?string $roomId,
         public ?string $personId,
         /** Identifikátor, ze kterého přišel vstup, na který zpráva odpovídá (#1037); jinak `null`. */
         public ?string $senderIdentifierId = null,

@@ -58,7 +58,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
     public function __construct(
         public string $roomId,
         public string $channel,
-        public string $replyToId,
+        /** Vstup, na který zpráva odpovídá; `null` u první zprávy na zapsaný kontakt člověka (#1921). */
+        public ?string $replyToId,
         public string $body,
         public InitiatedBy $initiatedBy,
         public bool $allowedWhenSilent,
@@ -113,7 +114,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         }
 
         // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.
-        if (app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
+        if ($this->replyToId !== null && app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
             throw new Rejection(RefuseOutbound::INPUT_GONE, 'Zpráva od zákazníka, na kterou to navazovalo, už tu není.');
         }
 

@@ -209,7 +209,7 @@ it('platba jiné zakázky ani jiné firmy kartu nezaloží (review #1438 L2)', f
     // Cizí a jiná platba dostanou tutéž větu až na ozvěnu id, výpis je jen ze zakázky ověřené ve firmě (review #1680 L2).
     [$otherText, $otherError] = ($this->result)($model, 1);
     [$foreignText, $foreignError] = ($this->result)($model, 2);
-    $listing = explode('Platné platby na zakázce: ', $otherText)[1] ?? '';
+    $listing = explode('Platné platby: ', $otherText)[1] ?? '';
     $listing = explode('. Zeptej se', $listing)[0];
     expect([$otherError, $foreignError])->toBe([true, true])
         ->and($otherText)->toBe(sprintf(ReversalTarget::GONE, $otherJobPayment, $listing))

@@ -30,6 +30,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
@@ -58,7 +59,9 @@ use Tests\Support\Signatures\DeviceKey;
  * | „o hodinu víc“, pak „a ještě sleva 500 na pokládku“ | druhá karta nahradí první, Bára dostane „položka 2 o 1 h“; výpis řekne, co na kartě čeká |
  * | k faktuře už je dobropis za 1 h | výpis „po dobropisech zbývá 7 h za 4 550 Kč“ a pokyn říct to řemeslníkovi |
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
- * | jediná faktura, neznámé číslo | „faktura … u zakázky není, vystavené jsou: …“ |
+ * | jediná faktura, neznámé číslo | „faktura … mezi vystavenými není, vystavené jsou: …“ |
+ * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
+ * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
  * | obnovený tah po schválení karty, která opravila celou položku | výsledek karty, žádné nové ověření oprav |
  * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě |
  * | druhé volání pošle starou i novou opravu | nová karta s oběma, bez poznámky o opravách nahrazené karty |
@@ -295,16 +298,29 @@ it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty,
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
 });
 
-it('koncept dobropisu k faktuře na člověka bez zakázky patří témuž člověku (#1885); cesta přes volání čeká na #1879', function () {
+it('faktura na člověka bez zakázky: cíl se najde přes person_id a koncept dobropisu patří témuž člověku (#1885, #1904)', function () {
     $id = ($this->issueInvoice)();
     $person = People::create($this->scene->company, 'Petr Svoboda', '+420777100300');
     PersonDocuments::move($this->scene->company, $id, $person);
-    $invoice = DocumentDrafts::load($this->scene->company, $id);
-    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
-    $draft = (new ReflectionMethod(ProposeCreditNoteTool::class, 'draft'))->invoke(app(ProposeCreditNoteTool::class), $invoice, $run);
+    BlindFake::knows($person, 'zákazník z přípravy testu; v rozhovoru ho Bára má z hledání, test ten krok vynechává');
 
-    expect($draft)->toBeInstanceOf(Document::class)
+    [$result] = ($this->call)(['job_id' => null, 'person_id' => $person, 'corrections' => [CreditNotes::quantity(2, '1')]]);
+    [$card] = ($this->cards)();
+    $draft = CompanyContext::run($this->scene->company->id, fn () => Document::query()->findOrFail($card['payload']['command']['input']['document_id']));
+
+    expect($result)->toBe([($this->pending)('-650 Kč'), false])
         ->and($draft->only(['job_id', 'person_id', 'original_document_id', 'state']))->toBe(['job_id' => null, 'person_id' => $person, 'original_document_id' => $id, 'state' => Document::DRAFT])
         ->and(($this->credits)())->toBe([Document::DRAFT]);
 });
+
+it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: Bára se dozví, ať pošle job_id nebo person_id, nic nevznikne', function (bool $foreign) {
+    ($this->issueInvoice)();
+    $person = $foreign ? People::create(Companies::create('Malíři'), 'Petr Svoboda', '+420777100301') : null;
+    if ($person !== null) {
+        BlindFake::knows($person, 'člověk cizí firmy z přípravy testu');
+    }
+
+    expect(($this->call)(['job_id' => null, 'person_id' => $person, 'corrections' => [CreditNotes::quantity(2, '1')]])[0])->toBe([CreditNoteTarget::NO_OWNER, true])
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->credits)())->toBe([]);
+})->with(['nikdo' => [false], 'cizí firma' => [true]]);

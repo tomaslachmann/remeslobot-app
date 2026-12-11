@@ -20,9 +20,9 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
- * Faktura zakázky, kterou má dobropis z volání `propose_credit_note` opravit (#54, B2): jediná vystavená faktura
- * zakázky, nebo ta s číslem `document_number` ({@see JobDocumentChoice}). Co nejde, vrátí jako radu modelu: zakázka
- * bez vystavené faktury, faktura ještě v konceptu (opraví se přímo, dobropis netřeba), víc faktur, neznámé číslo.
+ * Faktura, kterou má dobropis z volání `propose_credit_note` opravit (#54, B2): jediná vystavená faktura zakázky,
+ * nebo zákazníka i bez zakázky (#1904), případně ta s číslem `document_number` ({@see JobDocumentChoice}). Co nejde,
+ * vrátí jako radu modelu: žádná vystavená faktura, faktura ještě v konceptu (opraví se přímo, dobropis netřeba), víc faktur, neznámé číslo.
  * Model pozná položky, které opravuje, z výpisu ({@see InvoiceLines}); kód větu řemeslníka nevykládá (ADR 0041).
  * Volá se ve firmě tahu.
  *
@@ -36,29 +36,31 @@ final class CreditNoteTarget
     public const string NO_JOB = self::NOT_PROPOSED.JobPerson::NOT_FOUND;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_INVOICE = self::NOT_PROPOSED.'zakázka nemá vystavenou fakturu, takže není co opravovat dobropisem.';
+    public const string NO_OWNER = self::NOT_PROPOSED.JobDocumentChoice::NO_OWNER;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string DRAFT = self::NOT_PROPOSED.'faktura zakázky ještě není vystavená. Dobropis netřeba: řekni řemeslníkovi, ať ji opraví přímo v konceptu.';
+    public const string NO_INVOICE = self::NOT_PROPOSED.'vystavená faktura tu není, takže není co opravovat dobropisem.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = self::NOT_PROPOSED.'zakázka má víc vystavených faktur: %s. Zeptej se řemeslníka, kterou opravuje, a pošli její document_number.';
+    public const string DRAFT = self::NOT_PROPOSED.'faktura ještě není vystavená. Dobropis netřeba: řekni řemeslníkovi, ať ji opraví přímo v konceptu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string UNKNOWN = self::NOT_PROPOSED.'faktura %s u zakázky není, vystavené jsou: %s. Zeptej se řemeslníka, kterou opravuje.';
+    public const string WHICH = self::NOT_PROPOSED.'vystavených faktur je víc: %s. Zeptej se řemeslníka, kterou opravuje, a pošli její document_number.';
 
-    /** Vystavená faktura zakázky z volání, nebo rada modelu. */
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string UNKNOWN = self::NOT_PROPOSED.'faktura %s mezi vystavenými není, vystavené jsou: %s. Zeptej se řemeslníka, kterou opravuje.';
+
+    /** Vystavená faktura zakázky nebo zákazníka z volání, nebo rada modelu. */
     public static function invoice(ToolCall $call, AssistantTurn $turn): Document|ToolOutcome
     {
-        $jobId = JobPerson::knownJobId($call, $turn);
-        if ($jobId === null) {
-            return ToolOutcome::error(self::NO_JOB);
+        $owner = JobDocumentChoice::owner($call, $turn, self::NO_JOB, self::NO_OWNER);
+        if ($owner instanceof ToolOutcome) {
+            return $owner;
         }
         $type = app(CreditNoteType::class)->corrects();
-        // TODO(#1904): faktura na člověka (`person_id`) bez zakázky se tu nenajde.
-        $issued = JobDocumentChoice::issued($jobId, $type);
+        $issued = JobDocumentChoice::issuedOf($owner, $type);
         if ($issued === []) {
-            return ToolOutcome::error(Document::query()->where('job_id', $jobId)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);
+            return ToolOutcome::error(JobDocumentChoice::of($owner)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);
         }
         $number = $call->input['document_number'] ?? null;
         $listed = implode(', ', array_map(fn (Document $invoice) => sprintf('%s (%s)', IssuedPayment::of($invoice)->documentNumber, SpokenAmount::of(IssuedPayment::of($invoice)->payable)), $issued));

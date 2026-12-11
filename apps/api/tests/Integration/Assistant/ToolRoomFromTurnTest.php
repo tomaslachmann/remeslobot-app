@@ -120,9 +120,10 @@ const TOOL_ARGUMENTS = [
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
     // Jen režim řemeslníka (#1474): údaje vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'register_ico', 'registry_entry', 'vat_payer'],
-    // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
-    // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
-    'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'reason'],
+    // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky, bez ní mezi
+    // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů; karta jde do rozhovoru tahu a vystaví až
+    // řemeslník po schválení s podpisem.
+    'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'person_id', 'reason'],
     // Jen režim řemeslníka (#1506): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě jako
     // `name_person` a vezme jeho jedinou zakázku; osoba je zákazník zakázky z `job_id`, místnost žádná. Platební podmínky
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu.
@@ -147,8 +148,9 @@ const TOOL_ARGUMENTS = [
     'record_agreed_appointment' => ['appointment_id', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said'],
     'record_busy_time' => ['all_day', 'date', 'from_time', 'to_time'],
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
-    // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.
-    'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id'],
+    // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, bez ní mezi
+    // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů.
+    'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id', 'person_id'],
     // Jen režim řemeslníka (#1563): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
     // jméno, druh, role, kontakt a tvary; místnost ani zákazníka neurčují (`person()` vrací `null`).
     'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'person_id', 'phone', 'role', 'short_name'],
@@ -161,8 +163,9 @@ const TOOL_ARGUMENTS = [
     'reply_customer' => ['claims', 'text'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
-    // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů; karta jde na subjekt tahu.
-    'reverse_payment' => ['document_number', 'job_id', 'payment_id'],
+    // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů, bez ní
+    // mezi platbami dokladů zákazníka z `person_id` (#1904); karta jde na subjekt tahu.
+    'reverse_payment' => ['document_number', 'job_id', 'payment_id', 'person_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
     'save_customer_contact' => ['email', 'name', 'phone'],
@@ -215,6 +218,12 @@ function argumentPaths(array $schema, string $prefix = ''): array
     return $paths;
 }
 
+/**
+ * Nástroje dokladů bez zakázky (#1904): jen režim řemeslníka, místnost žádná. Zákazníkem je vlastník dokladů ověřený kódem
+ * ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod tak platí pro zákazníka dokladu.
+ */
+const DOCUMENT_OWNER_TOOLS = ['propose_credit_note', 'record_payment'];
+
 function roomTurn(Company $company, string $room): AssistantTurn
 {
     return new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $room, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
@@ -260,7 +269,7 @@ it('argumenty navíc (jiná místnost, zpráva, zákazník) zákazníka nástroj
             $clean = $tool->person(new ToolCall('call_clean', $tool->name(), '{}'), $turn);
             $withForeign = $tool->person(new ToolCall('call_foreign', $tool->name(), json_encode($foreign, JSON_THROW_ON_ERROR)), $turn);
 
-            expect($withForeign)->toBe($clean, $tool->name())
+            expect($withForeign)->toBe(in_array($tool->name(), DOCUMENT_OWNER_TOOLS, true) ? $other->senderPersonId : $clean, $tool->name())
                 ->and($clean)->toBeIn([null, $room->senderPersonId]);
         }
     }

@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\ProposeAppointmentTime;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
@@ -20,7 +21,9 @@ use App\Support\Time\IsoTimeRange;
  * Původní čas podržení se tím uvolní, nový termín nevzniká. Vstup je `appointment_id`, verze termínu, na kterou
  * se karta ptala (starou odpověď po novém čase akce odmítne konfliktem), a části nového času (`parts`, ISO 8601).
  * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít nebo ho
- * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`.
+ * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`. Nepovinné `chosen_by` je druh aktéra,
+ * který čas vybral (řešení srážky od Hlídače, #1709): akce čas ověří za něj, Bářin čas tedy znovu z kalendáře, i když
+ * krok provádí řemeslník.
  *
  * Smí být krokem příkazu v řetězu (řešení srážky, #352; přesun z věty řemeslníka před zprávou, #1601). Kartu smí schválit
  * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
@@ -39,9 +42,12 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['appointment_id', 'version', 'parts'], [], 'invalid_payload');
+        PayloadFields::only($input, ['appointment_id', 'version', 'parts'], ['chosen_by'], 'invalid_payload');
         PayloadFields::id($input, 'appointment_id', 'invalid_payload');
         PayloadFields::count($input, 'version', 'invalid_payload');
+        if (array_key_exists('chosen_by', $input)) {
+            PayloadFields::oneOf($input, 'chosen_by', array_column(ActorKind::cases(), 'value'), 'invalid_payload');
+        }
 
         if (IsoTimeRange::listFromFields($input['parts']) === null) {
             throw new Rejection('invalid_payload', 'Části nového času potřebují začátek a konec v ISO 8601 s posunem.');
@@ -75,9 +81,9 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
      */
     private static function propose(array $input): ProposeAppointmentTime
     {
-        /** @var array{appointment_id: string, version: int, parts: list<array<string, string>>} $input ověřený vstup */
+        /** @var array{appointment_id: string, version: int, parts: list<array<string, string>>, chosen_by?: string} $input ověřený vstup */
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version'], clearOfPending: true);
+        return new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version'], clearOfPending: true, chosenBy: $input['chosen_by'] ?? null);
     }
 }

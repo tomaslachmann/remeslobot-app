@@ -85,7 +85,8 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
     }
 
     /**
-     * Vstup jednoho kroku: příkaz termínu karty (potvrzení, uvolnění, prohraná srážka s vítězem, jiný čas s částmi).
+     * Vstup jednoho kroku: příkaz termínu karty (potvrzení, uvolnění, prohraná srážka s vítězem, jiný čas s částmi
+     * a aktérem, který ho vybral).
      * Jestli vstup sedí ke svému příkazu, ověří modul příkazu.
      *
      * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
@@ -96,7 +97,7 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
 
         return PayloadSchema::object(
             ['appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT],
-            ['winner_appointment_id' => PayloadSchema::ID, 'parts' => PayloadSchema::listOf($part)],
+            ['winner_appointment_id' => PayloadSchema::ID, 'parts' => PayloadSchema::listOf($part), 'chosen_by' => PayloadSchema::TEXT],
         );
     }
 

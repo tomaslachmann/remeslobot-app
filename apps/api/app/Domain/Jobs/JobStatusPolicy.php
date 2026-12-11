@@ -4,6 +4,8 @@ namespace App\Domain\Jobs;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Events\EventLog;
+use App\Domain\Jobs\Events\JobStatusChanged;
 
 /**
  * Stavový automat zakázky (ADR 0014). Přechody jsou data, ne větvení: jádro se stavu jen
@@ -11,7 +13,8 @@ use App\Domain\Actions\Rejection;
  *
  * Mezi stavy workflow jde přechod jen dopředu, ale přeskočení je povolené (jednodenní
  * zakázka může z „domluveno“ rovnou na „dokončeno“). Uzavření má vlastní tabulku: ztraceno
- * jen před domluvou, zrušeno až po domluvě.
+ * jen před domluvou, zrušeno až po domluvě. Uzavřená zakázka se mění jen ručně a jen zpátky do stavu
+ * před uzavřením ({@see self::reopenStatus()}, zakladatel 25. 11. 2026, #1574).
  *
  * Všechna pravidla o tom, kam zakázka smí (založení, automatický přechod, ruční přepis),
  * jsou tady; akce se jen ptají a odmítnutí přebírají z {@see self::refusal()}.
@@ -28,7 +31,7 @@ final class JobStatusPolicy
     ];
 
     /**
-     * Uzavření: z kterých stavů a do kterého koncového stavu. Uzavřená zakázka se už nemění.
+     * Uzavření: z kterých stavů a do kterého koncového stavu. Uzavřená zakázka se automaticky už nemění.
      *
      * @var array<string, list<JobStatus>>
      */
@@ -44,13 +47,14 @@ final class JobStatusPolicy
 
     /**
      * Důvody podle koncového stavu: ztraceno je „k dohodě nedošlo“, zrušeno „až po dohodě“.
-     * Statistiky ztrát tak nepočítají zrušení a naopak.
+     * Statistiky ztrát tak nepočítají zrušení a naopak. Omyl (`created_by_mistake`) patří oběma: omylem jde založit
+     * poptávku i domluvenou zakázku, a do ztrát ani zrušení se nepočítá.
      *
      * @var array<string, list<CloseReason>>
      */
     private const array CLOSE_REASONS = [
-        JobStatus::Lost->value => [CloseReason::CustomerRejected, CloseReason::CustomerUnresponsive, CloseReason::Price, CloseReason::Other],
-        JobStatus::Cancelled->value => [CloseReason::CustomerCancelled, CloseReason::CompanyCancelled, CloseReason::Other],
+        JobStatus::Lost->value => [CloseReason::CustomerRejected, CloseReason::CustomerUnresponsive, CloseReason::Price, CloseReason::Other, CloseReason::CreatedByMistake],
+        JobStatus::Cancelled->value => [CloseReason::CustomerCancelled, CloseReason::CompanyCancelled, CloseReason::Other, CloseReason::CreatedByMistake],
     ];
 
     /**
@@ -97,24 +101,49 @@ final class JobStatusPolicy
 
     /**
      * Ruční přepis: smí i dozadu (oprava omylu), ne na tentýž stav a uzavření jen podle
-     * stejné tabulky jako automatický přechod.
-     *
-     * Otevřená otázka zakladatele Q39 („ruční změna vždy možná“): zatím platí zákaz ruční
-     * změny koncového stavu z #145. Kdyby zakladatel rozhodl jinak, mění se jen první
-     * podmínka tady a unit dataset.
+     * stejné tabulky jako automatický přechod. Uzavřenou zakázku smí jen vrátit do stavu před
+     * uzavřením `$reopenTo` ({@see self::reopenStatus()}); bez něj se nemění. Rozhodnutí zakladatele
+     * 25. 11. 2026 v #1574: uzavřenou zakázku jde znovu otevřít větou řemeslníka, zakázka se vrátí do
+     * stavu před uzavřením a v deníku zůstane obojí.
      */
-    public function allowsOverride(JobStatus $from, JobStatus $to): bool
+    public function allowsOverride(JobStatus $from, JobStatus $to, ?JobStatus $reopenTo = null): bool
     {
-        return ! $this->isTerminal($from)
-            && $from !== $to
-            && (! $this->requiresCloseReason($to) || $this->allows($from, $to));
+        if ($this->isTerminal($from)) {
+            return $reopenTo !== null && $to === $reopenTo;
+        }
+
+        return $from !== $to && (! $this->requiresCloseReason($to) || $this->allows($from, $to));
     }
 
     /**
-     * Proč přechod z `$from` do `$to` neprošel: strojový kód pro odmítnutí akce.
+     * Stav, do kterého se uzavřená zakázka `$job` vrátí: stav před posledním uzavřením z události změny stavu.
+     * `null`, když zakázka uzavřená není, nebo uzavřená vznikla (převod staré zakázky) a stav před uzavřením nemá.
+     * Čte ve firmě z `CompanyContext::run()`.
      */
-    public function refusal(JobStatus $from, JobStatus $to): Rejection
+    public function reopenStatus(Job $job): ?JobStatus
     {
+        if (! $this->isTerminal($job->status)) {
+            return null;
+        }
+        $closing = app(EventLog::class)->latest(JobStatusChanged::class, $job->id);
+        if ($closing === null || ($closing->payload['status'] ?? null) !== $job->status->value) {
+            return null;
+        }
+        $previous = $closing->payload['previous_status'] ?? null;
+        $before = is_string($previous) ? JobStatus::tryFrom($previous) : null;
+
+        return $before !== null && ! $this->isTerminal($before) ? $before : null;
+    }
+
+    /**
+     * Proč přechod z `$from` do `$to` neprošel: strojový kód pro odmítnutí akce. U uzavřené zakázky
+     * se stavem před uzavřením `$reopenTo` říká, kam ji jde vrátit.
+     */
+    public function refusal(JobStatus $from, JobStatus $to, ?JobStatus $reopenTo = null): Rejection
+    {
+        if ($this->isTerminal($from) && $reopenTo !== null) {
+            return new Rejection('status_reopen_only', 'Uzavřenou zakázku jde jen vrátit do stavu před uzavřením.', ['reopen_to' => $reopenTo->value]);
+        }
         if ($this->isTerminal($from)) {
             return new Rejection('status_final', 'Uzavřená zakázka už nemění stav.');
         }

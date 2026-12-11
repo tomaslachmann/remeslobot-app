@@ -99,7 +99,7 @@ it('koncové stavy jsou dokončeno, ztraceno a zrušeno', function (JobStatus $s
     'zrušeno' => [JobStatus::Cancelled, true],
 ]);
 
-it('důvody patří podle koncového stavu: ztráta a zrušení se nemíchají', function () {
+it('důvody patří podle koncového stavu: ztráta a zrušení se nemíchají, omyl patří oběma (#1574)', function () {
     $policy = new JobStatusPolicy;
 
     expect($policy->requiresCloseReason(JobStatus::Lost))->toBeTrue()
@@ -110,11 +110,13 @@ it('důvody patří podle koncového stavu: ztráta a zrušení se nemíchají',
             CloseReason::CustomerUnresponsive,
             CloseReason::Price,
             CloseReason::Other,
+            CloseReason::CreatedByMistake,
         ])
         ->and($policy->closeReasons(JobStatus::Cancelled))->toBe([
             CloseReason::CustomerCancelled,
             CloseReason::CompanyCancelled,
             CloseReason::Other,
+            CloseReason::CreatedByMistake,
         ])
         ->and($policy->allowsCloseReason(JobStatus::Lost, CloseReason::Price))->toBeTrue()
         ->and($policy->allowsCloseReason(JobStatus::Lost, CloseReason::CompanyCancelled))->toBeFalse()

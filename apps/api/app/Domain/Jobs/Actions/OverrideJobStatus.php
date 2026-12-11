@@ -8,8 +8,8 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Actions\Risk\WithoutArea;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
@@ -20,10 +20,14 @@ use App\Domain\Jobs\JobStatusPolicy;
 /**
  * Ruční přepsání stavu zakázky: člověk může nastavit i stav, který by automatický přechod
  * nedovolil (typicky oprava omylu dozadu). Co smí, rozhoduje {@see JobStatusPolicy::allowsOverride()}.
+ * Uzavřenou zakázku vrátí jen do stavu před uzavřením ({@see JobStatusPolicy::reopenStatus()}).
  * Přepis se zapíše do `status_overridden` a do události; pozdější automatický přechod
  * ho přebije. Verze se ověří dřív než pravidla: zastaralý příkaz je konflikt (ADR 0038).
+ *
+ * Třída rizika podle rozhodnutí zakladatele 25. 11. 2026 v #1574 (stav se mění rovnou, s krokem v deníku, který jde
+ * vrátit, bez karty): volná za uživatele. Zákazník stav nemění (hranice #1574), proto i `CustomerNever`.
  */
-final readonly class OverrideJobStatus implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion, WithoutArea
+final readonly class OverrideJobStatus implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser
 {
     public function __construct(
         public string $jobId,
@@ -45,8 +49,10 @@ final readonly class OverrideJobStatus implements ConcernsCustomer, ConfirmUntil
         AggregateVersion::expect($job, $this->expectedVersion);
         $policy = app(JobStatusPolicy::class);
 
-        if (! $policy->allowsOverride($job->status, $this->status)) {
-            throw $policy->refusal($job->status, $this->status);
+        $reopenTo = $policy->reopenStatus($job);
+
+        if (! $policy->allowsOverride($job->status, $this->status, $reopenTo)) {
+            throw $policy->refusal($job->status, $this->status, $reopenTo);
         }
 
         return JobRecords::transition($context, $job, $this->status, true, $this->closeReason, $this->closeNote);

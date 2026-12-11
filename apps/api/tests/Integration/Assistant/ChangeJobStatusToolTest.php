@@ -1,8 +1,14 @@
 <?php
 
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\StepLog\DirectWrites\ChangeJobStatus\ChangeJobStatusStep;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ChangeJobStatus\ChangeJobStatusTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
@@ -16,8 +22,10 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
@@ -240,4 +248,12 @@ it('neznámá zakázka nic nezmění', function () {
 
     expect(ReplyTurns::results($model)[0])->toBe([ChangeJobStatusTool::UNKNOWN_JOB, true])
         ->and(Jobs::load($scene->company, $scene->jobId)->status)->toBe(JobStatus::Enquiry);
+});
+
+it('krok „udělal“ složí modul jen z výsledku se stavem: výsledek příkazu bez stavu krok nemá', function () {
+    $step = app(ChangeJobStatusStep::class);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, null, 'test-1', CarbonImmutable::now());
+
+    expect($step->result(new Result(Outcome::Ok, 'inv', ['status' => 'lost']), $turn))->toBe(['change' => 'job_status_changed'])
+        ->and($step->result(new Result(Outcome::Ok, 'inv', ['job_id' => 'x']), $turn))->toBeNull();
 });

@@ -90,7 +90,7 @@ beforeEach(function () {
     $this->lines = [['name' => 'Zaměření', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 200000, 'price_list_item_id' => null, 'vat_code' => null]];
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->call = function (array $input): array {
-        $call = ['job_id' => null, 'name' => 'Eva Malá', 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
+        $call = ['invoice_id' => null, 'version' => null, 'job_id' => null, 'name' => 'Eva Malá', 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
         $model = FakeModel::swap([Reply::withToolCall(ProposeInvoiceTool::NAME, $call, id: 'call_person_invoice'), Reply::withText('Máš to na kartě.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Vystav fakturu na 2 000 za zaměření.']);
         TradesmanTurns::run($this->scene);

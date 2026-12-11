@@ -62,7 +62,8 @@ final class InvoiceDraftTarget
     /** Faktura firmy tahu z `invoice_id` v jakémkoli stavu, nebo `null` (bez `invoice_id`, neplatné nebo cizí ID). */
     public static function given(ToolCall $call): ?Document
     {
-        $id = self::targets($call) ? strtolower(trim((string) $call->input['invoice_id'])) : '';
+        $given = $call->input['invoice_id'] ?? null;
+        $id = is_string($given) ? strtolower(trim($given)) : '';
 
         return Str::isUuid($id) ? Document::query()->where('doc_type', InvoiceType::NAME)->find($id) : null;
     }

@@ -58,7 +58,7 @@ use Tests\Support\Proposals;
  * | jen platební podmínky (lines null) se starou verzí | projde: verze hlídá jen položky |
  * | faktura bez zakázky upravená přes invoice_id | upraví se týž koncept na zákazníka, druhý nevznikne |
  * | neznámé nebo cizí invoice_id | nic se nezmění, Bára dostane, že fakturu nenajde |
- * | obnovený tah úpravy | tatáž věta i karta, druhá verze se nezapíše |
+ * | obnovený tah úpravy | tatáž karta a částka i s konceptem, druhá verze se nezapíše |
  */
 
 uses(CleanDatabase::class);
@@ -97,7 +97,8 @@ beforeEach(function () {
 
         return $id;
     };
-    $this->load = fn (string $id): Document => DocumentDrafts::load($company, $id);
+    // Věta s konceptem, jak ji nástroj řekne ve firmě tahu.
+    $this->facts = fn (string $id): string => CompanyContext::run($company->id, fn () => InvoiceDraftFacts::of(Document::query()->findOrFail($id)));
     // Koncepty faktur firmy: komu patří, verze a ceny položek.
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'version' => $draft->version, 'prices' => DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')->pluck('unit_price')->all()])->all());
@@ -128,7 +129,7 @@ it('úprava s invoice_id a verzí: řádek změněn, verze +1, nová karta nahra
 
     [$text, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
-    expect([$text, $error])->toBe([($this->pending)(3180000, CommandCards::REPLACED.' ')."\n\n".InvoiceDraftFacts::of(($this->load)($id)), false])
+    expect([$text, $error])->toBe([($this->pending)(3180000, CommandCards::REPLACED.' ')."\n\n".($this->facts)($id), false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 3, 'prices' => [140000, 1500000]]])
         ->and(($this->cards)())->toBe([['withdrawn', 3480000], ['pending', 3180000]]);
 });
@@ -155,7 +156,7 @@ it('zastaralá verze: nic se nezmění, Bára dostane aktuální položky a verz
 
     $result = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
-    expect($result)->toBe([InvoiceDraftFacts::of(($this->load)($id))."\n\n".InvoiceDraftTarget::STALE, false])
+    expect($result)->toBe([($this->facts)($id)."\n\n".InvoiceDraftTarget::STALE, false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 3, 'prices' => [140000, 150000]]])
         ->and(($this->cards)())->toBe([['pending', 3480000]]);
 });
@@ -166,7 +167,7 @@ it('úprava položek bez verze: nic se nezmění a Bára dostane aktuální polo
 
     $result = ($this->call)(['invoice_id' => $id, 'job_id' => null]);
 
-    expect($result)->toBe([InvoiceDraftFacts::of(($this->load)($id))."\n\n".InvoiceDraftTarget::VERSION_REQUIRED, false])
+    expect($result)->toBe([($this->facts)($id)."\n\n".InvoiceDraftTarget::VERSION_REQUIRED, false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 2, 'prices' => [140000, 1800000]]]);
 });
 
@@ -225,7 +226,8 @@ it('obnovený tah úpravy řekne totéž a druhou verzi nezapíše', function ()
     $first = $direct();
     $again = $direct();
 
-    expect([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId])
+    // Obnovený tah větu o nahrazené kartě neopakuje (`CommandCards::raised`), zbytek je týž i s konceptem.
+    expect([$again->text, $again->isError, $again->proposalId])->toBe([str_replace(CommandCards::REPLACED.' ', '', $first->text), false, $first->proposalId])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 3, 'prices' => [140000, 1500000]]])
         ->and(($this->cards)())->toBe([['withdrawn', 3480000], ['pending', 3180000]]);
 });

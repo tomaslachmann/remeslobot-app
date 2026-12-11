@@ -9,9 +9,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Modes\ActsOnTradesmanAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
 use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\Starts\Cue\CueStart;
@@ -55,7 +57,7 @@ use Closure;
  * která přestala platit, vezme zpátky (`withdraw_own_proposal`, #1171) a větu k tomu nechá řemeslníkovi v Rozhovoru
  * ({@see handOver()}).
  */
-final readonly class WatcherMode implements ThinkingMode
+final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
 {
     public function __construct(private TurnConclusion $conclusion, private TradesmanNote $note) {}
 
@@ -69,10 +71,26 @@ final readonly class WatcherMode implements ThinkingMode
         return AssistantMode::Watcher;
     }
 
-    /** Parťák sám za sebe; aktéra myšlení přinese TODO(#192). */
+    /**
+     * Parťák sám za sebe, na straně zákazníka: tah čte i text zákazníka (podnět, složka). Za člena jedná jen volání,
+     * které navazuje na jeho odpověď na kartu ({@see answerActor()}, #1927).
+     */
     public function actor(AssistantTurn $turn): Actor
     {
         return Actor::assistant($turn->companyId);
+    }
+
+    /**
+     * Po odpovědi člena na kartu Hlídače jedná volání za něj, stejně jako v rozhovoru (#1927; zakladatel 11. 12. 2026:
+     * „ty asi nechapes ze watcher je "vedomi" bary co pracuje kdyz ona spi - je to porad bara“). Co je jeho odpověď
+     * pro tenhle tah a zakázku, ověří kód ({@see AnsweringMember}).
+     */
+    public function answerActor(AssistantTurn $turn, string $cardId, string $jobId): ?Actor
+    {
+        // Z kontejneru až tady: návrhy (druhy, subjekty, původ tahu) závisí na registru režimů, a tedy i na Hlídači.
+        $member = app(AnsweringMember::class)->of($turn, $cardId, $jobId);
+
+        return $member === null ? null : Actor::assistantFor($turn->companyId, $member);
     }
 
     /** Subjekt nemusí být člověk; rozsah určí nástroj z cílového agregátu. */

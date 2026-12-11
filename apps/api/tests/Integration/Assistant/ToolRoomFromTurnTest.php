@@ -101,6 +101,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],
+    // Jen režim zákazníka (#1919): doklady bez zakázky zákazníka místnosti, argument žádný.
+    'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
@@ -151,6 +153,8 @@ const TOOL_ARGUMENTS = [
     'record_absence' => ['first_day', 'return_date'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka určí zakázka; místnost neurčuje.
     'record_agreed_appointment' => ['appointment_id', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said'],
+    // Jen režim řemeslníka (#1913): termín ověří kód ve firmě tahu, zákazníka určí termín; místnost neurčuje.
+    'record_agreed_reschedule' => ['appointment_id', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said'],
     'record_busy_time' => ['all_day', 'date', 'from_time', 'to_time'],
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, bez ní mezi

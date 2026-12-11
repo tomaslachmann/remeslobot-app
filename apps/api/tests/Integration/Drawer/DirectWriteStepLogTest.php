@@ -209,18 +209,18 @@ it('zápis domluveného termínu z věty řemeslníka je krok appointment_agreed
         ->and($command)->toBe('App\Domain\Appointments\Actions\RecordAgreedAppointment');
 });
 
-it('přesun domluvený mimo aplikaci je krok appointment_agreed s novým časem a příkazem přesunu (#1913)', function () {
+it('přesun domluvený mimo aplikaci je krok appointment_moved s novým i původním časem a příkazem přesunu (#1913, review #1929 L1)', function () {
     $agreed = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
     Turns::drainEvents();
     BlindFake::knows($agreed, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
     $call = Reply::withToolCall(RecordAgreedRescheduleTool::NAME, ['said' => 'přehodili na čtvrtek', 'appointment_id' => $agreed, 'parts' => [['date' => '2026-11-12', 'from_time' => '09:00', 'to_time' => null]]], id: 'call_agreed_reschedule');
     ($this->say)([$call], 'S Novákem jsme to přehodili na čtvrtek v devět.');
     $rows = ($this->rows)();
-    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'appointment_agreed')->sole());
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'appointment_moved')->sole());
     $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
 
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'appointment_agreed', 'period' => ['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']])
+        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'appointment_moved', 'period' => ['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00'], 'previous_period' => ['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']])
         ->and($command)->toBe('App\Domain\Appointments\Actions\RecordAgreedReschedule');
 });
 

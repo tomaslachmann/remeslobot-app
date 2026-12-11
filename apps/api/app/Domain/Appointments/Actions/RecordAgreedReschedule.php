@@ -59,7 +59,7 @@ final readonly class RecordAgreedReschedule implements ConcernsCustomer, Concern
     }
 
     /**
-     * @return array{appointment_id: string, state: string, version: int, starts_unix: int, ends_unix: int}
+     * @return array{appointment_id: string, state: string, version: int, starts_unix: int, ends_unix: int, previous_starts_unix: int, previous_ends_unix: int}
      *
      * @throws Rejection `tradesman_side_only`, `appointment_started`, `transition_not_allowed`, `reschedule_pending`,
      *                   `time_taken`, `collides_with_hold` a odmítnutí {@see ProposeAppointmentTime::proposeAs()}
@@ -73,6 +73,8 @@ final readonly class RecordAgreedReschedule implements ConcernsCustomer, Concern
         if (CancelForTradesman::started($appointment)) {
             throw new Rejection(CancelForTradesman::STARTED, 'Termín už začal nebo proběhl, přesunout ho nejde.');
         }
+        $before = $appointment->parts();
+        $previous = AppointmentSpan::unix($before !== [] ? $before : throw new LogicException("Termín {$appointment->id} nemá části."));
         $side = $party->side($context->actor);
         $moved = ProposeAppointmentTime::proposeAs($context, $appointment, $party, Lifecycle::transition(Command::Propose, $appointment->state, $side), $this->during, alreadyAgreed: true);
         // Přesun domluveného je nový termín, nabídka zůstává týmž řádkem; obojí teď čeká na zákazníka a zapíše se jako domluvené.
@@ -83,7 +85,12 @@ final readonly class RecordAgreedReschedule implements ConcernsCustomer, Concern
         app(CollisionGuard::class)->refuse($new);
         $parts = $new->parts();
 
-        // Čas pro krok v deníku (`AgreedRescheduleStep`), který vidí jen výsledek příkazu.
-        return [...$result, ...AppointmentSpan::unix($parts !== [] ? $parts : throw new LogicException("Termín {$new->id} nemá části."))];
+        // Nový i původní čas pro krok v deníku (`AgreedRescheduleStep`), který vidí jen výsledek příkazu (review #1929 L1).
+        return [
+            ...$result,
+            ...AppointmentSpan::unix($parts !== [] ? $parts : throw new LogicException("Termín {$new->id} nemá části.")),
+            'previous_starts_unix' => $previous['starts_unix'],
+            'previous_ends_unix' => $previous['ends_unix'],
+        ];
     }
 }

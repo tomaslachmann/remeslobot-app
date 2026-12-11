@@ -28,7 +28,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -39,6 +39,7 @@ final class DrawerStepResource extends JsonResource
         $change = $step->result['change'] ?? null;
         $change = is_string($change) ? StepChange::tryFrom($change) : null;
         $period = $step->result['period'] ?? null;
+        $previousPeriod = $step->result['previous_period'] ?? null;
 
         return [
             'id' => $step->id,
@@ -72,6 +73,15 @@ final class DrawerStepResource extends JsonResource
              * @optional
              */
             'period' => $this->period($period) ?? new MissingValue,
+            /**
+             * Od–do před změnou u kroku, který čas měnil (přesun termínu `appointment_moved`), ve stejném tvaru jako
+             * `period`. Chybí u kroku, který čas neměnil.
+             *
+             * @var array{starts_at: string, ends_at: string}
+             *
+             * @optional
+             */
+            'previous_period' => $this->period($previousPeriod) ?? new MissingValue,
             /** Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             'proposal' => $proposal === null ? null : ['id' => $proposal->id, 'type' => $proposal->type, 'outcome' => $proposal->outcome],
             /** Aktuální místnost zákazníka, kterého se krok týká; `null`, když krok zákazníka nemá. */

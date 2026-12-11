@@ -253,7 +253,7 @@ _Kód_: `CarriesEnquiryType`, oznámení s `payload.job_id` (`TurnEnquiryCards`)
 _Avoid_: oznámení o nové poptávce, „Zákazník chce novou práci“
 
 **Rozdělaná a hotová zakázka**:
-Dělení zakázek v přihrádce Zakázky. Rozdělaná je zakázka, která ještě běží: poptávka, nabídnuto, domluveno, probíhá. Hotová je každá uzavřená: dokončeno, ztraceno i zrušeno. Odvozuje se ze stavu zakázky, sama se nezapisuje.
+Dělení zakázek v přihrádce Zakázky. Rozdělaná je zakázka, která ještě běží: poptávka, nabídnuto, domluveno, probíhá. Hotová je každá uzavřená: dokončeno, ztraceno i zrušeno. Odvozuje se ze stavu zakázky, sama se nezapisuje. Zakázka uzavřená s důvodem „založeno omylem“ se v přihrádce ani u člověka neukazuje; najde ji hledání a výběr podle stavu.
 _Kód_: filtr `state` druhu záznamu `jobs` s hodnotami `open` a `closed`
 _Avoid_: aktivní, archiv, otevřená jako další stav zakázky
 
@@ -273,7 +273,7 @@ _Kód_: JobStatus.Cancelled
 _Avoid_: storno
 
 **Důvod**:
-Proč byla zakázka ztracena nebo zrušena: kategorie z pevného seznamu a volitelná poznámka.
+Proč byla zakázka ztracena nebo zrušena: kategorie z pevného seznamu a volitelná poznámka. Kategorie „založeno omylem“ patří zakázce, která neměla vzniknout: nemaže se, uzavře se s ní, nepočítá se mezi ztracené ani zrušené a v Šuplíku se schová.
 _Kód_: CloseReason
 
 **Zdroj poptávky**:

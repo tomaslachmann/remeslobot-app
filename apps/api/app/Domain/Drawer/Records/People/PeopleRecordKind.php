@@ -134,7 +134,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         }
         // TODO(#297): zakázky vložené do čtení člověka míjejí `excluded()` druhu zakázek; až zakázka
         // začne něco vyřazovat (omezení zpracování, role z #596), musí to platit i tady.
-        $jobs = Job::query()->where('customer_person_id', $person->id);
+        $jobs = Job::withoutCreatedByMistake(Job::query()->where('customer_person_id', $person->id));
         $timezone = Company::current()->timezone;
 
         return [

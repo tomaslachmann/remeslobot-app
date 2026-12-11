@@ -1,14 +1,22 @@
 <?php
 
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ChangeJobStatus\ChangeJobStatusTool;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\TurnFailed;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -17,6 +25,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
 use Tests\Support\Jobs;
 
 /*
@@ -112,6 +121,20 @@ it('„to bylo omylem, Novák ještě běží“: uzavřená zakázka se vrátí
         ->and(changeJobStatusSteps($scene))->toBe(2);
 });
 
+it('reopen u zakázky založené rovnou uzavřené nic nezmění a model nedostane radu poslat stav', function () {
+    $scene = $this->scene;
+    $closed = (string) Jobs::asTradesman($scene->company, new CreateJob($scene->customerId, 'Stará koupelna', status: JobStatus::Completed))->data['job_id'];
+    BlindFake::knows($closed, 'zakázka založená rovnou dokončená z přípravy testu');
+
+    $model = TradesmanTurns::ask($scene, 'Vrať tu hotovou.', [
+        Reply::withToolCall(ChangeJobStatusTool::NAME, ['job_id' => "jobs/{$closed}", 'status' => ChangeJobStatusTool::REOPEN, 'close_reason' => null, 'note' => null], id: 'call_status'),
+        Reply::withText('Nejde to.'),
+    ]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([ChangeJobStatusTool::NOT_REOPENABLE_CLOSED, true])
+        ->and(Jobs::load($scene->company, $closed)->status)->toBe(JobStatus::Completed);
+});
+
 it('reopen u otevřené zakázky nic nezmění a model dostane, co poslat místo toho', function () {
     $scene = $this->scene;
 
@@ -129,9 +152,80 @@ it('„Novák je omylem, nezakládej“: zakázka se nesmaže, uzavře se s dův
     $closed = RecordTools::body(RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['state' => 'closed']])['text']);
     $lost = RecordTools::body(RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['status' => 'lost']])['text']);
 
+    $person = RecordTools::body(RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "people/{$scene->customerId}"])['text'])['record'];
+
     expect(Jobs::load($scene->company, $scene->jobId)->close_reason)->toBe(CloseReason::CreatedByMistake)
         ->and($closed['items'])->toBe([])
-        ->and(array_column($lost['items'], 'address'))->toBe(["jobs/{$scene->jobId}"]);
+        ->and(array_column($lost['items'], 'address'))->toBe(["jobs/{$scene->jobId}"])
+        ->and($person['jobs'])->toBe([])
+        ->and($person['jobs_count'])->toBe(0);
+});
+
+it('zrušení zakázky s domluveným termínem termín nezruší a řekne modelu, ať se řemeslníka zeptá', function () {
+    $scene = $this->scene;
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    Jobs::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Agreed, Jobs::load($scene->company, $scene->jobId)->version));
+
+    $model = changeJobStatusTurn($scene, 'Horáková to zrušila.', ['status' => 'cancelled', 'close_reason' => 'customer_cancelled']);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(ChangeJobStatusTool::CHANGED, 'agreed', 'cancelled').' '.ChangeJobStatusTool::LIVE_APPOINTMENT, false])
+        ->and(Jobs::load($scene->company, $scene->jobId)->status)->toBe(JobStatus::Cancelled)
+        ->and($scene->load($appointment)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('obnovený tah po pádu před výsledkem nástroje stav znovu nemění a vrátí hotovou změnu', function () {
+    $scene = $this->scene;
+    $model = FakeModel::swap([
+        Reply::withToolCall(ChangeJobStatusTool::NAME, ['job_id' => "jobs/{$scene->jobId}", 'status' => 'lost', 'close_reason' => 'price', 'note' => null], id: 'call_status'),
+        Reply::withText('Hotovo.'),
+    ]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Novák padlo.']);
+
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    TradesmanTurns::run($scene);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(ChangeJobStatusTool::ALREADY, 'lost'), false])
+        ->and(Jobs::load($scene->company, $scene->jobId)->status)->toBe(JobStatus::Lost)
+        ->and(Jobs::events($scene->company, 'job.status_changed'))->toHaveCount(1)
+        ->and(changeJobStatusSteps($scene))->toBe(1);
+});
+
+it('zakázka změněná mezi čtením a akcí je konflikt: stav se nezmění a model si ji přečte znovu', function () {
+    $scene = $this->scene;
+    // Někdo jiný zakázku změní hned po tom, co ji nástroj přečetl (jiné spojení, mimo transakci tahu); zamčené čtení akce ne.
+    $armed = true;
+    Job::retrieved(function (Job $job) use (&$armed) {
+        $frames = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+        $byTool = array_filter($frames, fn (array $frame) => ($frame['class'] ?? null) === ChangeJobStatusTool::class && $frame['function'] === 'run');
+        $locked = array_filter($frames, fn (array $frame) => ($frame['class'] ?? null) === LockedAggregate::class);
+        if ($armed && $byTool !== [] && $locked === []) {
+            DB::connection(Connections::OWNER)->table('jobs')->where('id', $job->id)->increment('version');
+            $armed = false;
+        }
+    });
+
+    $model = changeJobStatusTurn($scene, 'Novák padlo.', ['status' => 'lost', 'close_reason' => 'price']);
+
+    expect($armed)->toBeFalse()
+        ->and(ReplyTurns::results($model)[0])->toBe([ChangeJobStatusTool::CONFLICT, true])
+        ->and(Jobs::load($scene->company, $scene->jobId)->status)->toBe(JobStatus::Enquiry)
+        ->and(changeJobStatusSteps($scene))->toBe(0);
+});
+
+it('zakázka jiné firmy je neznámá a nic se nezmění', function () {
+    $other = Appointments::scene(null, '602999888');
+    BlindFake::knows($other->jobId, 'zakázka jiné firmy z přípravy testu: test hlídá, že ji nástroj nenajde');
+
+    $model = TradesmanTurns::ask($this->scene, 'Novák padlo.', [
+        Reply::withToolCall(ChangeJobStatusTool::NAME, ['job_id' => "jobs/{$other->jobId}", 'status' => 'lost', 'close_reason' => 'price', 'note' => null], id: 'call_status'),
+        Reply::withText('Takovou nemáš.'),
+    ]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([ChangeJobStatusTool::UNKNOWN_JOB, true])
+        ->and(Jobs::load($other->company, $other->jobId)->status)->toBe(JobStatus::Enquiry);
 });
 
 it('neznámá zakázka nic nezmění', function () {

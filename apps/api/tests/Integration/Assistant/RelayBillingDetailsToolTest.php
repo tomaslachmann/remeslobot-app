@@ -84,6 +84,19 @@ function relayResult(FakeModel $model): array
     return [explode("\n\nV tomto tahu", $results[0]->content)[0], $results[0]->isError];
 }
 
+/**
+ * Počítadlo dotazů do fake registru (podle IČO i jménem); `queries()` fake registru zná jen dotazy jménem.
+ *
+ * @return ArrayObject<int, true>
+ */
+function relayLookups(): ArrayObject
+{
+    $lookups = new ArrayObject;
+    Businesses::fake()->onLookup(fn () => $lookups->append(true));
+
+    return $lookups;
+}
+
 /** Uložené fakturační údaje Nováka, jak je zapsal řemeslník. */
 function relayStored(object $test): void
 {
@@ -139,12 +152,12 @@ it('IČO, které registr převzít nedá, jde na kartu, jak ho zákazník napsal
 ]);
 
 it('bez IČO jde na kartu, co zákazník napsal, a registr se neptá', function () {
-    $register = Businesses::fake();
+    $lookups = relayLookups();
 
     relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);
 
     expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Jan Novák, Lipová 1522/53a, 50002 Hradec Králové, CZ. '.RelayBillingDetailsTool::FROM_CUSTOMER])
-        ->and($register->queries())->toBe([]);
+        ->and($lookups->count())->toBe(0);
 });
 
 it('neplatné IČO nebo nic: nic se nepředá a Bára se zákazníka zeptá znovu', function (array $input, string $said) {
@@ -158,14 +171,14 @@ it('neplatné IČO nebo nic: nic se nepředá a Bára se zákazníka zeptá znov
 ]);
 
 it('místnost bez člověka: nic, registr se neptá a Bára předá řemeslníkovi', function () {
-    $register = Businesses::fake();
+    $lookups = relayLookups();
     $room = (string) Rooms::sms($this->company, null, 'Fakturujte na Novák stavby.')->roomId;
 
     $model = relayTurn($this->company->id, $room, ['ico' => Businesses::PRAGUE]);
 
     expect(relayResult($model))->toBe([RelayBillingDetailsTool::NO_CUSTOMER, true])
         ->and(relayCards($this->company->id))->toBe([])
-        ->and($register->queries())->toBe([]);
+        ->and($lookups->count())->toBe(0);
 });
 
 it('čekající karta téhož člověka: nová ji nahradí a zákazník dostane stejný výsledek', function () {
@@ -208,13 +221,13 @@ it('jen IČO, které registr vede: karta bez věty o jiném názvu nebo adrese',
 
 it('co zákazník neřekl, doplní karta z uložených údajů a nic nesmaže; modelu se nevrátí', function () {
     relayStored($this);
-    $register = Businesses::fake();
+    $lookups = relayLookups();
 
     $model = relayTurn($this->company->id, $this->room, ['address' => ['street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000', 'country' => 'CZ']]);
 
     expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Stavby Lipová s.r.o., Dlouhá 12, 11000 Praha, CZ, IČO 08812349, DIČ CZ7801011234. '.RelayBillingDetailsTool::FROM_CUSTOMER])
         ->and(relayResult($model))->toBe([RelayBillingDetailsTool::HANDED_OVER, false])
-        ->and($register->queries())->toBe([]);
+        ->and($lookups->count())->toBe(0);
 });
 
 it('IČO, které registr vede, platí celé z registru: neřečené se nedoplní ani z uložených údajů', function () {
@@ -267,11 +280,11 @@ it('obnovený tah se registru znovu neptá a vrátí stejný výsledek bez id ka
     Businesses::fake()->add(Businesses::prague());
     relayTurn($this->company->id, $this->room, ['ico' => Businesses::PRAGUE]);
     $key = (string) CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', RaiseProposal::class)->value('idempotency_key'));
-    $queried = count(Businesses::fake()->queries());
+    $lookups = relayLookups();
 
     $again = app(RelayBillingDetailsTool::class)->run(new ToolCall('call_billing', RelayBillingDetailsTool::NAME, '{"ico":"'.Businesses::PRAGUE.'"}'), new ToolRun(Turns::first($this->company), $key, Actor::assistant($this->company->id)));
 
     expect([$again->text, $again->isError, $again->waitingCardId, $again->reachedTradesman])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null, RelayBillingDetailsTool::REACHED])
-        ->and(count(Businesses::fake()->queries()))->toBe($queried)
+        ->and($lookups->count())->toBe(0)
         ->and(relayCards($this->company->id))->toHaveCount(1);
 });

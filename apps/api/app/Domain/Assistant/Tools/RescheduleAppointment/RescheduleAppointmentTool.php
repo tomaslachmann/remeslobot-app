@@ -17,6 +17,8 @@ use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
+use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
+use App\Domain\Assistant\Tools\ReplacingCard\ReplacingCard;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -29,7 +31,6 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
@@ -48,7 +49,8 @@ use App\Support\Time\TimeRange;
  * stejnou cestou jako nabídka termínu (#1599). Selhaný návrh zprávu nepošle a zpráva bez čekajícího času neodejde.
  *
  * Třída rizika je založení návrhu ({@see RaiseProposal}) jako u `offer_appointment` a `cancel_appointment`: bez karty
- * zákazníkovi nic neodejde. S platnou dohodou o termínech kartu hned schválí dohoda ({@see CardByAgreement}; zakladatel
+ * zákazníkovi nic neodejde. Na jeden termín čeká nejvýš jedna karta přesunu, jiný čas před schválením ji nahradí
+ * ({@see ReplacingCard}). S platnou dohodou o termínech kartu hned schválí dohoda ({@see CardByAgreement}; zakladatel
  * 8. 12. 2026 k úkonům termínů z jeho pokynu: „Vše do termínů (Doporučeno)“) a provede se tentýž řetěz jako po ťuknutí.
  * Lhůtu, do kdy zákazník nový čas potvrdí, dá akce přesunu z jediné definice (`OfferedTimes`).
  * TODO(#1913): přesun domluvený mimo aplikaci (i pro zákazníka, kterému není kam napsat) zapíše vlastní nástroj.
@@ -83,7 +85,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
+    public function __construct(private Actions $actions, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement, private ReplacingCard $cards) {}
 
     public function name(): string
     {
@@ -97,7 +99,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             'properties' => [
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'appointment_id' => ['type' => 'string', 'description' => 'ID termínu (z get_day_schedule, get_week_schedule nebo get_record).'],
-                'parts' => self::partsSchema(),
+                'parts' => AgreedParts::schema('Dny nového času. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.'),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => 'Zpráva pro zákazníka s {time:1} místo nového dne a hodiny; den, datum ani hodinu jinde v textu nepiš.'],
                 'claims' => [
                     'type' => 'array',
@@ -110,23 +112,6 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             ],
             'required' => ['said', 'appointment_id', 'parts', 'text', 'claims'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-    }
-
-    /**
-     * Schéma `parts` nového času, stejné jako u `offer_appointment` a `record_agreed_appointment`.
-     *
-     * @return array<string, mixed>
-     */
-    public static function partsSchema(): array
-    {
-        $time = ['type' => ['string', 'null'], 'description' => 'HH:MM, nebo null.'];
-
-        return ['type' => 'array', 'description' => 'Dny nového času. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.', 'items' => [
-            'type' => 'object',
-            'properties' => ['date' => ['type' => 'string', 'description' => 'Den RRRR-MM-DD.'], 'from_time' => $time, 'to_time' => $time],
-            'required' => ['date', 'from_time', 'to_time'],
-            'additionalProperties' => false,
-        ]];
     }
 
     /** Třída rizika je typ akce (ADR 0041): nástroj jen založí návrh, přesune a napíše až schválení. */
@@ -171,8 +156,9 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         [$deferral, $message] = $card;
 
         // Kontrola proti jeho slovům až nad kartou, která může vzniknout: obsazený čas ani nedosažitelný zákazník volání modelu nestojí.
+        // Jedna čekající karta přesunu na termín: jiný čas před schválením starou kartu nahradí (review #1920 S2).
         return app(DictationCheck::class)->refusal($call, $run, $message)
-            ?? $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
+            ?? $this->cards->raise($call, $run, $deferral, self::NAME.':'.$appointment->id, self::READY, self::FAILED);
     }
 
     /**
@@ -188,9 +174,9 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         $timezone = TradesmanCalendar::timezone($run);
-        $during = MovableAppointment::during($appointment, $call->input['parts'] ?? null, $timezone, $run->turn->companyId, ['time_taken' => OfferAppointmentTool::TIME_TAKEN, 'collides' => OfferAppointmentTool::COLLIDES]);
+        $during = MovableAppointment::during($appointment, $call->input['parts'] ?? null, $timezone, $run->turn->companyId);
         if (is_string($during)) {
-            return str_starts_with($during, OfferAppointmentTool::NOT_RAISED) ? $during : OfferAppointmentTool::NOT_RAISED.$during;
+            return $during;
         }
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $during[0]->start, $timezone, $violation);

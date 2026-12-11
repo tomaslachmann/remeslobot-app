@@ -1,15 +1,23 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\MovableAppointment;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -19,6 +27,7 @@ use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -283,4 +292,123 @@ it('termín, který už začal: karta nevznikne', function () {
     expect([$result, $error])->toBe([MovableAppointment::STARTED, true])
         ->and(rescheduleCards($this))->toBe([])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null]);
+});
+
+it('žádost zákazníka o přesun, která čeká na řemeslníka: Bára dostane id žádosti a radu answer_appointment_card, ne „čeká na zákazníka“', function () {
+    $request = Appointments::id(Appointments::ok($this->scene->propose($this->scene->customer(), $this->agreedId, Appointments::slot('2026-11-13 09:00'))));
+    HoldTurns::consumers();
+
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
+
+    expect([$result, $error])->toBe([sprintf(MovableAppointment::REQUESTED, $request), true])
+        ->and(rescheduleCards($this))->toBe([]);
+});
+
+it('žádost zákazníka o nový termín, která čeká na řemeslníka, se tímto nástrojem nepřesouvá', function () {
+    $requested = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-12 09:00'));
+    BlindFake::knows($requested, 'žádost z přípravy testu');
+
+    [$result, $error] = rescheduleTurn($this, $requested, checked: false);
+
+    expect([$result, $error])->toBe([MovableAppointment::AWAITS_HIM, true])
+        ->and(rescheduleState($this, $requested))->toBe([AppointmentState::AwaitingTradesman, null]);
+});
+
+it('termín cizí firmy Bára nenajde a nic se nepřesune', function () {
+    $foreign = Appointments::scene()->agreed(Appointments::slot('2026-11-12 09:00'));
+    BlindFake::knows($foreign, 'termín cizí firmy');
+
+    [$result, $error] = rescheduleTurn($this, $foreign, checked: false);
+
+    expect([$result, $error])->toBe([MovableAppointment::NOT_FOUND, true])
+        ->and(rescheduleCards($this))->toBe([]);
+});
+
+it('termín, který se už přesunul: Bára dostane větu o přesunutém termínu, ne o zrušení', function () {
+    $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $this->agreedId, Appointments::slot('2026-11-13 09:00'))));
+    Appointments::ok($this->scene->confirm($this->scene->customer(), $moved));
+    HoldTurns::consumers();
+
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
+
+    expect([$result, $error])->toBe([sprintf(MovableAppointment::ENDED, MovableAppointment::SUPERSEDED), true]);
+});
+
+it('nový čas drží čekající termín jiného zákazníka: karta nevznikne a Bára řekne čí', function () {
+    $other = $this->scene->otherCustomer()->held($this->scene->tradesman(), Appointments::slot('2026-11-12 10:00'));
+    HoldTurns::consumers();
+
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, checked: false);
+
+    expect($error)->toBeTrue()
+        ->and($result)->toStartWith(explode('%s', OfferAppointmentTool::COLLIDES)[0])
+        ->and($result)->toContain($other)
+        ->and(rescheduleCards($this))->toBe([]);
+});
+
+it('nabídku čekající na zákazníka jde posunout přes její vlastní čas: svůj čas nedrží jako cizí', function () {
+    $offered = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    BlindFake::knows($offered, 'nabídka z přípravy testu');
+
+    [$result, $error] = rescheduleTurn($this, $offered, ['parts' => [['date' => '2026-11-13', 'from_time' => '09:30', 'to_time' => null]]]);
+
+    expect([$result, $error])->toBe([RescheduleAppointmentTool::READY, false]);
+});
+
+it('jiný čas před schválením („ne, radši pátek“): starou kartu nahradí nová a čeká jen jedna', function () {
+    rescheduleTurn($this, $this->agreedId);
+
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, ['parts' => [['date' => '2026-11-13', 'from_time' => '10:00', 'to_time' => null]]]);
+    $cards = rescheduleCards($this);
+    $pending = array_values(array_filter($cards, fn (Proposal $card) => $card->status === ProposalStatus::Pending));
+
+    expect([$result, $error])->toBe([CommandCards::REPLACED.' '.RescheduleAppointmentTool::READY, false])
+        ->and($cards)->toHaveCount(2)
+        ->and($cards[0]->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($pending)->toHaveCount(1)
+        ->and($pending[0]->payload['text'])->toContain('Nabídnu termín '.rescheduleSpoken('2026-11-13 10:00'));
+});
+
+it('nový čas, který už začal nebo uplynul: karta nevznikne', function () {
+    [$result, $error] = rescheduleTurn($this, $this->agreedId, ['parts' => [['date' => '2026-11-09', 'from_time' => '08:00', 'to_time' => null]]], checked: false);
+
+    expect([$result, $error])->toBe([MovableAppointment::PASSED, true])
+        ->and(rescheduleCards($this))->toBe([]);
+});
+
+it('nový čas uplyne mezi kartou a schválením: karta selže, nic se nepřesune ani neodejde', function () {
+    rescheduleTurn($this, $this->agreedId, ['parts' => [['date' => '2026-11-09', 'from_time' => '14:00', 'to_time' => null]]]);
+    $this->travelTo(Appointments::at('2026-11-09 14:30'));
+    $before = count(rescheduleOutbound($this));
+
+    $card = rescheduleApprove($this);
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(rescheduleOf($this, $this->agreedId))->toBeNull()
+        ->and(rescheduleOutbound($this))->toHaveCount($before);
+});
+
+it('lhůta přesunu má strop i začátkem původního termínu: přesun začatého termínu zákazník nepotvrdí', function () {
+    $this->travelTo(Appointments::at('2026-11-10 10:00'));
+
+    rescheduleTurn($this, $this->agreedId);
+    rescheduleApprove($this);
+    $moved = rescheduleOf($this, $this->agreedId);
+
+    expect($moved?->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($moved?->hold_expires_at?->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue();
+});
+
+it('obnovený tah se stejným klíčem volání: vrátí kartu, kterou volání založilo, druhá nevznikne', function () {
+    rescheduleTurn($this, $this->agreedId);
+    $card = rescheduleCards($this)[0];
+    $company = $this->scene->company->id;
+    $turn = new AssistantTurn((string) $card->turn_id, $company, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, (string) $card->idempotency_key, Actor::assistantFor($company, $this->scene->workerId));
+    $call = new ToolCall('call_reschedule', RescheduleAppointmentTool::NAME, (string) json_encode(['said' => 'přesuň', 'appointment_id' => $this->agreedId, 'parts' => RESCHEDULE_PARTS, 'text' => RESCHEDULE_DRAFT, 'claims' => []]));
+
+    $again = app(RescheduleAppointmentTool::class)->run($call, $run);
+
+    expect([$again->text, $again->isError, $again->proposalId])->toBe([RescheduleAppointmentTool::READY, false, $card->id])
+        ->and(rescheduleCards($this))->toHaveCount(1);
 });

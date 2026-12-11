@@ -42,8 +42,8 @@ use Tests\Support\Proposals;
  * Přesun termínu z věty řemeslníka (#1601, story #1597 UC-3). Se zprávou zákazníkovi (`reschedule_appointment`) vznikne
  * karta (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“); po schválení nový čas čeká na zákazníka a původní
  * platí, dokud ho zákazník nepotvrdí. Schválení dohodou o termínech je v `AppointmentCardByAgreementTest`; přesun
- * domluvený mimo aplikaci je TODO(#1913). Který termín a čas myslí, pozná model (tady fake); kód
- * hlídá jeho slova, stav, volno a čas ve zprávě. Přes šev: tah řemeslníka s fake modelem, schválení karty a konzumenti
+ * domluvený mimo aplikaci (`record_agreed_reschedule`, #1913) je v `RecordAgreedRescheduleToolTest`. Který termín a čas
+ * myslí, pozná model (tady fake); kód hlídá jeho slova, stav, volno a čas ve zprávě. Přes šev: tah řemeslníka s fake modelem, schválení karty a konzumenti
  * událostí. Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je pondělí 9. 11. 2026 10:00, domluvený termín středa 9:00.
  */
 

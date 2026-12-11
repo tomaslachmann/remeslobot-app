@@ -110,7 +110,8 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, S
 
     /**
      * Platební údaje, stav úhrady, zbytek v haléřích a id vystaveného dokladu zákazníka místnosti s vlastní úhradou;
-     * jinak `null`. Čte ve firmě z kontextu volajícího.
+     * jinak `null`. Koncept odmítne stav úhrady `none` stejně jako dobropis, filtr stavu dokladu by byl navíc
+     * (mutace review #1923). Čte ve firmě z kontextu volajícího.
      *
      * @param  array<string, mixed>  $claim
      * @return array{IssuedPayment, BillingState, int, string}|null
@@ -121,7 +122,7 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, S
         if (! is_string($id) || ! Str::isUuid($id) || $script->personId === null) {
             return null;
         }
-        $document = CustomerDocuments::of(Document::query()->whereKey(strtolower($id)), $script->personId)->where('state', Document::ISSUED)->first();
+        $document = CustomerDocuments::of(Document::query()->whereKey(strtolower($id)), $script->personId)->first();
         $balance = $document === null ? null : DocumentBilling::balances([$document], Company::current()->today())[$document->id];
         if ($document === null || $balance === null || $balance['state'] === BillingState::None) {
             return null;

@@ -33,6 +33,8 @@ final readonly class RecordPortalOpening implements Action, ConcernsCustomer, Co
         $this->linkId = $link->id;
     }
 
+    // Třída je readonly a strop volá `jobId()` i `customerId()` zvlášť, proto odkaz načítáme při každém dotazu znovu
+    // (jeden primární klíč, v rámci firmy akce); `handle` ho načte jen jednou.
     public function jobId(): ?string
     {
         return $this->link()->withJob(fn (string $jobId): string => $jobId, fn (): ?string => null);

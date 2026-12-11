@@ -196,3 +196,21 @@ it('strop odkazu hlídá zakázku „otevřel“ na obě strany: odkaz zakázky 
         ->and($jobUnderPerson->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
         ->and(personDocumentsOpenings($this->company, $onJob))->toBe([])->and(personDocumentsOpenings($this->company, $direct))->toBe([]);
 });
+
+it('odkaz na jiného člověka pod aktérem odkazu na člověka skončí odmítnutím rozsahu zákazníka a nic nezapíše', function () {
+    $own = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $own);
+    PersonDocuments::move($this->company, $own, $customer);
+    $otherInvoice = CreditNotes::invoice($this->company);
+    $other = personDocumentsCustomer($this->company, $otherInvoice);
+    PersonDocuments::move($this->company, $otherInvoice, $other);
+    $ownLink = personDocumentsLink(personDocumentsToken($this->company, $customer));
+    $otherLink = personDocumentsLink(personDocumentsToken($this->company, $other));
+    $actor = CompanyContext::run($this->company->id, fn (): Actor => app(PortalLinks::class)->actor($ownLink));
+
+    $result = CompanyActions::run($this->company, new RecordPortalOpening($otherLink), actor: $actor);
+
+    expect($customer)->not->toBe($other)
+        ->and($result->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and(personDocumentsOpenings($this->company, $otherInvoice))->toBe([])->and(personDocumentsOpenings($this->company, $own))->toBe([]);
+});

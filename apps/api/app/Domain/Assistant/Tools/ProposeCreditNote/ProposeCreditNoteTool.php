@@ -221,7 +221,8 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     /**
      * Částka karty, kterou založil obnovený tah, i s daní jako na hlavní cestě: u vystaveného dobropisu z jeho součtů,
-     * jinak spočítaná ze vstupu karty; `null`, když ji říct nejde.
+     * jinak spočítaná ze vstupu karty; `null`, když ji říct nejde. Kudy dobropis po souhlasu odejde, řekne jen karta,
+     * která ještě čeká: u vystaveného by věta „dokud neschválí, neříkej, že odešel“ neplatila (review #1942 L3).
      */
     private static function restoredAmount(Document $invoice, ToolOutcome $restored, string $currency): ?string
     {
@@ -233,13 +234,11 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         $id = $card['document_id'] ?? null;
         $draft = is_string($id) ? Document::query()->find($id) : null;
         if ($draft instanceof Document && $draft->state === Document::ISSUED) {
-            $tax = TaxNote::of(is_array($draft->totals) ? $draft->totals : []) ?? '';
-        } else {
-            $credit = self::credit($invoice, $card['corrections'] ?? null, $card['reason'] ?? null);
-            $tax = is_array($credit) ? $credit['tax'] : '';
+            return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), TaxNote::of(is_array($draft->totals) ? $draft->totals : []) ?? '');
         }
+        $credit = self::credit($invoice, $card['corrections'] ?? null, $card['reason'] ?? null);
 
-        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), $tax).CreditNoteSending::said($card);
+        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), is_array($credit) ? $credit['tax'] : '').CreditNoteSending::said($card);
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

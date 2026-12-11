@@ -14,6 +14,7 @@ use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -90,12 +91,13 @@ it('šablony termínů nesou jen čas a lhůtu z tvrzení termínu, v pásmu fir
         ->and(fn () => Outbound::rendered(AppointmentConfirmedTemplate::NAME))->toThrow(LogicException::class);
 });
 
-it('šablona dokladu je v registru, vyžaduje tvrzení dokladu a odkaz do portálu a smí i do „mluvím jen já“', function (string $name, string $claim) {
+it('šablona dokladu je v registru, vyžaduje tvrzení dokladu a odkaz do portálu, smí i do „mluvím jen já“ a patří k penězům', function (string $name, string $claim) {
     $template = app(MessageTemplates::class)->get($name);
 
     // Text s hodnotami z dokladu a odkazem zkouší odeslání (`InvoiceSendTest`, `CreditNoteSendTest`): tvrzení skládá jen doklad, odkaz nese zpráva.
     expect([$template->requires(), $template->link()])->toBe([[$claim], PortalMessageLink::NAME])
-        ->and([$template->allowedWhenSilent(), $template->area(), $template->partOfConversation()])->toBe([true, null, false]);
+        // Téma peníze: dohoda „nikdy nezahajuj“ o penězích (#260) drží i zprávu s dokladem.
+        ->and([$template->allowedWhenSilent(), $template->area(), $template->partOfConversation(), $template->topic()])->toBe([true, null, false, MoneyArea::class]);
 })->with([
     'faktura' => [InvoiceIssuedTemplate::NAME, InvoiceClaim::class],
     'dobropis (#1447)' => [CreditNoteIssuedTemplate::NAME, CreditNoteClaim::class],

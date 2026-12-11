@@ -65,7 +65,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
  * | obnovený tah po schválení karty, která opravila celou položku | výsledek karty, žádné nové ověření oprav |
- * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě |
+ * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě; po vystavení bez věty, kudy dobropis odejde |
  * | druhé volání pošle starou i novou opravu | nová karta s oběma, bez poznámky o opravách nahrazené karty |
  * | oprava přes fakturu / bez důvodu | karta ani koncept nevznikne, Bára dostane důvod |
  * | faktura zakázky jen v konceptu | rada opravit ji přímo, dobropis netřeba |
@@ -153,7 +153,7 @@ it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblast�
 
     expect($results[0])->toBe([($this->pending)('-650 Kč'), false])
         ->and($card['payload']['text'])->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat ho zákazníkovi SMS?')
-        ->and([$card['payload']['command']['input']['payable'], $card['payload']['command']['input']['channel'], $card['payload']['command']['input']['unsent']])->toBe([-65000, 'sms', null])
+        ->and([$card['payload']['command']['input']['payable'], $card['payload']['command']['input']['channel'], $card['payload']['command']['input']['preview']])->toBe([-65000, 'sms', ['unsent' => null]])
         ->and(($this->credits)())->toBe([Document::DRAFT]);
 
     ($this->approve)($card);
@@ -274,7 +274,8 @@ it('obnovený tah vrátí založenou kartu dřív, než znovu ověří opravy pr
     ($this->approve)(($this->cards)()[0]);
     $again = $call();
 
-    expect([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId])
+    // Po vystavení bez věty, kudy dobropis odejde (review #1942 L3).
+    expect([$again->text, $again->isError, $again->proposalId])->toBe([ProposeDecision::PENDING.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-5 200 Kč', ''), false, $first->proposalId])
         ->and($first->text)->toBe(($this->pending)('-5 200 Kč'))
         ->and(($this->credits)())->toBe([Document::ISSUED]);
 });
@@ -289,7 +290,9 @@ it('obnovený tah u plátce řekne částku s DPH jako hlavní cesta, před schv
     $issued = $call();
 
     expect($first->text)->toBe(ProposeDecision::PENDING.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-786,50 Kč', ' s DPH').$this->sends)
-        ->and([$waiting->text, $issued->text])->toBe([$first->text, $first->text]);
+        ->and($waiting->text)->toBe($first->text)
+        // Po vystavení Bára neslyší „dokud neschválí, neříkej, že odešel“ (review #1942 L3).
+        ->and($issued->text)->toBe(ProposeDecision::PENDING.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-786,50 Kč', ' s DPH'));
 });
 
 it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty, protože v nové jsou', function () {

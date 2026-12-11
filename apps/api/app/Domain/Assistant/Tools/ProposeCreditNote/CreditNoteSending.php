@@ -6,12 +6,14 @@ use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Rooms\Channels\Channels;
 
 /**
  * Kudy dobropis po souhlasu odejde zákazníkovi (#1447): kanál a důvod, proč neodejde, do vstupu karty
  * {@see IssueCreditNoteCommand} a věta pro Báru, co se se zprávou po souhlasu stane, stejně jako u karty faktury
- * (`InvoiceCards`). Kanál vybírá {@see PortalMessages::defaultChannel()}, tedy týž jako u faktury.
+ * (`InvoiceCards`, rozhoduje {@see PortalMessageWording}). Kanál vybírá {@see PortalMessages::defaultChannel()}, tedy týž
+ * jako u faktury; důvod nese `preview.unsent` jako karta faktury.
  */
 final class CreditNoteSending
 {
@@ -24,7 +26,7 @@ final class CreditNoteSending
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se dobropis po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
-    /** Co Bára řekne o kartě bez kanálu podle kódu `unsent`; jiný kód je {@see self::UNSENT}. */
+    /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
     ];
@@ -33,14 +35,14 @@ final class CreditNoteSending
      * Kanál a důvod pro vstup karty dobropisu k faktuře `$invoice`: zákazník dobropisu je zákazník faktury. Čte ve firmě
      * z kontextu volajícího.
      *
-     * @return array{channel: string|null, unsent: string|null}
+     * @return array{channel: string|null, preview: array{unsent: string|null}}
      */
     public static function input(Document $invoice): array
     {
         $messages = app(PortalMessages::class);
         $channel = $messages->defaultChannel($invoice);
 
-        return ['channel' => $channel, 'unsent' => $channel === null ? $messages->unsentReason($invoice) : null];
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $messages->unsentReason($invoice) : null]];
     }
 
     /**
@@ -50,13 +52,8 @@ final class CreditNoteSending
      */
     public static function said(array $card): string
     {
-        $channel = $card['channel'] ?? null;
-        $unsent = $card['unsent'] ?? null;
-        $module = is_string($channel) ? app(Channels::class)->find($channel) : null;
-        if ($module !== null) {
-            return sprintf(self::SENDS, $module->viaWords());
-        }
+        $wording = new PortalMessageWording(self::SENDS, self::UNSENT_BY_CODE, self::UNSENT);
 
-        return is_string($unsent) ? self::UNSENT_BY_CODE[$unsent] ?? self::UNSENT : self::UNSENT;
+        return $wording->phrase(app(Channels::class), $card['channel'] ?? null, data_get($card, 'preview.unsent')) ?? self::UNSENT;
     }
 }

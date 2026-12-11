@@ -8,12 +8,14 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +29,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -40,9 +43,11 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | Situace | Výsledek |
  * |---|---|
  * | souhlas, zákazník má kanál | zpráva šablonou `credit_note_issued` kanálem z karty, původ `tradesman`: „Posílám vám dobropis na 650 Kč k faktuře 2026000001. …“ a odkaz do portálu zakázky, který dobropis ukazuje; krok v deníku; věta souhlasu „Odkaz na něj odchází zákazníkovi SMS.“ |
- * | zákazník řekl „nepište mi“ před kartou | vstup karty bez kanálu s důvodem `customer_refused`, text „… Zákazník řekl, ať mu nepíšeme, takže ho jen vystavím.“; dobropis vystavený, nic neodejde, věta „Zákazníkovi neodešel: řekl, ať mu nepíšeme.“ |
+ * | zákazník řekl „nepište mi“ před kartou | vstup karty bez kanálu s důvodem `preview.unsent` `customer_refused`, text „… Zákazník řekl, ať mu nepíšeme, takže ho jen vystavím.“; dobropis vystavený, nic neodejde, věta „Zákazníkovi neodešel: řekl, ať mu nepíšeme.“ |
  * | zákazník řekl „nepište mi“ až po kartě s kanálem | dobropis vystavený, nic neodejde, táž věta |
- * | zákazník nemá kontakt | vstup karty bez kanálu s `no_contact`, text „… Zákazníkovi ho nemám kudy poslat.“; věta „Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.“ |
+ * | zákazník nemá kontakt | vstup karty bez kanálu s `preview.unsent` `no_contact`, text „… Zákazníkovi ho nemám kudy poslat.“; věta „Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.“ |
+ * | kontakt přibude mezi kartou bez kanálu a souhlasem | dobropis vystavený, nic neodejde (karta odeslání neslibovala); věta „Zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.“ |
+ * | zákazník bez místnosti, jen se zapsaným číslem | karta nabídne SMS; souhlas mu založí místnost a zpráva s dobropisem v ní odejde SMS (#1921, `InvoiceToRecordedContactTest`) |
  * | dobropis k faktuře bez zakázky (#1904) | táž zpráva s odkazem na člověka |
  * | exekutor odpověď zpracuje znovu | druhou zprávu nezařadí a druhý odkaz nevydá |
  * | podpis v noci | dobropis vystavený hned, zpráva počká na ráno; věta „Odkaz na něj odejde zákazníkovi SMS ve středu 2. prosince v 8:00.“ |
@@ -103,7 +108,7 @@ it('zákazník řekl „nepište mi“ před kartou: karta kanál neslibuje, dob
     CreditNotes::approveCard($this->company, $proposal);
 
     expect($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“? Zákazník řekl, ať mu nepíšeme, takže ho jen vystavím.')
-        ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['unsent']])->toBe([null, 'customer_refused'])
+        ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'customer_refused'])
         ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
         ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: řekl, ať mu nepíšeme.');
@@ -129,10 +134,41 @@ it('zákazník bez kontaktu: karta řekne, že dobropis nemá kudy poslat; souhl
     CreditNotes::approveCard($this->company, $proposal);
 
     expect($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“? Zákazníkovi ho nemám kudy poslat.')
-        ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['unsent']])->toBe([null, 'no_contact'])
+        ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'no_contact'])
         ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
         ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.');
+});
+
+it('kontakt přibude mezi kartou bez kanálu a souhlasem: dobropis se jen vystaví a věta neřekne, že kontakt chybí', function () {
+    $phone = (string) CompanyContext::run($this->company->id, fn () => DB::table('person_identifiers')->where('person_id', $this->customer)->where('type', 'phone')->value('value_normalized'));
+    CompanyActions::run($this->company, new RunStatement('update room_messages set sender_identifier_id = null where room_id = ?', [$this->room]));
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->customer]));
+    $proposal = ($this->card)();
+    People::run($this->company, new AddPersonIdentifier($this->customer, 'phone', $phone));
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect(Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['unsent'])->toBe('no_contact')
+        ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
+        ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.');
+});
+
+it('zákazník bez místnosti jen se zapsaným číslem: souhlas mu založí místnost a dobropis odejde SMS (#1921)', function () {
+    // Místnost karty člověku nepatří: zákazník zůstane jen se zapsaným číslem, bez místnosti (jako `InvoiceToRecordedContactTest`).
+    CompanyActions::run($this->company, new RunStatement('update rooms set person_id = null where id = ?', [$this->room]));
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+    $room = CompanyContext::run($this->company->id, fn () => RoomCustomer::roomIdOfPerson($this->customer));
+
+    expect(Proposals::load($this->company, $proposal)->payload['command']['input']['channel'])->toBe('sms')
+        ->and($room)->not->toBeNull()->not->toBe($this->room)
+        ->and([$message->room_id, $message->channel, $message->reply_to_id, $message->template])->toBe([$room, 'sms', null, CreditNoteIssuedTemplate::NAME])
+        ->and(InvoiceMessages::portalLinks($this->company))->toBe(1)
+        ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Odkaz na něj odchází zákazníkovi SMS.');
 });
 
 it('dobropis k faktuře bez zakázky: zpráva nese odkaz na člověka, který dobropis ukazuje (#1904)', function () {

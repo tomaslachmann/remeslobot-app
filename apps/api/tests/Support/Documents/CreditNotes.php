@@ -115,7 +115,7 @@ final class CreditNotes
             'reason' => self::REASON,
             'due_days' => PaymentTerms::DEFAULT_DUE_DAYS,
             'channel' => 'sms',
-            'unsent' => null,
+            'preview' => ['unsent' => null],
             ...$input,
         ]];
     }

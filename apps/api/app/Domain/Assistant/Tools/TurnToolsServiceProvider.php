@@ -74,6 +74,7 @@ use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
+use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
@@ -187,6 +188,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             CancelAppointmentTool::class,
             CancelMistakenAppointmentTool::class,
             RescheduleAppointmentTool::class,
+            RecordAgreedRescheduleTool::class,
             ChangeJobStatusTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,

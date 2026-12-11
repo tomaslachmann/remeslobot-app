@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\ReplacingCard\ReplacingCard;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -58,7 +57,7 @@ final readonly class ToolRun
 
     /**
      * Karta schválení z volání `$call`: co řemeslník uvidí a jaký příkaz se po souhlasu provede; s `$groupKey` pod klíčem
-     * skupiny ({@see ReplacingCard}).
+     * skupiny, pod kterým smí čekat jen jedna karta.
      */
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {

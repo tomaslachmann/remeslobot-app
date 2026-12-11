@@ -55,7 +55,7 @@ final readonly class UpdateJobContactTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. TODO(#1922): odebrání kontaktní osoby. */
     private const string DESCRIPTION = 'Přidá k zakázce kontaktní osobu, když ti řemeslník řekne, že za zákazníka zakázky píše nebo volá někdo jiný. '
         .'operation: %s. Zakázku pošli v job_id; když ji neznáš, pošli zákazníka v name nebo person_id a vezme se jeho jediná otevřená zakázka. '
-        .'Kontaktní osoba nedostane roli zákazníka. Zákazníkovi nic neodchází.';
+        .'Kontaktní osoba smí u této zakázky jednat za zákazníka (nabídka a termíny přes odkaz do portálu); zákazníkem zakázky zůstává původní zákazník. Zákazníkovi nic neodchází.';
 
     public function __construct(private JobContactOperations $operations) {}
 

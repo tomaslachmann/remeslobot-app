@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
+use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Add\AddContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
@@ -16,6 +19,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -124,4 +128,73 @@ it('bez zakázky i zákazníka: nic se nezapíše', function () {
 
     expect([$text, $error])->toBe([UpdateJobContactTool::NO_JOB, true])
         ->and(($this->contacts)())->toBe([]);
+});
+
+it('Jana je sloučená do jiného člověka: kontaktní osobou se stane výsledný člověk', function () {
+    $into = People::create($this->scene->company, 'Jana Nováková', '603999888', []);
+    People::merge($this->scene->company, $this->jana, $into);
+    BlindFake::knows($into, 'člověk z přípravy testu; sloučení stará ID převádí na výsledné');
+
+    [$text, $error] = ($this->call)(['job_id' => $this->scene->jobId]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain("person_id {$into}")
+        ->and(($this->contacts)())->toBe([[$this->scene->jobId, $into]]);
+});
+
+it('člověk z jiné firmy v contact_person_id: nikdo takový, nic se nezapíše', function () {
+    $foreign = People::create(Companies::create('Jiná firma'), 'Eva Cizí', '604555666', []);
+    BlindFake::knows($foreign, 'ID člověka cizí firmy; test ověřuje, že ho kód nepřijme');
+
+    [$text, $error] = ($this->call)(['job_id' => $this->scene->jobId, UpdateJobContactTool::CONTACT => $foreign]);
+
+    expect([$text, $error])->toBe([AddContactOperation::NO_CONTACT, true])
+        ->and(($this->contacts)())->toBe([]);
+});
+
+it('zákazník zadaný jménem, které sedí na víc lidí: nic se nezapíše, Bára se zeptá, koho řemeslník myslí', function () {
+    People::create($this->scene->company, 'Petr Novák', '605111111');
+    People::create($this->scene->company, 'Marie Nováková', '605222222');
+
+    [$text, $error] = ($this->call)(['name' => 'Novák']);
+
+    expect($text)->toEndWith(UpdateJobContactTool::AFTER_CANDIDATES)
+        ->and($error)->toBeFalse()
+        ->and(($this->contacts)())->toBe([]);
+});
+
+it('zákazník zadaný celým jménem: jeho jediná otevřená zakázka', function () {
+    $novak = People::create($this->scene->company, 'Petr Novák', '605111111');
+    $job = Jobs::create($this->scene->company, $novak, 'Plot');
+
+    [$text, $error] = ($this->call)(['name' => 'Petr Novák']);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain("job_id {$job}")
+        ->and(($this->contacts)())->toBe([[$job, $this->jana]]);
+});
+
+it('uzavřená zakázka s výslovným job_id: kontaktní osoba se přidá', function () {
+    Jobs::run($this->scene->company, new AdvanceJobStatus($this->scene->jobId, JobStatus::Lost, CloseReason::Other));
+
+    [$text, $error] = ($this->call)(['job_id' => $this->scene->jobId]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Hotovo: Jana Nováková')
+        ->and(($this->contacts)())->toBe([[$this->scene->jobId, $this->jana]]);
+});
+
+it('celý řádek tabulky v jednom tahu: record_person zapíše Janu a update_job_contact dostane její ID z výsledku', function () {
+    $record = Reply::withToolCall(RecordPersonTool::NAME, ['operation' => RecordOperation::NAME, 'name' => 'Eva Nováková', 'phone' => '606 777 888', 'short_name' => 'Eva', 'initial' => 'E', 'genitive' => 'Evy', 'dative' => 'Evě', 'accusative' => 'Evu', 'instrumental' => 'Evou'], id: 'call_person');
+    $contact = fn (Prompt $prompt): Reply => Reply::withToolCall(UpdateJobContactTool::NAME, [
+        'operation' => AddContactOperation::NAME, 'job_id' => $this->scene->jobId, 'name' => null, 'person_id' => null,
+        UpdateJobContactTool::CONTACT => preg_match('~person_id ([0-9a-f-]{36})~', ReplyTurns::lastResult($prompt), $found) === 1 ? $found[1] : '',
+    ], id: 'call_contact');
+
+    $results = ReplyTurns::results(TradesmanTurns::ask($this->scene, 'Za Nováka u koupelny píše jeho žena Eva, 606 777 888.', [$record, $contact, Reply::withText('Hotovo.')]));
+
+    expect($results[0][1])->toBeFalse()
+        ->and($results[1][1])->toBeFalse()
+        ->and($results[1][0])->toStartWith('Hotovo: Eva Nováková')
+        ->and(array_column(($this->contacts)(), 0))->toBe([$this->scene->jobId]);
 });

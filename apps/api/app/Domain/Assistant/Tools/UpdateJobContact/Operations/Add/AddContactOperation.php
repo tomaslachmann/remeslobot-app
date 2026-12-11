@@ -49,7 +49,7 @@ final readonly class AddContactOperation implements JobContactOperation
     public function description(): string
     {
         return self::NAME.': přidá k zakázce člověka z contact_person_id jako kontaktní osobu; nového člověka napřed zapiš přes '
-            .RecordPersonTool::NAME.' a pošli person_id z jeho výsledku';
+            .RecordPersonTool::NAME.' a jeho person_id pošli v contact_person_id';
     }
 
     public function run(Job $job, ToolCall $call, ToolRun $run): ToolOutcome

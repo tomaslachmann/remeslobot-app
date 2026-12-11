@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Gate\Claims;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\StepVerdict;
+use App\Domain\Assistant\Internal\CallActor;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -12,7 +13,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 /**
  * Krok brány podle scénáře (sloupec scénáře tabulky, návrh §1.4, §2.3, #625): odpověď zákazníkovi
  * rozhodne podle tvrzení, o která se opírá. Každé tvrzení ověřené scénářem ({@see ReplyClaims})
- * rozhodne třída rizika svého druhu ({@see ClaimKind::riskType()}) za aktéra režimu v rozsahu zákazníka
+ * rozhodne třída rizika svého druhu ({@see ClaimKind::riskType()}) za aktéra volání ({@see CallActor}, stejně jako
+ * krok třídy rizika, #1927) v rozsahu zákazníka
  * tahu a platí nejpřísnější: cena bez povolení oblasti jde na návrh, s povolením odejde a řemeslník
  * dostane zprávu, odpověď, která nic nového neslibuje, odejde sama. Krok se podle druhu nevětví.
  *
@@ -33,6 +35,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  */
 final readonly class ClaimsStep implements GateStep
 {
+    public function __construct(private CallActor $actors) {}
+
     public function name(): string
     {
         return 'claims';
@@ -46,7 +50,7 @@ final readonly class ClaimsStep implements GateStep
         }
         $claims = app(ReplyClaims::class);
         [, $resolved] = $claims->of($call->call, $call->turn);
-        $decision = $claims->decision($resolved, $call->mode->actor($call->turn), $call->person());
+        $decision = $claims->decision($resolved, $this->actors->of($call->mode, $call->turn, $call->tool(), $call->call), $call->person());
 
         return $decision === null ? StepVerdict::pass() : StepVerdict::of($decision);
     }

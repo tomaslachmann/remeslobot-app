@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ProposeInvoice;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
+use Illuminate\Support\Str;
+
+/**
+ * Koncept faktury, který `propose_invoice` upravuje (#1509, UC-3 story #51): z `invoice_id` a `version`, které Bára má
+ * z výsledku nástroje ({@see InvoiceDraftFacts}). Bez `invoice_id` nic neurčuje a koncept vybere {@see InvoiceJob}
+ * jako dosud. Vystavenou fakturu nástroj nemění a pošle Báru na dobropis; koncept, který se od verze, kterou Bára
+ * viděla, změnil (třeba úpravou na kartě, #1490), se nepřepíše: Bára dostane jeho aktuální položky a zeptá se. Verze se
+ * hlídá jen u položek: platební podmínky jsou na kartě, ne v konceptu. Volá se ve firmě tahu (cizí doklad skryje RLS).
+ */
+final class InvoiceDraftTarget
+{
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string NOT_FOUND = 'Nic se nezměnilo: fakturu s tímhle invoice_id ve firmě nenajdu. Mohla být zahozená; novou fakturu pošli bez invoice_id.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string ISSUED = 'Nic se nezměnilo: faktura je už vystavená a vystavená faktura se neupravuje. Opravuje se dobropisem: řekni to řemeslníkovi a nabídni mu ho (nástroj '.ProposeCreditNoteTool::NAME.').';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string STALE = 'Nic se nezměnilo: koncept faktury se od verze, kterou máš, mezitím změnil (třeba ho řemeslník upravil na kartě). '
+        .'Výše jsou jeho aktuální položky a verze. Řekni řemeslníkovi, jak koncept teď vypadá, a zeptej se, jestli úprava pořád platí; pak pošli úplný seznam položek s touhle verzí.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string VERSION_REQUIRED = 'Nic se nezměnilo: u úpravy faktury s invoice_id pošli i version z výsledku. '
+        .'Výše jsou aktuální položky a verze konceptu; když tvoje úprava vychází z nich, pošli ji znovu s touhle verzí, jinak se řemeslníka zeptej.';
+
+    /** Koncept z `invoice_id`, `null` bez něj, jinak výsledek pro model, proč se nic nezměnilo. */
+    public static function of(ToolCall $call): Document|ToolOutcome|null
+    {
+        if (! self::targets($call)) {
+            return null;
+        }
+        $document = self::given($call);
+        if ($document === null) {
+            return ToolOutcome::error(self::NOT_FOUND);
+        }
+        if ($document->state !== Document::DRAFT) {
+            return ToolOutcome::error(self::ISSUED);
+        }
+        if (($call->input['lines'] ?? null) === null) {
+            return $document;
+        }
+        $version = $call->input['version'] ?? null;
+
+        return match (true) {
+            ! is_int($version) => self::current($document, self::VERSION_REQUIRED),
+            $version !== $document->version => self::current($document, self::STALE),
+            default => $document,
+        };
+    }
+
+    /** Faktura firmy tahu z `invoice_id` v jakémkoli stavu, nebo `null` (bez `invoice_id`, neplatné nebo cizí ID). */
+    public static function given(ToolCall $call): ?Document
+    {
+        $id = self::targets($call) ? strtolower(trim((string) $call->input['invoice_id'])) : '';
+
+        return Str::isUuid($id) ? Document::query()->where('doc_type', InvoiceType::NAME)->find($id) : null;
+    }
+
+    /** Komu koncept patří: zakázka, nebo člověk faktury bez zakázky (ADR 0002). */
+    public static function owner(Document $draft): Job|Person
+    {
+        return $draft->job_id !== null ? Job::query()->findOrFail($draft->job_id) : Person::query()->findOrFail($draft->person_id);
+    }
+
+    /** Volání upravuje fakturu z výsledku: nese neprázdné `invoice_id`. */
+    private static function targets(ToolCall $call): bool
+    {
+        $given = $call->input['invoice_id'] ?? null;
+
+        return is_string($given) && trim($given) !== '';
+    }
+
+    /** Aktuální položky a verze konceptu s pokynem `$then`; nic se nezapsalo. */
+    private static function current(Document $draft, string $then): ToolOutcome
+    {
+        return new ToolOutcome(InvoiceDraftFacts::of($draft)."\n\n".$then);
+    }
+}

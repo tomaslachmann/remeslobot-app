@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\InvoiceDraftText;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -108,7 +109,7 @@ beforeEach(function () {
         TradesmanTurns::run($this->scene);
         Turns::drainEvents();
 
-        return array_map(fn (array $result) => [explode("\n\nV tomto tahu", $result[0])[0], $result[1]], ReplyTurns::results($model));
+        return array_map(fn (array $result) => [InvoiceDraftText::of($result[0]), $result[1]], ReplyTurns::results($model));
     };
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [IssueInvoiceCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['status' => $card->status, 'input' => json_decode($card->payload, true)['command']['input']])->all());
@@ -126,7 +127,7 @@ beforeEach(function () {
         $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_restored', ProposeInvoiceTool::NAME, (string) json_encode(['job_id' => $this->job, 'name' => null, 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])), $run);
         Turns::drainEvents();
 
-        return $outcome;
+        return InvoiceDraftText::outcome($outcome);
     };
     $this->vats = fn (): array => CompanyContext::run($company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('vat_code')->all());
     Turns::drainEvents();

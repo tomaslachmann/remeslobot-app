@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\InvoiceDraftText;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -95,7 +96,7 @@ beforeEach(function () {
         Turns::drainEvents();
         $result = ReplyTurns::results($model)[0];
 
-        return [explode("\n\nV tomto tahu", $result[0])[0], $result[1]];
+        return [InvoiceDraftText::of($result[0]), $result[1]];
     };
     // Přímé volání nástroje v novém tahu: co se zapsalo, je vidět bez událostí tahu samého.
     $this->direct = function (array $input) use ($company): ToolOutcome {
@@ -104,7 +105,7 @@ beforeEach(function () {
         $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_direct', ProposeInvoiceTool::NAME, (string) json_encode(($this->input)($input))), $run);
         Turns::drainEvents();
 
-        return $outcome;
+        return InvoiceDraftText::outcome($outcome);
     };
     // Karty faktury: stav, způsob platby a lhůta.
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [IssueInvoiceCommand::NAME])->orderBy('created_at')->orderBy('id')->get()

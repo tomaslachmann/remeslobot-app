@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -44,7 +45,9 @@ use App\Support\Tenancy\CompanyContext;
  * Dokud vystavení něco brání, karta nevznikne a koncept zůstane ({@see InvoiceCards}; zakladatel 4. 12. 2026 ze živého
  * zkoušení). Když to řemeslník doplní, Bára zavolá nástroj znovu: položky beze změny verzi konceptu neposunou, karta
  * vznikne nad týmž konceptem, nová karta s jiným náhledem starou nahradí a stejná karta podruhé nevznikne
- * ({@see CommandCards}). Úplný seznam položek je i tvar úpravy větou (#1509).
+ * ({@see CommandCards}). Úplný seznam položek je i tvar úpravy větou (#1509, UC-3): výsledek nese `invoice_id`, verzi
+ * a položky s čísly ({@see InvoiceDraftFacts}); úpravu Bára pošle s nimi a koncept určí {@see InvoiceDraftTarget}
+ * (vystavená faktura → dobropis, zastaralá verze → aktuální položky a otázka, nic se nezmění).
  *
  * Lhůtu splatnosti, způsob platby a účet pošle model, nebo je doplní kód ({@see SaidPaymentTerms}, #1513); ověří se
  * spolu s položkami dřív, než se cokoli zapíše. U zákazníka s dohodami kód lhůtu ani způsob sám nedoplní a vrátí
@@ -71,6 +74,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Když zákazník žádnou zakázku nemá, faktura vznikne na něj bez zakázky; zakázku kvůli faktuře nezakládej. '
         .'Když řemeslník řekne, že faktura k žádné zakázce nepatří, pošli without_job true, job_id null a zákazníka v name nebo person_id. '
         .'Seznam položek je vždy úplný: čeká-li u zakázky nebo zákazníka koncept, nahradí všechny jeho položky a nová karta nahradí starou, takže pošli všechny položky, které mají na faktuře být, i ty dřívější. '
+        .'Úpravu faktury, kterou už máš z výsledku (jiná cena, množství, sazba, položka navíc nebo pryč), pošli s jejím invoice_id a version a s úplným seznamem: položky z výsledku, jen ta, kterou řemeslník měnil, je změněná. Když z jeho slov nepoznáš, kterou položku myslí, zeptej se ho a nic neposílej. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
@@ -93,7 +97,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, (string) json_encode([
             'type' => 'object',
             'properties' => [
-                'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka.'),
+                'invoice_id' => $nullable('string', 'ID upravované faktury z výsledku propose_invoice; null u nové faktury.'),
+                'version' => $nullable('integer', 'Verze upravované faktury z výsledku propose_invoice; null u nové faktury.'),
+                'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka nebo posíláš invoice_id.'),
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
                 'without_job' => ['type' => 'boolean', 'description' => 'true jen tehdy, když řemeslník řekl, že faktura k žádné zakázce nepatří; pak job_id null. U další úpravy téže faktury pošli without_job stejně jako napoprvé. Jinak false.'],
@@ -103,7 +109,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null nechá způsob čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak převod.'],
                 'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, když řemeslník řekl, na jaký účet; null nechá účet čekající karty téhle faktury, jinak výchozí účet. Zpět na výchozí účet: pošli jeho ID z list_bank_accounts.'),
             ],
-            'required' => ['job_id', 'name', 'person_id', 'without_job', 'lines', 'due_days', 'payment_method', 'bank_account_id'],
+            'required' => ['invoice_id', 'version', 'job_id', 'name', 'person_id', 'without_job', 'lines', 'due_days', 'payment_method', 'bank_account_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
@@ -114,7 +120,10 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return JobPerson::ofJob($call, $turn);
+        // Upravovaná faktura (#1509) určí zákazníka sama; jinak zákazník zakázky z `job_id`.
+        $target = CompanyContext::run($turn->companyId, fn () => InvoiceDraftTarget::given($call));
+
+        return $target instanceof Document ? CompanyContext::run($turn->companyId, fn () => DocumentCustomer::of($target)) : JobPerson::ofJob($call, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -144,7 +153,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
             // Obnovený tah vrátí už založenou kartu dřív, než se podmínky použijí (`CommandCards::raise`): výchozí se jen předávají.
             return $draft instanceof Document ? $this->card($call, $run, $draft, new InvoiceTerms, '') : $restored;
         }
-        $owner = CompanyContext::run($company, fn () => InvoiceJob::of($call, $run->turn));
+        // Úprava faktury z výsledku (#1509): koncept z `invoice_id` a verze, jinak zakázka nebo zákazník jako dosud.
+        $target = CompanyContext::run($company, fn () => InvoiceDraftTarget::of($call));
+        if ($target instanceof ToolOutcome) {
+            return $target;
+        }
+        $owner = CompanyContext::run($company, fn () => $target === null ? InvoiceJob::of($call, $run->turn) : InvoiceDraftTarget::owner($target));
         if ($owner instanceof ToolOutcome) {
             return $owner;
         }
@@ -152,8 +166,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $said = $call->input['lines'] ?? null;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         try {
-            [$existing, $lines, $terms] = CompanyContext::run($company, function () use ($call, $owner, $said, $subject): array {
-                $existing = InvoiceJob::draft($owner);
+            [$existing, $lines, $terms] = CompanyContext::run($company, function () use ($call, $owner, $target, $said, $subject): array {
+                $existing = $target ?? InvoiceJob::draft($owner);
 
                 return [$existing, $said === null ? null : SaidInvoiceLines::from($said), SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner))];
             });
@@ -187,9 +201,10 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($outcome->isError) {
             return $outcome;
         }
-        $aside = CompanyContext::run($run->turn->companyId, fn () => InvoiceJob::aside($draft));
+        // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
+        [$aside, $facts] = CompanyContext::run($run->turn->companyId, fn () => [InvoiceJob::aside($draft), $draft->refresh()->state === Document::DRAFT ? "\n\n".InvoiceDraftFacts::of($draft) : '']);
 
-        return $outcome->saying($outcome->text.$aside.$said);
+        return $outcome->saying($outcome->text.$aside.$said.$facts);
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

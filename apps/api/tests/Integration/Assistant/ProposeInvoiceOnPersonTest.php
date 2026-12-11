@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\InvoiceDraftText;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -96,7 +97,7 @@ beforeEach(function () {
         Turns::drainEvents();
         $result = ReplyTurns::results($model)[0];
 
-        return [explode("\n\nV tomto tahu", $result[0])[0], $result[1]];
+        return [InvoiceDraftText::of($result[0]), $result[1]];
     };
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()->whereRaw("payload->'command'->>'type' = ?", [IssueInvoiceCommand::NAME])->orderBy('created_at')->orderBy('id')->get()->all());
     // Koncepty faktur firmy: komu patří a verze.

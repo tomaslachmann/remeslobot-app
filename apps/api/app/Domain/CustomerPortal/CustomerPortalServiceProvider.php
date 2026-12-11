@@ -45,7 +45,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->tag([DocumentOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
-        $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => DocumentEventSource::first($app->make(EventLog::class), 'opened', DocumentOpened::class));
+        $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);

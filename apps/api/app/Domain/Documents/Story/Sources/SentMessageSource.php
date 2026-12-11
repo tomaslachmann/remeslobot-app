@@ -32,6 +32,6 @@ final readonly class SentMessageSource implements StorySource
         }
         $sent = $this->log->matching(MessageStatusChanged::class, ['status' => OutboundStatus::Sent->value], $message->id)[0] ?? null;
 
-        return $sent === null ? [] : [new StoryStep(self::KIND, $sent->occurredAt, channel: $message->channel)];
+        return $sent === null ? [] : [new StoryStep(self::KIND, $sent->occurredAt, $sent->seq, channel: $message->channel)];
     }
 }

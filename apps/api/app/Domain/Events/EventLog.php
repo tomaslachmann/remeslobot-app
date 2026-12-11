@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use LogicException;
 use stdClass;
 
@@ -185,20 +186,29 @@ final class EventLog
     }
 
     /**
-     * Události typu `$type` ve firmě z `CompanyContext::run()`, od nejstarší, jejichž payload obsahuje všechna pole
-     * `$payload` (shoda hodnot, ne schématu), a je-li zadán `$aggregateId`, jen nad tímto agregátem. Čtení pro příběh
-     * dokladu (#1511): co se s dokladem stalo, i když událost nese doklad jen v payloadu.
+     * Události typu `$type` ve firmě z `CompanyContext::run()`, od nejstarší (nejvýš `$limit`), jejichž textová pole
+     * payloadu mají všechna hodnoty z `$payload` (shoda `payload->>'pole' = hodnota`, aby dotaz seděl na částečné indexy
+     * nad výrazem, např. `domain_events_message_sent`), a je-li zadán `$aggregateId`, jen nad tímto agregátem. Čtení pro
+     * příběh dokladu (#1511): co se s dokladem stalo, i když událost nese doklad jen v payloadu.
      *
      * @param  class-string<EventType>  $type
-     * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $payload
      * @return list<StoredEvent>
      */
-    public function matching(string $type, array $payload = [], ?string $aggregateId = null): array
+    public function matching(string $type, array $payload = [], ?string $aggregateId = null, ?int $limit = null): array
     {
         CompanyContext::active();
-        $query = DB::table(self::TABLE)->where('type', $this->types->get($type)->name())->whereRaw('payload @> ?::jsonb', [Jsonb::encode((object) $payload)]);
+        $query = DB::table(self::TABLE)->where('type', $this->types->get($type)->name());
+        foreach ($payload as $field => $value) {
+            // Název pole je kód volajícího, ne vstup: do výrazu se vkládá, aby seděl na index.
+            preg_match('/^[a-z_]+$/', $field) === 1 || throw new InvalidArgumentException("Neplatné pole payloadu {$field}.");
+            $query->whereRaw("payload->>'{$field}' = ?", [$value]); // @phpstan-ignore argument.type (pole je ověřený identifikátor z kódu)
+        }
         if ($aggregateId !== null) {
             $query->where('aggregate_id', $aggregateId);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
         }
 
         return array_values(array_map(fn (stdClass $row) => StoredEvent::fromRow($row, $this->types), $query->orderBy('seq')->get()->all()));

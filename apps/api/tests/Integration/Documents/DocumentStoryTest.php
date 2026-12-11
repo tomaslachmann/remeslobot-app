@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -43,6 +44,9 @@ uses(CleanDatabase::class);
  * | zákazník otevřel portál dvakrát | `opened` jednou s prvním časem |
  * | platba zapsaná a stornovaná | `payment_recorded` a `payment_reversed`, bez částky |
  * | dobropis | `correction` s ID dobropisu |
+ * | dva dobropisy | dva kroky `correction`, každý s vlastním ID |
+ * | příběh samotného dobropisu | vystaveno, bez `correction` |
+ * | zpráva po odeslání neprošla (selhala) | `sent` není |
  * | zpráva ještě čeká na odeslání | `sent` není |
  * | koncept | 404 |
  * | cizí firma | 404 |
@@ -138,6 +142,39 @@ it('dobropis: krok s ID dobropisu', function () {
     $steps = ($this->get)($invoice)->assertOk()->json('steps');
 
     expect(array_column($steps, 'kind'))->toBe(['issued', 'correction'])->and($steps[1]['document_id'])->toBe($credit->data['document_id']);
+});
+
+it('dva dobropisy: dva kroky correction, každý s vlastním ID', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $first = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    $second = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    expect($first->ok() && $second->ok())->toBeTrue((string) ($first->reason ?? $second->reason));
+
+    $steps = ($this->get)($invoice)->assertOk()->json('steps');
+
+    expect(array_column($steps, 'kind'))->toBe(['issued', 'correction', 'correction'])
+        ->and(array_column(array_slice($steps, 1), 'document_id'))->toEqualCanonicalizing([$first->data['document_id'], $second->data['document_id']]);
+});
+
+it('příběh samotného dobropisu: vystaveno, bez kroku correction', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+
+    expect(($this->kinds)((string) $credit->data['document_id']))->toBe(['issued']);
+});
+
+it('zpráva, která po odeslání neprošla: krok sent není', function () {
+    Outbound::at('2026-11-26 10:00');
+    $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
+    $room = CreditNotes::room($this->company, $draft);
+    $proposal = Proposals::approval($this->company, $room, ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)], text: null);
+    CreditNotes::approveCard($this->company, $proposal);
+    Outbound::dispatch('2026-11-26 10:05');
+    expect(($this->kinds)($draft))->toBe(['issued', 'sent']);
+
+    CompanyActions::run($this->company, new RunStatement("update room_messages set status = 'failed' where direction = 'outbound'"));
+
+    expect(($this->kinds)($draft))->toBe(['issued']);
 });
 
 it('koncept, cizí firma a neexistující doklad jsou 404', function () {

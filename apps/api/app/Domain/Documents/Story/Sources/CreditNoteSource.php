@@ -20,14 +20,11 @@ final readonly class CreditNoteSource implements StorySource
 
     public function steps(Document $document): array
     {
-        $steps = [];
         /** @var list<string> $credits */
         $credits = Document::query()->where('original_document_id', $document->id)->where('state', Document::ISSUED)->pluck('id')->all();
-        foreach ($credits as $credit) {
-            $issued = $this->log->matching(DocumentIssued::class, aggregateId: $credit)[0] ?? null;
-            if ($issued !== null) {
-                $steps[] = new StoryStep(self::KIND, $issued->occurredAt, documentId: $credit);
-            }
+        $steps = [];
+        foreach ($this->log->latestOf(DocumentIssued::class, $credits) as $credit => $issued) {
+            $steps[] = new StoryStep(self::KIND, $issued->occurredAt, $issued->seq, documentId: $credit);
         }
 
         return $steps;

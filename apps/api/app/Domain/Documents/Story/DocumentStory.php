@@ -8,7 +8,7 @@ use LogicException;
 
 /**
  * Příběh vystaveného dokladu (#1511, story #51: „odesláno, otevřeno, zaplaceno“): kroky ze všech zdrojů
- * ({@see StorySource}) od nejstaršího s časy v pásmu firmy; kroky se stejným časem zůstanou v pořadí registrace zdrojů. Příběh
+ * ({@see StorySource}) od nejstaršího s časy v pásmu firmy; kroky se stejným časem jdou podle pořadí událostí v logu. Příběh
  * se jen čte z logu událostí a dokladů, nic nezapisuje. Koncept příběh nemá.
  */
 final readonly class DocumentStory
@@ -30,8 +30,8 @@ final readonly class DocumentStory
         foreach ($this->sources as $source) {
             array_push($steps, ...$source->steps($document));
         }
-        // Řazení PHP je stabilní: stejný čas drží pořadí registrace.
-        usort($steps, fn (StoryStep $a, StoryStep $b) => $a->at <=> $b->at);
+        // `occurred_at` je čas transakce, kroky z téže transakce mají stejný čas: rozhoduje pořadí v logu.
+        usort($steps, fn (StoryStep $a, StoryStep $b) => [$a->at, $a->seq] <=> [$b->at, $b->seq]);
 
         $timezone = Company::current()->timezone->name;
 

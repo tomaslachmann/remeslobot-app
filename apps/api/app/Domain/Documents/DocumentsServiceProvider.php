@@ -23,6 +23,7 @@ use App\Domain\Documents\Rendering\RenderIssuedDocuments;
 use App\Domain\Documents\Story\DocumentStory;
 use App\Domain\Documents\Story\Sources\CreditNoteSource;
 use App\Domain\Documents\Story\Sources\DocumentEventSource;
+use App\Domain\Documents\Story\Sources\PaymentEventSource;
 use App\Domain\Documents\Story\Sources\SentMessageSource;
 use App\Domain\Documents\Story\StorySource;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
@@ -72,11 +73,11 @@ final class DocumentsServiceProvider extends ServiceProvider
 
         // Příběh vystaveného dokladu (#1511): kroky čte z logu událostí; zdroje jsou moduly pod tagem.
         $sources = [
-            'issued' => fn (Application $app) => DocumentEventSource::first($app->make(EventLog::class), 'issued', DocumentIssued::class),
-            'pdf_ready' => fn (Application $app) => DocumentEventSource::first($app->make(EventLog::class), 'pdf_ready', DocumentPdfRendered::class),
+            'issued' => fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'issued', DocumentIssued::class),
+            'pdf_ready' => fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'pdf_ready', DocumentPdfRendered::class),
             'sent' => fn (Application $app) => new SentMessageSource($app->make(EventLog::class)),
-            'payment_recorded' => fn (Application $app) => DocumentEventSource::each($app->make(EventLog::class), 'payment_recorded', PaymentRecorded::class),
-            'payment_reversed' => fn (Application $app) => DocumentEventSource::each($app->make(EventLog::class), 'payment_reversed', PaymentReversed::class),
+            'payment_recorded' => fn (Application $app) => new PaymentEventSource($app->make(EventLog::class), 'payment_recorded', PaymentRecorded::class),
+            'payment_reversed' => fn (Application $app) => new PaymentEventSource($app->make(EventLog::class), 'payment_reversed', PaymentReversed::class),
             'correction' => fn (Application $app) => new CreditNoteSource($app->make(EventLog::class)),
         ];
         foreach ($sources as $step => $make) {

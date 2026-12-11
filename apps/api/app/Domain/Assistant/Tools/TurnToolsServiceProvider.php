@@ -75,6 +75,9 @@ use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTo
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
@@ -230,6 +233,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
         CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
         $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
+        $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
+        PersonOperations::bind($this->app, PersonOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).

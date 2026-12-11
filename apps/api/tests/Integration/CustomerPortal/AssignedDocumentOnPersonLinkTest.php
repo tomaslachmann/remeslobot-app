@@ -11,9 +11,11 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -87,6 +89,15 @@ function assignedOnLinkAssign(Company $company, string $document, string $job): 
     expect($result->ok())->toBeTrue((string) $result->reason);
 }
 
+/** Vystavený dobropis k faktuře `$invoice` (o hodinu práce méně); vrací jeho ID. */
+function assignedOnLinkCredit(Company $company, string $invoice): string
+{
+    $credit = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+
+    return (string) $credit->data['document_id'];
+}
+
 function assignedOnLinkRender(): void
 {
     test()->artisan('events:work', ['--once' => true])->assertSuccessful();
@@ -109,8 +120,10 @@ function assignedOnLinkOpenings(Company $company, string $document): array
 it('přiřazená faktura zůstane na odkazu na člověka s QR a PDF, jiná faktura téže zakázky ani cizí ne', function () {
     $scene = assignedOnLinkScene($this->company);
     $foreign = CreditNotes::invoice($this->company);
-    PersonDocuments::move($this->company, $foreign, People::create($this->company, 'Eva Cizí', '+420777000333'));
+    $eva = People::create($this->company, 'Eva Cizí', '+420777000333');
+    PersonDocuments::move($this->company, $foreign, $eva);
     $token = assignedOnLinkToken($this->company, $scene['customer']);
+    $evaLink = assignedOnLinkToken($this->company, $eva);
 
     assignedOnLinkAssign($this->company, $scene['direct'], $scene['job']);
     assignedOnLinkRender();
@@ -121,6 +134,8 @@ it('přiřazená faktura zůstane na odkazu na člověka s QR a PDF, jiná faktu
     $this->get("/p/{$token}?pdf={$scene['direct']}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
     $this->get("/p/{$token}?pdf={$scene['onJob']}")->assertStatus(303)->assertRedirect("/p/{$token}");
     $this->get("/p/{$token}?pdf={$foreign}")->assertStatus(303)->assertRedirect("/p/{$token}");
+    $this->get("/p/{$evaLink}")->assertOk()->assertDontSee(assignedOnLinkNumber($this->company, $scene['direct']));
+    expect(CompanyContext::run($this->company->id, fn () => DB::table('portal_link_documents')->count()))->toBe(1);
 });
 
 it('odkaz zakázky ukáže přiřazenou fakturu jako ostatní doklady zakázky', function () {
@@ -200,4 +215,69 @@ it('po sloučení lidí odkaz i přiřazená faktura přejdou na výsledného a 
 
     $this->get("/p/{$token}")->assertOk()->assertSee(assignedOnLinkNumber($this->company, $direct));
     $this->get("/p/{$token}?pdf={$direct}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+});
+
+it('po změně zákazníka zakázky mimo aplikaci odkaz na člověka přiřazenou fakturu ani PDF neukáže (fail-closed)', function () {
+    $scene = assignedOnLinkScene($this->company);
+    $token = assignedOnLinkToken($this->company, $scene['customer']);
+    assignedOnLinkAssign($this->company, $scene['direct'], $scene['job']);
+    assignedOnLinkRender();
+    $other = People::create($this->company, 'Jan Nový', '+420777000444');
+
+    // Aplikace změnu zákazníka zakázky s vystaveným dokladem odmítne; filtr hlídá i zásah mimo ni.
+    $refused = Jobs::run($this->company, new ChangeJobCustomer($scene['job'], $other, Jobs::load($this->company, $scene['job'])->version));
+    expect($refused->data['code'] ?? null)->toBe('customer_change_blocked');
+    DB::connection(Connections::OWNER)->update('update jobs set customer_person_id = ? where company_id = ? and id = ?', [$other, $this->company->id, $scene['job']]);
+
+    $this->get("/p/{$token}")->assertOk()->assertDontSee(assignedOnLinkNumber($this->company, $scene['direct']));
+    $this->get("/p/{$token}?pdf={$scene['direct']}")->assertStatus(303)->assertRedirect("/p/{$token}");
+});
+
+it('odkaz A živý při přiřazení fakturu nese i po odvolání, odkaz B vydaný potom ji neukáže', function () {
+    $scene = assignedOnLinkScene($this->company);
+    $first = app(PortalLinks::class)->open(assignedOnLinkToken($this->company, $scene['customer'])) ?? throw new LogicException('Odkaz neplatí.');
+    assignedOnLinkAssign($this->company, $scene['direct'], $scene['job']);
+    expect(app(PortalLinks::class)->revoke(Actor::tradesman($this->company->id, $this->user->id), $first->id)->ok())->toBeTrue();
+
+    $second = assignedOnLinkToken($this->company, $scene['customer']);
+
+    $this->get("/p/{$second}")->assertOk()->assertDontSee(assignedOnLinkNumber($this->company, $scene['direct']));
+    $this->get("/p/{$second}?pdf={$scene['direct']}")->assertStatus(303)->assertRedirect("/p/{$second}");
+    $kept = CompanyContext::run($this->company->id, fn () => array_map(fn ($document) => $document->id, PortalLink::query()->findOrFail($first->id)->issuedDocuments()));
+    expect($kept)->toBe([$scene['direct']]);
+});
+
+it('dobropis vystavený už před přiřazením jde s fakturou a odkaz na člověka ukáže oba', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $job = (string) DocumentDrafts::load($this->company, $invoice)->job_id;
+    $customer = CompanyContext::run($this->company->id, fn () => JobCustomer::of($job));
+    $credit = assignedOnLinkCredit($this->company, $invoice);
+    foreach ([$invoice, $credit] as $document) {
+        PersonDocuments::move($this->company, $document, $customer);
+    }
+    $token = assignedOnLinkToken($this->company, $customer);
+
+    assignedOnLinkAssign($this->company, $invoice, $job);
+    assignedOnLinkRender();
+
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder([assignedOnLinkNumber($this->company, $invoice), assignedOnLinkNumber($this->company, $credit)]);
+    $this->get("/p/{$token}?pdf={$credit}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+});
+
+it('dobropis k přiřazené faktuře vystavený až po přiřazení odkaz na člověka ukáže, jinou novou fakturu zakázky ne', function () {
+    $scene = assignedOnLinkScene($this->company);
+    $token = assignedOnLinkToken($this->company, $scene['customer']);
+    assignedOnLinkAssign($this->company, $scene['direct'], $scene['job']);
+
+    $credit = assignedOnLinkCredit($this->company, $scene['direct']);
+    $later = assignedOnLinkInvoice($this->company, $scene['job']);
+    assignedOnLinkRender();
+
+    // Dobropis má vlastní číselnou řadu, takže čísla faktur a dobropisu se překrývají; co stránka ukazuje, říká odkaz.
+    $link = app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.');
+    $shown = CompanyContext::run($this->company->id, fn () => array_map(fn ($document) => $document->id, $link->issuedDocuments()));
+    expect($shown)->toBe([$scene['direct'], $credit]);
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder([assignedOnLinkNumber($this->company, $scene['direct']), assignedOnLinkNumber($this->company, $credit)]);
+    $this->get("/p/{$token}?pdf={$credit}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $this->get("/p/{$token}?pdf={$later}")->assertStatus(303)->assertRedirect("/p/{$token}");
 });

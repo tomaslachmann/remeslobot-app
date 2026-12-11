@@ -25,7 +25,7 @@ final class PortalOpenings extends NamedRegistry
      */
     public function record(PortalLink $link): void
     {
-        // TODO(#1907): otevření dokladů přes odkaz na člověka (bez zakázky) se zatím nezapisuje.
+        // TODO(#1915): otevření dokladů přes odkaz na člověka (bez zakázky) se zatím nezapisuje.
         $link->withJob(function (string $jobId) use ($link): void {
             $actor = CompanyContext::run($link->company_id, fn () => $this->unopened($jobId) === [] ? null : app(PortalLinks::class)->actor($link));
             if ($actor !== null) {

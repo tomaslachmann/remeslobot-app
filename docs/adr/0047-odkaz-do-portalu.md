@@ -54,7 +54,7 @@ Faktura smí být na člověka bez zakázky (ADR 0002). Zakladatel 9. 12. 2026 z
 - **Kroky zakázky nejdou.** Termín ani nabídka přes odkaz na člověka nejdou, ani u zakázky téhož zákazníka. Strop aktéra je bez zakázky fail-closed (`VerdictCeiling::withoutJob()`): akci, která deklaruje zakázku (`ConcernsJob`), odmítne `outside_ceiling_scope`.
 - **Platnost.** Odkaz na člověka platí, dokud ho nikdo neodvolá. Lhůta 90 dní po konci platí jen pro odkaz zakázky; odkaz na člověka žádnou zakázku, od jejíhož konce by běžela, nemá.
 - **Sloučení lidí.** Odkaz přejde na výsledného člověka, doklady bez zakázky sloučeného ale zatím zůstanou u sloučeného a stránka je neukáže (#1882).
-- **Vydání a odeslání.** Zprávu s odkazem posílá vlastník dokladu: u faktury bez zakázky dostane zákazník po souhlasu na kartě odkaz na sebe stejnou SMS jako u zakázky (#1907). „Nepište mi“ i chybějící kontakt platí stejně. Zápis „otevřel“ přes odkaz na člověka řeší #1915.
+- **Vydání a odeslání.** Zprávu s odkazem posílá vlastník dokladu: u faktury bez zakázky dostane zákazník po souhlasu na kartě odkaz na sebe stejnou SMS jako u zakázky (#1907). „Nepište mi“ i chybějící kontakt platí stejně. Odkaz na člověka je na firmu jeden: další zpráva použije jeho platný neodvolaný odkaz a nový vznikne, až když žádný platný není (po odvolání; rozhodnutí orchestrátora 11. 12. 2026). Zápis „otevřel“ přes odkaz na člověka řeší #1915.
 
 ## Zvažované možnosti
 

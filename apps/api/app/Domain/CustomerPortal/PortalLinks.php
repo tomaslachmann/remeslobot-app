@@ -66,7 +66,8 @@ final readonly class PortalLinks
      * ({@see DerivedLinkTokens}; #277), a vrátí ID odkazu. Pro zprávu, která odkaz nese jako záznam
      * a adresu složí až při odeslání ({@see self::messageUrl()}): token není v návratové hodnotě, databázi ani záznamu
      * příkazu, server drží jen jeho otisk jako u náhodného odkazu. ID odkazu je z firmy a klíče `$idempotencyKey`,
-     * takže opakování i souběh pod týmž klíčem mají týž vstup a vrátí týž odkaz, i po odmítnutí.
+     * takže opakování i souběh pod týmž klíčem mají týž vstup a vrátí týž odkaz, i po odmítnutí. Má-li člověk platný
+     * odkaz na sebe, vrátí se jeho ID a nový nevznikne ({@see PortalLink::liveTwin()}).
      *
      * @throws Rejection akce odmítla (třída rizika, člověk mimo zakázku, sloučený člověk)
      */
@@ -78,7 +79,7 @@ final readonly class PortalLinks
             throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Odkaz do portálu se nepodařilo vydat.', $result->data);
         }
 
-        return $linkId;
+        return is_string($result->data['link_id'] ?? null) ? $result->data['link_id'] : $linkId;
     }
 
     /**

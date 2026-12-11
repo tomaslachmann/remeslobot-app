@@ -22,7 +22,8 @@ use App\Domain\People\Merge\UnmergedPerson;
  * ({@see PortalLink::withJob()}). Nese jen otisk tokenu: token vyrábí a vrací jen {@see PortalLinks::issue()}, proto
  * je akce vnitřní. Odkaz dává přístup k zakázce nebo dokladům člověka, takže ho zákazník sám nezaloží (ani přes text
  * zprávy) a parťák ho bez povolené oblasti jen navrhne. Jiný člověk než zákazník nebo kontaktní osoba zakázky je
- * odmítnutí, člověk nebo zakázka jiné firmy 404, sloučený člověk `person_merged`.
+ * odmítnutí, člověk nebo zakázka jiné firmy 404, sloučený člověk `person_merged`. Odkaz na člověka je na firmu jeden:
+ * má-li člověk platný odkaz bez zakázky, akce nový nezaloží a vrátí v `link_id` ten ({@see PortalLink::liveTwin()}).
  */
 final readonly class IssuePortalLink implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
@@ -52,6 +53,11 @@ final readonly class IssuePortalLink implements Action, ConcernsCustomer, Confir
             throw new Rejection(self::NOT_RECIPIENT, 'Odkaz do portálu jde poslat jen zákazníkovi zakázky nebo její kontaktní osobě.');
         }
         $link->job_id = $job?->id;
+        // Platný odkaz téhož vlastníka (jen odkaz na člověka) se použije znovu: nic nového nevznikne, token zná volající.
+        $twin = $link->liveTwin();
+        if ($twin !== null) {
+            return ['link_id' => $twin->id];
+        }
 
         $link->save();
         $context->record(PortalLinkIssued::class, $this->linkId, ['job_id' => $link->job_id, 'person_id' => $person->id]);

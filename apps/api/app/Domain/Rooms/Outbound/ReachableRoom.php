@@ -2,25 +2,32 @@
 
 namespace App\Domain\Rooms\Outbound;
 
-use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Actions\Actor;
 
 /**
- * Jediná definice „zákazníkovi teď je kudy napsat“ (#1599, #1602): člověk má místnost a ta má kanál pro odpověď
- * ({@see CustomerOutbox::offer()}). Čte ji nabídka termínu kartou (`offer_appointment`), karta se zrušením termínu
- * i zrušení termínu bez zprávy, které bez kanálu zákazník stejně dostat nemůže. Čte ve firmě volajícího (RLS).
- *
- * TODO(#1926): zákazník bez místnosti, který má zapsaný kontakt, je tu dál nedosažitelný; zpráva s odkazem do portálu
- * už jde přes {@see PersonContact} (#1921), termíny a zpráva z věty ještě ne.
+ * Jediná definice „zákazníkovi teď je kudy napsat“ (#1599, #1602) pro karty se zprávou za řemeslníka: nabídku termínu
+ * (`offer_appointment`), přesun (`reschedule_appointment`), kartu se zrušením termínu, zprávu z věty
+ * (`draft_customer_message`) i zrušení termínu bez zprávy, které bez kanálu zákazník stejně dostat nemůže.
+ * Dosažitelnost je dosažitelnost člověka ({@see PersonContact::offer()}): člověk, který psal, kanálem své místnosti,
+ * kdo ještě nenapsal, na zapsaný kontakt (#1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
+ * jinak.“). Čte ve firmě volajícího (RLS).
  */
 final readonly class ReachableRoom
 {
-    public function __construct(private CustomerOutbox $outbox) {}
+    public function __construct(private PersonContact $contact) {}
 
-    /** Místnost člověka `$personId`, kudy mu teď jde napsat, nebo `null`. */
-    public function of(?string $personId): ?string
+    /** Jde člověku `$personId` teď napsat? */
+    public function reaches(?string $personId): bool
     {
-        $room = $personId === null ? null : RoomCustomer::roomIdOfPerson($personId);
+        return $personId !== null && $this->contact->offer($personId)->replyChannel !== null;
+    }
 
-        return $room !== null && $this->outbox->offer($room)->replyChannel !== null ? $room : null;
+    /**
+     * Místnost, kudy člověku `$personId` teď napsat, jako předmět karty se zprávou; když ji ještě nemá, založí ji
+     * pod klíčem `$idempotencyKey` ({@see PersonContact::room()}). `null`, když mu napsat nejde.
+     */
+    public function open(Actor $actor, ?string $personId, string $idempotencyKey): ?string
+    {
+        return $personId !== null && $this->reaches($personId) ? $this->contact->room($actor, $personId, $idempotencyKey) : null;
     }
 }

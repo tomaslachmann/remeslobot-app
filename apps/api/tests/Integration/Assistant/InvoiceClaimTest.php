@@ -11,12 +11,17 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Steps\AssistantStep;
+use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -31,23 +36,27 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Tvrzení `invoice` a nástroj `list_documents_without_job` přes šev tahu s fake modelem (#1919): zákazník se zeptá na
- * svou fakturu a Bára mu řekne částku a splatnost, kterou do věty skládá kód ze zapečetěného dokladu. Tvrzení nemá
- * oblast v registru oblastí, takže ho dohoda nepovolí: odpověď s fakturou jde vždy na kartu a odejde po schválení
- * (review #1923 L1). Faktura `CreditNotes::INVOICE` je na 15 130 Kč převodem, vystavená 5. 11. 2026; „dnes“ je
- * pondělí 9. 11. 2026. Brána tu jede se skutečnými dohodami, bez náhrady povolení.
+ * svou fakturu a Bára mu řekne částku a splatnost, kterou do věty skládá kód ze zapečetěného dokladu. Tvrzení patří do
+ * oblasti peněz (#1930, zakladatel 11. 12. 2026: „Rovnou sama, jako dohoda (Doporučeno)“): s výchozími dohodami nové
+ * firmy odpověď odejde rovnou, bez dohody o penězích jde na kartu a odejde po schválení. Faktura `CreditNotes::INVOICE`
+ * je na 15 130 Kč převodem, vystavená 5. 11. 2026; „dnes“ je pondělí 9. 11. 2026. Brána tu jede se skutečnými dohodami,
+ * bez náhrady povolení.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „kolik mám zaplatit za tu fakturu?“ (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
+ * | výchozí dohody nové firmy (faktura bez zakázky i u zakázky) | odejde rovnou, řemeslník oznámení, krok v deníku |
+ * | výchozí dohoda o penězích ukončená, změněná na „zeptej se“, nebo „zeptej se“ jen u tohoto zákazníka | karta |
+ * | „kolik mám zaplatit za tu fakturu?“ bez dohod (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
  * | totéž u faktury zakázky | stejně |
  * | část zaplacená nebo dobropisovaná | k částce a splatnosti „k úhradě zbývá X“ |
  * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „k úhradě už nic nezbývá“ |
  * | mezi kartou a schválením přišla platba | odpověď neodejde |
  * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept, vymyšlené nebo neplatné id | nic: rada zjistit doklady nástrojem |
- * | kontaktní osoba zakázky se ptá na fakturu zakázky | nic, stejná rada |
+ * | kontaktní osoba zakázky se ptá na fakturu zakázky, i s výchozími dohodami | nic, stejná rada |
  * | `list_documents_without_job` | jen doklady zákazníka místnosti bez zakázky, bez částky |
  */
 
@@ -116,6 +125,39 @@ it('faktura bez zakázky i u zakázky: odpověď jde na kartu, po schválení od
     ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
 
+it('s výchozími dohodami nové firmy odejde částka a splatnost rovnou: bez karty, řemeslník dostane oznámení a krok je v deníku', function (bool $moved) {
+    $id = ($this->invoice)(moved: $moved);
+    invoiceClaimDefaults($this->scene);
+
+    [, $room] = ($this->ask)($id);
+    Turns::drainEvents();
+    $bodies = ($this->bodies)($room);
+    $steps = CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('kind', StepKind::Did)->get()->map(fn (AssistantStep $step) => $step->result['room_id'] ?? null)->all());
+
+    expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')->not->toContain('gate_decision:propose')
+        ->and($bodies)->toHaveCount(1)
+        ->and($bodies[0])->toEndWith('Faktura je na '.INVOICE_CLAIM_PHRASE.'.')
+        ->and(array_column(HoldTurns::otherProposals($this->scene), 0))->toBe(['notice'])
+        ->and($steps)->toBe([$room]);
+})->with(['bez zakázky' => true, 'u zakázky' => false]);
+
+it('po zákazu dohody o penězích jde odpověď s fakturou zase na kartu', function (Closure $forbid) {
+    $id = ($this->invoice)(moved: true);
+    $money = invoiceClaimDefaults($this->scene);
+    // Konec verze dohody musí být po jejím začátku; čas testu stojí.
+    $this->travel(1)->minutes();
+    $forbid($money);
+
+    [, $room] = ($this->ask)($id);
+
+    expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify');
+    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
+})->with([
+    'výchozí dohoda o penězích ukončená' => [fn (string $money) => expect(CompanyActions::run(test()->scene->company, new EndRule($money), actor: Rules::tradesman(test()->scene->company))->ok())->toBeTrue()],
+    'firma: o penězích se nejdřív zeptej' => [fn (string $money) => Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'money'], supersedes: $money))],
+    'jen u tohoto zákazníka: zeptej se' => [fn () => Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'person', test()->scene->customerId, Rules::COMPOSED, ['level' => AutonomyKind::ASK]))],
+]);
+
 it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že už nic', function (Closure $settle, string $rest) {
     // Faktura u zakázky: dobropis jde jen k dokladu u téže zakázky nebo téhož člověka.
     $id = ($this->invoice)();
@@ -181,8 +223,9 @@ it('cizí doklad, dobropis, koncept ani vymyšlené id oporu nedají: rada zjist
     }],
 ]);
 
-it('kontaktní osoba zakázky se ptá na fakturu zakázky: nic, stejná rada', function () {
+it('kontaktní osoba zakázky se ptá na fakturu zakázky: nic, stejná rada, i s výchozími dohodami', function () {
     $id = ($this->invoice)();
+    invoiceClaimDefaults($this->scene);
     Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, People::create($this->scene->company, 'Eva Nováková', '777123457')));
 
     [$model, $room] = ($this->ask)($id, '777123457', ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
@@ -209,6 +252,17 @@ it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez za
             ['id' => $own, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'payable'],
         ]]);
 });
+
+/** Firma scény `$scene` dostane výchozí dohody nové firmy jako při registraci; vrátí ID verze výchozí dohody o penězích. */
+function invoiceClaimDefaults(Appointments $scene): string
+{
+    $ids = array_map(fn ($agreement) => Rules::id(CompanyActions::run($scene->company, $agreement, actor: $scene->tradesman())), app(DefaultAgreements::class)->forNewCompany());
+    Turns::drainEvents();
+    $money = array_values(array_filter($ids, fn (string $id) => Rules::version($scene->company, $id)->canonical_sentence === 'Ve věcech o penězích jednej sama a dej vědět.'));
+    expect($money)->toHaveCount(1);
+
+    return $money[0];
+}
 
 /** Ruční platba řemeslníka k dokladu `$id` (`null` = celý zbytek). */
 function invoiceClaimPay(string $id, ?int $amount): void

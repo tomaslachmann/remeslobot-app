@@ -225,8 +225,8 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ->and($withVersions[2]['version_id'])->toBeNull()
         ->and($overview(new RuleTarget))->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-            // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613).
-            ['area' => 'money', 'level' => 'alone', 'allows' => false],
+            // Oblast peněz deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
+            ['area' => 'money', 'level' => 'alone', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe([
             ['area' => 'appointments', 'level' => 'ask', 'allows' => false],

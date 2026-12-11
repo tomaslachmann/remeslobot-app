@@ -124,11 +124,16 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     /**
      * Nová firma: ve věcech o termínech jedná sama a dá vědět, pro celou firmu (#1791; zakladatel 5. 12. 2026
      * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
-     * (Doporučeno)“). Peníze a zprávy výchozí dohodu nemají, Bára se v nich zeptá.
+     * (Doporučeno)“). Stejně ve věcech o penězích, kam patří jen částka a splatnost vystavené faktury v odpovědi
+     * zákazníkovi (#1930; zakladatel 11. 12. 2026: „Rovnou sama, jako dohoda (Doporučeno)“). Zprávy výchozí dohodu
+     * nemají, Bára se v nich zeptá.
      */
     public function defaults(): array
     {
-        return [['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => 'appointments']]];
+        return array_map(
+            fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
+            ['appointments', 'money'],
+        );
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

@@ -53,14 +53,14 @@ function drawerRuleProposal(mixed $test, string $sentence): string
     ));
 }
 
-it('nová firma: jen výchozí dohoda o termínech, žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
+it('nová firma: jen výchozí dohody o termínech a penězích, žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
     // Zakladatel 9. 12. 2026: oblast bez dohody se ukáže jako „vždy se zeptá“ (úroveň ask), ne jako chybějící.
     expect($agreements->json('autonomy'))->toBe([
         ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-        ['area' => 'money', 'level' => 'ask', 'allows' => false],
+        ['area' => 'money', 'level' => 'do_and_tell', 'allows' => true],
         ['area' => 'messages', 'level' => 'ask', 'allows' => false],
     ])
         // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
@@ -171,13 +171,13 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    // Výchozí dohoda registrace (#1791).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 1]);
+    // Výchozí dohody registrace (#1791, #1930).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 2]);
 
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
     Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 3]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 4]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

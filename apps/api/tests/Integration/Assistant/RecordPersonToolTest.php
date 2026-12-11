@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\People\Actions\RecordUnverifiedContact;
@@ -45,7 +46,7 @@ function recordPersonNovakForms(): array
 /** Tah, ve kterém model zavolá `record_person`; vrátí výsledek pro model. */
 function recordPersonCall(Appointments $scene, array $input, string $said = 'Zapiš si Jana Nováka, 606 111 222.'): array
 {
-    $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(RecordPersonTool::NAME, $input, id: 'call_person'), Reply::withText('Hotovo.')]);
+    $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(RecordPersonTool::NAME, ['operation' => RecordOperation::NAME, ...$input], id: 'call_person'), Reply::withText('Hotovo.')]);
     $result = array_last($model->prompts()[1]->messages)->content[0];
 
     return ['text' => $result->content, 'error' => $result->isError];
@@ -96,7 +97,7 @@ it('číslo, které má jiný člověk, nic nezaloží a výsledek jmenuje vlast
     $result = recordPersonCall($scene, ['name' => 'Jan Novák', 'phone' => '606 111 222', ...recordPersonNovakForms()]);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toBe(sprintf(RecordPersonTool::TAKEN_BY_NEW, "Karel Dvořák (+420 606 111 222) (person_id {$owner})"))
+        ->and($result['text'])->toBe(sprintf(RecordOperation::TAKEN_BY_NEW, "Karel Dvořák (+420 606 111 222) (person_id {$owner})"))
         ->and(People::count($scene->company))->toBe($before)
         ->and(recordPersonSteps($scene))->toBe([]);
 });
@@ -145,7 +146,7 @@ it('kontakt, který člověk už má, nic nezmění a krok v deníku nepřidá',
 
 it('tah, který spadl až po založení, obnovený druhým tahem téže věty: původní výsledek, bez jmenovce i druhého člověka', function () {
     $scene = Appointments::scene();
-    $call = fn (): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['name' => 'Jan Novák', 'phone' => '606 111 222', ...recordPersonNovakForms()], id: 'call_person');
+    $call = fn (): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['operation' => RecordOperation::NAME, 'name' => 'Jan Novák', 'phone' => '606 111 222', ...recordPersonNovakForms()], id: 'call_person');
     FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Zapiš si Jana Nováka, 606 111 222.']);
     // Výsledek volání se nezapíše, takže obnova volání nástroje pustí znovu (ne jen přehraje z paměti).
@@ -187,7 +188,7 @@ it('dva Novákové: jméno nic nezmění a vrátí oba na výběr, nový až s n
     $candidates = json_decode(explode("\n\n", $result['text'])[0], true)['body']['candidates'];
 
     expect(array_column($candidates, 'person_id'))->toEqualCanonicalizing([$jan, $petr])
-        ->and($result['text'])->toEndWith(RecordPersonTool::NAMESAKES)
+        ->and($result['text'])->toEndWith(RecordOperation::NAMESAKES)
         ->and(People::count($scene->company))->toBe($before)
         ->and(People::load($scene->company, $jan)['identifiers'])->toBe(['phone:+420602333444']);
 
@@ -216,6 +217,6 @@ it('bez jména i kontaktu, nebo se dvěma kontakty pro existujícího, nic nezap
 
     expect($result)->toBe(['text' => $text, 'error' => true]);
 })->with([
-    'nic' => [['kind' => 'individual'], RecordPersonTool::NOTHING],
-    'dva kontakty existujícímu' => [['person_id' => 'CUSTOMER', 'phone' => '606 111 222', 'email' => 'a@b.cz'], RecordPersonTool::ONE_CONTACT],
+    'nic' => [['kind' => 'individual'], RecordOperation::NOTHING],
+    'dva kontakty existujícímu' => [['person_id' => 'CUSTOMER', 'phone' => '606 111 222', 'email' => 'a@b.cz'], RecordOperation::ONE_CONTACT],
 ]);

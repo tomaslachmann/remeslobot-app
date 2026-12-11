@@ -5,11 +5,13 @@ namespace App\Domain\Assistant\Tools\SaveJobAddress;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Geocoding;
 use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\TurnKey;
+use Closure;
 
 /**
  * Uložení adresy k zakázce s nabídkou míst z mapy (#866, zakladatel v #818: „Hned neověřená“, „Pamatovat nabídnuté“):
@@ -48,6 +50,40 @@ final readonly class GeocodedJobSite
         }
 
         return new self($result, $candidates, $found->status);
+    }
+
+    /** Potvrdí místo z nabídky zakázky pod klíčem `$key`; text adresy se nemění. */
+    public static function confirm(ToolRun $run, string $jobId, string $placeId, string $key): Result
+    {
+        return app(Actions::class)->run($run->actor(), new SetJobSite($jobId, null, $placeId), $key);
+    }
+
+    /**
+     * Věta pro model podle toho, jak uložení dopadlo (akce prošla): ověřená adresa, nabídka míst, na mapě nenalezená,
+     * nebo ověření nedostupné. Znění určuje nástroj (komu a co říct dál), tohle je jen rozhodnutí podle stavu
+     * geokódování, na jednom místě pro všechny nástroje, které adresu ukládají.
+     *
+     * @param  Closure(list<AddressCandidate>): string  $offered  dostane nabídku míst, ke které složí větu ({@see self::offerLines()})
+     */
+    public function report(string $verified, Closure $offered, string $notFound, string $unavailable): string
+    {
+        return match (true) {
+            ($this->result->data['verified'] ?? false) === true => $verified,
+            $this->candidates !== [] => $offered($this->candidates),
+            $this->status === GeocodingStatus::NotFound => $notFound,
+            default => $unavailable,
+        };
+    }
+
+    /**
+     * Návrhy pro Báru k porovnání, jeden na řádek. Popisek je text poskytovatele, proto jde na jeden řádek bez
+     * řídicích znaků a nikam se neukládá.
+     *
+     * @param  list<AddressCandidate>  $candidates
+     */
+    public static function offerLines(array $candidates): string
+    {
+        return implode("\n", array_map(fn (AddressCandidate $candidate) => '- '.TradesmanProfile::clean($candidate->label)." (place_id {$candidate->placeId})", $candidates));
     }
 
     /**

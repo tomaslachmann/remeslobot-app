@@ -152,9 +152,9 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, bez ní mezi
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů.
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id', 'person_id'],
-    // Jen režim řemeslníka (#1563): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
-    // jméno, druh, role, kontakt a tvary; místnost ani zákazníka neurčují (`person()` vrací `null`).
-    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'person_id', 'phone', 'role', 'short_name'],
+    // Jen režim řemeslníka (#1563, #1566): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
+    // jméno, druh, role, kontakt a tvary, `operation` je zápis nebo odebrání kontaktu; místnost ani zákazníka neurčují (`person()` vrací `null`).
+    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
@@ -186,6 +186,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
+    // Jen režim řemeslníka (#1575): zakázku ověří kód ve firmě tahu (RLS), zákazníka dává zakázka, ne model; místnost neurčuje.
+    'update_job' => ['address', 'job_id', 'place_id', 'title'],
     'update_job_brief' => ['about', 'job_id', 'open'],
     // Jen porada Hlídače (#263): druh a ID člověka (místnost) nebo zakázky, nad kterými se má zamyslet jejich vlastní tah.
     // Je to jediný nástroj, kde model subjekt jmenuje; kód ověří, že je ve firmě tahu, a nic neposílá (třída rizika Free).

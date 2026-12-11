@@ -64,7 +64,7 @@ use Tests\Support\Proposals;
  * | zákazník má víc zakázek | nic se nezaloží; nabídka otevřených a nejvýš 3 naposledy dokončených, počet všech; Bára se zeptá |
  * | zákazník má jen zrušené a ztracené zakázky | nic se nezaloží; nabídka nejvýš 3 naposledy založených, ať není prázdná |
  * | job_id jako adresa `jobs/…` vedle jména | zakázka z adresy; neplatné job_id nespadne na jméno, Bára dostane, že zakázku nenajde |
- * | zákazník nemá žádnou zakázku | nic se nezaloží, Bára dostane, že fakturu bez zakázky zatím neumí (#1659) |
+ * | zákazník nemá žádnou zakázku | koncept na člověka a karta (#1880, `ProposeInvoiceOnPersonTest`) |
  * | čekající koncept téže zakázky | použije se, nová karta nahradí starou; víc konceptů: nejstarší |
  * | přepsaný koncept bez dřívější položky (z ceníku, volné, jedné ze dvou stejného názvu) | Bára dostane výčet zmizelých položek z kódu; jiná cena téže položky zmizení není |
  * | řečená cena u položky ceníku | platí (`said`); rovná ceníku je cena ceníku (`price_list`) |
@@ -102,7 +102,7 @@ beforeEach(function () {
     ];
     // Řemeslník napíše větu a Bára zavolá nástroj s každým vstupem; vrátí výsledky nástroje [text, chyba].
     $this->call = function (array ...$inputs): array {
-        $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(ProposeInvoiceTool::NAME, ['job_id' => null, 'name' => 'Jan Novák', 'person_id' => null, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input], id: "call_invoice_{$i}"), $inputs, array_keys($inputs));
+        $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(ProposeInvoiceTool::NAME, ['job_id' => null, 'name' => 'Jan Novák', 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input], id: "call_invoice_{$i}"), $inputs, array_keys($inputs));
         $model = FakeModel::swap([...$calls, Reply::withText('Máš to na kartě.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novákovi fakturuj podlahu.']);
         TradesmanTurns::run($this->scene);
@@ -122,7 +122,7 @@ beforeEach(function () {
     $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($company->id, $this->scene->workerId));
     $this->direct = function () use ($run): ToolOutcome {
-        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_restored', ProposeInvoiceTool::NAME, (string) json_encode(['job_id' => $this->job, 'name' => null, 'person_id' => null, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])), $run);
+        $outcome = app(ProposeInvoiceTool::class)->run(new ToolCall('call_restored', ProposeInvoiceTool::NAME, (string) json_encode(['job_id' => $this->job, 'name' => null, 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])), $run);
         Turns::drainEvents();
 
         return $outcome;
@@ -200,16 +200,6 @@ it('zákazník s víc zakázkami: nic se nezaloží, Bára dostane nabídku otev
         ->and(($this->cards)())->toBe([])
         ->and(($this->drafts)())->toBe([])
         ->and($done)->toHaveCount(4);
-});
-
-it('zákazník bez zakázky: nic se nezaloží a Bára dostane, že fakturu bez zakázky zatím neumí', function () {
-    People::create($this->scene->company, 'Eva Malá', '777000111');
-
-    [$result] = ($this->call)(['name' => 'Eva Malá']);
-
-    expect($result)->toBe([sprintf(InvoiceJob::NO_JOB_FOR_CUSTOMER, 'Eva Malá'), true])
-        ->and(($this->cards)())->toBe([])
-        ->and(($this->drafts)())->toBe([]);
 });
 
 it('čekající koncept téže zakázky se použije a nová karta nahradí starou', function () {

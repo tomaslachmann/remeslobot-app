@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 use App\Domain\Assistant\Tools\JobCustomerAgreements\JobCustomerAgreements;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use Carbon\CarbonImmutable;
 
 /**
@@ -27,10 +28,13 @@ final readonly class AgreedPaymentTerms
 
     public function __construct(private JobCustomerAgreements $agreements) {}
 
-    /** Rada modelu s dohodami zákazníka, nebo `null`, když se faktura může založit s podmínkami `$terms`. */
-    public function ask(SaidPaymentTerms $terms, Job $job, CarbonImmutable $at): ?ToolOutcome
+    /** Rada modelu s dohodami zákazníka zakázky `$owner`, nebo zákazníka bez zakázky; `null`, když se faktura může založit s podmínkami `$terms`. */
+    public function ask(SaidPaymentTerms $terms, Job|Person $owner, CarbonImmutable $at): ?ToolOutcome
     {
-        $agreements = $terms->filled === [] ? null : $this->agreements->of($job, $at);
+        if ($terms->filled === []) {
+            return null;
+        }
+        $agreements = $this->agreements->of($owner, $at);
         if ($agreements === null) {
             return null;
         }

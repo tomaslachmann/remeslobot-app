@@ -84,7 +84,7 @@ beforeEach(function () {
     $this->customer = Jobs::load($company, $this->job)->customer_person_id;
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
     $this->lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
-    $this->input = fn (array $input): array => ['job_id' => $this->job, 'name' => null, 'person_id' => null, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
+    $this->input = fn (array $input): array => ['job_id' => $this->job, 'name' => null, 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
     // Dohoda řemeslníka u Nováka; vrátí ID verze.
     $this->agree = fn (string $sentence = 'Novák má splatnost vždycky 30 dní.'): string => Rules::id(Rules::agree($company, 'free', 'person', $this->customer, $sentence));
     // Bára zavolá nástroj v tahu řemeslníka; vrátí výsledek nástroje [text, chyba].

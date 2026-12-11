@@ -5,17 +5,19 @@ namespace App\Domain\Proposals\Commands\IssueCreditNote;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\CreditNotes\Corrections;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -41,7 +43,7 @@ use Illuminate\Support\Str;
  * TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu `RaiseProposal`, výmaz osobních údajů ho musí
  * najít i tam.
  */
-final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind, ReportsOutcome
+final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'issue_credit_note';
 
@@ -49,6 +51,9 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
     private const string OUTCOME = 'Dobropis %s k faktuře %s je vystavený, %s. Zákazníkovi dobropis neodešel.';
 
     private const string CODE = 'invalid_payload';
+
+    /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
+    private const string DRAFT_GONE = 'Koncept dobropisu neexistuje.';
 
     public function __construct(private Actions $actions, private ProposalSubjects $subjects) {}
 
@@ -118,7 +123,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
         }
         [$invoice] = IssueCreditNote::prepared($document, Corrections::from($input['corrections'], self::CODE), $payable, $reason, PayloadFields::count($input, 'due_days', self::CODE), Company::current()->today());
         $customer = $this->subjects->get($subject->type)->customerId($subject->id);
-        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of((string) $invoice->job_id))) {
+        if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($invoice))) {
             throw new Rejection(self::CODE, 'Faktura nepatří zákazníkovi, u kterého karta vzniká.');
         }
     }
@@ -136,5 +141,12 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         return $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature);
+    }
+
+    public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection
+    {
+        $draft = $input['document_id'] ?? null;
+
+        return is_string($draft) && $missing->concerns(Document::class, $draft) ? new Rejection(self::CODE, self::DRAFT_GONE) : null;
     }
 }

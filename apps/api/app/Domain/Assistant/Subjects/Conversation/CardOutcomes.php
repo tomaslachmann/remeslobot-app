@@ -9,7 +9,9 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalWording;
+use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
@@ -32,6 +34,15 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
+    /** Odpověděl na kartě sám (ťuknutím nebo slovy do karty). */
+    public const string VIA_CARD = 'card';
+
+    /** Odpověď za něj zapsala Bára podle jeho zpráv v rozhovoru (`answer_card`, `close_handoff`). */
+    public const string VIA_CONVERSATION = 'conversation';
+
+    /** Neodpověděl on: kartu podle dohody o samostatnosti vyřídila Bára sama ({@see Answer::byAgreement()}, #1613 část C). */
+    public const string VIA_AGREEMENT = 'agreement';
+
     public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
@@ -49,6 +60,7 @@ final readonly class CardOutcomes
         $asked = $this->proposals->customerMessagesOf($settled);
         $messages = $this->messages->ofProposals(array_map(fn (Proposal $proposal) => $proposal->id, $settled));
         $appointments = $this->appointments->ofSettled($settled);
+        $deciders = $this->cards->deciders($settled, WithdrawnBy::MEMBERS);
         $timezone = Company::current()->timezone;
 
         $outcomes = [];
@@ -59,7 +71,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
-                ...$this->said($proposal, $saidInHistory),
+                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null),
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
@@ -78,23 +90,44 @@ final readonly class CardOutcomes
     }
 
     /**
-     * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce). Karta, jejíž odpověď je
-     * v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy na kartu z cizího rozhovoru (#777) slova vlastníka
-     * nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí orchestrátora k review #1177 L3-2).
+     * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce), a kudy odpověď přišla
+     * (`answered_via`: odpověď z rozhovoru nese jeho zprávy, {@see Answer::messageOf()}, odpověď z karty ne; #1828;
+     * odpověď dohody nese znak dohody, {@see Answer::byAgreement()}). Odpověď nese i fakta výsledku (číslo dokladu,
+     * co neodešlo), proto ji má i výsledek od systému. Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď kolegy
+     * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
+     * orchestrátora k review #1177 L3-2).
      *
      * @param  array<string, true>  $saidInHistory
-     * @return array{text: string|null, answer: string|null}
+     * @param  bool  $decided  vyřídil ji člen firmy ({@see CardConversation::deciders()}), i stažením, které ťukl sám
+     * @return array{text: string|null, answer: string|null, answered_via: string|null}
      */
-    private function said(Proposal $proposal, array $saidInHistory): array
+    private function said(Proposal $proposal, array $saidInHistory, bool $decided): array
     {
         if (isset($saidInHistory[$proposal->id])) {
-            return ['text' => null, 'answer' => null];
+            return ['text' => null, 'answer' => null, 'answered_via' => null];
         }
+        $own = ! $this->cards->answeredByColleague($proposal);
 
         return [
             'text' => $this->wording->of($proposal),
-            'answer' => $this->cards->answeredByColleague($proposal) ? null : $this->wording->answer($proposal),
+            'answer' => $own ? $this->wording->answer($proposal) : null,
+            // Kartu, kterou nevyřídil člen firmy (stažení systémem nebo zákazníkem), nikdo z firmy neodpověděl.
+            'answered_via' => $own && $decided ? self::via($proposal->answer ?? []) : null,
         ];
+    }
+
+    /**
+     * Kudy přišla odpověď člena firmy na kartu: dohoda, rozhovor (nese jeho zprávy), nebo karta.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function via(array $answer): string
+    {
+        return match (true) {
+            Answer::byAgreement($answer) => self::VIA_AGREEMENT,
+            Answer::messageOf($answer) !== null => self::VIA_CONVERSATION,
+            default => self::VIA_CARD,
+        };
     }
 
     /**

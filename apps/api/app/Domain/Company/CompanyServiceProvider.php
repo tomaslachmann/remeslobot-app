@@ -4,6 +4,7 @@ namespace App\Domain\Company;
 
 use App\Domain\Actions\ActiveMembers;
 use App\Domain\Company\Events\BankAccountAdded;
+use App\Domain\Company\Events\BankAccountRemoved;
 use App\Domain\Company\Events\CompanyCreated;
 use App\Domain\Company\Events\CompanyDetailsConfirmed;
 use App\Domain\Company\Events\CompanyRenamed;
@@ -45,7 +46,7 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->app->tag([TrialEndReason::class, HardCapReason::class, PaymentFailedReason::class], self::REDUCED_MODE_REASONS);
         ReducedModeReasons::bind($this->app, self::REDUCED_MODE_REASONS);
 
-        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class, HomeBaseChanged::class, ReducedModeSwitched::class, BankAccountAdded::class, DefaultBankAccountChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class, HomeBaseChanged::class, ReducedModeSwitched::class, BankAccountAdded::class, BankAccountRemoved::class, DefaultBankAccountChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

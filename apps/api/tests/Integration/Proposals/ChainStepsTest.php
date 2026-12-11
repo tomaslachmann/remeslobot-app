@@ -66,7 +66,7 @@ it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč
     'prodloužení podržení' => [['steps' => [okStep(), ['type' => 'extend_appointment_hold', 'input' => []]]], 'Příkaz extend_appointment_hold krokem řetězu být nemůže.'],
     'neznámý příkaz' => [['steps' => [okStep(), ['type' => 'neexistuje', 'input' => []]]], 'Odložený příkaz neexistuje neexistuje.'],
     'příkaz s podpisem, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_money', 'input' => []]]], 'Příkaz test_money krokem řetězu být nemůže.'],
-    'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME, 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason a throw_once.'],
+    'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME, 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason, throw_once, lookup_missing a missing_aggregate.'],
     'pole navíc v kroku' => [['steps' => [okStep(), [...okStep(), 'navic' => true]]], 'Navíc [navic]'],
     'krok bez vstupu' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME]]], 'chybí [input]'],
 ]);

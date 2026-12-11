@@ -17,6 +17,7 @@ use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
+use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rendering\RenderIssuedDocuments;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\DocumentType;
@@ -24,6 +25,7 @@ use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
@@ -55,6 +57,8 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         // Zpráva zákazníkovi s fakturou po vystavení (#277) je modul registru šablon odchozích zpráv.
         $this->app->tag([InvoiceIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
+        // Koncepty bez zakázky přejdou při sloučení lidí na výsledného člověka (#1885).
+        $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.
         $this->app->singleton(FakeRenderer::class);

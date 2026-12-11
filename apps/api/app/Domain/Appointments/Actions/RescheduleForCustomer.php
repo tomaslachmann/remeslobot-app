@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
@@ -27,7 +28,7 @@ use App\Support\Time\TimeRange;
  * zákazníka, zakladatel ale řekl, že nový čas potvrdí řemeslník. Třída rizika jako u podržení ({@see RequestUntilGranted}):
  * výsledek sám čeká na řemeslníka. Verze je povinná.
  */
-final readonly class RescheduleForCustomer implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted
+final readonly class RescheduleForCustomer implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted, WithoutArea
 {
     /**
      * @param  list<TimeRange>  $during  části nového času

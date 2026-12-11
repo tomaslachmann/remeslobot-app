@@ -7,6 +7,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\People;
 
 /*
  * Pojistky databáze kolem vystaveného dokladu (tabulka testů #48, ADR 0003 a 0039): zkouší se příkazem SQL
@@ -38,6 +39,17 @@ it('změnu vystaveného dokladu odmítne databáze, i návrat do konceptu', func
     // Návrat do konceptu by číslo uvolnil a doklad by šel smazat.
     'návrat do konceptu' => ["state = 'draft', series_id = null, number = null, issued_at = null, taxable_date = null, price_basis = null, supplier_snapshot = null, buyer_snapshot = null, totals = null, seal_no = null, seal_hash = null, prev_seal_hash = null"],
 ]);
+
+it('vystavený doklad nejde přepnout ze zakázky na člověka', function () {
+    $company = Companies::create('Hájek');
+    $id = DocumentDrafts::issuedWithLine($company);
+    $person = People::create($company, 'Petr Svoboda', '777100300');
+    $before = DocumentDrafts::load($company, $id)->getAttributes();
+
+    expect(fn () => CompanyActions::run($company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $id])))
+        ->toThrow(QueryException::class, 'issued_document_is_immutable')
+        ->and(DocumentDrafts::load($company, $id)->getAttributes())->toBe($before);
+});
 
 it('změnu položky vystaveného dokladu odmítne databáze', function (string $sql) {
     $company = Companies::create('Hájek');

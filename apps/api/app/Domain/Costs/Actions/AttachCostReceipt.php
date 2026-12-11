@@ -57,7 +57,7 @@ final readonly class AttachCostReceipt implements Action, CustomerNever, FreeFor
         }
 
         DB::table('costs')->where('id', $this->costId)->update([
-            'file_id' => $this->fileId, 'updated_at' => now(),
+            'file_id' => $this->fileId, 'updated_at' => now(), 'version' => DB::raw('version + 1'),
         ]);
         $context->record(CostReceiptAttached::class, $this->costId, [
             'file_id' => $this->fileId, 'previous_total' => $cost['total'], 'previous_currency' => strtolower($cost['currency']),

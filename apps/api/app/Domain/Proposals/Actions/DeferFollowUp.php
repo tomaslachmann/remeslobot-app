@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Internal\FollowUpCommand;
 use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Support\Retry\Backoff;
@@ -17,7 +18,7 @@ use stdClass;
  * návrh nezkoušel plánovač každou minutu ({@see FollowUpCommand}). Návrh bez naplánovaného
  * kroku nechá být.
  */
-final readonly class DeferFollowUp implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class DeferFollowUp implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $proposalId) {}
 

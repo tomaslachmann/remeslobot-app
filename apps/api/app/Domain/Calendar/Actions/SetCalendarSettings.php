@@ -9,6 +9,7 @@ use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\CalendarSettingsChanged;
 use App\Domain\Calendar\Internal\CalendarRecords;
@@ -17,7 +18,7 @@ use App\Domain\Calendar\SurveyLength;
 use InvalidArgumentException;
 
 /** Firemní nastavení; null očekávaná verze znamená první založení. */
-final readonly class SetCalendarSettings implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SetCalendarSettings implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}

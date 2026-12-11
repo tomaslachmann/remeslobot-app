@@ -9,7 +9,10 @@ import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
+import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { mapHint, openMap } from '@/places/map/openMap';
+import { AssignmentPanel } from './assignment/AssignmentPanel';
+import type { AssignmentState } from './assignment/useRoomAssignment';
 import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
@@ -21,6 +24,8 @@ import { roomTexts } from './roomTexts';
 type Props = {
   state: RoomHistoryState;
   composer: ComposerState;
+  /** Přiřazení místnosti bez člověka a věta po něm (#477). */
+  assignment: AssignmentState;
   now: Date;
   onBack: () => void;
   onNarrow: (jobId: string | null) => void;
@@ -30,7 +35,8 @@ type Props = {
 
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
- * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
+ * s pilulkou Báry, v místnosti bez člověka volba přiřazení (#477), filtr zakázek a historie, ve které je u každé zprávy autor a kanál. Pod hlavičkou
+ * je jediný proužek se zákazem kontaktu (#1038): zákazník nechce zprávy od Báry; když jde psát, i že od řemeslníka odejde.
  * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
  * řekne, co se stalo.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
@@ -38,7 +44,7 @@ type Props = {
  * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
  * `ScreenKeyboardAvoidingView`.
  */
-export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRetry }: Props) {
+export function RoomView({ state, composer, assignment, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
   const site = room ? roomSite(room, jobId) : null;
@@ -54,6 +60,8 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
             <HeaderPill kind="bara" {...back} />
           </View>
         )}
+        <ContactRefusedNotice person={room?.person} sendable={composer.offered.length > 0} style={styles.refusal} />
+        {room ? <AssignmentPanel unassigned={room.person === null} assignment={assignment} now={now} /> : null}
         {room && room.jobs.length > 0 ? (
           <View style={styles.filter}>
             <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
@@ -91,6 +99,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.fill.paper },
   fill: { flex: 1 },
   bare: { alignItems: 'flex-start', paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
+  refusal: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   site: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, alignItems: 'flex-start' },
   failure: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s, alignItems: 'flex-start' },

@@ -6,6 +6,7 @@ use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
+use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -31,6 +32,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
+use Tests\Support\Documents\DocumentDrafts;
 
 /*
  * Šev 1 (#1606): přímý zápis nástroje, který prošel (obsazeno, nepřítomnost, zrušení záznamu v kalendáři), je v deníku
@@ -219,8 +221,23 @@ it('zakázka z věty řemeslníka je jeden krok job_created s příkazem založe
         ->and($command)->toBe('App\Domain\Jobs\Actions\CreateJob');
 });
 
+it('zahozený koncept dokladu je jeden krok document_draft_discarded s příkazem smazání, bez obsahu konceptu (#1514)', function () {
+    $draft = DocumentDrafts::create($this->firm, job: $this->scene->jobId);
+    DocumentDrafts::addLine($this->firm, $draft);
+    BlindFake::knows($draft, 'koncept z přípravy testu; Bára by ID dostala z výčtu konceptů, test ten krok vynechává');
+    $call = Reply::withToolCall(DiscardDraftTool::NAME, ['document_id' => $draft, 'job_id' => null, 'name' => null, 'person_id' => null], id: 'call_discard');
+    ($this->say)([$call], 'Tu fakturu zahoď.');
+    $rows = ($this->rows)();
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'document_draft_discarded')->sole());
+    $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'document_draft_discarded', 'message' => null, 'proposal' => null])
+        ->and($command)->toBe('App\Domain\Documents\Actions\DeleteDocumentDraft');
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, DiscardDraftTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

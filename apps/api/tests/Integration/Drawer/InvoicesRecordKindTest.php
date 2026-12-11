@@ -16,6 +16,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -86,6 +87,28 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
         ]);
+});
+
+it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->company, $this->untouched, $person);
+
+    expect(($this->read)($this->untouched))->toMatchArray(['number' => '2026000002', 'billing_state' => 'payable', 'job' => null, 'customer' => "people/{$person}"])
+        ->and(($this->ids)(($this->list)()))->toContain($this->untouched)
+        ->and(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->untouched])
+        ->and(($this->ids)(($this->list)(['person_id' => $this->novakPerson])))->toBe([$this->partly])
+        ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->untouched])
+        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->partly]);
+});
+
+it('faktura na jiného člověka bez zakázky se ve výpisu podle person_id neobjeví (#1879)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    $stranger = People::create($this->company, 'Eva Cizí', '+420777100399');
+    PersonDocuments::move($this->company, $this->untouched, $person);
+    PersonDocuments::move($this->company, $this->paid, $stranger);
+
+    expect(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->untouched])
+        ->and(($this->ids)(($this->list)(['person_id' => $stranger])))->toBe([$this->paid]);
 });
 
 it('výpis řadí podle vystavení, ne podle vzniku konceptu', function () {

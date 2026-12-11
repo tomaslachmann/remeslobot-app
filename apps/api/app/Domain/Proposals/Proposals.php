@@ -104,13 +104,9 @@ final readonly class Proposals
     }
 
     /**
-     * Otázky, které ve dni `$date` firmy z kontextu nahradily jinou (CONTEXT: Nahrazení otázky), od
-     * nejstarší: ze stejného výběru jako {@see open()}, jen bez ohledu na stav, takže stopa zůstane
-     * i po odpovědi na nástupce. Nástupce má subjekt předchůdce ({@see SupersedeProposal}), člen,
-     * který nástupce vidí, tedy viděl i nahrazenou otázku. Den nahrazení je den vzniku nástupce,
-     * obojí je jeden příkaz v jedné transakci.
-     *
-     * TODO(#596): po zavedení rolí omezit i tuhle stopu; člen vidí jen své zakázky.
+     * Otázky, které ve dni `$date` firmy z kontextu nahradily jinou (CONTEXT: Nahrazení otázky), od nejstarší, z výběru
+     * {@see open()} bez ohledu na stav: stopa zůstane i po odpovědi na nástupce. Nástupce má subjekt předchůdce
+     * ({@see SupersedeProposal}), kdo ho vidí, viděl i nahrazenou otázku; den nahrazení je den vzniku nástupce. TODO(#596): role.
      *
      * @return list<Proposal>
      */
@@ -121,6 +117,12 @@ final readonly class Proposals
         return array_values($this->visible->visible()->whereNotNull('supersedes_id')
             ->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
             ->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /** @return list<Proposal> karty, které ve dni `$date` vyřídil člen `$userId` ({@see VisibleProposals::decidedOn()}) */
+    public function decidedOn(LocalDate $date, string $userId): array
+    {
+        return $this->visible->decidedOn($date, $userId);
     }
 
     /**

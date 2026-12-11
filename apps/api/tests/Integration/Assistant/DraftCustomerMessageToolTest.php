@@ -19,6 +19,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -195,7 +196,7 @@ it('karta o představení nemluví a text odejde beze změny', function () {
         ->and(draftOutbound($this->scene)[1]->body)->toBe('Už je na cestě.');
 });
 
-it('zamítnutá karta nic nepošle a Bára to ví jako jeho slova', function () {
+it('zamítnutá karta nic nepošle a Bára to ví z výsledku od systému', function () {
     novakova($this->scene);
     draftCall($this->scene);
 
@@ -203,7 +204,7 @@ it('zamítnutá karta nic nepošle a Bára to ví jako jeho slova', function () 
 
     expect(draftOutbound($this->scene))->toBe([])
         ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Declined)
-        ->and(array_last(TradesmanTurns::entries($this->scene)))->toEqual(['text_user', ['text' => 'Nechci to.']]);
+        ->and(array_last(TradesmanTurns::entries($this->scene)))->toEqual(['proposal_outcome', ['starts_turn' => true]]);
 });
 
 it('obnovený tah po pádu před zápisem výsledku druhou kartu nezaloží', function () {
@@ -265,7 +266,7 @@ it('parťák za jiného člena firmy: karta je v jeho rozhovoru, ne u kolegy, a 
     draftCall($scene);
     draftAnswer($scene, 'approve');
 
-    expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user'])
+    expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome'])
         ->and(TradesmanTurns::entries($this->scene))->toBe([])
         ->and(draftOutbound($scene)[0]->approved_by)->toBe($colleague->id);
 });
@@ -402,7 +403,7 @@ it('věta karty je v rodě persony', function () {
     expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsal bych takhle. Můžu to poslat?');
 });
 
-it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a nic neodejde', function () {
+it('když po schválení není kam psát, výsledek od systému Báře řekne lidsky proč a nic neodejde', function () {
     $target = novakova($this->scene);
     draftCall($this->scene);
     $before = TradesmanTurns::entries($this->scene);
@@ -414,7 +415,8 @@ it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(draftOutbound($this->scene))->toBe([])
-        ->and(TradesmanTurns::entries($this->scene))->toEqual([...$before, ['text_user', ['text' => 'Schváleno, ale nešlo to: Zákazníkovi není kam napsat, žádná jeho zpráva tu není.']]]);
+        ->and(TradesmanTurns::entries($this->scene))->toEqual([...$before, ['proposal_outcome', ['starts_turn' => true]]])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalWording::class)->answer(Proposals::load($this->scene->company, $card))))->toBe('Schváleno, ale nešlo to: Zákazníkovi není kam napsat, žádná jeho zpráva tu není.');
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation');
 });
 

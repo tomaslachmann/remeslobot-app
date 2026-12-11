@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Turn\World\Subjects\Conversation;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\WorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Proposals\Listing;
@@ -16,7 +17,7 @@ use App\Support\Tenancy\UserContext;
  * Rozhovor řemeslníka s parťákem v aplikaci (#219), který začal seed `fixtures.tradesman_messages`.
  * Přepis jsou záznamy rozhovoru tak, jak je vidí aplikace: kdo psal (`tradesman`, `assistant`),
  * kanál `app` a text, blok jako JSON (druh a sloty), návrh jako JSON z výpisu návrhů v aplikaci
- * (druh, obsah a odpovědi, #481). Ostatní odkazy bez textu jsou jejich druh, stejně jako návrh,
+ * (druh, obsah a odpovědi, #481), rychlé odpovědi pod textem Báry jako řádky „– možnost“ (#1816). Ostatní odkazy bez textu jsou jejich druh, stejně jako návrh,
  * který už nečeká: výpis ho neukazuje.
  */
 final readonly class ConversationWorldSubject implements WorldSubject
@@ -65,7 +66,11 @@ final readonly class ConversationWorldSubject implements WorldSubject
         $view = $kind->view($entry);
         $block = $view->block === null ? null : self::json(['type' => $view->block->type, 'slots' => $view->block->slots]);
 
-        return ['from' => $kind->author()->value, 'channel' => self::CHANNEL, 'body' => $view->text ?? $block ?? $proposals[(string) $entry->proposal_id] ?? $entry->kind];
+        $body = $view->text ?? $block ?? $proposals[(string) $entry->proposal_id] ?? $entry->kind;
+        // Možnosti otázky v odpovědi (#1816) nejsou karta, ale tlačítka pod textem: soudce je vidí jako řádky pod ním.
+        $options = QuickReplies::stored($entry->body) ?? [];
+
+        return ['from' => $kind->author()->value, 'channel' => self::CHANNEL, 'body' => implode("\n", [$body, ...array_map(fn (string $option) => "– {$option}", $options)])];
     }
 
     private static function proposalBody(OpenProposal $open): string

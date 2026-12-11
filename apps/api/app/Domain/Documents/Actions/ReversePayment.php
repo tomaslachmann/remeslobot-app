@@ -11,9 +11,10 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Documents\Events\PaymentReversed;
-use App\Domain\Jobs\JobCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,7 +36,7 @@ final readonly class ReversePayment implements Action, AlwaysConfirm, ConcernsCu
     /** @throws ModelNotFoundException platba ve firmě není */
     public function customerId(): string
     {
-        return JobCustomer::of(self::document($this->paymentId)->job_id);
+        return DocumentCustomer::of(self::document($this->paymentId));
     }
 
     /** @throws Rejection */
@@ -52,7 +53,7 @@ final readonly class ReversePayment implements Action, AlwaysConfirm, ConcernsCu
         }
         $now = now();
         DB::table('payments')->where('id', $this->paymentId)->update(['reversed_at' => $now, 'reversed_by' => $context->actor->id, 'updated_at' => $now]);
-        $context->record(PaymentReversed::class, $this->paymentId, ['job_id' => $document->job_id, 'document_id' => $document->id]);
+        $context->record(PaymentReversed::class, $this->paymentId, [...DocumentOwner::of($document), 'document_id' => $document->id]);
 
         return [
             'payment_id' => $this->paymentId,

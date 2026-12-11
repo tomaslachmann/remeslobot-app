@@ -19,6 +19,7 @@ const messages = [
   { type: 'turn_event', turn_id: 'tah-1', event: { type: 'text_delta', text: 'Zítra máš ' } },
   { type: 'entry_added', seq: 3 },
   { type: 'proposal_raised' },
+  { type: 'signature_requested', proposal_id: 'karta-1' },
 ] as const satisfies readonly ConversationStreamMessage[];
 
 const turnEvents = [

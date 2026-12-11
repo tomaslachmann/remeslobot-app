@@ -3,6 +3,7 @@
 namespace App\Domain\Documents;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Documents\Events\DocumentOwner;
 use App\Domain\Events\EventType;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,7 +18,8 @@ use Illuminate\Support\Carbon;
  *
  * @property string $id
  * @property string $company_id
- * @property string $job_id
+ * @property string|null $job_id zakázka dokladu; bez ní patří doklad přímo člověku `person_id` (ADR 0002, #1884)
+ * @property string|null $person_id člověk dokladu bez zakázky; doklad u zakázky ho nemá (CHECK `documents_customer_check`)
  * @property string $doc_type
  * @property string $state
  * @property int $version
@@ -67,7 +69,7 @@ final class Document extends Model
     }
 
     /**
-     * Událost s vazbou na zakázku a typem dokladu, bez obsahu, a výsledek akce.
+     * Událost s vazbou na zakázku nebo člověka dokladu ({@see DocumentOwner}) a typem dokladu, bez obsahu, a výsledek akce.
      *
      * @param  class-string<EventType>  $event
      * @param  array<string, mixed>  $payload  další pole schématu události (čísla, vazby, kódy změn), bez obsahu dokladu
@@ -75,7 +77,7 @@ final class Document extends Model
      */
     public function recorded(ActionContext $context, string $event, array $payload = []): array
     {
-        $context->record($event, $this->id, ['job_id' => $this->job_id, 'doc_type' => $this->doc_type, ...$payload]);
+        $context->record($event, $this->id, [...DocumentOwner::of($this), 'doc_type' => $this->doc_type, ...$payload]);
 
         return ['document_id' => $this->id, 'version' => $this->version];
     }

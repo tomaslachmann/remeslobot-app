@@ -99,9 +99,10 @@ it('výloha vynechá zprávu s mrtvým odkazem a nahlásí ji, ostatní ukáže'
     // Odkaz první zprávy po odeslání odvolaný: výloha ho při dalším čtení nesloží.
     expect(app(PortalLinks::class)->revoke(Outbound::tradesman($company), (string) $dead->link_ref)->ok())->toBeTrue();
 
+    // Výloha od #1871 ukazuje i vlastní zprávu zákazníka (první), pak živou zprávu s odkazem.
     $shown = app(StorefrontReplies::class)->since($company->id, 'relace-a', '0:0')['messages'];
 
-    expect(array_column($shown, 'id'))->toBe([$live->id])
-        ->and(app(PortalLinks::class)->open(LinkMessages::token($shown[0]['text'] ?? '')))->not->toBeNull();
+    expect(array_column($shown, 'id'))->toBe([(string) $received->messageId, $live->id])
+        ->and(app(PortalLinks::class)->open(LinkMessages::token($shown[1]['text'] ?? '')))->not->toBeNull();
     Exceptions::assertReported(UnavailableLink::class);
 });

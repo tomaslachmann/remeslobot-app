@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Internal\FileRecord;
 use App\Domain\Rooms\RoomCustomer;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $messageId, public string $fileId) {}
 

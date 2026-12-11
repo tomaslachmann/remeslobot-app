@@ -3,13 +3,16 @@
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Testing\TestResponse;
@@ -186,7 +189,7 @@ it('Bára dostane pravdu: nový pokus čeká a odejde ráno, po odeslání je ho
     $waiting = resendMorningSpoken($card);
     Outbound::dispatch('2026-11-09 08:00');
 
-    expect($waiting)->toBe('Schváleno na ráno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
+    expect($waiting)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
         ->and(Outbound::message($card['company'], $card['message'])->status)->toBe(OutboundStatus::Sent)
         ->and(resendMorningSpoken($card))->toBe('Schváleno, je to hotové.');
 });
@@ -272,17 +275,38 @@ it('nový pokus na ráno, který čeká přes zakázaný víkend, se hned při z
         ->and($asked)->toHaveCount(1);
 });
 
-it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kartě, drží ho jen tiché hodiny, a Bára slyší hotovo', function () {
+it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kartě, drží ho jen tiché hodiny hned od zařazení, a Bára slyší, kdy odejde', function () {
     $card = resendMorningCard($this, 'unknown', InitiatedBy::Assistant);
     Outbound::at('2026-11-03 23:30');
 
     resendMorningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
     $requeued = Outbound::message($card['company'], $card['message']);
+    // Věta se čte ještě v okně na vrácení, než zprávu převezme dispečer (review #1865 L4): čekání už musí být zapsané.
+    $spoken = resendMorningSpoken($card);
     Outbound::dispatch('2026-11-03 23:32');
 
-    // Věta „na ráno“ patří jen volbě řemeslníka; zprávu Báry drží tiché hodiny jako každou jinou (převzetí).
-    // TODO(#199): Bára má i tady slyšet pravdu, že zpráva odejde ráno (otevřený bod v #199); pak se tenhle test přepíše.
-    expect([$requeued->status, $requeued->held_until])->toBe([OutboundStatus::Queued, null])
+    // Zprávu Báry drží tiché hodiny jako každou jinou; nový pokus ji podrží hned jako zařazení. Věta o čekání platí u každé
+    // karty, jejíž zpráva čeká (rozhodl orchestrátor 9. 12. 2026), takže Bára slyší pravdu i tady (otevřený bod z #199).
+    expect($requeued->status)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu($requeued->held_until))->toBe('2026-11-04 07:00')
+        ->and($spoken)->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.')
         ->and(Outbound::zulu(Outbound::message($card['company'], $card['message'])->held_until))->toBe('2026-11-04 07:00')
-        ->and(resendMorningSpoken($card))->toBe('Schváleno, je to hotové.');
+        ->and(resendMorningSpoken($card))->toBe('Schváleno: zpráva zákazníkovi čeká a odejde ve středu 4. listopadu v 8:00.');
+});
+
+it('firma s vypnutým oknem zpráv: schválené „Poslat znovu?“ u zprávy Báry skončí initiation_closed a karta je neprovedeno', function () {
+    $card = resendMorningCard($this, 'unknown', InitiatedBy::Assistant);
+    $before = count(TestTransport::$sent);
+    Outbound::window($card['company'], []);
+    Outbound::at('2026-11-03 23:30');
+
+    resendMorningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
+    $discarded = CompanyContext::run($card['company']->id, fn () => AssistantStep::query()->where('proposal_id', $card['proposal'])->where('kind', 'discarded')->first());
+    Outbound::dispatch('2026-11-04 08:00');
+
+    // Zprávu Báry dřív stáhl až dispečer; nový pokus ji teď nezařadí vůbec, odmítne ji stejně jako zařazení (review #1865 kolo 2, L2).
+    expect(Proposals::load($card['company'], $card['proposal'])->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($discarded?->result['reason'])->toBe(QuietHours::initiationClosed()->getMessage())
+        ->and(Outbound::message($card['company'], $card['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
+        ->and(TestTransport::$sent)->toHaveCount($before);
 });

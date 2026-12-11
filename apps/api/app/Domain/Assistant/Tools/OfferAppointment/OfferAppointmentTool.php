@@ -10,6 +10,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -47,7 +49,8 @@ use App\Support\Time\TimeRange;
  * (Doporučeno)“) řetěz nejdřív podrží čas za řemeslníka ({@see HoldForCustomerCommand}) a pak odešle zprávu
  * ({@see OfferedTimeMessageCommand}). Selhané podržení zprávu nepošle a zpráva bez podržení neodejde, takže zákazník
  * nikdy nedostane čas, který nikdo nedrží. Na zákazníkovo „ano“ termín potvrdí `confirm_offered_time` jako každou
- * nabídku řemeslníka. Bez karty zákazníkovi nic neodejde; třída rizika je založení návrhu.
+ * nabídku řemeslníka. Bez karty zákazníkovi nic neodejde; třída rizika je založení návrhu. S platnou dohodou o termínech
+ * kartu hned schválí dohoda ({@see CardByAgreement}, #1613 část C) a provede se tentýž řetěz jako po ťuknutí.
  *
  * Výslovný pokyn hlídá {@see HisWordsInTurn} (`said`), čas převádí {@see AgreedParts} stejně jako `record_agreed_appointment`.
  * Čas domluveného termínu i čas čekající žádosti jiného zákazníka kartu nezaloží (zakladatel 4. 12. 2026: „Odmítnout
@@ -61,7 +64,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 {
     public const string NAME = 'offer_appointment';
 
-    private const string DESCRIPTION = 'Nabídne zákazníkovi termín, na který se ho řemeslník chce zeptat („dej Novákovi středu v 9, zeptej se ho“). Založí kartu se zprávou; až ji řemeslník schválí, čas se zákazníkovi podrží, zpráva odejde a termín čeká, až zákazník odpoví. Bez jeho souhlasu na kartě zákazníkovi nic neodejde a čas nikdo nedrží. '
+    private const string DESCRIPTION = 'Nabídne zákazníkovi termín, na který se ho řemeslník chce zeptat („dej Novákovi středu v 9, zeptej se ho“). Založí kartu se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, čas se zákazníkovi podrží, zpráva odejde a termín čeká, až zákazník odpoví. Bez schválení zákazníkovi nic neodejde a čas nikdo nedrží. '
         .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, ať se zákazníka zeptáš nebo mu čas nabídneš. Když je to s ním už domluvené, volej record_agreed_appointment. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník zeptat, nevolej nic a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'kind a parts pošli stejně jako u record_agreed_appointment (den bez času je pracovní doba toho dne, zaměření bez konce doplní nastavení, u práce bez konce se zeptej „Do kdy to mám blokovat?“). '
@@ -74,7 +77,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     public const string NOT_RAISED = 'Karta nevznikla, zákazníkovi nic neodešlo. ';
 
-    public const string READY = 'Karta je u něj. Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až kartu schválí, čas se zákazníkovi podrží a zpráva odejde. Řekni mu jednou větou, že to má ke schválení.';
+    public const string READY = 'Karta je u něj. Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až kartu schválí, čas se zákazníkovi podrží a zpráva odejde. Jednou větou: '.CardAnswerHints::ON_CARD_OR_HERE;
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 
@@ -95,7 +98,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private AppointmentKinds $kinds, private ClaimKinds $claims, private HisWordsInTurn $words) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private AppointmentKinds $kinds, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
 
     public function name(): string
     {
@@ -158,7 +161,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+            return $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
         }
         $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
@@ -232,7 +235,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
         return in_array($code, ['time_taken', 'collides_with_hold'], true)
             ? ToolOutcome::fromAction($raised, $this->refused($run, $code, $raised->data))
-            : ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+            : $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
     }
 
     /**

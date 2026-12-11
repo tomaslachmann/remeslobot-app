@@ -18,13 +18,16 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * náhledu, takže změnu výchozího účtu mezi náhledem a vystavením vystavení odmítne. Bezhotovostní doklad bez účtu
  * vzniknout nemůže; hotovostní účet mít může i nemusí. Totéž hlídá CHECK `documents_cashless_bank_account_check`.
  *
- * Lhůta je vstup vystavení s výchozími 14 dny. Mez lhůty hlídá i CHECK `documents_due_date_check`.
- * TODO(#1513): Bára lhůtu navrhne podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem akce.
+ * Lhůta je vstup vystavení s výchozími 14 dny. Mez lhůty hlídá i CHECK `documents_due_date_check`. Bára lhůtu
+ * a způsob platby pošle z věty nebo paměti, jinak je vezme z poslední faktury zákazníka (`CustomerPaymentTerms`, #1513).
  */
 final readonly class PaymentTerms
 {
     /** Kód odmítnutí bezhotovostní platby bez účtu firmy. */
     public const string BANK_ACCOUNT_REQUIRED = 'bank_account_required';
+
+    /** Výchozí způsob platby faktury (zakladatel 22. 11. 2026); jediná definice spolu s {@see self::DEFAULT_DUE_DAYS}. */
+    public const PaymentMethod DEFAULT_METHOD = PaymentMethod::Cashless;
 
     /** Výchozí lhůta splatnosti ve dnech (zakladatel 22. 11. 2026). */
     public const int DEFAULT_DUE_DAYS = 14;
@@ -52,12 +55,16 @@ final readonly class PaymentTerms
     /**
      * Podmínky s účtem `$bankAccountId` firmy z kontextu, bez něj s výchozím účtem firmy (bez účtu `null`).
      *
-     * @throws Rejection `invalid_due_term`, `bank_account_required` ({@see self::__construct()})
+     * Zvolený účet, který firma mezitím odebrala, vystavení odmítne kódem (přímo i ze schválené karty), takže
+     * exekutor návrhů dostane výsledek, ne výjimku.
+     *
+     * @throws Rejection `invalid_due_term`, `bank_account_required` ({@see self::__construct()}); `bank_account_removed`
+     *                   ({@see BankAccount::chosen()})
      * @throws ModelNotFoundException když účet `$bankAccountId` firma nemá (HTTP 404, {@see AggregateLookup})
      */
     public static function resolve(PaymentMethod $method, int $dueDays, ?string $bankAccountId): self
     {
-        $account = $bankAccountId === null ? BankAccount::defaultAccount() : AggregateLookup::find(BankAccount::class, $bankAccountId);
+        $account = $bankAccountId === null ? BankAccount::defaultAccount() : BankAccount::chosen($bankAccountId);
 
         return new self($method, $dueDays, $account?->snapshot());
     }

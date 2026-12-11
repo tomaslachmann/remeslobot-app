@@ -6,11 +6,13 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
@@ -48,26 +50,56 @@ final class Decisions
      */
     public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null): array
     {
-        return self::answerForUser($context, $proposalId, ['text' => $said], $message);
+        return self::forUser($context, $proposalId, ['text' => $said], [Answer::MESSAGE => $message]);
     }
 
     /**
      * Bára za uživatele odpoví na návrh tak, jak by odpověděl na kartě (`$answer` ve tvaru odpovědi z karty, #1604):
      * stejné rozhodnutí, stejný druh návrhu i stejné vyřízení jako ťuknutí. Smí jen parťák, který jedná za uživatele;
      * `$message` jsou jeho zprávy z tahu a `$said` jeho slova, podle kterých Bára vybrala možnost; obojí se uloží vedle odpovědi.
+     * S `$awaitedInTurn` se vedle odpovědi uloží, že na výsledek karty čeká tah, který ji zapsal
+     * ({@see CardConversation::AWAITED}, #1821); rozhoduje o tom volající, bez něj se znak nezapíše.
+     * Zavření předání v rozhovoru (#616) ho nemá.
      *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null): array
+    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null, bool $awaitedInTurn = false): array
+    {
+        return self::forUser($context, $proposalId, $answer, [Answer::SAID => $said, Answer::MESSAGE => $message, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+    }
+
+    /**
+     * Kartu vyřídí dohoda o samostatnosti (#1613 část C; zakladatel 8. 12. 2026: „Kartu schválí dohoda“): stejné
+     * rozhodnutí a vyřízení jako {@see self::answerForUser()}, bez jeho zpráv a slov, se znakem {@see Answer::BY_AGREEMENT}
+     * vedle odpovědi, ať odpověď dohody není jeho výrok. Jestli dohoda platí, hlídá volající akce.
+     *
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function answerByAgreement(ActionContext $context, string $proposalId, array $answer, bool $awaitedInTurn = false): array
+    {
+        return self::forUser($context, $proposalId, $answer, [Answer::BY_AGREEMENT => true, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @param  array<string, string|true|null>  $beside  co se uloží vedle odpovědi; `null` se vynechá
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    private static function forUser(ActionContext $context, string $proposalId, array $answer, array $beside): array
     {
         if (! $context->actor->assistsUser()) {
             throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
         }
 
-        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter(['said' => $said, 'message' => $message], is_string(...)));
+        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter($beside, fn (mixed $value) => $value !== null));
     }
 
     /**

@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
@@ -18,10 +18,11 @@ use Illuminate\Support\Str;
 /**
  * Tvrzení `tradesman_said` (návrh §2.2 diktát řemeslníka V2, #181): zpráva zákazníkovi stojí na tom, co řemeslník
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky
- * ({@see EntryDigest::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
+ * ({@see CardAnswers::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
  * diktátem, ne se scénářem ({@see DraftCustomerMessageTool}).
  *
- * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok),
+ * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo
+ * výsledek karty od systému, kterou na kartě vyřídil on sám, s jeho odpovědí ({@see CardAnswers::answers()}, `said_on_card`),
  * v rozhovoru uživatele, za kterého tah běží (`UserContext` volajícího a jeho firma z RLS). Cizí, podvržené
  * nebo neexistující ID oporu nemá a všechna dopadnou stejně: model se nedozví, jestli cizí záznam existuje.
  * Bez `UserContext` (tah zákazníka) oporu nemá nikdy. Strana řemeslníka ({@see ForTradesman}): odpověď
@@ -62,15 +63,16 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
             return null;
         }
         // `where user_id` je pojistka: totéž hlídá v databázi RLS `company_user_owner`, test ho proto bez vypnutí RLS neodliší.
-        $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->whereIn('kind', $this->entries->writtenBy(EntryAuthor::Tradesman))->first();
-        $said = $entry === null ? null : $this->entries->stored($entry->kind)->view($entry)->text;
-        if ($entry === null || $said === null || trim($said) === '') {
+        $kinds = [...$this->entries->writtenBy(EntryAuthor::Tradesman), ...$this->entries->systemInputs()];
+        $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->whereIn('kind', $kinds)->first();
+        if ($entry === null) {
             return null;
         }
         // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
-        $answer = app(EntryDigest::class)->answers([$entry])[$entry->id] ?? null;
-        // Text, který za něj po vyřízení karty zapsal kód, jeho výrok není (#1823, pokus P1).
-        if ($answer !== null && $answer['written_for_him']) {
+        $answer = app(CardAnswers::class)->answers([$entry])[$entry->id] ?? null;
+        // Výsledek karty od systému je jeho výrok jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049 zásada 9, #1828).
+        $said = $this->entries->stored($entry->kind)->view($entry)->text ?? $answer['said_on_card'] ?? null;
+        if ($said === null || trim($said) === '') {
             return null;
         }
         $question = $answer['in_reply_to']['question'] ?? null;

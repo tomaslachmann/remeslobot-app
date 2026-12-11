@@ -28,7 +28,15 @@ final readonly class CardInResult
             return $outcome;
         }
 
-        return self::waiting($outcome, CompanyContext::run($companyId, fn (): ?Proposal => Proposal::query()->find($outcome->proposalId)));
+        return self::waiting($outcome, self::cardOf($outcome, $companyId));
+    }
+
+    /** Karta, o které výsledek mluví (založená tímto voláním, nebo čekající tatáž); `null` u chyby a výsledku bez karty. */
+    public static function cardOf(ToolOutcome $outcome, string $companyId): ?Proposal
+    {
+        $cardId = $outcome->proposalId ?? $outcome->waitingCardId;
+
+        return $outcome->isError || $cardId === null ? null : CompanyContext::run($companyId, fn (): ?Proposal => Proposal::query()->find($cardId));
     }
 
     /**

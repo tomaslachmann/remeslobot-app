@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assistant\Subjects\TurnClock;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 
 /*
@@ -53,4 +54,18 @@ it('den okamžiku nese kalendář hned za dneškem a dnem v týdnu', function ()
 
     expect(array_keys($day))->toBe(['today', 'weekday', 'calendar'])
         ->and($day['calendar'])->toHaveCount(14);
+});
+
+it('týden začíná pondělím bez ohledu na jazyk Carbonu: neděle je ještě týden pondělka před ní', function () {
+    $locale = Carbon::getLocale();
+    Carbon::setLocale('en');
+
+    try {
+        $sunday = CarbonImmutable::parse('2026-11-15 20:00', 'Europe/Prague');
+
+        expect(TurnClock::weekLabel($sunday, $sunday->addDay()))->toBe('příští týden')
+            ->and(TurnClock::weekLabel($sunday, $sunday->subDays(6)))->toBe('tento týden');
+    } finally {
+        Carbon::setLocale($locale);
+    }
 });

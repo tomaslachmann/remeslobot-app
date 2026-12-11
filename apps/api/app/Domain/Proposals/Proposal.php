@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Proposals\Types\Answer;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $signature
  * @property string|null $answered_by_device_id
  * @property string|null $answered_by_key_fingerprint
+ * @property array{requested_by: string, requested_at: string, said: string|null, payload_hash: string}|null $signature_request
  * @property string|null $follow_up
  * @property CarbonImmutable|null $follow_up_at
  * @property int $follow_up_failures
@@ -61,6 +63,22 @@ final class Proposal extends Model
     public function answerMessage(): ?string
     {
         return Answer::messageOf($this->answer ?? []);
+    }
+
+    /**
+     * Platná žádost o podpis ({@see RequestSignature}, #1810): kdo o podpis žádá, kdy a jeho slova. Jen dokud karta čeká,
+     * podpis chce a má obsah, ke kterému žádost vznikla; po změně karty žádost zaniká. `null` = žádná nebo neplatná.
+     *
+     * @return array{requested_by: string, requested_at: string, said: string|null}|null
+     */
+    public function signatureRequest(): ?array
+    {
+        $request = $this->signature_request;
+        if ($request === null || ! $this->requires_signature || ! in_array($this->status, ProposalStatus::open(), true) || $request['payload_hash'] !== $this->payload_hash) {
+            return null;
+        }
+
+        return ['requested_by' => $request['requested_by'], 'requested_at' => $request['requested_at'], 'said' => $request['said']];
     }
 
     /** Přímý předchůdce, kterého návrh nahradil; `null`, když nikoho nenahradil. */
@@ -99,6 +117,7 @@ final class Proposal extends Model
         return [
             'payload' => 'array',
             'answer' => 'array',
+            'signature_request' => 'array',
             'status' => ProposalStatus::class,
             'outcome' => SettlementOutcome::class,
             'requires_signature' => 'boolean',

@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/companies/{company}/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Přehled účtu firmy pro obrazovku Účet (#1630): tarif, minuty měsíce, strop doplatku, útrata
+         *     modelu proti stropům, stav firmy a důvod úsporného režimu; řádek platby jen se zapnutými platbami
+         * @description Čte každý uživatel firmy (role se nerozlišují); cizí firma je 404. Nic nezapisuje.
+         */
+        get: operations["companies.account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/business-register/search": {
         parameters: {
             query?: never;
@@ -51,7 +72,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Údaje firmy na dokladech a verze pro jejich změnu */
+        /**
+         * Údaje firmy na dokladech, verze pro jejich změnu a bankovní účty firmy
+         * @description Účty jsou jen ke čtení: číslo, IBAN a který je výchozí (výchozí první). Přidat účet nebo změnit výchozí jde
+         *     jen přes Báru a kartu s podpisem. Číst smí každý uživatel firmy; cizí firma je 404.
+         */
         get: operations["companies.details.show"];
         /**
          * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá)
@@ -529,7 +554,7 @@ export interface paths {
          * Dohody v pěti oddílech v pevném pořadí
          * @description Číst je mohou všichni aktivní členové firmy.
          *
-         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast, úroveň (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes něco povolí (oblast, ve které zatím žádný úkon samostatnost nemá, nepovolí nic); oblast bez dohody chybí a Bára se v ní zeptá.
+         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast, úroveň (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes něco povolí (oblast, ve které zatím žádný úkon samostatnost nemá, nepovolí nic); oblast bez dohody je v přehledu s úrovní `ask` a Bára se v ní zeptá.
          *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
          *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
          *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky
@@ -1345,6 +1370,33 @@ export interface components {
          * @enum {string}
          */
         AccountGender: "female" | "male";
+        /** AccountOverviewResource */
+        AccountOverviewResource: {
+            plan: string;
+            minutes: {
+                used: number;
+                included: number;
+                month_start: string;
+            };
+            overage_cap: number;
+            model_spend: {
+                spent: number | null;
+                soft_cap: number;
+                hard_cap: number;
+                /** @enum {string} */
+                state: "below" | "soft" | "hard";
+            };
+            /** @enum {string} */
+            mode: "trial" | "active" | "reduced";
+            mode_reason: string | null;
+            payment: {
+                price_point: number;
+                price_point_with_vat: number;
+                currency: string;
+                billing_period: string;
+                trial_ends_at: string | null;
+            } | null;
+        };
         /**
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
@@ -1365,6 +1417,12 @@ export interface components {
             proposal_id: string;
             /** @constant */
             status: "answered";
+        };
+        /** BankAccountResource */
+        BankAccountResource: {
+            number: string;
+            iban: string;
+            default: boolean;
         };
         /** BusinessAddressResource */
         BusinessAddressResource: {
@@ -1437,6 +1495,7 @@ export interface components {
             source: "register" | "manual" | null;
             confirmed_at: string | null;
             version: number;
+            bank_accounts: components["schemas"]["BankAccountResource"][];
         };
         /** CompanyMembershipResource */
         CompanyMembershipResource: {
@@ -1484,6 +1543,12 @@ export interface components {
                 successor_id: string;
                 superseded_at: string;
             }[];
+            /** @description Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil. */
+            decided_proposals: {
+                proposal_id: string;
+                answer: components["schemas"]["JsonObject"];
+                answered_via: string;
+            }[];
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {
@@ -1508,6 +1573,8 @@ export interface components {
                 text: string;
                 duration_ms: number;
             } | null;
+            /** @description Rychlé odpovědi pod touto zprávou Báry (#1816): možnosti otázky na jejím konci, 2 až 4 krátké věty v 1. osobě řemeslníka. Ťuknutí pošle text jako obyčejnou zprávu, nic neschvaluje. Pole je jen u zprávy, po které nepřišla další zpráva (řemeslníkova ani další odpověď Báry); jinak a u zprávy bez nich chybí. Nenahrazují psaní ani hlas. */
+            quick_replies?: string[];
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -2242,6 +2309,13 @@ export interface components {
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
              */
             supersedes_id?: string;
+            /** @description Karta žádá o podpis zařízení (#1810, zpráva streamu `signature_requested`): `requested_by` je uživatel, který o podpis žádá, `requested_at` okamžik žádosti (ISO 8601 v UTC), `said` jeho slova, kterými s kartou v rozhovoru souhlasil (`null` u karty, která si o podpis řekla sama při vzniku z jeho pokynu). Žádost není schválení: karta dál čeká, souhlas jde jen podepsanou odpovědí jako po ťuknutí a po zrušení podpisu karta čeká dál. Platí jen pro obsah karty, ke kterému vznikla; chybí bez žádosti, po změně karty a u karty bez podpisu. */
+            signature_request?: {
+                /** Format: uuid */
+                requested_by: string;
+                requested_at: string;
+                said: string | null;
+            };
             /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
             morning_at?: string;
         };
@@ -2793,10 +2867,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563); `job_created` Bára z věty řemeslníka založila zakázku (#1573). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563); `job_created` Bára z věty řemeslníka založila zakázku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "job_created";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "job_created" | "document_draft_discarded";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.
@@ -2913,6 +2987,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "companies.account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `AccountOverviewResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOverviewResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.business-register.search": {
         parameters: {
             query?: never;
@@ -3983,6 +4090,7 @@ export interface operations {
                 "filters[cost_state]"?: string;
                 "filters[allocation]"?: string;
                 "filters[currency]"?: string;
+                "filters[document_id]"?: string;
             };
             header?: never;
             path: {
@@ -5161,9 +5269,10 @@ export interface operations {
                             cursor: string;
                             author: {
                                 /** @enum {string} */
-                                kind: "assistant" | "tradesman";
+                                kind: "assistant" | "customer" | "tradesman";
                                 name: string;
                             };
+                            quick_replies?: string[];
                         }[];
                     };
                 };

@@ -93,11 +93,9 @@ it('karta, kterou předběhla změna jinde, po souhlasu nic nepřepíše', funct
     ($this->setOnCompany)(['trade' => 'malování']);
 
     ($this->answer)('approve');
-    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
-
     expect(($this->company)()->trade)->toBe('malování')
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(end($said)[1]['text'])->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
 it('firma obor má a změní se jen region: karta ukáže region, obor zůstane', function () {

@@ -6,6 +6,7 @@
     <title>{{ $profile->name }}</title>
 </head>
 <body>
+    @php($received = 'Zpráva byla přijata.')
     <main>
         <h1>{{ $profile->name }}</h1>
         @if ($profile->trade !== null)
@@ -15,13 +16,19 @@
             <p>Působnost: {{ $profile->region }}</p>
         @endif
         @if ($sent)
-            <p role="status">Zpráva byla přijata.</p>
+            {{-- S živým spojením vidí zákazník svou zprávu v rozhovoru; potvrzení je jen bez JS a bez spojení (klient ho ukáže). --}}
+            @if ($gateway !== '')
+                <noscript><p role="status">{{ $received }}</p></noscript>
+                <p id="storefront-received" role="status" hidden>{{ $received }}</p>
+            @else
+                <p role="status">{{ $received }}</p>
+            @endif
         @endif
         @if ($error !== null)
             <p role="alert">{{ $error }}</p>
         @endif
         @if ($gateway !== '')
-            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}">
+            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}" data-send="{{ route('storefront.send', ['slug' => $slug]) }}" data-token="{{ $token }}">
                 <div id="storefront-replies" role="log" aria-label="Odpovědi"></div>
                 <p id="storefront-typing" role="status"></p>
             </section>

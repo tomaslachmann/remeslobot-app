@@ -83,7 +83,7 @@ it('token není v databázi, frontě ani logu po odeslání SMS i výlohou, čte
     Turns::run($company, $room);
     app(EventConsumers::class)->run();
     $mobile = $this->withToken($apiToken)->getJson("/api/companies/{$company->id}/rooms/{$room}/messages")->assertOk()->json('messages');
-    $tokens = [LinkMessages::token(implode(' ', array_column(Outbound::sms(), 'text'))), LinkMessages::token(array_column($storefront, 'text')[0] ?? '')];
+    $tokens = [LinkMessages::token(implode(' ', array_column(Outbound::sms(), 'text'))), LinkMessages::token(array_column(array_filter($storefront, fn (array $reply) => $reply['author']['kind'] !== 'customer'), 'text')[0] ?? '')];
     $prompts = print_r($model->prompts(), true);
 
     // Kontroly, že sken vidí data firmy, model dostal historii a fronta něco nese (bez nich by prázdný výsledek nic neříkal).

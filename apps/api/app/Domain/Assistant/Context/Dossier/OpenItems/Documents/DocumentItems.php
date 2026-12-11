@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Support\Time\LocalDate;
@@ -18,13 +19,13 @@ use Carbon\CarbonImmutable;
  * na co se má řemeslníka zeptat a kolik připomínek už odešlo; kdy se ozvat, rozhodne ona (ADR 0044), kód jen dodá fakta.
  * Hlídač druh záznamu `invoices` číst nesmí, proto jsou doklady tady (rozhodnutí orchestrátora v #1516).
  *
- * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment}; částky
- * v haléřích tak, jak je dávají, nic se tu nepočítá ani nezaokrouhluje. Koncept, dobropis (stav nic) a doklad uhrazený
- * bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u firmy (porada) doklady celé firmy
- * včetně faktury na kontakt bez zakázky (ADR 0002); u člověka nic. Napřed otevřené doklady, pak přeplatky (ve složce
- * zůstávají, dokud je řemeslník nevyřeší, a limit nesmí vytlačit dnešní dluh), v obou od nejdřívější splatnosti,
- * nejvýš `$limit`. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN}: zdroje `OpenItems` jinou
- * cestu k počtu nemají.
+ * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment};
+ * částky v haléřích tak, jak je dávají, nic se tu nepočítá ani nezaokrouhluje. Koncept, dobropis (stav nic) a
+ * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
+ * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
+ * firmy. Napřed otevřené doklady, pak přeplatky (ve složce zůstávají, dokud je řemeslník nevyřeší, a limit nesmí
+ * vytlačit dnešní dluh), v obou od nejdřívější splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední
+ * položka v {@see self::NOT_SHOWN}: zdroje `OpenItems` jinou cestu k počtu nemají.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -87,6 +88,8 @@ final readonly class DocumentItems implements OpenItemSource
         $query = Document::query()->where('state', Document::ISSUED);
         if ($focus['job_id'] !== null) {
             $query->where('job_id', $focus['job_id']);
+        } elseif ($focus['person_id'] !== null) {
+            CustomerDocuments::of($query, $focus['person_id']);
         } elseif (! isset($focus['company_wide'])) {
             return [];
         }

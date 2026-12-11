@@ -57,7 +57,7 @@ it('událost úpravy nese verzi, počet položek a kódy změn podle pořadí, n
         DraftRevisions::line(name: 'Lišty sokl', quantity: '12', unitPrice: 9000, unit: Unit::Metre),
     ]);
     $job = DocumentDrafts::load($company, $id)->job_id;
-    $event = fn (int $version, int $count, array $changes) => ['type' => 'document.draft_revised', 'aggregate_id' => $id, 'payload' => ['job_id' => $job, 'doc_type' => InvoiceType::NAME, 'version' => $version, 'line_count' => $count, 'changes' => $changes]];
+    $event = fn (int $version, int $count, array $changes) => ['type' => 'document.draft_revised', 'aggregate_id' => $id, 'payload' => ['job_id' => $job, 'person_id' => null, 'doc_type' => InvoiceType::NAME, 'version' => $version, 'line_count' => $count, 'changes' => $changes]];
 
     expect(CompanyActions::events($company, 'document.draft_revised'))->toEqual([
         $event(2, 3, [

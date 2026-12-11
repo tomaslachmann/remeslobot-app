@@ -284,6 +284,7 @@ return [
         'filters[order]' => 'filtr řazení',
         'filters[person_id]' => 'filtr člověka',
         'filters[job_id]' => 'filtr zakázky',
+        'filters[document_id]' => 'filtr dokladu',
         'filters[status]' => 'filtr stavu',
         'filters[state]' => 'filtr rozdělaných a hotových',
         'filters[billing_state]' => 'filtr stavu úhrady',

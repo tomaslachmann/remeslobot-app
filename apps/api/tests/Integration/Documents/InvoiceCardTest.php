@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -17,7 +18,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -27,6 +27,8 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -41,6 +43,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou, splatností a „Odkaz na ni odchází zákazníkovi SMS.“ (bez upozornění na rejstřík); odeslání zákazníkovi zkouší `InvoiceSendTest` |
  * | firma má zápis v rejstříku | karta bez upozornění |
  * | jiný než výchozí účet firmy | vystaví se na zvolený účet |
+ * | zvolený účet firma před souhlasem odebrala | nic se nevystaví, `bank_account_removed` ve větě souhlasu; exekutor firmu neodloží |
  * | koncept se mezitím změnil | nic se nevystaví, návrh failed, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
  * | odběratel se změnil mezi kartou a souhlasem (fakturační název, IČO, adresa, sloučení lidí) | nic se nevystaví, `preview_changed` |
  * | karta bezhotovostně bez účtu firmy (`preview_digest: null`), firma pak účet přidá | nic se nevystaví, `preview_changed` |
@@ -52,12 +55,15 @@ use Tests\Support\Proposals\AcceptSignatures;
 
 uses(CleanDatabase::class);
 
+afterEach(fn () => Outbound::resetClock());
+
 beforeEach(function () {
     Proposals::registerTestModules();
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     AcceptSignatures::$messages = [];
-    $this->travelTo(CarbonImmutable::parse('2026-11-26 10:00', 'Europe/Prague'));
+    // Hodiny PHP i databáze: zpráva podepsaná v noci počká na ráno podle hodin databáze (#756 A5).
+    Outbound::at('2026-11-26 10:00');
     $this->company = Companies::create('Hájek');
     $this->draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $this->room = CreditNotes::room($this->company, $this->draft);
@@ -79,6 +85,16 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
         ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
+});
+
+it('koncept faktury na člověka bez zakázky: karta bez kanálu s důvodem without_job (#1880, odkaz na člověka až #1881)', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $this->draft]));
+    $draft = DocumentDrafts::load($this->company, $this->draft);
+
+    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of($draft, PaymentMethod::Cash, 14, null, InvoiceCardInput::defaultChannel($draft)));
+
+    expect([$input['channel'], $input['preview']['unsent']])->toBe([null, PortalMessageOutcome::WITHOUT_JOB]);
 });
 
 it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odchází', function () {
@@ -105,13 +121,34 @@ it('firma se zápisem v rejstříku: karta bez upozornění', function () {
 it('karta s jiným než výchozím účtem firmy vystaví fakturu na ten účet', function () {
     Issuing::bankAccount($this->company);
     $other = Issuing::bankAccount($this->company, Issuing::OTHER_IBAN, default: false);
-    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, bankAccountId: $other, channel: 'sms'));
+    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, PaymentTerms::DEFAULT_DUE_DAYS, $other, channel: 'sms'));
     $proposal = ($this->card)($input);
 
     CreditNotes::approveCard($this->company, $proposal);
     $document = DocumentDrafts::load($this->company, $this->draft);
 
     expect([$document->state, $document->supplier_snapshot['bank_account']['iban'] ?? null])->toBe([Document::ISSUED, Issuing::OTHER_IBAN]);
+});
+
+it('zvolený účet firma mezitím odebrala: nic se nevystaví, návrh failed s kódem a další karta firmy se vyřídí', function () {
+    $company = $this->company;
+    Issuing::bankAccount($company);
+    $other = Issuing::bankAccount($company, Issuing::OTHER_IBAN, default: false);
+    $input = CompanyContext::run($company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, PaymentTerms::DEFAULT_DUE_DAYS, $other, channel: 'sms'));
+    $proposal = ($this->card)($input);
+    CompanyActions::run($company, new RunStatement('update company_bank_accounts set removed_at = now() where id = ?', [$other]));
+
+    CreditNotes::approveCard($company, $proposal);
+    // Exekutor návrhů firmu neodložil: karta jiného konceptu téže firmy se po souhlasu vystaví.
+    $next = Issuing::draft($company, [Issuing::freeRow()]);
+    $nextCard = Proposals::approval($company, CreditNotes::room($company, $next), ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($company, $next, PaymentMethod::Cash)], text: null);
+    CreditNotes::approveCard($company, $nextCard);
+
+    expect(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Tenhle bankovní účet firma odebrala. Vyber jiný účet.')
+        ->and(DocumentDrafts::load($company, $next)->state)->toBe(Document::ISSUED)
+        ->and(Proposals::load($company, $nextCard)->outcome)->toBe(SettlementOutcome::Approved);
 });
 
 it('koncept změněný mezi kartou a souhlasem: nic se nevystaví a starý souhlas skončí konfliktem verze', function () {

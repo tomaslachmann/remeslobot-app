@@ -12,7 +12,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -27,9 +27,9 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Řemeslník řekl, že dostal zaplaceno: `record_payment(job_id, document_number, amount)` (#52 část B). Kdo a kolik,
- * pozná model (ADR 0041); kód najde doklad k úhradě zakázky ({@see PaymentTarget}) a zapíše platbu akcí
- * {@see RecordManualPayment}, nebo ji bez povolení oblasti peníze navrhne kartou {@see RecordPaymentCommand}.
+ * Řemeslník řekl, že dostal zaplaceno: `record_payment(job_id, person_id, document_number, amount)` (#52 část B). Kdo a
+ * kolik, pozná model (ADR 0041); kód najde doklad k úhradě zakázky, nebo zákazníka i bez zakázky (#1904,
+ * {@see PaymentTarget}) a zapíše platbu akcí {@see RecordManualPayment}, nebo ji bez povolení oblasti peníze navrhne kartou {@see RecordPaymentCommand}.
  * Okamžik i klíč platby jsou ze zprávy řemeslníka, takže totéž řečené jednou se zapíše jednou.
  *
  * Rozhodnutí zakladatele 23. 11. 2026 (#52): platbu vyšší než zbytek Bára nezapíše a zeptá se zpět; platba vždy
@@ -43,15 +43,16 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
 
     /** TODO(#746): změna textu pro model bez evalu; laděno podle živých běhů na Haiku (PR #1415 a B2). */
     private const string DESCRIPTION = 'Zapíše platbu, když ti řemeslník řekl, že od zákazníka dostal zaplaceno (celý doklad, nebo část). '
-        .'Zavolej ho, jakmile znáš zakázku: vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám, neptej se na ně předem. '
+        .'Zavolej ho, jakmile znáš zakázku, nebo zákazníka, když doklad zakázku nemá: vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám, neptej se na ně předem. '
         .'Vystavené faktury a kolik na nich zbývá ukáže list_records s kind invoices. Když tam fakturu nevidíš, nesuď z toho, že není, a nástroj zavolej: řekne ti, proč platbu zapsat nejde. '
         .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
-        .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
-        .'Bez povolené oblasti peníze se platba nezapíše hned, řemeslník ji potvrdí na kartě; s povolenou ji nástroj zapíše rovnou a vrátí, kolik zbývá.';
+        .'Platba vždy patří k vystavenému dokladu; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
+        .'Platba se nezapíše hned, řemeslník ji vždy potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
-        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když má zakázka víc dokladů k úhradě; jinak null."},'
+        .'"job_id":{"type":["string","null"],"description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu); null, když doklad zakázku nemá."},'
+        .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho doklady. Jinak null."},'
+        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když je víc dokladů k úhradě; jinak null."},'
         .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."},'
         .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
         .'},"required":["job_id","document_number","amount","another_instalment"]}';
@@ -83,7 +84,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return JobPerson::ofJob($call, $turn);
+        return JobDocumentChoice::customer($call, $turn);
     }
 
     public function modes(): array

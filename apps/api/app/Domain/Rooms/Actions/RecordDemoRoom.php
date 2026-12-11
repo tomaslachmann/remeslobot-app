@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Internal\InboundChecks;
@@ -20,7 +21,7 @@ use App\Domain\Rooms\MessageDirection;
  * řemeslníkovi psát. Zapisuje jen systém a záměrně bez události `room.message_received`: ta by
  * spustila tah zákazníka na modelu a podnět Hlídače. Skutečné zprávy chodí přes `Inbox`.
  */
-final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
     public function __construct(
         public string $personId,

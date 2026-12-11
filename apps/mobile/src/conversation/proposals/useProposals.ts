@@ -11,7 +11,8 @@ import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
 import { useExplainVanished } from './superseded/useExplainVanished';
-import type { SupersededProposal } from './superseded/useSupersededToday';
+import type { DayTraces } from './superseded/useSupersededToday';
+import type { ReaderGender } from '@/session/useReaderGender';
 
 /**
  * Jak často se seznam obnoví, když je aplikace vpředu; v pozadí se neobnovuje (`focusManager`). Nový
@@ -43,10 +44,10 @@ export type ProposalCards = {
  * proto načte znovu. `today` je dnešek firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne
  * v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu. Samo se
  * opakuje jen rozběhnuté odeslání přerušené výpadkem (`interruptedWriteRetry`), nic nečeká ve frontě
- * (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka o návrzích mlčí a výsledek i neúspěch řekne po návratu. `supersededToday`: nahrazené otázky dneška
+ * (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka o návrzích mlčí a výsledek i neúspěch řekne po návratu. `supersededToday`: nahrazené otázky a karty vyřízené dneška
  * ze serveru, odpověď na to, proč zmizel návrh, na který výpis neukazuje.
  */
-export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<readonly SupersededProposal[]>) {
+export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<DayTraces>, reader: ReaderGender = null) {
   const { api, newUuid, signer, signingKey, sha256Hex } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId, { signer, signingKey, sha256Hex }), [api, companyId, signer, signingKey, sha256Hex]);
@@ -102,7 +103,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (pending.current.get(proposal.id)?.running) verdicts.current.set(proposal.id, outcome);
     else setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current));
   }, []);
-  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt);
+  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt, reader);
 
   // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
   // Po návratu se řadí za rozběhlou řeč a poslední věta z překrytí za něj (`useSentenceAnnouncement`).

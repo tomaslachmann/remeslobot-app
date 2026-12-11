@@ -9,7 +9,7 @@ namespace App\Domain\Steps;
  * (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala
  * termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára
  * z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563);
- * `job_created` Bára z věty řemeslníka založila zakázku (#1573).
+ * `job_created` Bára z věty řemeslníka založila zakázku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -25,4 +25,5 @@ enum StepChange: string
     case PersonRecorded = 'person_recorded';
     case PersonContactAdded = 'person_contact_added';
     case JobCreated = 'job_created';
+    case DocumentDraftDiscarded = 'document_draft_discarded';
 }

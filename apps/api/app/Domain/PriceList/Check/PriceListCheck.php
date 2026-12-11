@@ -35,7 +35,7 @@ final class PriceListCheck
      *
      * @param  list<PreviewedPrice>  $previewed  ceny řádků s položkou ceníku
      *
-     * @throws Rejection `stale_price_list_item`, když položka v ceníku není; `price_list_changed`, když se cena liší
+     * @throws Rejection `stale_price_list_item`, když položka v ceníku není nebo je vyřazená; `price_list_changed`, když se cena liší
      *                   nebo položka není potvrzená
      */
     public static function assertCurrent(array $previewed): void
@@ -43,12 +43,16 @@ final class PriceListCheck
         $ids = array_values(array_unique(array_map(fn (PreviewedPrice $price) => $price->itemId, $previewed)));
         $known = array_values(array_filter($ids, Str::isUuid(...)));
         /** @var array<string, PriceListItem> $items */
-        $items = $known === [] ? [] : PriceListItem::query()->whereIn('id', $known)->orderBy('id')->sharedLock()->get()->keyBy('id')->all();
+        // Vyřazená položka (#525) v ceníku už není, stejně jako smazaná.
+        $items = $known === [] ? [] : PriceListItem::query()->whereIn('id', $known)->where('state', '!=', PriceListItemState::Retired)
+            ->orderBy('id')->sharedLock()->get()->keyBy('id')->all();
         $changed = [];
 
         foreach ($previewed as $price) {
             $item = $items[$price->itemId] ?? throw new Rejection(self::STALE, 'Ceník se mezitím změnil: položka už v něm není.', ['item_id' => $price->itemId]);
 
+            // TODO(#525): po úpravě potvrzené položky se může změnit i jednotka nebo sazba DPH při stejné ceně; náhled
+            // drží jen cenu, takže takový blok kontrola jako změněný nepozná. Doplnit, až přijetí bloku dostane živou cestu.
             if (! self::confirmed($item) || $item->unit_price !== $price->unitPrice) {
                 $changed[$item->id.':'.$price->unitPrice] = $price;
             }

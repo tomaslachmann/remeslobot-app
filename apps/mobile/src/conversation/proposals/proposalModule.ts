@@ -29,14 +29,22 @@ export type ProposalTarget = {
   readonly confirmCancel: (key: IdempotencyHeader) => Promise<unknown>;
 };
 
-/** Jedna volba pod návrhem: popisek a co odešle. Klíč idempotence drží `useProposals`. */
+/**
+ * Jedna volba pod návrhem: popisek a co odešle. Klíč idempotence drží `useProposals`. `answer` je odpověď jako data
+ * (stopa vyřízené karty podle ní pozná, kterou volbu server uložil); `send` ji posílá, jiná než `answer` odejít nesmí.
+ * Volba bez `answer` (zrušení nabídky) není odpověď.
+ */
 export type ProposalChoice = {
   readonly label: string;
+  readonly answer?: ProposalAnswer;
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
-/** Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). */
-export type ProposalApproval = ProposalChoice & { readonly signed?: true };
+/**
+ * Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). `unavailable`: proč
+ * schválit teď nejde (#1507); tlačítko je vypnuté a čtečka ten důvod řekne, karta ho ukazuje sama.
+ */
+export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string };
 
 /** Rám návrhu: karta widgetu, nebo tichá varianta. */
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
@@ -54,6 +62,8 @@ export type ProposalFace = {
   readonly done?: readonly string[];
   /** Karty k rozhodnutí, na které návrh odkazuje (#1726): id návrhů; ťuknutí k nim sjede v rozhovoru. */
   readonly cards?: readonly string[];
+  /** Schválení pošle zákazníkovi zprávu (#1038): karta pak u zákazníka se zákazem kontaktu upozorní, že od řemeslníka odejde. */
+  readonly toCustomer?: boolean;
   readonly replies: readonly ProposalChoice[];
 } & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
 
@@ -63,6 +73,9 @@ export type ProposalFace = {
  * Nový druh = nový modul a záznam v `conversationProposals`, rozhovor se podle druhu nevětví.
  */
 export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender) => ProposalFace | null;
+
+/** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
+const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });
 
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
@@ -76,7 +89,7 @@ export function choicesFrom(
   const choice = (answer: ProposalAnswer): ProposalChoice[] => {
     const label = labelOf(answer);
 
-    return label === undefined ? [] : [{ label, send: (target, key) => target.answer(answer, key) }];
+    return label === undefined ? [] : [answerChoice(label, answer)];
   };
   const approval = options.filter(isPrimary).flatMap(choice)[0];
 
@@ -87,4 +100,4 @@ export function choicesFrom(
  * Hotová odpověď vlastními slovy: popisek je zároveň text, který odejde v poli `field`
  * (`free_text_field` z výpisu), třeba `{"text": "Dobře."}`.
  */
-export const writtenChoice = (field: string, text: string): ProposalChoice => ({ label: text, send: (target, key) => target.answer({ [field]: text }, key) });
+export const writtenChoice = (field: string, text: string): ProposalChoice => answerChoice(text, { [field]: text });

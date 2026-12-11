@@ -53,4 +53,16 @@ final class StreamMessage
     {
         return ['type' => 'proposal_raised'];
     }
+
+    /**
+     * Karta `$proposalId` žádá řemeslníka o podpis (#1810): aplikace na popředí v rozhovoru mu hned nabídne Face ID nebo kód
+     * pro tu kartu; žádost samu (kdo, kdy, jeho slova) a obsah karty čte z výpisu návrhů. Nese jen ID karty, žádné
+     * osobní údaje (ADR 0040; ID nese i `entry_added` jako `seq`, rozhodnutí orchestrátora k #1810).
+     *
+     * @return array{type: string, proposal_id: string}
+     */
+    public static function signatureRequested(string $proposalId): array
+    {
+        return ['type' => 'signature_requested', 'proposal_id' => $proposalId];
+    }
 }

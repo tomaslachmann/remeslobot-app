@@ -12,7 +12,7 @@ export const INTERNAL_PREFIX = '/internal/conversation/';
 /** Největší zpráva, kterou relé přijme; nese i celý text volání modelu, co se nevejde, aplikace dočte ze záznamu. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-const MESSAGE_TYPES: readonly string[] = ['turn_event', 'entry_added', 'proposal_raised'] satisfies ConversationStreamMessage['type'][];
+const MESSAGE_TYPES: readonly string[] = ['turn_event', 'entry_added', 'proposal_raised', 'signature_requested'] satisfies ConversationStreamMessage['type'][];
 
 export async function handleInternal(req: IncomingMessage, res: ServerResponse, relay: ConversationRelay, secret: string | undefined): Promise<void> {
   const [companyId, userId, ...rest] = (req.url ?? '').slice(INTERNAL_PREFIX.length).split('/');

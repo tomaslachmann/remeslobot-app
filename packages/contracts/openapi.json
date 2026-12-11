@@ -20,6 +20,54 @@
         }
     ],
     "paths": {
+        "/companies/{company}/account": {
+            "get": {
+                "operationId": "companies.account",
+                "description": "\u010cte ka\u017ed\u00fd u\u017eivatel firmy (role se nerozli\u0161uj\u00ed); ciz\u00ed firma je 404. Nic nezapisuje.",
+                "summary": "P\u0159ehled \u00fa\u010dtu firmy pro obrazovku \u00da\u010det (#1630): tarif, minuty m\u011bs\u00edce, strop doplatku, \u00fatrata\nmodelu proti strop\u016fm, stav firmy a d\u016fvod \u00fasporn\u00e9ho re\u017eimu; \u0159\u00e1dek platby jen se zapnut\u00fdmi platbami",
+                "tags": [
+                    "AccountOverview"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`AccountOverviewResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccountOverviewResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/business-register/search": {
             "post": {
                 "operationId": "companies.business-register.search",
@@ -137,7 +185,8 @@
         "/companies/{company}/details": {
             "get": {
                 "operationId": "companies.details.show",
-                "summary": "\u00dadaje firmy na dokladech a verze pro jejich zm\u011bnu",
+                "description": "\u00da\u010dty jsou jen ke \u010dten\u00ed: \u010d\u00edslo, IBAN a kter\u00fd je v\u00fdchoz\u00ed (v\u00fdchoz\u00ed prvn\u00ed). P\u0159idat \u00fa\u010det nebo zm\u011bnit v\u00fdchoz\u00ed jde\njen p\u0159es B\u00e1ru a kartu s podpisem. \u010c\u00edst sm\u00ed ka\u017ed\u00fd u\u017eivatel firmy; ciz\u00ed firma je 404.",
+                "summary": "\u00dadaje firmy na dokladech, verze pro jejich zm\u011bnu a bankovn\u00ed \u00fa\u010dty firmy",
                 "tags": [
                     "CompanyDetails"
                 ],
@@ -1778,7 +1827,7 @@
         "/companies/{company}/drawer/agreements": {
             "get": {
                 "operationId": "companies.drawer.agreements.show",
-                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama podle dohod firmy o samostatnosti: oblast, \u00farove\u0148 (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes n\u011bco povol\u00ed (oblast, ve kter\u00e9 zat\u00edm \u017e\u00e1dn\u00fd \u00fakon samostatnost nem\u00e1, nepovol\u00ed nic); oblast bez dohody chyb\u00ed a B\u00e1ra se v n\u00ed zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama podle dohod firmy o samostatnosti: oblast, \u00farove\u0148 (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes n\u011bco povol\u00ed (oblast, ve kter\u00e9 zat\u00edm \u017e\u00e1dn\u00fd \u00fakon samostatnost nem\u00e1, nepovol\u00ed nic); oblast bez dohody je v p\u0159ehledu s \u00farovn\u00ed `ask` a B\u00e1ra se v n\u00ed zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
                 "summary": "Dohody v p\u011bti odd\u00edlech v pevn\u00e9m po\u0159ad\u00ed",
                 "tags": [
                     "DrawerAgreements"
@@ -2085,6 +2134,13 @@
                     },
                     {
                         "name": "filters[currency]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filters[document_id]",
                         "in": "query",
                         "schema": {
                             "type": "string"
@@ -4346,6 +4402,7 @@
                                                                 "type": "string",
                                                                 "enum": [
                                                                     "assistant",
+                                                                    "customer",
                                                                     "tradesman"
                                                                 ]
                                                             },
@@ -4357,6 +4414,12 @@
                                                             "kind",
                                                             "name"
                                                         ]
+                                                    },
+                                                    "quick_replies": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
                                                     }
                                                 },
                                                 "required": [
@@ -4528,6 +4591,124 @@
                 ],
                 "title": "AccountGender"
             },
+            "AccountOverviewResource": {
+                "type": "object",
+                "properties": {
+                    "plan": {
+                        "type": "string"
+                    },
+                    "minutes": {
+                        "type": "object",
+                        "properties": {
+                            "used": {
+                                "type": "integer"
+                            },
+                            "included": {
+                                "type": "integer"
+                            },
+                            "month_start": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "used",
+                            "included",
+                            "month_start"
+                        ]
+                    },
+                    "overage_cap": {
+                        "type": "integer"
+                    },
+                    "model_spend": {
+                        "type": "object",
+                        "properties": {
+                            "spent": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "soft_cap": {
+                                "type": "integer"
+                            },
+                            "hard_cap": {
+                                "type": "integer"
+                            },
+                            "state": {
+                                "type": "string",
+                                "enum": [
+                                    "below",
+                                    "soft",
+                                    "hard"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "spent",
+                            "soft_cap",
+                            "hard_cap",
+                            "state"
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "trial",
+                            "active",
+                            "reduced"
+                        ]
+                    },
+                    "mode_reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "payment": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "price_point": {
+                                "type": "integer"
+                            },
+                            "price_point_with_vat": {
+                                "type": "integer"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "billing_period": {
+                                "type": "string"
+                            },
+                            "trial_ends_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "price_point",
+                            "price_point_with_vat",
+                            "currency",
+                            "billing_period",
+                            "trial_ends_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "plan",
+                    "minutes",
+                    "overage_cap",
+                    "model_spend",
+                    "mode",
+                    "mode_reason",
+                    "payment"
+                ],
+                "title": "AccountOverviewResource"
+            },
             "AnswerRequest": {
                 "type": "object",
                 "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
@@ -4569,6 +4750,26 @@
                     "status"
                 ],
                 "title": "AnsweredProposalResource"
+            },
+            "BankAccountResource": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "default": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "number",
+                    "iban",
+                    "default"
+                ],
+                "title": "BankAccountResource"
             },
             "BusinessAddressResource": {
                 "type": "object",
@@ -4823,6 +5024,12 @@
                     },
                     "version": {
                         "type": "integer"
+                    },
+                    "bank_accounts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BankAccountResource"
+                        }
                     }
                 },
                 "required": [
@@ -4838,7 +5045,8 @@
                     "registry_entry_source",
                     "source",
                     "confirmed_at",
-                    "version"
+                    "version",
+                    "bank_accounts"
                 ],
                 "title": "CompanyDetailsResource"
             },
@@ -5018,6 +5226,29 @@
                                 "superseded_at"
                             ]
                         }
+                    },
+                    "decided_proposals": {
+                        "type": "array",
+                        "description": "Karty, kter\u00e9 ten den vy\u0159\u00eddil on s\u00e1m a kter\u00e9 proto z v\u00fdpisu otev\u0159en\u00fdch karet zmizely, od nejstar\u0161\u00ed: z nich aplikace slo\u017e\u00ed stopu \u201eTvoje odpov\u011b\u010f: \u2026\u201c stejnou, jakou uk\u00e1\u017ee po \u0165uknut\u00ed. `answer` je jeho odpov\u011b\u010f tak, jak ji karta nab\u00edzela v `answer_options` (u vlastn\u00edch slov `{\"text\": \u2026}`; bez jeho zpr\u00e1v a slov z rozhovoru a bez zna\u010dek syst\u00e9mu), `answered_via` kudy p\u0159i\u0161la: `card` (\u0165uknut\u00edm nebo slovy do karty), `conversation` (B\u00e1ra ji zapsala podle jeho v\u011bty) nebo `agreement` (podle dohody o samostatnosti odpov\u011bd\u011bla B\u00e1ra sama, on ne). Karta vy\u0159\u00edzen\u00e1 kolegou nebo sta\u017een\u00e1 tu nen\u00ed. Pr\u00e1zdn\u00fd seznam: ten den \u017e\u00e1dnou kartu nevy\u0159\u00eddil.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "proposal_id": {
+                                    "type": "string"
+                                },
+                                "answer": {
+                                    "$ref": "#/components/schemas/JsonObject"
+                                },
+                                "answered_via": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "proposal_id",
+                                "answer",
+                                "answered_via"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -5025,7 +5256,8 @@
                     "entries",
                     "previous_day",
                     "changes",
-                    "superseded_proposals"
+                    "superseded_proposals",
+                    "decided_proposals"
                 ],
                 "title": "ConversationDayResource"
             },
@@ -5121,6 +5353,13 @@
                             "text",
                             "duration_ms"
                         ]
+                    },
+                    "quick_replies": {
+                        "type": "array",
+                        "description": "Rychl\u00e9 odpov\u011bdi pod touto zpr\u00e1vou B\u00e1ry (#1816): mo\u017enosti ot\u00e1zky na jej\u00edm konci, 2 a\u017e 4 kr\u00e1tk\u00e9 v\u011bty v 1. osob\u011b \u0159emesln\u00edka. \u0164uknut\u00ed po\u0161le text jako oby\u010dejnou zpr\u00e1vu, nic neschvaluje. Pole je jen u zpr\u00e1vy, po kter\u00e9 nep\u0159i\u0161la dal\u0161\u00ed zpr\u00e1va (\u0159emesln\u00edkova ani dal\u0161\u00ed odpov\u011b\u010f B\u00e1ry); jinak a u zpr\u00e1vy bez nich chyb\u00ed. Nenahrazuj\u00ed psan\u00ed ani hlas.",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -7859,6 +8098,31 @@
                         "format": "uuid",
                         "description": "N\u00e1vrh, kter\u00fd tento n\u00e1vrh pr\u00e1v\u011b nahradil (CONTEXT: Nahrazen\u00ed ot\u00e1zky). Kdy\u017e z v\u00fdpisu zmiz\u00ed n\u00e1vrh, na kter\u00fd jin\u00fd n\u00e1vrh takto ukazuje, \u0159emesln\u00edk ho nerozhodl: pat\u0159\u00ed mu stopa \u201esta\u017eeno, nahrazeno nov\u011bj\u0161\u00ed ot\u00e1zkou\u201c, ne \u201eU\u017e vy\u0159\u00edzeno.\u201c. Ukazuje jen o \u010dl\u00e1nek zp\u011bt; \u00fapln\u00fd seznam nahrazen\u00fdch ot\u00e1zek dne je v `superseded_proposals` u dne rozhovoru. Chyb\u00ed, kdy\u017e n\u00e1vrh \u017e\u00e1dn\u00fd nenahradil."
                     },
+                    "signature_request": {
+                        "type": "object",
+                        "properties": {
+                            "requested_by": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "requested_at": {
+                                "type": "string"
+                            },
+                            "said": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "requested_by",
+                            "requested_at",
+                            "said"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Karta \u017e\u00e1d\u00e1 o podpis za\u0159\u00edzen\u00ed (#1810, zpr\u00e1va streamu `signature_requested`): `requested_by` je u\u017eivatel, kter\u00fd o podpis \u017e\u00e1d\u00e1, `requested_at` okam\u017eik \u017e\u00e1dosti (ISO 8601 v UTC), `said` jeho slova, kter\u00fdmi s kartou v rozhovoru souhlasil (`null` u karty, kter\u00e1 si o podpis \u0159ekla sama p\u0159i vzniku z jeho pokynu). \u017d\u00e1dost nen\u00ed schv\u00e1len\u00ed: karta d\u00e1l \u010dek\u00e1, souhlas jde jen podepsanou odpov\u011bd\u00ed jako po \u0165uknut\u00ed a po zru\u0161en\u00ed podpisu karta \u010dek\u00e1 d\u00e1l. Plat\u00ed jen pro obsah karty, ke kter\u00e9mu vznikla; chyb\u00ed bez \u017e\u00e1dosti, po zm\u011bn\u011b karty a u karty bez podpisu."
+                    },
                     "morning_at": {
                         "type": "string",
                         "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."
@@ -9762,7 +10026,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -9774,7 +10038,8 @@
                     "appointment_cancelled",
                     "person_recorded",
                     "person_contact_added",
-                    "job_created"
+                    "job_created",
+                    "document_draft_discarded"
                 ],
                 "title": "StepChange"
             },

@@ -5,7 +5,7 @@ import { useServices } from '@/services/ServicesContext';
 
 type Pending = { readonly proposal: OpenProposal; readonly choice: ProposalChoice };
 
-const isSigned = (choice: ProposalChoice): boolean => (choice as ProposalApproval).signed === true;
+export const isSigned = (choice: ProposalChoice): boolean => (choice as ProposalApproval).signed === true;
 
 /**
  * Volba, která odejde s podpisem zařízení (#1784), se nevybere hned: nejdřív potvrzovací list.

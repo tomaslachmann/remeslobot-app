@@ -12,6 +12,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\BankAccounts\CzechAccountNumber;
 use App\Domain\Company\BankAccounts\InvalidAccountNumber;
@@ -33,7 +34,7 @@ use App\Support\Json\CanonicalJson;
  * Z rozhovoru ji navrhne Bára kartou `add_bank_account` (#1557, {@see self::fromApproved()}): podepsaná je pak zpráva
  * souhlasu s kartou, takže souhlas nejde přenést na jiný účet ani jinou kartu.
  */
-final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion, public ?string $approvedMessage = null) {}
 
@@ -63,13 +64,13 @@ final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         // Zámek firmy řadí souběžné zápisy účtů, takže duplikát je odmítnutí, ne chyba unikátu.
-        $existing = BankAccount::query()->where('iban', $account->iban->value)->value('id');
+        $existing = BankAccount::live()->where('iban', $account->iban->value)->value('id');
         if ($existing !== null) {
             throw new Rejection('bank_account_exists', 'Tenhle účet už firma má.', ['bank_account_id' => $existing]);
         }
         $default = $this->makeDefault || BankAccount::defaultAccount() === null;
         if ($default) {
-            BankAccount::query()->where('is_default', true)->update(['is_default' => false]);
+            BankAccount::live()->where('is_default', true)->update(['is_default' => false]);
         }
         $created = BankAccount::query()->create([...BankAccount::columns($account), 'is_default' => $default]);
         AggregateVersion::advance($company, $this->expectedVersion);

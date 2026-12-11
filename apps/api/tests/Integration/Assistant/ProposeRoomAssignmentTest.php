@@ -334,7 +334,7 @@ it('schválená karta se nestahuje a věta souhlasu řekne, kolik zpráv přibyl
 
     expect(assignmentCards($this->company)[0]['status'])->toBe('answered')
         ->and($result['unanswered_ids'])->toHaveCount(1)
-        ->and(assignmentSpoken($this->company, $id))->toBe("Schváleno, je to hotové. Zprávy z místnosti ({$result['moved_count']}) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$time}).");
+        ->and(assignmentSpoken($this->company, $id))->toBe("Schváleno, je to hotové. Zprávy z místnosti ({$result['moved_count']}) má teď Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$time}).");
 });
 
 it('doplněk věty souhlasu: jedna i víc přesunutých, víc bez odpovědi od nejstarší, žádná bez odpovědi; chybějící data ho vynechají', function () {
@@ -345,9 +345,9 @@ it('doplněk věty souhlasu: jedna i víc přesunutých, víc bez odpovědi od n
     $times = [assignmentInboundTime($this->company, $first), assignmentInboundTime($this->company, $later->messageId)];
 
     expect($times[0])->not->toBe($times[1])
-        ->and($note([$later->messageId, $first]))->toBe("Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstaly zprávy ({$times[0]}; {$times[1]}).")
-        ->and($note([]))->toBe('Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi nezůstala žádná.')
-        ->and($note([$first], 1))->toBe("Zpráva z místnosti je teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$times[0]}).")
+        ->and($note([$later->messageId, $first]))->toBe("Zprávy z místnosti (3) má teď Jana Nováková, +420 777 123 456. Bez odpovědi zůstaly zprávy ({$times[0]}; {$times[1]}).")
+        ->and($note([]))->toBe('Zprávy z místnosti (3) má teď Jana Nováková, +420 777 123 456. Bez odpovědi nezůstala žádná.')
+        ->and($note([$first], 1))->toBe("Zprávu z místnosti má teď Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$times[0]}).")
         ->and($note([], 0))->toBeNull()
         // Zpráva, která se už nenajde, není „žádná bez odpovědi“; člověk, který tu už není, větu neshodí.
         ->and($note([(string) Str::uuid7()]))->toBeNull()

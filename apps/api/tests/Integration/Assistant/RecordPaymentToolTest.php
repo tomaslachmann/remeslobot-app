@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
@@ -226,7 +227,7 @@ it('zakázka bez vystaveného dokladu: platba se odmítne s radou nabídnout fak
 
     $model = paymentCall($this->scene, $this->job, 'Novák zaplatil zálohu.', []);
 
-    expect(paymentResult($model))->toBe([PaymentTarget::NO_DOCUMENT, true])
+    expect(paymentResult($model))->toBe([PaymentTarget::NO_DOCUMENT.JobDocumentChoice::PERSON_HINT, true])
         ->and(paymentCards($this->scene))->toBe([]);
 });
 

@@ -8,6 +8,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\Consumer;
@@ -17,26 +18,28 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
 /**
  * Návrhy v rozhovoru řemeslníka. Nový návrh (otázka z tahu v režimu `tradesman`, jeho předání, karta
- * z jeho tahu) se objeví na místě, kde vznikl: systém připíše záznam s odkazem na návrh. Odpověď na
- * to, s čím za ním parťák přišel, je řemeslníkova zpráva, stejně jako odeslaný text (zakladatel
- * 8. 11. 2026, #703, #761): tah pak spustí tatáž cesta jako po každé jeho zprávě, včetně souběhu
- * s tím, co zrovna napsal. Žádný tah nečeká na člověka (ADR 0041).
+ * z jeho tahu) se objeví na místě, kde vznikl: systém připíše záznam s odkazem na návrh. Po vyřízení
+ * je jeho zprávou jen to, co do karty sám napsal; ťuknutí i odpověď větou zapíšou výsledek od systému
+ * (zakladatel 6. 12. 2026: „Stav na kartě, žádná bublina (Doporučeno)“, #1828, ADR 0049 zásada 5). Tah pak
+ * spustí tatáž cesta jako po každé jeho zprávě (#703, #761), včetně souběhu s tím, co zrovna napsal.
+ * Žádný tah nečeká na člověka (ADR 0041).
  *
  * ID záznamu je odvozené z návrhu, takže opakované zpracování druhý záznam nezaloží. Odkaz i odpověď
  * zapisuje jeden konzument, proto je odpověď v rozhovoru vždy až za otázkou.
  *
- * Karta z tahu nad místností v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
- * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní
- * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823),
- * rozhodnutí s důvodem spustí tah stejně jako u karty z rozhovoru.
+ * Karta z tahu nad místností ani karta bez tahu (založil ji kód: strop zpráv, víkendová práce, nepotvrzený termín)
+ * v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
+ * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“; #1819): Bára o ní
+ * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
+ * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
- * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde. Kde má karta místo a kdy vyřízení spustí
+ * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
 final readonly class ProposalEntries implements Consumer
@@ -81,26 +84,34 @@ final readonly class ProposalEntries implements Consumer
         $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_ref:{$proposal->id}"), $userId, ProposalRefKind::NAME, [], proposalId: $proposal->id, turnId: $proposal->turn_id));
     }
 
+    /**
+     * Vyřízená karta z jeho rozhovoru (#1828, ADR 0049 zásady 4 a 5): co do karty sám napsal, je jeho zpráva; jinak
+     * (ťuknutí, odpověď větou v rozhovoru) výsledek od systému, ne věta za něj. Obojí spustí tah, jen když to říká
+     * {@see CardConversation::outcomeStartsTurn()}.
+     */
     private function answer(StoredEvent $event, Proposal $proposal, string $userId): void
     {
-        $type = $this->types->get($proposal->type);
+        $type = $this->types->find($proposal->type);
 
-        if (! $type instanceof SpokenAnswerType) {
-            return;
-        }
         // Rozhodnutí kolegy nejsou slova vlastníka rozhovoru: řekne mu to Bára (#777).
         if ($this->cards->byColleague($proposal, $userId)) {
-            if (($decider = $this->cards->decider($proposal)) !== null) {
+            if ($type instanceof SpokenAnswerType && ($decider = $this->cards->decider($proposal)) !== null) {
                 $this->colleagueNotice($event, $proposal, $type, $decider, $userId);
             }
 
             return;
         }
-        $said = $type->spokenAnswer($proposal);
-
-        if ($said !== null) {
-            $this->append($proposal, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
+        if (! $this->cards->outcomeStartsTurn($proposal)) {
+            return;
         }
+        $typed = Answer::typedOnCard($proposal->answer ?? []);
+
+        if ($typed !== null) {
+            $this->append($proposal, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $typed], proposalId: $proposal->id));
+
+            return;
+        }
+        $this->appendOutcome($event, $proposal, $userId, [SystemInput::STARTS_TURN => true]);
     }
 
     private function colleagueNotice(StoredEvent $event, Proposal $proposal, SpokenAnswerType $type, string $decider, string $userId): void
@@ -112,18 +123,28 @@ final readonly class ProposalEntries implements Consumer
         }
     }
 
-    /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */
+    /**
+     * Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. Neprovedená karta zapíše jeden
+     * výsledek od systému, který tah spustí (#823, #1820): věta za řemeslníka se nepíše (ADR 0049, zásada 5). Tah spustí
+     * i výsledek karty, na kterou odpověděl větou (#1821): vezme si ho tah, který na něj čekal, nebo další.
+     */
     private function outcome(StoredEvent $event, Proposal $proposal): void
     {
         $decider = $this->cards->outcomeRecipient($proposal);
 
         if ($decider !== null) {
-            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
-
-            if ($proposal->outcome === SettlementOutcome::Failed) {
-                $this->answer($event, $proposal, $decider);
-            }
+            $this->appendOutcome($event, $proposal, $decider, $this->cards->outcomeStartsTurn($proposal) ? [SystemInput::STARTS_TURN => true] : []);
         }
+    }
+
+    /**
+     * Výsledek karty od systému v rozhovoru `$userId` (#1820, #1828): jeden záznam na kartu, slova řemeslníka to nejsou.
+     *
+     * @param  array<string, true>  $body
+     */
+    private function appendOutcome(StoredEvent $event, Proposal $proposal, string $userId, array $body): void
+    {
+        $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $userId, ProposalOutcomeKind::NAME, $body, proposalId: $proposal->id));
     }
 
     /** Návrh, který nejde připsat (uživatel mezitím přestal být členem), zůstává v seznamu návrhů, jen nemá místo v rozhovoru. */

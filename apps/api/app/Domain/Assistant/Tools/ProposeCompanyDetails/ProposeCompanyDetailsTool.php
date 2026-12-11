@@ -9,6 +9,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -65,7 +67,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
         .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
         .'Údaj smažeš hodnotou null (třeba firma bez DIČ). Plátcovství DPH pošli, jen když ti řemeslník řekl, že je nebo není plátce; plátce potřebuje DIČ. Kartu se změnou plátcovství potvrdí podpisem. '
         .'IČO a celou firmu z registru navrhneš jen přes register_ico: když ti řemeslník řekne IČO nebo jméno své firmy, najdi ji přes search_business_register a pošli její IČO v register_ico a nic jiného; '
-        .'název, sídlo, DIČ, plátcovství i zápis v rejstříku převezme karta z registru sama. Změnu IČO a plátcovství potvrdí podpisem. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'název, sídlo, DIČ, plátcovství i zápis v rejstříku převezme karta z registru sama. Změnu IČO a plátcovství potvrdí podpisem. Zapíšou se až po jeho souhlasu. Jak ho dá, ti řekne výsledek.';
 
     private const string REGISTER_ONLY = 'S register_ico neposílej nic jiného, údaje firmy vezme karta z registru celé.';
 
@@ -165,7 +167,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
      */
     private function raise(ToolCall $call, ToolRun $run, ?RegisteredBusiness $business): ToolOutcome
     {
-        return $this->cards->raise($call, $run, function () use ($call, $run, $business): Deferral|ToolOutcome {
+        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $business): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             $company = Company::current();
             $command = $business === null ? $this->command : $this->fromRegister;
@@ -178,6 +180,21 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
 
             return new Deferral($subject, (string) $command->text($commandInput), new CommandCall($command->name(), $commandInput));
         }, self::FAILED, self::REPLACING, cardInResult: true);
+
+        return $this->withApproval($outcome, $run->turn->companyId);
+    }
+
+    /**
+     * Výsledek s větou, jak řemeslník kartu schválí: podle toho, jestli založená (nebo už čekající) karta chce podpis,
+     * ne podle popisu nástroje, který druh karty nezná (IČO a plátcovství chtějí podpis, ostatní údaje ne).
+     */
+    private function withApproval(ToolOutcome $outcome, string $companyId): ToolOutcome
+    {
+        if ($outcome->isError || ($card = CardInResult::cardOf($outcome, $companyId)) === null) {
+            return $outcome;
+        }
+
+        return $outcome->saying($outcome->text.' '.($card->requires_signature ? CardAnswerHints::IN_PHONE_SIGNED : CardAnswerHints::ON_CARD_OR_HERE));
     }
 
     /**

@@ -7,11 +7,25 @@ use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
-use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
+use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
+use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
+use App\Domain\Assistant\Tools\Calculate\Operations\Divide\DivideOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Multiply\MultiplyOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Subtract\SubtractOperation;
+use App\Domain\Assistant\Tools\Calculate\Operations\Sum\SumOperation;
+use App\Domain\Assistant\Tools\CalculateDate\CalculateDateTool;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\CalendarOperations;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Day\DayOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Difference\DifferenceOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\Shift\ShiftOperation;
+use App\Domain\Assistant\Tools\CalculateDate\Operations\WorkingDays\WorkingDaysOperation;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
@@ -22,7 +36,9 @@ use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
@@ -159,7 +175,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RecordPersonTool::class,
             PersonContactTool::class,
             CloseHandoffTool::class,
-            AnswerAppointmentCardTool::class,
+            AnswerCardTool::class,
             RecordAgreedAppointmentTool::class,
             OfferAppointmentTool::class,
             CancelAppointmentTool::class,
@@ -188,6 +204,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ReadReceiptTool::class,
             ClarifyCostTool::class,
             CancelCostTool::class,
+            DiscardDraftTool::class,
             ProposeCreditNoteTool::class,
             SearchBusinessRegisterTool::class,
             ProposeBillingDetailsTool::class,
@@ -197,10 +214,13 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ChangePriceListItemPriceTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
+            DraftQuoteTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,
             GetTotalTool::class,
+            CalculateTool::class,
+            CalculateDateTool::class,
             AnswerSearchTool::class,
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
@@ -210,10 +230,15 @@ final class TurnToolsServiceProvider extends ServiceProvider
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
+        CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
+        $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
+        CalendarOperations::bind($this->app, CalendarOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
         $this->app->bind(OfferedTimeMessages::class, OfferedTimeText::class);
+        $this->app->bind(EventWait::class, EventLogWait::class);
     }
 }

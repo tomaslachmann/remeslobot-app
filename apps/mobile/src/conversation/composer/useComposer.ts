@@ -22,32 +22,44 @@ export function useComposer(send: (text: string) => Promise<boolean> | false, cl
     setText(value);
   };
 
-  async function submit() {
-    const message = text.trim();
-    if (message === '') return;
+  /**
+   * Odešle zprávu. Z pole (`fromField`) se text vyprázdní a po neúspěchu vrátí; zpráva odjinud
+   * (rychlá odpověď, #1817) pole nechá být. `false`: neodešla, a nic se nezměnilo.
+   */
+  async function deliver(message: string, fromField: boolean): Promise<boolean> {
     if (running.current) {
       explainBusy();
 
-      return;
+      return false;
     }
     const delivery = send(message);
-    if (delivery === false) return;
+    if (delivery === false) return false;
     running.current = true;
     setOutgoing(message);
-    update('');
+    if (fromField) update('');
     const delivered = await delivery;
     running.current = false;
     setOutgoing(null);
-    if (!delivered) {
+    if (!delivered && fromField) {
       const rest = latest.current.trim();
       update(rest === '' ? message : `${message} ${rest}`);
     }
+
+    return delivered;
   }
+
+  async function submit() {
+    const message = text.trim();
+    if (message !== '') await deliver(message, true);
+  }
+
+  /** Pošle hotový text jako zprávu řemeslníka stejnou cestou jako lišta; `true`, když odešla. */
+  const sendText = (message: string) => deliver(message, false);
 
   function onChangeText(value: string) {
     update(value);
     if (value === '') clearSendError();
   }
 
-  return { shownText: waiting ? outgoing : text, waiting, onChangeText, submit };
+  return { shownText: waiting ? outgoing : text, waiting, onChangeText, submit, sendText };
 }

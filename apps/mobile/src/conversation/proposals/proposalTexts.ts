@@ -21,6 +21,8 @@ export const proposalTexts = {
     approval: 'Potřebuju od tebe schválení.',
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
+  /** Karta s podpisem, o jejíž podpis server požádal (#1811) a která čeká: list se sám neotevřel nebo ho řemeslník zavřel. */
+  signatureWaiting: 'Čeká na tvůj podpis.',
   openRoom: 'Otevřít místnost',
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726); věty pod nadpisem posílá server. */
   done: 'V tahu se stihlo:',
@@ -40,6 +42,8 @@ export const proposalTexts = {
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
+  /** Karta vyřízená dohodou o samostatnosti (#1819): neodpovídal on, tak se netváří, že ano. Návrh znění, schvaluje zakladatel. */
+  byAgreement: 'Schváleno podle dohody.',
   /**
    * Karta, ke které se odpovídá (7j, #1084). Nápověda drží slova návrhu 7j („připne se k tvé odpovědi“),
    * proužek a křížek „připnutou kartu“ neříkají: to je od #650 karta nahoře v rozhovoru. Znění je volba agenta.
@@ -61,6 +65,68 @@ export const proposalTexts = {
     customerWrote: 'Zákazník napsal',
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
+  },
+  /**
+   * Položky dokladu v kartě (#1507, sdílí karta nabídky #1532) a celý náhled po podržení. Zkratky jednotek jsou
+   * z `Unit::label()` na serveru; ostatní znění jsou volby agenta, ke kontrole zakladatelem.
+   */
+  document: {
+    line: (quantity: string, unitPrice: string) => `${quantity} × ${unitPrice}`,
+    vat: (rate: string) => `DPH ${rate}`,
+    estimated: 'sazba je odhad',
+    recapBase: (base: string) => `základ ${base}`,
+    base: 'Základ',
+    vatTotal: 'DPH celkem',
+    total: 'Celkem',
+    cashRounding: 'Zaokrouhlení',
+    preview: 'Celý náhled',
+    hidePreview: 'Skrýt náhled',
+    previewHint: 'Ukáže v kartě celý náhled dokladu. Jde i podržením položky.',
+    items: { zero: 'bez položek', one: 'položka', few: 'položky', many: 'položek' },
+    units: {
+      metre: 'm',
+      square_metre: 'm²',
+      cubic_metre: 'm³',
+      piece: 'ks',
+      package: 'bal.',
+      hour: 'h',
+      day: 'den',
+      kilogram: 'kg',
+      tonne: 't',
+      litre: 'l',
+      lump_sum: 'paušál',
+      kilometre: 'km',
+      set: 'kpl',
+      roll: 'role',
+    } as Readonly<Record<string, string>>,
+  },
+  /** Karta „Vystavit a poslat“ (#1507): volby agenta, ke kontrole zakladatelem. */
+  invoice: {
+    spoken: (buyer: string, items: string, payable: string) => `Faktura pro ${buyer}, ${items}, k úhradě ${payable}`,
+    buyer: 'Komu',
+    nameless: 'Zákazník bez jména',
+    channel: 'Kudy odejde',
+    unsent: 'Neodejde, jen se vystaví',
+    /** Důvod, proč faktura bez kanálu neodejde, podle kódu `preview.unsent` (`PortalMessageOutcome` na serveru); neznámý kód má `unsent`. */
+    unsentReasons: { customer_refused: 'Neodejde: zákazník nechce zprávy od Báry', no_contact: 'Neodejde: u zákazníka chybí kontakt' } as Readonly<Record<string, string>>,
+    payment: 'Platba',
+    methods: { cash: 'Hotově', cashless: 'Převodem' } as Readonly<Record<string, string>>,
+    due: 'Splatnost',
+    dueNow: 'Při vystavení',
+    dueIn: (days: string) => `${days} od vystavení`,
+    days: { zero: '', one: 'den', few: 'dny', many: 'dní' },
+    payable: 'K úhradě',
+    blocked: 'Co brání vystavení',
+    warnings: 'Upozornění',
+    ico: 'IČO',
+    dic: 'DIČ',
+    buyerDetails: 'Odběratel',
+    address: 'Adresa',
+    bankAccount: 'Bankovní účet',
+    account: 'Účet',
+    iban: 'IBAN',
+    estimatedRate: 'U položky je sazba DPH jen odhad. Než fakturu schválíš, potvrď sazbu.',
+    unreadable: 'Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.',
   },
   /**
    * Potvrzovací list a podpis zařízení (#1784): volby agenta, ke kontrole zakladatelem. Neúspěchy podle

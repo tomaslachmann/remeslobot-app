@@ -8,8 +8,8 @@ use App\Domain\Events\Schema\Field;
 use App\Domain\Files\Events\LinksJobFromPayload;
 
 /**
- * Platba vznikla s alokací na doklad (CONTEXT: Platba; #52). Log nese vazbu na zakázku a doklad a zdroj
- * platby; částka v něm není (peníze vidí jen vlastník a log čtou i projekce pro ostatní).
+ * Platba vznikla s alokací na doklad (CONTEXT: Platba; #52). Log nese vazbu na zakázku nebo člověka dokladu
+ * ({@see DocumentOwner}), na doklad a zdroj platby; částka v něm není (peníze vidí jen vlastník a log čtou i projekce pro ostatní).
  */
 final class PaymentRecorded implements EventType, LinksAggregates
 {
@@ -32,6 +32,6 @@ final class PaymentRecorded implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'document_id' => Field::id(), 'source' => Field::oneOf('manual', 'bank')];
+        return [...DocumentOwner::fields(), 'document_id' => Field::id(), 'source' => Field::oneOf('manual', 'bank')];
     }
 }

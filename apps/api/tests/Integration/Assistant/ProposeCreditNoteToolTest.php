@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
 use App\Domain\Assistant\Tools\ProposeCreditNote\InvoiceLines;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
@@ -30,12 +31,15 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
@@ -56,7 +60,9 @@ use Tests\Support\Signatures\DeviceKey;
  * | „o hodinu víc“, pak „a ještě sleva 500 na pokládku“ | druhá karta nahradí první, Bára dostane „položka 2 o 1 h“; výpis řekne, co na kartě čeká |
  * | k faktuře už je dobropis za 1 h | výpis „po dobropisech zbývá 7 h za 4 550 Kč“ a pokyn říct to řemeslníkovi |
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
- * | jediná faktura, neznámé číslo | „faktura … u zakázky není, vystavené jsou: …“ |
+ * | jediná faktura, neznámé číslo | „faktura … mezi vystavenými není, vystavené jsou: …“ |
+ * | faktura na člověka bez zakázky, volání s `person_id` | koncept a karta dobropisu na téhož člověka (#1904) |
+ * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
  * | obnovený tah po schválení karty, která opravila celou položku | výsledek karty, žádné nové ověření oprav |
  * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě |
  * | druhé volání pošle starou i novou opravu | nová karta s oběma, bez poznámky o opravách nahrazené karty |
@@ -190,7 +196,7 @@ it('faktura v konceptu se opraví přímo a zakázka bez faktury nemá co opravo
         ->and(($this->cards)())->toBe([]);
 })->with([
     'faktura v konceptu' => [true, CreditNoteTarget::DRAFT],
-    'bez faktury' => [false, CreditNoteTarget::NO_INVOICE],
+    'bez faktury' => [false, CreditNoteTarget::NO_INVOICE.JobDocumentChoice::PERSON_HINT],
 ]);
 
 it('se dvěma fakturami se Bára zeptá kterou; s číslem vznikne karta k ní', function () {
@@ -292,3 +298,30 @@ it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty,
     expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-1 150 Kč', ''), false])
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
 });
+
+it('faktura na člověka bez zakázky: cíl se najde přes person_id a koncept dobropisu patří témuž člověku (#1885, #1904)', function () {
+    $id = ($this->issueInvoice)();
+    $person = People::create($this->scene->company, 'Petr Svoboda', '+420777100300');
+    PersonDocuments::move($this->scene->company, $id, $person);
+    BlindFake::knows($person, 'zákazník z přípravy testu; v rozhovoru ho Bára má z hledání, test ten krok vynechává');
+
+    [$result] = ($this->call)(['job_id' => null, 'person_id' => $person, 'corrections' => [CreditNotes::quantity(2, '1')]]);
+    [$card] = ($this->cards)();
+    $draft = CompanyContext::run($this->scene->company->id, fn () => Document::query()->findOrFail($card['payload']['command']['input']['document_id']));
+
+    expect($result)->toBe([($this->pending)('-650 Kč'), false])
+        ->and($draft->only(['job_id', 'person_id', 'original_document_id', 'state']))->toBe(['job_id' => null, 'person_id' => $person, 'original_document_id' => $id, 'state' => Document::DRAFT])
+        ->and(($this->credits)())->toBe([Document::DRAFT]);
+});
+
+it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: Bára se dozví, ať pošle job_id nebo person_id, nic nevznikne', function (bool $foreign) {
+    ($this->issueInvoice)();
+    $person = $foreign ? People::create(Companies::create('Malíři'), 'Petr Svoboda', '+420777100301') : null;
+    if ($person !== null) {
+        BlindFake::knows($person, 'člověk cizí firmy z přípravy testu');
+    }
+
+    expect(($this->call)(['job_id' => null, 'person_id' => $person, 'corrections' => [CreditNotes::quantity(2, '1')]])[0])->toBe([CreditNoteTarget::NO_OWNER, true])
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->credits)())->toBe([]);
+})->with(['nikdo' => [false], 'cizí firma' => [true]]);

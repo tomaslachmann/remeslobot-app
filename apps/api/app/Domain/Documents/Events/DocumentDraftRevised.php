@@ -24,7 +24,7 @@ final class DocumentDraftRevised implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'doc_type' => Field::code(), 'version' => Field::integer(), 'line_count' => Field::integer(),
+        return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'version' => Field::integer(), 'line_count' => Field::integer(),
             'changes' => Field::lineChanges(...DraftLine::FIELDS)];
     }
 }

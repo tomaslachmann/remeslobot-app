@@ -10,6 +10,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\PriceList\Events\PriceListItemPriceChanged;
 use App\Domain\PriceList\PriceListItem;
@@ -31,7 +32,7 @@ use App\Support\Json\CanonicalJson;
  * zakladatel nerozhodl, akce na ně nesahá.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
-final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
+final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     private function __construct(
         public string $itemId,

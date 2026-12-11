@@ -6,10 +6,11 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use Illuminate\Support\Facades\DB;
 
 /** Rostoucí prodleva brání opakovanému zahlcování logu chybnými objekty. */
-final readonly class DeferRecovery implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class DeferRecovery implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $objectId) {}
 

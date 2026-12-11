@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Domain\Proposals\Proposal;
@@ -18,7 +19,7 @@ use App\Domain\Proposals\ProposalStatus;
  * mezitím někdo rozhodl, nebo krok, který už proběhl, nechá být. Krok se pak odplánuje,
  * takže proběhne nejvýš jednou.
  */
-final readonly class FollowUpProposal implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class FollowUpProposal implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
     public function __construct(public string $proposalId) {}
 

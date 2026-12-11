@@ -41,6 +41,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -314,11 +315,55 @@ it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ ně
     Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
     saidDrain();
 
-    $model = FakeModel::swap([saidCall(saidClaims($this->scene)), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
+    // Ťuknutí je jeho zpráva (ADR 0049 zásada 9): opora je výsledek karty od systému s jeho odpovědí (#1828).
+    $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => TradesmanTurns::lastOutcome($this->scene)]];
+    $model = FakeModel::swap([saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
     TradesmanTurns::run($this->scene);
 
     expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])
         ->and(saidCards($this->scene))->toHaveCount(1);
+});
+
+it('ťuknutí z dřívějšího tahu: tvrzení se opře o id z historie i se zněním otázky (#1828)', function () {
+    $question = 'Mám Novákové napsat, že přijdeš v úterý v devět?';
+    $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
+    saidDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    saidDrain();
+    FakeModel::swap([Reply::withText('Dobře, a ještě něco?')]);
+    TradesmanTurns::run($this->scene);
+    saidDrain();
+    $tapped = TradesmanTurns::lastOutcome($this->scene);
+
+    // Slepý fake hlídá, že `id` ťuknutí model v historii dalšího tahu vidí.
+    $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $tapped]];
+    $model = TradesmanTurns::ask($this->scene, 'jo, tak jí to napiš', [saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
+
+    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])
+        ->and(saidCards($this->scene))->toHaveCount(1);
+});
+
+it('výsledek karty, kterou vyřídil kolega, v rozhovoru někoho jiného není jeho výrok: historie nenese id ani text a tvrzení nemá oporu (#1828)', function () {
+    $question = 'Mám Novákové napsat, že přijdeš v úterý v devět?';
+    $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
+    saidDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    saidDrain();
+    // V provozu se výsledek do cizího rozhovoru nezapisuje; podmínka je pojistka, proto stav složíme: kartu ťukl kolega.
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $proposal)->update(['answered_by' => Proposals::tradesman($this->scene->company)]);
+    $outcome = TradesmanTurns::lastOutcome($this->scene);
+    BlindFake::knows($outcome, 'ID výsledku karty, kterou vyřídil kolega: test hlídá, že o jeho výrok se tvrzení neopře');
+
+    $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $outcome]];
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall($claims), Reply::withText('Nejde to.')]);
+    $history = json_decode(explode("\n", $model->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
+
+    expect($outcomes)->toHaveCount(1)
+        ->and($outcomes[0])->not->toHaveKeys(['id', 'text'])
+        ->and(saidResults($model))->toBe(['Karta nevznikla. Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.'])
+        ->and(saidChecks($model))->toBe([])
+        ->and(saidCards($this->scene))->toBe([]);
 });
 
 it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopakuje; karta vznikne až s prošlou kontrolou', function (Closure $failure) {

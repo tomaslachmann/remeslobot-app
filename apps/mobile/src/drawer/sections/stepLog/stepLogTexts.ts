@@ -42,8 +42,8 @@ export const stepLogTexts = {
   /** Druh, který aplikace ještě nezná (novější server). */
   unknownKind: (detail: string | null) => detail ?? 'udělala',
   /**
-   * Co krok byl: příkaz (`command`), jinak zpráva, kterou nese, jinak druh návrhu, ze kterého vznikl
-   * (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
+   * Co krok byl: příkaz (`command`), jinak co změnil (`change`), jinak zpráva, kterou nese, jinak druh
+   * návrhu, ze kterého vznikl (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
    */
   subjects: {
     message: subject('Zpráva', ({ dative }) => `Zpráva ${dative}`),
@@ -57,10 +57,17 @@ export const stepLogTexts = {
     release_lost_collision: subject('Uvolnění souběžného termínu', ({ accusative }) => `Uvolnění souběžného termínu pro ${accusative}`),
     remember_customer_note: subject('Poznámka od zákazníka', ({ genitive }) => `Poznámka od ${genitive}`),
     change_price_list_item_price: subject('Nová cena v ceníku', () => 'Nová cena v ceníku'),
+    /** Položka ceníku patří firmě, ne zákazníkovi; cenu nese karta a Šuplík, ne název kroku (#1552). */
+    confirm_price_list_item: subject('Uložení do ceníku', () => 'Uložení do ceníku'),
+    /** Dohoda z věty řemeslníka nebo z návrhu Báry (#261); větu a rozsah nese Šuplík Dohody, ne název kroku (#295). */
+    agree_rule: subject('Nová dohoda', () => 'Nová dohoda'),
     set_weekend_reminders: subject('Připomínky termínů o víkendu', () => 'Připomínky termínů o víkendu'),
     approval: subject('Návrh ke schválení', ({ accusative }) => `Návrh pro ${accusative}`),
     question: subject('Otázka pro tebe', ({ genitive }) => `Otázka ohledně ${genitive}`),
     notice: subject('Oznámení pro tebe', ({ dative }) => `Oznámení kvůli ${dative}`),
+    /** Krok bez příkazu, zprávy i návrhu: co změnil, říká `change` (#1038). Zákazník Báře zakázal psát, nebo jí to zase dovolil. */
+    contact_refused: subject('Zákaz zpráv od Báry', ({ accusative }) => `Zákaz zpráv od Báry pro ${accusative}`),
+    contact_allowed: subject('Zrušení zákazu zpráv od Báry', ({ accusative }) => `Zrušení zákazu zpráv od Báry pro ${accusative}`),
   },
   /** Krok, jehož příkaz aplikace nezná. */
   unknownSubject: subject('Krok', ({ accusative }) => `Krok pro ${accusative}`),
@@ -106,6 +113,8 @@ export const stepLogTexts = {
     initiation_closed: yours('jsi jí psaní zákazníkům sama od sebe vypnula', 'jsi jí psaní zákazníkům sama od sebe vypnul'),
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
     silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
+    /** Zákaz kontaktu (#1038): zprávu od Báry dispečer stáhl, protože zákazník mezitím zprávy od ní zakázal. */
+    contact_refused: anyone('zákazník nechce zprávy od Báry'),
   } as Readonly<Record<string, ByGender<string>>>,
   /** Vrácení, které server odmítl (`code`); jiný kód řekne větou ze serveru. */
   undoRefused: {

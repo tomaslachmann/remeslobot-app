@@ -4,6 +4,9 @@ import { answer } from '@/api/answer';
 export type ConversationDay = components['schemas']['ConversationDayResource'];
 export type ConversationEntry = components['schemas']['ConversationEntryResource'];
 
+/** Rychlé odpovědi záznamu (#1817): server pole u zprávy bez nabídky vynechá, klient z toho dělá prázdné pole. Jediné místo, kde se to řeší. */
+export const quickRepliesOf = (entry: ConversationEntry): readonly string[] => entry.quick_replies ?? [];
+
 /** Kolik záznamů přijde najednou; plný počet znamená, že další ještě můžou být. */
 export const ENTRIES_PAGE = 100;
 

@@ -53,6 +53,7 @@ use Tests\TestCase;
  * | Bára řekne částku ze své stálé paměti (sazba) | odejde; kontrola má stálou paměť |
  * | paměť nástrojů tah dostal, ale v tahu ji smazal | kontrola běží podle toho, co tah dostal |
  * | řemeslník dřív odpověděl na kartu Báry | kontrola má jen jeho text a čas, znění karty (psala ho Bára) ne |
+ * | řemeslník dřív ťukl možnost s částkou | kontrola má ťuknutou možnost mezi jeho dřívějšími slovy |
  * | Bára si v tahu zapíše částku přes `remember` | kontrola má výsledek i pokyn, že vlastní zápis do paměti oporu nedává; nález vrátí |
  * | částka jen ve výsledku návrhového nástroje tohoto tahu (text karty) | oporu má, odpověď odejde |
  * | rozhovor tahu nejde obnovit | kontrola běží i bez paměti a součtu (raději navíc než bez ní) |
@@ -221,6 +222,25 @@ it('na kartu, kterou řemeslník dřív odpověděl, se kontrola nespolehne: dos
     expect(array_column($earlier, 'text'))->toContain('Jo')
         ->and(json_encode($earlier, JSON_UNESCAPED_UNICODE))->not->toContain('4 500')
         ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']]);
+});
+
+it('částku z možnosti, kterou řemeslník dřív ťukl, Bára použije: kontrola ji má mezi jeho dřívějšími slovy (#1828)', function () {
+    Queue::fake();
+    $scene = amountsScene($this);
+    $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s Adamem?', 'options' => ['Dát slevu 500 Kč', 'Nic']], $scene->workerId, subjectType: 'conversation'));
+    Turns::drainEvents();
+    Proposals::answer($scene->company, $scene->workerId, $card, ['option' => 'Dát slevu 500 Kč']);
+    Turns::drainEvents();
+    TradesmanTurns::ask($scene, 'A co dál?', [Reply::withText('Nic dalšího.'), ReplyTurns::checkPasses()]);
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-09-01 10:08');
+    $model = TradesmanTurns::ask($scene, 'Kolik mu tedy slevíme?', [Reply::withText('Slevíme mu 500 Kč.'), ReplyTurns::checkPasses()]);
+
+    $earlier = amountsSubject(amountsChecks($model)[0])['tradesman_earlier'];
+
+    expect(array_column($earlier, 'text'))->toContain('Dát slevu 500 Kč')
+        ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']])
+        ->and(amountsAnswers($scene))->toContain('Slevíme mu 500 Kč.');
 });
 
 it('částka, kterou si Bára v tahu sama zapíše přes remember: kontrola dostane výsledek i pokyn, že vlastní zápis oporu nedává, a nález odpověď vrátí', function () {

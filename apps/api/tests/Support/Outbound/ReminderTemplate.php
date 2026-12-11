@@ -3,6 +3,8 @@
 namespace Tests\Support\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -17,6 +19,16 @@ final readonly class ReminderTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Oblast zpráv: testovací upomínka.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return MessagesArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

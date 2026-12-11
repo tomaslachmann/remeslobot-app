@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -125,8 +126,7 @@ it('„Novák to nezaplatil“: z volání je karta storna s datem platby, záka
     Proposals::answer($this->scene->company, $this->scene->workerId, $cards[0]['id'], ['decision' => 'approve']);
     Turns::drainEvents();
 
-    $said = implode(' ', array_map(fn (array $entry) => json_encode($entry[1], JSON_UNESCAPED_UNICODE), TradesmanTurns::entries($this->scene)));
-    expect($said)->toContain("Doklad {$number} je znovu k úhradě, zbývá zaplatit 2 375 Kč.");
+    expect(TradesmanTurns::outcomeAnswer($this->scene))->toContain("Doklad {$number} je znovu k úhradě, zbývá zaplatit 2 375 Kč.");
     expect(($this->reversed)())->toBe([$payment])
         ->and(($this->state)($document))->toBe([BillingState::Payable, 237500]);
 });
@@ -176,7 +176,7 @@ it('číslo dokladu zúží výběr na platby toho dokladu', function () {
 it('bez platné platby karta nevznikne: zakázka bez plateb i po schváleném stornu', function () {
     $document = ($this->invoice)(237500);
     $none = ($this->reverse)('Novák nezaplatil.', []);
-    expect(($this->result)($none))->toBe([ReversalTarget::NONE, true]);
+    expect(($this->result)($none))->toBe([ReversalTarget::NONE.JobDocumentChoice::PERSON_HINT, true]);
 
     ($this->pay)($document, 237500);
     ($this->reverse)('Novák to nezaplatil.', []);
@@ -184,7 +184,7 @@ it('bez platné platby karta nevznikne: zakázka bez plateb i po schváleném st
     Turns::drainEvents();
 
     $again = ($this->reverse)('A stornuj to ještě jednou.', []);
-    expect(($this->result)($again))->toBe([ReversalTarget::NONE, true])
+    expect(($this->result)($again))->toBe([ReversalTarget::NONE.JobDocumentChoice::PERSON_HINT, true])
         ->and(($this->cards)())->toHaveCount(1)
         ->and(($this->reversed)())->toHaveCount(1);
 });
@@ -210,7 +210,7 @@ it('platba jiné zakázky ani jiné firmy kartu nezaloží (review #1438 L2)', f
     // Cizí a jiná platba dostanou tutéž větu až na ozvěnu id, výpis je jen ze zakázky ověřené ve firmě (review #1680 L2).
     [$otherText, $otherError] = ($this->result)($model, 1);
     [$foreignText, $foreignError] = ($this->result)($model, 2);
-    $listing = explode('Platné platby na zakázce: ', $otherText)[1] ?? '';
+    $listing = explode('Platné platby: ', $otherText)[1] ?? '';
     $listing = explode('. Zeptej se', $listing)[0];
     expect([$otherError, $foreignError])->toBe([true, true])
         ->and($otherText)->toBe(sprintf(ReversalTarget::GONE, $otherJobPayment, $listing))

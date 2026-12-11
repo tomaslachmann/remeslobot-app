@@ -48,6 +48,7 @@ use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalReminded;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Events\ProposalSignatureRequested;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\FollowUps\CancelOffer\OfferCancel;
@@ -132,7 +133,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([
             ProposalRaised::class, ProposalAnswered::class, AnswerRelayRequested::class, ProposalWithdrawn::class,
-            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalCommandStepExecuted::class,
+            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalCommandStepExecuted::class, ProposalSignatureRequested::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);
     }

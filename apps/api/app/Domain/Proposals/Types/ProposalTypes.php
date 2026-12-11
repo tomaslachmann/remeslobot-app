@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -42,6 +43,63 @@ final class ProposalTypes extends NamedRegistry
         $type = $this->find($proposal->type);
 
         return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+    }
+
+    /**
+     * Odpovědi, které smí Bára za řemeslníka zapsat na kartu `$proposal` podle jeho věty v rozhovoru (#1604, #1809):
+     * tytéž, jaké karta nabízí k ťuknutí ({@see ProposalType::answerOptions()}), jen u karty, jejíž druh a obsah odpověď
+     * větou dovolí ({@see ClosableInConversationType::answeredBySentence()}). Jedno místo pro výpis karet modelu i pro akci,
+     * která odpověď zapíše. Podpis tu roli nehraje: souhlas s kartou, která ho vyžaduje, odmítne rozhodnutí
+     * (`signature_required`) stejně jako ťuknutí bez podpisu. `null`, když se karta větou nevyřizuje, registr druh nezná,
+     * nebo obsah dnešní tvar nepřečte.
+     */
+    public function sentenceAnswersOf(Proposal $proposal): ?AnswerOptions
+    {
+        $type = $this->find($proposal->type);
+        if (! $type instanceof ClosableInConversationType || ! $type->answeredBySentence($proposal->payload)) {
+            return null;
+        }
+
+        try {
+            return $type->answerOptions($proposal);
+        } catch (Rejection) {
+            return null;
+        }
+    }
+
+    /**
+     * Na co se karta, na kterou smí Bára odpovědět větou ({@see self::sentenceAnswersOf()}), ptá a co znamenají její
+     * možnosti, jak to model dostane ve výpisu čekajících karet (review #1855 B1): bez toho by „jo“ mohl zapsat opak
+     * ťuknutí. Druh, jehož odpověď předává navazující tah, dá znění pro člověka bez pokynů ({@see RelayedAnswerType::plainQuestion()},
+     * #1235) a jen obsah, který ho nemá, své znění pro model ({@see RelayedAnswerType::relayedQuestion()}): pokyny pro tah se
+     * zákazníkem do tahu řemeslníka nepatří (review #1855 kolo 2, S1). Ostatní druhy dají znění karty
+     * ({@see SpokenAnswerType::spokenQuestion()}). `null` u karty, na kterou se větou neodpovídá, a u karty bez znění
+     * (schválení, jehož text skládá aplikace z příkazu: model čte `payload.command`).
+     */
+    public function sentenceQuestionOf(Proposal $proposal): ?string
+    {
+        if ($this->sentenceAnswersOf($proposal) === null) {
+            return null;
+        }
+        $type = $this->find($proposal->type);
+
+        return match (true) {
+            $type instanceof RelayedAnswerType => $this->relayedQuestionOf($proposal),
+            $type instanceof SpokenAnswerType => $type->spokenQuestion($proposal),
+            default => null,
+        };
+    }
+
+    /**
+     * Znění karty druhu, jehož odpověď předává navazující tah ({@see RelayedAnswerType}), pro model tahu řemeslníka: jediná
+     * definice pořadí. Znění pro člověka bez pokynů ({@see RelayedAnswerType::plainQuestion()}), a jen obsah, který ho nemá,
+     * své znění pro model ({@see RelayedAnswerType::relayedQuestion()}). Ostatní druhy `null`.
+     */
+    public function relayedQuestionOf(Proposal $proposal): ?string
+    {
+        $type = $this->find($proposal->type);
+
+        return $type instanceof RelayedAnswerType ? $type->plainQuestion($proposal) ?? $type->relayedQuestion($proposal) : null;
     }
 
     /**

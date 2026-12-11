@@ -117,7 +117,7 @@ final readonly class Conversation
         $date ??= $today;
         $changes = $date->compare($today) === 0 ? $this->changes->find($today) : null;
 
-        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today), $this->proposals->replacementsOn($date));
+        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today), $this->proposals->replacementsOn($date), $this->proposals->decidedOn($date, UserContext::active()));
     }
 
     /**

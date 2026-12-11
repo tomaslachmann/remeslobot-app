@@ -71,7 +71,7 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
 
         $columns = [...array_diff_key($values, ['job' => true]), ...(array_key_exists('job', $values) ? ['job_id' => $values['job']] : [])];
         $remaining = array_values(array_diff($unclear, array_keys($values)));
-        DB::table('costs')->where('id', $this->costId)->update([...$columns, 'unclear_fields' => json_encode($remaining), 'updated_at' => now()]);
+        DB::table('costs')->where('id', $this->costId)->update([...$columns, 'unclear_fields' => json_encode($remaining), 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
         $job = array_key_exists('job', $values) ? $values['job'] : $cost->job_id;
         $total = $values['total'] ?? $cost->total;
         $currency = $values['currency'] ?? $cost->currency;

@@ -12,6 +12,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Support\Tenancy\UserContext;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
 /**
  * Rozhovor řemeslníka s parťákem jako subjekt tahu (CONTEXT: Rozhovor; #219). ID subjektu je
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
- * záznamu, ne podle jména druhu), v pořadí `seq`; tah jich najednou vezme nejvýš
+ * záznamu, ne podle jména druhu), a výsledky karet od systému, které tah spouštějí ({@see SystemInput}, #1820), v pořadí `seq`; tah jich najednou vezme nejvýš
  * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
  * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`, aby
  * se o ně mohla opřít zpráva zákazníkovi z jeho diktátu (tvrzení `tradesman_said`, #181).
@@ -47,6 +48,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function __construct(
         private EntryKinds $kinds,
         private EntryDigest $digest,
+        private CardAnswers $cardAnswers,
         private WaitingProposals $waiting,
         private SpokenWindow $window,
     ) {}
@@ -63,7 +65,10 @@ final readonly class ConversationTurnSubject implements TurnSubject
         }
 
         return UserContext::run($subjectId, function () use ($afterId, $untilId, $resume): TurnInputs {
-            $query = ConversationEntry::query()->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orderBy('seq');
+            $tradesman = $this->kinds->writtenBy(EntryAuthor::Tradesman);
+            $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $tradesman)->orWhere(
+                fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
+            ))->orderBy('seq');
             $this->bound($query, '>', $afterId);
             $this->bound($query, '<=', $untilId);
 
@@ -73,14 +78,17 @@ final readonly class ConversationTurnSubject implements TurnSubject
             }
 
             $entries = array_values($query->get()->all());
-            $answers = $this->digest->answers($entries);
+            $answers = $this->cardAnswers->answers($entries);
             $facts = $this->digest->facts($entries);
+            $outcomes = $this->cardAnswers->systemOutcomes($entries);
 
+            // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
+            // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
-                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
-                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: true,
-                facts: $facts[$entry->id] ?? [],
-                writtenForHim: $answers[$entry->id]['written_for_him'] ?? false,
+                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,
+                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
+                citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
+                facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
             ), $entries), null);
         });
     }
@@ -111,7 +119,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
     /**
      * Co řemeslník napsal v historii, kterou tah dostal ({@see describe()}), od nejstaršího: opora částky v odpovědi
-     * řemeslníkovi (#1717). Jen jeho vlastní text a čas: shrnutí, kroky Báry ani znění karty, na kterou odpověděl
+     * řemeslníkovi (#1717). Jen jeho vlastní text a čas (i ťuknutá možnost, #1828): shrnutí, kroky Báry ani znění karty, na kterou odpověděl
      * (`in_reply_to` psala Bára), sem nepatří, ty oporou nejsou.
      *
      * @return list<array{text: string, at: string}>
@@ -121,7 +129,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $timezone = TurnClock::timezone()->name;
         [, $history] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
 
-        $said = array_filter($history, fn (array $brief): bool => ($brief['author'] ?? null) === EntryAuthor::Tradesman->value && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
+        // Jeho slova jsou jeho zprávy a výsledek karty, který je jeho odpovědí na kartě: v historii s `citable` nesou `id` (#1828).
+        $said = array_filter($history, fn (array $brief): bool => (($brief['author'] ?? null) === EntryAuthor::Tradesman->value || isset($brief['id'])) && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
 
         return array_values(array_map(fn (array $brief): array => ['text' => $brief['text'], 'at' => $brief['at']], $said));
     }

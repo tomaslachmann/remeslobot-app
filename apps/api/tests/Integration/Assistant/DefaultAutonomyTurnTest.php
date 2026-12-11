@@ -1,15 +1,20 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
@@ -18,10 +23,13 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -52,6 +60,9 @@ use Tests\Support\Rules;
  * | firma bez výchozích dohod | termín čeká na řemeslníka, karta |
  * | cena, sleva, šablona z myšlení | karta, jako dnes |
  * | faktura (asistent) | odmítnuto, jako dnes |
+ * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
+ * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
+ * | každá šablona zprávy | oblast, téma i verdikt brány jako před výslovným zařazením šablon (#1613 část B) |
  */
 
 uses(CleanDatabase::class);
@@ -194,3 +205,57 @@ it('výchozí dohody dají povolení jen oblasti termínů: cena, sleva i šablo
     'faktura' => [IssueDocument::class, 'reject'],
     'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
 ]);
+
+// #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“); část C přidala zrušení termínu z pokynu řemeslníka.
+it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
+    $scene = defaultAutonomyBase();
+    $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);
+    $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, $scene->customerId)));
+
+    expect($granted)->toBe([CancelForTradesman::class, HoldAppointment::class])
+        ->and(app(RiskPolicy::class)->decide($forUser, RecordManualPayment::class, $scene->customerId)->verdict->value)->toBe('propose');
+});
+
+/**
+ * Zařazení produkčních šablon před výslovnou oblastí (#1613 část B, stav main 8. 12. 2026): šablona => [oblast `area()`,
+ * téma `topic()`, verdikt brány o oblasti s výchozími dohodami, verdikty brány o `send_customer_template` s touto
+ * šablonou]. Šablona mimo katalog myšlení oblast do brány nepřidá; nástroj ji pak odmítne sám.
+ *
+ * @return array<string, array{?string, ?string, ?string, list<string>}>
+ */
+function templateAreasBeforeExplicit(): array
+{
+    return [
+        'appointment_confirmed' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
+        'still_confirming' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
+        'confirm_reminder' => ['appointments', 'appointments', 'propose', ['execute', 'propose']],
+        'tomorrow_confirm' => [null, 'appointments', null, ['execute']],
+        'apology_two_slots' => [null, 'appointments', null, ['execute']],
+        'apology_no_slots' => [null, 'appointments', null, ['execute']],
+        'receipt_confirmation' => [null, 'messages', null, ['execute']],
+        'invoice_issued' => [null, 'money', null, ['execute']],
+        'handoff' => ['messages', 'messages', 'propose', ['execute']],
+        'reply_pending' => ['messages', 'messages', 'propose', ['execute']],
+        'principal_will_reply' => ['messages', 'messages', 'propose', ['execute']],
+        'original_appointment_stands' => ['messages', 'messages', 'propose', ['execute']],
+    ];
+}
+
+it('výslovná oblast šablon nic nemění: oblast, téma i verdikt brány s výchozími dohodami jsou jako dřív', function (string $template, ?string $area, ?string $topic, ?string $areaVerdict, array $gate) {
+    $scene = defaultAutonomyBase();
+    $module = app(MessageTemplates::class)->get($template);
+    $name = fn (?string $class): ?string => $class === null ? null : app(TemplateAreas::class)->ofClass($class)?->name();
+    $decide = fn (string $type): string => app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value;
+    $tool = app(SendCustomerTemplateTool::class);
+    $call = new ToolCall('call_template_area', SendCustomerTemplateTool::NAME, (string) json_encode(['template_id' => $template, 'claims' => []]));
+
+    expect([$name($module->area()), $name($module->topic())])->toBe([$area, $topic])
+        ->and($module->area() === null ? null : $decide($module->area()))->toBe($areaVerdict)
+        ->and(array_map($decide, [$tool->riskType(), ...$tool->callRiskTypes($call)]))->toBe($gate);
+})->with(array_combine(array_keys(templateAreasBeforeExplicit()), array_map(fn (string $template, array $row) => [$template, ...$row], array_keys(templateAreasBeforeExplicit()), templateAreasBeforeExplicit())));
+
+it('tabulka zařazení šablon pokrývá každou produkční šablonu', function () {
+    $production = array_filter(app(MessageTemplates::class)->all(), fn ($template) => str_starts_with($template::class, 'App\\'));
+
+    expect(array_map(fn ($template) => $template->name(), array_values($production)))->toEqualCanonicalizing(array_keys(templateAreasBeforeExplicit()));
+});

@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
@@ -75,7 +76,7 @@ it('údaj o zápisu řečený Báře: karta jen se změnou, nic se nezapíše, a
     $result = ($this->propose)(['registry_entry' => $this->entry]);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
+    expect($result)->toBe([CardInResults::said($card['payload']['text'], suffix: CardAnswerHints::ON_CARD_OR_HERE), false])
         ->and($card['payload']['text'])->toBe('Změnit údaje firmy? Mění se zápis v rejstříku: nic → '.$this->entry.'.')
         ->and($card['payload']['command'])->toEqual(['type' => SetCompanyDetailsCommand::NAME, 'input' => [
             'expected_version' => $version, 'name' => 'Jan Hájek', 'street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000',
@@ -113,11 +114,9 @@ it('karta, kterou předběhla změna údajů jinde, po souhlasu nic nepřepíše
 
     ($this->answer)('approve');
 
-    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
-
     expect([($this->company)()->registry_entry, ($this->company)()->address_city])->toBe([null, 'Brno'])
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(end($said)[1]['text'])->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
 it('karta ukáže u nového sídla a smazaného DIČ staré → nové, nezměněné jméno ne', function () {
@@ -157,7 +156,7 @@ it('druhý návrh starou kartu nahradí a po souhlasu se zapíše jen nový', fu
     $result = ($this->propose)(['registry_entry' => 'Fyzická osoba zapsaná v živnostenském rejstříku.']);
     ($this->answer)('approve', 1);
 
-    expect($result)->toBe([CardInResults::said(($this->cards)()[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
+    expect($result)->toBe([CardInResults::said(($this->cards)()[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED, CardAnswerHints::ON_CARD_OR_HERE), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe(['withdrawn', 'approved'])
         ->and(($this->company)()->registry_entry)->toBe('Fyzická osoba zapsaná v živnostenském rejstříku.');
 });
@@ -169,5 +168,5 @@ it('stejný návrh podruhé druhou kartu nezaloží a výsledek nese text té pr
     $cards = ($this->cards)();
 
     expect($cards)->toHaveCount(1)
-        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
+        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text'], suffix: CardAnswerHints::ON_CARD_OR_HERE), false]);
 });

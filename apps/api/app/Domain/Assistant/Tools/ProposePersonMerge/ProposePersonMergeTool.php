@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
@@ -49,7 +50,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi sloučení dvou záznamů, které patří jednomu člověku (třeba jeden má jméno, druhý jen jiné číslo téhož člověka). '
-        .'Sloučí je až řemeslník na kartě: řekni mu, že to má ke schválení. Že jde o jednoho člověka, musí plynout z toho, co řekl řemeslník, nebo ze záznamů; '
+        .'Sloučí je až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE.' Že jde o jednoho člověka, musí plynout z toho, co řekl řemeslník, nebo ze záznamů; '
         .'stejné jméno nestačí. Když si nejsi jistá, zeptej se ho a nenavrhuj. '
         .'ID obou záznamů vezmi z výsledku hledání, i z dřívějšího tahu; znovu je nehledej.';
 

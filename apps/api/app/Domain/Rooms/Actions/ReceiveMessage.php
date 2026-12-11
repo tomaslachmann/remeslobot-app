@@ -17,6 +17,7 @@ use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MessageRejected;
 use App\Support\Database\TransactionLock;
+use Illuminate\Support\Str;
 
 /**
  * Uloží příchozí zprávu do místnosti (agregát zpráva, ADR 0038). Odesílatele už určil
@@ -110,16 +111,20 @@ final readonly class ReceiveMessage implements Action, Free
     /**
      * Identifikátor, ze kterého zpráva přišla, jen když patří autorovi (#1037). Identifikátor se při sloučení přesouvá
      * s člověkem pod jeho zámkem, autor je výsledný člověk zamčený `FOR SHARE`, takže se shodují; jinak se neuloží nic
-     * a odpověď vezme číslo člověka. ID, které ve firmě není (cizí firma, není UUID), je 404.
+     * a odpověď vezme číslo člověka. Identifikátor, který ve firmě není (mezi párováním odesílatele a zápisem ho
+     * řemeslník odebral, `RemovePersonIdentifier`, nebo patří cizí firmě), se neuloží stejně jako cizí; ID, které
+     * není UUID, je 404.
      */
     private function senderIdentifier(?string $author): ?string
     {
         if ($this->senderIdentifierId === null) {
             return null;
         }
-        $identifier = AggregateLookup::find(PersonIdentifier::class, $this->senderIdentifierId);
+        $identifier = Str::isUuid($this->senderIdentifierId)
+            ? PersonIdentifier::query()->find($this->senderIdentifierId)
+            : AggregateLookup::find(PersonIdentifier::class, $this->senderIdentifierId);
 
-        return $author !== null && $identifier->person_id === $author ? $identifier->id : null;
+        return $author !== null && $identifier?->person_id === $author ? $identifier->id : null;
     }
 
     /**

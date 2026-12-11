@@ -8,8 +8,8 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
 /**
  * Oblast zpráv: slibující šablona, která nepatří k termínům ani penězům, třeba upomínka (zakladatel 5. 11. 2026:
- * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona, která zařazení neřekne, patří
- * sem (fail-closed, {@see MessageTemplate::area()}).
+ * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
+ * výslovně ({@see MessageTemplate::area()}, #1613).
  */
 final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
 {
@@ -25,7 +25,10 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
         return 'o ostatním';
     }
 
-    /** Žádná akce oblast zatím nedeklaruje; TODO(#1613): zařazení akcí do oblasti (blokuje #1612). */
+    /**
+     * Žádná akce do oblasti zpráv nepatří (#1613): zprávy zákazníkovi jsou šablony, akce odchozích zpráv (zařazení,
+     * odeslání, stažení) jsou výslovně bez oblasti. Povolení zpráv proto nepustí žádnou akci.
+     */
     public function markers(): array
     {
         return [];

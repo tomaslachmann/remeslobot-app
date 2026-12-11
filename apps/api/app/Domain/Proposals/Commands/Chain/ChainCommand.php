@@ -12,6 +12,7 @@ use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -30,9 +31,10 @@ use LogicException;
  * k tomu sám hlásí ({@see ChainableCommand}) a nemá jinou schopnost než {@see self::SUPPORTED} (fail-closed, review
  * #1319 S1): schválení se na schopnosti příkazu (složený text, „Ráno v …“, odpověď na zprávu zákazníka, fakta
  * selhání, vnitřní příkaz) ptá jen řetězu, takže krok s nimi by je ztratil. Krok s podpisem zařízení se nepřijme
- * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí.
+ * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí. Akce, o kterých rozhoduje dohoda, když
+ * kartu schvaluje místo řemeslníka ({@see GrantedByAgreement}, #1613 část C), jsou akce jeho kroků, které se k tomu hlásí.
  */
-final readonly class ChainCommand implements StepwiseCommand
+final readonly class ChainCommand implements GrantedByAgreement, StepwiseCommand
 {
     public const string NAME = 'chain';
 
@@ -42,7 +44,7 @@ final readonly class ChainCommand implements StepwiseCommand
      * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
      * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila.
      */
-    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class];
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class];
 
     private const string CODE = 'invalid_payload';
 
@@ -80,6 +82,21 @@ final readonly class ChainCommand implements StepwiseCommand
                 throw new LogicException("Krok řetězu neprošel ověřením při vzniku návrhu: {$rejection->getMessage()}", previous: $rejection);
             }
         }, $steps);
+    }
+
+    public function grantedActions(array $input): array
+    {
+        // Registr se čte až tady: řetěz je sám v registru příkazů.
+        $commands = app(DeferredCommands::class);
+        $actions = [];
+        foreach ($this->steps($input) as $step) {
+            $command = $commands->get($step->name);
+            if ($command instanceof GrantedByAgreement) {
+                $actions = [...$actions, ...$command->grantedActions($step->input)];
+            }
+        }
+
+        return $actions;
     }
 
     public function requiresSignature(): bool

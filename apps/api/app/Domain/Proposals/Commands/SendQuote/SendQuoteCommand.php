@@ -106,6 +106,10 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         if ($quote->version !== $version) {
             throw new Rejection('stale_version', 'Nabídka se mezitím změnila.');
         }
+        $customer = $this->subjects->get($subject->type)->customerId($subject->id);
+        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of($quote->job_id))) {
+            throw new Rejection(self::CODE, 'Nabídka nepatří zákazníkovi, u kterého karta vzniká.');
+        }
         if ($quote->state === Quote::ACCEPTED) {
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
@@ -114,10 +118,6 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         // Rozhodnuto implementací: nabídku s uplynulou platností karta neposílá, zákazník by ji nemohl přijmout.
         if ($revision->lapsedOn(Company::current()->today())) {
             throw new Rejection('quote_validity_lapsed', 'Platnost nabídky už uplynula.');
-        }
-        $customer = $this->subjects->get($subject->type)->customerId($subject->id);
-        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of($quote->job_id))) {
-            throw new Rejection(self::CODE, 'Nabídka nepatří zákazníkovi, u kterého karta vzniká.');
         }
     }
 

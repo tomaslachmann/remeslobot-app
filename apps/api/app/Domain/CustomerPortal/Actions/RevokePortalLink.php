@@ -12,7 +12,6 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
 use App\Domain\CustomerPortal\PortalLink;
-use App\Domain\Jobs\JobCustomer;
 
 /**
  * Odvolá odkaz do portálu: od té chvíle ukáže stránku s výzvou napsat řemeslníkovi. Odvolání
@@ -25,7 +24,7 @@ final readonly class RevokePortalLink implements Action, ConcernsCustomer, Confi
 
     public function customerId(): string
     {
-        return JobCustomer::of(AggregateLookup::find(PortalLink::class, $this->linkId)->job_id);
+        return AggregateLookup::find(PortalLink::class, $this->linkId)->customerId();
     }
 
     public function handle(ActionContext $context): array

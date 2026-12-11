@@ -23,6 +23,18 @@ final class CustomerDocuments
     {
         return $documents->where(fn (Builder $owned) => $owned
             ->whereIn('job_id', Job::query()->where('customer_person_id', $customerId)->select('id'))
-            ->orWhere('person_id', $customerId));
+            ->orWhere(fn (Builder $direct) => self::withoutJob($direct, $customerId)));
+    }
+
+    /**
+     * Jen doklady přímo na zákazníka bez zakázky (portál odkazu na člověka, #1881). Doklad nese právě jedno z
+     * `job_id` a `person_id` (CHECK `documents_customer_check`), takže doklady jeho zakázek sem nepatří.
+     *
+     * @param  Builder<Document>  $documents
+     * @return Builder<Document>
+     */
+    public static function withoutJob(Builder $documents, string $customerId): Builder
+    {
+        return $documents->where('person_id', $customerId);
     }
 }

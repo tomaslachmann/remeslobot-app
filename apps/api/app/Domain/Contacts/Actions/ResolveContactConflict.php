@@ -25,7 +25,8 @@ use LogicException;
  * Jedna otázka pro člena a člověka: systém ji nabídne, řemeslník ji zodpoví. Bez hashů ve vstupu.
  * Vstup (člen a člověk) prozradí, kdo má koho jako soukromý kontakt. Systémové nabídnutí proto
  * nikdy neskončí odmítnutím se vstupem: vstup vyprázdní vždy a chybné volání je chyba v kódu,
- * po které se nic nezapíše. Odpovědi řemeslníka se vyprazdňují se vstupy synchronizace.
+ * po které se nic nezapíše. Odpovědi řemeslníka se vyprazdňují se vstupy synchronizace. Odpovídá řemeslník
+ * v aplikaci, nebo Bára za něj z jeho věty (`answer_contact_question`, #1571).
  */
 final readonly class ResolveContactConflict implements Action, CustomerNever, ForgettableInput, FreeForUser
 {
@@ -37,7 +38,8 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
         if ($context->actor->kind === ActorKind::System) {
             return ['asked' => $this->offer($context)];
         }
-        if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id !== $this->userId
+        // Řemeslník v aplikaci, nebo Bára za něj z jeho věty (#1571).
+        if (! $context->actor->actsForUser() || $context->actor->id !== $this->userId
             || Contacts::memberId() !== $this->userId || $this->useForWork === null) {
             throw new Rejection('answer_required', 'Otázku zodpoví jen její řemeslník.');
         }

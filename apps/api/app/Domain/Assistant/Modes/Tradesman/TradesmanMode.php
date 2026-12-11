@@ -11,10 +11,11 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\AsksInAnswer;
-use App\Domain\Assistant\Modes\NoModeContext;
+use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
+use App\Domain\Assistant\Modes\Tradesman\ContactQuestions\ContactQuestionBrief;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -62,7 +63,6 @@ use Closure;
  */
 final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 {
-    use NoModeContext;
     use NoToolCallAdvice;
 
     public function __construct(
@@ -71,6 +71,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private TurnThinking $thinking,
         private TotalsCheck $totals,
         private TurnJournal $journal,
+        private ContactQuestionBrief $contactQuestions,
     ) {}
 
     public function name(): string
@@ -81,6 +82,12 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     public function mode(): AssistantMode
     {
         return AssistantMode::Tradesman;
+    }
+
+    /** Za subjektem otázka „soukromý i zákazník“, kterou se Bára zeptá jednou ({@see ContactQuestionBrief}, #1571). */
+    public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
+    {
+        return new ModeContext(afterSubject: $this->contactQuestions->for($turn));
     }
 
     /** Parťák jedná za vlastníka rozhovoru, ověřeného členstvím (z #212). */

@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AnswerContactQuestion\AnswerContactQuestionTool;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
@@ -189,6 +190,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             RecordPersonTool::class,
             PersonContactTool::class,
+            AnswerContactQuestionTool::class,
             CloseHandoffTool::class,
             AnswerCardTool::class,
             RecordAgreedAppointmentTool::class,

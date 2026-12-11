@@ -90,6 +90,18 @@ final class Contacts
     }
 
     /**
+     * Nezodpovězené otázky člena, které smí položit tah `$turnId`: dosud nepoložené, nebo položené právě jím (#1571).
+     * Bára se tak zeptá jednou; obnovený tah otázky neztratí.
+     *
+     * @internal
+     */
+    public static function toRaise(string $userId, string $turnId): Builder
+    {
+        return self::questions($userId)->whereNull('use_for_work')
+            ->where(fn (Builder $query) => $query->whereNull('raised_turn_id')->orWhere('raised_turn_id', $turnId));
+    }
+
+    /**
      * Jediné místo, kde se posouvá verze synchronizace člena a hlásí změna. Opožděná dávka
      * se starou verzí pak dostane 409. Bez řádku synchronizace není co posouvat (`null`).
      */

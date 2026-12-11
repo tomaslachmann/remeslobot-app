@@ -56,7 +56,7 @@ final readonly class RemoveContactOperation implements PersonOperation
     public function description(): string
     {
         return self::NAME.': odebere existujícímu (person_id) jeden špatný nebo starý kontakt, phone nebo email, jak ho má zapsaný. '
-            .'Opravu („to číslo je špatně, má …“) uděláš dvěma voláními: napřed '.RecordOperation::NAME.' s novým kontaktem, pak '.self::NAME.' se starým; '
+            .'Opravu („to číslo je špatně, má …“) uděláš dvěma voláními: napřed '.RecordOperation::NAME.' s novým kontaktem, pak '.self::NAME.' se starým, ale až když zápis nového prošel (skončil-li chybou, třeba že číslo patří jinému člověku, staré neodebírej, ať člověk nezůstane bez kontaktu); '
             .'po odebrání řemeslníkovi jednou větou řekni, co jsi odebrala a co přidala';
     }
 

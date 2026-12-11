@@ -1,8 +1,10 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Room;
 use App\Domain\Steps\AssistantStep;
@@ -12,6 +14,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
@@ -138,3 +141,56 @@ it('bez člověka, se dvěma kontakty, bez operace nebo s neznámou nic neodeber
     'bez operace' => [['person_id' => 'CUSTOMER', 'phone' => '777 123 456'], 'Vstup nástroje neodpovídá schématu'],
     'neznámá operace' => [['operation' => 'delete', 'person_id' => 'CUSTOMER', 'phone' => '777 123 456'], 'Vstup nástroje neodpovídá schématu'],
 ]);
+
+it('person_id jiné firmy nic neodebere', function () {
+    $scene = Appointments::scene();
+    $other = Appointments::scene();
+    $foreign = People::create($other->company, 'Jan Novák', '+420602333444');
+    BlindFake::knows($foreign, 'ID z hledání, které tah nespouští');
+
+    [$result] = removeContactCalls($scene, [['operation' => 'remove_contact', 'person_id' => $foreign, 'phone' => '602 333 444']], 'Novákovi smaž číslo 602 333 444.');
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->not->toStartWith('Odebráno')
+        ->and(People::load($other->company, $foreign)['identifiers'])->toBe(['phone:+420602333444'])
+        ->and(removeContactSteps($scene))->toBe([]);
+});
+
+it('tah, který spadl po odebrání, obnovený druhým tahem téže věty: stejný výsledek a jeden krok v deníku', function () {
+    $scene = Appointments::scene();
+    $jan = People::create($scene->company, 'Jan Novák', '+420602333444');
+    BlindFake::knows($jan, 'ID z hledání, které tah nespouští');
+    $call = fn (): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['operation' => 'remove_contact', 'person_id' => $jan, 'phone' => '602 333 444'], id: 'call_contact_0');
+    FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Novákovo číslo smaž, už neplatí.']);
+    // Výsledek volání se nezapíše, takže obnova volání nástroje pustí znovu (ne jen přehraje z paměti).
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+
+    $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($scene);
+    $result = array_last(array_last($model->prompts())->messages)->content[0];
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->content)->toBe(sprintf(RemoveContactOperation::REMOVED, "Jan Novák (person_id {$jan})").RemoveContactOperation::NONE_LEFT)
+        ->and(People::load($scene->company, $jan)['identifiers'])->toBe([])
+        ->and(removeContactSteps($scene))->toBe(['person_contact_removed']);
+});
+
+it('record a remove_contact téhož kontaktu v jedné zprávě nesdílí klíč: přidaný kontakt se odebere', function () {
+    $scene = Appointments::scene();
+    $jan = People::create($scene->company, 'Jan Novák', '+420602333444');
+    BlindFake::knows($jan, 'ID z hledání, které tah nespouští');
+
+    [$added, $removed] = removeContactCalls($scene, [
+        ['operation' => 'record', 'person_id' => $jan, 'phone' => '777 000 111'],
+        ['operation' => 'remove_contact', 'person_id' => $jan, 'phone' => '777 000 111'],
+    ], 'Přidej Novákovi 777 000 111, ne počkej, smaž ho.');
+
+    expect($added['error'])->toBeFalse()
+        ->and($removed['error'])->toBeFalse()
+        ->and($removed['text'])->toStartWith('Odebráno:')
+        ->and(People::load($scene->company, $jan)['identifiers'])->toBe(['phone:+420602333444'])
+        ->and(removeContactSteps($scene))->toBe(['person_contact_added', 'person_contact_removed']);
+});

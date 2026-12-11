@@ -129,7 +129,7 @@ it('koncept bez zakázky na člověka stránka odkazu na člověka neukáže, do
     $this->get("/p/{$token}?pdf={$draft}")->assertStatus(303)->assertRedirect("/p/{$token}");
 });
 
-it('po sloučení lidí odkaz přejde na výsledného, faktury bez zakázky sloučeného už neukáže', function () {
+it('po sloučení lidí odkaz přejde na výsledného a faktury bez zakázky sloučeného ukáže, protože přešly s ním (#1882)', function () {
     $invoice = CreditNotes::invoice($this->company);
     $from = People::create($this->company, 'Petr Sloučený', '+420777000555');
     PersonDocuments::move($this->company, $invoice, $from);
@@ -139,7 +139,7 @@ it('po sloučení lidí odkaz přejde na výsledného, faktury bez zakázky slou
 
     People::merge($this->company, $from, $into);
 
-    // TODO(#1882): doklad bez zakázky má přejít na výsledného člověka; dnes zůstane u sloučeného a stránka ho neukáže.
-    $this->get("/p/{$token}")->assertOk()->assertDontSee(personDocumentsNumber($this->company, $invoice))->assertDontSee('Faktura');
+    $this->get("/p/{$token}")->assertOk()->assertSee(personDocumentsNumber($this->company, $invoice));
+    $this->get("/p/{$token}?pdf={$invoice}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect(CompanyContext::run($this->company->id, fn () => PortalLink::query()->where('token_hash', hash('sha256', $token))->value('person_id')))->toBe($into);
 });

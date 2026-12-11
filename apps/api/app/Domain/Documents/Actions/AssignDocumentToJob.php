@@ -56,6 +56,8 @@ final readonly class AssignDocumentToJob implements Action, ConcernsCustomer, Cu
             throw new Rejection('job_of_other_customer', 'Zakázka patří jinému zákazníkovi než doklad.');
         }
 
+        // TODO(#1907): odkaz do portálu na člověka ukazuje jen doklady bez zakázky, takže přiřazená faktura z něj zmizí
+        // (odkaz zatím nikdo nevydává); jak se má odkaz chovat, rozhodne zakladatel.
         $assigned = ['job_id' => $job->id, 'person_id' => null, 'updated_at' => now()];
         $moved = self::family($document)->where('state', Document::DRAFT)->update([...$assigned, 'version' => DB::raw('version + 1')])
             + self::family($document)->where('state', Document::ISSUED)->update($assigned);

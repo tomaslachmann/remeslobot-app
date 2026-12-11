@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -10,8 +11,10 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -21,8 +24,10 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Rooms;
 
 /*
  * Zpráva s odkazem do portálu zákazníkovi, který ještě nenapsal (#1921, zakladatel 11. 12. 2026: „vzdy poslat na
@@ -35,6 +40,11 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | zákazník bez místnosti i bez kontaktu | karta bez kanálu („… nemám kudy poslat.“); nic neodejde, odkaz ani místnost nevznikne |
  * | zákazník bez místnosti řekl „nepište mi“ | karta bez kanálu, `customer_refused`; nic neodejde, místnost nevznikne |
  * | číslo zmizí mezi kartou a souhlasem | hranice zprávu odmítne (`unreachable_channel`), založená místnost se vrátí s ní |
+ * | faktura bez zakázky (`documents.job_id = null`) na zákazníka bez místnosti | SMS odejde, odkaz do portálu je na člověka (review #1924) |
+ * | exekutor odpověď zpracuje znovu (týž klíč) | jedna místnost, jedna zpráva, jeden odkaz |
+ * | zákazník se mezi kartou a souhlasem sloučí s jiným (`person_merged`) | místnost nevznikne, nic neodejde, `no_contact` |
+ * | zákazník řekne „nepište mi“ mezi kartou a souhlasem | nic neodejde, místnost nevznikne, `customer_refused` |
+ * | zákazník na první SMS odpoví | odpověď přistane v založené místnosti, druhá nevznikne |
  */
 
 uses(CleanDatabase::class);
@@ -55,6 +65,7 @@ beforeEach(function () {
     $this->card = fn (): string => Proposals::approval($this->company, $this->room, ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $this->draft)], text: null);
     $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
     $this->customerRoom = fn (): ?string => CompanyContext::run($this->company->id, fn () => RoomCustomer::roomIdOfPerson($this->customer));
+    $this->customerRooms = fn (): int => CompanyContext::run($this->company->id, fn () => DB::table('rooms')->where('person_id', $this->customer)->count());
 });
 
 const RECORDED_CONTACT_ISSUED = 'Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince.';
@@ -110,4 +121,60 @@ it('číslo zmizí mezi kartou a souhlasem: zpráva neodejde a založená místn
 
     expect([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRoom)()])->toBe([[], 0, null])
         ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.');
+});
+
+it('faktura bez zakázky na zákazníka bez místnosti: SMS odejde a odkaz do portálu je na člověka', function () {
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$this->customer, $this->draft]));
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+    $room = ($this->customerRoom)();
+    $url = (string) app(PortalLinks::class)->messageUrl($this->company->id, (string) $message->link_ref, (string) $room);
+    $link = app(PortalLinks::class)->open(Str::afterLast($url, '/p/'));
+
+    expect([$message->room_id, $message->channel, $message->reply_to_id])->toBe([$room, 'sms', null])
+        ->and($room)->not->toBeNull()
+        ->and([$link?->job_id, $link?->person_id])->toBe([null, $this->customer])
+        ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Odkaz na ni odchází zákazníkovi SMS.');
+});
+
+it('exekutor odpověď zpracuje znovu: jedna místnost, jedna zpráva a jeden odkaz', function () {
+    CreditNotes::approveCard($this->company, ($this->card)());
+
+    InvoiceMessages::reexecute($this->company);
+
+    expect([($this->customerRooms)(), count(InvoiceMessages::sent($this->company)), InvoiceMessages::portalLinks($this->company)])->toBe([1, 1, 1]);
+});
+
+it('zákazník se mezi kartou a souhlasem sloučí s jiným: místnost nevznikne a nic neodejde', function () {
+    $proposal = ($this->card)();
+    $into = People::create($this->company, 'Jan Novák mladší', '777999111');
+    CompanyActions::run($this->company, new RunStatement('insert into person_merges (id, company_id, from_person_id, into_person_id, merged_by, created_at, updated_at) values (gen_random_uuid(), ?, ?, ?, gen_random_uuid(), now(), now())', [$this->company->id, $this->customer, $into]));
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRooms)()])->toBe([[], 0, 0])
+        ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.');
+});
+
+it('zákazník bez místnosti řekne „nepište mi“ mezi kartou a souhlasem: nic neodejde a místnost nevznikne', function () {
+    $proposal = ($this->card)();
+    expect(CompanyActions::run($this->company, new SetContactRefusal($this->customer, true))->ok())->toBeTrue();
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRooms)()])->toBe([[], 0, 0])
+        ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: řekl, ať mu nepíšeme.');
+});
+
+it('zákazník na první SMS odpoví: odpověď přistane v založené místnosti a druhá nevznikne', function () {
+    CreditNotes::approveCard($this->company, ($this->card)());
+    $room = ($this->customerRoom)();
+    $phone = (string) CompanyContext::run($this->company->id, fn () => DB::table('person_identifiers')->where('person_id', $this->customer)->where('type', 'phone')->value('value_normalized'));
+
+    $reply = Rooms::sms($this->company, $phone, 'Děkuji, zaplatím.');
+
+    expect([(string) $reply->roomId, ($this->customerRooms)()])->toBe([$room, 1])
+        ->and(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->findOrFail($reply->messageId)->room_id))->toBe($room);
 });

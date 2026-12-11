@@ -15,8 +15,9 @@ use App\Support\Tenancy\CompanyContext;
  * jediné místo, které ví, kudy člověku napsat, i když ještě nenapsal, a které mu k tomu najde nebo založí místnost.
  * Člověk, který do místnosti psal, má nabídku místnosti ({@see CustomerOutbox::offer()}). Jinak jde zpráva na jeho
  * zapsaný kontakt: kanály, které na něj doručí ({@see ReachableChannels}), výchozí první v pořadí registru, a odejde
- * jen výslovně vybraným kanálem ({@see CustomerOutbox::send()}). Zákaz kontaktu a ostatní pravidla hlídá hranice
- * odchozích zpráv beze změny. Čte ve firmě z kontextu volajícího.
+ * jen výslovně vybraným kanálem ({@see CustomerOutbox::send()}). Ostatní pravidla hlídá hranice odchozích zpráv beze
+ * změny; zákaz kontaktu u zprávy za řemeslníka (původ `tradesman`) hranice nedrží, hlídá ho volající
+ * (`PortalMessages`). Čte ve firmě z kontextu volajícího.
  */
 final readonly class PersonContact
 {

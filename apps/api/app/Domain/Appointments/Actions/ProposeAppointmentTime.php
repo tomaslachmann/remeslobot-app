@@ -9,7 +9,6 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
@@ -26,6 +25,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Lifecycle\Transition;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Jobs\Job;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 
 /**
@@ -42,8 +42,12 @@ use App\Support\Time\TimeRange;
  * nenabídne ({@see CollisionGuard}, `collides_with_hold`): srážku rozhodne řemeslník (review #348, kolo 3).
  * S `$clearOfPending` neprojde ani řemeslníkovi (`collides_with_pending`): čas z karty „Jiný čas“ potvrdil,
  * aniž srážku viděl, a po přesunu ji už nic nezachytí (#1073, review #1081, kolo 2, L1).
+ *
+ * Patří do oblasti termínů ({@see InAppointmentsArea}; zakladatel 8. 12. 2026 k úkonům termínů z pokynu řemeslníka
+ * včetně přesunu: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu přesunu z jeho věty (`reschedule_appointment`,
+ * #1601) hned schválí dohoda. Ostatní karty s tímto úkonem („Jiný čas“, řešení srážky) dohoda nevyřizuje, čekají na něj.
  */
-final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
+final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, InAppointmentsArea
 {
     /** Přesun téhož domluveného termínu už čeká; jedná se o tom prvním. */
     public const string RESCHEDULE_PENDING = 'reschedule_pending';

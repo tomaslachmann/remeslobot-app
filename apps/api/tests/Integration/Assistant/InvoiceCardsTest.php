@@ -43,7 +43,7 @@ use Tests\Support\Documents\Issuing;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník bez kontaktu (nemá místnost) | výchozí kanál `null`, karta bez kanálu s `preview.unsent = no_contact`; model dostane, že se faktura jen vystaví a má se doptat na kontakt |
+ * | zákazník bez kontaktu (nemá zapsaný kontakt ani místnost) | výchozí kanál `null`, karta bez kanálu s `preview.unsent = no_contact`; model dostane, že se faktura jen vystaví a má se doptat na kontakt |
  * | zákazník řekl „nepište mi“ | karta bez kanálu s `preview.unsent = customer_refused`; model dostane, že se faktura jen vystaví a neodejde |
  * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a co se po souhlasu stane se zprávou zákazníkovi (#277: zákazník scény nemá kanál, faktura se jen vystaví a Bára se doptá na kontakt; odeslání zkouší `InvoiceCardTest`) |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
@@ -68,6 +68,8 @@ beforeEach(function () {
     $this->draft = Issuing::draft($this->scene->company, [Issuing::freeRow()]);
     // Upozornění na zápis v rejstříku zkouší vlastní test.
     CompanyActions::run($this->scene->company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$this->scene->company->id]));
+    // Zákazník scény nemá kontakt: se zapsaným číslem by mu faktura odešla SMS i bez místnosti (#1921).
+    CompanyActions::run($this->scene->company, new RunStatement('delete from person_identifiers where person_id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->scene->company, $this->draft)->job_id]));
     Turns::drainEvents();
 });
 
@@ -112,7 +114,6 @@ it('zákazník bez kontaktu: karta je bez kanálu a model dostane, že se faktur
 it('zákazník řekl „nepište mi“: karta kanál neslibuje a model dostane, že se faktura jen vystaví', function () {
     $company = $this->scene->company;
     Issuing::bankAccount($company);
-    CreditNotes::room($company, $this->draft);
     $customer = (string) CompanyContext::run($company->id, fn () => DB::table('jobs')->where('id', DocumentDrafts::load($company, $this->draft)->job_id)->value('customer_person_id'));
     CompanyActions::run($company, new SetContactRefusal($customer, true));
     Turns::drainEvents();
@@ -170,7 +171,8 @@ it('čekají karty dvou konceptů: opakované volání řekne částku karty té
     $first = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), invoiceCardsRun($this->scene, 3), $this->draft, new InvoiceTerms);
     $second = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), invoiceCardsRun($this->scene, 4), $other, new InvoiceTerms);
 
-    expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', InvoiceCards::UNSENT)])
+    // Zákazník druhého konceptu má zapsané číslo, takže jeho faktura odejde SMS (#1921).
+    expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', sprintf(InvoiceCards::SENDS, 'SMS'))])
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['pending', 'pending']);
 });
 

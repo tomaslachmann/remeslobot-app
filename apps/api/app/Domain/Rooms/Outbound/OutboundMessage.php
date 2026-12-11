@@ -19,8 +19,8 @@ final readonly class OutboundMessage
         public string $companyId,
         public string $roomId,
         public string $channel,
-        /** Příchozí zpráva, na kterou zpráva odpovídá (komu a na jaký kontakt ji poslat). */
-        public string $replyToId,
+        /** Příchozí zpráva, na kterou zpráva odpovídá (komu a na jaký kontakt ji poslat); `null` u první zprávy člověku, který ještě nenapsal (#1921). */
+        public ?string $replyToId,
         public RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
         public AssistantPersona $persona,

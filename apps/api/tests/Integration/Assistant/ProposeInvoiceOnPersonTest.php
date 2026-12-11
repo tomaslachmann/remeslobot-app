@@ -47,8 +47,8 @@ use Tests\Support\Rules;
 /*
  * Faktura z věty řemeslníka na člověka bez zakázky (#1880, story #1659, ADR 0002) přes šev tahu s fake modelem. Že model
  * z řeči pozná, že faktura k žádné zakázce nepatří (`without_job`), měří eval; kód jen plní, co model řekne (ADR 0041).
- * Firma je neplátce s účtem a údaji pro doklady; Eva Malá žádnou zakázku nemá a píše SMS, Jan Novák má jednu (Koupelna Nováková)
- * a žádný kontakt, kudy mu psát (karta bez kanálu jako u zakázky).
+ * Firma je neplátce s účtem a údaji pro doklady; Eva Malá žádnou zakázku nemá a píše SMS, Jan Novák má jednu (Koupelna Nováková),
+ * nenapsal, ale má zapsané číslo: karta mu fakturu pošle SMS na zapsaný kontakt (#1921).
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -127,7 +127,7 @@ it('„k žádné zakázce to nepatří“: koncept na zákazníka bez zakázky,
     $result = ($this->call)(['name' => 'Jan Novák', 'without_job' => true]);
 
     // Bára dostane jednou větou, že faktura k zakázce dál čeká (review #1906 S1).
-    expect($result)->toBe([($this->pending)(200000, after: sprintf(InvoiceJob::JOB_DRAFT_WAITS, '„Koupelna Nováková“'), sends: InvoiceCards::UNSENT), false])
+    expect($result)->toBe([($this->pending)(200000, after: sprintf(InvoiceJob::JOB_DRAFT_WAITS, '„Koupelna Nováková“')), false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'person' => null, 'version' => 1], ['job' => null, 'person' => $this->novak, 'version' => 2]])
         ->and(($this->cards)()[0]->payload['command']['input']['document_id'])->not->toBe($jobDraft);
 });
@@ -198,7 +198,7 @@ it('without_job bez zákazníka: nic se nezaloží a Bára dostane, ať pošle z
 it('Novák s víc zakázkami a „k žádné zakázce to nepatří“: koncept na Nováka bez otázky na zakázku', function () {
     Jobs::create($this->scene->company, $this->novak, 'Půda');
 
-    expect(($this->call)(['name' => 'Jan Novák', 'without_job' => true]))->toBe([($this->pending)(200000, sends: InvoiceCards::UNSENT), false])
+    expect(($this->call)(['name' => 'Jan Novák', 'without_job' => true]))->toBe([($this->pending)(200000), false])
         ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->novak, 'version' => 2]]);
 });
 

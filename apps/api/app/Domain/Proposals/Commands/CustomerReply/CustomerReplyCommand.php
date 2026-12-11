@@ -55,9 +55,10 @@ use Carbon\CarbonImmutable;
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
  * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
- * skončí `failed`. Zpráva za řemeslníka (původ `tradesman`) bez vstupu a bez kanálu jde člověku, který ještě
- * nenapsal, na jeho zapsaný kontakt ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy
- * poslat na kontakt to nedava smysl jinak.“); původ jinak (Hlídač, rozhovor) první zprávu dál nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt
+ * ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
+ * jinak.“), když její původ doložil tah karty: za řemeslníka i od Hlídače (#1936: „Je to pořád Bára“). Původ, který
+ * tah nedoložil (karta bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
  * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
@@ -161,9 +162,10 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
-        $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
+        $turnId = $this->turnOf($command->proposalId);
+        $origin = $this->allowedIn($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
-        $first = $origin === InitiatedBy::Tradesman && $input['reply_to_input_id'] === null && ! isset($input['channel'])
+        $first = $origin === $this->turnAllowed($turnId) && $input['reply_to_input_id'] === null && ! isset($input['channel'])
             ? $this->contact->firstChannel($command->subject->id) : null;
 
         return $this->outbox->send(
@@ -268,18 +270,24 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         return app(ReplyContents::class)->get(is_string($content) ? $content : self::WRITTEN);
     }
 
-    /** Tvrzený původ, pokud ho dovolí tah návrhu; jinak `assistant` (nejpřísnější hranice). */
-    private function origin(InitiatedBy $claimed, string $proposalId, ?string $replyTo): InitiatedBy
+    /** Tah, který návrh `$proposalId` založil, nebo `null`. */
+    private function turnOf(string $proposalId): ?string
     {
         $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
 
-        return $this->allowedIn(is_string($turnId) ? $turnId : null, $claimed, $replyTo);
+        return is_string($turnId) ? $turnId : null;
     }
 
-    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
+    /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
+    private function turnAllowed(?string $turnId): ?InitiatedBy
+    {
+        return $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
+    }
+
+    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; jinak `assistant` (nejpřísnější hranice). */
     private function allowedIn(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
     {
-        $allowed = $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
+        $allowed = $this->turnAllowed($turnId);
 
         return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
     }

@@ -150,7 +150,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
             return $parsed;
         }
         [$offer, $ids] = $parsed;
-        $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($turn, $offer, $ids));
+        $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($run, $offer, $ids));
 
         return $draft instanceof ToolOutcome ? $draft : new Deferral(
             new SubjectRef(RoomSubject::NAME, $draft['room']),
@@ -190,8 +190,8 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
             return $already;
         }
 
-        return CompanyContext::run($turn->companyId, function () use ($turn, $offer, $ids, $key): ToolOutcome {
-            $draft = $this->draft($turn, $offer, $ids);
+        return CompanyContext::run($turn->companyId, function () use ($run, $turn, $offer, $ids, $key): ToolOutcome {
+            $draft = $this->draft($run, $offer, $ids);
 
             return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true);
         });
@@ -229,15 +229,17 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
     }
 
     /**
-     * Místnost, tvrzení a text zprávy pro zákazníka subjektu tahu, nebo chyba volání (bez zákazníka, pojistka, tvrzení
-     * neplatí). Čte ve firmě tahu.
+     * Místnost, tvrzení a text zprávy pro zákazníka subjektu tahu, nebo chyba volání (bez zákazníka, kterému jde napsat,
+     * pojistka, tvrzení neplatí). Kdo ještě nenapsal, dostane místnost ({@see TemplateDraft::reachableFocus()}, #1936).
+     * Čte ve firmě tahu.
      *
      * @param  array<string, string>  $ids
      * @return array{room: string, claims: list<TemplateClaim>, text: string, valid_until: CarbonImmutable|null}|ToolOutcome
      */
-    private function draft(AssistantTurn $turn, TemplateOffer $offer, array $ids): array|ToolOutcome
+    private function draft(ToolRun $run, TemplateOffer $offer, array $ids): array|ToolOutcome
     {
-        $focus = $this->focus($turn);
+        $turn = $run->turn;
+        $focus = $this->drafts->reachableFocus($run);
         $room = $focus['room_id'] ?? null;
         if ($focus === null || $room === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);

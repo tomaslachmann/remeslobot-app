@@ -7,7 +7,8 @@ use App\Domain\Actions\Actor;
 /**
  * Jediná definice „zákazníkovi teď je kudy napsat“ (#1599, #1602) pro karty se zprávou za řemeslníka: nabídku termínu
  * (`offer_appointment`), přesun (`reschedule_appointment`), kartu se zrušením termínu, zprávu z věty
- * (`draft_customer_message`) i zrušení termínu bez zprávy, které bez kanálu zákazník stejně dostat nemůže.
+ * (`draft_customer_message`), zrušení termínu bez zprávy, které bez kanálu zákazník stejně dostat nemůže, i zprávu, kterou
+ * Bára zahajuje sama z myšlení (#1936, `TemplateDraft::reachableFocus()`).
  * Dosažitelnost je dosažitelnost člověka ({@see PersonContact::offer()}): člověk, který psal, kanálem své místnosti,
  * kdo ještě nenapsal, na zapsaný kontakt (#1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
  * jinak.“). Čte ve firmě volajícího (RLS).

@@ -13,7 +13,9 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -25,7 +27,9 @@ use Illuminate\Support\Facades\Log;
  * v režimu zákazník. Klíč šablony je odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka
  * určí: {@see ToolOutcome::$templateKey}), klíč vlastního textu je klíč volání; po pádu tahu se nic neposílá podruhé.
  * Zpráva jde jako zahajovaná (`initiated()`): do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník
- * zapne až po zařazení, a není odpovědí tahu v rozhovoru.
+ * zapne až po zařazení, a není odpovědí tahu v rozhovoru. Zákazníkovi, který ještě nenapsal, jde jako první zpráva na jeho
+ * zapsaný kontakt ({@see PersonContact::firstChannel()}, #1936, zakladatel 11. 12. 2026: „Je to pořád Bára: co smí poslat
+ * sama podle dohod nebo přes kartu, pošle i na zapsaný kontakt.“) se všemi pravidly výše.
  *
  * TODO(#1281): místnost vlastního textu se tu čte přes `SendCustomerTemplateTool::room()`, nástroj ji pro kontrolu čte
  * z téhož ohniska zvlášť; jedno místo v neutrálním modulu zahajované zprávy (review #1348 L3).
@@ -36,7 +40,7 @@ final readonly class WatcherDelivery
 
     public const string STOPPED = 'Mezitím se to změnilo, zpráva zákazníkovi neodešla.';
 
-    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private SendCustomerTemplateTool $tool, private TemplateGuards $guards) {}
+    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private SendCustomerTemplateTool $tool, private TemplateGuards $guards, private PersonContact $contact) {}
 
     /**
      * Pošle šablonu nebo vlastní text z výsledku `$outcome`; výsledek bez nich vrátí beze změny. Tah, který přestal
@@ -56,7 +60,8 @@ final readonly class WatcherDelivery
         [$content, $key] = $reply !== null
             ? [$reply->initiated(), $callKey]
             : [$this->templates->render((string) $outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, InitiatedBy::Assistant, $key);
+        $first = CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, InitiatedBy::Assistant, $key, via: $first, reachableOnly: $first !== null);
 
         if ($result->ok()) {
             return $outcome;

@@ -8,10 +8,12 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
@@ -85,6 +87,27 @@ final readonly class TemplateDraft implements ApprovedTemplates
                 return null;
             }
         });
+    }
+
+    /**
+     * Ohnisko subjektu tahu běhu `$run` s místností zákazníka, kam myšlení zahajuje zprávu, nebo `null`, když subjekt
+     * zmizel. Zákazník, který ještě nenapsal, ale jde mu napsat na zapsaný kontakt, dostane místnost tady
+     * ({@see ReachableRoom::open()}, #1936, zakladatel 11. 12. 2026: „Je to pořád Bára: co smí poslat sama podle dohod
+     * nebo přes kartu, pošle i na zapsaný kontakt.“); komu napsat nejde, má `room_id` dál `null`. Neprojde-li pak
+     * pojistka nebo kontrola, místnost zůstane prázdná a další pokus použije tutéž. Čte ve firmě volajícího.
+     *
+     * @return Focus|null
+     */
+    public function reachableFocus(ToolRun $run): ?array
+    {
+        $turn = $run->turn;
+        $focus = $this->focus($turn->companyId, $turn->subjectType, $turn->subjectId);
+        if ($focus === null || $focus['room_id'] !== null) {
+            return $focus;
+        }
+        $room = app(ReachableRoom::class)->open($run->actor(), $focus['person_id'], $run->idempotencyKey);
+
+        return $room === null ? $focus : [...$focus, 'room_id' => $room];
     }
 
     /**

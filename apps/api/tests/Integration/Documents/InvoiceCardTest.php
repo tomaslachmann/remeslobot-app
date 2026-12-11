@@ -231,7 +231,7 @@ it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nev
         },
         PaymentMethod::Cash,
         'document_incomplete',
-        'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.',
+        'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH. Sazba DPH je zatím jen odhad výchozí sazbou firmy u položek: 1. baterie.',
     ],
 ]);
 

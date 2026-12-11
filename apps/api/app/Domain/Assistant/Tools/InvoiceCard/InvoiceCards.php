@@ -92,7 +92,9 @@ final readonly class InvoiceCards
         RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
         PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.',
-        DocumentContent::INCOMPLETE => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
+        // Zakladatel 25. 11. 2026: „Zeptat se na sazbu (Doporučeno)“ (#1485).
+        DocumentContent::INCOMPLETE => 'Částka konceptu je proto jen odhad: řekni to řemeslníkovi a zeptej se ho, jestli je u těch položek základní, nebo snížená sazba (snížená bývá u práce na bydlení). Sazbu sama nevybírej. '
+            .'Až ji řekne, pošli týmž nástrojem znovu všechny položky a u těchto vat_code.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */

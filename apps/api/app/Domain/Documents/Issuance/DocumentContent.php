@@ -26,6 +26,9 @@ final readonly class DocumentContent
     /** Kód odmítnutí konceptu, který vystavit nejde: bez položek, nebo s odhadnutou sazbou DPH. */
     public const string INCOMPLETE = 'document_incomplete';
 
+    /** Položky s odhadnutou sazbou za důvodem odmítnutí, ať se Bára doptá právě na ně (#1485). TODO(#746): změna textu pro model bez evalu. */
+    public const string ESTIMATED = 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH. Sazba DPH je zatím jen odhad výchozí sazbou firmy u položek: %s.';
+
     /** Nejdelší důvod opravy; stejnou mez hlídá CHECK `documents_correction_reason_check`. */
     public const int REASON_LIMIT = 1000;
 
@@ -57,7 +60,7 @@ final readonly class DocumentContent
      * i vystavení (`IssueDocument`).
      *
      * @throws Rejection `document_incomplete` (koncept bez položek, odhadnutá sazba; pořadí takových položek
-     *                   v `unknown_lines`), odmítnutí položek a výpočtu ({@see DraftLines::priced()})
+     *                   v `unknown_lines`, pořadí a název i v důvodu), odmítnutí položek a výpočtu ({@see DraftLines::priced()})
      */
     public static function fromDraft(Document $draft, LocalDate $taxableDate, PaymentTerms $payment): self
     {
@@ -67,7 +70,8 @@ final readonly class DocumentContent
             throw new Rejection(self::INCOMPLETE, 'Doklad potřebuje položky.');
         }
         if ($estimated !== []) {
-            throw new Rejection(self::INCOMPLETE, 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
+            $named = implode(', ', array_map(fn (int $index) => ($index + 1).'. '.$lines[$index]->name, $estimated));
+            throw new Rejection(self::INCOMPLETE, sprintf(self::ESTIMATED, $named), ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
 
         return self::ofPriced(self::priced($lines, $taxableDate, $payment->method), $taxableDate, $payment);

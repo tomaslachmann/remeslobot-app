@@ -171,6 +171,7 @@ const MODE_TOOLS = [
         'create_enquiry',
         'get_job_details',
         'hold_appointment',
+        'list_documents_without_job',
         'list_free_slots',
         'list_open_jobs',
         'move_agreed_time',

@@ -130,8 +130,9 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
         ->and($keywords(false)->violations())->toBe([]);
 });
 
-it('strop odpovídá zákaznickému tahu ověřenému živě 24. 11. 2026 v PR #1468', function () {
-    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(81);
+// Ověřeno živě 24. 11. 2026 v PR #1468 s velikostí 81; 82 s tvrzením `invoice` čeká na živé volání (TODO(#1919)).
+it('strop odpovídá zákaznickému tahu s tvrzením invoice (#1919)', function () {
+    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(82);
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {

@@ -7,7 +7,8 @@ use App\Domain\Events\Schema\Field;
 
 /**
  * Společné pro události odkazu do portálu: druh agregátu, payload jen s ID zakázky a příjemce
- * (token ani jeho otisk do logu nepatří) a typovaná vazba `job_id` pro časovou osu zakázky.
+ * (token ani jeho otisk do logu nepatří) a typovaná vazba `job_id` pro časovou osu zakázky. Odkaz na člověka
+ * zakázku nemá (`job_id` je `null`, #1881).
  * Třída s touto vlastností implementuje {@see LinksAggregates}.
  */
 trait BelongsToPortalLink
@@ -24,7 +25,7 @@ trait BelongsToPortalLink
 
     public function payload(): array
     {
-        return ['job_id' => Field::id(), 'person_id' => Field::id()];
+        return ['job_id' => Field::id()->nullable(), 'person_id' => Field::id()];
     }
 
     /**

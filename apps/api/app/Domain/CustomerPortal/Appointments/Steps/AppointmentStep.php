@@ -19,7 +19,11 @@ abstract readonly class AppointmentStep implements PortalStep
 {
     final public function run(Actor $actor, PortalLink $link, PortalStepInput $input): ?Result
     {
-        $appointment = CompanyContext::run($link->company_id, fn (): ?Appointment => Appointment::ofJob($link->job_id)->whereKey($input->subject)->first());
+        // Odkaz na člověka zakázku nemá, termín přes něj nejde (#1881).
+        $appointment = CompanyContext::run($link->company_id, fn (): ?Appointment => $link->withJob(
+            fn (string $jobId): ?Appointment => Appointment::ofJob($jobId)->whereKey($input->subject)->first(),
+            fn (): ?Appointment => null,
+        ));
 
         return $appointment === null ? null : $this->runOn($actor, $appointment, $input);
     }

@@ -16,7 +16,8 @@ use Closure;
  * (zákazník B textem „týká se pana Nováka“ nedostane povolení zákazníka A). Aktér bez stropu
  * (řemeslník, systém, parťák mimo nástroj) se chová jako dřív; nástroj bez stropu neběží nikdy.
  *
- * Odkaz do portálu strop zúží i na svou zakázku ({@see onJob()}, ADR 0047, #35).
+ * Odkaz do portálu strop zúží i na svou zakázku ({@see onJob()}, ADR 0047, #35); odkaz na člověka bez zakázky
+ * nepustí žádnou akci zakázky ({@see withoutJob()}, #1881).
  *
  * Strop nastaví brána nástrojů z rozhodnutí o volání ({@see gate()}), bez rozhodnutí platí
  * nejpřísnější ({@see freeOnly()}); schválený odložený příkaz a šablona režimu mají výslovný
@@ -39,6 +40,8 @@ final readonly class VerdictCeiling
         public bool $granted,
         /** Zakázka rozsahu (`null` = strop zakázku nehlídá), {@see onJob()}. */
         public ?string $jobId = null,
+        /** Nepustí žádnou akci zakázky ({@see withoutJob()})? */
+        public bool $jobless = false,
     ) {}
 
     /**
@@ -90,14 +93,26 @@ final readonly class VerdictCeiling
     }
 
     /**
-     * Odmítnutí akce mimo zakázku stropu, nebo `null` (strop bez zakázky, nebo akce jeho zakázky).
-     * `$jobId` vrátí zakázku akce ({@see ConcernsJob}), `null` = akce zakázku nedeklaruje; volá se jen
-     * u stropu se zakázkou, jinde by byl dotaz navíc.
+     * Týž strop bez zakázky (odkaz do portálu na člověka, #1881, ADR 0047): akce, která deklaruje zakázku
+     * ({@see ConcernsJob}), se pod ním neprovede, ani u zakázky téhož zákazníka (fail-closed).
+     */
+    public function withoutJob(): self
+    {
+        return new self($this->limit, $this->personId, $this->scoped, $this->granted, null, true);
+    }
+
+    /**
+     * Odmítnutí akce mimo zakázku stropu, nebo `null` (strop zakázku nehlídá, akce jeho zakázky, nebo pod stropem
+     * bez zakázky akce bez zakázky). `$jobId` vrátí zakázku akce ({@see ConcernsJob}), `null` = akce zakázku
+     * nedeklaruje; volá se jen u stropu se zakázkou nebo bez zakázky, jinde by byl dotaz navíc.
      *
      * @param  Closure(): ?string  $jobId
      */
     public function jobRefusal(Closure $jobId): ?Rejection
     {
+        if ($this->jobless) {
+            return $jobId() === null ? null : new Rejection(self::OUTSIDE_SCOPE, 'Akce se týká zakázky, ale odkaz žádnou nemá: neprovede se.');
+        }
         if ($this->jobId === null) {
             return null;
         }

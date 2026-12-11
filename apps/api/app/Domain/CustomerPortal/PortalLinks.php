@@ -13,7 +13,6 @@ use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Random\RandomToken;
@@ -27,8 +26,9 @@ use Ramsey\Uuid\Uuid;
  * kterou dostane příjemce: server drží jeho SHA-256, takže z databáze, záznamu příkazu ani logu
  * událostí odkaz nikdo nesloží a vydaný token nejde ukázat znovu (vydá se nový odkaz).
  *
- * Odkaz platí, dokud ho nikdo neodvolal, příjemce je dál zákazníkem nebo kontaktní osobou zakázky
- * a zakázka neskončila před víc než {@see self::VALID_DAYS_AFTER_JOB_END} dny. Neplatný a neznámý
+ * Odkaz zakázky platí, dokud ho nikdo neodvolal, příjemce je dál zákazníkem nebo kontaktní osobou zakázky
+ * a zakázka neskončila před víc než {@see self::VALID_DAYS_AFTER_JOB_END} dny; odkaz na člověka, dokud ho nikdo
+ * neodvolal ({@see PortalLink::stillValid()}). Neplatný a neznámý
  * token se navenek neliší ({@see open()} vrací `null`).
  */
 final readonly class PortalLinks
@@ -130,9 +130,8 @@ final readonly class PortalLinks
         $link = PortalLink::query()->where('token_hash', $hash)->whereNull('revoked_at')->first();
         // Hledání podle otisku tokenu, ne tokenu; porovnání v konstantním čase je pojistka navíc.
         $link = $link !== null && hash_equals($link->token_hash, $hash) ? $link : null;
-        $job = $link === null ? null : Job::query()->find($link->job_id);
 
-        return $link !== null && $job !== null && $this->jobStillOpen($job) && PortalLink::isRecipient($job, $link->person_id) ? $link : null;
+        return $link !== null && $link->stillValid(fn (Job $job): bool => $this->jobStillOpen($job)) ? $link : null;
     }
 
     /** Co ukáže stránka portálu k tokenu z URL, nebo `null` pro neplatný odkaz ({@see open()}). */
@@ -145,16 +144,16 @@ final readonly class PortalLinks
 
     /**
      * Aktér „zákazník přes odkaz“ pro `Actions::run`: příjemce odkazu pod stropem s rozsahem
-     * zákazníka a zakázky odkazu ({@see VerdictCeiling::onJob()}). Akci jiné zakázky, i téhož
-     * zákazníka, a akci, která zakázku nedeklaruje, `Actions::run` odmítne (`outside_ceiling_scope`);
-     * pravidla, ceník a data lidí odmítne třída rizika (`forbidden_for_customer`). Zakázku odkazu
-     * berou stránky portálu z odkazu, nikdy ze vstupu. Volá se v `CompanyContext::run` firmy odkazu.
+     * zákazníka a zakázky odkazu ({@see VerdictCeiling::onJob()}, {@see PortalLink::scope()}). Akci jiné
+     * zakázky, i téhož zákazníka, a akci, která zakázku nedeklaruje, `Actions::run` odmítne
+     * (`outside_ceiling_scope`); pravidla, ceník a data lidí odmítne třída rizika (`forbidden_for_customer`).
+     * Odkaz na člověka zakázku nemá: strop nepustí žádnou akci zakázky ({@see VerdictCeiling::withoutJob()},
+     * fail-closed), stránka kroky zakázky (termín, nabídka) nenabízí a kroky samy nic nenajdou (#1881). Zakázku odkazu berou stránky portálu z odkazu, nikdy ze
+     * vstupu. Volá se v `CompanyContext::run` firmy odkazu.
      */
     public function actor(PortalLink $link): Actor
     {
-        $customerId = JobCustomer::of($link->job_id);
-
-        return Actor::customerLink($link->company_id, $link->person_id)->under(VerdictCeiling::gate(Verdict::Execute, $customerId, false)->onJob($link->job_id));
+        return Actor::customerLink($link->company_id, $link->person_id)->under($link->scope(VerdictCeiling::gate(Verdict::Execute, $link->customerId(), false)));
     }
 
     /**

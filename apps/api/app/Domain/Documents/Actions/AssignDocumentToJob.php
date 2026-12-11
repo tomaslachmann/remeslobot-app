@@ -10,6 +10,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentAssignedToJob;
@@ -24,7 +25,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Opravné doklady (dobropis) jdou se svým původním dokladem, aby zařazení faktury a dobropisu bylo stejné, jak ho žádá
  * `CreateDocumentDraft`: koncepty posunou verzi (karta nad starou verzí nic nevystaví), vystavené zůstanou ve své verzi.
- * Opravný doklad sám přiřadit nejde, jen s původním.
+ * Opravný doklad sám přiřadit nejde, jen s původním. Odkaz do portálu na člověka ukazuje vystavené doklady dál
+ * ({@see PortalLink::keepAssigned()}, #1918).
  *
  * Bez dopadu ven, jako koncept dokladu: volná za uživatele, zákazník doklady nemění. Třídu rizika zvolila implementace
  * (#1882), zakladatel ji nerozhodl.
@@ -56,11 +58,13 @@ final readonly class AssignDocumentToJob implements Action, ConcernsCustomer, Cu
             throw new Rejection('job_of_other_customer', 'Zakázka patří jinému zákazníkovi než doklad.');
         }
 
-        // TODO(#1918): odkaz do portálu na člověka ukazuje jen doklady bez zakázky, takže přiřazená faktura z něj zmizí
-        // (odkaz zatím nikdo nevydává); jak se má odkaz chovat, rozhodne zakladatel.
+        // Vystavené doklady, které odkaz na člověka už ukazoval, na něm zůstanou (#1918).
+        /** @var list<string> $issued */
+        $issued = self::family($document)->where('state', Document::ISSUED)->pluck('id')->all();
         $assigned = ['job_id' => $job->id, 'person_id' => null, 'updated_at' => now()];
         $moved = self::family($document)->where('state', Document::DRAFT)->update([...$assigned, 'version' => DB::raw('version + 1')])
             + self::family($document)->where('state', Document::ISSUED)->update($assigned);
+        PortalLink::keepAssigned($person, $issued);
         $document->refresh();
         $corrections = $moved - 1;
 

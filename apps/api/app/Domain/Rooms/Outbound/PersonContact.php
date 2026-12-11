@@ -40,6 +40,17 @@ final readonly class PersonContact
     }
 
     /**
+     * Nabídka kanálů místnosti `$roomId` pro řemeslníka, který píše sám (#180): místnost s člověkem nabízí, kudy
+     * napsat jemu ({@see self::offer()}), i když ještě nenapsal; místnost bez člověka jen nabídku místnosti.
+     */
+    public function ofRoom(string $roomId): ChannelOffer
+    {
+        $personId = RoomRedirect::find($roomId)?->person_id;
+
+        return $personId === null ? $this->outbox->offer($roomId) : $this->offer($personId);
+    }
+
+    /**
      * Kanál první zprávy do místnosti `$roomId`, kde člověk ještě nenapsal: výchozí kanál jeho zapsaného kontaktu
      * ({@see self::offer()}). `null`, když už napsal (kanál určí odpověď na jeho zprávu), místnost nemá člověka
      * nebo mu není kudy psát.

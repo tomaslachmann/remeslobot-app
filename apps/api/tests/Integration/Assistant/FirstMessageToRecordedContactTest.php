@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -11,6 +12,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomCustomer;
@@ -19,6 +21,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -26,10 +29,12 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * První zpráva zákazníkovi na zapsaný kontakt i u termínů (#1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to
@@ -40,7 +45,8 @@ use Tests\Support\Proposals;
  * |---|---|
  * | přesun / zrušení termínu zákazníkovi jen se zapsaným číslem, bez místnosti | karta mu založí místnost, po schválení odejde SMS na číslo (`reply_to_id = null`) |
  * | zrušení omylem bez zprávy, zákazník jen se zapsaným číslem | neprojde (`customer_knows`): zprávu o zrušení dostat může |
- * | karta s původem `tradesman` bez tahu řemeslníka (nikdo ho nedoložil) | bere se jako `assistant`, první zprávu nepošle (`no_reply_channel`) |
+ * | zákazník mezi kartou a schválením napsal | zpráva odejde jako odpověď na jeho zprávu jeho kanálem |
+ * | karta s původem `tradesman` bez tahu, z tahu zákazníka nebo z tahu cizí firmy (nikdo ho nedoložil) | bere se jako `assistant`/`reply`, první zprávu nepošle (`no_reply_channel`) |
  *
  * Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je pondělí 9. 11. 2026 10:00; Jan Novák má jen zapsané číslo.
  */
@@ -135,9 +141,23 @@ it('zrušení omylem bez zprávy u zákazníka jen se zapsaným číslem neprojd
         ->and(firstRoom($this))->toBeNull();
 });
 
-it('karta s původem řemeslníka bez jeho tahu první zprávu nepošle: bere se jako zpráva Báry', function () {
+it('zákazník mezi kartou a schválením napsal: zpráva odejde jako odpověď na jeho zprávu jeho kanálem, ne na zapsané číslo', function () {
+    [$result] = firstTurn($this, RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Dobrý den, hodilo by se vám {time:1}?'], 'Nováka ve středu přesuň na čtvrtek na deset.');
+    $wrote = Rooms::receive($this->scene->company, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'Dobrý den, středa mi nevyjde.', senderPersonId: $this->novak));
+    $card = firstApprove($this);
+    $sent = firstOutbound($this);
+
+    expect($result)->toBe(RescheduleAppointmentTool::READY)
+        ->and($wrote->roomId)->toBe(firstRoom($this))
+        ->and($card->outcome)->toBe(SettlementOutcome::Approved)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0])->channel->toBe('storefront')->reply_to_id->toBe($wrote->messageId);
+});
+
+it('karta s původem řemeslníka, který ho nedoložil, první zprávu nepošle: bere se jako zpráva Báry', function (Closure $turn) {
     $room = CompanyActions::run($this->scene->company, new OpenPersonRoom($this->novak), 'test:room', $this->scene->tradesman())->data['room_id'];
-    $card = Proposals::approval($this->scene->company, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den.'], 'reply_to_input_id' => null]]);
+    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den.'], 'reply_to_input_id' => null]];
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => $command], $room, turnId: $turn($this, $room))));
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
@@ -145,4 +165,8 @@ it('karta s původem řemeslníka bez jeho tahu první zprávu nepošle: bere se
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(firstOutbound($this))->toBe([])
         ->and(CompanyContext::run($this->scene->company->id, fn () => app(ProposalWording::class)->answer(Proposals::load($this->scene->company, $card))))->toBe('Schváleno, ale nešlo to: Zákazníkovi není kam napsat, žádná jeho zpráva tu není.');
-});
+})->with([
+    'bez tahu' => [fn (mixed $test, string $room): ?string => null],
+    'z tahu zákazníka' => [fn (mixed $test, string $room): string => Turns::finished($test->scene->company, AssistantMode::Customer, $room)],
+    'z tahu řemeslníka cizí firmy' => [fn (mixed $test, string $room): string => Turns::finished(Companies::create('Cizí s.r.o.'), AssistantMode::Tradesman, $test->scene->workerId, 'conversation')],
+]);

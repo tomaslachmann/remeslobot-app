@@ -1083,7 +1083,8 @@ export interface paths {
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
          *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
          *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
-         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal. `morning_at` je okamžik, kdy by
+         *     null, když jím teď doručit nejde. Když člověk místnosti ještě nenapsal, nabízí místnost kanály jeho zapsaného
+         *     kontaktu a výchozí je první z nich (#1926). `morning_at` je okamžik, kdy by
          *     zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
          *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
          */
@@ -1121,15 +1122,15 @@ export interface paths {
          *
          *     Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
          *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-         *     nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva kanálem, kterým
-         *     zákazník psal naposledy (`reply_channel` místnosti). Odpověď (201) je zařazená zpráva ve
+         *     nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva výchozím kanálem
+         *     (`reply_channel` místnosti): kanálem, kterým zákazník psal naposledy, a když ještě nenapsal, na zapsaný kontakt. Odpověď (201) je zařazená zpráva ve
          *     tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned; tiché hodiny ji
          *     nedrží. S `morning` true („Ráno v …“, #465) počká na začátek okna zpráv firmy (`morning_at`
          *     místnosti) a do té doby jde vrátit (`undo_until`); když je okno otevřené, odejde jako bez
          *     volby, a firma s vypnutým oknem zpráv volbu odmítne `initiation_closed`. Kanál mimo nabídku
          *     (i výchozí, kterým doručit nejde) je odmítnutí
          *     `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
-         *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
+         *     místnost bez zprávy od zákazníka a bez zapsaného kontaktu `no_reply_channel`. Opakovaný požadavek se stejným
          *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201), i když zákazník mezitím napsal
          *     další zprávu nebo se místnost přesměrovala. Odmítnutý pokus vrátí stejný klíč znovu stejně
          *     odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Když už je

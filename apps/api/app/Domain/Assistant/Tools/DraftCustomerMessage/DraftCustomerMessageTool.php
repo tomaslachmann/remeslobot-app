@@ -222,7 +222,8 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             return $candidates === [] ? new ToolOutcome(self::NOBODY)
                 : PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
-        // Kdo ještě nenapsal, dostane zprávu na zapsaný kontakt a místnost pro kartu mu založí karta (#1926).
+        // Kdo ještě nenapsal, dostane zprávu na zapsaný kontakt a místnost (předmět karty) se mu založí tady (#1926). Neprojde-li
+        // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(

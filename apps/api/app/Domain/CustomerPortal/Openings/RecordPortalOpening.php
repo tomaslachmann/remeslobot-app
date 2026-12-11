@@ -16,8 +16,8 @@ use App\Support\Database\TransactionLock;
  * „Otevřel“ (#278, jedna cesta pro doklad i nabídku #1538): zákazník otevřel stránku odkazu do portálu (zakázky i na
  * člověka, #1915) a každý předmět, který mu stránka ukazuje a který ještě otevřený není, dostane do svého logu událost
  * „otevřel“ svého druhu ({@see PortalOpening}). Zapíše se jen jednou, při prvním otevření: souběžná otevření téže
- * stránky drží zámek a znovu se ptají, co je neotevřené. Zapisuje jen zákazník přes odkaz, nikdy řemeslník v aplikaci
- * ani parťák. Zakázku i zákazníka bere z odkazu a strop odkazu je hlídá (`ConcernsJob`, `ConcernsCustomer`): odkaz
+ * stránky (i dvou stránek téhož zákazníka) drží zámek a znovu se ptají, co je neotevřené. Zapisuje jen zákazník přes
+ * odkaz, nikdy řemeslník v aplikaci ani parťák. Zakázku i zákazníka bere z odkazu a strop odkazu je hlídá (`ConcernsJob`, `ConcernsCustomer`): odkaz
  * zakázky deklaruje svou zakázku, odkaz na člověka žádnou. Volný zápis bez dopadu ven (`Free`).
  */
 final readonly class RecordPortalOpening implements Action, ConcernsCustomer, ConcernsJob, Free
@@ -51,10 +51,10 @@ final readonly class RecordPortalOpening implements Action, ConcernsCustomer, Co
         if ($context->actor->kind !== ActorKind::CustomerLink || $context->actor->id === null) {
             throw new Rejection(self::CUSTOMER_ONLY, 'Otevření v portálu zapisuje jen zákazník přes svůj odkaz.');
         }
-        // Stránku sdílí všechny odkazy téže zakázky, odkazy na člověka jeho doklady bez zakázky.
+        // Zámek podle zákazníka odkazu: doklady, které ukazují dvě stránky zároveň (faktura přiřazená k zakázce na odkazu
+        // zakázky i na odkazu na člověka, #1918), patří témuž zákazníkovi, takže se „otevřel“ nezapíše dvakrát.
         $link = $this->link();
-        $page = $link->withJob(fn (string $jobId): string => $jobId, fn (): string => $link->person_id);
-        TransactionLock::acquire('portal_opening', "{$context->companyId()}:{$page}");
+        TransactionLock::acquire('portal_opening', "{$context->companyId()}:{$link->customerId()}");
         $openings = app(PortalOpenings::class);
         $recorded = [];
         foreach ($openings->unopened($link) as $kind => $ids) {

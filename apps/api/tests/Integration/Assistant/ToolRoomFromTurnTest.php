@@ -101,6 +101,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],
+    // Jen režim zákazníka (#1919): doklady bez zakázky zákazníka místnosti, argument žádný.
+    'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],

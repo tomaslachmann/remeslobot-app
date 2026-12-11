@@ -29,13 +29,14 @@ final readonly class SchemaBudget
     /**
      * Výchozí strop velikosti strict schémat pro katalog a vynucenou odpověď tahu. Odhad počítá podschémata,
      * hodnoty výčtů a typy navíc ({@see SchemaCounts}).
-     * Kalibrační bod stropu je režim customer se sdílenou větví tvrzení, velikost 81. Živé volání na Haiku
-     * prošlo 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
+     * Kalibrační bod stropu je režim customer se sdílenou větví tvrzení včetně `invoice` (#1919), velikost 82:
+     * živě ověřeno 11. 12. 2026 (PR #1923). Předchozí bod, velikost 81, prošel živým voláním na Haiku
+     * 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
      * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
      * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
      * zákaznického tahu (#104).
      */
-    public const int MAX_SCHEMA_SIZE = 81;
+    public const int MAX_SCHEMA_SIZE = 82;
 
     /** Klíčová slova mimo odhad velikosti ({@see SchemaCounts::UNESTIMATED}) strict schéma nemá. */
     public const int MAX_UNESTIMATED_KEYWORDS = 0;

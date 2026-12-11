@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -83,15 +86,21 @@ it('nabídka zakázky téhož zákazníka přes odkaz na člověka nejde: dotaz 
     expect(CompanyContext::run($scene->company->id, fn () => DB::table('quotes')->where('id', $quote)->value('state')))->toBe('sent');
 });
 
-it('aktér odkazu na člověka má strop jen na svého zákazníka, bez zakázky', function () {
+it('aktér odkazu na člověka nad zakázkou svého zákazníka nic neprovede: strop bez zakázky je fail-closed', function () {
     $scene = Appointments::scene();
+    $offered = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     $token = personLinkToken($scene, $scene->customerId);
     $link = app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz na člověka neplatí.');
 
     $actor = CompanyContext::run($scene->company->id, fn (): Actor => app(PortalLinks::class)->actor($link));
+    $ceiling = $actor->ceiling;
 
     expect($actor->id)->toBe($scene->customerId)
-        ->and($actor->ceiling?->jobRefusal(fn () => $scene->jobId))->toBeNull();
+        ->and([$ceiling?->limit, $ceiling?->personId, $ceiling?->scoped, $ceiling?->grantsArea(), $ceiling?->jobId])->toBe([Verdict::Execute, $scene->customerId, true, false, null])
+        ->and($ceiling?->jobRefusal(fn () => $scene->jobId)?->reasonCode)->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and($ceiling?->jobRefusal(fn () => null))->toBeNull()
+        ->and($scene->confirm($actor, $offered)->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and($scene->load($offered)->state)->toBe(AppointmentState::AwaitingCustomer);
 });
 
 it('odvolaný odkaz na člověka neplatí a událost nese prázdnou zakázku', function () {

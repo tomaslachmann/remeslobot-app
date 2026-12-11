@@ -45,6 +45,17 @@ Zpráva zákazníkovi s odkazem (vystavená faktura #277, nabídka #1530) by s n
 - **Hromadné zneplatnění.** Výměna klíče odkazy nezneplatní (viz Výměna klíče). Při úniku je potřeba všechny takové odkazy odvolat (`RevokePortalLink`, `portal_links.revoked_at`) a klíč vyměnit bez převzetí starého do předchozích. Nástroj na hromadné odvolání zatím není: patří k provozu serveru (`TODO(#119)`).
 - **Existující náhodné odkazy** (`PortalLinks::issue()`) platí dál beze změny.
 
+## Dodatek: odkaz na člověka bez zakázky (#1881)
+
+Faktura smí být na člověka bez zakázky (ADR 0002). Zakladatel 9. 12. 2026 zvolil „Odkaz na člověka (Doporučeno)“: zákazník dostane stejnou SMS s odkazem a QR jako u zakázky a stránka ukáže jeho faktury bez zakázky.
+
+- **Komu odkaz patří.** Odkaz smí patřit člověku bez zakázky (`portal_links.job_id` je `null`, příjemce v `person_id`). Komu odkaz patří, rozhoduje jen `PortalLink`.
+- **Co stránka ukáže.** Jen vystavené doklady bez zakázky toho člověka (faktury i dobropisy), bez řádku zakázky, termínů a nabídek. Doklady jeho zakázek neukáže, odkaz zakázky zase neukáže jeho doklady bez zakázky. PDF jen k dokladu, který stránka ukazuje.
+- **Kroky zakázky nejdou.** Termín ani nabídka přes odkaz na člověka nejdou, ani u zakázky téhož zákazníka. Strop aktéra je bez zakázky fail-closed (`VerdictCeiling::withoutJob()`): akci, která deklaruje zakázku (`ConcernsJob`), odmítne `outside_ceiling_scope`.
+- **Platnost.** Odkaz na člověka platí, dokud ho nikdo neodvolá. Lhůta 90 dní po konci platí jen pro odkaz zakázky; odkaz na člověka žádnou zakázku, od jejíhož konce by běžela, nemá.
+- **Sloučení lidí.** Odkaz přejde na výsledného člověka, doklady bez zakázky sloučeného ale zatím zůstanou u sloučeného a stránka je neukáže (#1882).
+- **Vydání a odeslání** odkazu na člověka a zápis „otevřel“ přes něj řeší #1907.
+
 ## Zvažované možnosti
 
 - Podepsané URL Laravelu (`temporarySignedRoute`): zamítnuto, nejdou zneplatnit jednotlivě a mají pevnou expiraci.

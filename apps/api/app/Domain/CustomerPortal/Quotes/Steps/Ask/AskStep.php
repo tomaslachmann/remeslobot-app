@@ -45,8 +45,7 @@ final readonly class AskStep implements PortalStep
     public function run(Actor $actor, PortalLink $link, PortalStepInput $input): ?Result
     {
         // Odkaz na člověka zakázku ani nabídky nemá, dotaz přes něj nejde (#1881).
-        $jobId = $link->job_id;
-        $sent = $jobId === null ? [] : CompanyContext::run($link->company_id, fn (): array => SentQuotes::ofJob($jobId));
+        $sent = CompanyContext::run($link->company_id, fn (): array => $link->withJob(fn (string $jobId): array => SentQuotes::ofJob($jobId), fn (): array => []));
         // Formulář bez textu stránka nevykresluje; nabídku, která neodešla, stránka neukazuje.
         if (! in_array($input->subject, $sent, true) || $input->text === null) {
             return null;

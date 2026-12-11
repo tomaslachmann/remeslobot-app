@@ -17,8 +17,8 @@ use Illuminate\Support\Carbon;
  * Odkaz do portálu (CONTEXT: Odkaz do portálu, ADR 0047): osobní odkaz pro jednoho příjemce. Patří jedné zakázce
  * (příjemce je její zákazník nebo kontaktní osoba), nebo bez zakázky přímo příjemci (#1881, ADR 0002: faktura na
  * člověka). Komu odkaz patří, rozhoduje jen tahle třída ({@see self::customerId()}, {@see self::stillValid()},
- * {@see self::scope()}, {@see self::issuedDocuments()}); ostatní čtou jen, jestli má zakázku. Token z URL tu není,
- * jen jeho SHA-256, a ten model nevydává ven (`$hidden`).
+ * {@see self::scope()}, {@see self::issuedDocuments()}); kroky a stránka se větví jen přes {@see self::withJob()}.
+ * Token z URL tu není, jen jeho SHA-256, a ten model nevydává ven (`$hidden`).
  *
  * @property string $id
  * @property string $company_id
@@ -48,10 +48,25 @@ final class PortalLink extends Model
         return $job->involves($personId);
     }
 
+    /**
+     * Jediné místo, kde se odkaz větví podle toho, komu patří: `$onJob` se zakázkou odkazu, u odkazu na člověka
+     * (bez zakázky, #1881) `$withoutJob`. Kroky a stránka portálu jiné větvení nemají.
+     *
+     * @template T
+     *
+     * @param  Closure(string): T  $onJob
+     * @param  Closure(): T  $withoutJob
+     * @return T
+     */
+    public function withJob(Closure $onJob, Closure $withoutJob): mixed
+    {
+        return $this->job_id === null ? $withoutJob() : $onJob($this->job_id);
+    }
+
     /** Zákazník odkazu: zákazník zakázky, u odkazu na člověka příjemce sám. Volá se v kontextu firmy. */
     public function customerId(): string
     {
-        return $this->job_id === null ? $this->person_id : JobCustomer::of($this->job_id);
+        return $this->withJob(fn (string $jobId): string => JobCustomer::of($jobId), fn (): string => $this->person_id);
     }
 
     /**
@@ -63,28 +78,33 @@ final class PortalLink extends Model
      */
     public function stillValid(Closure $jobOpen): bool
     {
-        if ($this->job_id === null) {
-            return true;
-        }
-        $job = Job::query()->find($this->job_id);
+        return $this->withJob(function (string $jobId) use ($jobOpen): bool {
+            $job = Job::query()->find($jobId);
 
-        return $job !== null && $jobOpen($job) && self::isRecipient($job, $this->person_id);
+            return $job !== null && $jobOpen($job) && self::isRecipient($job, $this->person_id);
+        }, fn (): bool => true);
     }
 
-    /** Strop aktéra z odkazu: odkaz zakázky jen na svou zakázku; odkaz na člověka zakázku nemá (jen rozsah zákazníka). */
+    /**
+     * Strop aktéra z odkazu: odkaz zakázky jen na svou zakázku ({@see VerdictCeiling::onJob()}), odkaz na člověka
+     * nepustí žádnou akci zakázky ({@see VerdictCeiling::withoutJob()}, fail-closed, ADR 0047).
+     */
     public function scope(VerdictCeiling $ceiling): VerdictCeiling
     {
-        return $this->job_id === null ? $ceiling : $ceiling->onJob($this->job_id);
+        return $this->withJob(fn (string $jobId): VerdictCeiling => $ceiling->onJob($jobId), fn (): VerdictCeiling => $ceiling->withoutJob());
     }
 
     /**
      * Vystavené doklady, které stránka odkazu ukazuje, od nejstaršího: doklady zakázky odkazu, u odkazu na člověka
      * jen jeho doklady bez zakázky (#1881). Volá se v kontextu firmy.
      *
+     * TODO(#1882): odkaz sloučeného člověka přejde na výsledného, jeho vystavené doklady bez zakázky ale zůstanou na
+     * sloučeném záznamu, takže je stránka odkazu neukáže.
+     *
      * @return list<Document>
      */
     public function issuedDocuments(): array
     {
-        return $this->job_id === null ? DocumentBilling::issuedForPerson($this->person_id) : DocumentBilling::issuedForJobs([$this->job_id]);
+        return $this->withJob(fn (string $jobId): array => DocumentBilling::issuedForJobs([$jobId]), fn (): array => DocumentBilling::issuedForPerson($this->person_id));
     }
 }

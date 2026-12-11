@@ -4,10 +4,12 @@ namespace App\Domain\Documents\Billing;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\CreditNotes\InvoiceCredits;
+use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -150,8 +152,7 @@ final class DocumentBilling
      */
     public static function issuedForJobs(array $jobIds): array
     {
-        return $jobIds === [] ? [] : array_values(Document::query()
-            ->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
+        return $jobIds === [] ? [] : self::issued(Document::query()->whereIn('job_id', $jobIds));
     }
 
     /**
@@ -162,8 +163,18 @@ final class DocumentBilling
      */
     public static function issuedForPerson(string $personId): array
     {
-        return array_values(Document::query()
-            ->whereNull('job_id')->where('person_id', $personId)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
+        return self::issued(CustomerDocuments::withoutJob(Document::query(), $personId));
+    }
+
+    /**
+     * Vystavené z `$documents` od nejstaršího (pořadí v řetězu pečetí).
+     *
+     * @param  Builder<Document>  $documents
+     * @return list<Document>
+     */
+    private static function issued(Builder $documents): array
+    {
+        return array_values($documents->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
     }
 
     /**

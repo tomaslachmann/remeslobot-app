@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\PortalLink;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -31,7 +33,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Queue::fake([RenderDocumentPdf::class, ScanFileObject::class]);
-    ['company' => $companyId] = CompanyDetailsApi::owner($this);
+    ['company' => $companyId, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($companyId);
 });
 
@@ -93,4 +95,51 @@ it('odkaz na člověka jiné firmy doklady této firmy neukáže, ani když hád
 
     $this->get("/p/{$token}")->assertOk()->assertDontSee(personDocumentsNumber($this->company, $own))->assertDontSee('Faktura');
     $this->get("/p/{$token}?pdf={$own}")->assertStatus(303)->assertRedirect("/p/{$token}");
+});
+
+it('odkaz zakázky neukáže fakturu jejího zákazníka bez zakázky (regrese)', function () {
+    $onJob = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $onJob);
+    $direct = CreditNotes::invoice($this->company);
+    PersonDocuments::move($this->company, $direct, $customer);
+    personDocumentsRender();
+    $job = (string) DocumentDrafts::load($this->company, $onJob)->job_id;
+    $token = app(PortalLinks::class)->issue(Actor::tradesman($this->company->id, $this->user->id), $job, $customer);
+
+    $this->get("/p/{$token}")->assertOk()->assertSee(personDocumentsNumber($this->company, $onJob))
+        ->assertDontSee(personDocumentsNumber($this->company, $direct));
+    $this->get("/p/{$token}?pdf={$direct}")->assertStatus(303)->assertRedirect("/p/{$token}");
+});
+
+it('koncept bez zakázky na člověka stránka odkazu na člověka neukáže, dobropis bez zakázky ano', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $invoice);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+    $creditId = (string) $credit->data['document_id'];
+    $draft = DocumentDrafts::create($this->company);
+    foreach ([$invoice, $creditId, $draft] as $document) {
+        PersonDocuments::move($this->company, $document, $customer);
+    }
+    personDocumentsRender();
+    $token = personDocumentsToken($this->company, $customer);
+
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder([personDocumentsNumber($this->company, $invoice), personDocumentsNumber($this->company, $creditId)]);
+    $this->get("/p/{$token}?pdf={$creditId}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $this->get("/p/{$token}?pdf={$draft}")->assertStatus(303)->assertRedirect("/p/{$token}");
+});
+
+it('po sloučení lidí odkaz přejde na výsledného, faktury bez zakázky sloučeného už neukáže', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $from = People::create($this->company, 'Petr Sloučený', '+420777000555');
+    PersonDocuments::move($this->company, $invoice, $from);
+    personDocumentsRender();
+    $token = personDocumentsToken($this->company, $from);
+    $into = People::create($this->company, 'Petr Výsledný', '+420777000666');
+
+    People::merge($this->company, $from, $into);
+
+    // TODO(#1882): doklad bez zakázky má přejít na výsledného člověka; dnes zůstane u sloučeného a stránka ho neukáže.
+    $this->get("/p/{$token}")->assertOk()->assertDontSee(personDocumentsNumber($this->company, $invoice))->assertDontSee('Faktura');
+    expect(CompanyContext::run($this->company->id, fn () => PortalLink::query()->where('token_hash', hash('sha256', $token))->value('person_id')))->toBe($into);
 });

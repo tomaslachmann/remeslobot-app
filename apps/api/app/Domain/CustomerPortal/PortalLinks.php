@@ -147,8 +147,8 @@ final readonly class PortalLinks
      * zákazníka a zakázky odkazu ({@see VerdictCeiling::onJob()}, {@see PortalLink::scope()}). Akci jiné
      * zakázky, i téhož zákazníka, a akci, která zakázku nedeklaruje, `Actions::run` odmítne
      * (`outside_ceiling_scope`); pravidla, ceník a data lidí odmítne třída rizika (`forbidden_for_customer`).
-     * Odkaz na člověka zakázku nemá, takže strop drží jen zákazníka: kroky zakázky (termín, nabídka) přes něj
-     * stránka nenabízí a kroky samy odmítnou (#1881). Zakázku odkazu berou stránky portálu z odkazu, nikdy ze
+     * Odkaz na člověka zakázku nemá: strop nepustí žádnou akci zakázky ({@see VerdictCeiling::withoutJob()},
+     * fail-closed), stránka kroky zakázky (termín, nabídka) nenabízí a kroky samy nic nenajdou (#1881). Zakázku odkazu berou stránky portálu z odkazu, nikdy ze
      * vstupu. Volá se v `CompanyContext::run` firmy odkazu.
      */
     public function actor(PortalLink $link): Actor

@@ -60,7 +60,9 @@ final readonly class AcceptStep implements PortalStep
             $revision = QuoteRevision::query()->whereKey(Str::isUuid($revisionId) ? $revisionId : null)->whereNotNull('sent_at')->first();
 
             // Odkaz na člověka zakázku ani nabídky nemá, přijetí přes něj nejde (#1881).
-            return $revision !== null && $link->job_id !== null && in_array($revision->quote_id, SentQuotes::ofJob($link->job_id), true) ? $revision : null;
+            $sent = $link->withJob(fn (string $jobId): array => SentQuotes::ofJob($jobId), fn (): array => []);
+
+            return $revision !== null && in_array($revision->quote_id, $sent, true) ? $revision : null;
         });
     }
 }

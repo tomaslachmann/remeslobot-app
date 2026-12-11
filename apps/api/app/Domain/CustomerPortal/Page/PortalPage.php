@@ -46,21 +46,36 @@ final readonly class PortalPage
     public static function of(PortalLink $link): ?self
     {
         return CompanyContext::run($link->company_id, function () use ($link): ?self {
-            $job = $link->job_id === null ? null : Job::query()->find($link->job_id);
             $company = Company::query()->find($link->company_id);
-            if (($link->job_id !== null && $job === null) || $company === null) {
+            if ($company === null) {
                 return null;
             }
+            $name = PublicStorefront::of($company)->name;
             $signature = AiDisclosure::text(app(CustomerPersonas::class)->of($company->id));
             $documents = PortalDocuments::page($link, $company);
-            if ($job === null) {
-                return new self(PublicStorefront::of($company)->name, null, [], $signature, [], $documents);
-            }
-            $slots = app(AlternativeSlots::class);
-            $appointments = array_map(fn (Appointment $appointment) => PortalAppointment::of($appointment, $company->timezone, $slots), JobAppointments::shown($job->id));
 
-            return new self(PublicStorefront::of($company)->name, $job->title, $appointments, $signature, self::quotes($job->id, $company), $documents);
+            return $link->withJob(
+                fn (string $jobId): ?self => self::ofJob($jobId, $company, $name, $signature, $documents),
+                fn (): self => new self($name, null, [], $signature, [], $documents),
+            );
         });
+    }
+
+    /**
+     * Stránka odkazu zakázky `$jobId` s termíny a nabídkami, nebo `null`, když zakázka mezitím zmizela.
+     *
+     * @param  list<PortalDocument>  $documents
+     */
+    private static function ofJob(string $jobId, Company $company, string $name, string $signature, array $documents): ?self
+    {
+        $job = Job::query()->find($jobId);
+        if ($job === null) {
+            return null;
+        }
+        $slots = app(AlternativeSlots::class);
+        $appointments = array_map(fn (Appointment $appointment) => PortalAppointment::of($appointment, $company->timezone, $slots), JobAppointments::shown($job->id));
+
+        return new self($name, $job->title, $appointments, $signature, self::quotes($job->id, $company), $documents);
     }
 
     /** @return list<PortalQuote> */

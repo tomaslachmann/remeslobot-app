@@ -11,6 +11,7 @@ use App\Domain\Appointments\Actions\DeclineAppointment;
 use App\Domain\Appointments\Actions\ExtendAppointmentHold;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Support\Time\TimeRange;
@@ -28,6 +29,16 @@ final readonly class Appointments
     public function hold(Actor $actor, string $jobId, string $workerUserId, AppointmentKind $kind, array $during, string $idempotencyKey): Result
     {
         return $this->actions->run($actor, new HoldAppointment($jobId, $workerUserId, $kind, $during), $idempotencyKey);
+    }
+
+    /**
+     * Termín domluvený mimo aplikaci rovnou jako domluvený; čas smí být i minulý (zpětný zápis řemeslníka, seedy).
+     *
+     * @param  list<TimeRange>  $during
+     */
+    public function recordAgreed(Actor $actor, string $jobId, AppointmentKind $kind, array $during, string $idempotencyKey): Result
+    {
+        return $this->actions->run($actor, new RecordAgreedAppointment($jobId, $kind, $during), $idempotencyKey);
     }
 
     public function confirm(Actor $actor, string $appointmentId, string $idempotencyKey, ?int $expectedVersion = null): Result

@@ -100,6 +100,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Zakázku z věty řemeslníka založí `create_job` (#1573), jen v režimu řemeslník.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
+ * Termín z věty řemeslníka přesune `reschedule_appointment` (#1601) se zprávou kartou a přesun domluvený mimo aplikaci `record_agreed_reschedule`; jen v režimu řemeslník.
  * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
  */
 const MODE_TOOLS = [
@@ -142,11 +143,13 @@ const MODE_TOOLS = [
         'read_receipt',
         'record_absence',
         'record_agreed_appointment',
+        'record_agreed_reschedule',
         'record_busy_time',
         'record_cost',
         'record_payment',
         'record_person',
         'remember',
+        'reschedule_appointment',
         'reverse_payment',
         'search_business_register',
         'search_records',

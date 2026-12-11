@@ -15,16 +15,20 @@ use App\Support\Tenancy\UserContext;
 /**
  * Otázka „soukromý i zákazník“ v kontextu tahu řemeslníka (#1571, příběh 74): člověk, kterého má řemeslník v telefonu
  * jako soukromý kontakt, je ve firmě zákazník, a rozhodne řemeslník. Tah, který otázku dostane, ji označí
- * ({@see RaiseContactQuestions}); další tahy ji už nedostanou, takže se Bára zeptá jednou a bez odpovědi nepřipomíná
- * (příběh 45). Otázky jsou jen vlastníka rozhovoru, nikdy jiného člena (zakladatel 21. 11. 2026: „Jen vlastník čísla“).
- * Data za subjektem ve vrstvě 5. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
+ * ({@see RaiseContactQuestions}) a jen on má pokyn se zeptat; další tahy ji dostanou už jen jako data, že se Bára
+ * zeptala a nemá připomínat (příběh 45), aby odpověď řemeslníka z pozdějšího tahu měla k čemu zapsat. Otázky jsou jen
+ * vlastníka rozhovoru, nikdy jiného člena (zakladatel 21. 11. 2026: „Jen vlastník čísla“). Data za subjektem ve
+ * vrstvě 5. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
  */
 final readonly class ContactQuestionBrief
 {
-    /** TODO(#746): text pro model bez evalu. */
+    /** TODO(#746): texty pro model bez evalu. */
     public const string BRIEF = 'Otázka pro řemeslníka, jen v tomhle tahu: tyhle lidi má v telefonu jako soukromé kontakty, ale u firmy jsou zákazníci. '
         .'Zeptej se ho jednou, krátce a vedle toho, co řešíte, jestli jejich zprávy brát jako pracovní, nebo jako soukromé (soukromé se neukládají). '
         .'Až odpoví, zapiš to přes '.AnswerContactQuestionTool::NAME.'. Když neodpoví, nic nerozhoduj a už to nepřipomínej.';
+
+    public const string ASKED = 'Na tyhle lidi ses řemeslníka už zeptala (soukromý kontakt, nebo pracovní?) a odpověď nemáš. Sama to znovu nezmiňuj; '
+        .'když na to řemeslník odpoví, zapiš to přes '.AnswerContactQuestionTool::NAME.'.';
 
     public function __construct(private Actions $actions) {}
 
@@ -32,20 +36,24 @@ final readonly class ContactQuestionBrief
     public function for(AssistantTurn $turn): array
     {
         $owner = ConversationOwner::of($turn);
-        $people = UserContext::run($owner, function () use ($turn, $owner): array {
-            if (! Contacts::toRaise($owner, $turn->id)->exists()) {
-                return [];
+        /** @var array<string, string> $pending ID člověka => tah, ve kterém otázka zazněla */
+        $pending = UserContext::run($owner, function () use ($turn, $owner): array {
+            if (Contacts::unraised($owner)->exists()) {
+                $this->actions->run(Actor::assistantFor($turn->companyId, $owner), new RaiseContactQuestions($owner, $turn->id), "{$turn->id}:contact-questions");
             }
-            $this->actions->run(Actor::assistantFor($turn->companyId, $owner), new RaiseContactQuestions($owner, $turn->id), "{$turn->id}:contact-questions");
 
-            /** @var list<string> */
-            return Contacts::toRaise($owner, $turn->id)->where('raised_turn_id', $turn->id)->orderBy('id')->pluck('person_id')->all();
+            return Contacts::questions($owner)->whereNull('use_for_work')->whereNotNull('raised_turn_id')->orderBy('id')->pluck('raised_turn_id', 'person_id')->all();
         });
-        if ($people === []) {
-            return [];
-        }
+        $now = array_keys(array_filter($pending, fn (string $raisedIn): bool => $raisedIn === $turn->id));
+        $asked = array_keys(array_filter($pending, fn (string $raisedIn): bool => $raisedIn !== $turn->id));
 
-        return [self::BRIEF."\n".json_encode(['contact_questions' => self::people($people)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
+        return array_values(array_filter([self::brief(self::BRIEF, $now), self::brief(self::ASKED, $asked)], 'is_string'));
+    }
+
+    /** @param  list<string>  $people */
+    private static function brief(string $text, array $people): ?string
+    {
+        return $people === [] ? null : $text."\n".json_encode(['contact_questions' => self::people($people)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     /**

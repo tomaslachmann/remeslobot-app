@@ -27,7 +27,7 @@ final readonly class RaiseContactQuestions implements Action, CustomerNever, Fre
         if (! $context->actor->actsForUser() || $context->actor->id !== $this->userId || Contacts::memberId() !== $this->userId) {
             throw new Rejection('member_only', 'Otázky položí jen jejich řemeslníkovi.');
         }
-        $raised = Contacts::toRaise($this->userId, $this->turnId)->whereNull('raised_turn_id')->update(['raised_turn_id' => $this->turnId]);
+        $raised = Contacts::unraised($this->userId)->update(['raised_turn_id' => $this->turnId]);
 
         return ['raised' => $raised];
     }

@@ -90,15 +90,13 @@ final class Contacts
     }
 
     /**
-     * Nezodpovězené otázky člena, které smí položit tah `$turnId`: dosud nepoložené, nebo položené právě jím (#1571).
-     * Bára se tak zeptá jednou; obnovený tah otázky neztratí.
+     * Nezodpovězené otázky člena, které Bára ještě nepoložila (#1571): položí je tah, který je označí, a jen jednou.
      *
      * @internal
      */
-    public static function toRaise(string $userId, string $turnId): Builder
+    public static function unraised(string $userId): Builder
     {
-        return self::questions($userId)->whereNull('use_for_work')
-            ->where(fn (Builder $query) => $query->whereNull('raised_turn_id')->orWhere('raised_turn_id', $turnId));
+        return self::questions($userId)->whereNull('use_for_work')->whereNull('raised_turn_id');
     }
 
     /**

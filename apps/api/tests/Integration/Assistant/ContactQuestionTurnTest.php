@@ -18,6 +18,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -72,13 +73,15 @@ function answerQuestionCall(Appointments $scene, array $input): array
     return ['text' => $result->content, 'error' => $result->isError];
 }
 
-it('první tah člena dostane otázku s člověkem, další už ne', function () {
+it('první tah člena dostane pokyn se zeptat, další jen data bez připomínání a bez odpovědi se nic nezmění', function () {
     $first = TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')]);
     $second = TradesmanTurns::ask($this->scene, 'A pozítří?', [Reply::withText('Taky nic.')]);
 
     expect(questionContext($first))->toContain(ContactQuestionBrief::BRIEF)
         ->and(questionContext($first))->toContain('"person_id":"'.$this->petra.'","name":"Petra Malá"')
+        ->and(questionContext($first))->not->toContain(ContactQuestionBrief::ASKED)
         ->and(questionContext($second))->not->toContain(ContactQuestionBrief::BRIEF)
+        ->and(questionContext($second))->toContain(ContactQuestionBrief::ASKED."\n".'{"contact_questions":[{"person_id":"'.$this->petra.'","name":"Petra Malá"}]}')
         ->and(ContactQuestions::questions($this->scene->company, $this->scene->workerId))->toBe([['person_id' => $this->petra, 'use_for_work' => null]]);
 });
 
@@ -91,6 +94,7 @@ it('kolega otázku člena nedostane a jeho tah ji neoznačí', function () {
     $own = TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')]);
 
     expect(questionContext($model))->not->toContain(ContactQuestionBrief::BRIEF)
+        ->and(questionContext($model))->not->toContain(ContactQuestionBrief::ASKED)
         ->and(questionContext($own))->toContain(ContactQuestionBrief::BRIEF);
 });
 
@@ -100,7 +104,7 @@ it('bez otázky tah nic neoznačuje', function () {
     $model = TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')]);
     $raises = CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', RaiseContactQuestions::class)->count());
 
-    expect(questionContext($model))->not->toContain(ContactQuestionBrief::BRIEF)->and($raises)->toBe(0);
+    expect(questionContext($model))->not->toContain(ContactQuestionBrief::BRIEF)->not->toContain(ContactQuestionBrief::ASKED)->and($raises)->toBe(0);
 });
 
 it('odpověď „pracovní“ zapíše otázku a zprávy od člověka se pak ukládají', function () {
@@ -124,7 +128,9 @@ it('odpověď „soukromá“ zapíše otázku a zprávy od člověka se neuklá
 });
 
 it('člověk bez čekající otázky nic nezapíše a model dostane čekající otázky', function (Closure $person) {
-    $result = answerQuestionCall($this->scene, ['person_id' => $person($this->scene), 'use_for_work' => true]);
+    $id = $person($this->scene);
+    BlindFake::knows($id, 'Model pošle člověka mimo otázky; test chyby, ne ID z promptu.');
+    $result = answerQuestionCall($this->scene, ['person_id' => $id, 'use_for_work' => true]);
 
     expect($result['error'])->toBeTrue()
         ->and($result['text'])->toStartWith('Nic se nezapsalo: ')

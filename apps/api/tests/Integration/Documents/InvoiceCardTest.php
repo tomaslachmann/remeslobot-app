@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -86,12 +87,14 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
 });
 
-it('koncept faktury na člověka bez zakázky kartu nedostane: kanál se nenajde, LogicException (TODO #1880)', function () {
+it('koncept faktury na člověka bez zakázky: karta bez kanálu s důvodem without_job (#1880, odkaz na člověka až #1881)', function () {
     $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
     CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$person, $this->draft]));
     $draft = DocumentDrafts::load($this->company, $this->draft);
 
-    expect(fn () => CompanyContext::run($this->company->id, fn () => InvoiceCardInput::defaultChannel($draft)))->toThrow(LogicException::class, 'nemá zakázku');
+    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of($draft, PaymentMethod::Cash, 14, null, InvoiceCardInput::defaultChannel($draft)));
+
+    expect([$input['channel'], $input['preview']['unsent']])->toBe([null, PortalMessageOutcome::WITHOUT_JOB]);
 });
 
 it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odchází', function () {

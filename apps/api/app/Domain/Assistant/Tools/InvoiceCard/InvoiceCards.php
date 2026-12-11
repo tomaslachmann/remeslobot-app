@@ -66,6 +66,15 @@ final readonly class InvoiceCards
     /** Karta bez kanálu, zákazník řekl „nepište mi“ (#277): souhlas fakturu jen vystaví. TODO(#746): změna textu pro model bez evalu. */
     public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se faktura po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
+    /** Karta faktury bez zakázky: odkaz na člověka zatím není (TODO(#1881)). TODO(#746): změna textu pro model bez evalu. */
+    public const string WITHOUT_JOB = ' Fakturu bez zakázky zákazníkovi zatím poslat neumím, takže se po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
+
+    /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
+    private const array UNSENT_BY_CODE = [
+        PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
+        PortalMessageOutcome::WITHOUT_JOB => self::WITHOUT_JOB,
+    ];
+
     /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_ISSUABLE = 'Koncept faktury je uložený na %s. Kartu k vystavení jsem nezaložila, fakturu teď vystavit nejde: %s '
         .'Řekni řemeslníkovi, co chybí, a nic mu nedávej ke schválení, karta k vystavení není. Až to bude doplněné, zavolej týž nástroj znovu se stejnými položkami a karta vznikne nad týmž konceptem.';
@@ -172,9 +181,10 @@ final readonly class InvoiceCards
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
 
         $channel = data_get($input, 'channel');
+        $unsent = data_get($input, 'preview.unsent');
         $sending = is_string($channel)
             ? sprintf(self::SENDS, app(Channels::class)->get($channel)->viaWords())
-            : (data_get($input, 'preview.unsent') === PortalMessageOutcome::CUSTOMER_REFUSED ? self::REFUSED : self::UNSENT);
+            : (is_string($unsent) ? self::UNSENT_BY_CODE[$unsent] ?? self::UNSENT : self::UNSENT);
 
         return sprintf(self::AMOUNT, $spoken, $sending).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
     }

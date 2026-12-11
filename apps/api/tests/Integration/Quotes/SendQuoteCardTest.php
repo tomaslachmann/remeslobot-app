@@ -1,0 +1,173 @@
+<?php
+
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalSignature;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Quotes\Actions\DeleteQuoteDraft;
+use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
+use App\Domain\Units\Unit;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Quotes;
+
+/*
+ * Karta „Poslat nabídku?“ (#1531): verze nabídky odejde až po souhlasu řemeslníka s podpisem zařízení, povolení oblasti
+ * ho nenahradí. Exekutor návrhů je konzument logu, proto se skutečným commitem. Nabídka z `Quotes::create()`: Jan Novák,
+ * 20 m² vinylu po 350 Kč u neplátce (7 000 Kč), platnost za 30 dní.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | karta nad konceptem | text „Poslat nabídku na 7 000 Kč (Jan Novák, …) s platností do …?“, s podpisem; do souhlasu nic neodejde |
+ * | souhlas s podpisem | verze odeslaná, nabídka `sent`, deník „odesláno“ (`quote.sent`); podpis ověřen nad zprávou souhlasu; věta souhlasu řekne částku, platnost a že zpráva s odkazem neodešla (TODO(#1530)) |
+ * | souhlas bez podpisu / s neplatným podpisem | nic neodejde |
+ * | úprava konceptu mezi kartou a souhlasem (podpis k jiné verzi) | nic neodejde, návrh `failed` |
+ * | koncept smazaný mezi kartou a souhlasem | nic neodejde, Bára dostane „Nabídka neexistuje.“ |
+ * | verze s odhadem sazby, uplynulá platnost, odeslaná verze, přijatá nabídka, jiná verze, cizí nabídka, pole navíc, místnost jiného zákazníka | karta nevznikne s kódem odmítnutí |
+ * | text, který neříká vstup | karta nevznikne |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    AcceptSignatures::$messages = [];
+    $this->company = Companies::create('Hájek');
+    $this->quote = Quotes::create($this->company);
+    // Platnost za 30 dní: s uplynulou platností karta nevznikne.
+    $this->until = Companies::find($this->company->id)->today()->plusDays(30);
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
+    $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do '.SpokenTime::date($this->until);
+    $this->room = Proposals::room($this->company);
+    $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, ...$input]];
+    $this->card = fn (): string => Proposals::approval($this->company, $this->room, ($this->input)(), text: null);
+    $this->approve = function (string $proposal, ?string $signature = Quotes::SIGNED): void {
+        $hash = Proposals::load($this->company, $proposal)->payload_hash;
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, ['decision' => 'approve'], $signature === null ? null : new DeviceSignature($hash, $signature));
+        app(EventConsumers::class)->run();
+    };
+    $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
+    $this->sent = fn (): bool => Quotes::revision($this->company, $this->quote)->sent_at !== null;
+});
+
+it('karta nic neodešle; souhlas s podpisem verzi odešle a podpis se ověřuje nad souhlasem', function () {
+    $company = $this->company;
+    $proposal = ($this->card)();
+    $raised = Proposals::load($company, $proposal);
+
+    expect($raised->requires_signature)->toBeTrue()
+        ->and($raised->payload['text'] ?? null)->toBe("Poslat nabídku {$this->said}?")
+        ->and(($this->sent)())->toBeFalse();
+
+    ($this->approve)($proposal);
+
+    expect(($this->sent)())->toBeTrue()
+        ->and(Quotes::load($company, $this->quote)->state)->toBe(Quote::SENT)
+        ->and(CompanyActions::events($company, 'quote.sent'))->toHaveCount(1)
+        ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Nabídka '.str_replace(' s platností', ' je odeslaná s platností', $this->said).'. Zprávu s odkazem na ni zákazník zatím nedostal.')
+        // Souhlas i odeslání ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
+        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
+});
+
+it('souhlas bez podpisu nebo s neplatným podpisem nabídku neodešle', function (?string $signature) {
+    $proposal = ($this->card)();
+
+    ($this->approve)($proposal, $signature);
+
+    expect(($this->sent)())->toBeFalse()
+        ->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::DRAFT);
+})->with(['bez podpisu' => [null], 'neplatný podpis' => ['forged']]);
+
+it('úprava konceptu mezi kartou a souhlasem: souhlas ke staré verzi nic neodešle a návrh skončí failed', function () {
+    $proposal = ($this->card)();
+    Quotes::run($this->company, new EditQuote($this->quote, 1, Quotes::content('Pokládka dlažby')));
+
+    ($this->approve)($proposal);
+
+    expect(($this->sent)())->toBeFalse()
+        ->and(Quotes::load($this->company, $this->quote)->version)->toBe(2)
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed);
+});
+
+it('koncept smazaný mezi kartou a souhlasem: nic neodejde a Bára dostane důvod', function () {
+    $proposal = ($this->card)();
+    $deleted = Quotes::run($this->company, new DeleteQuoteDraft($this->quote, 1));
+
+    ($this->approve)($proposal);
+
+    expect($deleted->ok())->toBeTrue()
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Nabídka neexistuje.');
+});
+
+it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) {
+    $company = $this->company;
+    $command = ($this->input)($prepare($company, $this->quote));
+
+    $result = Proposals::raise($company, 'approval', ['command' => $command], $this->room);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe($code)
+        ->and(CompanyContext::run($company->id, fn () => Proposal::query()->count()))->toBe(0);
+})->with([
+    'pole navíc' => [fn () => ['channel' => 'sms'], 'invalid_payload'],
+    'verze textem' => [fn () => ['expected_version' => '1'], 'invalid_payload'],
+    'cizí nabídka' => [fn () => ['quote_id' => Quotes::create(Companies::create('Svoboda'))], 'invalid_payload'],
+    'jiná verze' => [fn () => ['expected_version' => 2], 'stale_version'],
+    'odeslaná verze' => [function ($company, string $quote) {
+        Quotes::run($company, new SendQuote($quote, 1));
+
+        return ['expected_version' => 2];
+    }, 'quote_already_sent'],
+    'přijatá nabídka' => [function ($company, string $quote) {
+        Quotes::run($company, new SendQuote($quote, 1));
+        Quotes::setState($company, $quote, Quote::ACCEPTED);
+
+        return ['expected_version' => 2];
+    }, 'quote_closed'],
+    'odhad sazby DPH' => [function ($company, string $quote) {
+        PriceList::vatPayer($company, true);
+        $line = new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'standard', 'standard', 'said', vatEstimated: true);
+        Quotes::run($company, new EditQuote($quote, 1, new QuoteContent([$line], 'net', '2026-11-05', (string) $company->today()->plusDays(30))));
+
+        return ['expected_version' => 2];
+    }, 'quote_incomplete'],
+    'uplynulá platnost' => [function ($company, string $quote) {
+        CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $company->today()->plusDays(-1), $quote]));
+
+        return [];
+    }, 'quote_validity_lapsed'],
+    'nabídka jiného zákazníka, než je místnost karty' => [fn ($company) => ['quote_id' => Quotes::create($company, '777123457')], 'invalid_payload'],
+]);
+
+it('karta s textem, který neodpovídá vstupu, nevznikne', function () {
+    $result = Proposals::raise($this->company, 'approval', ['text' => str_replace('7 000 Kč', '700 Kč', "Poslat nabídku {$this->said}?"), 'command' => ($this->input)()], $this->room);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload');
+});
+
+it('příkaz karty je v registru pod svým jménem a vždy žádá podpis', function () {
+    expect(app(SendQuoteCommand::class)->name())->toBe('send_quote')
+        ->and(app(SendQuoteCommand::class)->requiresSignature())->toBeTrue();
+});

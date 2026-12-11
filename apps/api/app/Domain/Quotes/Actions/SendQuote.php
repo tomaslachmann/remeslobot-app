@@ -12,8 +12,10 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Quotes\Events\QuoteSent;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -25,12 +27,47 @@ use App\Support\Json\CanonicalJson;
  * Verzi s odhadnutou sazbou DPH neodešle (`quote_incomplete`, #1528), obdobně jako vystavení faktury
  * (`document_incomplete`, #1488): zákazník by dostal cenu se sazbou, kterou nikdo neřekl.
  *
- * TODO(#47): příkaz návrhu `send_quote` potřebuje `fromApproved()` se zprávou podepsanou při souhlasu
- * s návrhem jako `ChangePriceListItemPrice`; nástroj vždy navrhuje, povolení podpis nenahradí.
+ * Ke schválení s podpisem ji nabízí karta `send_quote` ({@see self::fromApproved()}, #1531): podepsaná je pak zpráva
+ * souhlasu s kartou, jinak obsah akce.
  */
 final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
-    public function __construct(public string $quoteId, public int $expectedVersion) {}
+    /**
+     * Přímé odeslání (`$approvedMessage` null): zařízení podepisuje obsah akce. Zprávu souhlasu předává jen
+     * {@see self::fromApproved()}; konstruktor zůstává veřejný kvůli přímému odeslání v testech nabídky.
+     *
+     * @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s kartou
+     */
+    public function __construct(public string $quoteId, public int $expectedVersion, public ?string $approvedMessage = null) {}
+
+    /**
+     * Odeslání ze schválené karty `send_quote`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde
+     * přenést na jinou nabídku ani verzi. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{quote_id: string, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['quote_id'], $input['expected_version'], $command->signedMessage());
+    }
+
+    /**
+     * Jde verzi `$revision` nabídky odeslat? Neodeslaná a bez odhadnuté sazby DPH; stejně ji ověří karta `send_quote`
+     * při vzniku, ať řemeslník neschvaluje, co neodejde.
+     *
+     * @throws Rejection
+     */
+    public static function assertSendable(QuoteRevision $revision): void
+    {
+        if ($revision->sent_at !== null) {
+            throw new Rejection('quote_already_sent', 'Tahle verze už byla odeslána.');
+        }
+        $estimated = array_values(array_filter($revision->lines(), fn (array $line) => $line['vat_estimated'] === true));
+        if ($estimated !== []) {
+            throw new Rejection('quote_incomplete', 'Nabídku nejde odeslat, dokud u každé položky není jasná sazba DPH.', ['unknown_lines' => array_column($estimated, 'position')]);
+        }
+    }
 
     public function customerId(): string
     {
@@ -42,13 +79,7 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
     {
         $quote = Quote::forChange($this->quoteId, $this->expectedVersion);
         $revision = $quote->latestRevision();
-        if ($revision->sent_at !== null) {
-            throw new Rejection('quote_already_sent', 'Tahle verze už byla odeslána.');
-        }
-        $estimated = array_values(array_filter($revision->lines(), fn (array $line) => $line['vat_estimated'] === true));
-        if ($estimated !== []) {
-            throw new Rejection('quote_incomplete', 'Nabídku nejde odeslat, dokud u každé položky není jasná sazba DPH.', ['unknown_lines' => array_column($estimated, 'position')]);
-        }
+        self::assertSendable($revision);
         $revision->sent_at = now();
         $revision->save();
         $quote->state = Quote::SENT;
@@ -64,7 +95,7 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
      */
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
+        return $this->approvedMessage ?? CanonicalJson::encode([
             'action' => 'send_quote',
             'company_id' => strtolower($actor->companyId ?? ''),
             'quote_id' => strtolower($this->quoteId),

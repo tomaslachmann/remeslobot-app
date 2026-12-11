@@ -15,7 +15,8 @@ use App\Domain\CustomerPortal\Messages\PortalMessages;
  */
 final readonly class RecordUnsentMessage implements Action, Free
 {
-    public function __construct(public string $jobId, public string $code) {}
+    /** @param  string  $documentId  doklad, se kterým zpráva měla odejít (zakázka i člověk jsou z něj) */
+    public function __construct(public string $documentId, public string $code) {}
 
     public function handle(ActionContext $context): array
     {

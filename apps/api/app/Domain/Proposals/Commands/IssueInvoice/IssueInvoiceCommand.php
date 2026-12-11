@@ -72,13 +72,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     /** Text karty, když zákazník řekl „nepište mi“: faktura se jen vystaví. */
     private const string TEXT_REFUSED = 'Vystavit fakturu na %s (%s)? Zákazník řekl, ať mu nepíšeme, takže ji jen vystavím.';
 
-    /** Text karty u faktury bez zakázky: odkaz na člověka zatím není, faktura se jen vystaví. TODO(#1881). */
-    private const string TEXT_WITHOUT_JOB = 'Vystavit fakturu na %s (%s)? Fakturu bez zakázky zákazníkovi zatím poslat neumím, takže ji jen vystavím.';
-
     /** Text karty bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::TEXT_UNSENT}. */
     private const array TEXTS_UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::TEXT_REFUSED,
-        PortalMessageOutcome::WITHOUT_JOB => self::TEXT_WITHOUT_JOB,
     ];
 
     /** Odběratel v textu karty u zákazníka bez jména; vystavení brání důvod `buyer_name_missing`. */
@@ -100,8 +96,6 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         // Zpráva čekající na ráno se mezitím vrátila nebo stáhla (review #1865 S1); neodeslaná (`failed`) je {@see self::FAILED}.
         OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
         OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',
-        // TODO(#1881): faktura bez zakázky zprávu zatím nemá.
-        PortalMessageOutcome::WITHOUT_JOB => ' Zákazníkovi neodešla: fakturu bez zakázky zatím posílat neumím.',
     ];
 
     private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
@@ -164,8 +158,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
         $message = $this->messages->outcome($invoice->company_id, self::messageKey($invoice->id));
         if ($message === null) {
-            // Faktura bez zakázky zprávu nemá (TODO(#1881)): Bára řekne po pravdě, že zákazníkovi neodešla.
-            return $issued.($invoice->job_id === null ? self::UNSENT[PortalMessageOutcome::WITHOUT_JOB] : '');
+            return $issued;
         }
         if ($message->channel !== null) {
             $via = $this->channels->get($message->channel)->viaWords();
@@ -234,11 +227,11 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     {
         $channel = $command->input['channel'] ?? null;
         $id = $issued->data['document_id'] ?? null;
-        $job = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->whereKey($id)->value('job_id')) : null;
-        // TODO(#1881): doklad na člověka nemá zakázku, zprávu zákazníkovi zatím neposíláme (a nezapisujeme proč).
-        if (is_string($id) && is_string($job)) {
-            $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($id)))];
-            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims, followUp: true);
+        $invoice = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
+        // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
+        if ($invoice !== null) {
+            $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($invoice->id)))];
+            $this->messages->send($actor, $invoice, InvoiceIssuedTemplate::NAME, self::messageKey($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
         }
 
         return $issued;

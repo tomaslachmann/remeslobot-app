@@ -66,13 +66,9 @@ final readonly class InvoiceCards
     /** Karta bez kanálu, zákazník řekl „nepište mi“ (#277): souhlas fakturu jen vystaví. TODO(#746): změna textu pro model bez evalu. */
     public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se faktura po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
-    /** Karta faktury bez zakázky: odkaz na člověka zatím není (TODO(#1881)). TODO(#746): změna textu pro model bez evalu. */
-    public const string WITHOUT_JOB = ' Fakturu bez zakázky zatím zákazníkovi poslat nejde, takže se po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
-
     /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
-        PortalMessageOutcome::WITHOUT_JOB => self::WITHOUT_JOB,
     ];
 
     /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */

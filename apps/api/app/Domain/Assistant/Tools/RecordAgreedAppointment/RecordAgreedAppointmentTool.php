@@ -90,20 +90,13 @@ final readonly class RecordAgreedAppointmentTool implements TurnTool
 
     public function definition(): Tool
     {
-        $time = ['type' => ['string', 'null'], 'description' => 'HH:MM, nebo null.'];
-
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => 'ID zakázky (z search_records nebo get_record).'],
                 'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh nového termínu; vynech u appointment_id.'],
-                'parts' => ['type' => 'array', 'description' => self::PARTS_DESCRIPTION, 'items' => [
-                    'type' => 'object',
-                    'properties' => ['date' => ['type' => 'string', 'description' => 'Den RRRR-MM-DD.'], 'from_time' => $time, 'to_time' => $time],
-                    'required' => ['date', 'from_time', 'to_time'],
-                    'additionalProperties' => false,
-                ]],
+                'parts' => AgreedParts::schema(self::PARTS_DESCRIPTION),
                 'appointment_id' => ['type' => 'string', 'description' => 'Termín zakázky, který čeká na zákazníka a zákazník na něj kývl mimo aplikaci; pak kind a parts vynech.'],
             ],
             'required' => ['said', 'job_id'],
@@ -181,11 +174,27 @@ final readonly class RecordAgreedAppointmentTool implements TurnTool
     /** Proč se nic nezapsalo, po pravdě; srážka s čekajícím termínem řekne, čí ten termín je. */
     private function refused(ToolRun $run, Result $result): string
     {
-        return match ($result->rejectionCode('')) {
-            'time_taken' => self::TIME_TAKEN,
-            'collides_with_hold' => sprintf(self::COLLIDES, self::holder($run->turn->companyId, $result->data['collides_with_appointment_id'] ?? null)),
+        $code = $result->rejectionCode('');
+
+        return self::taken($code, $result->data, $run->turn->companyId, self::TIME_TAKEN, self::COLLIDES) ?? match ($code) {
             RecordAgreedAppointment::TIME_OR_OFFERED => self::TIME_OR_OFFERED,
             default => self::NOT_RECORDED.(string) $result->reason,
+        };
+    }
+
+    /**
+     * Věta nástroje termínu pro čas, který drží jiný termín: `time_taken` (domluvený), nebo `collides_with_hold`
+     * (čekající, řekne čí); `null` pro jiné odmítnutí. Jediný převod pro zápis, nabídku i přesun termínu (review #1920 S4).
+     *
+     * @param  array<string, mixed>  $data  data odmítnutí
+     * @param  string  $collides  věta srážky s `%s` pro držitele ({@see self::holder()})
+     */
+    public static function taken(string $code, array $data, string $companyId, string $timeTaken, string $collides): ?string
+    {
+        return match ($code) {
+            'time_taken' => $timeTaken,
+            'collides_with_hold' => sprintf($collides, self::holder($companyId, $data['collides_with_appointment_id'] ?? null)),
+            default => null,
         };
     }
 

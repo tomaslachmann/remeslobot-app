@@ -11,6 +11,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -33,6 +34,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -155,6 +157,18 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::ASKED)
         ->and($card->payload)->toEqual(['kind' => 'appointment_time', 'appointment_id' => $appointment, 'version' => $this->scene->load($appointment)->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and($card->turn_id)->toBe(FollowUpTurns::turns($this->company)[0]->id)
+        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
+});
+
+it('1b: ani s povolenou oblastí termínů (přesun v ní je od #1601) karta „Jiný čas“ nevyřídí sama, čeká na řemeslníka a čas se nezmění', function () {
+    [$appointment, $request] = heldBySuggestion($this);
+    GrantedAreas::install(true);
+
+    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
+    [$card] = timeCards($this);
+
+    expect($card->status)->toBe(ProposalStatus::Pending)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
 });

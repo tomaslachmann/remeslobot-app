@@ -111,6 +111,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -189,6 +190,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             OfferAppointmentTool::class,
             CancelAppointmentTool::class,
             CancelMistakenAppointmentTool::class,
+            RescheduleAppointmentTool::class,
             ChangeJobStatusTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,

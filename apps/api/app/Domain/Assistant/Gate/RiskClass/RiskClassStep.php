@@ -7,20 +7,22 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\StepVerdict;
+use App\Domain\Assistant\Internal\CallActor;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\TurnTool;
 
 /**
  * Krok brány podle třídy rizika a samostatnosti (#212): rozhodnutí třídy rizika typu nástroje
  * ({@see TurnTool::riskType()}, statická deklarace, argument modelu ji neobejde) za aktéra, za
- * kterého parťák v režimu jedná, v rozsahu zákazníka tahu. Nástroj, u kterého riziko určuje i modul vybraný
+ * kterého parťák voláním jedná ({@see CallActor}: aktér režimu, nebo člen, na jehož odpověď volání ověřeně navazuje, #1927),
+ * v rozsahu zákazníka tahu. Nástroj, u kterého riziko určuje i modul vybraný
  * voláním ({@see CallRiskTypes}, oblast šablony zprávy, #227), přidá typy toho modulu a platí nejpřísnější.
  * Samostatnost (povolení oblasti pro druh práce a rozsah) dává {@see AreaPermissions} z dohod o samostatnosti
  * (#1446); bez dohody se parťák ptá.
  */
 final readonly class RiskClassStep implements GateStep
 {
-    public function __construct(private RiskPolicy $risk) {}
+    public function __construct(private RiskPolicy $risk, private CallActor $actors) {}
 
     public function name(): string
     {
@@ -30,7 +32,7 @@ final readonly class RiskClassStep implements GateStep
     public function decide(GateCall $call): StepVerdict
     {
         $tool = $call->tool();
-        $actor = $call->mode->actor($call->turn);
+        $actor = $this->actors->of($call->mode, $call->turn, $tool, $call->call);
         $person = $call->person();
         $verdict = StepVerdict::of($this->risk->decide($actor, $tool->riskType(), $person));
 

@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Watcher\Answers;
+
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\Watcher\Cues\AnsweredCards;
+use App\Domain\Assistant\Modes\Watcher\WatcherMode;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerCuesThinkingType;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+
+/**
+ * Člen firmy, jehož odpověď na kartu Hlídače je pokynem pro tenhle myslící tah (#1927, návrh v #1914; zakladatel
+ * 11. 12. 2026: „ty asi nechapes ze watcher je "vedomi" bary co pracuje kdyz ona spi - je to porad bara“). Tah Hlídače
+ * čte i text zákazníka, takže jedná na straně zákazníka ({@see WatcherMode::actor()}); pokynem člena v něm je jen jeho
+ * odpověď na vlastní kartu. Ověřuje to kód, ne model (model jen tvrdí, na kterou kartu navazuje):
+ *
+ * - podnět karty vzal právě tenhle tah ({@see AnsweredCards}, `assistant_cues.turn_id`), výsledek je `answered`;
+ * - kartu založil myslící tah a je to druh, jehož odpověď myšlení čeká ({@see AnswerCuesThinkingType});
+ * - odpověděl člověk (`answered_by`), ne dohoda za něj ({@see Answer::BY_AGREEMENT});
+ * - karta je nad zakázkou volání, nebo nad místností jejího zákazníka.
+ *
+ * Členství ověří až `Actions::run` (`not_a_member`): mezi odpovědí a tahem mohl člen odejít.
+ */
+final readonly class AnsweringMember
+{
+    public function __construct(private AnsweredCards $answered, private ProposalTypes $types, private ProposalSubjects $subjects) {}
+
+    /** ID člena, za kterého smí volání nad zakázkou `$jobId` po odpovědi na kartu `$cardId` jednat, nebo `null`. */
+    public function of(AssistantTurn $turn, string $cardId, string $jobId): ?string
+    {
+        if (! Str::isUuid($cardId) || ! Str::isUuid($jobId)) {
+            return null;
+        }
+
+        // Brána i provedení se ptají mimo kontext firmy; RLS by karty i podněty schovala.
+        return CompanyContext::run($turn->companyId, function () use ($turn, $cardId, $jobId): ?string {
+            foreach ($this->answered->of($turn->id) as $card) {
+                if (strtolower($card->id) === strtolower($cardId) && $this->answeredByMember($card) && $this->concernsJob($card, strtolower($jobId))) {
+                    return $card->answered_by;
+                }
+            }
+
+            return null;
+        });
+    }
+
+    private function answeredByMember(Proposal $card): bool
+    {
+        return $card->outcome === SettlementOutcome::Answered
+            && $this->types->find($card->type) instanceof AnswerCuesThinkingType
+            && $card->answered_by !== null
+            && ! Answer::byAgreement($card->answer ?? [])
+            // Port z kontejneru až tady: původ tahu závisí na registru režimů, a tedy i na Hlídači.
+            && $card->turn_id !== null && app(TurnOrigins::class)->fromThinking($card->turn_id);
+    }
+
+    /** Karta nad zakázkou `$jobId`, nebo nad místností jejího zákazníka (zákazník bez místnosti ji nemá). */
+    private function concernsJob(Proposal $card, string $jobId): bool
+    {
+        if ($card->subject_type === JobSubject::NAME) {
+            return strtolower($card->subject_id) === $jobId;
+        }
+        $room = $this->subjects->get(JobSubject::NAME)->roomIds([$jobId])[$jobId] ?? null;
+
+        return $card->subject_type === RoomSubject::NAME && $room !== null && strtolower($room) === strtolower($card->subject_id);
+    }
+}

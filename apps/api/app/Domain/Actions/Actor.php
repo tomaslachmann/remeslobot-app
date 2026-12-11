@@ -77,9 +77,10 @@ final readonly class Actor
      * Obsah, nad kterým jedná, může pocházet od zákazníka (injekce v textu), proto stojí na
      * straně zákazníka ({@see actsForCustomer()}).
      *
-     * TODO(#192): myslící tah (Hlídač) jedná podle pravidla řemeslníka; u `AlwaysConfirm`
-     * a `CustomerNever` jen navrhuje (nic neprovede, ale ani neodmítne, podnět může nést text od
-     * zákazníka). Dostane vlastního aktéra, ne tenhle.
+     * Tenhle aktér má i myslící tah (Hlídač, ADR 0044): jeho podnět i složka můžou nést text od
+     * zákazníka. Vlastního aktéra myšlení nemá; za člena firmy jedná jen volání, které ověřeně
+     * navazuje na odpověď toho člena na kartu Hlídače ({@see assistantFor()}, #1927, `CallActor`
+     * v modulu Assistant).
      */
     public static function assistant(string $companyId): self
     {

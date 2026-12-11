@@ -16,8 +16,8 @@ use Illuminate\Support\Str;
 /**
  * Doklady v portálu (#278): zákazník vidí jen vystavené doklady svého odkazu (faktury i dobropisy), nikdy koncept ani
  * doklad jiné zakázky, jiného člověka nebo firmy. Které to jsou, říká odkaz ({@see PortalLink::issuedDocuments()}):
- * odkaz zakázky ukáže doklady zakázky, odkaz na člověka jen jeho doklady bez zakázky (ADR 0002, #1881). Zakázka,
- * člověk i firma jsou jen z odkazu.
+ * odkaz zakázky ukáže doklady zakázky, odkaz na člověka jeho doklady bez zakázky (ADR 0002, #1881) a ty, které
+ * ukazoval před přiřazením k zakázce (#1918). Zakázka, člověk i firma jsou jen z odkazu.
  *
  * PDF se za odkaz čte za systém firmy ({@see RenderedPdf}, `Files::read`): uživatel firmy to není, a který soubor smí
  * zákazník dostat, hlídá tahle třída. Hádané ID dokladu jiné zakázky dá totéž co PDF, které ještě není.

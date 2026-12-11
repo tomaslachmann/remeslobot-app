@@ -28,6 +28,7 @@ const UNLABELLED_COMMANDS = [
     'release_lost_collision' => 'vzniká z kroku karty `CollisionResolutionContent` (návrh řešení srážky), ne ze schválení',
     'remember_customer_note' => 'vzniká z odpovědi na otázku `CustomerNoteContent` (poznámka od zákazníka), ne ze schválení',
     'send_over_initiated_limit' => 'vzniká z odpovědi na otázku `InitiatedLimitContent` (strop zahajovaných zpráv), ne ze schválení',
+    'send_quote_message' => 'jen krok řetězu karty „Poslat nabídku?“ (#1530, #1531: zpráva s odkazem po `send_quote`); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'set_weekend_reminders' => 'vzniká z odpovědi na otázku `WeekendRemindersContent` (připomínky o víkendu), ne ze schválení',
 ];
 

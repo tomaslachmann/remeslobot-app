@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Domain\Quotes\Messages\Sent;
+
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Proposals\Commands\QuoteMessage\QuoteMessageCommand;
+use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
+use App\Support\Time\SpokenTime;
+
+/**
+ * „Posílám nabídku“ s odkazem do portálu (#1530, story Nabídka #47): platnost z tvrzení {@see QuoteMessageClaim}
+ * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s částkou a tlačítkem „Přijímám“. Částka v textu
+ * není. Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
+ * souhlas s kartou ({@see QuoteMessageCommand} přes {@see PortalMessages}, tutéž cestu jako faktura).
+ * Text schvaluje zakladatel před sloučením.
+ */
+final readonly class QuoteSentTemplate extends MessageTemplate
+{
+    public const string NAME = 'quote_sent';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function requires(): array
+    {
+        return [QuoteMessageClaim::class];
+    }
+
+    public function link(): string
+    {
+        return PortalMessageLink::NAME;
+    }
+
+    /** Nic nového neslibuje a myšlení ji neposílá: odejde jen na souhlas s kartou. */
+    public function area(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Je o penězích (cena nabídky): téma pro dohodu „nikdy nezahajuj“ (#260), jako faktura. Zprávu na souhlas
+     * řemeslníka dohoda nedrží (původ `tradesman`), téma ale má každá šablona.
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function topic(): string
+    {
+        return MoneyArea::class;
+    }
+
+    /** Řemeslník ji schválil sám, takže smí i do „mluvím jen já“. */
+    public function allowedWhenSilent(): bool
+    {
+        return true;
+    }
+
+    public function text(TemplateClaims $claims, AssistantPersona $persona): string
+    {
+        $until = $claims->get(QuoteMessageClaim::class)->validUntil;
+        $url = PortalMessageLink::PLACEHOLDER;
+        $sent = $until === null ? 'Posílám vám nabídku.' : 'Posílám vám nabídku, platí do '.SpokenTime::date($until).'.';
+
+        return "{$sent} Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
+    }
+}

@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Customer\DocumentCustomer;
@@ -231,7 +232,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
         if ($invoice !== null) {
             $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($invoice->id)))];
-            $this->messages->send($actor, $invoice, InvoiceIssuedTemplate::NAME, self::messageKey($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
+            $this->messages->send($actor, PortalMessageRecipient::ofDocument($invoice), InvoiceIssuedTemplate::NAME, self::messageKey($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
         }
 
         return $issued;

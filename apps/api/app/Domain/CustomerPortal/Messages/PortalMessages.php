@@ -7,8 +7,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\CustomerPortal\Messages\Actions\RecordUnsentMessage;
 use App\Domain\CustomerPortal\PortalLinks;
-use App\Domain\Documents\Customer\DocumentCustomer;
-use App\Domain\Documents\Document;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -28,12 +26,12 @@ use Throwable;
 
 /**
  * Zpráva zákazníkovi s odkazem do portálu (#277, sdílená cesta se story Nabídka #1530): jediné místo, které vydá
- * odkaz do portálu vlastníka dokladu pro zákazníka dokladu ({@see PortalLinks::issueLinked()}): odkaz zakázky
- * dokladu, u dokladu bez zakázky odkaz na jeho člověka (#1907, dodatek ADR 0047; zákazníka určí jen
- * {@see DocumentCustomer}, komu odkaz patří jen `PortalLink`). Vykreslí s ním šablonu a předá ji
+ * odkaz do portálu pro zákazníka dokladu nebo nabídky ({@see PortalLinks::issueLinked()}): odkaz zakázky, u dokladu
+ * bez zakázky odkaz na jeho člověka (#1907, dodatek ADR 0047; zakázku, zákazníka a záznam určí volající modul
+ * v {@see PortalMessageRecipient}, komu odkaz patří jen `PortalLink`). Vykreslí s ním šablonu a předá ji
  * hranici odchozích zpráv ({@see CustomerOutbox}). Zpráva nese odkaz, ne adresu: text má zástupné místo a adresu
  * s tokenem složí až odeslání (dodatek ADR 0047, {@see PortalMessageLink}). Doklad nebo nabídka přidává jen vlastní
- * šablonu (modul registru `MessageTemplates` s odkazem `portal`) a svá tvrzení; podle druhu dokladu se tu nevětví.
+ * šablonu (modul registru `MessageTemplates` s odkazem `portal`) a svá tvrzení; podle druhu záznamu se tu nevětví.
  *
  * Zprávu posílá parťák na výslovný souhlas řemeslníka na kartě (původ `tradesman`): odejde hned v kterémkoli kanálu,
  * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), jen zprávu, kterou karta posílá jako
@@ -42,40 +40,38 @@ use Throwable;
  * chování; původ `tradesman` sám zákaz kontaktu nedrží), stejně jako zákazníkovi bez kanálu, kterým jde teď doručit.
  * Zákazník, který ještě nenapsal, ji dostane na zapsaný kontakt a místnost mu založí odeslání ({@see PersonContact}, #1921).
  *
- * Odeslání je oddělené od toho, co ho spustilo (vystavení dokladu): běží v uloženém bodě transakce, takže odmítnutí
+ * Odeslání je oddělené od toho, co ho spustilo (vystavení dokladu, odeslání nabídky): běží v uloženém bodě transakce, takže odmítnutí
  * ani výjimka vystavení nevrátí a nezablokuje. Odkaz se vydá jen se zprávou, která opravdu vznikne; když hranice
  * zprávu odmítne, vrátí se i vydání. Výsledek ({@see PortalMessageOutcome}) zůstane: zařazená zpráva pod klíčem,
  * nebo stopa {@see RecordUnsentMessage} s důvodem. Opakované odeslání pod týmž klíčem výsledek jen přečte.
  *
  * Kanál je ten, který řemeslník schválil na kartě; zpráva jde jen jím ({@see CustomerOutbox::send()}, `reachableOnly`).
- * Zákazník je zákazník dokladu ({@see DocumentCustomer}); kontaktní osoba zakázky odkaz touto cestou nedostává.
+ * Zákazník je zákazník dokladu nebo zakázky nabídky; kontaktní osoba zakázky odkaz touto cestou nedostává.
  */
 final readonly class PortalMessages
 {
     public function __construct(private CustomerOutbox $outbox, private PortalLinks $links, private MessageTemplates $templates, private Actions $actions, private PersonContact $contact) {}
 
     /**
-     * Kanál, kterým by zpráva zákazníkovi dokladu `$document` odešla bez volby ({@see CustomerOutbox::offer()}); `null`,
+     * Kanál, kterým by zpráva zákazníkovi `$recipient` odešla bez volby ({@see CustomerOutbox::offer()}); `null`,
      * když zákazníkovi není kudy psát ({@see PersonContact::offer()}), nebo řekl „nepište mi“. Čte ve firmě z kontextu volajícího.
      */
-    public function defaultChannel(Document $document): ?string
+    public function defaultChannel(PortalMessageRecipient $recipient): ?string
     {
-        $customer = DocumentCustomer::of($document);
-
-        return RoomCustomer::personRefused($customer) ? null : $this->contact->offer($customer)->replyChannel;
+        return RoomCustomer::personRefused($recipient->personId) ? null : $this->contact->offer($recipient->personId)->replyChannel;
     }
 
     /**
-     * Proč zpráva zákazníkovi dokladu `$document` bez kanálu neodejde: řekl „nepište mi“, jinak nemá kontakt
+     * Proč zpráva zákazníkovi `$recipient` bez kanálu neodejde: řekl „nepište mi“, jinak nemá kontakt
      * ({@see PortalMessageOutcome}). Čte ve firmě z kontextu volajícího.
      */
-    public function unsentReason(Document $document): string
+    public function unsentReason(PortalMessageRecipient $recipient): string
     {
-        return RoomCustomer::personRefused(DocumentCustomer::of($document)) ? PortalMessageOutcome::CUSTOMER_REFUSED : PortalMessageOutcome::NO_CONTACT;
+        return RoomCustomer::personRefused($recipient->personId) ? PortalMessageOutcome::CUSTOMER_REFUSED : PortalMessageOutcome::NO_CONTACT;
     }
 
     /**
-     * Pošle zákazníkovi dokladu `$document` šablonu `$templateId` s odkazem do portálu kanálem `$channel` pod klíčem
+     * Pošle zákazníkovi `$recipient` šablonu `$templateId` s odkazem do portálu kanálem `$channel` pod klíčem
      * `$idempotencyKey`; bez kanálu nic neposílá a zapíše proč. Zpráva, kterou karta posílá jako následek svého úkonu
      * (`$followUp`), v noci počká na ráno podle okna zpráv šablony ({@see MorningSend::holdsFollowUp()}). Tvrzení šablony
      * skládá `$claims` až v uloženém bodě, takže ani jejich chyba odeslání neprotáhne ven. Pod klíčem, který už výsledek
@@ -83,18 +79,18 @@ final readonly class PortalMessages
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    public function send(Actor $actor, Document $document, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims, bool $followUp = false): PortalMessageOutcome
+    public function send(Actor $actor, PortalMessageRecipient $recipient, string $templateId, string $idempotencyKey, ?string $channel, Closure $claims, bool $followUp = false): PortalMessageOutcome
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu s odkazem do portálu posílá parťák za firmu.');
 
-        return CompanyContext::run($companyId, function () use ($actor, $companyId, $document, $templateId, $idempotencyKey, $channel, $claims, $followUp): PortalMessageOutcome {
+        return CompanyContext::run($companyId, function () use ($actor, $companyId, $recipient, $templateId, $idempotencyKey, $channel, $claims, $followUp): PortalMessageOutcome {
             $done = $this->outcome($companyId, $idempotencyKey);
             if ($done !== null) {
                 return $done;
             }
-            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($document)) : $this->deliver($actor, $document, $templateId, $idempotencyKey, $channel, $claims, $followUp);
+            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($recipient)) : $this->deliver($actor, $recipient, $templateId, $idempotencyKey, $channel, $claims, $followUp);
             if ($outcome->code !== null) {
-                $this->actions->run(Actor::system($companyId), new RecordUnsentMessage($document->id, $outcome->code), self::unsentKey($idempotencyKey));
+                $this->actions->run(Actor::system($companyId), new RecordUnsentMessage($recipient->recordId, $outcome->code), self::unsentKey($idempotencyKey));
             }
 
             return $outcome;
@@ -130,9 +126,9 @@ final readonly class PortalMessages
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
-    private function deliver(Actor $actor, Document $document, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $followUp): PortalMessageOutcome
+    private function deliver(Actor $actor, PortalMessageRecipient $recipient, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $followUp): PortalMessageOutcome
     {
-        $customer = DocumentCustomer::of($document);
+        $customer = $recipient->personId;
         if (RoomCustomer::personRefused($customer)) {
             return PortalMessageOutcome::unsent(PortalMessageOutcome::CUSTOMER_REFUSED);
         }
@@ -143,7 +139,7 @@ final readonly class PortalMessages
         try {
             $room = $this->contact->room($actor, $customer, $idempotencyKey) ?? throw new Rejection(PortalMessageOutcome::NO_CONTACT, 'Zákazník je sloučený s jiným člověkem, místnost mu založit nejde.');
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
-            $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $document->job_id, $customer, "{$idempotencyKey}:link"));
+            $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $recipient->jobId, $customer, "{$idempotencyKey}:link"));
             $result = $this->outbox->send($actor, $room, $this->templates->renderLinked($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow);
             if (! $result->ok()) {
                 throw new Rejection($result->rejectionCode(PortalMessageOutcome::SEND_FAILED), $result->reason ?? 'Zpráva neodešla.');

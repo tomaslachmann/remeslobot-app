@@ -5,14 +5,16 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
 
 /**
  * Společný první krok nástrojů dokladu z věty řemeslníka (faktura `propose_invoice` #1506, nabídka `draft_quote` #1529):
  * zakázka z `job_id` (zakázka firmy tahu, cizí skryje RLS), jinak jistý zákazník z `name` nebo `person_id`
  * ({@see PersonTargets::certain()}), jinak rada modelu. Vyplněné `job_id`, které zakázku neurčí, je chyba, ne přechod
- * na jméno zákazníka (review #1658 S2). Kterou ze zákazníkových zakázek vzít, rozhoduje každý nástroj sám. Volá se
- * ve firmě tahu.
+ * na jméno zákazníka (review #1658 S2). Kterou ze zákazníkových zakázek vzít, rozhoduje každý nástroj sám; nástroje, které
+ * berou jedinou otevřenou zakázku a jinak se ptají (nabídka #1529, kontaktní osoba zakázky #1567), sdílí {@see openJob()}.
+ * Volá se ve firmě tahu.
  */
 final class JobOrCustomer
 {
@@ -41,5 +43,29 @@ final class JobOrCustomer
         [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
 
         return $person ?? PersonTargets::unresolved($tool, $candidates, $afterCandidates);
+    }
+
+    /**
+     * Jediná otevřená zakázka člověka ({@see JobLookup::forPerson()}), jinak rada modelu: bez otevřené zakázky `$noOpen`
+     * (`%s` je jméno člověka), s víc otevřenými výpis nejvýš {@see OFFERED_OPEN} zakázek se skutečným počtem a za ním
+     * `$which`, ze kterého se Bára zeptá, kterou řemeslník myslí. Nic se přitom nezapíše.
+     *
+     * @param  string  $tool  jméno nástroje pro výpis zakázek
+     */
+    public static function openJob(Person $person, string $tool, string $noOpen, string $which): Job|ToolOutcome
+    {
+        $open = app(JobLookup::class)->forPerson($person->id);
+        if (count($open) === 1) {
+            return $open[0];
+        }
+        if ($open === []) {
+            return ToolOutcome::error(sprintf($noOpen, $person->shownName() ?? 'Zákazník'));
+        }
+        $listed = SourcedResult::of($tool, [
+            'open_jobs' => array_map(CustomerJobs::facts(...), array_slice($open, 0, self::OFFERED_OPEN)),
+            'all_open_jobs' => count($open),
+        ]);
+
+        return $listed->saying($listed->text."\n\n".$which);
     }
 }

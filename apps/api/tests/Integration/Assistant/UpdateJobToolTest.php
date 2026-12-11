@@ -1,16 +1,29 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\RenameJob;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -158,4 +171,124 @@ it('prázdné volání, obojí adresa a neznámá zakázka nic nezmění', funct
 
     expect(ReplyTurns::results($model))->toBe([[UpdateJobTool::NOTHING, true], [UpdateJobTool::ONE_ADDRESS, true], [UpdateJobTool::UNKNOWN_JOB, true]])
         ->and(updateJobLoad($scene)->version)->toBe($before->version);
+});
+
+it('název přes 255 znaků a název jen z mezer nic nezmění', function () {
+    $scene = $this->scene;
+    $before = updateJobLoad($scene);
+
+    $model = TradesmanTurns::ask($scene, 'Přejmenuj.', [
+        updateJobCall($scene->jobId, ['title' => str_repeat('a', 256)], 'call_long'),
+        updateJobCall($scene->jobId, ['title' => '   '], 'call_blank'),
+        Reply::withText('Nic.'),
+    ]);
+    [$long, $blank] = ReplyTurns::results($model);
+
+    // Přes 255 znaků zastaví už schéma nástroje, ještě před akcí.
+    expect($long[1])->toBeTrue()->and($long[0])->toContain('Maximum string length is 255')
+        ->and($blank)->toBe([UpdateJobTool::NOTHING, true])
+        ->and(updateJobLoad($scene)->version)->toBe($before->version);
+});
+
+it('zakázka jiné firmy se neopraví', function () {
+    $scene = $this->scene;
+    $other = Appointments::scene(phone: '602999888');
+    BlindFake::knows($other->jobId, 'zakázka cizí firmy: test hlídá, že ji nástroj nevidí');
+    $before = Jobs::load($other->company, $other->jobId);
+
+    $model = TradesmanTurns::ask($scene, 'Uprav cizí.', [updateJobCall($other->jobId, ['title' => 'Cizí', 'address' => 'Lipová 14']), Reply::withText('Nic.')]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([UpdateJobTool::UNKNOWN_JOB, true])
+        ->and(Jobs::load($other->company, $other->jobId)->title)->toBe($before->title);
+});
+
+it('uzavřená zakázka: potvrzení místa i název s adresou v jednom volání se odmítnou a nic se nezmění', function () {
+    $scene = $this->scene;
+    app(FakeGeocoding::class)->offer('Lipová 14', new AddressCandidate('place-a', 'Lipová 14, Praha'));
+    Jobs::run($scene->company, new AdvanceJobStatus($scene->jobId, JobStatus::Lost, CloseReason::Other));
+    $before = updateJobLoad($scene);
+
+    $model = TradesmanTurns::ask($scene, 'Uprav.', [
+        updateJobCall($scene->jobId, ['place_id' => 'place-a'], 'call_place'),
+        updateJobCall($scene->jobId, ['title' => 'Jiný', 'address' => 'Lipová 14'], 'call_both'),
+        Reply::withText('Nic.'),
+    ]);
+    [$place, $both] = ReplyTurns::results($model);
+
+    expect($place[1])->toBeTrue()->and($place[0])->toContain('Uzavřená zakázka')
+        ->and($both[1])->toBeTrue()->and($both[0])->toContain('Uzavřená zakázka')
+        ->and(updateJobLoad($scene)->title)->toBe($before->title)
+        ->and(updateJobLoad($scene)->site())->toBeNull();
+});
+
+it('název přejde a potvrzení nenabídnutého místa selže: název zůstane a model dostane radu', function () {
+    $scene = $this->scene;
+
+    $model = TradesmanTurns::ask($scene, 'Koupelna.', [updateJobCall($scene->jobId, ['title' => 'Koupelna', 'place_id' => 'place-vymyslene']), Reply::withText('Hotovo.')]);
+    [$text, $isError] = ReplyTurns::results($model)[0];
+
+    expect($isError)->toBeFalse()
+        ->and($text)->toStartWith('Název je změněný, adresa ne: ')->toContain(UpdateJobTool::CONFIRM_ONLY_OFFERED)
+        ->and(updateJobLoad($scene)->title)->toBe('Koupelna');
+});
+
+it('název jen z mezer s adresou: adresa se uloží a výsledek řekne, že se název nezměnil', function () {
+    $scene = $this->scene;
+    $before = updateJobLoad($scene);
+
+    $model = TradesmanTurns::ask($scene, 'Adresa Lipová 14.', [updateJobCall($scene->jobId, ['title' => '  ', 'address' => 'Lipová 14']), Reply::withText('Uloženo.')]);
+    $text = ReplyTurns::results($model)[0][0];
+
+    expect($text)->toContain(UpdateJobTool::BLANK_TITLE)->toContain('Adresa zakázky')
+        ->and(updateJobLoad($scene)->title)->toBe($before->title)
+        ->and(updateJobLoad($scene)->site())->toEqual(new JobSite('Lipová 14'));
+});
+
+/** Volání nástroje přímo v tahu řemeslníka scény: stejné `$step` je stejný klíč, tedy obnovený tah. */
+function updateJobRun(Appointments $scene, array $input, int $step = 1): ToolOutcome
+{
+    $turn = new AssistantTurn('01a20000-0000-7000-8000-000000000001', $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $call = new ToolCall('call_update_job', UpdateJobTool::NAME, (string) json_encode(['job_id' => $scene->jobId, 'title' => null, 'address' => null, 'place_id' => null, ...$input]));
+
+    return app(UpdateJobTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, $step, 0), Actor::assistantFor($scene->company->id, $scene->workerId)));
+}
+
+it('obnovený tah: přejmenování se přehraje jako přejmenování, bez druhé změny verze', function () {
+    $scene = $this->scene;
+    BlindFake::knows($scene->jobId, 'přímé volání nástroje bez vyhledání');
+    $before = updateJobLoad($scene);
+
+    $first = updateJobRun($scene, ['title' => 'Koupelna']);
+    $replayed = updateJobRun($scene, ['title' => 'Koupelna']);
+
+    expect($replayed->text)->toBe($first->text)->toBe(sprintf(UpdateJobTool::RENAMED, $scene->jobId, 'Koupelna'))
+        ->and($replayed->actionInvocationId)->toBe($first->actionInvocationId)
+        ->and(updateJobLoad($scene)->version)->toBe($before->version + 1);
+});
+
+it('obnovený tah: přejmenování, které původně nic nezměnilo, se přehraje jako „už se tak jmenuje“ bez záznamu příkazu', function () {
+    $scene = $this->scene;
+    BlindFake::knows($scene->jobId, 'přímé volání nástroje bez vyhledání');
+    $before = updateJobLoad($scene);
+
+    $first = updateJobRun($scene, ['title' => $before->title], 2);
+    $replayed = updateJobRun($scene, ['title' => $before->title], 2);
+
+    expect($first->text)->toBe(sprintf(UpdateJobTool::SAME_TITLE, $scene->jobId, $before->title))
+        ->and($replayed->text)->toBe($first->text)
+        ->and($replayed->actionInvocationId)->toBeNull()
+        ->and(updateJobLoad($scene)->version)->toBe($before->version);
+});
+
+it('třída rizika: samotný název je přejmenování, adresa nebo potvrzení místa přidá uložení místa; obojí je volné', function () {
+    $scene = $this->scene;
+    $tool = app(UpdateJobTool::class);
+    $call = fn (array $input) => new ToolCall('call_risk', UpdateJobTool::NAME, (string) json_encode(['job_id' => $scene->jobId, 'title' => null, 'address' => null, 'place_id' => null, ...$input]));
+    $decide = fn (string $type): string => app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value;
+    $types = fn (array $input): array => [$tool->riskType(), ...$tool->callRiskTypes($call($input))];
+
+    expect($types(['title' => 'Nový']))->toBe([RenameJob::class])
+        ->and($types(['title' => 'Nový', 'address' => 'Lipová 14']))->toBe([RenameJob::class, SetJobSite::class])
+        ->and($types(['place_id' => 'place-a']))->toBe([RenameJob::class, SetJobSite::class])
+        ->and(array_map($decide, $types(['place_id' => 'place-a'])))->toBe(array_map($decide, [RenameJob::class, SetJobSite::class]));
 });

@@ -17,9 +17,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Geocoding\AddressCandidate;
-use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\TurnKey;
@@ -189,12 +187,7 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "{$prefix}Adresa se neuložila: {$result->reason}");
         }
-        $text = match (true) {
-            ($result->data['verified'] ?? false) === true => self::verified($jobId),
-            $site->candidates !== [] => self::offered($jobId, $site->candidates),
-            $site->status === GeocodingStatus::NotFound => self::notFound($jobId),
-            default => self::unavailable($jobId),
-        };
+        $text = $site->report(self::verified($jobId), fn (array $candidates) => self::offered($jobId, $candidates), self::notFound($jobId), self::unavailable($jobId));
         $outcome = new ToolOutcome($prefix.$text, false, $result->invocationId);
 
         return $opened === null ? $outcome : $outcome->reached(OpenEnquiryTool::REACHED);
@@ -203,7 +196,7 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
     /** Potvrdí místo z nabídky; text adresy se nemění, zůstává text zákazníka. */
     private function confirm(ToolRun $run, string $jobId, string $placeId): ToolOutcome
     {
-        $result = app(Actions::class)->run($run->actor(), new SetJobSite($jobId, null, $placeId), $run->idempotencyKey);
+        $result = GeocodedJobSite::confirm($run, $jobId, $placeId, $run->idempotencyKey);
 
         return $result->ok()
             ? new ToolOutcome(self::verified($jobId), false, $result->invocationId)
@@ -216,16 +209,13 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
     }
 
     /**
-     * Návrhy pro Báru k porovnání. Popisek je text poskytovatele, proto jde na jeden řádek bez
-     * řídicích znaků a nikam se neukládá.
+     * Návrhy pro Báru k porovnání (řádky složí {@see GeocodedJobSite::offerLines()}).
      *
      * @param  list<AddressCandidate>  $candidates
      */
     public static function offered(string $jobId, array $candidates): string
     {
-        $lines = array_map(fn (AddressCandidate $candidate) => '- '.TradesmanProfile::clean($candidate->label)." (place_id {$candidate->placeId})", $candidates);
-
-        return "Adresa je u zakázky (job_id {$jobId}) uložená, zatím neověřená. Mapa k ní nabízí:\n".implode("\n", $lines)."\n".self::COMPARE;
+        return "Adresa je u zakázky (job_id {$jobId}) uložená, zatím neověřená. Mapa k ní nabízí:\n".GeocodedJobSite::offerLines($candidates)."\n".self::COMPARE;
     }
 
     public static function notFound(string $jobId): string

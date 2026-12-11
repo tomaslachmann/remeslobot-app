@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools\UpdateJob;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
@@ -14,8 +16,6 @@ use App\Domain\Assistant\Tools\SaveJobAddress\GeocodedJobSite;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Profile\TradesmanProfile;
-use App\Domain\Geocoding\AddressCandidate;
-use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\Job;
@@ -49,6 +49,12 @@ final readonly class UpdateJobTool implements CallRiskTypes
     public const string RENAMED = 'Zakázka (job_id %s) se teď jmenuje „%s“. Zákazníkovi nic neodešlo.';
 
     public const string SAME_TITLE = 'Zakázka (job_id %s) se už tak jmenuje, nic se nezměnilo.';
+
+    public const string BLANK_TITLE = 'Název se nezměnil: prázdný název nejde nastavit.';
+
+    public const string RENAMED_SITE_FAILED = 'Název je změněný, adresa ne: %s';
+
+    public const string SAME_TITLE_SITE_FAILED = 'Název už takový byl, adresa se neuložila: %s';
 
     public const string VERIFIED = 'Adresa zakázky (job_id %s) je uložená a ověřená na mapě. Zákazníkovi nic neodešlo.';
 
@@ -117,7 +123,8 @@ final readonly class UpdateJobTool implements CallRiskTypes
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $title = TradesmanProfile::clean(is_string($call->input['title'] ?? null) ? $call->input['title'] : null);
+        $rawTitle = is_string($call->input['title'] ?? null) ? $call->input['title'] : null;
+        $title = TradesmanProfile::clean($rawTitle);
         $address = self::text($call->input['address'] ?? null);
         $placeId = self::text($call->input['place_id'] ?? null);
         if ($title === null && $address === null && $placeId === null) {
@@ -132,33 +139,56 @@ final readonly class UpdateJobTool implements CallRiskTypes
         }
         $texts = [];
         $invocation = null;
+        $renamed = null;
         if ($title !== null) {
             $renamed = $this->rename($run, $jobId, $title);
             if ($renamed instanceof ToolOutcome) {
                 return $renamed;
             }
-            [$text, $invocation] = $renamed;
-            $texts[] = $text;
+            $texts[] = $renamed['text'];
+            $invocation = $renamed['invocation'];
+        } elseif ($rawTitle !== null) {
+            // Název jen z mezer s adresou: neměnit potichu, model se to dozví ve výsledku.
+            $texts[] = self::BLANK_TITLE;
         }
         if ($address !== null || $placeId !== null) {
             $site = $address !== null ? $this->save($run, $jobId, $address) : $this->confirm($run, $jobId, (string) $placeId);
-            // Adresa, která neprošla, nezahodí přejmenování, které už proběhlo: model dostane obojí.
+            if ($site instanceof Result) {
+                return $this->failedSite($site, $placeId !== null, $renamed, $invocation);
+            }
+            // Krok v deníku nese záznam jednoho příkazu: u společného volání je to uložení adresy.
             $invocation = $site->actionInvocationId ?? $invocation;
             $texts[] = $site->text;
-            if ($site->isError && $title === null) {
-                return $site;
-            }
         }
 
         return new ToolOutcome(implode(' ', $texts), false, $invocation);
     }
 
-    /** @return ToolOutcome|array{0: string, 1: ?string} chyba, nebo text a záznam příkazu */
+    /**
+     * Adresa, kterou akce odmítla. Samotná adresa nic nezměnila; po úspěšném přejmenování model dostane pravdivé
+     * znění „název ano, adresa ne“ a záznam příkazu přejmenování.
+     *
+     * @param  array{text: string, invocation: ?string, same: bool}|null  $renamed
+     */
+    private function failedSite(Result $result, bool $confirming, ?array $renamed, ?string $invocation): ToolOutcome
+    {
+        $hint = $confirming ? ' '.self::CONFIRM_ONLY_OFFERED : '';
+        if ($renamed !== null) {
+            return new ToolOutcome(sprintf($renamed['same'] ? self::SAME_TITLE_SITE_FAILED : self::RENAMED_SITE_FAILED, $result->reason.$hint), false, $invocation);
+        }
+
+        return ToolOutcome::fromAction($result, ($confirming ? 'Adresa se neověřila' : 'Adresa se neuložila').", nic se nezměnilo: {$result->reason}{$hint}");
+    }
+
+    /** @return ToolOutcome|array{text: string, invocation: ?string, same: bool} chyba, nebo text a záznam příkazu */
     private function rename(ToolRun $run, string $jobId, string $title): ToolOutcome|array
     {
         $earlier = $this->actions->completed($run->actor(), RenameJob::class, $run->idempotencyKey);
         if ($earlier !== null) {
-            return [sprintf(self::RENAMED, $jobId, $title), $earlier->invocationId];
+            // Obnovený tah: přehraje se tak, jak původní průběh skončil (stejný název = vstup s verzí, kterou vrátil).
+            $same = $this->wasSameTitle($run, $earlier);
+
+            return self::renamed($jobId, $title, $same, $same ? null : $earlier->invocationId);
         }
         $job = CompanyContext::run($run->turn->companyId, fn (): ?Job => Job::query()->find($jobId));
         if ($job === null) {
@@ -170,48 +200,57 @@ final readonly class UpdateJobTool implements CallRiskTypes
         }
         $same = ($result->data['version'] ?? null) === $job->version;
 
-        return [sprintf($same ? self::SAME_TITLE : self::RENAMED, $jobId, $title), $same ? null : $result->invocationId];
+        return self::renamed($jobId, $title, $same, $same ? null : $result->invocationId);
     }
 
-    /** Uloží text řemeslníka jako neověřený a vrátí Báře, co k němu mapa nabízí. */
-    private function save(ToolRun $run, string $jobId, string $address): ToolOutcome
+    /** @return array{text: string, invocation: ?string, same: bool} */
+    private static function renamed(string $jobId, string $title, bool $same, ?string $invocation): array
     {
-        $site = GeocodedJobSite::save(new ToolRun($run->turn, TurnKey::jobSite($run->idempotencyKey), $run->actor()), $jobId, $address);
-        $result = $site->result;
-        if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, "Adresa se neuložila, nic se nezměnilo: {$result->reason}");
+        return ['text' => sprintf($same ? self::SAME_TITLE : self::RENAMED, $jobId, $title), 'invocation' => $invocation, 'same' => $same];
+    }
+
+    /** Přejmenování, které stejný název nezměnilo, vrací verzi, se kterou se volalo (jinak o jednu vyšší). */
+    private function wasSameTitle(ToolRun $run, Result $earlier): bool
+    {
+        $version = $earlier->data['version'] ?? null;
+        if (! is_int($version)) {
+            return false;
         }
-        $text = match (true) {
-            ($result->data['verified'] ?? false) === true => sprintf(self::VERIFIED, $jobId),
-            $site->candidates !== [] => self::offered($jobId, $site->candidates),
-            $site->status === GeocodingStatus::NotFound => sprintf(self::SAVED, $jobId).': na mapě se nenašla. Řekni to řemeslníkovi a zeptej se na upřesnění.',
-            default => sprintf(self::SAVED, $jobId).': ověřit ji teď nejde. Řemeslníka kvůli tomu nezdržuj.',
-        };
-
-        return new ToolOutcome($text, false, $result->invocationId);
-    }
-
-    /** Potvrdí místo z nabídky; text adresy se nemění, zůstává text řemeslníka. */
-    private function confirm(ToolRun $run, string $jobId, string $placeId): ToolOutcome
-    {
-        $result = $this->actions->run($run->actor(), new SetJobSite($jobId, null, $placeId), TurnKey::jobSite($run->idempotencyKey));
-
-        return $result->ok()
-            ? new ToolOutcome(sprintf(self::VERIFIED, $jobId), false, $result->invocationId)
-            : ToolOutcome::fromAction($result, "Adresa se neověřila, nic se nezměnilo: {$result->reason} ".self::CONFIRM_ONLY_OFFERED);
+        try {
+            return $this->actions->completedWith($run->actor(), RenameJob::class, $run->idempotencyKey, ['expectedVersion' => $version]) !== null;
+        } catch (IdempotencyKeyConflict) {
+            return false;
+        }
     }
 
     /**
-     * Návrhy pro Báru k porovnání. Popisek je text poskytovatele, proto jde na jeden řádek bez řídicích znaků
-     * a nikam se neukládá.
-     *
-     * @param  list<AddressCandidate>  $candidates
+     * Uloží text řemeslníka jako neověřený a vrátí Báře, co k němu mapa nabízí; odmítnutou akci vrátí jako výsledek.
+     * Geokódování (síť) běží před akcí, tedy i u uzavřené zakázky, kterou pak odmítne až akce (`job_closed`): kontrola
+     * zavřenosti je v akci pod zámkem zakázky a nástroj ji neduplikuje, volání mapy za to stojí.
      */
-    private static function offered(string $jobId, array $candidates): string
+    private function save(ToolRun $run, string $jobId, string $address): ToolOutcome|Result
     {
-        $lines = array_map(fn (AddressCandidate $candidate) => '- '.TradesmanProfile::clean($candidate->label)." (place_id {$candidate->placeId})", $candidates);
+        $site = GeocodedJobSite::save(new ToolRun($run->turn, TurnKey::jobSite($run->idempotencyKey), $run->actor()), $jobId, $address);
+        if (! $site->result->ok()) {
+            return $site->result;
+        }
+        $saved = sprintf(self::SAVED, $jobId);
+        $text = $site->report(
+            sprintf(self::VERIFIED, $jobId),
+            fn (array $candidates) => $saved.". Mapa k ní nabízí:\n".GeocodedJobSite::offerLines($candidates)."\n".self::COMPARE,
+            $saved.': na mapě se nenašla. Řekni to řemeslníkovi a zeptej se na upřesnění.',
+            $saved.': ověřit ji teď nejde. Řemeslníka kvůli tomu nezdržuj.',
+        );
 
-        return sprintf(self::SAVED, $jobId).". Mapa k ní nabízí:\n".implode("\n", $lines)."\n".self::COMPARE;
+        return new ToolOutcome($text, false, $site->result->invocationId);
+    }
+
+    /** Potvrdí místo z nabídky; text adresy se nemění, zůstává text řemeslníka. */
+    private function confirm(ToolRun $run, string $jobId, string $placeId): ToolOutcome|Result
+    {
+        $result = GeocodedJobSite::confirm($run, $jobId, $placeId, TurnKey::jobSite($run->idempotencyKey));
+
+        return $result->ok() ? new ToolOutcome(sprintf(self::VERIFIED, $jobId), false, $result->invocationId) : $result;
     }
 
     /** Neprázdný text z argumentu modelu, jinak `null`. */

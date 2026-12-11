@@ -131,7 +131,7 @@ it('faktura bez zakázky přiřazená k zakázce mezi kartou a souhlasem: nic se
     expect($assigned->ok())->toBeTrue()
         ->and(DocumentDrafts::load($company, $this->credit)->only(['state', 'job_id']))->toBe(['state' => Document::DRAFT, 'job_id' => $job])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Koncept dobropisu se mezitím změnil.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
 it('dvě karty na týž koncept, obě schválené: dobropis se vystaví jednou', function () {

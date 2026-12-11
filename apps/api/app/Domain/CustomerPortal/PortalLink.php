@@ -2,20 +2,27 @@
 
 namespace App\Domain\CustomerPortal;
 
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Support\Tenancy\BelongsToCompany;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Odkaz do portálu (CONTEXT: Odkaz do portálu, ADR 0047): osobní odkaz jedné zakázky pro jednoho
- * příjemce, zákazníka nebo kontaktní osobu. Token z URL tu není, jen jeho SHA-256, a ten model
- * nevydává ven (`$hidden`).
+ * Odkaz do portálu (CONTEXT: Odkaz do portálu, ADR 0047): osobní odkaz pro jednoho příjemce. Patří jedné zakázce
+ * (příjemce je její zákazník nebo kontaktní osoba), nebo bez zakázky přímo příjemci (#1881, ADR 0002: faktura na
+ * člověka). Komu odkaz patří, rozhoduje jen tahle třída ({@see self::customerId()}, {@see self::stillValid()},
+ * {@see self::scope()}, {@see self::issuedDocuments()}); kroky a stránka se větví jen přes {@see self::withJob()}.
+ * Token z URL tu není, jen jeho SHA-256, a ten model nevydává ven (`$hidden`).
  *
  * @property string $id
  * @property string $company_id
- * @property string $job_id
+ * @property string|null $job_id zakázka odkazu; `null` = odkaz na člověka
  * @property string $person_id
  * @property string $token_hash
  * @property Carbon|null $revoked_at
@@ -39,5 +46,65 @@ final class PortalLink extends Model
     public static function isRecipient(Job $job, string $personId): bool
     {
         return $job->involves($personId);
+    }
+
+    /**
+     * Jediné místo, kde se odkaz větví podle toho, komu patří: `$onJob` se zakázkou odkazu, u odkazu na člověka
+     * (bez zakázky, #1881) `$withoutJob`. Kroky a stránka portálu jiné větvení nemají.
+     *
+     * @template T
+     *
+     * @param  Closure(string): T  $onJob
+     * @param  Closure(): T  $withoutJob
+     * @return T
+     */
+    public function withJob(Closure $onJob, Closure $withoutJob): mixed
+    {
+        return $this->job_id === null ? $withoutJob() : $onJob($this->job_id);
+    }
+
+    /** Zákazník odkazu: zákazník zakázky, u odkazu na člověka příjemce sám. Volá se v kontextu firmy. */
+    public function customerId(): string
+    {
+        return $this->withJob(fn (string $jobId): string => JobCustomer::of($jobId), fn (): string => $this->person_id);
+    }
+
+    /**
+     * Platí odkaz dál? Odkaz zakázky, dokud zakázka existuje, běží podle `$jobOpen` a příjemce k ní patří. Odkaz na
+     * člověka, dokud ho nikdo neodvolá (rozhodnutí orchestrátora 11. 12. 2026, #1881); odvolání hlídá volající.
+     * Volá se v kontextu firmy.
+     *
+     * @param  Closure(Job): bool  $jobOpen
+     */
+    public function stillValid(Closure $jobOpen): bool
+    {
+        return $this->withJob(function (string $jobId) use ($jobOpen): bool {
+            $job = Job::query()->find($jobId);
+
+            return $job !== null && $jobOpen($job) && self::isRecipient($job, $this->person_id);
+        }, fn (): bool => true);
+    }
+
+    /**
+     * Strop aktéra z odkazu: odkaz zakázky jen na svou zakázku ({@see VerdictCeiling::onJob()}), odkaz na člověka
+     * nepustí žádnou akci zakázky ({@see VerdictCeiling::withoutJob()}, fail-closed, ADR 0047).
+     */
+    public function scope(VerdictCeiling $ceiling): VerdictCeiling
+    {
+        return $this->withJob(fn (string $jobId): VerdictCeiling => $ceiling->onJob($jobId), fn (): VerdictCeiling => $ceiling->withoutJob());
+    }
+
+    /**
+     * Vystavené doklady, které stránka odkazu ukazuje, od nejstaršího: doklady zakázky odkazu, u odkazu na člověka
+     * jen jeho doklady bez zakázky (#1881). Volá se v kontextu firmy.
+     *
+     * TODO(#1882): odkaz sloučeného člověka přejde na výsledného, jeho vystavené doklady bez zakázky ale zůstanou na
+     * sloučeném záznamu, takže je stránka odkazu neukáže.
+     *
+     * @return list<Document>
+     */
+    public function issuedDocuments(): array
+    {
+        return $this->withJob(fn (string $jobId): array => DocumentBilling::issuedForJobs([$jobId]), fn (): array => DocumentBilling::issuedForPerson($this->person_id));
     }
 }

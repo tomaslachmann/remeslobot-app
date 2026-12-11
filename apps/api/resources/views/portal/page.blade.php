@@ -11,7 +11,10 @@
 <body>
     <main>
         <h1>{{ $page->tradesmanName }}</h1>
-        <p>Zakázka: {{ $page->jobTitle }}</p>
+        {{-- Odkaz na člověka (#1881) zakázku nemá: stránka je bez řádku zakázky, jen s jeho doklady. --}}
+        @if ($page->jobTitle !== null)
+            <p>Zakázka: {{ $page->jobTitle }}</p>
+        @endif
         @isset($notice)
             <p role="alert">{{ $notice }}</p>
         @endisset

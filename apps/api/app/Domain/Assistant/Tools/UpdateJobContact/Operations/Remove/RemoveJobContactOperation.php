@@ -15,7 +15,6 @@ use App\Domain\Assistant\Tools\UpdateJobContact\Operations\JobContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobContact;
 use App\Domain\Proposals\Commands\RemoveJobContact\RemoveJobContactCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
@@ -64,7 +63,7 @@ final readonly class RemoveJobContactOperation implements JobContactOperation
             if ($contact === null) {
                 return ToolOutcome::error(self::NO_CONTACT);
             }
-            $linked = CompanyContext::run($run->turn->companyId, fn (): bool => JobContact::query()->where('job_id', $job->id)->where('person_id', $contact->id)->exists());
+            $linked = CompanyContext::run($run->turn->companyId, fn (): bool => RemoveJobContactCommand::isContact($job->id, $contact->id));
             if (! $linked) {
                 return new ToolOutcome(sprintf(self::NOT_CONTACT, RecordPersonTool::described($run, $contact->id), $job->title));
             }

@@ -5,7 +5,10 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Remove\RemoveJobContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\JobContact;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Commands\RemoveJobContact\RemoveJobContactCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Steps\AssistantStep;
@@ -167,4 +170,54 @@ it('příkaz: člověk, který u zakázky kontaktní osobou není, karta bez ú�
     expect(rejectionCode($validate))->toBe('unchanged');
     ($this->link)();
     expect(rejectionCode($validate))->toBeNull();
+});
+
+it('Jana mezi kartou a souhlasem zmizela jinak: schválení nic nezmění a nic neodejde', function () {
+    ($this->link)();
+    ($this->remove)();
+    Jobs::run($this->scene->company, new RemoveJobContact($this->scene->jobId, $this->jana));
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, ($this->cards)()[0]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect(($this->contacts)())->toBe([])
+        ->and(Jobs::events($this->scene->company, 'job.contact_removed'))->toHaveCount(1)
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('Jana se mezi kartou a souhlasem sloučí s jinou: schválení nic neodebere a kontaktní osoba zůstane výslednému člověku', function () {
+    ($this->link)();
+    ($this->remove)();
+    $kept = People::create($this->scene->company, 'Jana Nováková', '603999888', []);
+    People::merge($this->scene->company, $this->jana, $kept);
+    $removedBefore = count(Jobs::events($this->scene->company, 'job.contact_removed'));
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, ($this->cards)()[0]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect(($this->contacts)())->toBe([[$this->scene->jobId, $kept]])
+        ->and(Jobs::events($this->scene->company, 'job.contact_removed'))->toHaveCount($removedBefore);
+});
+
+it('uzavřená zakázka: kontaktní osoba jde odebrat, jen není kam psát dál', function () {
+    ($this->link)();
+    Jobs::run($this->scene->company, new OverrideJobStatus($this->scene->jobId, JobStatus::Lost, Jobs::load($this->scene->company, $this->scene->jobId)->version));
+
+    ($this->remove)();
+    Proposals::answer($this->scene->company, $this->scene->workerId, ($this->cards)()[0]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect(($this->contacts)())->toBe([]);
+});
+
+it('job_id zakázky jiné firmy: karta nevznikne a Bára dostane radu', function () {
+    $foreignScene = Appointments::scene(Companies::create('Jiná firma'));
+    BlindFake::knows($foreignScene->jobId, 'ID zakázky cizí firmy; test ověřuje, že ho kód nepřijme');
+    ($this->link)();
+
+    [$text, $error] = ($this->remove)(['job_id' => $foreignScene->jobId]);
+
+    expect([$text, $error])->toBe([UpdateJobContactTool::NO_JOB, true])
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->contacts)())->toBe([[$this->scene->jobId, $this->jana]]);
 });

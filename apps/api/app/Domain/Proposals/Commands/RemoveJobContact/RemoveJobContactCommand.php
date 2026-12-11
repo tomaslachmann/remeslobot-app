@@ -84,6 +84,12 @@ final readonly class RemoveJobContactCommand implements ComposesText, LabelsKind
         return $this->actions->run($actor, new RemoveJobContact($jobId, $personId), $command->idempotencyKey);
     }
 
+    /** Je člověk kontaktní osobou zakázky? Jediné místo pro příkaz i operaci nástroje; volá se ve firmě z kontextu. */
+    public static function isContact(string $jobId, string $personId): bool
+    {
+        return JobContact::query()->where('job_id', $jobId)->where('person_id', $personId)->exists();
+    }
+
     /**
      * Zakázka a kontaktní osoba ze vstupu, ve firmě z kontextu (cizí firma pod RLS neexistuje).
      *
@@ -100,7 +106,7 @@ final readonly class RemoveJobContactCommand implements ComposesText, LabelsKind
         if ($job === null || $contact === null) {
             throw new Rejection('invalid_payload', 'Zakázka nebo člověk ve firmě není.');
         }
-        if (! JobContact::query()->where('job_id', $jobId)->where('person_id', $personId)->exists()) {
+        if (! self::isContact($jobId, $personId)) {
             throw new Rejection('unchanged', 'Tento člověk kontaktní osobou zakázky není, není co odebírat.');
         }
 

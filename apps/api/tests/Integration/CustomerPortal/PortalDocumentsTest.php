@@ -7,6 +7,7 @@ use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\PortalOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\RecordPortalOpening;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\DocumentBilling;
@@ -158,9 +159,9 @@ it('doklad vystavený po prvním otevření dostane vlastní „otevřel“ při
 
 it('„otevřel“ zapisuje jen zákazník přes odkaz, ne řemeslník ani parťák', function (Closure $actor) {
     $invoice = CreditNotes::invoice($this->company);
-    $job = DocumentDrafts::load($this->company, $invoice)->job_id;
+    $link = app(PortalLinks::class)->open(portalDocumentsLink($this->company, $this->user->id, $invoice)) ?? throw new LogicException('Odkaz neplatí.');
 
-    $result = CompanyActions::run($this->company, new RecordPortalOpening($job), actor: $actor($this->company, $this->user->id));
+    $result = CompanyActions::run($this->company, new RecordPortalOpening($link), actor: $actor($this->company, $this->user->id));
 
     expect($result->ok())->toBeFalse()->and(portalDocumentsOpenings($this->company, $invoice))->toBe([]);
 })->with([
@@ -264,8 +265,8 @@ it('akce „otevřel“ spuštěná dvakrát přímo, mimo předkontrolu, zapí�
     $link = app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.');
     $actor = CompanyContext::run($this->company->id, fn () => app(PortalLinks::class)->actor($link));
 
-    $first = CompanyActions::run($this->company, new RecordPortalOpening($link->job_id), actor: $actor);
-    $second = CompanyActions::run($this->company, new RecordPortalOpening($link->job_id), actor: $actor);
+    $first = CompanyActions::run($this->company, new RecordPortalOpening($link), actor: $actor);
+    $second = CompanyActions::run($this->company, new RecordPortalOpening($link), actor: $actor);
 
     expect($first->data['opened'] ?? null)->toBe([$invoice])->and($second->data['opened'] ?? null)->toBe([])
         ->and(portalDocumentsOpenings($this->company, $invoice))->toHaveCount(1);
@@ -287,7 +288,7 @@ it('selhání zápisu „otevřel“ se nahlásí a stránku zákazník dostane'
             return DocumentOpened::class;
         }
 
-        public function shown(string $jobId): array
+        public function shown(PortalLink $link): array
         {
             return [(string) Str::uuid7()];
         }

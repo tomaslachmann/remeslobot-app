@@ -52,6 +52,7 @@ Faktura smí být na člověka bez zakázky (ADR 0002). Zakladatel 9. 12. 2026 z
 - **Komu odkaz patří.** Odkaz smí patřit člověku bez zakázky (`portal_links.job_id` je `null`, příjemce v `person_id`). Komu odkaz patří, rozhoduje jen `PortalLink`.
 - **Co stránka ukáže.** Jen vystavené doklady bez zakázky toho člověka (faktury i dobropisy), bez řádku zakázky, termínů a nabídek. Doklady jeho zakázek neukáže, odkaz zakázky zase neukáže jeho doklady bez zakázky. PDF jen k dokladu, který stránka ukazuje.
 - **Kroky zakázky nejdou.** Termín ani nabídka přes odkaz na člověka nejdou, ani u zakázky téhož zákazníka. Strop aktéra je bez zakázky fail-closed (`VerdictCeiling::withoutJob()`): akci, která deklaruje zakázku (`ConcernsJob`), odmítne `outside_ceiling_scope`.
+- **„Otevřel“.** Zákazník, který otevře odkaz na člověka, dostane u dokladů na stránce „otevřel“ stejně jako u odkazu zakázky (#1915). Akce zápisu bere odkaz: zakázku deklaruje z odkazu, u odkazu na člověka žádnou (`ConcernsJob::jobId()` je `null`). Strop bez zakázky propustí jen akci, která zakázku nedeklaruje; strop zakázky akci bez zakázky dál odmítne.
 - **Platnost.** Odkaz na člověka platí, dokud ho nikdo neodvolá. Lhůta 90 dní po konci platí jen pro odkaz zakázky; odkaz na člověka žádnou zakázku, od jejíhož konce by běžela, nemá.
 - **Sloučení lidí.** Odkaz přejde na výsledného člověka, doklady bez zakázky sloučeného ale zatím zůstanou u sloučeného a stránka je neukáže (#1882).
 - **Vydání a odeslání** odkazu na člověka a zápis „otevřel“ přes něj řeší #1907.

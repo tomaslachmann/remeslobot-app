@@ -48,8 +48,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | zakázka jiného zákazníka | odmítnuto |
  * | doklad už zakázku má | odmítnuto |
  * | dobropis sám | odmítnuto, jde jen s fakturou |
- * | přímý zápis do vystaveného dokladu mimo zařazení | databáze odmítne |
- * | cizí firma | 404 |
+ * | přímý zápis do vystaveného dokladu mimo zařazení nebo převod na člověka mimo sloučení | databáze odmítne |
+ * | cizí firma (i cizí doklad nebo zakázka při přiřazení) | 404 |
  */
 
 function personDraft(Company $company, string $person, string $type = InvoiceType::NAME, ?string $original = null): Result
@@ -236,6 +236,18 @@ it('cizí člověk ani cizí faktura bez zakázky koncept nezaloží: 404', func
         ->and(DocumentDrafts::count($b))->toBe(0);
 });
 
+it('cizí doklad ani cizí zakázka se k zakázce nepřiřadí: 404 a doklad zůstane bez zakázky', function () {
+    [$a, $b] = Companies::two();
+    $person = People::create($a, 'Petr Svoboda', '+420777100300');
+    $invoice = personInvoice($a, $person);
+    $foreignJob = Jobs::create($b, People::create($b, 'Jana Horáková', '+420777100301'));
+
+    expect(fn () => CompanyActions::run($b, new AssignDocumentToJob($invoice, $foreignJob)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => CompanyActions::run($a, new AssignDocumentToJob($invoice, $foreignJob)))->toThrow(ModelNotFoundException::class)
+        ->and(DocumentDrafts::load($a, $invoice)->only(['job_id', 'person_id']))->toBe(['job_id' => null, 'person_id' => $person])
+        ->and(CompanyActions::events($a, 'document.assigned_to_job'))->toBe([]);
+});
+
 it('„přiřaď ji ke koupelně“: faktura i její dobropis jsou u zakázky, číslo, pečeť, snímek i verze faktury beze změny', function () {
     $company = Companies::create('Hájek');
     $person = People::create($company, 'Petr Svoboda', '+420777100300');
@@ -289,4 +301,5 @@ it('databáze u vystaveného dokladu dovolí jen zařazení: jiný sloupec, ciz�
     'zařazení a k tomu jiný sloupec' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['job_id' => $jobs['own'], 'person_id' => null, 'due_date' => '2099-01-01'])],
     'zakázka jiného zákazníka' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['job_id' => $jobs['other'], 'person_id' => null])],
     'přeřazení dokladu, který zakázku má' => [fn (string $invoice, string $atJob, array $jobs, string $person) => DB::table('documents')->where('id', $atJob)->update(['job_id' => null, 'person_id' => $person])],
+    'převod na člověka, který není výsledkem sloučení' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['person_id' => DB::table('jobs')->where('id', $jobs['other'])->value('customer_person_id')])],
 ]);

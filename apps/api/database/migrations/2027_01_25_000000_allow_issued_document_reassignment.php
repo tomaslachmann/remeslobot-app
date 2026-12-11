@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * dalšího ne (porovnává se celý řádek bez těch tří sloupců, takže i sloupec přidaný později je chráněný). Pečeť zařazení
  * nezahrnuje a PDF se znovu nevykresluje. Doklad, který už zakázku má, zůstane u ní navždy.
  *
- * Zakázka musí patřit člověku dokladu; že nový člověk je výsledek sloučení, hlídá doména (`DocumentsMergeStep`).
+ * Zakázka musí patřit člověku dokladu; nový člověk musí být výsledek sloučení dosavadního (řádek `person_merges`).
  */
 return new class extends Migration
 {
@@ -29,8 +29,10 @@ return new class extends Migration
                 -- Přiřazení k zakázce téhož zákazníka.
                 (NEW.job_id is not null and NEW.person_id is null and exists (
                     select 1 from jobs where company_id = NEW.company_id and id = NEW.job_id and customer_person_id = OLD.person_id))
-                -- Převod na jiného člověka při sloučení lidí.
-                or (NEW.job_id is null and NEW.person_id is distinct from OLD.person_id)
+                -- Převod na výsledného člověka při sloučení lidí: řádek sloučení vzniká před kroky (`MergePersons`).
+                or (NEW.job_id is null and NEW.person_id is distinct from OLD.person_id and exists (
+                    select 1 from person_merges where company_id = NEW.company_id
+                        and from_person_id = OLD.person_id and into_person_id = NEW.person_id))
             ) then
             return NEW;
         end if;

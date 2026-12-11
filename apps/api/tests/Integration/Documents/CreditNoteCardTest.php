@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
 use App\Domain\Events\EventConsumers;
@@ -14,12 +15,14 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -34,6 +37,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | platba 5 000 Kč mezi kartou a souhlasem | dobropis se vystaví; text karty zbytek k úhradě netvrdí, věta souhlasu řekne 9 480 Kč |
  * | faktura celá zaplacená, pak souhlas s dobropisem | věta souhlasu řekne přeplatek 650 Kč |
  * | koncept dobropisu se změní mezi kartou a souhlasem | nic se nevystaví, číslo z řady se nevezme, návrh failed |
+ * | faktura bez zakázky přiřazená k zakázce mezi kartou a souhlasem (#1882) | dobropis jde s ní, nic se nevystaví; Bára dostane důvod |
  * | dvě karty na týž koncept, obě schválené | dobropis se vystaví jednou, druhý návrh failed |
  * | karta v místnosti jiného zákazníka, než je odběratel faktury | karta nevznikne |
  * | souhlas bez podpisu / s neplatným podpisem / odmítnutí | nic se nevystaví |
@@ -111,6 +115,23 @@ it('koncept změněný mezi kartou a souhlasem: nic se nevystaví, číslo z řa
     expect(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(DocumentDrafts::load($company, (string) $next->data['document_id'])->number)->toBe(1);
+});
+
+it('faktura bez zakázky přiřazená k zakázce mezi kartou a souhlasem: nic se nevystaví a Bára dostane důvod (#1882)', function () {
+    $company = $this->company;
+    $job = (string) DocumentDrafts::load($company, $this->invoice)->job_id;
+    $person = (string) CompanyContext::run($company->id, fn () => DB::table('jobs')->where('id', $job)->value('customer_person_id'));
+    PersonDocuments::move($company, $this->invoice, $person);
+    PersonDocuments::move($company, $this->credit, $person);
+    $proposal = ($this->card)();
+
+    $assigned = CompanyActions::run($company, new AssignDocumentToJob($this->invoice, $job));
+    CreditNotes::approveCard($company, $proposal);
+
+    expect($assigned->ok())->toBeTrue()
+        ->and(DocumentDrafts::load($company, $this->credit)->only(['state', 'job_id']))->toBe(['state' => Document::DRAFT, 'job_id' => $job])
+        ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Koncept dobropisu se mezitím změnil.');
 });
 
 it('dvě karty na týž koncept, obě schválené: dobropis se vystaví jednou', function () {

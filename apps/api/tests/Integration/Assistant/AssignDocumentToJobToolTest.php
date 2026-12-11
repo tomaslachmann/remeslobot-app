@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\AssignDocumentToJob\AssignDocumentToJobTool;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -29,6 +30,7 @@ use Tests\Support\Jobs;
  * |---|---|
  * | „přiřaď ji ke koupelně“, zákazník má jedinou fakturu bez zakázky | doklad je u zakázky, Bára dostane jeho číslo |
  * | dvě faktury bez zakázky, bez čísla | Bára se doptá s oběma čísly, nic se nezmění; s číslem se přiřadí ta |
+ * | faktura s vystaveným dobropisem bez zakázky | dobropis kandidát není, přiřadí se faktura a dobropis jde s ní |
  * | zákazník zakázky nemá doklad bez zakázky (faktura je u zakázky) | rada, nic se nezmění |
  * | neznámé `job_id` | rada najít zakázku, nic se nezmění |
  */
@@ -87,6 +89,17 @@ it('dvě faktury bez zakázky: Bára se doptá s oběma čísly a nic se nezměn
     ($this->say)('Tu druhou.', ['document_number' => ($this->number)($second)]);
 
     expect([($this->jobOf)($first), ($this->jobOf)($second)])->toBe([null, $this->bathroom]);
+});
+
+it('faktura s vystaveným dobropisem: dobropis kandidát není, přiřadí se faktura a dobropis jde s ní', function () {
+    $invoice = ($this->invoice)(false);
+    $creditNote = DocumentDrafts::create($this->scene->company, CreditNoteType::NAME, $this->job, $invoice);
+    expect(CompanyActions::run($this->scene->company, new IssueDocumentContent($creditNote, lumpSum: 50000))->ok())->toBeTrue();
+    PersonDocuments::move($this->scene->company, $invoice, $this->person);
+    PersonDocuments::move($this->scene->company, $creditNote, $this->person);
+
+    expect(($this->say)('Přiřaď ji ke koupelně.', []))->toBe([sprintf(AssignDocumentToJobTool::ASSIGNED, ($this->number)($invoice), $this->bathroom), false])
+        ->and([($this->jobOf)($invoice), ($this->jobOf)($creditNote)])->toBe([$this->bathroom, $this->bathroom]);
 });
 
 it('bez dokladu bez zakázky nebo s neznámou zakázkou: rada a nic se nezmění', function () {

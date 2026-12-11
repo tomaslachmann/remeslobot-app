@@ -24,14 +24,20 @@ use App\Support\Tenancy\CompanyContext;
  * `reply_customer`, které je skládá kód. Doklady jeho zakázek jsou v `get_job_details`.
  *
  * Zákazník je vždy zákazník místnosti tahu, nikdy argument modelu; nástroj žádný argument nemá. Čte pod RLS firmy
- * tahu, místnost bez člověka dá prázdný výsledek. Třída rizika je čtení (značka `Free`). Režim jen zákazník: telefon
+ * tahu, místnost bez člověka dá prázdný výsledek. Model dostane nejvýš {@see self::MAX_LISTED} naposledy vystavených a
+ * větu `note`, když se nevešly, jako výpis kalendáře (review #1923 L3). Třída rizika je čtení (značka `Free`). Režim jen zákazník: telefon
  * nemá `reply_customer`, kterým by částku řekl (moje volba k #1919).
  */
 final readonly class DocumentsWithoutJobTool implements Free, TurnTool
 {
     public const string NAME = 'list_documents_without_job';
 
-    private const string DESCRIPTION = 'Vystavené doklady zákazníka z místnosti, které nepatří k žádné zakázce (id, doc_type, tištěné číslo, stav úhrady). '
+    /** Kolik dokladů nejvýš model dostane, aby se výsledek vešel do paměti zákazníka (moje volba, review #1923 L3). */
+    public const int MAX_LISTED = 20;
+
+    public const string MORE = 'Dokladů je víc, než se vejde, vidíš posledních '.self::MAX_LISTED.' vystavených.';
+
+    private const string DESCRIPTION = 'Vystavené doklady zákazníka z místnosti, které nepatří k žádné zakázce (id, doc_type, tištěné číslo, stav úhrady), nejvýš '.self::MAX_LISTED.' naposledy vystavených. '
         .'Doklady u zakázek najdeš v get_job_details. Stav none označuje doklad bez vlastní úhrady. '
         .'Pro tvrzení v reply_customer vezmi invoice_id jen z id dokladu s doc_type invoice. '
         .'Číslo slouží jen k rozpoznání dokladu. Částku, splatnost, variabilní symbol ani číslo účtu sám neskládej ani neříkej. Tyto údaje doplňuje kód přes tvrzení.';
@@ -71,7 +77,12 @@ final readonly class DocumentsWithoutJobTool implements Free, TurnTool
         return CompanyContext::run($run->turn->companyId, function () use ($run) {
             $customerId = RoomCustomer::of($run->turn->subjectId);
 
-            return SourcedResult::of(self::NAME, $customerId === null ? [] : DocumentBilling::issuedFactsForPerson($customerId, Company::current()->today()));
+            $documents = $customerId === null ? [] : DocumentBilling::issuedFactsForPerson($customerId, Company::current()->today());
+
+            return SourcedResult::of(self::NAME, [
+                'documents' => array_slice($documents, -self::MAX_LISTED),
+                ...(count($documents) > self::MAX_LISTED ? ['note' => self::MORE] : []),
+            ]);
         });
     }
 }

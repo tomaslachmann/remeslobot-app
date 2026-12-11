@@ -4,35 +4,47 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Steps\AssistantStep;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
  * Tvrzení `invoice` a nástroj `list_documents_without_job` přes šev tahu s fake modelem (#1919): zákazník se zeptá na
- * svou fakturu a Bára mu řekne částku a splatnost, kterou do věty skládá kód ze zapečetěného dokladu. Faktura
- * `CreditNotes::INVOICE` je na 15 130 Kč převodem, vystavená 5. 11. 2026; „dnes“ je pondělí 9. 11. 2026.
+ * svou fakturu a Bára mu řekne částku a splatnost, kterou do věty skládá kód ze zapečetěného dokladu. Tvrzení nemá
+ * oblast v registru oblastí, takže ho dohoda nepovolí: odpověď s fakturou jde vždy na kartu a odejde po schválení
+ * (review #1923 L1). Faktura `CreditNotes::INVOICE` je na 15 130 Kč převodem, vystavená 5. 11. 2026; „dnes“ je
+ * pondělí 9. 11. 2026. Brána tu jede se skutečnými dohodami, bez náhrady povolení.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „kolik mám zaplatit za tu fakturu?“ (faktura bez zakázky) | Bára řekne částku a splatnost |
+ * | „kolik mám zaplatit za tu fakturu?“ (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
  * | totéž u faktury zakázky | stejně |
- * | cizí doklad | nic: rada zjistit doklady nástrojem, o cizím nic |
- * | dobropis (bez vlastní úhrady) | nic, stejná rada |
- * | částečně zaplacená faktura | částka, splatnost a kolik zbývá doplatit |
- * | bez povolení oblasti | odpověď s částkou jde na kartu jako u nabídky |
+ * | část zaplacená nebo dobropisovaná | k částce a splatnosti „k úhradě zbývá X“ |
+ * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „k úhradě už nic nezbývá“ |
+ * | mezi kartou a schválením přišla platba | odpověď neodejde |
+ * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept, vymyšlené nebo neplatné id | nic: rada zjistit doklady nástrojem |
+ * | kontaktní osoba zakázky se ptá na fakturu zakázky | nic, stejná rada |
  * | `list_documents_without_job` | jen doklady zákazníka místnosti bez zakázky, bez částky |
  */
 
@@ -46,78 +58,99 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $this->scene = Appointments::scene();
 
-    // Vystavená faktura u zakázky `$job` (výchozí zakázka scény); `$moved` ji přesune na zákazníka scény bez zakázky.
-    $this->invoice = function (?string $job = null, bool $moved = false): string {
-        $id = DocumentDrafts::create($this->scene->company, job: $job ?? $this->scene->jobId);
-        GoldenDocuments::billedBuyer($this->scene->company, $id);
-        GoldenDocuments::issue($this->scene->company, $id, CreditNotes::INVOICE);
+    // Vystavená faktura u zakázky `$job` (výchozí zakázka scény `$scene`); `$moved` ji přesune na zákazníka scény bez zakázky.
+    $this->invoice = function (?string $job = null, bool $moved = false, ?Appointments $scene = null): string {
+        $scene ??= $this->scene;
+        $id = DocumentDrafts::create($scene->company, job: $job ?? $scene->jobId);
+        GoldenDocuments::billedBuyer($scene->company, $id);
+        GoldenDocuments::issue($scene->company, $id, CreditNotes::INVOICE);
         if ($moved) {
-            PersonDocuments::move($this->scene->company, $id, $this->scene->customerId);
+            PersonDocuments::move($scene->company, $id, $scene->customerId);
         }
         BlindFake::knows($id, 'doklad z přípravy testu; v rozhovoru je z get_job_details nebo list_documents_without_job');
 
         return $id;
     };
-    // Zákazník napíše a Bára odpoví větou s tvrzením `invoice` na doklad `$id`; vrátí [model, místnost].
-    $this->ask = function (string $id, Reply ...$after): array {
-        $room = (string) Rooms::sms($this->scene->company, '777123456', 'Kolik mám zaplatit za tu fakturu?')->roomId;
+    // Zákazník z čísla `$phone` napíše a Bára odpoví větou s tvrzením `invoice` na doklad `$id`; vrátí [model, místnost].
+    $this->ask = function (string $id, string $phone = '777123456', Reply ...$after): array {
+        $room = (string) Rooms::sms($this->scene->company, $phone, 'Kolik mám zaplatit za tu fakturu?')->roomId;
         $model = FakeModel::swap([ReplyTurns::call('Faktura je na {claim:1}.', [['kind' => 'invoice', 'invoice_id' => $id]]), ...($after === [] ? [ReplyTurns::checkPasses()] : $after)]);
         Turns::run($this->scene->company, $room);
 
         return [$model, $room];
     };
-    // Zákazník dostal jedinou zprávu a ta končí `$text`; první zpráva do nové místnosti začíná představením Báry.
-    $this->said = function (string $room, string $text): void {
-        $bodies = array_column(Turns::outbound($this->scene->company, $room), 'body');
-        expect($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith($text);
+    // Řemeslník schválí kartu s odpovědí; vrátí id karty.
+    $this->approve = function (): string {
+        $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->value('id'));
+        Proposals::answer($this->scene->company, Proposals::tradesman($this->scene->company), $card, ['decision' => 'approve']);
+        app(EventConsumers::class)->run();
+
+        return $card;
+    };
+    // Zprávy zákazníkovi v místnosti; první do nové místnosti začíná představením Báry.
+    $this->bodies = fn (string $room): array => array_column(Turns::outbound($this->scene->company, $room), 'body');
+    // Zákazník dostal „ověřím a ozvu se“ a po schválení karty větu končící `$text`.
+    $this->sentAfterCard = function (string $room, string $text): void {
+        ($this->approve)();
+        $bodies = ($this->bodies)($room);
+        expect($bodies)->toHaveCount(2)->and($bodies[0])->toEndWith(ReplyTurns::PENDING_TEXT)->and($bodies[1])->toBe($text);
     };
 });
 
 afterEach(fn () => Turns::repairInserts());
 
-it('faktura bez zakázky i u zakázky: Bára řekne částku a splatnost složenou kódem, kontrola vidí oporu', function (bool $moved) {
+it('faktura bez zakázky i u zakázky: odpověď jde na kartu, po schválení odejde částka a splatnost složená kódem', function (bool $moved) {
     $id = ($this->invoice)(moved: $moved);
-    GrantedAreas::install(true, onlyFor: $this->scene->customerId, onlyType: InvoiceClaim::class);
 
     [$model, $room] = ($this->ask)(strtoupper($id));
 
     expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe([
         'kind' => 'invoice', 'id' => $id, 'number' => '2026000001', 'state' => 'payable', 'total' => '15 130 Kč', 'outstanding' => '15 130 Kč', 'due_date' => '2026-11-19', 'phrase' => INVOICE_CLAIM_PHRASE,
-    ])->and(Turns::handoffs($this->scene->company))->toBe([]);
-    ($this->said)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
+    ])->and(Turns::steps($this->scene->company))->toContain('gate_decision:propose')
+        ->and(Turns::handoffs($this->scene->company))->toBe([]);
+    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
 
-it('částečně zaplacená faktura: k částce a splatnosti i kolik zbývá doplatit', function () {
+it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že už nic', function (Closure $settle, string $rest) {
     $id = ($this->invoice)(moved: true);
-    $paid = CompanyActions::run($this->scene->company, new RecordManualPayment($id, 500000), actor: $this->scene->tradesman());
-    expect($paid->ok())->toBeTrue((string) $paid->reason);
-    GrantedAreas::install(true);
+    $settle($id);
 
     [, $room] = ($this->ask)($id);
 
-    ($this->said)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.', zbývá doplatit 10 130 Kč.');
-});
+    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.$rest.'.');
+})->with([
+    'část zaplacená' => [fn () => fn (string $id) => invoiceClaimPay($id, 500000), ', k úhradě zbývá 10 130 Kč'],
+    'část dobropisovaná, bez platby' => [fn () => fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), ', k úhradě zbývá 14 480 Kč'],
+    'uhrazená' => [fn () => fn (string $id) => invoiceClaimPay($id, null), ', k úhradě už nic nezbývá'],
+    'celá dobropisovaná' => [fn () => fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000), ', k úhradě už nic nezbývá'],
+    'přeplacená (uhrazená a pak dobropisovaná)' => [fn () => function (string $id) {
+        invoiceClaimPay($id, null);
+        invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000);
+    }, ', k úhradě už nic nezbývá'],
+]);
 
-it('bez povolení oblasti jde odpověď s částkou na kartu a zákazník dostane jen „ověřím a ozvu se“', function () {
+it('mezi kartou a schválením přišla platba: odpověď neodejde', function () {
     $id = ($this->invoice)(moved: true);
-    GrantedAreas::install(false);
-
     [, $room] = ($this->ask)($id);
+    invoiceClaimPay($id, 500000);
 
-    expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')
-        ->and(GrantedAreas::$asked)->toContain(InvoiceClaim::class);
-    ($this->said)($room, ReplyTurns::PENDING_TEXT);
+    $card = ($this->approve)();
+    $settled = CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and(($this->bodies)($room))->toHaveCount(1);
 });
 
-it('cizí doklad, dobropis ani vymyšlené id oporu nedají: rada zjistit doklady, o dokladu nic neodejde', function (string $id) {
-    GrantedAreas::install(true);
+it('cizí doklad, dobropis, koncept ani vymyšlené id oporu nedají: rada zjistit doklady, o dokladu nic neodejde', function (string $id) {
+    [$model, $room] = ($this->ask)($id, '777123456', ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
 
-    [$model, $room] = ($this->ask)($id, ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
-
-    expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN);
-    ($this->said)($room, 'Kterou fakturu myslíte?');
+    expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN)
+        ->and(($this->bodies)($room))->toHaveCount(1)
+        ->and(($this->bodies)($room)[0])->toEndWith('Kterou fakturu myslíte?');
 })->with([
     'faktura jiného zákazníka' => [fn () => ($this->invoice)(DocumentDrafts::job($this->scene->company))],
+    'faktura jiné firmy' => [fn () => ($this->invoice)(scene: Appointments::scene(Companies::create('Malíři')))],
     'dobropis zákazníka' => [function () {
         $credit = CreditNotes::issue($this->scene->company, ($this->invoice)(), [CreditNotes::quantity(2, '1')], -65000);
         expect($credit->ok())->toBeTrue((string) $credit->reason);
@@ -125,18 +158,40 @@ it('cizí doklad, dobropis ani vymyšlené id oporu nedají: rada zjistit doklad
 
         return $credit->data['document_id'];
     }],
+    'koncept faktury zákazníka' => [function () {
+        BlindFake::knows($id = DocumentDrafts::create($this->scene->company, job: $this->scene->jobId), 'koncept z přípravy testu');
+
+        return $id;
+    }],
     'vymyšlené id' => [function () {
         BlindFake::knows($id = '0193a5f0-0000-7000-8000-000000000000', 'vymyšlené id je záměr testu');
 
         return $id;
     }],
+    'id, které není UUID' => [function () {
+        BlindFake::knows($id = 'faktura-2026000001', 'neplatné id je záměr testu');
+
+        return $id;
+    }],
 ]);
+
+it('kontaktní osoba zakázky se ptá na fakturu zakázky: nic, stejná rada', function () {
+    $id = ($this->invoice)();
+    Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, People::create($this->scene->company, 'Eva Nováková', '777123457')));
+
+    [$model, $room] = ($this->ask)($id, '777123457', ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN)
+        ->and(($this->bodies)($room))->toHaveCount(1)
+        ->and(($this->bodies)($room)[0])->toEndWith('Kterou fakturu myslíte?');
+});
 
 it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez zakázky, bez částky', function () {
     $own = ($this->invoice)(moved: true);
     ($this->invoice)();
-    $other = DocumentDrafts::job($this->scene->company);
-    ($this->invoice)($other);
+    $other = $this->scene->otherCustomer();
+    ($this->invoice)($other->jobId);
+    ($this->invoice)(moved: true, scene: $other);
     $room = (string) Rooms::sms($this->scene->company, '777123456', 'Kolik mám zaplatit za tu fakturu?')->roomId;
     FakeModel::swap([Reply::withToolCall(DocumentsWithoutJobTool::NAME, [], id: 'call_documents'), Reply::withText('Podívám se.'), ReplyTurns::forcedFails()]);
 
@@ -144,7 +199,26 @@ it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez za
     $outcome = RecordingDecision::output('call_documents');
 
     expect($outcome->isError)->toBeFalse()
-        ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'])->toBe([
+        ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'])->toBe(['documents' => [
             ['id' => $own, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'payable'],
-        ]);
+        ]]);
 });
+
+/** Ruční platba řemeslníka k dokladu `$id` (`null` = celý zbytek). */
+function invoiceClaimPay(string $id, ?int $amount): void
+{
+    $scene = test()->scene;
+    $paid = CompanyActions::run($scene->company, new RecordManualPayment($id, $amount), actor: $scene->tradesman());
+    expect($paid->ok())->toBeTrue((string) $paid->reason);
+}
+
+/**
+ * Vystavený dobropis k faktuře `$id` s opravami `$corrections` a částkou `$payable`.
+ *
+ * @param  list<array{line: int, quantity: string|null, amount: int|null}>  $corrections
+ */
+function invoiceClaimCredit(string $id, array $corrections, int $payable): void
+{
+    $credit = CreditNotes::issue(test()->scene->company, $id, $corrections, $payable);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+}

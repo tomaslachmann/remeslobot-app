@@ -24,13 +24,15 @@ use Illuminate\Support\Str;
  * bere kód z platebních údajů zapečetěného dokladu ({@see IssuedPayment}, týž zdroj jako zpráva o vystavené faktuře,
  * QR a ISDOC), stav úhrady a zbytek z {@see DocumentBilling::balances()}; nic se tu nepočítá.
  *
- * Doklad bez vlastní úhrady (stav `none`, dobropis) oporu nedá. Částečně zaplacená faktura dostane k částce i zbytek
- * („zbývá doplatit“), aby na „kolik mám zaplatit“ nezazněla celá částka (moje volba k #1919). U uhrazené faktury
- * fráze zbytek nenese; že je uhrazená, kontrola pozná ze stavu v opoře.
+ * Doklad bez vlastní úhrady (stav `none`: koncept, dobropis) oporu nedá. Aby na „kolik mám zaplatit“ nezazněla celá
+ * částka, když už něco přišlo, fráze k částce a splatnosti přidá zbytek ze zůstatku (review #1923 B1, L2): po části
+ * úhrady nebo dobropisu „k úhradě zbývá X“, u uhrazené, celé dobropisované i přeplacené faktury „k úhradě už nic
+ * nezbývá“. Bez úhrady jen částka a splatnost.
  *
  * Bez opory tah nekončí: Bára dostane radu zjistit doklady nástrojem. Rada je pro neznámý i cizí doklad stejná, o cizím
  * nic neprozradí. Třída rizika jako u nabídky (`quote`) a ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
- * sama (Recommended)“.
+ * sama (Recommended)“. Tvrzení ale nemá oblast v registru oblastí, takže ho dohoda nepovolí a odpověď s fakturou jde
+ * dnes vždy na kartu (review #1923 L1; jestli má oblast dostat, rozhodne zakladatel).
  */
 final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
 {
@@ -52,7 +54,7 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, S
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč se splatností 5. prosince“, u částečně zaplacené i kolik zbývá doplatit. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč se splatností 5. prosince“, a když už se platilo, i kolik k úhradě zbývá. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
         ]);
     }
 
@@ -83,7 +85,11 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, S
         [$payment, , $outstanding] = $billed;
         $phrase = SpokenAmount::of($payment->payable, $payment->currency).' se splatností '.SpokenTime::date($payment->dueDate);
 
-        return $outstanding > 0 && $outstanding < $payment->payable ? $phrase.', zbývá doplatit '.SpokenAmount::of($outstanding, $payment->currency) : $phrase;
+        return match (true) {
+            $outstanding <= 0 => $phrase.', k úhradě už nic nezbývá',
+            $outstanding < $payment->payable => $phrase.', k úhradě zbývá '.SpokenAmount::of($outstanding, $payment->currency),
+            default => $phrase,
+        };
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

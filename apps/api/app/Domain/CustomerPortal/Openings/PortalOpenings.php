@@ -25,9 +25,14 @@ final class PortalOpenings extends NamedRegistry
      */
     public function record(PortalLink $link): void
     {
-        $actor = CompanyContext::run($link->company_id, fn () => $this->unopened($link->job_id) === [] ? null : app(PortalLinks::class)->actor($link));
+        // TODO(#1907): otevření dokladů přes odkaz na člověka (bez zakázky) se zatím nezapisuje.
+        $jobId = $link->job_id;
+        if ($jobId === null) {
+            return;
+        }
+        $actor = CompanyContext::run($link->company_id, fn () => $this->unopened($jobId) === [] ? null : app(PortalLinks::class)->actor($link));
         if ($actor !== null) {
-            app(Actions::class)->run($actor, new RecordPortalOpening($link->job_id));
+            app(Actions::class)->run($actor, new RecordPortalOpening($jobId));
         }
     }
 

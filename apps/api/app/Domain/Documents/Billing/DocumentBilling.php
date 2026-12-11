@@ -155,6 +155,18 @@ final class DocumentBilling
     }
 
     /**
+     * Vystavené doklady bez zakázky na člověka `$personId` (ADR 0002) od nejstaršího; sdílí je portál odkazu na
+     * člověka (#1881). Doklady jeho zakázek sem nepatří.
+     *
+     * @return list<Document>
+     */
+    public static function issuedForPerson(string $personId): array
+    {
+        return array_values(Document::query()
+            ->whereNull('job_id')->where('person_id', $personId)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
+    }
+
+    /**
      * @param  array<string, int>  $allocated
      * @param  array<string, int>  $credited
      */

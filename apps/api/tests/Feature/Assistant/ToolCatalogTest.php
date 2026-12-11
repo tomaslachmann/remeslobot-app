@@ -105,6 +105,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
  * Rozpracovaný koncept faktury nebo dobropisu zahodí `discard_draft` (#1514), jen v režimu řemeslník; zákazník doklady nemění.
  * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
+ * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -117,6 +118,7 @@ const MODE_TOOLS = [
         'cancel_calendar_entry',
         'cancel_cost',
         'cancel_mistaken_appointment',
+        'change_job_status',
         'change_price_list_item_price',
         'clarify_cost',
         'close_handoff',

@@ -19,6 +19,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
 use App\Domain\Jobs\JobStatus;
@@ -207,6 +208,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         if ($query->filter(self::STATE) !== null) {
             $open = $this->openStatuses();
             $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
+            // Omylem založená zakázka se v přihrádce schová (zakladatel 25. 11. 2026, #1574); hledání a filtr stavu ji najdou.
+            $records->where(fn (Builder $kept) => $kept->whereNull('close_reason')->orWhere('close_reason', '!=', CloseReason::CreatedByMistake->value));
         }
         if ($from !== null) {
             $records->where('created_at', '>=', $from);

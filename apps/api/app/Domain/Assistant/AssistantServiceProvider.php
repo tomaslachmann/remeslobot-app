@@ -110,6 +110,7 @@ use App\Domain\Assistant\StepLog\DirectWrites\AgreedAppointment\AgreedAppointmen
 use App\Domain\Assistant\StepLog\DirectWrites\BusyTime\BusyTimeStep;
 use App\Domain\Assistant\StepLog\DirectWrites\CancelEntry\CancelEntryStep;
 use App\Domain\Assistant\StepLog\DirectWrites\CancelMistakenAppointment\CancelMistakenAppointmentStep;
+use App\Domain\Assistant\StepLog\DirectWrites\ChangeJobStatus\ChangeJobStatusStep;
 use App\Domain\Assistant\StepLog\DirectWrites\CreateJob\CreateJobStep;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteStep;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
@@ -224,7 +225,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
-        $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, RecordPersonStep::class, CreateJobStep::class, DiscardDraftStep::class], self::DIRECT_WRITE_STEPS);
+        $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, DiscardDraftStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

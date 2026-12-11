@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
@@ -16,7 +17,6 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
-use LogicException;
 
 /**
  * Vstup karty „Vystavit a poslat“ (`issue_invoice`, #1160) z konceptu faktury: verze konceptu, platební podmínky,
@@ -123,27 +123,25 @@ final class InvoiceCardInput
                 'blockers' => IssueBlockers::of($facts),
                 'warnings' => $supplier['registry_entry'] === null ? [self::NO_REGISTRY_ENTRY] : [],
                 // Proč faktura bez kanálu neodejde (#277): text karty i Bára to řeknou po pravdě.
-                'unsent' => $channel === null ? app(PortalMessages::class)->unsentReason(self::job($draft)) : null,
+                'unsent' => $channel === null ? self::unsentReason($draft) : null,
             ],
         ];
     }
 
     /**
      * Kanál, kterým faktura z konceptu po vystavení odejde ({@see IssueInvoiceCommand}); `null`, když zákazník nemá
-     * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}).
+     * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}), a u konceptu bez zakázky: odkaz do
+     * portálu zatím patří jen zakázce. TODO(#1881): faktura bez zakázky půjde přes odkaz na člověka.
      */
     public static function defaultChannel(Document $draft): ?string
     {
-        return app(PortalMessages::class)->defaultChannel(self::job($draft));
+        return $draft->job_id === null ? null : app(PortalMessages::class)->defaultChannel($draft->job_id);
     }
 
-    /**
-     * Zakázka konceptu, přes kterou dnes jde kanál i portál. TODO(#1880): faktura bez zakázky půjde přes odkaz na člověka;
-     * do té doby ji karta faktury nedostane (koncept na člověka vznikne až s #1885 a #1880).
-     */
-    private static function job(Document $draft): string
+    /** Proč faktura z konceptu neodejde ({@see PortalMessageOutcome}); koncept bez zakázky zatím odkaz nemá (TODO(#1881)). */
+    private static function unsentReason(Document $draft): string
     {
-        return $draft->job_id ?? throw new LogicException("Koncept {$draft->id} nemá zakázku: kanál ani portál pro něj zatím nejsou.");
+        return $draft->job_id === null ? PortalMessageOutcome::WITHOUT_JOB : app(PortalMessages::class)->unsentReason($draft->job_id);
     }
 
     /**

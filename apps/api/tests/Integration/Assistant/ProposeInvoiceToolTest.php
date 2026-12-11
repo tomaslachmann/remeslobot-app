@@ -71,7 +71,8 @@ use Tests\Support\Proposals;
  * | řečená cena u položky ceníku | platí (`said`); rovná ceníku je cena ceníku (`price_list`) |
  * | plátce: řečená sazba u položky ceníku / neplátce: sazba od modelu | řečená přebije ceník / kód ji zahodí |
  * | faktura zakázky zrušená dobropisem | věta o vyfakturovaném má čistý součet po dobropisech a počet vystavených faktur |
- * | plátce, volná položka bez sazby | řádek s odhadem sazby, koncept bez karty; Bára dostane důvod a že sazbu pošle ve vat_code |
+ * | plátce, volná položka bez sazby, vedle položky ceníku (#1485) | řádek s odhadem, koncept bez karty; Bára dostane položku s odhadem, že částka je odhad a ať se zeptá; po odpovědi „snížená“ karta, řádek `reduced` bez odhadu, ceník se svou sazbou |
+ * | plátce řekne sazbu volné položky hned | bez odhadu, karta, Bára se neptá |
  * | přepsaný koncept, který vystavit nejde | Bára dostane důvod, čím ho doplnit, i zmizelé položky |
  * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. koncept bez karty, Bára dostane důvod a čím ho doplnit; 2. karta nad týmž konceptem, verze se neposune; 3. beze změny nic nového |
  * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit (IČO z registru, #1497); po doplnění karta nad týmž konceptem |

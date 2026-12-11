@@ -30,14 +30,16 @@ final readonly class ChannelWish
     public function __construct(private Channels $channels) {}
 
     /**
-     * Schéma pole `channel`: jméno kanálu z registru, u striktního nástroje i `null` (bez přání).
+     * Schéma pole `channel`: jméno kanálu z registru, u striktního nástroje i `null` (bez přání). Striktní nástroj má jména
+     * jen v popisu, ne jako výčet: zákaznický tah se s výčtem nevejde do rozpočtu schémat (`TurnTools`); jméno mimo registr
+     * odmítne {@see self::refusal()} stejně jako kanál mimo nabídku.
      *
      * @return array<string, mixed>
      */
     public function schema(string $description, bool $nullable = false): array
     {
         return $nullable
-            ? ['type' => ['string', 'null'], 'enum' => [...$this->channels->names(), null], 'description' => $description]
+            ? ['type' => ['string', 'null'], 'description' => $description.' Jméno kanálu: '.implode(', ', $this->channels->names()).'.']
             : ['type' => 'string', 'enum' => $this->channels->names(), 'description' => $description];
     }
 

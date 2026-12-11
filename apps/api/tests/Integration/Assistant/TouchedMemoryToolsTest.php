@@ -23,6 +23,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
@@ -309,8 +310,9 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
 it('koncept bez karty: u kandidátů i u člověka, kterému nejde napsat, se vybaví, co o nich Bára ví; nikdo takový nic', function () {
     $dvorak = memoryOnTouchWriter($this->scene, 'Jan Dvořák', '+420777000004');
     $novak = People::create($this->scene->company, 'Adam Novák', '+420777000001');
-    // Bez kontaktu: se zapsaným číslem by mu zpráva šla i bez rozhovoru (#1926).
+    // Bez kontaktu: se zapsaným číslem by mu zpráva šla i bez rozhovoru (#1926); testovací e-mail doručí komukoli.
     People::unreachable($novak);
+    TestTransport::$reaches = false;
     Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak);
     Memories::remember($this->scene->company, 'Novák chce kotel do Vánoc.', 'person', $novak);
 

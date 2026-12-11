@@ -136,7 +136,7 @@ it('zrušení omylem bez zprávy u zákazníka jen se zapsaným číslem neprojd
 });
 
 it('karta s původem řemeslníka bez jeho tahu první zprávu nepošle: bere se jako zpráva Báry', function () {
-    $room = CompanyActions::run($this->scene->company, new OpenPersonRoom($this->novak), 'test:room', $this->scene->assistant())->data['room_id'];
+    $room = CompanyActions::run($this->scene->company, new OpenPersonRoom($this->novak), 'test:room', $this->scene->tradesman())->data['room_id'];
     $card = Proposals::approval($this->scene->company, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den.'], 'reply_to_input_id' => null]]);
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);

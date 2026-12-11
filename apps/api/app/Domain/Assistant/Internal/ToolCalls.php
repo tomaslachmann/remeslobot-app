@@ -59,6 +59,8 @@ use Throwable;
  * nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním by se tiše ztratilo. Odpověď na prvním
  * místě se proto odmítne i s voláním za ní a model je zopakuje po jednom; za jiným voláním se odmítne jen ona.
  *
+ * Za koho volání jedná, určí {@see CallActor} pro každé volání zvlášť, stejně jako pro třídu rizika brány (#1927).
+ *
  * Třetí stejné volání téhož nástroje se stejným vstupem a výsledkem brána odmítne ({@see RepeatedCallGuard}, #1275).
  *
  * @phpstan-import-type Recall from TouchedMemories
@@ -81,6 +83,7 @@ final readonly class ToolCalls
         private TurnNotice $notice,
         private ToolMemory $toolMemory,
         private DurableWrites $writes,
+        private CallActor $actors,
     ) {}
 
     /**
@@ -184,7 +187,7 @@ final readonly class ToolCalls
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
-        $actor = $mode->actor($turn)->under($verdict->ceiling);
+        $actor = $this->actors->of($mode, $turn, $this->tools->find($call->name), $call)->under($verdict->ceiling);
         $run = new ToolRun($turn, $key, $actor);
         $writes = $this->writes->count();
         try {

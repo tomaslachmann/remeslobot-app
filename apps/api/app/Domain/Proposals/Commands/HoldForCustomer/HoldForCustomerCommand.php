@@ -82,22 +82,24 @@ final readonly class HoldForCustomerCommand implements ChainableCommand, Granted
 
     /**
      * Odmítne čas, který drží domluvený termín pracovníka, nebo jiný čekající termín (podržení i nabídka). Čte
-     * v kontextu firmy volajícího; pod zámkem to při provedení hlídá akce.
+     * v kontextu firmy volajícího; pod zámkem to při provedení hlídá akce. `$except` jsou termíny, jejichž čas se
+     * nepočítá: přesouvaný termín a jeho původní (přesun z věty řemeslníka, #1601).
      *
      * @param  list<TimeRange>  $parts
+     * @param  list<string>  $except
      *
      * @throws Rejection `time_taken`, nebo `collides_with_hold` s prvním termínem (`collides_with_appointment_id`)
      */
-    public static function ensureFree(string $workerUserId, array $parts): void
+    public static function ensureFree(string $workerUserId, array $parts, array $except = []): void
     {
         // Z kontejneru až tady: příkaz drží registr celý běh workeru.
         $appointments = app(StoredAppointments::class);
         foreach ($parts as $part) {
-            if ($appointments->agreedFor($workerUserId, $part) !== []) {
+            if ($appointments->agreedFor($workerUserId, $part, $except) !== []) {
                 throw new Rejection('time_taken', 'V tom čase už je domluvený jiný termín.');
             }
         }
-        $pending = $appointments->pendingIn($workerUserId, $parts, []);
+        $pending = $appointments->pendingIn($workerUserId, $parts, $except);
         if ($pending !== []) {
             throw new Rejection('collides_with_hold', 'Čas drží jiný čekající termín.', ['collides_with_appointment_id' => $pending[0]]);
         }

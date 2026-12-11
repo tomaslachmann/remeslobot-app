@@ -100,10 +100,12 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
  * Zakázku z věty řemeslníka založí `create_job` (#1573), jen v režimu řemeslník.
  * Název a adresu zakázky opraví z věty řemeslníka `update_job` (#1575), jen v režimu řemeslník.
+ * Kontaktní osobu zakázky přidá z věty řemeslníka `update_job_contact` (#1567), jen v režimu řemeslník; zákazník ji jen předá.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  * Součet, rozdíl a násobek částek spočítá `calculate` (#1890), jen v režimu řemeslník; zákazník nástroj nemá.
  * Počítání s daty `calculate_date` (#1896: den k datu, posun, rozdíl, pracovní dny) mají řemeslník i zákazník; kalendář firmy nečte, tak ho nemá ani Hlídač ani telefon.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
+ * Termín z věty řemeslníka přesune `reschedule_appointment` (#1601) se zprávou kartou, kterou s dohodou o termínech schválí dohoda; jen v režimu řemeslník.
  * Rozpracovaný koncept faktury nebo dobropisu zahodí `discard_draft` (#1514), jen v režimu řemeslník; zákazník doklady nemění.
  * Doklad bez zakázky přiřadí k zakázce téhož zákazníka `assign_document_to_job` (#1882), jen v režimu řemeslník.
  * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
@@ -160,11 +162,13 @@ const MODE_TOOLS = [
         'record_payment',
         'record_person',
         'remember',
+        'reschedule_appointment',
         'reverse_payment',
         'search_business_register',
         'search_records',
         'update_job',
         'update_job_brief',
+        'update_job_contact',
         'withdraw_proposal',
     ],
     'customer' => [

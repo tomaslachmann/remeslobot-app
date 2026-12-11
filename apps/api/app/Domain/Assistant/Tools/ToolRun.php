@@ -55,12 +55,15 @@ final readonly class ToolRun
         );
     }
 
-    /** Karta schválení z volání `$call`: co řemeslník uvidí a jaký příkaz se po souhlasu provede. */
-    public function approval(ToolCall $call, Deferral $deferral): RaiseProposal
+    /**
+     * Karta schválení z volání `$call`: co řemeslník uvidí a jaký příkaz se po souhlasu provede; s `$groupKey` pod klíčem
+     * skupiny, pod kterým smí čekat jen jedna karta.
+     */
+    public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
         return $this->proposal($call, ApprovalType::NAME, $deferral->subject, [
             'text' => $deferral->summary,
             'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input],
-        ]);
+        ], groupKey: $groupKey);
     }
 }

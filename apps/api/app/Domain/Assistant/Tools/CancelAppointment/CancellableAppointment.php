@@ -7,17 +7,15 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CalledAppointment\CalledAppointment;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Str;
 
 /**
  * Termín z `appointment_id`, který řemeslník chce zrušit (#1602): jediné místo, kde ho najdou nástroje
- * {@see CancelAppointmentTool} (se zprávou kartou) a {@see CancelMistakenAppointmentTool} (omyl bez zprávy), a kde se
- * po pravdě řekne, proč zrušit nejde. Který termín myslí, určí model z čtecích nástrojů (ADR 0041); kód jen hledá ve
- * firmě tahu (RLS) a čte stav. Texty jsou pro model. TODO(#746): texty pro model bez evalu.
+ * {@see CancelAppointmentTool} (se zprávou kartou) a {@see CancelMistakenAppointmentTool} (omyl bez zprávy), a texty,
+ * proč zrušit nejde; stav rozřadí {@see CalledAppointment}. Texty jsou pro model. TODO(#746): texty pro model bez evalu.
  */
 final class CancellableAppointment
 {
@@ -49,18 +47,7 @@ final class CancellableAppointment
     /** Termín z volání, který jde zrušit, nebo text pro model, proč ne; čte v kontextu firmy tahu. */
     public static function open(ToolCall $call, string $companyId): Appointment|string
     {
-        return CompanyContext::run($companyId, function () use ($call): Appointment|string {
-            $id = self::id($call);
-            $appointment = $id === null ? null : Appointment::query()->find($id);
-
-            return match (true) {
-                $appointment === null => self::NOT_FOUND,
-                in_array($appointment->state, [AppointmentState::Cancelled, AppointmentState::Released], true) => self::ended($appointment->end_reason?->value),
-                $appointment->state === AppointmentState::AwaitingTradesman => self::AWAITS_HIM,
-                CancelForTradesman::started($appointment) => self::STARTED,
-                default => $appointment,
-            };
-        });
+        return self::texts()->open($call, $companyId);
     }
 
     /** Zákazník zakázky termínu z `appointment_id`, nikdy argument modelu. */
@@ -82,16 +69,20 @@ final class CancellableAppointment
         };
     }
 
-    /** `appointment_id` z volání jako UUID malými písmeny, nebo `null`. */
+    /** `appointment_id` z volání jako UUID malými písmeny, nebo `null` ({@see CalledAppointment::id()}). */
     public static function id(ToolCall $call): ?string
     {
-        $id = $call->input['appointment_id'] ?? null;
-
-        return is_string($id) && Str::isUuid($id) ? strtolower($id) : null;
+        return CalledAppointment::id($call);
     }
 
     private static function ended(?string $reason): string
     {
-        return sprintf(self::ENDED, self::ENDED_BECAUSE[$reason ?? ''] ?? 'Ten termín už neplatí.');
+        return self::texts()->ended($reason);
+    }
+
+    /** Rozřazení stavu termínu s texty zrušení. */
+    private static function texts(): CalledAppointment
+    {
+        return new CalledAppointment(self::NOT_FOUND, self::AWAITS_HIM, self::STARTED, self::ENDED, self::ENDED_BECAUSE);
     }
 }

@@ -31,7 +31,9 @@ final class AppointmentRecords
 {
     /**
      * Nový termín ve stavu `$state`: u podržení a nabídky čeká na druhou stranu navrhujícího,
-     * u přesunu domluveného termínu na stranu z přechodu automatu (review #348, kolo 2, B1).
+     * u přesunu domluveného termínu na stranu z přechodu automatu (review #348, kolo 2, B1). Lhůta přesunu má strop
+     * i začátkem původního termínu (rozhodnutí orchestrátora k review #1920): přesun termínu, který už začal, nikdo
+     * nepotvrdí a po vypršení zůstává původní termín domluvený.
      *
      * @return array{Appointment, ?string} termín a jiný čekající termín, o jehož srážce s ním
      *                                     rozhodne řemeslník otázkou ({@see CollisionGuard::collision()})
@@ -56,7 +58,7 @@ final class AppointmentRecords
             'kind' => $kind,
             'state' => $state,
             'proposed_by' => $proposer,
-            'hold_expires_at' => $times->expiry($deadline),
+            'hold_expires_at' => $times->expiry(min($deadline, $replaced?->parts()[0]->start ?? $deadline)),
             'replaces_appointment_id' => $replaced?->id,
             'version' => 1,
         ]);

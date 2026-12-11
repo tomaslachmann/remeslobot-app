@@ -7,6 +7,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Confirmations\AgreedOutsideApp;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Proposer;
@@ -256,3 +257,17 @@ it('myšlení potvrzení termínu domluveného mimo aplikaci šablonou nepošle'
     expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(AppointmentConfirmedOffer::OUTSIDE_APP, $id))
         ->and(outgoingToCustomers($this->scene))->toBe([]);
 });
+
+// Zakladatel 11. 12. 2026 (#1601, review #1920 S3): „Ano, zpětný zápis má jít (Doporučeno)“; minulý čas se odmítá
+// jen u nabídky a přesunu, které čas zákazníkovi teprve nabízejí.
+it('proběhlý termín řemeslník zapíše zpětně jako domluvený; nabídka ani přesun na minulý čas neprojdou', function (Closure $actor) {
+    $past = Appointments::slot('2026-11-06 09:00');
+    $agreed = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $recorded = Appointments::ok(recordAgreedFor($this->scene, $actor($this->scene), $past));
+
+    expect($this->scene->load(Appointments::id($recorded))->state)->toBe(AppointmentState::Agreed)
+        ->and($this->scene->hold($actor($this->scene), Appointments::slot('2026-11-05 09:00'))->rejectionCode('unknown'))->toBe(OfferedTimes::PASSED)
+        ->and($this->scene->propose($actor($this->scene), $agreed, Appointments::slot('2026-11-05 09:00'))->rejectionCode('unknown'))->toBe(OfferedTimes::PASSED)
+        ->and($this->scene->load($agreed)->state)->toBe(AppointmentState::Agreed);
+})->with($tradesmanSide);

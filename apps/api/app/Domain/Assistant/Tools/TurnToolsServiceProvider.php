@@ -111,6 +111,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -122,6 +123,9 @@ use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
+use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Add\AddContactOperation;
+use App\Domain\Assistant\Tools\UpdateJobContact\Operations\JobContactOperations;
+use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
@@ -158,6 +162,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             UpdateJobBriefTool::class,
             CreateJobTool::class,
             UpdateJobTool::class,
+            UpdateJobContactTool::class,
             ProposeRoomAssignmentTool::class,
             ReplyCustomerTool::class,
             SendCustomerTemplateTool::class,
@@ -185,6 +190,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             OfferAppointmentTool::class,
             CancelAppointmentTool::class,
             CancelMistakenAppointmentTool::class,
+            RescheduleAppointmentTool::class,
             ChangeJobStatusTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
@@ -241,6 +247,9 @@ final class TurnToolsServiceProvider extends ServiceProvider
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
         $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
         PersonOperations::bind($this->app, PersonOperations::TAG);
+        // TODO(#1922): operace odebrání kontaktní osoby kartou.
+        $this->app->tag([AddContactOperation::class], JobContactOperations::TAG);
+        JobContactOperations::bind($this->app, JobContactOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).

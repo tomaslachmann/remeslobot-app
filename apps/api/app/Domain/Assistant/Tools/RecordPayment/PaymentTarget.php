@@ -123,7 +123,7 @@ final class PaymentTarget
     {
         $issued = JobDocumentChoice::issuedOf($owner);
         if ($issued === []) {
-            return ToolOutcome::error(self::NO_DOCUMENT);
+            return ToolOutcome::error(JobDocumentChoice::withHint(self::NO_DOCUMENT, $owner));
         }
         $states = DocumentBilling::states($issued, Company::current()->today());
         $open = array_values(array_filter($issued, fn (Document $document) => $states[$document->id]->isOpen()));

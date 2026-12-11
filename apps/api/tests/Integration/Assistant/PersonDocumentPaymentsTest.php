@@ -3,6 +3,9 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
+use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
+use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
@@ -41,6 +44,11 @@ use Tests\Support\Risk\GrantedAreas;
  * | storno platby na faktuře bez zakázky | najde ji přes zákazníka, karta storna |
  * | bez `job_id` i `person_id`, nebo člověk jiné firmy | rada poslat zakázku nebo zákazníka, nic nevznikne |
  * | oblast peníze povolená jen pro zákazníka dokladu | platba se zapíše sama: strop dohod platí pro zákazníka dokladu |
+ * | `job_id` cizí zakázky a `person_id` jiného zákazníka, dohoda jen pro `person_id` | karta na doklad zakázky: `job_id` má přednost |
+ * | `job_id` a dohoda jen pro zákazníka té zakázky | platba se zapíše sama |
+ * | `person_id` zákazníka bez dokladu, doklad má jiný | rada bez věty o dokladu bez zakázky, nic nevznikne |
+ * | storno s `payment_id` platby jiného zákazníka | `GONE` |
+ * | rada „doklad tu není“ u zakázky | nese větu o dokladu bez zakázky, u zákazníka ji nenese |
  */
 
 uses(CleanDatabase::class);
@@ -55,8 +63,8 @@ beforeEach(function () {
     Turns::drainEvents();
 
     // Vystavená faktura na `$payable` haléřů u zakázky scény, s `$moved` přesunutá na jejího zákazníka bez zakázky.
-    $this->invoice = function (int $payable, bool $moved): string {
-        $id = DocumentDrafts::create($this->scene->company, job: $this->job);
+    $this->invoice = function (int $payable, bool $moved, ?string $job = null): string {
+        $id = DocumentDrafts::create($this->scene->company, job: $job ?? $this->job);
         $result = CompanyActions::run($this->scene->company, new IssueDocumentContent($id, lumpSum: $payable));
         expect($result->ok())->toBeTrue((string) $result->reason);
         if ($moved) {
@@ -75,6 +83,16 @@ beforeEach(function () {
         [$text, $error] = ReplyTurns::results($model)[0];
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
+    };
+    // Druhý zákazník (Y) se zakázkou a jeho vystavená faktura; vrátí [id zakázky, id zákazníka, id faktury].
+    $this->other = function (int $payable): array {
+        $job = DocumentDrafts::job($this->scene->company);
+        $person = CompanyContext::run($this->scene->company->id, fn () => (string) Job::query()->findOrFail($job)->customer_person_id);
+        BlindFake::knows($person, 'druhý zákazník z přípravy testu');
+        BlindFake::knows($job, 'zakázka druhého zákazníka z přípravy testu');
+        Turns::drainEvents();
+
+        return [$job, $person, ($this->invoice)($payable, false, $job)];
     };
     $this->pay = fn (string $said, array $input): array => ($this->say)($said, RecordPaymentTool::NAME, ['job_id' => null, 'person_id' => $this->person, 'document_number' => null, 'amount' => null, 'another_instalment' => false, ...$input]);
     $this->cards = fn (string $command): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [$command])->get()
@@ -139,4 +157,63 @@ it('oblast peníze povolená jen pro zákazníka dokladu: platba na fakturu bez 
 
     expect(($this->pay)('Novák zaplatil.', []))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
         ->and(($this->payments)())->toBe(1);
+});
+
+it('job_id má přednost před person_id: dohoda jen pro person_id strop neprolomí, na doklad zakázky vznikne karta', function () {
+    [$job, , $other] = ($this->other)(50000);
+    ($this->invoice)(237500, true);
+    GrantedAreas::install(true, onlyFor: $this->person, onlyType: RecordManualPayment::class);
+
+    ($this->pay)('Platba k zakázce.', ['job_id' => $job]);
+
+    expect(array_column(($this->cards)(RecordPaymentCommand::NAME), 'document_id'))->toBe([$other])
+        ->and(($this->payments)())->toBe(0);
+});
+
+it('job_id a dohoda jen pro zákazníka té zakázky: platba se zapíše sama', function () {
+    [$job, $customer] = ($this->other)(50000);
+    GrantedAreas::install(true, onlyFor: $customer, onlyType: RecordManualPayment::class);
+
+    expect(($this->pay)('Platba k zakázce.', ['job_id' => $job, 'person_id' => null]))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
+        ->and(($this->payments)())->toBe(1);
+});
+
+it('person_id zákazníka bez dokladu, doklad má jiný: rada bez věty o dokladu bez zakázky, žádná karta ani platba', function () {
+    ($this->other)(50000);
+
+    expect(($this->pay)('Novák zaplatil.', []))->toBe([PaymentTarget::NO_DOCUMENT, true])
+        ->and(($this->say)('Novák nezaplatil.', ReversePaymentTool::NAME, ['job_id' => null, 'person_id' => $this->person, 'document_number' => null, 'payment_id' => null]))->toBe([ReversalTarget::NONE, true])
+        ->and(($this->say)('Oprava faktury.', ProposeCreditNoteTool::NAME, ['job_id' => null, 'person_id' => $this->person, 'document_number' => null, 'corrections' => null, 'reason' => 'oprava']))->toBe([CreditNoteTarget::NO_INVOICE, true])
+        ->and(($this->cards)(RecordPaymentCommand::NAME))->toBe([])
+        ->and(($this->payments)())->toBe(0);
+});
+
+it('rada „doklad tu není“ u zakázky pošle model k zákazníkovi dokladu bez zakázky', function () {
+    $job = DocumentDrafts::job($this->scene->company);
+    BlindFake::knows($job, 'zakázka bez dokladu z přípravy testu');
+    Turns::drainEvents();
+    $reverse = ['person_id' => null, 'document_number' => null, 'payment_id' => null];
+
+    expect(($this->pay)('Novák zaplatil.', ['job_id' => $job, 'person_id' => null]))->toBe([PaymentTarget::NO_DOCUMENT.JobDocumentChoice::PERSON_HINT, true])
+        ->and(($this->say)('Novák nezaplatil.', ReversePaymentTool::NAME, ['job_id' => $job, ...$reverse]))->toBe([ReversalTarget::NONE.JobDocumentChoice::PERSON_HINT, true])
+        ->and(($this->say)('Oprava faktury.', ProposeCreditNoteTool::NAME, ['job_id' => $job, 'person_id' => null, 'document_number' => null, 'corrections' => null, 'reason' => 'oprava']))->toBe([CreditNoteTarget::NO_INVOICE.JobDocumentChoice::PERSON_HINT, true]);
+});
+
+it('storno s person_id a payment_id platby jiného zákazníka: GONE, výpis jen plateb zákazníka z person_id', function () {
+    [, , $other] = ($this->other)(50000);
+    $mine = ($this->invoice)(237500, true);
+    $actor = Actor::tradesman($this->scene->company->id, $this->scene->workerId);
+    foreach ([$other, $mine] as $document) {
+        $paid = CompanyActions::run($this->scene->company, new RecordManualPayment($document, 10000), actor: $actor);
+        expect($paid->ok())->toBeTrue((string) $paid->reason);
+    }
+    $foreign = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('payment_allocations')->where('document_id', $other)->value('payment_id'));
+    BlindFake::knows($foreign, 'platba jiného zákazníka z přípravy testu; model ji v testu nezná z výpisu');
+    $own = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('payment_allocations')->where('document_id', $mine)->value('payment_id'));
+
+    [$text, $error] = ($this->say)('Stornuj tu platbu.', ReversePaymentTool::NAME, ['job_id' => null, 'person_id' => $this->person, 'document_number' => null, 'payment_id' => $foreign]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(sprintf('Storno se nenavrhlo: platba %s mezi platnými platbami není', $foreign))->toContain($own)->not->toContain($foreign.':')
+        ->and(($this->cards)(ReversePaymentCommand::NAME))->toBe([]);
 });

@@ -269,8 +269,14 @@ it('argumenty navíc (jiná místnost, zpráva, zákazník) zákazníka nástroj
             $clean = $tool->person(new ToolCall('call_clean', $tool->name(), '{}'), $turn);
             $withForeign = $tool->person(new ToolCall('call_foreign', $tool->name(), json_encode($foreign, JSON_THROW_ON_ERROR)), $turn);
 
-            expect($withForeign)->toBe(in_array($tool->name(), DOCUMENT_OWNER_TOOLS, true) ? $other->senderPersonId : $clean, $tool->name())
+            $ownsDocuments = in_array($tool->name(), DOCUMENT_OWNER_TOOLS, true);
+
+            expect($withForeign)->toBe($ownsDocuments ? $other->senderPersonId : $clean, $tool->name())
                 ->and($clean)->toBeIn([null, $room->senderPersonId]);
+            // Výjimka je bezpečná jen v režimu řemeslníka: zákazník nástroj s cizím person_id nikdy nedostane.
+            if ($ownsDocuments) {
+                expect($tool->modes())->toBe([AssistantMode::Tradesman], $tool->name());
+            }
         }
     }
 });

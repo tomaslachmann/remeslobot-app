@@ -71,7 +71,7 @@ final class ReversalTarget
 
         return match (true) {
             $chosen !== [] => $chosen[0]->id,
-            $payments === [] => ToolOutcome::error(self::NONE),
+            $payments === [] => ToolOutcome::error(JobDocumentChoice::withHint(self::NONE, $owner)),
             // `payment_id` z paměti nebo z výpisu, která mezi platnými platbami vlastníka není (#1665): výpis všech jeho plateb.
             $named => ToolOutcome::error(sprintf(self::GONE, $wanted, self::listed($all))),
             ! $unmatched && count($payments) === 1 && ($wanted === null || $wanted === '') => $payments[0]->id,

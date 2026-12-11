@@ -60,7 +60,7 @@ final class CreditNoteTarget
         $type = app(CreditNoteType::class)->corrects();
         $issued = JobDocumentChoice::issuedOf($owner, $type);
         if ($issued === []) {
-            return ToolOutcome::error(JobDocumentChoice::of($owner)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);
+            return ToolOutcome::error(JobDocumentChoice::of($owner)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : JobDocumentChoice::withHint(self::NO_INVOICE, $owner));
         }
         $number = $call->input['document_number'] ?? null;
         $listed = implode(', ', array_map(fn (Document $invoice) => sprintf('%s (%s)', IssuedPayment::of($invoice)->documentNumber, SpokenAmount::of(IssuedPayment::of($invoice)->payable)), $issued));

@@ -33,8 +33,19 @@ final class JobDocumentChoice
     public const string NO_OWNER = 'nevím, čí doklad. Pošli job_id zakázky, a když doklad zakázku nemá, person_id zákazníka; obojí najdeš přes search_records.';
 
     /**
+     * Věta za radou „doklad tu není“, když vlastníkem je zakázka: otevřená faktura může být na zákazníka bez zakázky
+     * a bez věty by model nabídl novou fakturu (dvojí fakturace). Za jednou radou nástroje ji lepí {@see withHint()}.
+     *
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string PERSON_HINT = ' Má-li zákazník doklad bez zakázky, zavolej znovu s job_id null a jeho person_id.';
+
+    /**
      * Čí doklady volání myslí: zakázka z `job_id` (vyplněné `job_id`, které zakázku neurčí, je `$noJob`, ne přechod na
      * zákazníka, jako u {@see JobOrCustomer}), jinak zákazník z `person_id`, jinak `$noOwner`.
+     *
+     * TODO(#1882): vystavený doklad sloučeného člověka zůstává na starém záznamu, takže ho `person_id` nového záznamu
+     * nenajde; vyřeší sloučení lidí.
      */
     public static function owner(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
     {
@@ -63,6 +74,12 @@ final class JobDocumentChoice
 
             return $owner instanceof Job ? $owner->customer_person_id : $owner->id;
         });
+    }
+
+    /** Rada nástroje „doklad tu není“; u zakázky s větou {@see PERSON_HINT}, u zákazníka bez ní (ten už prošel všechny doklady). */
+    public static function withHint(string $advice, Job|Person $owner): string
+    {
+        return $owner instanceof Job ? $advice.self::PERSON_HINT : $advice;
     }
 
     /**

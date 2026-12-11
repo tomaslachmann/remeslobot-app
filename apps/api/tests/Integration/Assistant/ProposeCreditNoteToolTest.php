@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
 use App\Domain\Assistant\Tools\ProposeCreditNote\InvoiceLines;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
@@ -195,7 +196,7 @@ it('faktura v konceptu se opraví přímo a zakázka bez faktury nemá co opravo
         ->and(($this->cards)())->toBe([]);
 })->with([
     'faktura v konceptu' => [true, CreditNoteTarget::DRAFT],
-    'bez faktury' => [false, CreditNoteTarget::NO_INVOICE],
+    'bez faktury' => [false, CreditNoteTarget::NO_INVOICE.JobDocumentChoice::PERSON_HINT],
 ]);
 
 it('se dvěma fakturami se Bára zeptá kterou; s číslem vznikne karta k ní', function () {

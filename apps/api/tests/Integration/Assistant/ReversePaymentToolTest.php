@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -175,7 +176,7 @@ it('číslo dokladu zúží výběr na platby toho dokladu', function () {
 it('bez platné platby karta nevznikne: zakázka bez plateb i po schváleném stornu', function () {
     $document = ($this->invoice)(237500);
     $none = ($this->reverse)('Novák nezaplatil.', []);
-    expect(($this->result)($none))->toBe([ReversalTarget::NONE, true]);
+    expect(($this->result)($none))->toBe([ReversalTarget::NONE.JobDocumentChoice::PERSON_HINT, true]);
 
     ($this->pay)($document, 237500);
     ($this->reverse)('Novák to nezaplatil.', []);
@@ -183,7 +184,7 @@ it('bez platné platby karta nevznikne: zakázka bez plateb i po schváleném st
     Turns::drainEvents();
 
     $again = ($this->reverse)('A stornuj to ještě jednou.', []);
-    expect(($this->result)($again))->toBe([ReversalTarget::NONE, true])
+    expect(($this->result)($again))->toBe([ReversalTarget::NONE.JobDocumentChoice::PERSON_HINT, true])
         ->and(($this->cards)())->toHaveCount(1)
         ->and(($this->reversed)())->toHaveCount(1);
 });

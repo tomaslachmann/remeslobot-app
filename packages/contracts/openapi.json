@@ -8619,6 +8619,9 @@
                                                                             ],
                                                                             "additionalProperties": false
                                                                         }
+                                                                    },
+                                                                    "chosen_by": {
+                                                                        "type": "string"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -8679,6 +8682,9 @@
                                                                                                 ],
                                                                                                 "additionalProperties": false
                                                                                             }
+                                                                                        },
+                                                                                        "chosen_by": {
+                                                                                            "type": "string"
                                                                                         }
                                                                                     },
                                                                                     "required": [

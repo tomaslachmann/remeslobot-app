@@ -2442,6 +2442,7 @@ export interface components {
                             /** Format: date-time */
                             ends_at: string;
                         }[];
+                        chosen_by?: string;
                     } | {
                         steps: {
                             /** @enum {string} */
@@ -2458,6 +2459,7 @@ export interface components {
                                     /** Format: date-time */
                                     ends_at: string;
                                 }[];
+                                chosen_by?: string;
                             };
                         }[];
                     };

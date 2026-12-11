@@ -41,6 +41,8 @@ const TOOL_ARGUMENTS = [
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
+    // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
+    'assign_document_to_job' => ['document_number', 'job_id'],
     // Kalkulačka (#1890): jen režim řemeslníka, čisté počítání z částek, žádný zákazník ani místnost.
     'calculate' => ['amounts', 'operation', 'quantity'],
     // Řemeslník i zákazník (#1896): čisté počítání s daty v pásmu firmy, žádný zákazník ani místnost.
@@ -54,6 +56,8 @@ const TOOL_ARGUMENTS = [
     'cancel_cost' => ['cost_id', 'restore'],
     // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
+    // Jen režim řemeslníka (#1574): zakázku z `job_id` ověří kód ve firmě tahu (RLS) a zákazník je zákazník zakázky; místnost neurčuje.
+    'change_job_status' => ['close_reason', 'job_id', 'note', 'status'],
     // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Document;
@@ -51,6 +52,10 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | souhlas, zákazník má kanál | v téže transakci zpráva šablonou `invoice_issued` kanálem z karty, původ `tradesman`: částka a splatnost z dokladu, u převodu i VS, a odkaz do portálu zakázky pro jejího zákazníka; krok zprávy v deníku; věta souhlasu „Odkaz na ni odchází zákazníkovi SMS.“ |
  * | zákazník řekl „nepište mi“ před kartou | karta bez kanálu, text „… Zákazník řekl, ať mu nepíšeme, takže ji jen vystavím.“; faktura vystavená, zpráva ani odkaz nevznikne, věta souhlasu „Zákazníkovi neodešla: řekl, ať mu nepíšeme.“ |
  * | zákazník řekl „nepište mi“ až po kartě s kanálem | faktura vystavená, nic neodejde, táž věta souhlasu |
+ * | faktura na zákazníka bez zakázky (#1907) | táž karta, zpráva i věta jako u zakázky; odkaz do portálu na člověka (bez zakázky) |
+ * | faktura bez zakázky, zákazník řekl „nepište mi“ | jako u zakázky: karta i věta souhlasu to řeknou, nic neodejde |
+ * | faktura bez zakázky, zákazník nemá kontakt | jako u zakázky: „… Zákazníkovi ji nemám kudy poslat.“, nic neodejde |
+ * | druhá faktura bez zakázky témuž člověku | zpráva nese týž odkaz na člověka, nový nevznikne; po jeho odvolání vznikne nový (rozhodnutí orchestrátora 11. 12. 2026) |
  * | zákazník nemá kontakt (žádný kanál) | výchozí kanál `null`, text „… Zákazníkovi ji nemám kudy poslat.“; faktura vystavená, nic neodejde, věta „Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.“ |
  * | kanál z karty mezitím přestal doručovat (kontakt zmizel) | faktura vystavená, zpráva ani odkaz nevznikne, věta „… kanálem z karty mu ji teď doručit nejde.“ |
  * | odeslání spadne na výjimce | faktura vystavená, návrh schválený (konzument se nezasekne), odkaz se nevydá, chyba v logu, věta „Zákazníkovi neodešla, poslat ji nešlo.“ |
@@ -147,6 +152,73 @@ it('zákazník řekl „nepište mi“ až po kartě s kanálem: faktura se vyst
     expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::ISSUED)
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
         ->and(($this->spoken)($proposal))->toBe(INVOICE_SEND_ISSUED.' Zákazníkovi neodešla: řekl, ať mu nepíšeme.');
+});
+
+it('faktura na zákazníka bez zakázky: souhlas pošle SMS s odkazem do portálu na něj jako u zakázky (#1907)', function () {
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$this->customer, $this->draft]));
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+    $url = (string) app(PortalLinks::class)->messageUrl($this->company->id, (string) $message->link_ref, $this->room);
+    $link = app(PortalLinks::class)->open(Str::afterLast($url, '/p/'));
+
+    expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?')
+        ->and([$message->room_id, $message->channel, $message->template, $message->link_kind])->toBe([$this->room, 'sms', InvoiceIssuedTemplate::NAME, PortalMessageLink::NAME])
+        ->and($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: [odkaz do portálu]')
+        ->and([$link?->job_id, $link?->person_id])->toBe([null, $this->customer])
+        ->and(($this->spoken)($proposal))->toBe(INVOICE_SEND_ISSUED.' Odkaz na ni odchází zákazníkovi SMS.');
+});
+
+it('faktura na zákazníka bez zakázky, který řekl „nepište mi“: karta i věta souhlasu to řeknou, nic neodejde (#1907)', function () {
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$this->customer, $this->draft]));
+    ($this->refuse)();
+    $proposal = ($this->card)();
+    $raised = Proposals::load($this->company, $proposal);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazník řekl, ať mu nepíšeme, takže ji jen vystavím.')
+        ->and($raised->payload['command']['input']['preview']['unsent'])->toBe('customer_refused')
+        ->and([DocumentDrafts::load($this->company, $this->draft)->state, InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([Document::ISSUED, [], 0])
+        ->and(($this->spoken)($proposal))->toBe(INVOICE_SEND_ISSUED.' Zákazníkovi neodešla: řekl, ať mu nepíšeme.');
+});
+
+it('faktura na zákazníka bez zakázky, který nemá kontakt: karta i věta souhlasu to řeknou, nic neodejde (#1907)', function () {
+    CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$this->customer, $this->draft]));
+    ($this->uncontactable)();
+    $proposal = ($this->card)();
+    $raised = Proposals::load($this->company, $proposal);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji nemám kudy poslat.')
+        ->and($raised->payload['command']['input']['preview']['unsent'])->toBe('no_contact')
+        ->and([DocumentDrafts::load($this->company, $this->draft)->state, InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([Document::ISSUED, [], 0])
+        ->and(($this->spoken)($proposal))->toBe(INVOICE_SEND_ISSUED.' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.');
+});
+
+it('další faktura bez zakázky témuž zákazníkovi nese týž odkaz na něj; po odvolání vznikne nový', function () {
+    $drafts = [$this->draft, Issuing::draft($this->company, [Issuing::freeRow()]), Issuing::draft($this->company, [Issuing::freeRow()])];
+    $send = function (string $draft) {
+        CompanyActions::run($this->company, new RunStatement('update documents set job_id = null, person_id = ? where id = ?', [$this->customer, $draft]));
+        CreditNotes::approveCard($this->company, ($this->card)(InvoiceMessages::cardInput($this->company, $draft)));
+    };
+    $send($drafts[0]);
+    $send($drafts[1]);
+    [$first, $second] = InvoiceMessages::sent($this->company);
+    $shared = [$second->link_ref, InvoiceMessages::portalLinks($this->company)];
+
+    $revoked = CompanyActions::run($this->company, new RevokePortalLink((string) $first->link_ref))->ok();
+    $send($drafts[2]);
+    $third = InvoiceMessages::sent($this->company)[2];
+
+    expect($first->link_ref)->not->toBeNull()
+        ->and($shared)->toBe([$first->link_ref, 1])
+        ->and($revoked)->toBeTrue()
+        ->and($third->link_ref)->not->toBe($first->link_ref)
+        ->and(InvoiceMessages::portalLinks($this->company))->toBe(2)
+        ->and(app(PortalLinks::class)->messageUrl($this->company->id, (string) $third->link_ref, $this->room))->not->toBeNull();
 });
 
 it('věta souhlasu řekne důvod z doby odeslání, ne dnešní stav zákazníka', function () {

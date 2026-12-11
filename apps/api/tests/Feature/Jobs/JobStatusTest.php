@@ -1,18 +1,22 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
  * Stav zakázky (ADR 0014): automatický přechod jde jen dopředu, ale přeskočení je povolené,
- * koncový stav se nemění, ruční přepis se zapíše a pozdější automatický přechod ho přebije.
+ * koncový stav se automaticky nemění a ručně jen zpátky do stavu před uzavřením (#1574), ruční přepis se zapíše a pozdější
+ * automatický přechod ho přebije.
  */
 
 it('projde poptávku až do dokončení po povolených přechodech a zapíše každý stav', function () {
@@ -74,21 +78,59 @@ it('zpátečku a uzavření mimo pravidla politika odmítne', function () {
         ->and(Jobs::load($a, $jobId)->version)->toBe(2);
 });
 
-it('koncový stav se nedá změnit ani ručním přepsáním', function () {
+it('uzavřená zakázka jde ručně jen zpátky do stavu před uzavřením; automaticky ani jinam se nemění (#1574)', function () {
     [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $jobId = Jobs::create($a, $customer);
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Completed));
 
     $advance = Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Lost, CloseReason::Other));
-    $override = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Enquiry, 2));
+    $elsewhere = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Quoted, 2));
 
     expect($advance->outcome)->toBe(Outcome::Rejected)
         ->and($advance->data['code'])->toBe('status_final')
-        ->and($override->outcome)->toBe(Outcome::Rejected)
-        ->and($override->data['code'])->toBe('status_final')
+        ->and($elsewhere->outcome)->toBe(Outcome::Rejected)
+        ->and($elsewhere->data)->toMatchArray(['code' => 'status_reopen_only', 'reopen_to' => 'enquiry'])
         ->and(Jobs::load($a, $jobId)->status)->toBe(JobStatus::Completed)
         ->and(Jobs::load($a, $jobId)->version)->toBe(2);
+
+    $reopened = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Enquiry, 2));
+
+    expect($reopened->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($a, $jobId)->status)->toBe(JobStatus::Enquiry)
+        ->and(array_column(array_column(Jobs::events($a, 'job.status_changed'), 'payload'), 'status'))->toBe(['completed', 'enquiry']);
+});
+
+it('vrácení ztracené zakázky smaže důvod; zakázka založená rovnou uzavřená stav před uzavřením nemá', function () {
+    [$a] = Companies::two();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+    $lost = Jobs::create($a, $customer);
+    Jobs::run($a, new AdvanceJobStatus($lost, JobStatus::Quoted));
+    Jobs::run($a, new OverrideJobStatus($lost, JobStatus::Lost, 2, CloseReason::Price, 'Drahé'));
+    $imported = Jobs::run($a, new CreateJob($customer, 'Stará kuchyň', status: JobStatus::Completed), actor: Actor::tradesman($a->id, (string) Str::uuid7()));
+
+    $back = Jobs::run($a, new OverrideJobStatus($lost, JobStatus::Quoted, 3));
+    $importedBack = Jobs::run($a, new OverrideJobStatus((string) $imported->data['job_id'], JobStatus::InProgress, 1));
+
+    expect($back->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($a, $lost)->only(['status', 'close_reason', 'close_note']))->toBe(['status' => JobStatus::Quoted, 'close_reason' => null, 'close_note' => null])
+        ->and($importedBack->outcome)->toBe(Outcome::Rejected)
+        ->and($importedBack->data['code'])->toBe('status_final');
+});
+
+it('omylem založená zakázka se uzavře s důvodem created_by_mistake ztracená i zrušená', function () {
+    [$a] = Companies::two();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+    $enquiry = Jobs::create($a, $customer);
+    $agreed = Jobs::create($a, $customer, 'Podlaha');
+    Jobs::run($a, new AdvanceJobStatus($agreed, JobStatus::Agreed));
+
+    $lost = Jobs::run($a, new OverrideJobStatus($enquiry, JobStatus::Lost, 1, CloseReason::CreatedByMistake));
+    $cancelled = Jobs::run($a, new OverrideJobStatus($agreed, JobStatus::Cancelled, 2, CloseReason::CreatedByMistake));
+
+    expect([$lost->outcome, $cancelled->outcome])->toBe([Outcome::Ok, Outcome::Ok])
+        ->and(Jobs::load($a, $enquiry)->close_reason)->toBe(CloseReason::CreatedByMistake)
+        ->and(Jobs::load($a, $agreed)->close_reason)->toBe(CloseReason::CreatedByMistake);
 });
 
 it('ruční přepsání zapíše status_overridden a událost; další automatický přechod ho přebije', function () {

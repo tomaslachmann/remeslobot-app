@@ -92,8 +92,7 @@ final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeF
             throw new Rejection('original_required', 'Doklad musí odkazovat na doklad, který opravuje.');
         }
         $original = AggregateLookup::find(Document::class, $this->originalDocumentId);
-        // TODO(#1882): faktura sloučeného člověka zůstává na něm, takže dobropis k ní (koncept založený před sloučením
-        // přešel na výsledného člověka) neprojde zařazením; vystavení i `share()` ho odmítnou, dokud ji #1882 nepřevede.
+        // Sloučení lidí i přiřazení k zakázce převádí fakturu a její dobropisy spolu (#1882), takže zařazení zůstane stejné.
         $sameOwner = $original->job_id === $owner['job_id'] && $original->person_id === $owner['person_id'];
         if ($original->doc_type !== $corrects || $original->state !== Document::ISSUED || ! $sameOwner) {
             throw new Rejection('invalid_original', 'Opravit jde jen vystavený doklad, který tento typ opravuje, u téže zakázky nebo téhož člověka.');

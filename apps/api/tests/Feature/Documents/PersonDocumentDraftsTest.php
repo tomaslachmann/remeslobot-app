@@ -6,6 +6,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
@@ -17,18 +18,22 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Koncept faktury na člověka bez zakázky (#1885, story #1659, ADR 0002): typ dokladu říká, jestli smí být bez zakázky,
- * dobropis dědí zařazení své faktury a sloučení lidí převede koncepty.
+ * dobropis dědí zařazení své faktury a sloučení lidí převede koncepty i vystavené doklady (#1882). Doklad bez zakázky jde
+ * jednou přiřadit k zakázce téhož zákazníka (#1882); nic jiného se na vystaveném dokladu nezmění.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -37,8 +42,14 @@ use Tests\Support\Risk\GrantedAreas;
  * | dobropis „na člověka“ k faktuře se zakázkou | odmítnuto |
  * | vystavení faktury bez zakázky | číslo z téže řady, pečeť, odběratel z údajů člověka; kontrola náhledu platí |
  * | ruční platba a storno na fakturu bez zakázky | projde; strop dohod na člověka |
- * | sloučení lidí | koncept přejde na sloučený záznam |
- * | cizí firma | 404 |
+ * | sloučení lidí | koncept i vystavený doklad přejdou na sloučený záznam; číslo a pečeť beze změny |
+ * | sloučení s rozepsaným dobropisem | faktura i dobropis přejdou, dobropis jde vystavit |
+ * | „přiřaď ji ke koupelně“ | doklad je u zakázky; číslo, pečeť, snímek i verze beze změny; dobropis jde s ní |
+ * | zakázka jiného zákazníka | odmítnuto |
+ * | doklad už zakázku má | odmítnuto |
+ * | dobropis sám | odmítnuto, jde jen s fakturou |
+ * | přímý zápis do vystaveného dokladu mimo zařazení nebo převod na člověka mimo sloučení | databáze odmítne |
+ * | cizí firma (i cizí doklad nebo zakázka při přiřazení) | 404 |
  */
 
 function personDraft(Company $company, string $person, string $type = InvoiceType::NAME, ?string $original = null): Result
@@ -167,24 +178,24 @@ it('ruční platba a storno na fakturu bez zakázky projdou a strop dohod je na 
         ->toBe([$person, $person]);
 });
 
-it('sloučení lidí převede koncept na výsledného a posune verzi; vystavený doklad a doklad u zakázky zůstanou', function () {
+it('sloučení lidí převede koncept (s novou verzí) i vystavený doklad (beze změny obsahu); doklad u zakázky zůstane', function () {
     $company = Companies::create('Hájek');
     $from = People::create($company, 'Petr Svoboda', '+420777100300');
     $into = People::create($company, 'Petr Svoboda', '+420777100301');
     $draft = personDraftId($company, $from);
     $issued = personInvoice($company, $from);
+    $sealed = DocumentDrafts::load($company, $issued)->only(['number', 'seal_hash', 'buyer_snapshot', 'totals', 'version']);
     $jobDraft = DocumentDrafts::create($company);
 
     People::merge($company, $from, $into);
 
     expect(DocumentDrafts::load($company, $draft)->only(['person_id', 'version']))->toBe(['person_id' => $into, 'version' => 2])
-        // TODO(#1882): vystavený doklad bez zakázky převede sloučení až výjimka v ochraně neměnnosti.
-        ->and(DocumentDrafts::load($company, $issued)->person_id)->toBe($from)
+        ->and(DocumentDrafts::load($company, $issued)->person_id)->toBe($into)
+        ->and(DocumentDrafts::load($company, $issued)->only(['number', 'seal_hash', 'buyer_snapshot', 'totals', 'version']))->toBe($sealed)
         ->and(DocumentDrafts::load($company, $jobDraft)->only(['person_id', 'version']))->toBe(['person_id' => null, 'version' => 1]);
 });
 
-it('sloučení lidí s rozepsaným dobropisem: koncept přejde na výsledného, faktura zůstane a dobropis se nevystaví', function () {
-    // Dnešní chování zdokumentované; TODO(#1882): faktura sloučeného člověka se převede a dobropis pak půjde vystavit.
+it('sloučení lidí s rozepsaným dobropisem: faktura i dobropis přejdou na výsledného a dobropis jde vystavit', function () {
     $company = Companies::create('Hájek');
     $from = People::create($company, 'Petr Svoboda', '+420777100300');
     $into = People::create($company, 'Petr Svoboda', '+420777100301');
@@ -194,8 +205,9 @@ it('sloučení lidí s rozepsaným dobropisem: koncept přejde na výsledného, 
     People::merge($company, $from, $into);
 
     expect(DocumentDrafts::load($company, $creditNote)->only(['person_id', 'version', 'original_document_id']))->toBe(['person_id' => $into, 'version' => 2, 'original_document_id' => $invoice])
-        ->and(DocumentDrafts::load($company, $invoice)->person_id)->toBe($from)
-        ->and(personDraft($company, $into, CreditNoteType::NAME, $invoice)->rejectionCode('ok'))->toBe('invalid_original');
+        ->and(DocumentDrafts::load($company, $invoice)->person_id)->toBe($into)
+        ->and(personDraft($company, $into, CreditNoteType::NAME, $invoice)->ok())->toBeTrue()
+        ->and(CompanyActions::run($company, new IssueDocumentContent($creditNote, lumpSum: 100000))->ok())->toBeTrue();
 });
 
 it('strop dohod: platba na fakturu člověka A se pod stropem člověka B odmítne a nic nezapíše', function () {
@@ -223,3 +235,71 @@ it('cizí člověk ani cizí faktura bez zakázky koncept nezaloží: 404', func
         ->and(fn () => personDraft($b, People::create($b, 'Jana Horáková', '+420777100301'), CreditNoteType::NAME, $invoice))->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::count($b))->toBe(0);
 });
+
+it('cizí doklad ani cizí zakázka se k zakázce nepřiřadí: 404 a doklad zůstane bez zakázky', function () {
+    [$a, $b] = Companies::two();
+    $person = People::create($a, 'Petr Svoboda', '+420777100300');
+    $invoice = personInvoice($a, $person);
+    $foreignJob = Jobs::create($b, People::create($b, 'Jana Horáková', '+420777100301'));
+
+    expect(fn () => CompanyActions::run($b, new AssignDocumentToJob($invoice, $foreignJob)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => CompanyActions::run($a, new AssignDocumentToJob($invoice, $foreignJob)))->toThrow(ModelNotFoundException::class)
+        ->and(DocumentDrafts::load($a, $invoice)->only(['job_id', 'person_id']))->toBe(['job_id' => null, 'person_id' => $person])
+        ->and(CompanyActions::events($a, 'document.assigned_to_job'))->toBe([]);
+});
+
+it('„přiřaď ji ke koupelně“: faktura i její dobropis jsou u zakázky, číslo, pečeť, snímek i verze faktury beze změny', function () {
+    $company = Companies::create('Hájek');
+    $person = People::create($company, 'Petr Svoboda', '+420777100300');
+    $job = Jobs::create($company, $person);
+    $invoice = personInvoice($company, $person);
+    $creditNote = CompanyActions::string(personDraft($company, $person, CreditNoteType::NAME, $invoice)->data['document_id'] ?? null, 'Dobropis nevznikl.');
+    $sealed = DocumentDrafts::load($company, $invoice)->only(['number', 'seal_hash', 'buyer_snapshot', 'totals', 'version', 'issued_at']);
+
+    $result = CompanyActions::run($company, new AssignDocumentToJob($invoice, $job));
+
+    expect($result->data)->toEqual(['document_id' => $invoice, 'job_id' => $job, 'corrections' => 1])
+        ->and(DocumentDrafts::load($company, $invoice)->only(['job_id', 'person_id']))->toBe(['job_id' => $job, 'person_id' => null])
+        ->and(DocumentDrafts::load($company, $invoice)->only(['number', 'seal_hash', 'buyer_snapshot', 'totals', 'version', 'issued_at']))->toEqual($sealed)
+        ->and(DocumentDrafts::load($company, $creditNote)->only(['job_id', 'person_id', 'version']))->toBe(['job_id' => $job, 'person_id' => null, 'version' => 2])
+        ->and(array_column(CompanyActions::events($company, 'document.assigned_to_job'), 'payload'))
+        ->toEqual([['job_id' => $job, 'person_id' => $person, 'doc_type' => InvoiceType::NAME, 'corrections' => 1]])
+        ->and(CompanyActions::run($company, new IssueDocumentContent($creditNote, lumpSum: 100000))->ok())->toBeTrue();
+});
+
+it('přiřazení se odmítne a nic nezmění: zakázka jiného zákazníka, doklad už u zakázky, dobropis sám', function () {
+    $company = Companies::create('Hájek');
+    $person = People::create($company, 'Petr Svoboda', '+420777100300');
+    $job = Jobs::create($company, $person);
+    $otherJob = DocumentDrafts::job($company);
+    $invoice = personInvoice($company, $person);
+    $creditNote = CompanyActions::string(personDraft($company, $person, CreditNoteType::NAME, $invoice)->data['document_id'] ?? null, 'Dobropis nevznikl.');
+
+    $codes = fn (): array => [
+        CompanyActions::run($company, new AssignDocumentToJob($invoice, $otherJob))->rejectionCode('ok'),
+        CompanyActions::run($company, new AssignDocumentToJob($creditNote, $job))->rejectionCode('ok'),
+    ];
+
+    expect($codes())->toBe(['job_of_other_customer', 'correction_follows_original'])
+        ->and(DocumentDrafts::load($company, $invoice)->only(['job_id', 'person_id']))->toBe(['job_id' => null, 'person_id' => $person])
+        ->and(CompanyActions::run($company, new AssignDocumentToJob($invoice, $job))->ok())->toBeTrue()
+        ->and(CompanyActions::run($company, new AssignDocumentToJob($invoice, $job))->rejectionCode('ok'))->toBe('document_has_job')
+        ->and(CompanyActions::events($company, 'document.assigned_to_job'))->toHaveCount(1);
+});
+
+it('databáze u vystaveného dokladu dovolí jen zařazení: jiný sloupec, cizí zákazník ani přeřazení ze zakázky neprojdou', function (Closure $change) {
+    $company = Companies::create('Hájek');
+    $person = People::create($company, 'Petr Svoboda', '+420777100300');
+    $invoice = personInvoice($company, $person);
+    $jobs = ['own' => Jobs::create($company, $person), 'other' => DocumentDrafts::job($company)];
+    CompanyActions::run($company, new AssignDocumentToJob(personInvoice($company, $person), $jobs['own']));
+    $atJob = CompanyContext::run($company->id, fn () => (string) Document::query()->whereNotNull('job_id')->value('id'));
+
+    expect(fn () => CompanyContext::run($company->id, fn () => DB::transaction(fn () => $change($invoice, $atJob, $jobs, $person))))
+        ->toThrow(QueryException::class, 'issued_document_is_immutable');
+})->with([
+    'zařazení a k tomu jiný sloupec' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['job_id' => $jobs['own'], 'person_id' => null, 'due_date' => '2099-01-01'])],
+    'zakázka jiného zákazníka' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['job_id' => $jobs['other'], 'person_id' => null])],
+    'přeřazení dokladu, který zakázku má' => [fn (string $invoice, string $atJob, array $jobs, string $person) => DB::table('documents')->where('id', $atJob)->update(['job_id' => null, 'person_id' => $person])],
+    'převod na člověka, který není výsledkem sloučení' => [fn (string $invoice, string $atJob, array $jobs) => DB::table('documents')->where('id', $invoice)->update(['person_id' => DB::table('jobs')->where('id', $jobs['other'])->value('customer_person_id')])],
+]);

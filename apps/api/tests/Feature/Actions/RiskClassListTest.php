@@ -143,6 +143,8 @@ function approvedActionClasses(): array
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
+        // Přiřazení dokladu bez zakázky k zakázce téhož zákazníka (#1882): jen zařazení, nic ven, volné jako koncept dokladu; třídu zvolila implementace.
+        'App\Domain\Documents\Actions\AssignDocumentToJob' => $people,
         // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
         'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
@@ -185,7 +187,8 @@ function approvedActionClasses(): array
         // Poptávka v rozhovoru se zákazníkem: z podržení termínu (rozhodnutí manažera G5 k #345) i z nové žádosti (#445).
         'App\Domain\Jobs\Actions\KeepEnquiryBrief' => $free,
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
-        'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
+        // Stav zakázky z věty řemeslníka podle rozhodnutí zakladatele 25. 11. 2026 v #1574: rovnou, s krokem v deníku, který jde vrátit, bez karty; zákazník stav nemění.
+        'App\Domain\Jobs\Actions\OverrideJobStatus' => $people,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
         // Přejmenování zakázky (zadání orchestrátora 8. 12. 2026): třídu zvolila implementace podle vzoru CreateJob a AddJobContact.
         'App\Domain\Jobs\Actions\RenameJob' => ['free_for_user'],

@@ -158,8 +158,8 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Nabídka kanálů místnosti `$roomId` (#180, rozhodnutí manažera k PR #463), jediný zdroj
-     * pro řemeslníka, který píše sám. Kanál v ní je, jen když jím jde zprávu teď doručit
+     * Nabídka kanálů místnosti `$roomId` podle zprávy zákazníka (#180, rozhodnutí manažera k PR #463); řemeslník,
+     * který píše sám, ji vidí přes {@see PersonContact::ofRoom()}. Kanál v ní je, jen když jím jde zprávu teď doručit
      * ({@see ReachableChannels}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez
      * volby odešla ({@see ReplyChannel::of()}), ale jen když je v nabídce; jinak `null`
      * a nic se nepředvybere. Místnost bez příchozí zprávy nemá nic.

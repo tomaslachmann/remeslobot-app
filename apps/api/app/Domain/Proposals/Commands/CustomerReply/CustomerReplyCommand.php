@@ -29,6 +29,7 @@ use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 use App\Support\Memo\ScopedMemo;
@@ -55,7 +56,9 @@ use Carbon\CarbonImmutable;
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
  * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
- * skončí `failed`. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * skončí `failed`. Zpráva za řemeslníka (původ `tradesman`) bez vstupu a bez kanálu jde člověku, který ještě
+ * nenapsal, na jeho zapsaný kontakt ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy
+ * poslat na kontakt to nedava smysl jinak.“); původ jinak (Hlídač, rozhovor) první zprávu dál nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
  * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
@@ -80,7 +83,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     /** Obsah odpovědi bez `content`: napsaná odpověď (text, případně s tvrzeními). */
     public const string WRITTEN = 'written';
 
-    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels, private MessageOrigins $messageOrigins) {}
+    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels, private MessageOrigins $messageOrigins, private PersonContact $contact) {}
 
     public function name(): string
     {
@@ -162,6 +165,10 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
 
         $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
+        $first = $origin === InitiatedBy::Tradesman && $input['reply_to_input_id'] === null && ! isset($input['channel'])
+            ? $this->contact->firstChannel($command->subject->id) : null;
+        // Kanál na přání (#1593) i první zpráva na zapsaný kontakt (#1926) jdou jen kanálem, kterým zpráva teď dojde.
+        $via = $input['channel'] ?? $first;
 
         return $this->outbox->send(
             $actor,
@@ -170,8 +177,8 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
-            $input['channel'] ?? null,
-            reachableOnly: isset($input['channel']),
+            $via,
+            reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
     }

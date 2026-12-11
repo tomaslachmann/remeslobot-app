@@ -176,13 +176,18 @@ final class DocumentBilling
 
     /**
      * Vystavené doklady bez zakázky na člověka `$personId` (ADR 0002) od nejstaršího; sdílí je portál odkazu na
-     * člověka (#1881). Doklady jeho zakázek sem nepatří.
+     * člověka (#1881). Doklady jeho zakázek sem nepatří, jen navíc `$kept`, pokud je volající vybere (portál: doklady
+     * přiřazené k zakázce až po odeslání odkazem, #1918; fakta pro zákazníka #1919 je nevybírají).
      *
+     * @param  Builder<Document>|null  $kept
      * @return list<Document>
      */
-    public static function issuedForPerson(string $personId): array
+    public static function issuedForPerson(string $personId, ?Builder $kept = null): array
     {
-        return self::issued(CustomerDocuments::withoutJob(Document::query(), $personId));
+        $own = CustomerDocuments::withoutJob(Document::query(), $personId);
+
+        return self::issued($kept === null ? $own : Document::query()->where(fn (Builder $shown) => $shown
+            ->whereIn('id', $own->select('id'))->orWhereIn('id', $kept->select('id'))));
     }
 
     /**

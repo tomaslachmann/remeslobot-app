@@ -16,8 +16,9 @@ use Carbon\CarbonImmutable;
  * než založí poptávku (#345, G5), aby poptávka nevznikla k času, který podržet nejde.
  *
  * Aktér, který z kalendáře nevybírá (řemeslník, systém), dostane běžnou lhůtu a jeho čas se nemezí; jen čas, který už
- * začal nebo uplynul, neprojde ani jemu ({@see self::requireAhead()}, review #1920 S3: přesun na minulý čas, i čas, který
- * uplynul mezi kartou a jejím schválením).
+ * začal nebo uplynul, se zákazníkovi nenabízí ani za něj ({@see self::requireAhead()}, review #1920 S3: přesun na minulý
+ * čas, i čas, který uplynul mezi kartou a jejím schválením). Zápis už domluveného termínu ({@see self::agreed()}) minulý
+ * čas pustí: řemeslník zapisuje i to, co proběhlo (zakladatel 11. 12. 2026: „Ano, zpětný zápis má jít (Doporučeno)“).
  */
 final readonly class OfferedTimes
 {
@@ -31,6 +32,8 @@ final readonly class OfferedTimes
     public const string PASSED = 'time_passed';
 
     /**
+     * Čas nabízený zákazníkovi: jako {@see self::agreed()}, navíc nezačíná teď ani dřív.
+     *
      * @param  array<mixed>  $during  části termínu
      * @param  list<string>  $except  přesouvaný termín a jeho původní, jejichž čas přesun neblokuje
      * @return array{AppointmentTimes, CarbonImmutable} části a lhůta na potvrzení
@@ -39,13 +42,29 @@ final readonly class OfferedTimes
      */
     public function check(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = []): array
     {
+        $offered = $this->agreed($party, $workerUserId, $kind, $during, $except);
+        self::requireAhead($offered[0]->span()->start);
+
+        return $offered;
+    }
+
+    /**
+     * Čas termínu už domluveného se zákazníkem (zápis domluveného mimo aplikaci): části, lhůta a u aktéra z kalendáře
+     * čas z kalendáře; minulý čas projde, zpětný zápis jde.
+     *
+     * @param  array<mixed>  $during  části termínu
+     * @param  list<string>  $except  termíny, jejichž čas neblokuje
+     * @return array{AppointmentTimes, CarbonImmutable} části a lhůta na potvrzení
+     *
+     * @throws Rejection `invalid_times`, odmítnutí {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
+     */
+    public function agreed(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = []): array
+    {
         $rule = $this->kinds->of($kind);
         $times = AppointmentTimes::of($during, Company::current()->timezone);
         $rule->validate($times->ranges());
         $now = CarbonImmutable::now();
         if (! $party->offersFromCalendar()) {
-            self::requireAhead($times->span()->start);
-
             return [$times, $this->deadline->regular($now)];
         }
         $deadline = $this->deadline->confirmBy($times, $now);

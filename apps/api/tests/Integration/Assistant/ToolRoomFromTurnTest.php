@@ -101,6 +101,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],
+    // Jen režim zákazníka (#1919): doklady bez zakázky zákazníka místnosti, argument žádný.
+    'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
@@ -166,6 +168,8 @@ const TOOL_ARGUMENTS = [
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
+    // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
+    'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
     // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů, bez ní
@@ -191,6 +195,10 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1575): zakázku ověří kód ve firmě tahu (RLS), zákazníka dává zakázka, ne model; místnost neurčuje.
     'update_job' => ['address', 'job_id', 'place_id', 'title'],
     'update_job_brief' => ['about', 'job_id', 'open'],
+    // Jen režim řemeslníka (#1567): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě a vezme
+    // jeho jedinou otevřenou zakázku; kontaktní osobu `contact_person_id` čte `PersonTargets::byId` ve firmě tahu. Osoba je
+    // zákazník zakázky, kterou volání určí (z `job_id`, nebo jediná otevřená zakázka zákazníka), místnost žádná.
+    'update_job_contact' => ['contact_person_id', 'job_id', 'name', 'operation', 'person_id'],
     // Jen porada Hlídače (#263): druh a ID člověka (místnost) nebo zakázky, nad kterými se má zamyslet jejich vlastní tah.
     // Je to jediný nástroj, kde model subjekt jmenuje; kód ověří, že je ve firmě tahu, a nic neposílá (třída rizika Free).
     'wake_subject' => ['subject_id', 'subject_type'],

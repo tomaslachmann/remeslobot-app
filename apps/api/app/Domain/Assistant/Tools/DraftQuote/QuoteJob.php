@@ -4,13 +4,10 @@ namespace App\Domain\Assistant\Tools\DraftQuote;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
-use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
 use App\Domain\Quotes\Quote;
 use Illuminate\Database\Query\Builder;
@@ -18,7 +15,7 @@ use Illuminate\Database\Query\Builder;
 /**
  * Zakázka nové nabídky z volání `draft_quote` (#1529). Zakázku určí `job_id` (zakázka firmy tahu, cizí skryje RLS),
  * jinak zákazník (`name`, `person_id`, {@see PersonTargets::certain()}) a jeho jediná otevřená zakázka
- * ({@see JobLookup::forPerson()}): má-li jich víc, nic se nezaloží a Bára dostane výpis, ze kterého se zeptá; bez
+ * ({@see JobOrCustomer::openJob()}): má-li jich víc, nic se nezaloží a Bára dostane výpis, ze kterého se zeptá; bez
  * otevřené zakázky řekne, že ji je potřeba nejdřív založit. Zakázku nástroj nezakládá (patří do story Poptávka
  * a zakázka). Ověření zakázky a člověka sdílí s fakturou z věty ({@see JobOrCustomer}); výběr se liší jen tím, že
  * nabídka jde na otevřenou zakázku (#1529), kdežto faktura na kteroukoli. Volá se ve firmě tahu.
@@ -48,13 +45,8 @@ final class QuoteJob
         if (! $person instanceof Person) {
             return $person;
         }
-        $open = app(JobLookup::class)->forPerson($person->id);
 
-        return match (count($open)) {
-            0 => ToolOutcome::error(sprintf(self::NO_OPEN_JOB, $person->shownName() ?? 'Zákazník')),
-            1 => $open[0],
-            default => self::which($open),
-        };
+        return JobOrCustomer::openJob($person, DraftQuoteTool::NAME, self::NO_OPEN_JOB, self::WHICH);
     }
 
     /**
@@ -67,20 +59,5 @@ final class QuoteJob
         return Quote::query()->where('job_id', $job->id)->where('state', '!=', Quote::ACCEPTED)
             ->whereExists(fn (Builder $revisions) => $revisions->from('quote_revisions')->whereColumn('quote_revisions.quote_id', 'quotes.id')->whereNull('sent_at'))
             ->orderBy('created_at')->orderBy('id')->first();
-    }
-
-    /**
-     * Výpis otevřených zakázek pro otázku, kterou zakázku, se stejným stropem jako u faktury.
-     *
-     * @param  list<Job>  $open
-     */
-    private static function which(array $open): ToolOutcome
-    {
-        $listed = SourcedResult::of(DraftQuoteTool::NAME, [
-            'open_jobs' => array_map(CustomerJobs::facts(...), array_slice($open, 0, JobOrCustomer::OFFERED_OPEN)),
-            'all_open_jobs' => count($open),
-        ]);
-
-        return $listed->saying($listed->text."\n\n".self::WHICH);
     }
 }

@@ -39,6 +39,7 @@ use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
+use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
@@ -102,6 +103,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other\OtherTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDate\WorkDateTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
@@ -111,6 +113,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -122,6 +125,9 @@ use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
+use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Add\AddContactOperation;
+use App\Domain\Assistant\Tools\UpdateJobContact\Operations\JobContactOperations;
+use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
@@ -151,6 +157,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             FreeSlotsTool::class,
             HoldAppointmentTool::class,
             JobDetailsTool::class,
+            DocumentsWithoutJobTool::class,
             NoteFromCustomerTool::class,
             OpenEnquiryTool::class,
             OpenJobsTool::class,
@@ -158,6 +165,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             UpdateJobBriefTool::class,
             CreateJobTool::class,
             UpdateJobTool::class,
+            UpdateJobContactTool::class,
             ProposeRoomAssignmentTool::class,
             ReplyCustomerTool::class,
             SendCustomerTemplateTool::class,
@@ -185,6 +193,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             OfferAppointmentTool::class,
             CancelAppointmentTool::class,
             CancelMistakenAppointmentTool::class,
+            RescheduleAppointmentTool::class,
             ChangeJobStatusTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
@@ -233,7 +242,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, InvoiceClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
         $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
         CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
@@ -241,6 +250,9 @@ final class TurnToolsServiceProvider extends ServiceProvider
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
         $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
         PersonOperations::bind($this->app, PersonOperations::TAG);
+        // TODO(#1922): operace odebrání kontaktní osoby kartou.
+        $this->app->tag([AddContactOperation::class], JobContactOperations::TAG);
+        JobContactOperations::bind($this->app, JobContactOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).

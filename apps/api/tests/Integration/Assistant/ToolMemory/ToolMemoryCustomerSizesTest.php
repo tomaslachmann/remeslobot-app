@@ -4,6 +4,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
@@ -28,6 +29,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -44,6 +46,7 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | zákazník si vybírá z volných oken nabídnutých v minulé zprávě | okno z paměti, kalendář se nečte znovu |
  * | detail zakázky, otevřené zakázky | výsledek se vejde do stropu jednoho výsledku |
+ * | víc dokladů bez zakázky, než nástroj vypíše | posledních `MAX_LISTED` s větou, výsledek se vejde do stropu (#1919) |
  * | měsíc oken (31 dní) | výsledek je nad stropem, v paměti značka |
  */
 
@@ -127,6 +130,24 @@ it('detail zakázky a otevřené zakázky se vejdou do stropu jednoho výsledku'
     foreach ($records as $record) {
         expect(mb_strlen($record->result))->toBeLessThanOrEqual(customerResultChars());
     }
+});
+
+it('doklady bez zakázky nad mez výpisu: posledních MAX_LISTED s větou a výsledek se vejde do stropu jednoho výsledku', function () {
+    $company = $this->scene->company;
+    foreach (range(0, DocumentsWithoutJobTool::MAX_LISTED) as $ignored) {
+        $id = DocumentDrafts::create($company, job: $this->scene->jobId);
+        DocumentDrafts::issue($company, $id);
+        PersonDocuments::move($company, $id, $this->scene->customerId);
+    }
+
+    ($this->says)('Jaké mám faktury?', Reply::withToolCall(DocumentsWithoutJobTool::NAME, [], id: 'call_documents'));
+    [$record] = ToolMemories::records($company);
+    $body = json_decode($record->result, true, flags: JSON_THROW_ON_ERROR)['body'];
+
+    expect($record->tool_name)->toBe(DocumentsWithoutJobTool::NAME)
+        ->and(mb_strlen($record->result))->toBeLessThanOrEqual(customerResultChars())
+        ->and($body['documents'])->toHaveCount(DocumentsWithoutJobTool::MAX_LISTED)
+        ->and($body['note'])->toBe(DocumentsWithoutJobTool::MORE);
 });
 
 it('měsíc oken je nad stropem jednoho výsledku: v paměti značka', function () {

@@ -3,6 +3,7 @@
 namespace App\Domain\CustomerPortal\Openings;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Events\EventType;
 use App\Support\Registry\Named;
 
@@ -22,11 +23,12 @@ interface PortalOpening extends Named
     public function event(): string;
 
     /**
-     * Předměty tohoto druhu, které stránka portálu zakázky `$jobId` zákazníkovi ukazuje. Volá se v kontextu firmy.
+     * Předměty tohoto druhu, které stránka odkazu `$link` (zakázky i na člověka) zákazníkovi ukazuje. Volá se
+     * v kontextu firmy.
      *
      * @return list<string> ID předmětů (agregátů události {@see event()})
      */
-    public function shown(string $jobId): array;
+    public function shown(PortalLink $link): array;
 
     /** Zapíše událost {@see event()} nad předmětem `$subjectId`, který stránka ukazuje. */
     public function record(ActionContext $context, string $subjectId): void;

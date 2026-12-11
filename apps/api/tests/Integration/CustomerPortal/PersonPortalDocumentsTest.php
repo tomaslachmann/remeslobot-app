@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Openings\RecordPortalOpening;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -11,12 +13,14 @@ use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsideAction;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\PersonDocuments;
@@ -63,6 +67,23 @@ function personDocumentsToken(Company $company, string $personId): string
 function personDocumentsNumber(Company $company, string $document): string
 {
     return CompanyContext::run($company->id, fn () => IssuedPayment::of(DocumentDrafts::load($company, $document))->documentNumber);
+}
+
+/**
+ * Události „otevřel“ dokladu: kdo je zapsal (druh aktéra a jeho ID).
+ *
+ * @return list<array{actor_kind: string, actor_id: string|null}>
+ */
+function personDocumentsOpenings(Company $company, string $document): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'document.opened')->where('aggregate_id', $document)
+        ->get(['actor_kind', 'actor_id'])->map(fn (object $row) => ['actor_kind' => $row->actor_kind, 'actor_id' => $row->actor_id])->all());
+}
+
+/** Platný odkaz z tokenu `$token`. */
+function personDocumentsLink(string $token): PortalLink
+{
+    return app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.');
 }
 
 it('odkaz na člověka ukáže jeho fakturu bez zakázky s částkou, QR platbou a PDF, ne doklady jeho zakázek ani cizí', function () {
@@ -142,4 +163,54 @@ it('po sloučení lidí odkaz přejde na výsledného, faktury bez zakázky slou
     // TODO(#1882): doklad bez zakázky má přejít na výsledného člověka; dnes zůstane u sloučeného a stránka ho neukáže.
     $this->get("/p/{$token}")->assertOk()->assertDontSee(personDocumentsNumber($this->company, $invoice))->assertDontSee('Faktura');
     expect(CompanyContext::run($this->company->id, fn () => PortalLink::query()->where('token_hash', hash('sha256', $token))->value('person_id')))->toBe($into);
+});
+
+it('otevření odkazu na člověka zapíše „otevřel“ u jeho faktury bez zakázky jednou, u dokladů jeho zakázek ne', function () {
+    $own = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $own);
+    PersonDocuments::move($this->company, $own, $customer);
+    $onJob = CreditNotes::invoice($this->company);
+    $token = personDocumentsToken($this->company, $customer);
+
+    $this->get("/p/{$token}")->assertOk();
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(personDocumentsOpenings($this->company, $own))->toBe([['actor_kind' => 'customer_link', 'actor_id' => $customer]])
+        ->and(personDocumentsOpenings($this->company, $onJob))->toBe([]);
+});
+
+it('strop odkazu hlídá zakázku „otevřel“ na obě strany: odkaz zakázky a odkaz na člověka si zápis nevymění', function () {
+    $onJob = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $onJob);
+    $direct = CreditNotes::invoice($this->company);
+    PersonDocuments::move($this->company, $direct, $customer);
+    $job = (string) DocumentDrafts::load($this->company, $onJob)->job_id;
+    $jobLink = personDocumentsLink(app(PortalLinks::class)->issue(Actor::tradesman($this->company->id, $this->user->id), $job, $customer));
+    $personLink = personDocumentsLink(personDocumentsToken($this->company, $customer));
+    $actor = fn (PortalLink $link): Actor => CompanyContext::run($this->company->id, fn (): Actor => app(PortalLinks::class)->actor($link));
+
+    $personUnderJob = CompanyActions::run($this->company, new RecordPortalOpening($personLink), actor: $actor($jobLink));
+    $jobUnderPerson = CompanyActions::run($this->company, new RecordPortalOpening($jobLink), actor: $actor($personLink));
+
+    expect($personUnderJob->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and($jobUnderPerson->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and(personDocumentsOpenings($this->company, $onJob))->toBe([])->and(personDocumentsOpenings($this->company, $direct))->toBe([]);
+});
+
+it('odkaz na jiného člověka pod aktérem odkazu na člověka skončí odmítnutím rozsahu zákazníka a nic nezapíše', function () {
+    $own = CreditNotes::invoice($this->company);
+    $customer = personDocumentsCustomer($this->company, $own);
+    PersonDocuments::move($this->company, $own, $customer);
+    $otherInvoice = CreditNotes::invoice($this->company);
+    $other = personDocumentsCustomer($this->company, $otherInvoice);
+    PersonDocuments::move($this->company, $otherInvoice, $other);
+    $ownLink = personDocumentsLink(personDocumentsToken($this->company, $customer));
+    $otherLink = personDocumentsLink(personDocumentsToken($this->company, $other));
+    $actor = CompanyContext::run($this->company->id, fn (): Actor => app(PortalLinks::class)->actor($ownLink));
+
+    $result = CompanyActions::run($this->company, new RecordPortalOpening($otherLink), actor: $actor);
+
+    expect($customer)->not->toBe($other)
+        ->and($result->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and(personDocumentsOpenings($this->company, $otherInvoice))->toBe([])->and(personDocumentsOpenings($this->company, $own))->toBe([]);
 });

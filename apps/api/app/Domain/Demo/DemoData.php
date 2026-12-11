@@ -4,7 +4,7 @@ namespace App\Domain\Demo;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Appointments\Actions\ConfirmAppointment;
+use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Appointments;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Calendar\AppointmentKind;
@@ -69,32 +69,24 @@ final readonly class DemoData
             // Před kontrolou dávky, aby ho dostala i firma, která dnešní termíny už má. Duplicitu zastaví klíč akce.
             $this->seedCalendar($system, $userId, $today, $key.':calendar');
             $jana = $this->personId($world, self::JANA);
-            $janaActor = Actor::customerLink($companyId, $jana);
-            if ($this->actions->completed($janaActor, ConfirmAppointment::class, $key) !== null) {
+            $worker = Actor::tradesman($companyId, $userId);
+            if ($this->actions->completed($worker, RecordAgreedAppointment::class, $key) !== null) {
                 return false;
             }
 
             $petr = $this->personId($world, self::PETR);
             $vinyl = $world->seeds->id('jobs', 0) ?? $this->jobId($world, $jana, self::VINYL);
             $trim = $world->seeds->id('jobs', 1) ?? $this->jobId($world, $petr, self::TRIM);
-            $worker = Actor::tradesman($companyId, $userId);
 
-            // Poslední potvrzení zachovává klíč dříve zasetých dávek. Všechny zápisy drží jedna transakce.
+            // Zapsané jako domluvené (jako zpětný zápis řemeslníka), takže dnešní termín smí být i po začátku. Poslední zápis drží klíč dávky.
             foreach ([
-                [$vinyl, $janaActor, $today->setTime(10, 0), $key.':first'],
-                [$trim, Actor::customerLink($companyId, $petr), $today->addDay()->setTime(13, 0), $key.':second'],
-                [$vinyl, $janaActor, $today->addDays(7)->setTime(9, 0), $key],
-            ] as [$job, $customer, $start, $confirmKey]) {
-                $held = $this->appointments->hold(
-                    $worker, $job, $userId, AppointmentKind::Survey, [new TimeRange($start, $start->addHour())], $confirmKey.':hold',
-                );
-                $id = $held->data['appointment_id'] ?? null;
-                if (! $held->ok() || ! is_string($id)) {
-                    throw new RuntimeException('Ukázkový termín nešlo nabídnout: '.$held->reason);
-                }
-                $confirmed = $this->appointments->confirm($customer, $id, $confirmKey);
-                if (! $confirmed->ok()) {
-                    throw new RuntimeException('Ukázkový termín nešlo potvrdit: '.$confirmed->reason);
+                [$vinyl, $today->setTime(10, 0), $key.':first'],
+                [$trim, $today->addDay()->setTime(13, 0), $key.':second'],
+                [$vinyl, $today->addDays(7)->setTime(9, 0), $key],
+            ] as [$job, $start, $agreedKey]) {
+                $agreed = $this->appointments->recordAgreed($worker, $job, AppointmentKind::Survey, [new TimeRange($start, $start->addHour())], $agreedKey);
+                if (! $agreed->ok()) {
+                    throw new RuntimeException('Ukázkový termín nešlo zapsat: '.$agreed->reason);
                 }
             }
 

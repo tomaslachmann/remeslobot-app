@@ -107,20 +107,13 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     public function definition(): Tool
     {
-        $time = ['type' => ['string', 'null'], 'description' => 'HH:MM, nebo null.'];
-
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => 'ID zakázky (z search_records nebo get_record).'],
                 'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
-                'parts' => ['type' => 'array', 'description' => 'Dny termínu. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.', 'items' => [
-                    'type' => 'object',
-                    'properties' => ['date' => ['type' => 'string', 'description' => 'Den RRRR-MM-DD.'], 'from_time' => $time, 'to_time' => $time],
-                    'required' => ['date', 'from_time', 'to_time'],
-                    'additionalProperties' => false,
-                ]],
+                'parts' => AgreedParts::schema('Dny termínu. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.'),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
                 'claims' => [
                     'type' => 'array',
@@ -208,7 +201,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         try {
             HoldForCustomerCommand::ensureFree($worker, $during);
         } catch (Rejection $rejection) {
-            return $this->refused($run, $rejection->reasonCode, $rejection->data);
+            return $this->refused($run, $rejection->reasonCode, $rejection->data) ?? self::NOT_RAISED.$rejection->getMessage();
         }
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $during[0]->start, $timezone, $violation);
@@ -231,22 +224,19 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     /** Výsledek založení karty; čas, který mezitím někdo zabral, řekne po pravdě. */
     private function raised(ToolRun $run, Result $raised): ToolOutcome
     {
-        $code = $raised->rejectionCode('');
+        $taken = $this->refused($run, $raised->rejectionCode(''), $raised->data);
 
-        return in_array($code, ['time_taken', 'collides_with_hold'], true)
-            ? ToolOutcome::fromAction($raised, $this->refused($run, $code, $raised->data))
-            : $this->agreement->outcome($run, $raised, self::READY, self::FAILED);
+        return $taken === null ? $this->agreement->outcome($run, $raised, self::READY, self::FAILED) : ToolOutcome::fromAction($raised, $taken);
     }
 
     /**
-     * Proč karta nevznikla, když čas drží jiný termín; srážka s čekajícím termínem řekne, čí je.
+     * Proč karta nevznikla, když čas drží jiný termín ({@see RecordAgreedAppointmentTool::taken()}), nebo `null`.
      *
      * @param  array<string, mixed>  $data
      */
-    private function refused(ToolRun $run, string $code, array $data): string
+    private function refused(ToolRun $run, string $code, array $data): ?string
     {
-        return $code === 'time_taken' ? self::TIME_TAKEN
-            : sprintf(self::COLLIDES, RecordAgreedAppointmentTool::holder($run->turn->companyId, $data['collides_with_appointment_id'] ?? null));
+        return RecordAgreedAppointmentTool::taken($code, $data, $run->turn->companyId, self::TIME_TAKEN, self::COLLIDES);
     }
 
     /**

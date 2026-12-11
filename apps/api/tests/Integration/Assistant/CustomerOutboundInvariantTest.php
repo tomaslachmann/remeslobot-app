@@ -117,7 +117,7 @@ it('původ zprávy dá kód, ne argument modelu: volání reply_customer s „in
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     FakeModel::swap([
-        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde to je?', 'claims' => [], 'initiated_by' => 'tradesman'], id: 'call_forged'),
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde to je?', 'claims' => [], 'channel' => null, 'initiated_by' => 'tradesman'], id: 'call_forged'),
         ReplyTurns::call('Kde to je?'),
         ReplyTurns::checkPasses(),
     ]);

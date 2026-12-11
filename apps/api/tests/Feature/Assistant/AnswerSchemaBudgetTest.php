@@ -52,7 +52,7 @@ it('reply_customer má jako schéma odpovědi své parametry a vejde se v obou r
 
     expect($tools->answerSchema($reply)->name)->toBe(ReplyCustomerTool::NAME)
         ->and($tools->answerSchema($reply)->schema)->toBe($reply->definition()->parametersSchema)
-        ->and($forced->schemaSize)->toBe(56)
+        ->and($forced->schemaSize)->toBe(58)
         ->and($forced->violations())->toBe([])
         ->and($customer->schemaSize)->toBe(SchemaBudget::MAX_SCHEMA_SIZE)
         ->and($customer->violations())->toBe([]);

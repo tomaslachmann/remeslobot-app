@@ -42,10 +42,8 @@ final class JobDocumentChoice
 
     /**
      * Čí doklady volání myslí: zakázka z `job_id` (vyplněné `job_id`, které zakázku neurčí, je `$noJob`, ne přechod na
-     * zákazníka, jako u {@see JobOrCustomer}), jinak zákazník z `person_id`, jinak `$noOwner`.
-     *
-     * TODO(#1882): vystavený doklad sloučeného člověka zůstává na starém záznamu, takže ho `person_id` nového záznamu
-     * nenajde; vyřeší sloučení lidí.
+     * zákazníka, jako u {@see JobOrCustomer}), jinak zákazník z `person_id`, jinak `$noOwner`. Staré ID sloučeného
+     * člověka vede na výsledného ({@see PersonTargets::byId()}) a ten má po sloučení i jeho doklady (#1882).
      */
     public static function owner(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
     {

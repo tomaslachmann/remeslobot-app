@@ -104,6 +104,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Počítání s daty `calculate_date` (#1896: den k datu, posun, rozdíl, pracovní dny) mají řemeslník i zákazník; kalendář firmy nečte, tak ho nemá ani Hlídač ani telefon.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
  * Rozpracovaný koncept faktury nebo dobropisu zahodí `discard_draft` (#1514), jen v režimu řemeslník; zákazník doklady nemění.
+ * Doklad bez zakázky přiřadí k zakázce téhož zákazníka `assign_document_to_job` (#1882), jen v režimu řemeslník.
  * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
  */
 const MODE_TOOLS = [
@@ -111,6 +112,7 @@ const MODE_TOOLS = [
         'add_price_list_item',
         'answer_card',
         'ask_for_decision',
+        'assign_document_to_job',
         'calculate',
         'calculate_date',
         'cancel_appointment',

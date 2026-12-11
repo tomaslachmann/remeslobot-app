@@ -143,6 +143,8 @@ function approvedActionClasses(): array
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
+        // Přiřazení dokladu bez zakázky k zakázce téhož zákazníka (#1882): jen zařazení, nic ven, volné jako koncept dokladu; třídu zvolila implementace.
+        'App\Domain\Documents\Actions\AssignDocumentToJob' => $people,
         // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
         'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,

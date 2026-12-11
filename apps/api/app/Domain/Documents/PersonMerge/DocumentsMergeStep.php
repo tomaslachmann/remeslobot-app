@@ -9,11 +9,12 @@ use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Krok sloučení lidí pro doklady (#1885): koncepty dokladů bez zakázky na sloučeného člověka přejdou na výsledného
- * a posunou verzi jako zakázky v `JobsMergeStep`, takže karta schválená nad starou verzí nic nevystaví. Odběratele
- * vezme vystavení až z výsledného člověka (`Parties::buyer`). Doklady u zakázky se nemění: zákazníka mají ze zakázky.
- * Dobropis k faktuře sloučeného člověka: koncept přejde na výsledného, faktura zůstane (TODO(#1882)).
- * TODO(#1882): vystavené doklady bez zakázky převede výjimka v ochraně neměnnosti (jen zařazení).
+ * Krok sloučení lidí pro doklady bez zakázky: všechny doklady sloučeného člověka přejdou na výsledného. Koncepty (#1885)
+ * posunou verzi jako zakázky v `JobsMergeStep`, takže karta schválená nad starou verzí nic nevystaví; odběratele vezme
+ * vystavení až z výsledného člověka (`Parties::buyer`). Vystavené doklady (#1882) převede výjimka v ochraně neměnnosti,
+ * která dovolí změnit jen zařazení: číslo, snímek odběratele, pečeť, PDF ani verze se nemění. Faktura a její dobropisy
+ * tak zůstanou zařazené stejně a čtení přes výsledného člověka je najde. Doklady u zakázky se nemění: zákazníka mají
+ * ze zakázky.
  */
 final readonly class DocumentsMergeStep implements MergeStep
 {
@@ -26,5 +27,6 @@ final readonly class DocumentsMergeStep implements MergeStep
     {
         Document::query()->where('person_id', $from->id)->where('state', Document::DRAFT)
             ->update(['person_id' => $into->id, 'version' => DB::raw('version + 1')]);
+        Document::query()->where('person_id', $from->id)->where('state', Document::ISSUED)->update(['person_id' => $into->id]);
     }
 }

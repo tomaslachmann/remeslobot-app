@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -21,6 +22,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -387,6 +389,20 @@ it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porad
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages'])
         ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time')->toContain('zeptej se ho')
         ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
+});
+
+// Živé zkoušení 11. 12. 2026 (#1930): s výčtem „jen termíny“ Bára navrhla dohodu o faktuře jako volnou větu. Výčet je
+// z registru: každá oblast, kterou nějaký úkon deklaruje, v popisu je, oblast bez úkonu ne.
+it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco pustí', function () {
+    $description = app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->description;
+    $declared = app(ActionAreas::class)->declared();
+
+    expect($declared)->toBe(['appointments', 'invoice_facts'])
+        ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, invoice_facts = věci o částce a splatnosti vystavené faktury.');
+    foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
+        expect($description)->not->toContain("{$undeclared} =");
+    }
 });
 
 it('dva druhy se stejným parametrem schéma nesloží', function () {

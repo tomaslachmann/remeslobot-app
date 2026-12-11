@@ -5,6 +5,7 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -12,6 +13,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -30,6 +32,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -58,6 +61,7 @@ use Tests\Support\Rules;
  * | výchozí dohody nové firmy (faktura bez zakázky i u zakázky) | odejde rovnou, řemeslník oznámení, krok v deníku |
  * | výchozí dohoda o faktuře ukončená, změněná na „zeptej se“, nebo „zeptej se“ jen u tohoto zákazníka | karta |
  * | výchozí dohoda o faktuře ukončená a „ve věcech o penězích jednej sama“ | karta: peníze tvrzení nepovolí |
+ * | řemeslník větou: „o faktuře sama a dej vědět“ bez dohody, „zeptej se“ místo výchozí | karta dohody `autonomy`, po schválení odejde rovnou / karta |
  * | zákazník „mluvím jen já“, i s výchozími dohodami | karta |
  * | „kolik mám zaplatit za tu fakturu?“ bez dohod (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
  * | totéž u faktury zakázky | stejně |
@@ -175,6 +179,36 @@ it('po zákazu dohody o faktuře i s dohodou jen o penězích jde odpověď s fa
         invoiceClaimEnd($facts);
         Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ALONE, 'area' => MoneyArea::NAME]));
     }],
+]);
+
+// Živé zkoušení 11. 12. 2026: věta řemeslníka o faktuře je dohoda `autonomy` v oblasti `invoice_facts`, ne volná věta;
+// jen ta po schválení bránu změní. „Zeptej se“ nahrazuje výchozí dohodu, jak by ji Bára navrhla po výpisu platných.
+it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schválení brána odpověď pustí nebo vrátí na kartu', function (bool $defaults, string $level, string $agreement, string $body) {
+    TradesmanTurns::install();
+    $id = ($this->invoice)(moved: true);
+    $facts = $defaults ? invoiceClaimDefaults($this->scene) : null;
+    if ($facts !== null) {
+        BlindFake::knows($facts, 'výchozí dohoda o faktuře; v rozhovoru ji Bára má z výpisu platných dohod ve výsledku propose_rule');
+    }
+    $this->travel(1)->minutes();
+    TradesmanTurns::ask($this->scene, 'Když se zákazník zeptá na částku nebo splatnost faktury, kterou jsem mu vystavil, řekni mu to sama a dej mi vědět.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => AutonomyKind::NAME, 'sentence' => 'Částku a splatnost vystavené faktury říkej zákazníkovi sama.', 'scope' => 'company', 'params' => ['level' => $level, 'area' => InvoiceFactsArea::NAME], 'about_price_or_discount' => false, ...($facts === null ? [] : ['supersedes' => $facts])], id: 'call_rule'),
+        Reply::withText('Potvrď to na kartě.'),
+    ]);
+    Turns::drainEvents();
+    $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [AgreeRuleCommand::NAME])->first());
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    [, $room] = ($this->ask)($id);
+    $bodies = ($this->bodies)($room);
+
+    expect(json_decode($card->payload, true)['text'])->toStartWith("Mám se tím řídit? „{$agreement}“")->toContain('Platí pro: celá firma')
+        ->and(array_column(Rules::allInEffect($this->scene->company, AutonomyKind::NAME, Rules::customer($this->scene->customerId)), 1))->toContain($agreement)
+        ->and($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith($body);
+})->with([
+    'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'],
+    'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce a splatnosti vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
 ]);
 
 // Review #1933 L1: „mluvím jen já“ drží obecně `AutonomyRules::customer()`, tabulka ticketu ho jmenuje.

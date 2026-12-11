@@ -29,6 +29,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * se nahrazují celé, takže novější zápis zastaralý návrh nepřepíše, skončí konfliktem. Text karty říká všechno,
  * co se zapíše, i co se smaže, ať řemeslník schvaluje přesně to, co na dokladu bude.
  *
+ * Údaje od zákazníka (`relay_billing_details`, #1564) nesou ve vstupu `note`: větu, odkud údaje jsou, kterou karta
+ * řekne na konci. Zápis ji nečte; řemeslník z ní pozná, že údaje neřekl on.
+ *
  * TODO(#296): text karty (obsah návrhu) je kopie osobních údajů; výmaz člověka ho musí smazat.
  */
 final readonly class SetPersonBillingDetailsCommand implements ComposesText, LabelsKind
@@ -38,22 +41,26 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
     /** Pole vstupu: člověk, verze a údaje po částech (chybějící je `null`). */
     private const array FIELDS = ['person_id', 'expected_version', 'name', 'street', 'building_number', 'city', 'postal_code', 'country', 'ico', 'dic'];
 
+    /** Nepovinná věta karty o původu údajů (#1564). */
+    private const string NOTE = 'note';
+
     /** Jak se pole údajů jmenuje na kartě, když se smaže. */
     private const array LABELS = ['name' => 'fakturační název', 'address' => 'adresa', 'ico' => 'IČO', 'dic' => 'DIČ'];
 
     public function __construct(private Actions $actions) {}
 
     /**
-     * Vstup příkazu z ověřených údajů.
+     * Vstup příkazu z ověřených údajů; `$note` je věta karty o původu údajů.
      *
      * @return array<string, mixed>
      */
-    public static function input(string $personId, int $version, BillingDetails $details): array
+    public static function input(string $personId, int $version, BillingDetails $details, ?string $note = null): array
     {
         return [
             'person_id' => $personId, 'expected_version' => $version, 'name' => $details->name,
             'street' => $details->address?->street, 'building_number' => $details->address?->buildingNumber, 'city' => $details->address?->city,
             'postal_code' => $details->address?->postalCode, 'country' => $details->address?->country, 'ico' => $details->ico, 'dic' => $details->dic,
+            ...($note === null ? [] : [self::NOTE => $note]),
         ];
     }
 
@@ -66,7 +73,7 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
      */
     private static function action(array $input): SetPersonBillingDetails
     {
-        PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
+        PayloadFields::only($input, self::FIELDS, [self::NOTE], 'invalid_payload');
         $part = fn (string $field): ?string => PayloadFields::nullableText($input, $field, 'invalid_payload');
 
         return new SetPersonBillingDetails(
@@ -89,11 +96,15 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
         return 'zápis fakturačních údajů';
     }
 
-    /** „Zapsat fakturační údaje? Komu: Jan Novák, +420 …. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349.“ */
+    /**
+     * „Zapsat fakturační údaje? Komu: Jan Novák, +420 …. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349.“
+     * S `note` na konci věta o původu údajů.
+     */
     public function text(array $input): ?string
     {
         try {
             [$person, $details] = self::read($input);
+            $note = array_key_exists(self::NOTE, $input) ? PayloadFields::text($input, self::NOTE, 'invalid_payload') : null;
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
@@ -104,7 +115,9 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
             ? sprintf('Smazat fakturační údaje? Komu: %s.', $person->cardLabel())
             : sprintf('Zapsat fakturační údaje? Komu: %s. Údaje: %s.', $person->cardLabel(), implode(', ', $parts));
 
-        return $parts === [] || $cleared === [] ? $text : $text.' Smaže se: '.implode(', ', array_map(fn (string $field) => self::LABELS[$field], $cleared)).'.';
+        $text = $parts === [] || $cleared === [] ? $text : $text.' Smaže se: '.implode(', ', array_map(fn (string $field) => self::LABELS[$field], $cleared)).'.';
+
+        return $note === null ? $text : "{$text} {$note}";
     }
 
     public function validate(array $input, SubjectRef $subject): void

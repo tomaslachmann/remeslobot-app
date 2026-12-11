@@ -39,7 +39,7 @@ final readonly class StorefrontTransport implements Transport
      */
     public function reaches(Recipient $recipient): bool
     {
-        return CompanyContext::run($recipient->companyId, fn () => RoomMessage::query()
+        return $recipient->roomId !== null && CompanyContext::run($recipient->companyId, fn () => RoomMessage::query()
             ->where('room_id', $recipient->roomId)
             ->where('direction', MessageDirection::Inbound)
             ->where('channel', $this->name())

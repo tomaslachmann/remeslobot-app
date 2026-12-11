@@ -13,6 +13,7 @@ namespace App\Domain\Steps;
  * `job_status_changed` změnila z věty řemeslníka stav zakázky, i vrácení omylu (#1574);
  * `job_renamed` Bára z věty řemeslníka přejmenovala zakázku, `job_site_set` uložila nebo potvrdila její adresu (#1575).
  * `job_contact_added` Bára z věty řemeslníka přidala zakázce kontaktní osobu (#1567).
+ * `appointment_moved` Bára zapsala přesun termínu domluvený mimo aplikaci; krok nese nový čas (`period`) i původní (`previous_period`) (#1913).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -34,4 +35,5 @@ enum StepChange: string
     case JobSiteSet = 'job_site_set';
     case JobStatusChanged = 'job_status_changed';
     case JobContactAdded = 'job_contact_added';
+    case AppointmentMoved = 'appointment_moved';
 }

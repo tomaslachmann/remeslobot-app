@@ -51,6 +51,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         // Termín domluvený mimo aplikaci zapíše řemeslník nebo Bára na jeho výslovný pokyn, bez karty (#1598, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
         'App\Domain\Appointments\Actions\RecordAgreedAppointment' => $people,
+        // Přesun domluvený mimo aplikaci zapíše řemeslník nebo Bára na jeho výslovný pokyn bez karty, cestou #1598 (#1913, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
+        'App\Domain\Appointments\Actions\RecordAgreedReschedule' => $people,
         'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
@@ -262,6 +264,9 @@ function approvedActionClasses(): array
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
+        // Místnost člověka pro první zprávu na zapsaný kontakt (#1921): sama nic neposílá, zprávu zařadí až `QueueMessage`
+        // se svou třídou rizika; volná jako příjem zprávy, strana zákazníka ji nezakládá nikdy (review #1924, 11. 12. 2026).
+        'App\Domain\Rooms\Actions\OpenPersonRoom' => ['customer_never', 'free'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
         'App\Domain\Rooms\Actions\RecordDemoRoom' => $settings,

@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
+use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Assistant\Tools\ReplacingCard\ReplacingCard;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -53,7 +54,7 @@ use App\Support\Time\TimeRange;
  * ({@see ReplacingCard}). S platnou dohodou o termínech kartu hned schválí dohoda ({@see CardByAgreement}; zakladatel
  * 8. 12. 2026 k úkonům termínů z jeho pokynu: „Vše do termínů (Doporučeno)“) a provede se tentýž řetěz jako po ťuknutí.
  * Lhůtu, do kdy zákazník nový čas potvrdí, dá akce přesunu z jediné definice (`OfferedTimes`).
- * TODO(#1913): přesun domluvený mimo aplikaci (i pro zákazníka, kterému není kam napsat) zapíše vlastní nástroj.
+ * Přesun domluvený mimo aplikaci (i pro zákazníka, kterému není kam napsat) zapíše {@see RecordAgreedRescheduleTool} (#1913).
  * Kód hlídá jeho slova ({@see HisWordsInTurn}), termín a stav ({@see MovableAppointment}), volný čas, dosažitelnost
  * zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText}) a zprávu proti jeho slovům ({@see DictationCheck}).
  *
@@ -63,14 +64,14 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 {
     public const string NAME = 'reschedule_appointment';
 
-    private const string DESCRIPTION = 'Přesune termín na jiný čas a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho přesuneš („přesuň Nováka na čtvrtek na deset“). Vznikne karta se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, nový čas čeká, až ho zákazník potvrdí, a zpráva odejde. Původní termín platí, dokud zákazník nový nepotvrdí. '
+    private const string DESCRIPTION = 'Přesune termín na jiný čas a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho přesuneš („přesuň Nováka na čtvrtek na deset“). Vznikne karta se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, nový čas čeká, až ho zákazník potvrdí, a zpráva odejde. Původní termín platí, dokud zákazník nový nepotvrdí. Když řekne, že přesun má se zákazníkem už domluvený, tohle nevolej a zapiš ho přes '.RecordAgreedRescheduleTool::NAME.'. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. parts nového času pošli stejně jako u record_agreed_appointment. '
         .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: v 1. osobě, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá. '
         .'Když je nový čas obsazený, řekni mu s čím a podle get_free_time mu nabídni volno.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín přesuneš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
 
-    public const string UNREACHABLE = OfferAppointmentTool::NOT_RAISED.'Tomuhle zákazníkovi teď nemáš kam napsat, takže mu přesun nabídnout nejde. Řekni to řemeslníkovi; termín zůstává v původním čase.';
+    public const string UNREACHABLE = OfferAppointmentTool::NOT_RAISED.'Tomuhle zákazníkovi teď nemáš kam napsat, takže mu přesun nabídnout nejde. Přesun zapiš jako domluvený přes '.RecordAgreedRescheduleTool::NAME.' (stejný termín a čas) a řekni řemeslníkovi, že zákazníkovi to nenapíšeš.';
 
     public const string READY = 'Karta je u něj. Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až kartu schválí, nový čas počká na zákazníka a zpráva odejde. Jednou větou: '.CardAnswerHints::ON_CARD_OR_HERE;
 

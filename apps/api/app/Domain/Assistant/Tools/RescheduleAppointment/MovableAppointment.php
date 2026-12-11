@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
+use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\HoldForCustomer\HoldForCustomerCommand;
 use App\Support\Time\TimeRange;
@@ -18,10 +19,10 @@ use App\Support\Time\Timezone;
 
 /**
  * Termín z `appointment_id`, který řemeslník chce přesunout (#1601), a jeho nový čas: jediné místo, kde ho najde
- * nástroj {@see RescheduleAppointmentTool} (přesun kartou se zprávou; TODO(#1913): i přesun domluvený mimo aplikaci)
- * a kde se po pravdě řekne, proč přesunout nejde. Přesunout jde domluvený termín a nabídku čekající na zákazníka; stav
- * rozřadí {@see CalledAppointment} s texty přesunu. Který termín a čas myslí, určí model (ADR 0041); čas se převede
- * stejně jako zápis domluveného ({@see AgreedParts}). Texty jsou pro model. TODO(#746): texty bez evalu.
+ * nástroj {@see RescheduleAppointmentTool} (přesun kartou se zprávou) i {@see RecordAgreedRescheduleTool} (přesun domluvený
+ * mimo aplikaci, #1913) a kde se po pravdě řekne, proč přesunout nejde. Přesunout jde domluvený termín a nabídku čekající
+ * na zákazníka; stav rozřadí {@see CalledAppointment} s texty přesunu. Který termín a čas myslí, určí model (ADR 0041);
+ * čas se převede stejně jako zápis domluveného ({@see AgreedParts}). Texty jsou pro model. TODO(#746): texty bez evalu.
  */
 final class MovableAppointment
 {
@@ -57,15 +58,15 @@ final class MovableAppointment
     }
 
     /**
-     * Části nového času termínu, volné pro jeho pracovníka (čas termínu samého a jeho původního se nepočítá), nebo
-     * instruktivní chyba: chyba času z {@see AgreedParts}, čas, který už začal, nebo obsazený čas s větami nabídky
-     * ({@see RecordAgreedAppointmentTool::taken()}). Čte v kontextu firmy volajícího.
+     * Části nového času termínu nabízeného zákazníkovi, volné pro jeho pracovníka (čas termínu samého a jeho původního se
+     * nepočítá), nebo instruktivní chyba: chyba času z {@see AgreedParts}, čas, který už začal, nebo obsazený čas s větami
+     * nabídky. Čte v kontextu firmy volajícího.
      *
      * @return non-empty-list<TimeRange>|string
      */
     public static function during(Appointment $appointment, mixed $parts, Timezone $timezone, string $companyId): array|string
     {
-        $during = app(AgreedParts::class)->of($appointment->kind, $parts, $appointment->worker_user_id, $timezone);
+        $during = self::parts($appointment, $parts, $timezone);
         if (is_string($during)) {
             return $during;
         }
@@ -74,11 +75,47 @@ final class MovableAppointment
         } catch (Rejection) {
             return self::PASSED;
         }
+
+        return self::free($appointment, $during, $companyId, OfferAppointmentTool::TIME_TAKEN, OfferAppointmentTool::COLLIDES);
+    }
+
+    /**
+     * Části nového času přesunu už domluveného se zákazníkem: jako {@see self::during()}, jen minulý čas projde (zpětný
+     * zápis, zakladatel 11. 12. 2026: „Ano, zpětný zápis má jít (Doporučeno)“) a obsazený čas má věty zápisu domluveného
+     * termínu ({@see RecordAgreedAppointmentTool}). Čte v kontextu firmy volajícího.
+     *
+     * @return non-empty-list<TimeRange>|string
+     */
+    public static function agreed(Appointment $appointment, mixed $parts, Timezone $timezone, string $companyId): array|string
+    {
+        $during = self::parts($appointment, $parts, $timezone);
+
+        return is_string($during) ? $during : self::free($appointment, $during, $companyId, RecordAgreedAppointmentTool::TIME_TAKEN, RecordAgreedAppointmentTool::COLLIDES);
+    }
+
+    /**
+     * Části nového času v druhu termínu a pro jeho pracovníka, nebo chyba času z {@see AgreedParts}.
+     *
+     * @return non-empty-list<TimeRange>|string
+     */
+    private static function parts(Appointment $appointment, mixed $parts, Timezone $timezone): array|string
+    {
+        return app(AgreedParts::class)->of($appointment->kind, $parts, $appointment->worker_user_id, $timezone);
+    }
+
+    /**
+     * Čas volný pro pracovníka termínu, nebo věta obsazeného času ({@see RecordAgreedAppointmentTool::taken()}).
+     *
+     * @param  non-empty-list<TimeRange>  $during
+     * @return non-empty-list<TimeRange>|string
+     */
+    private static function free(Appointment $appointment, array $during, string $companyId, string $timeTaken, string $collides): array|string
+    {
         try {
             HoldForCustomerCommand::ensureFree($appointment->worker_user_id, $during, $appointment->ownTimeIds());
         } catch (Rejection $rejection) {
             // `ensureFree()` odmítá jen obsazený čas; jiný důvod řekne po pravdě.
-            return RecordAgreedAppointmentTool::taken($rejection->reasonCode, $rejection->data, $companyId, OfferAppointmentTool::TIME_TAKEN, OfferAppointmentTool::COLLIDES)
+            return RecordAgreedAppointmentTool::taken($rejection->reasonCode, $rejection->data, $companyId, $timeTaken, $collides)
                 ?? self::NOT_MOVED.$rejection->getMessage();
         }
 

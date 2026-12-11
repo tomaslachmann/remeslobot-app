@@ -3,9 +3,13 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Actions\OpenPersonRoom;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -17,10 +21,13 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
+use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -330,4 +337,40 @@ it('první zpráva parťáka po zprávě řemeslníka v témž kanálu oznámen�
     Outbound::dispatch('2026-11-03 10:04');
 
     expect(Outbound::message($room['company'], $handoff->id)->ai_disclosure)->toBeTrue();
+});
+
+it('místnost člověka, který ještě nenapsal (#1921): vybranou SMS zpráva odejde na zapsané číslo, bez volby neprojde', function () {
+    Outbound::at('2026-11-03 10:00');
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $opened = CompanyActions::run($company, new OpenPersonRoom(People::create($company, 'Jan Novák', '+420731000111')));
+    $room = ['token' => $token, 'company' => $company, 'room' => (string) $opened->data['room_id']];
+
+    $default = writeMyself($this, $room, ['text' => 'Bez volby.'])->assertUnprocessable();
+    $sms = writeMyself($this, $room, ['text' => 'Dobrý den, ozývám se.', 'channel' => 'sms'])->assertCreated();
+    Outbound::dispatch('2026-11-03 10:02');
+    $sent = Outbound::message($company, $sms->json('id'));
+
+    // Vybraný kanál bez „jen doručitelným“ (odpověď z karty) do místnosti bez vstupu nejde: první zprávu má jen výslovná volba.
+    $unchecked = app(CustomerOutbox::class)->send(Actor::tradesman($company->id, Proposals::tradesman($company)), $room['room'], new TradesmanText('Bez kontroly.'), InitiatedBy::Tradesman, 'bez-kontroly', via: 'sms');
+
+    expect($default->json('code'))->toBe('no_reply_channel')
+        ->and($unchecked->rejectionCode(''))->toBe('no_reply_channel')
+        ->and([$sent->channel, $sent->reply_to_id, $sent->status])->toBe(['sms', null, OutboundStatus::Sent])
+        ->and(writeMyselfSms())->toBe(['Dobrý den, ozývám se.']);
+});
+
+it('kontaktní osoba napsala SMS do místnosti zákazníka bez čísla: SMS jde jí, ne zákazníkovi místnosti', function () {
+    Outbound::at('2026-11-03 10:00');
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $email = Rooms::receive($company, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Kolik stojí podlaha?', senderAddress: 'novak@example.cz'));
+    Rooms::sms($company, '+420731000111', 'Píšu za manžela.', roomPersonId: $email->senderPersonId);
+    $room = ['token' => $token, 'company' => $company, 'room' => (string) $email->roomId];
+
+    $sms = writeMyself($this, $room, ['text' => 'Dobrý den, ozvu se.', 'channel' => 'sms'])->assertCreated();
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect($sms->json('channel'))->toBe('sms')
+        ->and(writeMyselfSms())->toBe(['Dobrý den, ozvu se.']);
 });

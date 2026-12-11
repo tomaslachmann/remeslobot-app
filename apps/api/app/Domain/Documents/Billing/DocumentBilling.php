@@ -82,7 +82,26 @@ final class DocumentBilling
      */
     public static function issuedFactsOfJob(string $jobId, LocalDate $today): array
     {
-        $documents = self::issuedForJobs([$jobId]);
+        return self::issuedFacts(self::issuedForJobs([$jobId]), $today);
+    }
+
+    /**
+     * Vystavené doklady bez zakázky na člověka `$personId` ({@see self::issuedForPerson()}) v tvaru
+     * {@see self::issuedFactsOfJob()}; čte je zákazník o svých fakturách bez zakázky (#1919).
+     *
+     * @return list<array{id: string, doc_type: string, number: string, state: string}>
+     */
+    public static function issuedFactsForPerson(string $personId, LocalDate $today): array
+    {
+        return self::issuedFacts(self::issuedForPerson($personId), $today);
+    }
+
+    /**
+     * @param  list<Document>  $documents
+     * @return list<array{id: string, doc_type: string, number: string, state: string}>
+     */
+    private static function issuedFacts(array $documents, LocalDate $today): array
+    {
         if ($documents === []) {
             return [];
         }

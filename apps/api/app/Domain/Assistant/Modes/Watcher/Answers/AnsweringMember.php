@@ -32,7 +32,7 @@ use Illuminate\Support\Str;
  */
 final readonly class AnsweringMember
 {
-    public function __construct(private AnsweredCards $answered, private ProposalTypes $types, private ProposalSubjects $subjects) {}
+    public function __construct(private AnsweredCards $answered, private ProposalTypes $types, private ProposalSubjects $subjects, private TurnOrigins $origins) {}
 
     /** ID člena, za kterého smí volání nad zakázkou `$jobId` po odpovědi na kartu `$cardId` jednat, nebo `null`. */
     public function of(AssistantTurn $turn, string $cardId, string $jobId): ?string
@@ -59,8 +59,7 @@ final readonly class AnsweringMember
             && $this->types->find($card->type) instanceof AnswerCuesThinkingType
             && $card->answered_by !== null
             && ! Answer::byAgreement($card->answer ?? [])
-            // Port z kontejneru až tady: původ tahu závisí na registru režimů, a tedy i na Hlídači.
-            && $card->turn_id !== null && app(TurnOrigins::class)->fromThinking($card->turn_id);
+            && $card->turn_id !== null && $this->origins->fromThinking($card->turn_id);
     }
 
     /** Karta nad zakázkou `$jobId`, nebo nad místností jejího zákazníka (zákazník bez místnosti ji nemá). */

@@ -84,19 +84,24 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
 
     /**
      * Nový čas termínu podle přechodu `$transition`, který volající vybral automatem: tahle akce za stranu aktéra,
-     * {@see RescheduleForCustomer} za stranu zákazníka (#1605). Jediné místo zápisu jiného času i přesunu domluveného termínu.
+     * {@see RescheduleForCustomer} za stranu zákazníka (#1605) a {@see RecordAgreedReschedule} pro přesun už domluvený mimo
+     * aplikaci (#1913). Jediné místo zápisu jiného času i přesunu domluveného termínu. Čas už domluvený (`$alreadyAgreed`)
+     * smí být i minulý, zpětný zápis jde ({@see OfferedTimes::agreed()}); nabízený čas musí být před sebou.
      *
      * @param  list<TimeRange>  $during
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false): array
+    public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false, bool $alreadyAgreed = false): array
     {
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds());
+        $offered = app(OfferedTimes::class);
+        [$times, $deadline] = $alreadyAgreed
+            ? $offered->agreed($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds())
+            : $offered->check($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds());
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);

@@ -41,6 +41,8 @@ const TOOL_ARGUMENTS = [
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
+    // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
+    'assign_document_to_job' => ['document_number', 'job_id'],
     // Kalkulačka (#1890): jen režim řemeslníka, čisté počítání z částek, žádný zákazník ani místnost.
     'calculate' => ['amounts', 'operation', 'quantity'],
     // Řemeslník i zákazník (#1896): čisté počítání s daty v pásmu firmy, žádný zákazník ani místnost.

@@ -9,9 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Doklady zákazníka (#1879): na kteroukoli jeho zakázku i přímo na něj bez zakázky (`person_id`, ADR 0002). Jediné
  * místo, kde se doklady hledají podle zákazníka; zákazníka jednoho dokladu dává {@see DocumentCustomer}.
- *
- * TODO(#1882): po sloučení lidí zůstává vystavený doklad bez zakázky na sloučeném záznamu (převod `person_id` na
- * výsledného člověka chybí), takže ho čtení přes výsledného člověka nenajde.
  */
 final class CustomerDocuments
 {

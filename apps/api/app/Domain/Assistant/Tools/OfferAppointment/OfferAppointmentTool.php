@@ -55,7 +55,7 @@ use App\Support\Time\TimeRange;
  * Výslovný pokyn hlídá {@see HisWordsInTurn} (`said`), čas převádí {@see AgreedParts} stejně jako `record_agreed_appointment`.
  * Čas domluveného termínu i čas čekající žádosti jiného zákazníka kartu nezaloží (zakladatel 4. 12. 2026: „Odmítnout
  * a zeptat (Doporučeno)“); totéž hlídá provedení. Zákazník, kterému není kam napsat, kartu nedostane a Bára nabídne
- * zápis jako domluvený. Text píše Bára se zástupným místem času ({@see OfferedTimeText}) a před kartou se porovná
+ * zápis jako domluvený; kdo ještě nenapsal, dostane zprávu na zapsaný kontakt (#1926). Text píše Bára se zástupným místem času ({@see OfferedTimeText}) a před kartou se porovná
  * s jeho slovy jako zpráva na jeho pokyn ({@see DictationCheck}).
  *
  * TODO(#1600): mobil zatím kartu ukáže jen větou karty, proto nese celé znění zprávy; čas termínu na kartě doplní #1600.
@@ -194,8 +194,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
             return self::NOT_RAISED.$during;
         }
         $customer = Person::query()->find(JobCustomer::of($jobId));
-        $room = app(ReachableRoom::class)->of($customer?->id);
-        if ($customer === null || $room === null) {
+        if ($customer === null || ! app(ReachableRoom::class)->reaches($customer->id)) {
             return self::UNREACHABLE;
         }
         try {
@@ -210,6 +209,12 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         }
         $hold = HoldForCustomerCommand::input($jobId, $worker, $kind, array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during));
         $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
+        // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
+        // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
+        $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
+        if ($room === null) {
+            return self::UNREACHABLE;
+        }
 
         return [new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),

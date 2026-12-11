@@ -98,7 +98,10 @@ it('dva se stejným jménem, pak „ten s telefonem 602…“: kontakt správné
 it('návštěvy: kandidáti, pak jeden z nich: list_visits s person_id z paměti', function () {
     $first = RecordTools::customer($this->scene, 'Marie Horáková', '+420777000011', 'Kotel Dejvice');
     $second = RecordTools::customer($this->scene, 'Marie Horáková', '+420602000022', 'Kotel Břevnov');
+    // Proběhlá návštěva se zakládá v čase před ní (nabídnout se dá jen budoucí čas); pak je „teď“ zpět.
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $first->agreed(Appointments::slot('2026-11-16 08:00'));
+    $this->travelTo(Appointments::at('2026-11-23 10:00'));
     ToolMemories::say($this->scene, 'Kdy jsem byl u Horákové?', Reply::withToolCall(VisitsTool::NAME, ['name' => 'Horáková']));
     ($this->secondMessage)();
 

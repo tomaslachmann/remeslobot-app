@@ -123,7 +123,7 @@ it('payment_id z paměti je mezitím stornovaná: chyba s aktuálním výpisem, 
     [$text, $error] = ReplyTurns::results($model)[0];
     expect($error)->toBeTrue()
         ->and($text)->toStartWith(explode('%s', sprintf(ReversalTarget::GONE, $fiveHundred, '%s'))[0])
-        ->and(explode('Platné platby na zakázce: ', $text)[1])->toContain($thousand)->not->toContain($fiveHundred)
+        ->and(explode('Platné platby: ', $text)[1])->toContain($thousand)->not->toContain($fiveHundred)
         ->and(($this->cards)(ReversePaymentCommand::NAME))->toBe([])
         ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toHaveCount(2);
 });

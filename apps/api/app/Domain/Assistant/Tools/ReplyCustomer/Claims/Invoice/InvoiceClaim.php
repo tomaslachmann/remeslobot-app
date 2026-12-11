@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice;
+
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\BillingState;
+use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\CustomerDocuments;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Support\Time\SpokenTime;
+use Illuminate\Support\Str;
+
+/**
+ * Tvrzení `invoice` (#1919): Bára zákazníkovi řekne částku a splatnost jeho vystavené faktury, u zakázky i bez
+ * zakázky. Oporu dá jen vystavený doklad zákazníka místnosti ({@see ScriptContent::$personId}) podle
+ * {@see CustomerDocuments::of()}, firma je vždy z tahu; cizí doklad oporu nedá. Částku k úhradě, měnu a splatnost
+ * bere kód z platebních údajů zapečetěného dokladu ({@see IssuedPayment}, týž zdroj jako zpráva o vystavené faktuře,
+ * QR a ISDOC), stav úhrady a zbytek z {@see DocumentBilling::balances()}; nic se tu nepočítá.
+ *
+ * Doklad bez vlastní úhrady (stav `none`: koncept, dobropis) oporu nedá. Aby na „kolik mám zaplatit“ nezazněla celá
+ * částka, když už něco přišlo, fráze k částce a splatnosti přidá zbytek ze zůstatku (review #1923 B1, L2): po části
+ * úhrady nebo dobropisu „k úhradě zbývá X“, u uhrazené, celé dobropisované i přeplacené faktury „k úhradě už nic
+ * nezbývá“. Bez úhrady jen částka a splatnost.
+ *
+ * Bez opory tah nekončí: Bára dostane radu zjistit doklady nástrojem. Rada je pro neznámý i cizí doklad stejná, o cizím
+ * nic neprozradí. Třída rizika jako u nabídky (`quote`) a ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
+ * sama (Recommended)“. Tvrzení ale nemá oblast v registru oblastí, takže ho dohoda nepovolí a odpověď s fakturou jde
+ * dnes vždy na kartu (review #1923 L1; jestli má oblast dostat, rozhodne zakladatel).
+ */
+final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
+{
+    public const string NAME = 'invoice';
+
+    public const string UNKNOWN = 'Tenhle doklad u tohoto zákazníka neznám nebo nemá vlastní úhradu, nic neodešlo. Jeho faktury zjisti přes get_job_details u zakázky nebo přes list_documents_without_job.';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function idKey(): string
+    {
+        return 'invoice_id';
+    }
+
+    public function schema(): array
+    {
+        return StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => [self::NAME]],
+            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč se splatností 5. prosince“, a když už se platilo, i kolik k úhradě zbývá. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
+        ]);
+    }
+
+    public function support(array $claim, ScriptContent $script): ?array
+    {
+        $billed = $this->billed($claim, $script);
+        if ($billed === null) {
+            return null;
+        }
+        [$payment, $state, $outstanding, $id] = $billed;
+
+        return [
+            'id' => $id,
+            'number' => $payment->documentNumber,
+            'state' => $state->value,
+            'total' => SpokenAmount::of($payment->payable, $payment->currency),
+            'outstanding' => SpokenAmount::of($outstanding, $payment->currency),
+            'due_date' => (string) $payment->dueDate,
+        ];
+    }
+
+    public function phrase(array $claim, ScriptContent $script): ?string
+    {
+        $billed = $this->billed($claim, $script);
+        if ($billed === null) {
+            return null;
+        }
+        [$payment, , $outstanding] = $billed;
+        $phrase = SpokenAmount::of($payment->payable, $payment->currency).' se splatností '.SpokenTime::date($payment->dueDate);
+
+        return match (true) {
+            $outstanding <= 0 => $phrase.', k úhradě už nic nezbývá',
+            $outstanding < $payment->payable => $phrase.', k úhradě zbývá '.SpokenAmount::of($outstanding, $payment->currency),
+            default => $phrase,
+        };
+    }
+
+    public function retryAdvice(array $claim, ScriptContent $script): string
+    {
+        return self::UNKNOWN;
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    /** Bez opory nikdy nekončí: rada {@see retryAdvice()} má přednost. */
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Platební údaje, stav úhrady, zbytek v haléřích a id vystaveného dokladu zákazníka místnosti s vlastní úhradou;
+     * jinak `null`. Koncept odmítne stav úhrady `none` stejně jako dobropis, filtr stavu dokladu by byl navíc
+     * (mutace review #1923). Čte ve firmě z kontextu volajícího.
+     *
+     * @param  array<string, mixed>  $claim
+     * @return array{IssuedPayment, BillingState, int, string}|null
+     */
+    private function billed(array $claim, ScriptContent $script): ?array
+    {
+        $id = $claim['invoice_id'] ?? null;
+        if (! is_string($id) || ! Str::isUuid($id) || $script->personId === null) {
+            return null;
+        }
+        $document = CustomerDocuments::of(Document::query()->whereKey(strtolower($id)), $script->personId)->first();
+        $balance = $document === null ? null : DocumentBilling::balances([$document], Company::current()->today())[$document->id];
+        if ($document === null || $balance === null || $balance['state'] === BillingState::None) {
+            return null;
+        }
+
+        return [IssuedPayment::of($document), $balance['state'], $balance['outstanding'], $document->id];
+    }
+}

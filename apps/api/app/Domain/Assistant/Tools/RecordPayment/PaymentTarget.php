@@ -17,11 +17,13 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Support\Tenancy\UserContext;
 
 /**
- * Z volání `record_payment` ověřený vstup platby (#52 část B): doklad k úhradě zakázky, částka, okamžik a ID zprávy
- * řemeslníka, ze které platba pochází. Jen pro vlastníka: členovi nic z peněz neukáže („Finance jen majitel“). Co
+ * Z volání `record_payment` ověřený vstup platby (#52 část B): doklad k úhradě zakázky, nebo zákazníka i bez zakázky
+ * ({@see JobDocumentChoice::owner()}, #1904), částka, okamžik a ID zprávy řemeslníka, ze které platba pochází. Jen pro vlastníka: členovi nic z peněz neukáže („Finance jen majitel“). Co
  * neprojde, vrátí jako radu modelu: přeplatek se zeptá zpět, zakázka bez dokladu nabídne fakturu (zakladatel
  * 23. 11. 2026, #52). Volá se v kontextu firmy tahu.
  *
@@ -35,16 +37,19 @@ final class PaymentTarget
     public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_DOCUMENT = self::NOT_RECORDED.'zakázka nemá vystavený doklad k úhradě a platba vždy patří k dokladu. Nabídni řemeslníkovi, že připravíš fakturu nebo zálohovou fakturu.';
+    public const string NO_OWNER = self::NOT_RECORDED.JobDocumentChoice::NO_OWNER;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string PAID = self::NOT_RECORDED.'doklady zakázky jsou uhrazené, nic na nich nezbývá. Zeptej se řemeslníka, ke které práci platba patří.';
+    public const string NO_DOCUMENT = self::NOT_RECORDED.'vystavený doklad k úhradě tu není a platba vždy patří k dokladu. Nabídni řemeslníkovi, že připravíš fakturu nebo zálohovou fakturu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = self::NOT_RECORDED.'zakázka má víc dokladů k úhradě: %s. Zeptej se řemeslníka, ke kterému platba patří, a pošli jeho document_number.';
+    public const string PAID = self::NOT_RECORDED.'vystavené doklady jsou uhrazené, nic na nich nezbývá. Zeptej se řemeslníka, ke které práci platba patří.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string UNKNOWN = self::NOT_RECORDED.'doklad %s mezi doklady k úhradě zakázky není, k úhradě je: %s. Zeptej se řemeslníka, ke kterému platba patří.';
+    public const string WHICH = self::NOT_RECORDED.'k úhradě je víc dokladů: %s. Zeptej se řemeslníka, ke kterému platba patří, a pošli jeho document_number.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string UNKNOWN = self::NOT_RECORDED.'doklad %s mezi doklady k úhradě není, k úhradě je: %s. Zeptej se řemeslníka, ke kterému platba patří.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string OVERPAID = self::NOT_RECORDED.'částka je vyšší než zbytek dokladu (zbývá %s) a přeplatek se neeviduje. '
@@ -64,11 +69,11 @@ final class PaymentTarget
         if (! CompanyRoles::ownerActs($run->actor())) {
             return ToolOutcome::error(self::OWNER_ONLY);
         }
-        $jobId = JobPerson::knownJobId($call, $run->turn);
-        if ($jobId === null) {
-            return ToolOutcome::error(self::NO_JOB);
+        $owner = JobDocumentChoice::owner($call, $run->turn, self::NO_JOB, self::NO_OWNER);
+        if ($owner instanceof ToolOutcome) {
+            return $owner;
         }
-        $document = self::document($jobId, $call->input['document_number'] ?? null);
+        $document = self::document($owner, $call->input['document_number'] ?? null);
         if (! $document instanceof Document) {
             return $document;
         }
@@ -113,12 +118,12 @@ final class PaymentTarget
         return is_int($outstanding) && $outstanding > 0 ? sprintf(self::REST, SpokenAmount::of($outstanding)) : self::SETTLED;
     }
 
-    /** Doklad k úhradě zakázky: jediný, nebo ten s číslem `$number`; jinak rada modelu. */
-    private static function document(string $jobId, mixed $number): Document|ToolOutcome
+    /** Doklad k úhradě zakázky nebo zákazníka: jediný, nebo ten s číslem `$number`; jinak rada modelu. */
+    private static function document(Job|Person $owner, mixed $number): Document|ToolOutcome
     {
-        $issued = JobDocumentChoice::issued($jobId);
+        $issued = JobDocumentChoice::issuedOf($owner);
         if ($issued === []) {
-            return ToolOutcome::error(self::NO_DOCUMENT);
+            return ToolOutcome::error(JobDocumentChoice::withHint(self::NO_DOCUMENT, $owner));
         }
         $states = DocumentBilling::states($issued, Company::current()->today());
         $open = array_values(array_filter($issued, fn (Document $document) => $states[$document->id]->isOpen()));

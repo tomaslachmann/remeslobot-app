@@ -12,7 +12,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -33,8 +33,8 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Dobropis z věty řemeslníka `propose_credit_note` (#54, B2): „U Svobody jsem účtoval o hodinu víc.“ Kterou položku
- * a o kolik, pozná model z výpisu položek faktury (ADR 0041); kód najde fakturu zakázky ({@see CreditNoteTarget}),
- * spočítá částku dobropisu ({@see CreditNoteContent}) a založí kartu {@see IssueCreditNoteCommand}, kterou řemeslník
+ * a o kolik, pozná model z výpisu položek faktury (ADR 0041); kód najde fakturu zakázky, nebo zákazníka i bez
+ * zakázky ({@see CreditNoteTarget}, #1904), spočítá částku dobropisu ({@see CreditNoteContent}) a založí kartu {@see IssueCreditNoteCommand}, kterou řemeslník
  * schválí podpisem. Dobropis se vystaví až po souhlasu, nikdy rovnou. Faktura v konceptu se opravuje přímo.
  *
  * Třída nástroje je založení konceptu dobropisu (`CreateDocumentDraft`, volné za uživatele): koncept nic neposílá
@@ -53,7 +53,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     private const array REPLACING = ['document_id'];
 
     /** TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním dokladů vypustit větu, že dobropis zákazníkovi neodchází. */
-    private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře zakázky, když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
+    private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře (u zakázky, nebo na zákazníka bez zakázky), když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
         .'Položky faktury ti vypíše volání s corrections null; když jejich výpis od tohoto nástroje už máš, pošli rovnou opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
         .'Když z jeho věty nepoznáš položku nebo o kolik, zeptej se ho a nic neposílej. '
         .'Čeká-li k faktuře karta dobropisu, nová ji nahradí: pošli všechny opravy, které mají platit, v jednom volání. '
@@ -67,8 +67,9 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     public const string REPLACED = ' Nahrazená karta měla i opravy, které v nové nejsou: %s. Jestli mají platit i ty, pošli propose_credit_note znovu se všemi opravami najednou.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu)."},'
-        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo faktury, když má zakázka víc vystavených faktur; jinak null."},'
+        .'"job_id":{"type":["string","null"],"description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu); null, když faktura zakázku nemá."},'
+        .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho faktury. Jinak null."},'
+        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo faktury, když je vystavených faktur víc; jinak null."},'
         .'"corrections":{"type":["array","null"],"description":"Opravené položky faktury; null = vypiš mi položky faktury.","items":{"type":"object","properties":{'
         .'"line":{"type":"integer","minimum":1,"description":"Číslo položky z výpisu faktury."},'
         .'"quantity":{"type":["string","null"],"description":"O kolik jednotek položky méně, jako text (\"1\", \"0.5\"); jinak null."},'
@@ -96,7 +97,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return JobPerson::ofJob($call, $turn);
+        return JobDocumentChoice::customer($call, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral

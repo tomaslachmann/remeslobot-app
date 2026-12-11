@@ -32,7 +32,7 @@ use App\Support\Tenancy\CompanyContext;
  * (N-US4, {@see JobStatusPolicy::allowsInitial()}: uživatel firmy smí kterýkoli stav).
  *
  * Adresu ukládá stejnou cestou jako `save_job_address` ({@see GeocodedJobSite}): neověřenou, s nabídkou z mapy.
- * TODO(#1575): místo z nabídky potvrdí řemeslník opravou adresy; do té doby zůstane neověřená. Zápis poptávky jde
+ * Místo z nabídky potvrdí řemeslník opravou adresy (`update_job`, #1575); do té doby zůstane neověřená. Zápis poptávky jde
  * společným {@see EnquiryBriefWrite}. Adresa i zápis mají vlastní klíč odvozený z klíče volání, obnovený tah je přehraje.
  *
  * Zákazníka posílá model jako `person_id` z hledání ({@see PersonTargets::byId()}); člověka nezakládá.

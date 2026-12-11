@@ -184,6 +184,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
+    // Jen režim řemeslníka (#1575): zakázku ověří kód ve firmě tahu (RLS), zákazníka dává zakázka, ne model; místnost neurčuje.
+    'update_job' => ['address', 'job_id', 'place_id', 'title'],
     'update_job_brief' => ['about', 'job_id', 'open'],
     // Jen porada Hlídače (#263): druh a ID člověka (místnost) nebo zakázky, nad kterými se má zamyslet jejich vlastní tah.
     // Je to jediný nástroj, kde model subjekt jmenuje; kód ověří, že je ve firmě tahu, a nic neposílá (třída rizika Free).

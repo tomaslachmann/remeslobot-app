@@ -36,6 +36,9 @@ final class TestTransport implements Transport
     /** Kód důvodu, se kterým poskytovatel zprávu při odeslání odmítne (`$send = 'failed'`). */
     public static string $failure = 'rejected_by_provider';
 
+    /** Doručí testovací poskytovatel komukoli; `false` = člověku bez kontaktu nedoručí ani on (#1926). */
+    public static bool $reaches = true;
+
     public function __construct(private string $channel) {}
 
     public static function reset(): void
@@ -46,6 +49,7 @@ final class TestTransport implements Transport
         self::$lookup = 'unknown';
         self::$failure = 'rejected_by_provider';
         self::$sending = null;
+        self::$reaches = true;
     }
 
     public function name(): string
@@ -76,9 +80,9 @@ final class TestTransport implements Transport
         };
     }
 
-    /** Testovací poskytovatel doručí vždy. */
+    /** Testovací poskytovatel doručí vždy, dokud test neřekne jinak ({@see self::$reaches}). */
     public function reaches(Recipient $recipient): bool
     {
-        return true;
+        return self::$reaches;
     }
 }

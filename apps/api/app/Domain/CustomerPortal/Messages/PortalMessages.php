@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
@@ -38,8 +39,8 @@ use Throwable;
  * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), jen zprávu, kterou karta posílá jako
  * následek svého úkonu (`$followUp`), v noci podrží do rána ({@see MorningSend::holdsFollowUp()}); oznámení AI jí přidá převzetí jako
  * každé šabloně parťáka (ADR 0033). Zákazníkovi, který řekl „nepište mi“, ale neodejde (#277 a #1530, tabulka
- * chování; původ `tradesman` sám zákaz kontaktu nedrží), stejně jako zákazníkovi bez místnosti nebo kanálu, kterým
- * jde teď doručit.
+ * chování; původ `tradesman` sám zákaz kontaktu nedrží), stejně jako zákazníkovi bez kanálu, kterým jde teď doručit.
+ * Zákazník, který ještě nenapsal, ji dostane na zapsaný kontakt a místnost mu založí odeslání ({@see PersonContact}, #1921).
  *
  * Odeslání je oddělené od toho, co ho spustilo (vystavení dokladu): běží v uloženém bodě transakce, takže odmítnutí
  * ani výjimka vystavení nevrátí a nezablokuje. Odkaz se vydá jen se zprávou, která opravdu vznikne; když hranice
@@ -51,17 +52,17 @@ use Throwable;
  */
 final readonly class PortalMessages
 {
-    public function __construct(private CustomerOutbox $outbox, private PortalLinks $links, private MessageTemplates $templates, private Actions $actions) {}
+    public function __construct(private CustomerOutbox $outbox, private PortalLinks $links, private MessageTemplates $templates, private Actions $actions, private PersonContact $contact) {}
 
     /**
      * Kanál, kterým by zpráva zákazníkovi dokladu `$document` odešla bez volby ({@see CustomerOutbox::offer()}); `null`,
-     * když zákazník nemá místnost, kudy psát, nebo řekl „nepište mi“. Čte ve firmě z kontextu volajícího.
+     * když zákazníkovi není kudy psát ({@see PersonContact::offer()}), nebo řekl „nepište mi“. Čte ve firmě z kontextu volajícího.
      */
     public function defaultChannel(Document $document): ?string
     {
-        $room = RoomCustomer::roomIdOfPerson(DocumentCustomer::of($document));
+        $customer = DocumentCustomer::of($document);
 
-        return $room === null || RoomCustomer::refused($room) ? null : $this->outbox->offer($room)->replyChannel;
+        return RoomCustomer::personRefused($customer) ? null : $this->contact->offer($customer)->replyChannel;
     }
 
     /**
@@ -70,9 +71,7 @@ final readonly class PortalMessages
      */
     public function unsentReason(Document $document): string
     {
-        $room = RoomCustomer::roomIdOfPerson(DocumentCustomer::of($document));
-
-        return $room !== null && RoomCustomer::refused($room) ? PortalMessageOutcome::CUSTOMER_REFUSED : PortalMessageOutcome::NO_CONTACT;
+        return RoomCustomer::personRefused(DocumentCustomer::of($document)) ? PortalMessageOutcome::CUSTOMER_REFUSED : PortalMessageOutcome::NO_CONTACT;
     }
 
     /**
@@ -125,23 +124,24 @@ final readonly class PortalMessages
     }
 
     /**
-     * Zpráva kanálem `$channel` v uloženém bodě: zákazník bez místnosti nebo se zákazem kontaktu ji nedostane a odkaz
-     * se nevydá; odmítnutí vydání nebo hranice (i nedoručitelný kanál) a výjimka uložený bod vrátí.
+     * Zpráva kanálem `$channel` v uloženém bodě: zákazník se zákazem kontaktu ji nedostane a odkaz se nevydá; zákazníkovi
+     * bez místnosti ji založí ({@see PersonContact::room()}); odmítnutí vydání nebo hranice (i nedoručitelný kanál)
+     * a výjimka uložený bod vrátí, i se založenou místností.
      *
      * @param  Closure(): list<TemplateClaim>  $claims
      */
     private function deliver(Actor $actor, Document $document, string $templateId, string $idempotencyKey, string $channel, Closure $claims, bool $followUp): PortalMessageOutcome
     {
         $customer = DocumentCustomer::of($document);
-        $room = RoomCustomer::roomIdOfPerson($customer);
-        if ($room === null || RoomCustomer::refused($room)) {
-            return PortalMessageOutcome::unsent($this->unsentReason($document));
+        if (RoomCustomer::personRefused($customer)) {
+            return PortalMessageOutcome::unsent(PortalMessageOutcome::CUSTOMER_REFUSED);
         }
         // Okno zprávy je okno šablony; výpočet z kontejneru až tady (scoped služby, volající žije celý běh workeru).
         $waitsForWindow = $followUp && app(MorningSend::class)->holdsFollowUp((string) $actor->companyId, $this->templates->get($templateId)->sendWindow());
         // Uložený bod: odmítnutí i výjimka vrátí vydání odkazu i zprávu, transakce volajícího (vystavení) běží dál.
         DB::beginTransaction();
         try {
+            $room = $this->contact->room($actor, $customer, $idempotencyKey) ?? throw new Rejection(PortalMessageOutcome::NO_CONTACT, 'Zákazník je sloučený s jiným člověkem, místnost mu založit nejde.');
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
             $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $document->job_id, $customer, "{$idempotencyKey}:link"));
             $result = $this->outbox->send($actor, $room, $this->templates->renderLinked($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $waitsForWindow);

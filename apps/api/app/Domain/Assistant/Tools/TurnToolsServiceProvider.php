@@ -119,6 +119,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
+use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
@@ -154,6 +155,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             UpdateEnquiryBriefTool::class,
             UpdateJobBriefTool::class,
             CreateJobTool::class,
+            UpdateJobTool::class,
             ProposeRoomAssignmentTool::class,
             ReplyCustomerTool::class,
             SendCustomerTemplateTool::class,

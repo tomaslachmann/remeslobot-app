@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
+use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Steps\AssistantStep;
@@ -235,8 +236,22 @@ it('zahozený koncept dokladu je jeden krok document_draft_discarded s příkaze
         ->and($command)->toBe('App\Domain\Documents\Actions\DeleteDocumentDraft');
 });
 
+it('oprava zakázky z věty řemeslníka je krok job_renamed za přejmenování a job_site_set za adresu, bez názvu a adresy (#1575)', function () {
+    BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+    $call = fn (array $input, string $id) => Reply::withToolCall(UpdateJobTool::NAME, ['job_id' => $this->scene->jobId, 'title' => null, 'address' => null, 'place_id' => null, ...$input], id: $id);
+    ($this->say)([$call(['title' => 'Koupelna a chodba'], 'call_rename')], 'Přejmenuj to na koupelna a chodba.');
+    ($this->say)([$call(['address' => 'Lipová 14'], 'call_site')], 'Adresa je Lipová 14.');
+    $changes = array_column(($this->rows)(), 'change');
+    $commands = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->whereIn('result->change', ['job_renamed', 'job_site_set'])->get()
+        ->map(fn (AssistantStep $step) => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'))->all());
+
+    expect($changes)->toEqualCanonicalizing(['job_renamed', 'job_site_set'])
+        ->and(json_encode(($this->rows)()))->not->toContain('Lipová')->not->toContain('Koupelna')
+        ->and($commands)->toEqualCanonicalizing(['App\Domain\Jobs\Actions\RenameJob', 'App\Domain\Jobs\Actions\SetJobSite']);
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, DiscardDraftTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

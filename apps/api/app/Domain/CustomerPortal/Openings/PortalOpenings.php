@@ -19,33 +19,30 @@ use App\Support\Tenancy\CompanyContext;
 final class PortalOpenings extends NamedRegistry
 {
     /**
-     * Zákazník otevřel stránku platného odkazu `$link`: předměty, které ukazuje a které ještě otevřené nejsou, dostanou
-     * „otevřel“ akcí {@see RecordPortalOpening} za příjemce odkazu. Když je všechno otevřené, žádná akce neběží, ať
-     * každé zobrazení stránky nezakládá záznam příkazu.
+     * Zákazník otevřel stránku platného odkazu `$link` (zakázky i na člověka): předměty, které ukazuje a které ještě
+     * otevřené nejsou, dostanou „otevřel“ akcí {@see RecordPortalOpening} za příjemce odkazu. Když je všechno otevřené,
+     * žádná akce neběží, ať každé zobrazení stránky nezakládá záznam příkazu.
      */
     public function record(PortalLink $link): void
     {
-        // TODO(#1915): otevření dokladů přes odkaz na člověka (bez zakázky) se zatím nezapisuje.
-        $link->withJob(function (string $jobId) use ($link): void {
-            $actor = CompanyContext::run($link->company_id, fn () => $this->unopened($jobId) === [] ? null : app(PortalLinks::class)->actor($link));
-            if ($actor !== null) {
-                app(Actions::class)->run($actor, new RecordPortalOpening($jobId));
-            }
-        }, function (): void {});
+        $actor = CompanyContext::run($link->company_id, fn () => $this->unopened($link) === [] ? null : app(PortalLinks::class)->actor($link));
+        if ($actor !== null) {
+            app(Actions::class)->run($actor, new RecordPortalOpening($link));
+        }
     }
 
     /**
-     * Předměty, které stránka zakázky `$jobId` ukazuje a které ještě nikdo přes portál neotevřel (nemají událost
+     * Předměty, které stránka odkazu `$link` ukazuje a které ještě nikdo přes portál neotevřel (nemají událost
      * „otevřel“ svého druhu). Volá se v kontextu firmy.
      *
      * @return array<string, list<string>> jméno druhu => ID neotevřených předmětů; druh bez nich chybí
      */
-    public function unopened(string $jobId): array
+    public function unopened(PortalLink $link): array
     {
         $log = app(EventLog::class);
         $unopened = [];
         foreach ($this->all() as $opening) {
-            $shown = $opening->shown($jobId);
+            $shown = $opening->shown($link);
             $ids = array_values(array_diff($shown, array_keys($log->latestOf($opening->event(), $shown))));
             if ($ids !== []) {
                 $unopened[$opening->name()] = $ids;

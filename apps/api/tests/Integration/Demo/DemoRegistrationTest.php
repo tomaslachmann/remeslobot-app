@@ -5,7 +5,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\HardLimit;
-use App\Domain\Appointments\Actions\ConfirmAppointment;
+use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Actions\SetTradeAndRegion;
@@ -161,7 +161,7 @@ it('selhání ukázky shodí celou registraci a nenechá účet napůl', functio
     'pojmenování firmy' => [RenameCompany::class],
     'obor firmy' => [SetTradeAndRegion::class],
     'ceník' => [AddPriceListItem::class],
-    'poslední krok, potvrzení termínu' => [ConfirmAppointment::class],
+    'poslední krok, zápis domluveného termínu' => [RecordAgreedAppointment::class],
 ]);
 
 it('demo:seed pojmenuje existující účet a opakování už nic nepřejmenuje', function () {

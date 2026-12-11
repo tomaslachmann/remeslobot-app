@@ -876,8 +876,8 @@ _Avoid_: filtr, sanitizace
 ## Myšlení parťáka
 
 **Hlídač**:
-Proaktivita parťáka: režim, ve kterém parťák přemýšlí sám od sebe, aniž mu kdo napsal, v myslících tazích nad podněty a v poradách. Není to sada pravidel, která sepnou.
-_Kód_: AssistantMode::Watcher (`watcher`)
+Proaktivita parťáka: režim, ve kterém parťák přemýšlí sám od sebe, aniž mu kdo napsal, v myslících tazích nad podněty a v poradách. Není to sada pravidel, která sepnou. Je to pořád Bára, jen pracuje, když ona „spí“: sama za sebe stojí na straně zákazníka (čte i jeho text), ale když člen firmy odpoví na její kartu, krok, který na tu odpověď navazuje, udělá za něj, jako by jí to řekl v rozhovoru (ADR 0044, #1927).
+_Kód_: AssistantMode::Watcher (`watcher`), CallActor, FollowsTradesmanAnswer
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:

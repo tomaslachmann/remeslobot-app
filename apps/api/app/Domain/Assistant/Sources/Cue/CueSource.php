@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Sources\Cue;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Facts\AskedByThinking;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
+use App\Domain\Assistant\Modes\Watcher\Cues\AnsweredCards;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Starts\Cue\CueStart;
@@ -13,10 +14,7 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Events\EventLog;
-use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnOrigins;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -38,7 +36,7 @@ final readonly class CueSource implements TurnSource
 {
     public const string SOURCE = 'cue';
 
-    public function __construct(private EventLog $events, private TradesmanWords $words) {}
+    public function __construct(private AnsweredCards $answered, private TradesmanWords $words) {}
 
     public function name(): string
     {
@@ -117,7 +115,7 @@ final readonly class CueSource implements TurnSource
     }
 
     /**
-     * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3): podněty tahu, jejichž zdrojem je
+     * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3, {@see AnsweredCards}): podněty tahu, jejichž zdrojem je
      * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178) na otázku myšlení, dají podklad `tradesman_words`
      * i s časem odpovědi, o který se opře zpráva zákazníkovi. Bára tak předá, co řemeslník odpověděl na otázku Hlídače,
      * bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“). Jen výsledek `answered`: otázka
@@ -135,11 +133,8 @@ final readonly class CueSource implements TurnSource
         // Otázky myšlení, které u řemeslníka čekají a tah je kontrole nedává sám; z kontejneru až tady (původ tahu
         // závisí na registru režimů).
         $facts = app(AskedByThinking::class)->waiting($turn);
-        foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->get() as $cue) {
-            $event = $this->events->findById($cue->source_ref);
-            $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;
-            $card = $answered ? Proposal::query()->find($event->aggregateId) : null;
-            $words = $card !== null && $this->askedByThinking($card) ? $this->words->dated($card) : null;
+        foreach ($this->answered->of($turn->id) as $card) {
+            $words = $this->askedByThinking($card) ? $this->words->dated($card) : null;
             $facts = $words === null ? $facts : [...$facts, $words];
         }
 

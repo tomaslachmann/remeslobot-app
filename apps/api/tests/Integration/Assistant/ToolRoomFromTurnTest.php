@@ -197,7 +197,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1575): zakázku ověří kód ve firmě tahu (RLS), zákazníka dává zakázka, ne model; místnost neurčuje.
     'update_job' => ['address', 'job_id', 'place_id', 'title'],
     'update_job_brief' => ['about', 'job_id', 'open'],
-    // Jen režim řemeslníka (#1567): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě a vezme
+    // Jen režim řemeslníka (#1567, odebrání kartou #1922): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě a vezme
     // jeho jedinou otevřenou zakázku; kontaktní osobu `contact_person_id` čte `PersonTargets::byId` ve firmě tahu. Osoba je
     // zákazník zakázky, kterou volání určí (z `job_id`, nebo jediná otevřená zakázka zákazníka), místnost žádná.
     'update_job_contact' => ['contact_person_id', 'job_id', 'name', 'operation', 'person_id'],

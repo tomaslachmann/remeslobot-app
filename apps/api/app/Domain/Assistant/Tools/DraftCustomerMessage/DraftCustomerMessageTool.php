@@ -29,7 +29,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -222,10 +222,10 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             return $candidates === [] ? new ToolOutcome(self::NOBODY)
                 : PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
-        $room = RoomCustomer::roomIdOfPerson($person->id);
-        $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
+        // Kdo ještě nenapsal, dostane zprávu na zapsaný kontakt a místnost pro kartu mu založí karta (#1926).
+        $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
-        return $room === null || $channel === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
+        return $room === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($run, $person),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),

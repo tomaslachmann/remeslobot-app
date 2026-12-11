@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 
@@ -18,6 +19,9 @@ use App\Support\Tenancy\CompanyContext;
  * jen výslovně vybraným kanálem ({@see CustomerOutbox::send()}). Ostatní pravidla hlídá hranice odchozích zpráv beze
  * změny; zákaz kontaktu u zprávy za řemeslníka (původ `tradesman`) hranice nedrží, hlídá ho volající
  * (`PortalMessages`). Čte ve firmě z kontextu volajícího.
+ *
+ * Totéž platí pro kartu se zprávou za řemeslníka (`customer_reply`, termíny a zpráva z věty, #1926): místnost jí
+ * najde nebo založí nástroj přes {@see ReachableRoom}, kanál první zprávy určí při odeslání {@see self::firstChannel()}.
  */
 final readonly class PersonContact
 {
@@ -33,6 +37,21 @@ final readonly class PersonContact
         $channels = $this->reachable->of(new Recipient(CompanyContext::active(), $room, $personId));
 
         return new ChannelOffer($channels, $channels[0] ?? null);
+    }
+
+    /**
+     * Kanál první zprávy do místnosti `$roomId`, kde člověk ještě nenapsal: výchozí kanál jeho zapsaného kontaktu
+     * ({@see self::offer()}). `null`, když už napsal (kanál určí odpověď na jeho zprávu), místnost nemá člověka
+     * nebo mu není kudy psát.
+     */
+    public function firstChannel(string $roomId): ?string
+    {
+        $room = RoomRedirect::find($roomId);
+        if ($room === null || $room->person_id === null || $this->timeline->replyInput($room->id, null) !== null) {
+            return null;
+        }
+
+        return $this->offer($room->person_id)->replyChannel;
     }
 
     /**

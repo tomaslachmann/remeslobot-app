@@ -36,7 +36,7 @@ final readonly class UnknownToCustomer
     {
         $customer = JobCustomer::of($appointment->job_id);
 
-        return $this->reachable->of($customer) === null
+        return ! $this->reachable->reaches($customer)
             || ($appointment->state === AppointmentState::Agreed && $this->outsideApp->of($appointment->id) && $this->recordedAtOnce($appointment->id) && ! $this->messaged($customer, $appointment->id));
     }
 

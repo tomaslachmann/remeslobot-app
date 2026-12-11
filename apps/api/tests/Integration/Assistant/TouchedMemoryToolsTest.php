@@ -309,6 +309,8 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
 it('koncept bez karty: u kandidátů i u člověka, kterému nejde napsat, se vybaví, co o nich Bára ví; nikdo takový nic', function () {
     $dvorak = memoryOnTouchWriter($this->scene, 'Jan Dvořák', '+420777000004');
     $novak = People::create($this->scene->company, 'Adam Novák', '+420777000001');
+    // Bez kontaktu: se zapsaným číslem by mu zpráva šla i bez rozhovoru (#1926).
+    People::unreachable($novak);
     Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak);
     Memories::remember($this->scene->company, 'Novák chce kotel do Vánoc.', 'person', $novak);
 

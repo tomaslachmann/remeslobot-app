@@ -169,8 +169,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
     private function card(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
     {
         $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
-        $room = app(ReachableRoom::class)->of($customer?->id);
-        if ($customer === null || $room === null) {
+        if ($customer === null || ! app(ReachableRoom::class)->reaches($customer->id)) {
             return self::UNREACHABLE;
         }
         $timezone = TradesmanCalendar::timezone($run);
@@ -189,6 +188,11 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
         $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone), $text);
+        // Zákazníkovi, který ještě nenapsal, založí místnost pro kartu až karta, která může vzniknout (#1926).
+        $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
+        if ($room === null) {
+            return self::UNREACHABLE;
+        }
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => ProposeAppointmentTimeCommand::NAME, 'input' => $propose],

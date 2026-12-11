@@ -9,9 +9,12 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordingDecision;
@@ -55,6 +58,8 @@ const INVOICE_CLAIM_PHRASE = '15 130 Kč se splatností 19. listopadu';
 beforeEach(function () {
     Turns::registerTestModules();
     Proposals::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $this->scene = Appointments::scene();
 
@@ -112,18 +117,19 @@ it('faktura bez zakázky i u zakázky: odpověď jde na kartu, po schválení od
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
 
 it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že už nic', function (Closure $settle, string $rest) {
-    $id = ($this->invoice)(moved: true);
+    // Faktura u zakázky: dobropis jde jen k dokladu u téže zakázky nebo téhož člověka.
+    $id = ($this->invoice)();
     $settle($id);
 
     [, $room] = ($this->ask)($id);
 
     ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.$rest.'.');
 })->with([
-    'část zaplacená' => [fn () => fn (string $id) => invoiceClaimPay($id, 500000), ', k úhradě zbývá 10 130 Kč'],
-    'část dobropisovaná, bez platby' => [fn () => fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), ', k úhradě zbývá 14 480 Kč'],
-    'uhrazená' => [fn () => fn (string $id) => invoiceClaimPay($id, null), ', k úhradě už nic nezbývá'],
-    'celá dobropisovaná' => [fn () => fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000), ', k úhradě už nic nezbývá'],
-    'přeplacená (uhrazená a pak dobropisovaná)' => [fn () => function (string $id) {
+    'část zaplacená' => [fn (string $id) => invoiceClaimPay($id, 500000), ', k úhradě zbývá 10 130 Kč'],
+    'část dobropisovaná, bez platby' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), ', k úhradě zbývá 14 480 Kč'],
+    'uhrazená' => [fn (string $id) => invoiceClaimPay($id, null), ', k úhradě už nic nezbývá'],
+    'celá dobropisovaná' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000), ', k úhradě už nic nezbývá'],
+    'přeplacená (uhrazená a pak dobropisovaná)' => [function (string $id) {
         invoiceClaimPay($id, null);
         invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000);
     }, ', k úhradě už nic nezbývá'],

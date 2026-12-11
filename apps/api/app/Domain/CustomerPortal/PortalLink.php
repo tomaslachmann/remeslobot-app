@@ -4,20 +4,27 @@ namespace App\Domain\CustomerPortal;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Tenancy\CompanyContext;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Odkaz do portálu (CONTEXT: Odkaz do portálu, ADR 0047): osobní odkaz pro jednoho příjemce. Patří jedné zakázce
  * (příjemce je její zákazník nebo kontaktní osoba), nebo bez zakázky přímo příjemci (#1881, ADR 0002: faktura na
  * člověka). Komu odkaz patří, rozhoduje jen tahle třída ({@see self::customerId()}, {@see self::stillValid()},
- * {@see self::scope()}, {@see self::issuedDocuments()}); kroky a stránka se větví jen přes {@see self::withJob()}.
+ * {@see self::scope()}, {@see self::issuedDocuments()}, {@see self::keepAssigned()}); kroky a stránka se větví jen
+ * přes {@see self::withJob()}.
  * Token z URL tu není, jen jeho SHA-256, a ten model nevydává ven (`$hidden`).
  *
  * @property string $id
@@ -30,6 +37,9 @@ use Illuminate\Support\Carbon;
 final class PortalLink extends Model
 {
     use BelongsToCompany, HasUuids;
+
+    /** Zámek odkazů na člověka: vydání odkazu a přiřazení jeho dokladu k zakázce jdou za sebou (review #1928). */
+    private const string PERSON_LOCK = 'portal_link_person';
 
     protected $table = 'portal_links';
 
@@ -89,12 +99,16 @@ final class PortalLink extends Model
      * Platný odkaz, který vydání tohoto (neuloženého) odkazu použije místo nového, nebo `null`. Odkaz na člověka je na
      * firmu jeden: neodvolaný odkaz na téhož člověka bez zakázky, nejstarší (rozhodnutí orchestrátora 11. 12. 2026, review
      * #1917; jinak by s každou fakturou přibyl další věčný odkaz na všechny jeho faktury). Odkaz zakázky se vydává vždy
-     * nový. Volá se v kontextu firmy.
+     * nový. U odkazu na člověka bere zámek člověka do konce transakce, ať vydání nejde souběžně s
+     * {@see self::keepAssigned()} (jinak by nový odkaz přiřazený doklad nenesl). Volá se v kontextu firmy v transakci.
      */
     public function liveTwin(): ?self
     {
-        return $this->withJob(fn (): ?self => null, fn (): ?self => self::query()->whereNull('job_id')->where('person_id', $this->person_id)
-            ->whereNull('revoked_at')->oldest()->orderBy('id')->first());
+        return $this->withJob(fn (): ?self => null, function (): ?self {
+            self::lockPerson($this->person_id);
+
+            return self::query()->whereNull('job_id')->where('person_id', $this->person_id)->whereNull('revoked_at')->oldest()->orderBy('id')->first();
+        });
     }
 
     /**
@@ -108,13 +122,56 @@ final class PortalLink extends Model
 
     /**
      * Vystavené doklady, které stránka odkazu ukazuje, od nejstaršího: doklady zakázky odkazu, u odkazu na člověka
-     * jen jeho doklady bez zakázky (#1881); při sloučení lidí přejdou odkaz i doklady na výsledného (#1882). Volá se
+     * jeho doklady bez zakázky (#1881) a doklady, které ukazoval před přiřazením k zakázce ({@see self::keepAssigned()},
+     * #1918); jiné doklady té zakázky ne. Při sloučení lidí přejdou odkaz i doklady na výsledného (#1882). Volá se
      * v kontextu firmy.
      *
      * @return list<Document>
      */
     public function issuedDocuments(): array
     {
-        return $this->withJob(fn (string $jobId): array => DocumentBilling::issuedForJobs([$jobId]), fn (): array => DocumentBilling::issuedForPerson($this->person_id));
+        return $this->withJob(fn (string $jobId): array => DocumentBilling::issuedForJobs([$jobId]), fn (): array => DocumentBilling::issuedForPerson($this->person_id, $this->keptDocuments()));
+    }
+
+    /**
+     * Doklady `$documentIds` člověka `$personId` se právě přiřazují k zakázce: každý jeho neodvolaný odkaz na člověka si
+     * je zapamatuje a ukazuje je dál, i PDF a „otevřel“ (#1918, zakladatel 11. 12. 2026: „Odkaz ji ukazuje dál
+     * (Doporučeno)“). Odkaz vydaný až po přiřazení je neukáže, ten doklad nikdy nenesl. Volá se uvnitř akce přiřazení.
+     *
+     * @param  list<string>  $documentIds
+     */
+    public static function keepAssigned(string $personId, array $documentIds): void
+    {
+        self::lockPerson($personId);
+        $links = self::query()->whereNull('job_id')->where('person_id', $personId)->whereNull('revoked_at')->get(['id', 'company_id']);
+        $rows = [];
+        foreach ($links as $link) {
+            foreach ($documentIds as $documentId) {
+                $rows[] = ['id' => (string) Str::uuid7(), 'company_id' => $link->company_id, 'portal_link_id' => $link->id, 'document_id' => $documentId, 'created_at' => now()];
+            }
+        }
+        DB::table('portal_link_documents')->insert($rows);
+    }
+
+    /**
+     * Doklady, které si odkaz zapamatoval při přiřazení k zakázce ({@see self::keepAssigned()}), a opravné doklady
+     * k nim, i vystavené až po přiřazení (rozhodnutí orchestrátora 11. 12. 2026, review #1928: zbytek k úhradě
+     * faktury je počítá, tak je zákazník musí vidět); jiné doklady zakázky ne. Jen dokud je příjemce dál zákazníkem
+     * té zakázky: změna zákazníka zakázky je z odkazu vezme (fail-closed).
+     *
+     * @return Builder<Document>
+     */
+    private function keptDocuments(): Builder
+    {
+        $kept = DB::table('portal_link_documents')->where('portal_link_id', $this->id)->select('document_id');
+
+        return CustomerDocuments::of(Document::query()->where(fn (Builder $documents) => $documents
+            ->whereIn('id', $kept)->orWhereIn('original_document_id', $kept)), $this->person_id);
+    }
+
+    /** Zámek odkazů na člověka `$personId` do konce transakce ({@see self::PERSON_LOCK}). */
+    private static function lockPerson(string $personId): void
+    {
+        TransactionLock::acquire(self::PERSON_LOCK, CompanyContext::active().':'.strtolower($personId));
     }
 }

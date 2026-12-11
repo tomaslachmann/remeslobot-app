@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTo
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
+use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Steps\AssistantStep;
@@ -34,6 +35,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\People;
 
 /*
  * Šev 1 (#1606): přímý zápis nástroje, který prošel (obsazeno, nepřítomnost, zrušení záznamu v kalendáři), je v deníku
@@ -251,8 +253,24 @@ it('oprava zakázky z věty řemeslníka je krok job_renamed za přejmenování 
         ->and($commands)->toEqualCanonicalizing(['App\Domain\Jobs\Actions\RenameJob', 'App\Domain\Jobs\Actions\SetJobSite']);
 });
 
+it('kontaktní osoba zakázky z věty řemeslníka je krok job_contact_added bez jména; podruhé krok nepřibude (#1567)', function () {
+    $jana = People::create($this->firm, 'Jana Nováková', '603111222', []);
+    BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+    BlindFake::knows($jana, 'člověk z přípravy testu; Bára by ho měla z record_person, test ten krok vynechává');
+    $call = fn (string $id) => Reply::withToolCall(UpdateJobContactTool::NAME, ['operation' => 'add', 'job_id' => $this->scene->jobId, 'name' => null, 'person_id' => null, 'contact_person_id' => $jana], id: $id);
+    ($this->say)([$call('call_contact')], 'Za Nováka u koupelny píše jeho žena Jana.');
+    ($this->say)([$call('call_contact_again')], 'Jana za něj píše, jak jsem říkal.');
+    $rows = ($this->rows)();
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'job_contact_added')->sole());
+    $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
+
+    expect(array_column($rows, 'change'))->toBe(['job_contact_added'])
+        ->and(json_encode($rows))->not->toContain('Jana')
+        ->and($command)->toBe('App\Domain\Jobs\Actions\AddJobContact');
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME, UpdateJobContactTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

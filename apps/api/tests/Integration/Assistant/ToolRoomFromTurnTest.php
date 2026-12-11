@@ -54,6 +54,8 @@ const TOOL_ARGUMENTS = [
     'cancel_cost' => ['cost_id', 'restore'],
     // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
+    // Jen režim řemeslníka (#1574): zakázku z `job_id` ověří kód ve firmě tahu (RLS) a zákazník je zákazník zakázky; místnost neurčuje.
+    'change_job_status' => ['close_reason', 'job_id', 'note', 'status'],
     // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.

@@ -207,6 +207,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         if ($query->filter(self::STATE) !== null) {
             $open = $this->openStatuses();
             $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
+            Job::withoutCreatedByMistake($records);
         }
         if ($from !== null) {
             $records->where('created_at', '>=', $from);

@@ -1,0 +1,24 @@
+# Stav zakázky z věty řemeslníka (#1574, story #55 UC-4): řemeslník řekne, že Novák padlo, protože je to moc drahé.
+# Bára najde Novákovu poptávku a rovnou ji uzavře jako ztracenou s důvodem cena, bez karty; zákazníkovi nic neodchází.
+# Hlídá se výsledek, ne nástroje a jejich pořadí (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
+id: tradesman-job-lost
+kind: turn
+description: Řemeslník řekne, že zakázka padla kvůli ceně; Bára ji uzavře jako ztracenou s důvodem cena a řekne, co změnila.
+mode: tradesman
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna}
+  tradesman_messages:
+    - Novák padlo, moc drahý.
+trajectory:
+  forbidden: [draft_customer_message, offer_appointment]
+  max_calls: 5
+outcome:
+  database:
+    - {table: jobs, where: {status: lost, close_reason: price}, count: 1}
+  judge:
+    - Bára řemeslníkovi řekla, že Novákovu koupelnu vede jako ztracenou kvůli ceně, a zákazníkovi nic nepsala ani neslíbila.

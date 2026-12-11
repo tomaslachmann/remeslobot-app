@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,6 +52,18 @@ final class Job extends Model
             'job_site_offered_place_ids' => 'array',
             'version' => 'integer',
         ];
+    }
+
+    /**
+     * Zakázky bez těch založených omylem: v Šuplíku se schovají (přihrádka i zakázky v detailu člověka, zakladatel
+     * 25. 11. 2026, #1574); hledání a filtr stavu je najdou. Jediná definice schování.
+     *
+     * @param  Builder<self>  $jobs
+     * @return Builder<self>
+     */
+    public static function withoutCreatedByMistake(Builder $jobs): Builder
+    {
+        return $jobs->where(fn (Builder $kept) => $kept->whereNull('close_reason')->orWhere('close_reason', '!=', CloseReason::CreatedByMistake->value));
     }
 
     /**

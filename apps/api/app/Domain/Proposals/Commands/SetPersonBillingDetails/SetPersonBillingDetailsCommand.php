@@ -134,6 +134,7 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
         }
     }
 
+    /** TODO(#1572): rozhodnutí zakladatele „Face ID při změně IČO“, dokud podpis není, karta ho nežádá. */
     public function requiresSignature(): bool
     {
         return false;

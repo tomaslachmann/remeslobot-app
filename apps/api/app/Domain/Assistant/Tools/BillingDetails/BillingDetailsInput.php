@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ProposeBillingDetails;
+namespace App\Domain\Assistant\Tools\BillingDetails;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\BusinessRegister\BusinessAddress;
@@ -10,6 +10,10 @@ use App\Domain\People\Billing\BillingDetails;
  * Fakturační údaje ve volání nástroje: fakturační název, adresa po částech, IČO a DIČ. Jeden tvar pro návrh
  * řemeslníka `propose_billing_details` i pro údaje od zákazníka `relay_billing_details` (#1564): schéma vlastností
  * i převod na {@see BillingDetails::told()}, který je jen ověří.
+ *
+ * Schéma není strict ani u jednoho z nástrojů: strict schémata režimu customer jsou na stropu velikosti gramatiky
+ * (`SchemaBudget::MAX_SCHEMA_SIZE`) a zvýšit ho jde jen po živém volání (#104). Vstup ověří {@see told()}: co není
+ * text, je `null`, a IČO, DIČ a stát kontroluje {@see BillingDetails::told()}.
  */
 final class BillingDetailsInput
 {

@@ -1,12 +1,21 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
@@ -17,6 +26,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -47,6 +57,9 @@ const RELAY_ADDRESS = ['street' => 'Lipová', 'building_number' => '1522/53a', '
 
 const RELAY_CARD = 'Zapsat fakturační údaje? Komu: Jan Novák, +420 602 111 222. Údaje: ';
 
+/** Věta o původu, když registr přepsal název a adresu, které zákazník napsal jinak (review #1939 L3). */
+const RELAY_FROM_REGISTER = RelayBillingDetailsTool::FROM_REGISTER.' Zákazník napsal jinak: Novák stavby, Lipová 1522/53a, 50002 Hradec Králové, CZ.';
+
 /** Tah zákazníka: model zavolá nástroj se vstupem `$input`, pak odpoví a kontrola projde. */
 function relayTurn(string $company, string $room, array $input, string $id = 'call_billing'): FakeModel
 {
@@ -57,12 +70,25 @@ function relayTurn(string $company, string $room, array $input, string $id = 'ca
     return $model;
 }
 
-/** @return array{0: string, 1: bool} výsledek nástroje pro model bez poznámky o zbývajících voláních */
+/**
+ * Výsledek nástroje, jak ho dostal model v posledním volání tahu, bez poznámky o zbývajících voláních. Čte prompt přímo,
+ * ne přes `ReplyTurns::results()`, který větu o id karty odstraní: zákaznický model id karty dostat nesmí (review #1939 S1).
+ *
+ * @return array{0: string, 1: bool}
+ */
 function relayResult(FakeModel $model): array
 {
-    [$text, $error] = ReplyTurns::results($model)[0];
+    $prompts = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    $results = array_merge(...array_map(fn ($message) => array_values(array_filter($message->content, fn ($block) => $block instanceof ToolResult)), end($prompts)->messages));
 
-    return [explode("\n\nV tomto tahu", $text)[0], $error];
+    return [explode("\n\nV tomto tahu", $results[0]->content)[0], $results[0]->isError];
+}
+
+/** Uložené fakturační údaje Nováka, jak je zapsal řemeslník. */
+function relayStored(object $test): void
+{
+    $version = People::load($test->company, $test->novak)['person']->version;
+    CompanyActions::run($test->company, new SetPersonBillingDetails($test->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), Businesses::PRAGUE, 'CZ7801011234', $version));
 }
 
 /** @return list<array{id: string, status: string, subject: string, text: string, input: array<string, mixed>}> */
@@ -86,11 +112,11 @@ it('IČO z registru: karta řemeslníkovi v místnosti nese údaje z registru a 
     expect(relayResult($model))->toBe([RelayBillingDetailsTool::HANDED_OVER, false])
         ->and($card['status'])->toBe('pending')
         ->and($card['subject'])->toBe("room:{$this->room}")
-        ->and($card['text'])->toBe(RELAY_CARD.'Jan Zkušební, Zkušební 1522/53a, 16200 Praha 6, CZ, IČO 08812349, DIČ CZ7801011234. '.RelayBillingDetailsTool::FROM_REGISTER)
+        ->and($card['text'])->toBe(RELAY_CARD.'Jan Zkušební, Zkušební 1522/53a, 16200 Praha 6, CZ, IČO 08812349, DIČ CZ7801011234. '.RELAY_FROM_REGISTER)
         ->and($card['input'])->toEqual([
             'person_id' => $this->novak, 'expected_version' => $version, 'name' => 'Jan Zkušební',
             'street' => 'Zkušební', 'building_number' => '1522/53a', 'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ',
-            'ico' => '08812349', 'dic' => 'CZ7801011234', 'note' => RelayBillingDetailsTool::FROM_REGISTER,
+            'ico' => '08812349', 'dic' => 'CZ7801011234', 'note' => RELAY_FROM_REGISTER,
         ])
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', SetPersonBillingDetails::class)->count()))->toBe(0);
 });
@@ -106,6 +132,10 @@ it('IČO, které registr převzít nedá, jde na kartu, jak ho zákazník napsal
 })->with([
     'registr IČO nevede' => [fn () => Businesses::fake(), RegisterRejected::NOT_FOUND],
     'registr neodpovídá' => [fn () => Businesses::fake()->unavailable(), RegisterRejected::UNAVAILABLE],
+    'firma zanikla' => [function () {
+        $lhota = Businesses::lhota();
+        Businesses::fake()->add(new RegisteredBusiness($lhota->ico, $lhota->name, $lhota->dic, $lhota->vatPayer, $lhota->address, $lhota->legalForm, $lhota->establishedOn, '2020-06-30'));
+    }, RegisterRejected::CEASED],
 ]);
 
 it('bez IČO jde na kartu, co zákazník napsal, a registr se neptá', function () {
@@ -166,4 +196,82 @@ it('kontrola odpovědi ví, že řemeslník údaje dostal, a „předala jsem to
 
     expect($facts)->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => RelayBillingDetailsTool::REACHED]]])
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->toBe(['Předala jsem to, děkuji.']);
+});
+
+it('jen IČO, které registr vede: karta bez věty o jiném názvu nebo adrese', function () {
+    Businesses::fake()->add(Businesses::prague());
+
+    relayTurn($this->company->id, $this->room, ['ico' => Businesses::PRAGUE]);
+
+    expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Jan Zkušební, Zkušební 1522/53a, 16200 Praha 6, CZ, IČO 08812349, DIČ CZ7801011234. '.RelayBillingDetailsTool::FROM_REGISTER]);
+});
+
+it('co zákazník neřekl, doplní karta z uložených údajů a nic nesmaže; modelu se nevrátí', function () {
+    relayStored($this);
+    $register = Businesses::fake();
+
+    $model = relayTurn($this->company->id, $this->room, ['address' => ['street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000', 'country' => 'CZ']]);
+
+    expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Stavby Lipová s.r.o., Dlouhá 12, 11000 Praha, CZ, IČO 08812349, DIČ CZ7801011234. '.RelayBillingDetailsTool::FROM_CUSTOMER])
+        ->and(relayResult($model))->toBe([RelayBillingDetailsTool::HANDED_OVER, false])
+        ->and($register->queries())->toBe([]);
+});
+
+it('IČO, které registr vede, platí celé z registru: neřečené se nedoplní ani z uložených údajů', function () {
+    relayStored($this);
+    Businesses::fake()->add(Businesses::lhota());
+
+    relayTurn($this->company->id, $this->room, ['ico' => Businesses::LHOTA]);
+
+    expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Jan Zkušební, Lhota 56, 79852 Lhota, CZ, IČO 11111119. Smaže se: DIČ. '.RelayBillingDetailsTool::FROM_REGISTER]);
+});
+
+it('údaje, které už zapsané jsou: žádná karta a model dostane totéž co po předání', function () {
+    relayStored($this);
+
+    $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Stavby Lipová s.r.o.']);
+
+    expect(relayResult($model))->toBe([RelayBillingDetailsTool::HANDED_OVER, false])
+        ->and(relayCards($this->company->id))->toBe([]);
+});
+
+it('stejné údaje podruhé: jedna karta, stejný výsledek, bez id karty', function () {
+    relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);
+    Rooms::sms($this->company, '+420602111222', 'Posílám to ještě jednou.');
+
+    $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS], 'call_billing_2');
+
+    expect(relayResult($model))->toBe([RelayBillingDetailsTool::HANDED_OVER, false])
+        ->and(array_column(relayCards($this->company->id), 'status'))->toBe(['pending']);
+});
+
+it('starší kartu řemeslník mezitím vyřídil: nová nevznikne a model dostane zákaznickou větu bez karet', function () {
+    relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);
+    $old = relayCards($this->company->id)[0]['id'];
+    // Souhlas projde mezi tím, co kostra kartu najde jako čekající, a jejím stažením (jako v CommandCardsTest).
+    Proposal::retrieved(function (Proposal $card) use (&$old) {
+        if ($card->id === $old) {
+            DB::connection('pgsql_owner')->table('proposals')->where('id', $old)->update(['status' => 'answered', 'answer' => '{"decision":"approve"}', 'answered_at' => now()]);
+            $old = null;
+        }
+    });
+    Rooms::sms($this->company, '+420602111222', 'Vlastně na firmu Novák stavby.');
+
+    $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Novák stavby', 'address' => RELAY_ADDRESS], 'call_billing_2');
+
+    expect(relayResult($model))->toBe([RelayBillingDetailsTool::DECIDED_MEANWHILE, true])
+        ->and(array_column(relayCards($this->company->id), 'status'))->toBe(['answered']);
+});
+
+it('obnovený tah se registru znovu neptá a vrátí stejný výsledek bez id karty', function () {
+    Businesses::fake()->add(Businesses::prague());
+    relayTurn($this->company->id, $this->room, ['ico' => Businesses::PRAGUE]);
+    $key = (string) CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', RaiseProposal::class)->value('idempotency_key'));
+    $queried = count(Businesses::fake()->queries());
+
+    $again = app(RelayBillingDetailsTool::class)->run(new ToolCall('call_billing', RelayBillingDetailsTool::NAME, '{"ico":"'.Businesses::PRAGUE.'"}'), new ToolRun(Turns::first($this->company), $key, Actor::assistant($this->company->id)));
+
+    expect([$again->text, $again->isError, $again->waitingCardId, $again->reachedTradesman])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null, RelayBillingDetailsTool::REACHED])
+        ->and(count(Businesses::fake()->queries()))->toBe($queried)
+        ->and(relayCards($this->company->id))->toHaveCount(1);
 });

@@ -42,6 +42,23 @@ final readonly class AgreedParts
 
     public const string NO_CALENDAR = 'Termín se nezapsal: firma nemá nastavenou pracovní dobu, tak nevím, kdy blokovat. Zeptej se ho na přesný čas od–do.';
 
+    /**
+     * Schéma `parts` pro model, jediné pro zápis, nabídku i přesun termínu (review #1920 S4); nástroj dosadí jen popis.
+     *
+     * @return array<string, mixed>
+     */
+    public static function schema(string $description): array
+    {
+        $time = ['type' => ['string', 'null'], 'description' => 'HH:MM, nebo null.'];
+
+        return ['type' => 'array', 'description' => $description, 'items' => [
+            'type' => 'object',
+            'properties' => ['date' => ['type' => 'string', 'description' => 'Den RRRR-MM-DD.'], 'from_time' => $time, 'to_time' => $time],
+            'required' => ['date', 'from_time', 'to_time'],
+            'additionalProperties' => false,
+        ]];
+    }
+
     public function __construct(private CompanyCalendar $calendar, private AppointmentKinds $kinds, private HolidayCalendar $holidays) {}
 
     /**

@@ -10,6 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;
 
@@ -21,9 +22,11 @@ use App\Support\Time\IsoTimeRange;
  * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít nebo ho
  * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`.
  *
- * Smí být krokem příkazu v řetězu (řešení srážky, #352).
+ * Smí být krokem příkazu v řetězu (řešení srážky, #352; přesun z věty řemeslníka před zprávou, #1601). Kartu smí schválit
+ * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
+ * vyřizuje jen nástroj z jeho pokynu (`reschedule_appointment`).
  */
-final readonly class ProposeAppointmentTimeCommand implements ChainableCommand
+final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, GrantedByAgreement
 {
     public const string NAME = 'propose_appointment_time';
 
@@ -55,12 +58,26 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand
         return Actor::tradesman($command->companyId, $command->approvedBy);
     }
 
+    public function grantedActions(array $input): array
+    {
+        return [self::propose($input)];
+    }
+
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
+        return $this->actions->run($actor, self::propose($command->input), $command->idempotencyKey);
+    }
+
+    /**
+     * Přesun, který příkaz z ověřeného vstupu provede.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function propose(array $input): ProposeAppointmentTime
+    {
         /** @var array{appointment_id: string, version: int, parts: list<array<string, string>>} $input ověřený vstup */
-        $input = $command->input;
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return $this->actions->run($actor, new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version'], clearOfPending: true), $command->idempotencyKey);
+        return new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version'], clearOfPending: true);
     }
 }

@@ -36,6 +36,8 @@ function approvedActionAreas(): array
         CancelForTradesman::class => 'appointments',
         // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
         HoldAppointment::class => 'appointments',
+        // Přesun termínu z pokynu řemeslníka: zakladatel 8. 12. 2026 „Vše do termínů (Doporučeno)“ (#1601).
+        ProposeAppointmentTime::class => 'appointments',
     ];
 }
 
@@ -63,7 +65,6 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     'ruční platba' => RecordManualPayment::class,
     // Doklad má podpis zařízení, povolení z nepodepsané dohody by nedostal; do peněz až s TODO(#58).
     'doklad' => IssueDocument::class,
-    'nabídka jiného času' => ProposeAppointmentTime::class,
     'testovací závazek bez deklarace' => UndeclaredCommit::class,
     // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul oblasti značku nenese,
     // takže šablona povolení oblasti nedostane a jde dál na kartu.

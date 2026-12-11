@@ -86,6 +86,18 @@ final class PortalLink extends Model
     }
 
     /**
+     * Platný odkaz, který vydání tohoto (neuloženého) odkazu použije místo nového, nebo `null`. Odkaz na člověka je na
+     * firmu jeden: neodvolaný odkaz na téhož člověka bez zakázky, nejstarší (rozhodnutí orchestrátora 11. 12. 2026, review
+     * #1917; jinak by s každou fakturou přibyl další věčný odkaz na všechny jeho faktury). Odkaz zakázky se vydává vždy
+     * nový. Volá se v kontextu firmy.
+     */
+    public function liveTwin(): ?self
+    {
+        return $this->withJob(fn (): ?self => null, fn (): ?self => self::query()->whereNull('job_id')->where('person_id', $this->person_id)
+            ->whereNull('revoked_at')->oldest()->orderBy('id')->first());
+    }
+
+    /**
      * Strop aktéra z odkazu: odkaz zakázky jen na svou zakázku ({@see VerdictCeiling::onJob()}), odkaz na člověka
      * nepustí žádnou akci zakázky ({@see VerdictCeiling::withoutJob()}, fail-closed, ADR 0047).
      */

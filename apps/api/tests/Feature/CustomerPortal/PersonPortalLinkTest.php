@@ -21,7 +21,7 @@ use Tests\Support\Quotes;
 /*
  * Odkaz do portálu na člověka (#1881, díl 4/5 story #1659): odkaz bez zakázky patří přímo příjemci. Kroky vázané na
  * zakázku (termín, nabídka) přes něj nejdou, ani u zakázky téhož zákazníka: stránka odpoví jako u neplatného odkazu.
- * Odkaz na člověka zatím vydává jen tenhle test (zápis otisku); odeslání zprávy s ním je #1907.
+ * Odkaz tu vzniká přímo zápisem otisku; zprávou s fakturou bez zakázky ho vydává `PortalMessages` (#1907, InvoiceSendTest).
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 

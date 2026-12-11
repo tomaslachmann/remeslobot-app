@@ -125,6 +125,7 @@ use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Add\AddContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\Operations\JobContactOperations;
+use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Remove\RemoveJobContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
@@ -247,8 +248,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
         $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
         PersonOperations::bind($this->app, PersonOperations::TAG);
-        // TODO(#1922): operace odebrání kontaktní osoby kartou.
-        $this->app->tag([AddContactOperation::class], JobContactOperations::TAG);
+        $this->app->tag([AddContactOperation::class, RemoveJobContactOperation::class], JobContactOperations::TAG);
         JobContactOperations::bind($this->app, JobContactOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);

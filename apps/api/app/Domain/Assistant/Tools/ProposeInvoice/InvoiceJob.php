@@ -37,6 +37,22 @@ final class InvoiceJob
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
 
+    /** `without_job: true` bez zákazníka (review #1906 L2). TODO(#746): změna textu pro model bez evalu. */
+    public const string NO_CUSTOMER = self::NOT_PROPOSED.'s without_job true pošli zákazníka v name nebo person_id.';
+
+    /**
+     * Zakázka by se jen odvodila ze zákazníka, který má rozpracovanou fakturu bez zakázky (review #1906 S1): úprava
+     * téže faktury bez `without_job` by jinak založila druhou fakturu u zakázky. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string PERSON_DRAFT_WAITING = 'Nic se nezaložilo ani nezměnilo: zákazník má rozpracovanou fakturu bez zakázky. '
+        .'Jde-li o její úpravu, pošli propose_invoice znovu s without_job true. Má-li vzniknout jiná faktura k zakázce, pošli job_id té zakázky.';
+
+    /** Výsledek u faktury bez zakázky: další úprava jde stejně (review #1906 S1). TODO(#746): změna textu pro model bez evalu. */
+    public const string KEEP_WITHOUT_JOB = ' Další úpravy téhle faktury pošli s without_job true.';
+
+    /** Faktura bez zakázky vedle rozpracované faktury k zakázce téhož zákazníka. TODO(#746): změna textu pro model bez evalu. */
+    public const string JOB_DRAFT_WAITS = ' Rozpracovaná faktura k zakázce %s dál čeká beze změny.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string JOB_AND_WITHOUT_JOB = self::NOT_PROPOSED.'s without_job true pošli job_id null a zákazníka v name nebo person_id.';
 
@@ -55,11 +71,15 @@ final class InvoiceJob
         if ($withoutJob && is_string($given) && trim($given) !== '') {
             return ToolOutcome::error(self::JOB_AND_WITHOUT_JOB);
         }
-        $person = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, self::NO_JOB, self::AFTER_CANDIDATES);
+        $person = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, $withoutJob ? self::NO_CUSTOMER : self::NO_JOB, self::AFTER_CANDIDATES);
         if (! $person instanceof Person || $withoutJob) {
             return $person;
         }
         $jobs = Job::query()->where('customer_person_id', $person->id)->orderBy('created_at')->orderBy('id')->get();
+        // Zakázku model výslovně neposlal a zákazník má rozpracovanou fakturu bez zakázky: nic se nezaloží (review #1906 S1).
+        if ($jobs->isNotEmpty() && self::draft($person) !== null) {
+            return ToolOutcome::error(self::PERSON_DRAFT_WAITING);
+        }
 
         return match ($jobs->count()) {
             0 => $person,
@@ -90,6 +110,21 @@ final class InvoiceJob
         $drafts = $owner instanceof Job ? Document::query()->where('job_id', $owner->id) : Document::query()->where('person_id', $owner->id)->whereNull('job_id');
 
         return $drafts->where('doc_type', InvoiceType::NAME)->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Věta za kartou podle toho, komu koncept `$draft` patří: u zakázky co je na ní už vyfakturováno ({@see JobInvoiced}),
+     * bez zakázky pokyn k dalším úpravám a které rozpracované faktury zákazníka k zakázkám dál čekají (review #1906 S1).
+     */
+    public static function aside(Document $draft): string
+    {
+        if ($draft->job_id !== null) {
+            return JobInvoiced::sentence(Job::query()->findOrFail($draft->job_id), except: $draft->id);
+        }
+        $drafted = Document::query()->select('job_id')->where('doc_type', InvoiceType::NAME)->where('state', Document::DRAFT);
+        $waiting = Job::query()->where('customer_person_id', $draft->person_id)->whereIn('id', $drafted)->orderBy('created_at')->orderBy('id')->get()->map(fn (Job $job) => "„{$job->title}“")->all();
+
+        return self::KEEP_WITHOUT_JOB.($waiting === [] ? '' : sprintf(self::JOB_DRAFT_WAITS, implode(', ', $waiting)));
     }
 
     /**

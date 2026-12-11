@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ProposeInvoice\AgreedPaymentTerms;
@@ -27,6 +28,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -52,6 +54,13 @@ use Tests\Support\Rules;
  * | Novák má zakázku, nic neupřesní | faktura k zakázce jako dnes (`ProposeInvoiceToolTest`) |
  * | Novák, „k žádné zakázce to nepatří“ (`without_job: true`) | koncept na Nováka bez zakázky; čekající koncept jeho zakázky se nepoužije ani nezmění |
  * | `without_job: true` s `job_id` | nic se nezaloží, Bára dostane, ať pošle job_id null |
+ * | `without_job: true` bez zákazníka | nic se nezaloží, Bára dostane, ať pošle zákazníka |
+ * | Novák s víc zakázkami, `without_job: true` | koncept na Nováka bez zakázky, bez otázky na zakázku |
+ * | Novákovi čeká faktura bez zakázky, další úprava bez `without_job` a bez `job_id` | nic se nezaloží ani nezmění, Bára dostane radu (review #1906 S1) |
+ * | totéž s výslovným `job_id` | nový koncept u zakázky, faktura bez zakázky dál čeká |
+ * | totéž s `without_job: true` | upraví se faktura bez zakázky, čeká jedna karta |
+ * | Eva řekla „nepište mi“ | karta bez kanálu, důvod `without_job` |
+ * | schválení větou (`answer_card`) | žádost o podpis, po podpisu vystavená faktura na Evu |
  * | druhá faktura Evě | použije se čekající koncept na ni, nová karta nahradí starou |
  * | Eva už má vystavenou fakturu | věta o vyfakturovaném na zakázce není |
  * | souhlas s podpisem na kartě | faktura vystavená na Evu, PDF se renderuje; věta souhlasu řekne, že zákazníkovi neodešla; žádná zpráva ani odkaz |
@@ -89,7 +98,9 @@ beforeEach(function () {
     // Koncepty faktur firmy: komu patří a verze.
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'person' => $draft->person_id, 'version' => $draft->version])->all());
-    $this->pending = fn (int $payable, string $more = ''): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), InvoiceCards::WITHOUT_JOB);
+    $this->pending = fn (int $payable, string $more = '', string $after = ''): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), InvoiceCards::WITHOUT_JOB).InvoiceJob::KEEP_WITHOUT_JOB.$after;
+    // Čekající karty faktur: koncept a splatnost.
+    $this->waiting = fn (): array => array_values(array_map(fn (Proposal $card) => [$card->payload['command']['input']['document_id'], $card->payload['command']['input']['due_days']], array_filter(($this->cards)(), fn (Proposal $card) => $card->status->value === 'pending')));
     Turns::drainEvents();
 });
 
@@ -111,7 +122,8 @@ it('„k žádné zakázce to nepatří“: koncept na zákazníka bez zakázky,
 
     $result = ($this->call)(['name' => 'Jan Novák', 'without_job' => true]);
 
-    expect($result)->toBe([($this->pending)(200000), false])
+    // Bára dostane jednou větou, že faktura k zakázce dál čeká (review #1906 S1).
+    expect($result)->toBe([($this->pending)(200000, after: sprintf(InvoiceJob::JOB_DRAFT_WAITS, '„Koupelna Nováková“')), false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'person' => null, 'version' => 1], ['job' => null, 'person' => $this->novak, 'version' => 2]])
         ->and(($this->cards)()[0]->payload['command']['input']['document_id'])->not->toBe($jobDraft);
 });
@@ -171,4 +183,80 @@ it('dohoda u člověka bez zakázky a podmínky neřekl: nic se nezapíše, Bár
         ->and($text)->toContain('Eva platí vždycky hotově.')
         ->and(($this->drafts)())->toBe([])
         ->and(($this->cards)())->toBe([]);
+});
+
+it('without_job bez zákazníka: nic se nezaloží a Bára dostane, ať pošle zákazníka', function () {
+    expect(($this->call)(['name' => null, 'without_job' => true]))->toBe([InvoiceJob::NO_CUSTOMER, true])
+        ->and(($this->drafts)())->toBe([])
+        ->and(($this->cards)())->toBe([]);
+});
+
+it('Novák s víc zakázkami a „k žádné zakázce to nepatří“: koncept na Nováka bez otázky na zakázku', function () {
+    Jobs::create($this->scene->company, $this->novak, 'Půda');
+
+    expect(($this->call)(['name' => 'Jan Novák', 'without_job' => true]))->toBe([($this->pending)(200000), false])
+        ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->novak, 'version' => 2]]);
+});
+
+it('Novákovi čeká faktura bez zakázky a další úprava bez without_job i job_id: nic se nezaloží ani nezmění', function (bool $withLines) {
+    ($this->call)(['name' => 'Jan Novák', 'without_job' => true]);
+    $before = [($this->drafts)(), ($this->waiting)()];
+
+    $result = ($this->call)(['name' => 'Jan Novák', 'lines' => $withLines ? $this->lines : null, 'due_days' => 30]);
+
+    expect($result)->toBe([InvoiceJob::PERSON_DRAFT_WAITING, true])
+        ->and([($this->drafts)(), ($this->waiting)()])->toBe($before)
+        ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->novak, 'version' => 2]])
+        ->and(($this->cards)())->toHaveCount(1);
+})->with(['jen splatnost' => [false], 's položkami' => [true]]);
+
+it('Novákovi čeká faktura bez zakázky a další volání s job_id: nový koncept u zakázky, faktura bez zakázky dál čeká', function () {
+    ($this->call)(['name' => 'Jan Novák', 'without_job' => true]);
+    [[$personDraft]] = ($this->waiting)();
+
+    [, $error] = ($this->call)(['job_id' => $this->job, 'name' => null]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->novak, 'version' => 2], ['job' => $this->job, 'person' => null, 'version' => 2]])
+        ->and(array_column(($this->waiting)(), 0))->toHaveCount(2)
+        ->and(array_column(($this->waiting)(), 0)[0])->toBe($personDraft);
+});
+
+it('Novákovi čeká faktura bez zakázky a úprava s without_job true: upraví se ona a čeká jedna karta', function () {
+    ($this->call)(['name' => 'Jan Novák', 'without_job' => true]);
+    [[$personDraft]] = ($this->waiting)();
+
+    [, $error] = ($this->call)(['name' => 'Jan Novák', 'without_job' => true, 'lines' => null, 'due_days' => 30]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->novak, 'version' => 2]])
+        ->and(($this->waiting)())->toBe([[$personDraft, 30]])
+        ->and(($this->cards)())->toHaveCount(2);
+});
+
+it('Eva řekla „nepište mi“: karta bez kanálu s důvodem faktury bez zakázky', function () {
+    CompanyActions::run($this->scene->company, new RunStatement('update persons set contact_refused = true where id = ?', [$this->eva]));
+
+    $result = ($this->call)([]);
+    [$card] = ($this->cards)();
+
+    expect($result)->toBe([($this->pending)(200000), false])
+        ->and([$card->payload['command']['input']['channel'], $card->payload['command']['input']['preview']['unsent']])->toBe([null, PortalMessageOutcome::WITHOUT_JOB]);
+});
+
+it('schválení karty bez zakázky větou: žádost o podpis, po podpisu faktura na Evu vystavená a nic neodešlo', function () {
+    Queue::fake([RenderDocumentPdf::class]);
+    ($this->call)([]);
+    [$card] = ($this->cards)();
+
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, vystav ji.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card->id, 'said' => 'Jo, vystav ji', 'answer' => ['decision' => 'approve']], id: 'call_approve'));
+    expect($results)->toBe([[AnswerCardTool::SIGNATURE_REQUESTED, false]])
+        ->and(Proposals::load($this->scene->company, $card->id)->status->value)->toBe('pending');
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, Issuing::SIGNED));
+    Turns::drainEvents();
+    $invoice = CompanyContext::run($this->scene->company->id, fn () => Document::query()->sole());
+
+    expect([$invoice->state, $invoice->job_id, $invoice->person_id])->toBe([Document::ISSUED, null, $this->eva])
+        ->and([InvoiceMessages::sent($this->scene->company), InvoiceMessages::portalLinks($this->scene->company)])->toBe([[], 0]);
 });

@@ -34,7 +34,7 @@ final readonly class AgreedPaymentTerms
         if ($terms->filled === []) {
             return null;
         }
-        $agreements = $owner instanceof Job ? $this->agreements->of($owner, $at) : $this->agreements->ofPerson($owner, $at);
+        $agreements = $this->agreements->of($owner, $at);
         if ($agreements === null) {
             return null;
         }

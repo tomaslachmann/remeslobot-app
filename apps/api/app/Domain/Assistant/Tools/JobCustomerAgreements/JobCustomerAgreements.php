@@ -21,16 +21,15 @@ final readonly class JobCustomerAgreements
 {
     public function __construct(private DossierAgreements $agreements) {}
 
-    /** Blok dohod k okamžiku `$at` v pásmu firmy zakázky; `null`, když žádná neplatí. */
-    public function of(Job $job, CarbonImmutable $at): ?string
+    /**
+     * Blok dohod k okamžiku `$at` v pásmu firmy pro zákazníka zakázky a zakázku samu, nebo pro zákazníka `$owner` bez
+     * zakázky (doklad na člověka, #1880: dohody zákazníka a firmy); `null`, když žádná neplatí.
+     */
+    public function of(Job|Person $owner, CarbonImmutable $at): ?string
     {
-        return $this->target(RuleTarget::forCustomer(Person::query()->find($job->customer_person_id), $job->id), $job->company_id, $at);
-    }
+        $target = $owner instanceof Job ? RuleTarget::forCustomer(Person::query()->find($owner->customer_person_id), $owner->id) : RuleTarget::forCustomer($owner);
 
-    /** Totéž pro zákazníka `$person` bez zakázky (doklad na člověka, #1880): dohody zákazníka a firmy. */
-    public function ofPerson(Person $person, CarbonImmutable $at): ?string
-    {
-        return $this->target(RuleTarget::forCustomer($person), $person->company_id, $at);
+        return $this->target($target, $owner->company_id, $at);
     }
 
     private function target(RuleTarget $target, string $companyId, CarbonImmutable $at): ?string

@@ -18,7 +18,9 @@ use Carbon\CarbonImmutable;
 /**
  * Dokončená zakázka ve složce zakázky (#1576, story #55, UC-6): kdy se dokončila, jakou nabídku zákazník přijal (verze
  * a částka z {@see SentQuotes}, v haléřích tak, jak je snímek verze nese) a jaké doklady k ní byly vystavené
- * ({@see DocumentBilling::issuedFactsOfJob()}). Zakázka bez dokladu to říká polem `without_document`. Jen fakta, žádné pravidlo
+ * ({@see DocumentBilling::issuedFactsOfJob()}). Zakázka bez dokladu to říká polem `without_document`, které se
+ * dívá jen na doklady zakázky; doklady zákazníka bez zakázky ({@see DocumentBilling::issuedFactsForPerson()}) jsou zvlášť
+ * v `customer_documents_without_job`. Jen fakta, žádné pravidlo
  * „po 24 hodinách“: jestli a kdy se řemeslníka na doklad zeptat, posoudí Bára sama (ADR 0044). Otevřená zakázka nemá nic.
  * Jen složka zakázky: složka člověka čte jeho otevřené zakázky, dokončená v ní není.
  *
@@ -42,17 +44,21 @@ final readonly class FinishedJobItems implements OpenItemSource
         if ($job === null || $job->status !== JobStatus::Completed) {
             return [];
         }
-        $company = Company::current();
-        $documents = DocumentBilling::issuedFactsOfJob($job->id, $company->today());
+        $timezone = Company::current()->timezone;
+        $today = $timezone->localDate($now);
+        $documents = DocumentBilling::issuedFactsOfJob($job->id, $today);
+        // Doklad na zákazníka bez zakázky (ADR 0002) může být právě ten k téhle zakázce; `without_document` ho nepočítá.
+        $customerDocuments = DocumentBilling::issuedFactsForPerson($job->customer_person_id, $today);
         $finished = $this->events->latest(JobStatusChanged::class, $job->id);
         $quotes = $this->acceptedQuotes($job->id, $limit);
 
         return [[
             'job_id' => $job->id,
-            ...($finished === null ? [] : ['completed_at' => IsoTimeRange::instantIn($finished->occurredAt, $company->timezone)]),
+            ...($finished === null ? [] : ['completed_at' => IsoTimeRange::instantIn($finished->occurredAt, $timezone)]),
             ...($quotes === [] ? [] : ['accepted_quotes' => $quotes]),
             'without_document' => $documents === [],
             ...($documents === [] ? [] : ['documents' => array_slice($documents, 0, $limit)]),
+            ...($customerDocuments === [] ? [] : ['customer_documents_without_job' => array_slice($customerDocuments, 0, $limit)]),
         ]];
     }
 

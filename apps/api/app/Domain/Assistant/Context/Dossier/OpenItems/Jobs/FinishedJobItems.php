@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Domain\Assistant\Context\Dossier\OpenItems\Jobs;
+
+use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Events\EventLog;
+use App\Domain\Jobs\Events\JobStatusChanged;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\SentQuotes;
+use App\Support\Time\IsoTimeRange;
+use Carbon\CarbonImmutable;
+
+/**
+ * Dokončená zakázka ve složce zakázky (#1576, story #55, UC-6): kdy se dokončila, jakou nabídku zákazník přijal (verze
+ * a částka z {@see SentQuotes}, v haléřích tak, jak je snímek verze nese) a jaké doklady k ní byly vystavené
+ * ({@see DocumentBilling::issuedFactsOfJob()}). Zakázka bez dokladu to říká polem `without_document`. Jen fakta, žádné pravidlo
+ * „po 24 hodinách“: jestli a kdy se řemeslníka na doklad zeptat, posoudí Bára sama (ADR 0044). Otevřená zakázka nemá nic.
+ * Jen složka zakázky: složka člověka čte jeho otevřené zakázky, dokončená v ní není.
+ *
+ * @phpstan-import-type Focus from DossierSubject
+ */
+final readonly class FinishedJobItems implements OpenItemSource
+{
+    public const string NAME = 'finished_job';
+
+    public function __construct(private EventLog $events) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function of(array $focus, CarbonImmutable $now, int $limit): array
+    {
+        $jobId = $focus['job_id'];
+        $job = $jobId === null ? null : Job::query()->find($jobId);
+        if ($job === null || $job->status !== JobStatus::Completed) {
+            return [];
+        }
+        $company = Company::current();
+        $documents = DocumentBilling::issuedFactsOfJob($job->id, $company->today());
+        $finished = $this->events->latest(JobStatusChanged::class, $job->id);
+        $quotes = $this->acceptedQuotes($job->id, $limit);
+
+        return [[
+            'job_id' => $job->id,
+            ...($finished === null ? [] : ['completed_at' => IsoTimeRange::instantIn($finished->occurredAt, $company->timezone)]),
+            ...($quotes === [] ? [] : ['accepted_quotes' => $quotes]),
+            'without_document' => $documents === [],
+            ...($documents === [] ? [] : ['documents' => array_slice($documents, 0, $limit)]),
+        ]];
+    }
+
+    /**
+     * Přijaté nabídky zakázky: ID, číslo poslední odeslané verze a částka k úhradě z jejího snímku.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function acceptedQuotes(string $jobId, int $limit): array
+    {
+        $ids = Quote::query()->where('job_id', $jobId)->where('state', Quote::ACCEPTED)
+            ->orderBy('created_at')->orderBy('id')->limit($limit)->pluck('id')->all();
+        $ids = array_values(array_filter($ids, is_string(...)));
+        $revisions = SentQuotes::latestOf($ids);
+
+        $quotes = [];
+        foreach ($ids as $id) {
+            $revision = $revisions[$id] ?? null;
+            $payable = $revision?->totals['payable'] ?? null;
+            $quotes[] = [
+                'quote_id' => $id,
+                ...($revision === null ? [] : ['revision_no' => $revision->revision_no, 'currency' => $revision->currency]),
+                ...(is_int($payable) ? ['payable_hellers' => $payable] : []),
+            ];
+        }
+
+        return $quotes;
+    }
+}

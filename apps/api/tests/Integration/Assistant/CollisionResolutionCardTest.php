@@ -1,8 +1,8 @@
 <?php
 
 use App\Domain\Actions\Outcome;
-use App\Domain\Assistant\Tools\ProposeCollisionResolution\CollisionResolution;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\CollisionResolution;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Calendar\AppointmentState;

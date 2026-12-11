@@ -119,7 +119,7 @@ final readonly class CancelMistakenAppointmentTool implements TurnTool
             return ToolOutcome::fromAction($result, $this->refused($result));
         }
         $template = $result->replayed ? self::ALREADY_CANCELLED : (self::DONE[is_string($state = $result->data['state'] ?? null) ? $state : ''] ?? self::DONE[AppointmentState::Cancelled->value]);
-        $unreachable = CompanyContext::run($run->turn->companyId, fn (): bool => app(ReachableRoom::class)->of(JobCustomer::of($appointment->job_id)) === null);
+        $unreachable = CompanyContext::run($run->turn->companyId, fn (): bool => ! app(ReachableRoom::class)->reaches(JobCustomer::of($appointment->job_id)));
 
         return ToolOutcome::fromAction($result, sprintf($template, $this->summary($run, $result)).($unreachable ? self::TELL_HIM_YOURSELF : ''));
     }

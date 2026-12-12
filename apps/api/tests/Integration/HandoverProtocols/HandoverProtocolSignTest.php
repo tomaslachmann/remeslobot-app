@@ -12,6 +12,7 @@ use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -37,8 +38,9 @@ use Tests\Support\People;
  * | zakázka je už dokončená | protokol ji jen doloží, stav se nemění |
  * | druhý podpis téhož protokolu | odmítnuto, nic se nezmění |
  * | Bára, zákazník přes odkaz, systém | odmítnuto, nic se nezmění |
- * | soubor podpisu chybí, patří jiné zakázce nebo jen firmě | odmítnuto |
+ * | soubor podpisu chybí, není obrázkem podpisu, patří jiné zakázce nebo jen firmě | odmítnuto |
  * | zakázka mezitím ztracená, stará verze, cizí firma | odmítnuto / konflikt / 404 |
+ * | soubor podpisu bez podepsaného protokolu | jde smazat; podpis podepsaného protokolu ne |
  */
 
 uses(CleanDatabase::class);
@@ -54,8 +56,8 @@ beforeEach(function () {
     Companies::addMember($this->company, $member);
     $this->tradesman = Actor::tradesman($this->company->id, (string) $member->id);
     $this->run = fn (Action $action, ?Actor $actor = null): Result => CompanyActions::run($this->company, $action, actor: $actor ?? $this->tradesman);
-    $this->file = fn (string $subject, string $suffix, string $type = 'job'): string => app(Files::class)
-        ->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($suffix)), $type, $subject, 'communication');
+    $this->file = fn (string $subject, string $suffix, string $type = 'job', string $retention = HandoverSignatureRetention::NAME): string => app(Files::class)
+        ->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($suffix)), $type, $subject, $retention);
     $this->protocolId = CompanyActions::string(($this->run)(new DraftHandoverProtocol(
         $this->job, new HandoverContent('Obklad koupelny a nová baterie.', 'Spára u vany se dodělá.'),
     ))->data['protocol_id'] ?? null, 'Protokol nevznikl.');
@@ -144,9 +146,10 @@ it('druhý podpis téhož protokolu odmítne s aktuální i starou verzí a nic 
         ->and(CompanyActions::events($this->company, 'handover_protocol.signed'))->toHaveCount(1);
 })->with(['aktuální verze' => 2, 'stará verze' => 1]);
 
-it('podepsat smí jen člen firmy v aplikaci: Bára, zákazník ani systém ne', function (string $who) {
+it('podepsat smí jen člen firmy v aplikaci: Bára, zákazník ani systém ne', function (string $who, string $code) {
     $actor = match ($who) {
         'Bára za řemeslníka' => Actor::assistantFor($this->company->id, (string) $this->tradesman->id),
+        'Bára v rozhovoru se zákazníkem' => Actor::assistant($this->company->id),
         'zákazník přes odkaz' => Actor::customerLink($this->company->id, $this->customer),
         'systém' => Actor::system($this->company->id),
     };
@@ -156,14 +159,19 @@ it('podepsat smí jen člen firmy v aplikaci: Bára, zákazník ani systém ne',
     expect($result->ok())->toBeFalse()
         ->and(($this->unsigned)())->toBeTrue()
         ->and(($this->jobStatus)())->toBe('enquiry');
-    if ($who !== 'zákazník přes odkaz') {
-        expect($result->data['code'] ?? null)->toBe(SignHandoverProtocol::TRADESMAN_ONLY);
-    }
-})->with(['Bára za řemeslníka', 'zákazník přes odkaz', 'systém']);
+    expect($result->data['code'] ?? null)->toBe($code);
+})->with([
+    // Bára v rozhovoru se zákazníkem a zákazník přes odkaz narazí už na třídu `customer_never`.
+    'Bára za řemeslníka' => ['Bára za řemeslníka', SignHandoverProtocol::TRADESMAN_ONLY],
+    'Bára v rozhovoru se zákazníkem' => ['Bára v rozhovoru se zákazníkem', 'forbidden_for_customer'],
+    'zákazník přes odkaz' => ['zákazník přes odkaz', 'forbidden_for_customer'],
+    'systém' => ['systém', SignHandoverProtocol::TRADESMAN_ONLY],
+]);
 
-it('soubor podpisu musí být soubor firmy u téže zakázky', function (string $kind, string $code) {
+it('soubor podpisu musí být obrázek podpisu u téže zakázky', function (string $kind, string $code) {
     $file = match ($kind) {
         'neexistující' => (string) Str::uuid7(),
+        'fotka zakázky' => ($this->file)($this->job, 'fotka', retention: 'communication'),
         'jiné zakázky' => ($this->file)(Jobs::create($this->company, People::create($this->company, 'Petr Dvořák', '+420602555333')), 'jinde'),
         'firmy bez zakázky' => ($this->file)($this->company->id, 'firma', 'company'),
     };
@@ -174,6 +182,7 @@ it('soubor podpisu musí být soubor firmy u téže zakázky', function (string 
         ->and(($this->unsigned)())->toBeTrue();
 })->with([
     'neexistující' => ['neexistující', SignHandoverProtocol::SIGNATURE_NOT_FOUND],
+    'fotka zakázky' => ['fotka zakázky', SignHandoverProtocol::NOT_A_SIGNATURE],
     'jiné zakázky' => ['jiné zakázky', SignHandoverProtocol::SIGNATURE_OF_OTHER_JOB],
     'firmy bez zakázky' => ['firmy bez zakázky', SignHandoverProtocol::SIGNATURE_OF_OTHER_JOB],
 ]);
@@ -204,4 +213,16 @@ it('cizí firma protokol nenajde', function () {
     expect(fn () => CompanyActions::run($other, new SignHandoverProtocol($this->protocolId, 1, $this->signature), actor: Actor::tradesman($other->id, (string) Str::uuid7())))
         ->toThrow(ModelNotFoundException::class)
         ->and(($this->unsigned)())->toBeTrue();
+});
+
+it('soubor podpisu, na který žádný podepsaný protokol neodkazuje, jde smazat; podpis podepsaného protokolu ne', function () {
+    $orphan = ($this->file)($this->job, 'osiřelý');
+    $mayDelete = fn (string $file): bool => CompanyContext::run($this->company->id, fn () => (new HandoverSignatureRetention)->mayDelete($file));
+    expect($mayDelete($this->signature))->toBeTrue();
+
+    ($this->run)(new SignHandoverProtocol($this->protocolId, 1, $this->signature));
+
+    expect($mayDelete($this->signature))->toBeFalse()
+        ->and($mayDelete(strtoupper($this->signature)))->toBeFalse()
+        ->and($mayDelete($orphan))->toBeTrue();
 });

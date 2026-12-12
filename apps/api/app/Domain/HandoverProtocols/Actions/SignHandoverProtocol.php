@@ -16,16 +16,19 @@ use App\Domain\Files\StoredFiles;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolSigned;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
+use App\Domain\HandoverProtocols\Signing\HandoverSignatures;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Podpis předávacího protokolu zákazníkem prstem na telefonu řemeslníka (#1951, story #55 UC-8). Podpis je soubor
  * zakázky; s ním se zapíše čas podpisu a protokol je od té chvíle neměnný (hlídá i databáze). Výhrada zákazníka
- * se zapíše do protokolu v témže kroku a podpis platí; poslaný text výhrad nahradí dosavadní (prázdný je smaže),
- * neposlaný je nechá. Podpis dokončí zakázku přechodem {@see AdvanceJobStatus} v téže transakci (synchronní
+ * se zapíše do protokolu v témže kroku a podpis platí; poslaný text výhrad nahradí dosavadní, `null` je nechá
+ * (API posílá celé znění výhrad, jak ho zákazník na obrazovce podepisuje; prázdné pole je `null`). Podpis dokončí zakázku přechodem {@see AdvanceJobStatus} v téže transakci (synchronní
  * projektor stavu zakázky, ADR 0038); už dokončenou zakázku protokol jen doloží a stav se nemění.
  *
  * Podepisuje se jen v aplikaci člena firmy: zákazník přes odkaz ani parťák sám ne (hranice v #1951). Podepsaný
@@ -41,6 +44,8 @@ final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersi
     public const string SIGNATURE_NOT_FOUND = 'handover_signature_not_found';
 
     public const string SIGNATURE_OF_OTHER_JOB = 'handover_signature_of_other_job';
+
+    public const string NOT_A_SIGNATURE = 'handover_signature_invalid';
 
     public function __construct(
         public string $protocolId,
@@ -63,10 +68,7 @@ final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersi
         // Zámky v pořadí zakázka, protokol jako při založení; zakázka protokolu se nemění (trigger), čte se bez zámku.
         $job = LockedAggregate::find(Job::class, AggregateLookup::find(HandoverProtocol::class, $this->protocolId)->job_id);
         $protocol = LockedAggregate::find(HandoverProtocol::class, $this->protocolId);
-        if ($protocol->signed_at !== null) {
-            throw new Rejection(HandoverProtocol::SIGNED, self::SIGNED_MESSAGE);
-        }
-        AggregateVersion::expect($protocol, $this->expectedVersion);
+        self::checkSignable($job, $protocol, $this->expectedVersion);
         $this->checkSignature($job->id);
         $reservations = $this->reservations === null
             ? $protocol->reservations
@@ -86,7 +88,26 @@ final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersi
     }
 
     /**
-     * Podpis je soubor firmy u téže zakázky (ukládá ho API podpisu se subjektem zakázky).
+     * Jde protokol v této verzi podepsat? Podepsaný ne (bez ohledu na verzi), zastaralá verze je konflikt a zakázku,
+     * kterou už nejde dokončit (ztracená, zrušená), podpis nedoloží. Totéž ověří {@see HandoverSignatures} před
+     * uložením souboru, ať po marném podpisu nezůstane soubor navíc.
+     *
+     * @throws Rejection|ConflictException
+     */
+    public static function checkSignable(Job $job, HandoverProtocol $protocol, int $expectedVersion): void
+    {
+        if ($protocol->signed_at !== null) {
+            throw new Rejection(HandoverProtocol::SIGNED, self::SIGNED_MESSAGE);
+        }
+        AggregateVersion::expect($protocol, $expectedVersion);
+        $policy = app(JobStatusPolicy::class);
+        if ($job->status !== JobStatus::Completed && ! $policy->allows($job->status, JobStatus::Completed)) {
+            throw $policy->refusal($job->status, JobStatus::Completed);
+        }
+    }
+
+    /**
+     * Podpis je obrázek podpisu (třída uchování podpisu, ukládá ho jen API podpisu) u téže zakázky.
      *
      * @throws Rejection
      */
@@ -94,6 +115,9 @@ final readonly class SignHandoverProtocol implements CustomerNever, ExpectsVersi
     {
         if (! StoredFiles::exists($this->signatureFileId)) {
             throw new Rejection(self::SIGNATURE_NOT_FOUND, 'Podpis není mezi soubory firmy.');
+        }
+        if (StoredFiles::retentionClassOf($this->signatureFileId) !== HandoverSignatureRetention::NAME) {
+            throw new Rejection(self::NOT_A_SIGNATURE, 'Podpisem může být jen obrázek podpisu zákazníka.');
         }
         if (StoredFiles::jobOf($this->signatureFileId) !== $jobId) {
             throw new Rejection(self::SIGNATURE_OF_OTHER_JOB, 'Podpis patří k jiné zakázce.');

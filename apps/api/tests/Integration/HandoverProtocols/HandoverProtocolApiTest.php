@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -98,12 +99,17 @@ it('opakování se stejným klíčem podpis neopakuje a vrátí protokol; druhý
         ->and(CompanyActions::events(Companies::find($this->companyId), 'handover_protocol.signed'))->toHaveCount(1);
 });
 
-it('zastaralá verze je 409 a protokol zůstane nepodepsaný', function () {
+it('zastaralá verze je 409, ztracená zakázka 422; protokol zůstane nepodepsaný a soubor podpisu nevznikne', function () {
     $response = ($this->sign)(['file' => ($this->png)(), 'version' => 3]);
 
     $response->assertStatus(409)->assertJsonPath('code', 'conflict');
     ApiContract::matches($response, 'POST', $this->signPath);
-    expect(($this->jobStatus)())->toBe('enquiry');
+    expect(($this->jobStatus)())->toBe('enquiry')
+        ->and(($this->files)())->toBe([]);
+    CompanyActions::run(Companies::find($this->companyId), new RunStatement("update jobs set status = 'lost', close_reason = 'price' where id = ?", [$this->job]));
+
+    ($this->sign)(['file' => ($this->png)(), 'version' => 1])->assertStatus(422)->assertJsonPath('code', 'status_final');
+    expect(($this->files)())->toBe([]);
 });
 
 it('jiný soubor než obrázek, chybějící soubor či verze a chybějící klíč podpis neprovedou', function (array $fields, string|false|null $key, string $code) {

@@ -37,8 +37,9 @@ final class HandoverProtocolController extends Controller
      * Zákazník podepíše protokol prstem na telefonu řemeslníka (#1951).
      *
      * Obrázek podpisu `file` se uloží jako soubor zakázky a protokol je od té chvíle neměnný. Výhrady zákazníka
-     * `reservations` nahradí výhrady v protokolu a podpis platí; bez nich zůstanou, jak jsou. Podpis zakázku dokončí;
-     * už dokončenou zakázku protokol jen doloží. Podepsaný protokol je 422 `handover_protocol_signed`, ztracená nebo
+     * `reservations` nahradí výhrady v protokolu a podpis platí: klient posílá celé znění výhrad, jak ho zákazník
+     * na obrazovce podepisuje (předvyplněné z protokolu), ne jen dodatek; bez nich (i prázdné) zůstanou, jak jsou.
+     * Podpis zakázku dokončí; už dokončenou zakázku protokol jen doloží. Podepsaný protokol je 422 `handover_protocol_signed`, ztracená nebo
      * zrušená zakázka 422 `status_final`, jiný soubor než obrázek 422, zastaralá verze 409. Opakování se stejným
      * `Idempotency-Key` podpis neopakuje a vrátí protokol, jak je.
      *
@@ -59,11 +60,12 @@ final class HandoverProtocolController extends Controller
         if ($done === null) {
             $contents = $request->contents();
             try {
-                $file = $signatures->store($actor, $protocol, $contents);
+                $file = $signatures->store($actor, $protocol, $version, $contents);
             } finally {
                 fclose($contents);
             }
-            $sign = new SignHandoverProtocol($protocol, $version, $file, $request->reservations());
+            // Bez souboru (protokol teď podepsat nejde) akce odmítne nebo vrátí konflikt dřív, než soubor hledá.
+            $sign = new SignHandoverProtocol($protocol, $version, $file ?? '', $request->reservations());
             $result = $actions->run($actor, $sign, $key);
             if (! $result->ok()) {
                 return ActionFailure::from($sign, $result);

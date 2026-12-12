@@ -877,8 +877,9 @@ export interface paths {
         /**
          * Zákazník podepíše protokol prstem na telefonu řemeslníka (#1951)
          * @description Obrázek podpisu `file` se uloží jako soubor zakázky a protokol je od té chvíle neměnný. Výhrady zákazníka
-         *     `reservations` nahradí výhrady v protokolu a podpis platí; bez nich zůstanou, jak jsou. Podpis zakázku dokončí;
-         *     už dokončenou zakázku protokol jen doloží. Podepsaný protokol je 422 `handover_protocol_signed`, ztracená nebo
+         *     `reservations` nahradí výhrady v protokolu a podpis platí: klient posílá celé znění výhrad, jak ho zákazník
+         *     na obrazovce podepisuje (předvyplněné z protokolu), ne jen dodatek; bez nich (i prázdné) zůstanou, jak jsou.
+         *     Podpis zakázku dokončí; už dokončenou zakázku protokol jen doloží. Podepsaný protokol je 422 `handover_protocol_signed`, ztracená nebo
          *     zrušená zakázka 422 `status_final`, jiný soubor než obrázek 422, zastaralá verze 409. Opakování se stejným
          *     `Idempotency-Key` podpis neopakuje a vrátí protokol, jak je.
          */

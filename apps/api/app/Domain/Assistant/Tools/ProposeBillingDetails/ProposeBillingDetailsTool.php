@@ -9,13 +9,13 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\BillingDetails\BillingDetailsInput;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -63,23 +63,12 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
 
     public function definition(): Tool
     {
-        $text = fn (int $max, string $description) => ['type' => 'string', 'maxLength' => $max, 'description' => $description];
-
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'name' => $text(120, 'Komu údaje patří: jeho celé jméno v 1. pádě, telefon nebo e-mail, jak ho znáš. Fakturační název sem nepatří.'),
+                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Komu údaje patří: jeho celé jméno v 1. pádě, telefon nebo e-mail, jak ho znáš. Fakturační název sem nepatří.'],
                 'person_id' => ['type' => 'string', 'description' => 'ID nebo adresa záznamu člověka (people/…) z předchozího výsledku.'],
-                'billing_name' => $text(255, 'Fakturační název (obchodní firma), na který se fakturuje. U soukromé osoby vynech, doklad pak nese její jméno.'),
-                'address' => ['type' => 'object', 'properties' => [
-                    'street' => $text(255, 'Ulice (u obce bez ulic část obce).'),
-                    'building_number' => $text(32, 'Číslo domu, třeba 1522/53a.'),
-                    'city' => $text(255, 'Obec.'),
-                    'postal_code' => $text(16, 'PSČ.'),
-                    'country' => $text(2, 'Stát jako dvoupísmenný kód, CZ.'),
-                ], 'additionalProperties' => false],
-                'ico' => $text(16, 'IČO.'),
-                'dic' => $text(16, 'DIČ, jak ho má registr (CZ…).'),
+                ...BillingDetailsInput::properties(),
             ],
             'required' => ['name'],
         ], StrictSchema::JSON_FLAGS));
@@ -139,18 +128,8 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
         if ($person === null) {
             return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
         }
-        $address = $call->input['address'] ?? null;
-        $part = fn (mixed $value): ?string => is_string($value) ? $value : null;
         try {
-            $details = BillingDetails::told(
-                $part($call->input['billing_name'] ?? null),
-                is_array($address) ? new BusinessAddress(
-                    $part($address['street'] ?? null), $part($address['building_number'] ?? null), $part($address['city'] ?? null),
-                    $part($address['postal_code'] ?? null), $part($address['country'] ?? null),
-                ) : null,
-                $part($call->input['ico'] ?? null),
-                $part($call->input['dic'] ?? null),
-            );
+            $details = BillingDetailsInput::told($call->input);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
         }

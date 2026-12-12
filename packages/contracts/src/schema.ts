@@ -845,6 +845,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/handover-protocols/{protocol}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * PDF podepsaného předávacího protokolu (#1952): uložený neměnný soubor, který vznikl po podpisu
+         * @description Čte ho uživatel firmy protokolu; `Content-Disposition` je `inline; filename=predavaci-protokol-<id>.pdf`.
+         *     PDF se renderuje na pozadí po podpisu a do té doby, než je uložené a zkontrolované, vrací 404 stejně jako
+         *     nepodepsaný protokol nebo protokol, který ve firmě není.
+         */
+        get: operations["companies.handover-protocols.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -4415,6 +4437,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.handover-protocols.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                protocol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

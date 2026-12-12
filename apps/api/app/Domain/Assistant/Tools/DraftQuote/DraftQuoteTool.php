@@ -13,16 +13,20 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
+use App\Domain\Assistant\Tools\QuoteCards\QuoteCards;
 use App\Domain\Assistant\Tools\SendQuote\QuoteSendCards;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\WithdrawQuote\WithdrawQuoteTool;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Quote;
@@ -38,8 +42,8 @@ use Illuminate\Support\Str;
  * a založí nabídku (`CreateQuote`), nebo zapíše novou verzi (`EditQuote`: koncept se přepíše, po odeslané verzi vznikne
  * nová). Platnost řeší {@see QuoteValidity}. Výsledek nese `quote_id`, verzi, `revision_no` a součty z kódu; Bára nepočítá.
  *
- * Nic neodchází zákazníkovi: odeslání nabídky je karta „Poslat nabídku?“ (`send_quote`, #1531); čekající kartu, kterou
- * nová verze předběhla, úprava stáhne ({@see QuoteSendCards::withdrawStale()}). Ceny bere z ceníku v okamžiku volání,
+ * Nic neodchází zákazníkovi: odeslání nabídky je karta „Poslat nabídku?“ (`send_quote`, #1531); čekající karty nabídky
+ * (odeslání i stažení `withdraw_quote`, #1541), které nová verze předběhla, úprava stáhne ({@see self::STALE_CARDS}). Ceny bere z ceníku v okamžiku volání,
  * náhled, proti kterému by se ceník kontroloval (`PriceListCheck`, #99), tu není, stejně jako u faktury z věty.
  *
  * Třída nástroje je založení nabídky (volné za uživatele, zákazník nikdy). Jen v režimu řemeslník; vlastníka od člena
@@ -72,6 +76,12 @@ final readonly class DraftQuoteTool implements TurnTool
     public const string REPLACED = ' Koncept měl i položky, které v novém seznamu nejsou, a ty z něj zmizely: %s. Seznam položek nahrazuje celý koncept; jestli mají platit i ty, řekni to řemeslníkovi a pošli draft_quote znovu se všemi položkami najednou.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    /** Karty nabídky, které nová verze předběhne, a co o jejich stažení řekne model. */
+    private const array STALE_CARDS = [
+        SendQuoteCommand::NAME => QuoteSendCards::STALE_WITHDRAWN,
+        WithdrawQuoteCommand::NAME => WithdrawQuoteTool::STALE_WITHDRAWN,
+    ];
+
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept cenové nabídky k zakázce, nebo jeho nabídku upraví. Zákazníkovi nic neodejde. '
         .'Novou nabídku: pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou otevřenou zakázku, jinak ti řekne, na co se zeptat. Zakázku kvůli nabídce nezakládej. '
         .'Úpravu (jiná cena, položka navíc nebo pryč): pošli quote_id nabídky z výsledku tohoto nástroje; bez quote_id se zapíše do rozpracovaného konceptu nabídky zakázky, a jen když žádný není, vznikne nová nabídka. '
@@ -82,7 +92,7 @@ final readonly class DraftQuoteTool implements TurnTool
         .'valid_days je, na kolik dní nabídka platí, jak to řekl řemeslník nebo jak plyne z dohody o platnosti nabídek; když to nevíš, pošli null a nástroj ti řekne, co dál. U úpravy null platnost nechá. '
         .'Částku nabídky ti vrátí nástroj; řekni ji tak, jak je.';
 
-    public function __construct(private Actions $actions, private QuoteSendCards $sendCards) {}
+    public function __construct(private Actions $actions, private QuoteCards $quoteCards) {}
 
     public function name(): string
     {
@@ -153,9 +163,9 @@ final readonly class DraftQuoteTool implements TurnTool
         [$command, $before, $lines] = $prepared;
         $result = $this->actions->run($run->actor(), $command, $key);
         $replaced = $result->ok() && $before !== [] ? ReplacedLines::sentence($before, $lines, self::REPLACED) : '';
-        // Nová verze předběhla čekající kartu „Poslat nabídku?“ (#1531): stáhne se, ať řemeslník neschvaluje starou.
+        // Nová verze předběhla čekající karty nabídky (#1531, #1541): stáhnou se, ať řemeslník neschvaluje starou.
         $version = $result->data['version'] ?? null;
-        $stale = $result->ok() && $command instanceof EditQuote && is_int($version) ? $this->sendCards->withdrawStale($run, $command->quoteId, $version) : '';
+        $stale = $result->ok() && $command instanceof EditQuote && is_int($version) ? $this->quoteCards->withdrawStale($run, $command->quoteId, $version, self::STALE_CARDS) : '';
 
         return CompanyContext::run($company, fn () => $this->outcome($result, $intoDraft && $command instanceof EditQuote, $replaced.$stale));
     }

@@ -81,7 +81,7 @@ function quoteClaimQuote(Company $company, string $personId, ?QuoteContent $cont
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $personId), $content ?? Quotes::content()))->data['quote_id'];
     BlindFake::knows($id, 'nabídka z přípravy testu; v rozhovoru je z výsledku get_job_details');
     if ($send) {
-        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     }
 
     return $id;
@@ -212,14 +212,14 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit 
     'verze bez celočíselné částky k úhradě' => [function (Company $company, string $person) {
         $id = quoteClaimQuote($company, $person, send: false);
         CompanyActions::run($company, new RunStatement("update quote_revisions set totals = totals - 'payable' where quote_id = ?", [$id]));
-        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
         return $id;
     }],
     'plátce: verze bez celočíselné daně v součtech' => [function (Company $company, string $person) {
         $id = quoteClaimQuote($company, $person, quoteClaimContent(vatMode: 'standard', vatCode: 'standard'), send: false);
         CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{vat}', 'null') where quote_id = ?", [$id]));
-        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
         return $id;
     }],
@@ -230,7 +230,7 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit 
     'režim DPH, který registr nezná' => [function (Company $company, string $person) {
         $id = quoteClaimQuote($company, $person, send: false);
         CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{recap,0,vat_mode}', '\"unknown\"') where quote_id = ?", [$id]));
-        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
         return $id;
     }],
@@ -264,7 +264,7 @@ it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', functi
 })->with([
     'odešla nová verze s jinou cenou' => [function (Company $company, string $id) {
         expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue()
-            ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+            ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
     }],
     'zákazník ji odmítl' => [fn (Company $company, string $id) => quoteClaimState($company, $id, Quote::DECLINED)],
     'platnost mezitím uplynula' => [fn () => test()->travelTo(CarbonImmutable::parse('2026-12-06 08:00', 'Europe/Prague'))],

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ProposeRule;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -24,6 +25,7 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
@@ -109,19 +111,22 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         .'ne jméno ani telefon. Najdeš ji nástrojem %1$s: jméno do query a do kinds %2$s. Pak dohodu navrhni znovu se scope_id z řádku výsledku.';
 
     /**
-     * Co smí Bára sama, je dohoda `autonomy` (#1446). Dnes jde samostatností změnit jen to, co nějaký úkon v oblasti
-     * deklaruje (podržení, přesun a zrušení termínu, `ActionAreas`); u ostatního to Bára řekne na rovinu (review #1804 S1; živé zkoušení
-     * 4. 12. 2026: dohoda `never_initiate` s forbids false souhlas s nabídkou termínu nezrušila).
-     * TODO(#746): změna textu pro model bez evalu.
+     * Co smí Bára sama, je dohoda `autonomy` (#1446). Dnes jde samostatností změnit jen oblasti, které nějaký úkon
+     * deklaruje ({@see ActionAreas::declared()}); jejich výčet skládá {@see definition()} z registru, u ostatního to
+     * Bára řekne na rovinu (review #1804 S1; živé zkoušení 4. 12. 2026: dohoda `never_initiate` s forbids false souhlas
+     * s nabídkou termínu nezrušila; živé zkoušení 11. 12. 2026: s výčtem „jen termíny“ navrhla dohodu o faktuře jako `free`).
+     * `%s` je výčet oblastí. TODO(#746): změna textu pro model bez evalu.
      */
     private const string DESCRIPTION = 'Když ti řemeslník řekne, čím se máš od teď řídit, jak jednat se zákazníky nebo co firma dělá a nedělá '
         .'(„nabídky urguj po pěti dnech“, „malování nedělám“), navrhni mu to jako dohodu. '.CardAnswerHints::ON_CARD_OR_HERE.' '
-        .'Řekni mu, že se tím pak budeš řídit. Když chce, ať něco děláš bez jeho potvrzení (nebo ať se ho naopak vždycky ptáš), je to dohoda autonomy. Dnes tím ale jde měnit jen termíny: termín, který si zákazník vybere z volných časů, a nabídku času, přesun nebo zrušení termínu na jeho pokyn; ceny, faktury, platby a zprávy s cenou, slevou nebo slibem dál schvaluje na kartách a slevy vždycky. Řekni mu to na rovinu a neslibuj, že bez něj uděláš víc. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
+        .'Řekni mu, že se tím pak budeš řídit. Když chce, ať něco děláš bez jeho potvrzení (nebo ať se ho naopak vždycky ptáš), je to dohoda autonomy s oblastí v area, ne volná věta. '
+        .'Dnes tím ale jde měnit jen tyhle oblasti: %s. Ostatní (ceny, vystavení faktury, platby a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách a slevy vždycky. '
+        .'Řekni mu to na rovinu a neslibuj, že bez něj uděláš víc. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
         .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou.';
 
-    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions) {}
+    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas) {}
 
     public function name(): string
     {
@@ -133,8 +138,9 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         $kinds = $this->offeredKinds();
         $scopes = $this->scopes->offered();
         $params = KindParams::schema($kinds);
+        $granted = implode(', ', array_map(fn (string $area) => "{$area} = věci {$this->messageAreas->about($area)}", $this->areas->declared()));
 
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode([
+        return new Tool(self::NAME, sprintf(self::DESCRIPTION, $granted), json_encode([
             'type' => 'object',
             'properties' => [
                 'kind' => [

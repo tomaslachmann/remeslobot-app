@@ -94,6 +94,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
+ * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
@@ -168,6 +169,7 @@ const MODE_TOOLS = [
         'reverse_payment',
         'search_business_register',
         'search_records',
+        'send_quote',
         'update_job',
         'update_job_brief',
         'update_job_contact',

@@ -123,6 +123,7 @@ use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
@@ -234,6 +235,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,
+            SendQuoteTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,

@@ -189,6 +189,8 @@ const TOOL_ARGUMENTS = [
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
     'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
+    // Jen režim řemeslníka (#1531): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
+    'send_quote' => ['quote_id'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],

@@ -6,6 +6,7 @@ use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ConvertImageFile;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
@@ -44,7 +45,9 @@ use Tests\Support\People;
  * |---|---|
  * | zákazník protokol podepíše | konzument pošle render do fronty, PDF vznikne a člen firmy ho stáhne přes API |
  * | protokol je podepsaný | vznikne PDF se stranami jako u dokladu, prací, výhradami, fotkami a podpisem; soubor zakázky, řádek renderu, událost bez obsahu |
- * | fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru) | PDF vznikne bez ní s viditelnou poznámkou |
+ * | nahraná fotka z iPhonu (HEIC) | PDF ji vloží převedenou na JPEG (#1961), skutečný Typst ji vykreslí |
+ * | nahraná fotka ještě čeká na převod | render selže k opakování |
+ * | fotka, kterou PDF vložit neumí (systémový HEIC bez převodu, jiný typ souboru) | PDF vznikne bez ní s viditelnou poznámkou |
  * | podpis, který PDF vložit neumí, nebo soubor čekající na kontrolu virů | render selže k opakování, nic se neuloží; po pokusech jedno oznámení |
  * | okno údržby kontroly virů | job se vrátí do fronty a po něm doběhne |
  * | opakovaný job | nic se nezdvojí |
@@ -229,6 +232,33 @@ it('fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru), PDF vynechá s v
     ]])
         ->and(array_keys($this->fake->rendered[0]->attachments))->toBe(['photo-01.png', 'signature.png'])
         ->and(($this->state)()['renders'])->toHaveCount(1);
+});
+
+it('nahraná fotka z iPhonu (HEIC) se vloží převedená na JPEG a Typst ji vykreslí; fotka čekající na převod render odloží', function () {
+    // Nahrání zákazníkem: kontrola virů (job z fronty), pak převod po čistém výsledku (synchronní fronta).
+    $upload = function (string $bytes): string {
+        $id = app(Files::class)->storeIncoming(Actor::system($this->company->id), FileFixtures::stream($bytes), 'job', $this->job, 'communication');
+        $this->artisan('events:work', ['--once' => true])->assertSuccessful();
+        app()->call([Queue::pushed(ScanFileObject::class)->last(), 'handle']);
+        $this->artisan('events:work', ['--once' => true])->assertSuccessful();
+
+        return $id;
+    };
+    // Platné PNG 1 × 1 jako v testu se skutečným Typstem níž.
+    $signature = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', true);
+    $id = ($this->protocol)([$upload((string) file_get_contents(base_path('tests/Fixtures/Files/photo.heic')))]);
+    ($this->sign)($id, $signature);
+    $source = app(HandoverPdf::class)->source($this->company->id, $id) ?? throw new RuntimeException('Zdroj PDF nevznikl.');
+    Queue::fake([ScanFileObject::class, RenderHandoverPdf::class, ConvertImageFile::class]);
+    $waiting = ($this->protocol)([$upload(FileFixtures::png('převádí se'))]);
+    ($this->sign)($waiting, FileFixtures::png('podpis'));
+
+    expect($source->data)->toMatchArray(['photos' => ['photo-01.jpg'], 'photo_notes' => [], 'signature' => 'signature.png'])
+        ->and(getimagesizefromstring($source->attachments['photo-01.jpg'])[2] ?? null)->toBe(IMAGETYPE_JPEG)
+        ->and($source->attachments['signature.png'])->toBe($signature)
+        ->and(Poppler::run(app(TypstRenderer::class)->render($source), 'pdfimages', '-list'))->toContain('jpeg')
+        ->and(fn () => ($this->render)($waiting))->toThrow(RenderFailed::class, 'se ještě převádí')
+        ->and(($this->state)()['renders'])->toBe([]);
 });
 
 it('podpis, který PDF vložit neumí, a fotka čekající na kontrolu virů: render selže k opakování a nic neuloží; po pokusech jedno oznámení', function () {

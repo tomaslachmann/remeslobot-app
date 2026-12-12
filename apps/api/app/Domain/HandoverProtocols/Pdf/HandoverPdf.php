@@ -11,6 +11,7 @@ use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
+use App\Domain\Files\StoredFiles;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
@@ -26,9 +27,11 @@ use Illuminate\Support\Facades\DB;
  * strany dokladu, zakázka, den podpisu, práce, výhrady) a fotky s podpisem jako přílohy, které šablona vloží jako
  * obrázky. Čas vzniku PDF je čas podpisu, takže tentýž protokol dá vždy tytéž bajty.
  *
- * Fotku, kterou PDF vložit neumí (HEIC z iPhonu, soubor jiného typu, obsah skrytý kontrolou virů), PDF vynechá
- * s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
- * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů (job to zkusí znovu).
+ * Nahranou fotku vloží v podobě převedené na JPEG (#1961; HEIC z iPhonu tak projde) a počká, než převod doběhne.
+ * Fotku, kterou PDF vložit neumí (převod selhal a typ PDF nezná, soubor jiného typu, obsah skrytý kontrolou virů),
+ * PDF vynechá s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
+ * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů nebo převod (job to zkusí
+ * znovu). Podpis se vkládá v původní podobě.
  */
 final readonly class HandoverPdf
 {
@@ -103,6 +106,17 @@ final readonly class HandoverPdf
             if ($scan === ScanStatus::Pending) {
                 throw new RenderFailed('Fotka nebo podpis předávacího protokolu ještě čeká na kontrolu virů.');
             }
+            $photo = is_int($name) ? sprintf('photo-%02d', $name) : null;
+            // Fotku PDF vloží v převedené podobě (JPEG, #1961); originál i podpis zůstanou, jak jsou.
+            $converted = $photo !== null && ! $scan->hidesContent() ? StoredFiles::convertedOf($id) : null;
+            if ($converted !== null) {
+                $files[$photo] = [$converted, $row->subject_type, $row->subject_id, 'jpg'];
+
+                continue;
+            }
+            if ($photo !== null && StoredFiles::awaitsConversion($id)) {
+                throw new RenderFailed('Fotka předávacího protokolu se ještě převádí do formátu pro PDF.');
+            }
             $extension = $scan->hidesContent() ? null : (is_string($row->mime) ? self::IMAGE_EXTENSIONS[$row->mime] ?? null : null);
             if ($extension === null && $name === self::SIGNATURE) {
                 throw new RenderFailed('Podpis předávacího protokolu nejde vložit do PDF.');
@@ -114,7 +128,7 @@ final readonly class HandoverPdf
 
                 continue;
             }
-            $files[is_int($name) ? sprintf('photo-%02d', $name) : $name] = [$id, $row->subject_type, $row->subject_id, $extension];
+            $files[$photo ?? $name] = [$id, $row->subject_type, $row->subject_id, $extension];
         }
         $customer = Person::query()->with('identifiers')->find($job->customer_person_id);
         $data = [

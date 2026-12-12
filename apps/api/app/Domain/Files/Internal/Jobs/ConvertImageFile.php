@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Domain\Files\Internal\Jobs;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Files\Consumers\ConvertScannedImages;
+use App\Domain\Files\Conversion\ImageConverter;
+use App\Domain\Files\FileRejected;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Actions\RecordConversion;
+use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Scanning\MaintenanceWindow;
+use App\Domain\Files\StoredFiles;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use stdClass;
+use Throwable;
+
+/**
+ * Převod nahraného obrázku na JPEG pro PDF (#1961; posílá ho {@see ConvertScannedImages}).
+ * Převedený soubor vznikne vedle originálu jako systémový soubor téhož předmětu a třídy uchování, takže se uchová
+ * a smaže s ním; originál se nemění (podpis, fotky podepsaného protokolu i vložené soubory dokladů zůstanou, jak
+ * jsou). Převádí se jen nahraný (ne systémový) a čistý soubor, jednou. Poškozený obsah zapíše selhání hned
+ * (jedna událost, bez opakování); výpadek prostředí se zkusí znovu a po vyčerpání pokusů zapíše selhání také.
+ * V nočním okně údržby kontroly virů (nahrávání stojí) počká na jeho konec.
+ * Paměť pro obrázek job zvedne jen po dobu převodu (fotka 48 Mpx zabere v gd ~200 MB) a pak vrátí.
+ */
+final class ConvertImageFile implements ShouldQueue
+{
+    use Queueable;
+
+    // Jako kontrola virů: 3 výpadky; odklad v okně údržby (`release`) se do nich nepočítá.
+    public int $maxExceptions = 3;
+
+    public int $tries = 10;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300];
+
+    /** Paměť PHP po dobu převodu, je-li mez nižší; ostatní joby workeru běží s výchozí mezí. */
+    private const string MEMORY_LIMIT = '512M';
+
+    public function __construct(public string $companyId, public string $fileId) {}
+
+    /** @throws FileRejected */
+    public function handle(ObjectStore $store, Files $files, ImageConverter $converter, Actions $actions): void
+    {
+        if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
+            $this->release($wait);
+
+            return;
+        }
+        $file = $this->file();
+        if ($file === null) {
+            return;
+        }
+        $path = tempnam(sys_get_temp_dir(), 'convert-');
+        $previous = self::raiseMemoryLimit();
+        try {
+            $this->copy($store, $file, $path);
+            $jpeg = $converter->toJpeg($file['mime'], $path);
+        } finally {
+            if ($previous !== null) {
+                // Vrátit jde jen nad aktuální spotřebu; obrázek už je uvolněný, jinak mez zůstane vyšší do konce procesu.
+                @ini_set('memory_limit', $previous);
+            }
+            if (is_string($path)) {
+                @unlink($path);
+            }
+        }
+        $system = Actor::system($this->companyId);
+        $converted = null;
+        if ($jpeg !== null) {
+            $stream = fopen('php://temp', 'w+b') ?: throw new RuntimeException('Dočasný stream nelze vytvořit.');
+            fwrite($stream, $jpeg);
+            rewind($stream);
+            try {
+                $converted = $files->storeTrusted($system, $stream, $file['subject_type'], $file['subject_id'], $file['retention_class']);
+            } finally {
+                fclose($stream);
+            }
+        }
+        $actions->run($system, new RecordConversion($this->fileId, $converted));
+    }
+
+    /** Pokusy došly (výpadek prostředí): originál zůstane, převod se zapíše jako selhání. */
+    public function failed(?Throwable $exception): void
+    {
+        Log::warning('Převod obrázku na JPEG selhal.', ['file_id' => $this->fileId, 'error' => $exception?->getMessage()]);
+        if ($this->file() !== null) {
+            app(Actions::class)->run(Actor::system($this->companyId), new RecordConversion($this->fileId, null));
+        }
+    }
+
+    /** Zvedne mez paměti na {@see self::MEMORY_LIMIT}, je-li nižší (nikdy ji nesníží); vrátí původní, nebo `null`. */
+    private static function raiseMemoryLimit(): ?string
+    {
+        $current = (string) ini_get('memory_limit');
+        if ($current === '-1' || ini_parse_quantity($current) >= ini_parse_quantity(self::MEMORY_LIMIT)) {
+            return null;
+        }
+        ini_set('memory_limit', self::MEMORY_LIMIT);
+
+        return $current;
+    }
+
+    /**
+     * Nahraný čistý obrázek, který čeká na převod ({@see StoredFiles::awaitsConversion()}); jinak `null`.
+     *
+     * @return array{mime: string, storage_key: string, size: int, subject_type: string, subject_id: string, retention_class: string}|null
+     */
+    private function file(): ?array
+    {
+        $row = CompanyContext::run($this->companyId, fn () => StoredFiles::awaitsConversion($this->fileId) ? DB::table('files')
+            ->join('file_objects', function (JoinClause $join) {
+                $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+            })
+            ->where('files.id', $this->fileId)
+            ->first(['file_objects.mime', 'file_objects.storage_key', 'file_objects.size', 'files.subject_type', 'files.subject_id', 'files.retention_class']) : null);
+        if (! $row instanceof stdClass || ! is_string($row->mime) || ! is_string($row->storage_key) || ! is_numeric($row->size)
+            || ! is_string($row->subject_type) || ! is_string($row->subject_id) || ! is_string($row->retention_class)) {
+            return null;
+        }
+
+        return [
+            'mime' => $row->mime, 'storage_key' => $row->storage_key, 'size' => (int) $row->size,
+            'subject_type' => $row->subject_type, 'subject_id' => $row->subject_id, 'retention_class' => $row->retention_class,
+        ];
+    }
+
+    /** @param  array{storage_key: string, size: int}  $file */
+    private function copy(ObjectStore $store, array $file, string|false $path): void
+    {
+        $target = is_string($path) ? fopen($path, 'wb') : false;
+        if ($target === false) {
+            throw new RuntimeException('Dočasný soubor převodu nejde založit.');
+        }
+        $source = $store->get($file['storage_key']);
+        try {
+            if (stream_copy_to_stream($source, $target) !== $file['size']) {
+                throw new RuntimeException('Velikost uloženého souboru nesouhlasí.');
+            }
+        } finally {
+            fclose($source);
+            fclose($target);
+        }
+    }
+}

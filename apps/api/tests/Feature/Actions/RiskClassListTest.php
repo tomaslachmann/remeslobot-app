@@ -181,6 +181,8 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\ExpirePending' => $untilGranted,
         'App\Domain\Files\Internal\Actions\FinishDeletion' => $untilGranted,
         'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
+        // Výsledek převodu obrázku na JPEG (#1961): zapisuje jen systém, stejně jako výsledek kontroly virů.
+        'App\Domain\Files\Internal\Actions\RecordConversion' => $untilGranted,
         'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
         // Předávací protokol (#1944): koncept, úprava a zahození bez dopadu ven, volné pro uživatele firmy; zákazník protokol nezakládá.

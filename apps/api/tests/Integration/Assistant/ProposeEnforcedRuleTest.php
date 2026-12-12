@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -21,6 +22,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -216,6 +218,14 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);
 
+// Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
+it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne „nic se nemění“', function () {
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'alone', 'area' => 'invoice_facts']]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o částce a splatnosti vystavené faktury jednej sama.“ Platí pro: celá firma.');
+});
+
 it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne „nic se nemění“', function (string $kind, array $params, string $sentence) {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
     Rules::agree($this->scene->company, $kind, 'company', null, $params === [] ? $sentence : Rules::COMPOSED, $params);
@@ -376,9 +386,23 @@ it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porad
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
     expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening'])
-        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages'])
+        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages'])
         ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time')->toContain('zeptej se ho')
         ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
+});
+
+// Živé zkoušení 11. 12. 2026 (#1930): s výčtem „jen termíny“ Bára navrhla dohodu o faktuře jako volnou větu. Výčet je
+// z registru: každá oblast, kterou nějaký úkon deklaruje, v popisu je, oblast bez úkonu ne.
+it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco pustí', function () {
+    $description = app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->description;
+    $declared = app(ActionAreas::class)->declared();
+
+    expect($declared)->toBe(['appointments', 'invoice_facts'])
+        ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, invoice_facts = věci o částce a splatnosti vystavené faktury.');
+    foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
+        expect($description)->not->toContain("{$undeclared} =");
+    }
 });
 
 it('dva druhy se stejným parametrem schéma nesloží', function () {

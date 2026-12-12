@@ -23,6 +23,7 @@ use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Lifecycle\Transition;
+use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Jobs\Job;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
@@ -41,7 +42,9 @@ use App\Support\Time\TimeRange;
  * Čas, který se kryje s jiným čekajícím termínem pracovníka (podržení i nabídka řemeslníka), parťák
  * nenabídne ({@see CollisionGuard}, `collides_with_hold`): srážku rozhodne řemeslník (review #348, kolo 3).
  * S `$clearOfPending` neprojde ani řemeslníkovi (`collides_with_pending`): čas z karty „Jiný čas“ potvrdil,
- * aniž srážku viděl, a po přesunu ji už nic nezachytí (#1073, review #1081, kolo 2, L1).
+ * aniž srážku viděl, a po přesunu ji už nic nezachytí (#1073, review #1081, kolo 2, L1). S `$chosenBy` čas vybral jiný
+ * aktér, než který krok provádí (Bára v řešení srážky, řemeslník ho jen schválil): čas se ověří za toho, kdo ho vybral
+ * ({@see OfferedTimes}), takže obsazení nebo nepřítomnost, která přibyla mezi kartou a souhlasem, krok odmítne (#1709).
  *
  * Patří do oblasti termínů ({@see InAppointmentsArea}; zakladatel 8. 12. 2026 k úkonům termínů z pokynu řemeslníka
  * včetně přesunu: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu přesunu z jeho věty (`reschedule_appointment`,
@@ -62,6 +65,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
         public array $during,
         public ?int $expectedVersion = null,
         public bool $clearOfPending = false,
+        public ?string $chosenBy = null,
     ) {}
 
     public function customerId(): string
@@ -78,30 +82,34 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
+        $chooser = $this->chosenBy === null ? null : app(Parties::class)->named($this->chosenBy)
+            ?? throw new Rejection('invalid_payload', 'Neznámý aktér, který čas vybral.');
 
-        return self::proposeAs($context, $appointment, $party, Lifecycle::transition(Command::Propose, $appointment->state, $party->side($context->actor)), $this->during, $this->clearOfPending);
+        return self::proposeAs($context, $appointment, $party, Lifecycle::transition(Command::Propose, $appointment->state, $party->side($context->actor)), $this->during, $this->clearOfPending, chooser: $chooser);
     }
 
     /**
      * Nový čas termínu podle přechodu `$transition`, který volající vybral automatem: tahle akce za stranu aktéra,
      * {@see RescheduleForCustomer} za stranu zákazníka (#1605) a {@see RecordAgreedReschedule} pro přesun už domluvený mimo
      * aplikaci (#1913). Jediné místo zápisu jiného času i přesunu domluveného termínu. Čas už domluvený (`$alreadyAgreed`)
-     * smí být i minulý, zpětný zápis jde ({@see OfferedTimes::agreed()}); nabízený čas musí být před sebou.
+     * smí být i minulý, zpětný zápis jde ({@see OfferedTimes::agreed()}); nabízený čas musí být před sebou. Čas se ověří za
+     * aktéra `$chooser`, který ho vybral, jinak za `$party`.
      *
      * @param  list<TimeRange>  $during
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false, bool $alreadyAgreed = false): array
+    public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false, bool $alreadyAgreed = false, ?Party $chooser = null): array
     {
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
         $offered = app(OfferedTimes::class);
+        $timeParty = $chooser ?? $party;
         [$times, $deadline] = $alreadyAgreed
-            ? $offered->agreed($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds())
-            : $offered->check($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds());
+            ? $offered->agreed($timeParty, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds())
+            : $offered->check($timeParty, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds());
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);

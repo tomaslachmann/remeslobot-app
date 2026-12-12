@@ -58,10 +58,10 @@ it('položka ceníku řekne, v kolika nabídkách s odeslanou verzí je; koncept
     $second = itemQuote($company, $item, '777123457');
     itemQuote($company, $item, '777123458');
     $before = itemUses($company, $item);
-    Quotes::run($company, new SendQuote($first, 1));
+    Quotes::run($company, SendQuote::direct($first, 1));
     Quotes::run($company, new EditQuote($first, 2, itemContent($item)));
-    Quotes::run($company, new SendQuote($first, 3));
-    Quotes::run($company, new SendQuote($second, 1));
+    Quotes::run($company, SendQuote::direct($first, 3));
+    Quotes::run($company, SendQuote::direct($second, 1));
 
     expect($before)->toBe(0)
         ->and(itemUses($company, $item))->toBe(2)
@@ -76,7 +76,7 @@ it('totéž ID položky ceníku ve velkých i malých písmenech je jedna polož
     $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
 
     $result = CompanyActions::run($company, new CreateQuote($job, new QuoteContent([$line($item), $line(strtoupper($item))], 'net', '2026-11-05')));
-    Quotes::run($company, new SendQuote($result->data['quote_id'], 1));
+    Quotes::run($company, SendQuote::direct($result->data['quote_id'], 1));
 
     expect($result->ok())->toBeTrue()->and(itemUses($company, $item))->toBe(1);
 });

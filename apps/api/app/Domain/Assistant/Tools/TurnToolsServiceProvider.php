@@ -33,6 +33,7 @@ use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\ChangeJobStatus\ChangeJobStatusTool;
+use App\Domain\Assistant\Tools\ChangeJobStatus\Watcher\ChangeJobStatusOnAnswerTool;
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
@@ -85,6 +86,7 @@ use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
@@ -123,6 +125,7 @@ use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
@@ -200,6 +203,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RescheduleAppointmentTool::class,
             RecordAgreedRescheduleTool::class,
             ChangeJobStatusTool::class,
+            ChangeJobStatusOnAnswerTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
             WithdrawOwnProposalTool::class,
@@ -227,6 +231,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeCreditNoteTool::class,
             SearchBusinessRegisterTool::class,
             ProposeBillingDetailsTool::class,
+            RelayBillingDetailsTool::class,
             ProposeCompanyDetailsTool::class,
             ProposeBankAccountTool::class,
             AddPriceListItemTool::class,
@@ -234,6 +239,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,
+            SendQuoteTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,

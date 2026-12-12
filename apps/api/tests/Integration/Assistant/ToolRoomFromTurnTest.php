@@ -60,6 +60,8 @@ const TOOL_ARGUMENTS = [
     'cancel_mistaken_appointment' => ['appointment_id', 'said'],
     // Jen režim řemeslníka (#1574): zakázku z `job_id` ověří kód ve firmě tahu (RLS) a zákazník je zákazník zakázky; místnost neurčuje.
     'change_job_status' => ['close_reason', 'job_id', 'note', 'status'],
+    // Jen Hlídač (#1914): zakázku z `job_id` ověří kód ve firmě tahu a zákazník je zákazník zakázky; kartu z `card_id` ověří režim; místnost neurčuje.
+    'change_job_status_on_answer' => ['card_id', 'close_reason', 'job_id', 'note', 'status'],
     // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
@@ -167,6 +169,8 @@ const TOOL_ARGUMENTS = [
     'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
+    // Jen režim zákazník (#1564): člověk je zákazník místnosti tahu, argumenty jsou jen fakturační údaje.
+    'relay_billing_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'billing_name', 'dic', 'ico'],
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
@@ -189,6 +193,8 @@ const TOOL_ARGUMENTS = [
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
     'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
+    // Jen režim řemeslníka (#1531): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
+    'send_quote' => ['quote_id'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],

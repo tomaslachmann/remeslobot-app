@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -22,6 +23,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
@@ -92,7 +94,10 @@ final readonly class InvoiceCards
         RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
         PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.',
-        DocumentContent::INCOMPLETE => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
+        // Zakladatel 25. 11. 2026: „Zeptat se na sazbu (Doporučeno)“ (#1485).
+        // TODO(#1509): „týmž nástrojem“ dnes znamená propose_invoice s úplným seznamem; úprava větou může mít jiný tvar.
+        DocumentContent::INCOMPLETE => 'Částka konceptu je jen odhad, protože sazba DPH u těch položek není jasná. '.SaidInvoiceLines::ASK_RATE
+            .' Až ji řekne, pošli týmž nástrojem znovu všechny položky a u těchto vat_code.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -176,11 +181,8 @@ final readonly class InvoiceCards
         // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
 
-        $channel = data_get($input, 'channel');
-        $unsent = data_get($input, 'preview.unsent');
-        $sending = is_string($channel)
-            ? sprintf(self::SENDS, app(Channels::class)->get($channel)->viaWords())
-            : (is_string($unsent) ? self::UNSENT_BY_CODE[$unsent] ?? self::UNSENT : self::UNSENT);
+        $wording = new PortalMessageWording(self::SENDS, self::UNSENT_BY_CODE, self::UNSENT);
+        $sending = (string) $wording->phrase(app(Channels::class), data_get($input, 'channel'), data_get($input, 'preview.unsent'));
 
         return sprintf(self::AMOUNT, $spoken, $sending).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
     }

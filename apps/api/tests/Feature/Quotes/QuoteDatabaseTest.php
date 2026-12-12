@@ -13,7 +13,7 @@ use Tests\Support\Quotes;
 it('databáze nedovolí změnit ani smazat odeslanou verzi nebo její položky', function (string $sql) {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     $revision = Quotes::revision($company, $id);
 
     expect(fn () => CompanyActions::run($company, new RunStatement($sql, [$revision->id])))
@@ -34,7 +34,7 @@ it('ani položku konceptu nelze přesunout do odeslané verze nebo naopak', func
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     $sent = Quotes::revision($company, $id)->id;
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Nová')));
     $draft = Quotes::revision($company, $id)->id;
     $bindings = $fromSent ? [$draft, $sent] : [$sent, $draft];
@@ -79,7 +79,7 @@ it('verze nabídky má ve firmě jedinečné číslo', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     // Odeslaná verze 1: druhá verze 1 narazí jen na jedinečné číslo, ne na jediný koncept.
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     expect(fn () => CompanyActions::run($company, new RunStatement("insert into quote_revisions (id, company_id, quote_id, revision_no, price_basis, currency, taxable_date, payment_method, totals) values (?, ?, ?, 1, 'net', 'CZK', '2026-11-05', 'cashless', '{}')", [(string) Str::uuid7(), $company->id, $id])))
         ->toThrow(QueryException::class, 'unique constraint');
 });
@@ -118,7 +118,7 @@ it('každá položka uchovává původ i při vytvoření další verze', functi
     $data = json_decode(file_get_contents(__DIR__.'/../../Fixtures/DocumentTotals/non-payer.json'), true, flags: JSON_THROW_ON_ERROR);
     foreach (QuoteLine::ORIGINS as $origin) {
         $version = Quotes::load($company, $id)->version;
-        Quotes::run($company, new SendQuote($id, $version));
+        Quotes::run($company, SendQuote::direct($id, $version));
         CompanyActions::run($company, new EditQuote($id, $version + 1, Quotes::fixture($data['input'], $origin)));
         expect(Quotes::lines($company, $id)[0]['origin'])->toBe($origin);
     }

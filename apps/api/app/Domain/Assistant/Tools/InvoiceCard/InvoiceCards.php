@@ -23,6 +23,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
@@ -180,11 +181,8 @@ final readonly class InvoiceCards
         // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
 
-        $channel = data_get($input, 'channel');
-        $unsent = data_get($input, 'preview.unsent');
-        $sending = is_string($channel)
-            ? sprintf(self::SENDS, app(Channels::class)->get($channel)->viaWords())
-            : (is_string($unsent) ? self::UNSENT_BY_CODE[$unsent] ?? self::UNSENT : self::UNSENT);
+        $wording = new PortalMessageWording(self::SENDS, self::UNSENT_BY_CODE, self::UNSENT);
+        $sending = (string) $wording->phrase(app(Channels::class), data_get($input, 'channel'), data_get($input, 'preview.unsent'));
 
         return sprintf(self::AMOUNT, $spoken, $sending).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
     }

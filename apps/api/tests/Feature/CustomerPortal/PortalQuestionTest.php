@@ -39,7 +39,7 @@ function questionQuote(Company $company, string $customer): array
 {
     $job = Jobs::create($company, $customer, 'Podlaha Horáková');
     $quote = CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
     return [$job, $quote];
 }

@@ -9,20 +9,17 @@ use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobCustomer;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\ReportsOutcome;
-use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Time\SpokenTime;
-use Illuminate\Support\Str;
 
 /**
  * Karta „Poslat nabídku?“ (#1531, story #47): verzi nabídky řemeslník schválí podpisem zařízení a {@see SendQuote} ji za
@@ -64,9 +61,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     private const string LAPSED = 'Platnost nabídky už uplynula.';
 
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
-    private const string QUOTE_GONE = 'Nabídka neexistuje.';
+    private const string QUOTE_GONE = QuoteCardTarget::GONE;
 
-    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private QuoteSentMessage $message) {}
+    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message) {}
 
     public function name(): string
     {
@@ -84,7 +81,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      */
     public function text(array $input): ?string
     {
-        $quote = self::quote($input['quote_id'] ?? null);
+        $quote = QuoteCardTarget::quote($input['quote_id'] ?? null);
         $revision = $quote?->latestRevision();
         $payable = $revision?->spokenPayable();
         $ending = $this->message->ending($input);
@@ -92,7 +89,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             return null;
         }
 
-        return sprintf(self::TEXT, $payable, self::customer($quote), self::validity($revision)).$ending;
+        return sprintf(self::TEXT, $payable, QuoteCardTarget::customer($quote), self::validity($revision)).$ending;
     }
 
     /**
@@ -101,7 +98,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      */
     public function outcomeNote(Result $result): ?string
     {
-        $quote = self::quote($result->data['quote_id'] ?? null);
+        $quote = QuoteCardTarget::quote($result->data['quote_id'] ?? null);
         $id = $result->data['revision_id'] ?? null;
         $revision = $quote === null || ! is_string($id) ? null : QuoteRevision::query()->find($id);
         $payable = $revision?->spokenPayable();
@@ -109,7 +106,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             return null;
         }
 
-        return sprintf(self::OUTCOME, $payable, self::customer($quote), self::validity($revision)).$this->message->note($quote->company_id, $result);
+        return sprintf(self::OUTCOME, $payable, QuoteCardTarget::customer($quote), self::validity($revision)).$this->message->note($quote->company_id, $result);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -121,17 +118,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         if ($this->message->ending($input) === null) {
             throw new Rejection(self::CODE, 'Neznámý kanál odeslání nebo důvod, proč odkaz neodejde.');
         }
-        $id = (string) PayloadFields::id($input, 'quote_id', self::CODE);
-        $version = PayloadFields::count($input, 'expected_version', self::CODE);
-
-        $quote = Quote::query()->find($id) ?? throw new Rejection(self::CODE, self::QUOTE_GONE);
-        if ($quote->version !== $version) {
-            throw new Rejection('stale_version', 'Nabídka se mezitím změnila.');
-        }
-        $customer = $this->subjects->get($subject->type)->customerId($subject->id);
-        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of($quote->job_id))) {
-            throw new Rejection(self::CODE, 'Nabídka nepatří zákazníkovi, u kterého karta vzniká.');
-        }
+        $quote = $this->target->assertTarget($input, $subject);
         if ($quote->state === Quote::ACCEPTED) {
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
@@ -163,7 +150,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $quote = self::quote($command->input['quote_id'] ?? null);
+        $quote = QuoteCardTarget::quote($command->input['quote_id'] ?? null);
         $lapsed = $quote === null ? null : self::lapsed($quote->latestRevision());
         if ($lapsed !== null) {
             return Result::rejected($lapsed);
@@ -185,17 +172,6 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     private static function lapsed(QuoteRevision $revision): ?Rejection
     {
         return $revision->lapsedOn(Company::current()->today()) ? new Rejection('quote_validity_lapsed', self::LAPSED) : null;
-    }
-
-    private static function quote(mixed $id): ?Quote
-    {
-        return is_string($id) && Str::isUuid($id) ? Quote::query()->find($id) : null;
-    }
-
-    /** Zákazník zakázky nabídky, jak ho ukazují karty nabídky (odeslání i stažení): jméno a kontakt. */
-    public static function customer(Quote $quote): string
-    {
-        return Person::query()->with('identifiers')->findOrFail(JobCustomer::of($quote->job_id))->cardLabel();
     }
 
     private static function validity(QuoteRevision $revision): string

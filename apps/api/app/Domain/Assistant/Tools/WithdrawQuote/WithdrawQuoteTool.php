@@ -2,31 +2,28 @@
 
 namespace App\Domain\Assistant\Tools\WithdrawQuote;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
-use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftQuote\QuoteJob;
+use App\Domain\Assistant\Tools\QuoteCards\QuoteCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
-use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Quotes\Quote;
 
 /**
  * Stažení odeslané nabídky z věty řemeslníka `withdraw_quote(quote_id)` (#1541, story #47 UC-8): „stáhni tu nabídku pro
  * Nováka“. Odeslanou nabídku najde Bára v `list_records` (kind quotes, state sent); když jich je víc a ze slov není jasné
  * kterou, zeptá se. Kód založí kartu „Stáhnout nabídku?“ ({@see WithdrawQuoteCommand}) nad dnešní verzí nabídky, stejnou
- * kostrou jako `send_quote` ({@see CommandCards}): na jednu nabídku čeká nejvýš jedna karta (`REPLACING quote_id`) a
+ * kostrou jako `send_quote` ({@see QuoteCards}): na jednu nabídku čeká nejvýš jedna karta (`REPLACING quote_id`) a
  * výsledek nese text karty. Karta, kterou by stažení odmítlo (přijatá nabídka, koncept…), nevznikne a Bára dostane důvod.
+ * Kartu, kterou nová verze konceptu předběhla, stáhne `draft_quote` ({@see self::STALE_WITHDRAWN}).
  *
  * Třída nástroje je založení karty: stažení je bez oblasti (`WithoutArea`, #1839), takže ho žádná dohoda nepustí a vždy
  * ho schvaluje řemeslník. Zákazníkovi nástroj nic neposílá. Jen v režimu řemeslník; vlastníka od člena nerozlišuje.
@@ -34,9 +31,6 @@ use App\Domain\Quotes\Quote;
 final readonly class WithdrawQuoteTool implements TurnTool
 {
     public const string NAME = 'withdraw_quote';
-
-    /** Nová karta nahradí čekající kartu téže nabídky. */
-    public const array REPLACING = ['quote_id'];
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_PROPOSED = 'Karta ke stažení nabídky nevznikla: ';
@@ -60,9 +54,12 @@ final readonly class WithdrawQuoteTool implements TurnTool
         .'Nabídka se nestáhne hned, až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE.' Dokud neschválí, neříkej, že je stažená. '
         .'Zákazníkovi stažení samo nic nepošle; napiš mu o něm jen, když ti to řemeslník řekne.';
 
+    /** Stažená karta předběhnutá novou verzí. TODO(#746): změna textu pro model bez evalu. */
+    public const string STALE_WITHDRAWN = ' Kartu ke stažení téhle nabídky jsem kvůli nové verzi stáhla; když ji má řemeslník stáhnout, zavolej withdraw_quote znovu.';
+
     private const string FAILED = 'Karta ke stažení nabídky nešla založit';
 
-    public function __construct(private CommandCards $cards, private WithdrawQuoteCommand $command) {}
+    public function __construct(private QuoteCards $cards, private WithdrawQuoteCommand $command) {}
 
     public function name(): string
     {
@@ -108,20 +105,6 @@ final readonly class WithdrawQuoteTool implements TurnTool
             return ToolOutcome::error(self::NOT_PROPOSED.self::NO_QUOTE);
         }
 
-        return $this->cards->raise($call, $run, function () use ($run, $id): Deferral|ToolOutcome {
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $quote = Quote::query()->find($id);
-            if ($quote === null) {
-                return ToolOutcome::error(self::NOT_PROPOSED.self::NO_QUOTE);
-            }
-            $input = ['quote_id' => $quote->id, 'expected_version' => $quote->version];
-            try {
-                $this->command->validate($input, $subject);
-            } catch (Rejection $rejection) {
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().(self::HINTS[$rejection->reasonCode] ?? ''));
-            }
-
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(WithdrawQuoteCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING, cardInResult: true);
+        return $this->cards->raise($call, $run, $id, $this->command, self::NOT_PROPOSED, self::NO_QUOTE, self::HINTS, self::FAILED);
     }
 }

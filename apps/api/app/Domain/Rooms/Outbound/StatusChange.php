@@ -4,8 +4,10 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\RoomMessage;
+use Illuminate\Database\Eloquent\Builder;
 use LogicException;
 
 /**
@@ -37,5 +39,22 @@ final class StatusChange
             'ask' => $ask,
             'local_date' => $localDate,
         ]);
+    }
+
+    /**
+     * Stáhne zařazené odchozí zprávy z dotazu `$messages` (`OutboundStatus::Withdrawn` s důvodem `$reason`): zamkne je
+     * a vezme jen ty, které ještě čekají ve frontě; co se už předává nebo odešlo, nechá být. Vrátí počet stažených.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     */
+    public static function withdrawQueued(ActionContext $context, Builder $messages, string $reason): int
+    {
+        $queued = $messages->where('direction', MessageDirection::Outbound)->where('status', OutboundStatus::Queued)
+            ->orderBy('id')->lock('for no key update')->get();
+        foreach ($queued as $message) {
+            self::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason]);
+        }
+
+        return $queued->count();
     }
 }

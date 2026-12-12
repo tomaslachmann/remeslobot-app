@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\WithdrawQuote\WithdrawQuoteTool;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\Proposal;
@@ -36,6 +37,7 @@ use Tests\Support\Quotes;
  * | „stáhni tu nabídku“ (ID i adresa `quotes/…`) | karta bez podpisu nad dnešní verzí; Bára dostane text karty; nabídka dál čeká na zákazníka |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového |
  * | karta jiné odeslané nabídky téhož zákazníka | čekající karta první nabídky zůstane |
+ * | úprava nabídky přes draft_quote (nová verze) | čekající karta stažení se stáhne, Bára dostane, ať zavolá withdraw_quote znovu; nová karta nad novou verzí |
  * | přijatá nabídka | karta nevznikne, Bára dostane důvod a ať to řekne |
  * | koncept, odmítnutá, už stažená | karta nevznikne, nic se nestáhne, Bára dostane důvod a stav z `list_records` |
  * | nabídka neznámá nebo cizí firmy | karta nevznikne, Bára dostane, že nabídku nenajde |
@@ -111,6 +113,23 @@ it('karta jiné odeslané nabídky téhož zákazníka čekající kartu nenahra
     expect($error)->toBeFalse()
         ->and($text)->not->toContain(CommandCards::REPLACED)
         ->and(($this->cards)())->toBe([[ProposalStatus::Pending, $this->quote, 2, false], [ProposalStatus::Pending, $other, 2, false]]);
+});
+
+it('úprava nabídky přes draft_quote stáhne zastaralou kartu stažení a nová karta vznikne nad novou verzí', function () {
+    ($this->call)(($this->withdraw)());
+    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 30000, 'price_list_item_id' => null, 'vat_code' => null]];
+
+    [[$edited, $editError]] = ($this->call)([DraftQuoteTool::NAME, ['quote_id' => $this->quote, 'job_id' => null, 'name' => null, 'person_id' => null, 'lines' => $lines, 'valid_days' => null]]);
+    $afterEdit = ($this->cards)();
+    [[$text, $error]] = ($this->call)(($this->withdraw)());
+
+    expect($editError)->toBeFalse()
+        ->and($edited)->toEndWith(WithdrawQuoteTool::STALE_WITHDRAWN)
+        ->and($afterEdit)->toBe([[ProposalStatus::Withdrawn, $this->quote, 2, false]])
+        ->and($error)->toBeFalse()
+        // Zákazník pořád vidí odeslanou verzi: karta říká její částku, ne částku nového konceptu.
+        ->and($text)->toContain('„Stáhnout nabídku na 7 000 Kč')->not->toContain(CommandCards::REPLACED)
+        ->and(($this->cards)())->toBe([[ProposalStatus::Withdrawn, $this->quote, 2, false], [ProposalStatus::Pending, $this->quote, 3, false]]);
 });
 
 it('nabídku, kterou by stažení odmítlo, karta nestáhne a Bára dostane důvod', function (Closure $prepare, string $said) {

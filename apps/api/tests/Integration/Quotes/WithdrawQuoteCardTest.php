@@ -1,24 +1,33 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Outcome;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Rules;
 
 /*
  * Karta „Stáhnout nabídku?“ (#1541): odeslanou nabídku stáhne až souhlas řemeslníka, bez podpisu. Exekutor návrhů je
@@ -28,10 +37,12 @@ use Tests\Support\Quotes;
  * | Situace | Výsledek |
  * |---|---|
  * | karta nad odeslanou nabídkou | text „Stáhnout nabídku na 7 000 Kč (Jan Novák, …)? …“, bez podpisu; do souhlasu se nic nestáhne |
+ * | koncept s jinou částkou nad odeslanou verzí | karta řekne částku odeslané verze (tu zákazník viděl) |
+ * | odeslaná verze bez částky, o které jde říct pravdu | „Stáhnout nabídku (Jan Novák, …)? …“ bez částky |
  * | souhlas | nabídka `withdrawn`, deník `quote.withdrawn`; věta souhlasu řekne částku a že ji zákazník nepřijme; zákazníkovi nic neodejde |
  * | odmítnutí karty | nabídka dál čeká na zákazníka |
- * | zákazník nabídku mezi kartou a souhlasem přijme | nic se nestáhne, návrh `failed`, řemeslník dostane důvod |
- * | nová verze mezi kartou a souhlasem | nic se nestáhne, návrh `failed` |
+ * | zákazník nabídku mezi kartou a souhlasem přijme (skutečné přijetí verzi posune) | nic se nestáhne, návrh `failed`, „Schváleno, ale nešlo to: Přijatou nabídku už stáhnout nejde.“ |
+ * | nová verze mezi kartou a souhlasem | nic se nestáhne, návrh `failed`, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
  * | koncept, přijatá, odmítnutá, už stažená, jiná verze, cizí nabídka, pole navíc, verze textem, místnost jiného zákazníka | karta nevznikne s kódem odmítnutí |
  * | text, který neříká vstup | karta nevznikne |
  */
@@ -42,6 +53,8 @@ beforeEach(function () {
     Proposals::registerTestModules();
     $this->company = Companies::create('Hájek');
     $this->quote = Quotes::create($this->company);
+    // Platnost za 30 dní, ať odeslanou nabídku zákazník ještě smí přijmout.
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->company->today()->plusDays(30), $this->quote]));
     expect(Quotes::run($this->company, SendQuote::direct($this->quote, 1))->ok())->toBeTrue();
     $this->room = Proposals::room($this->company);
     $this->input = fn (array $input = []): array => ['type' => WithdrawQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 2, ...$input]];
@@ -52,6 +65,14 @@ beforeEach(function () {
     };
     $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
     $this->state = fn (): string => Quotes::load($this->company, $this->quote)->state;
+    // Zákazník přijme odeslanou verzi přes odkaz do portálu zakázky, jako v portálu (verze agregátu se posune).
+    $this->accept = function (): void {
+        $job = Quotes::load($this->company, $this->quote)->job_id;
+        $links = app(PortalLinks::class);
+        $token = $links->issue(Rules::tradesman($this->company), $job, CompanyContext::run($this->company->id, fn () => JobCustomer::of($job)));
+        $customer = CompanyContext::run($this->company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+        expect(app(Actions::class)->run($customer, new AcceptQuote($this->quote, Quotes::revision($this->company, $this->quote)->id))->ok())->toBeTrue();
+    };
 });
 
 it('karta nic nestáhne; souhlas nabídku stáhne, zapíše událost a zákazníkovi nic nepošle', function () {
@@ -83,7 +104,7 @@ it('odmítnutá karta nabídku nestáhne', function () {
 
 it('zákazník nabídku mezi kartou a souhlasem přijme: nic se nestáhne a řemeslník dostane důvod', function () {
     $proposal = ($this->card)();
-    Quotes::setState($this->company, $this->quote, Quote::ACCEPTED);
+    ($this->accept)();
 
     ($this->answer)($proposal);
 
@@ -99,7 +120,30 @@ it('nová verze mezi kartou a souhlasem: souhlas ke staré verzi nic nestáhne a
     ($this->answer)($proposal);
 
     expect(($this->state)())->toBe(Quote::SENT)
-        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed);
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
+});
+
+it('koncept s jinou částkou nad odeslanou verzí: karta řekne částku, kterou zákazník dostal', function () {
+    $line = new QuoteLine('Pokládka dlažby', '10.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said');
+    expect(Quotes::run($this->company, new EditQuote($this->quote, 2, new QuoteContent([$line], 'net', '2026-11-05', '2026-12-05')))->ok())->toBeTrue();
+
+    $proposal = Proposals::approval($this->company, $this->room, ($this->input)(['expected_version' => 3]), text: null);
+
+    expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)
+        ->toBe('Stáhnout nabídku na 7 000 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.');
+});
+
+it('odeslaná verze bez částky, o které jde říct pravdu: karta částku neřekne', function () {
+    $company = $this->company;
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Quotes::load($company, $this->quote)->job_id, Quotes::content()))->data['quote_id'];
+    CompanyActions::run($company, new RunStatement("update quote_revisions set totals = totals - 'payable' where quote_id = ?", [$quote]));
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+
+    $proposal = Proposals::approval($company, $this->room, ($this->input)(['quote_id' => $quote]), text: null);
+
+    expect(Proposals::load($company, $proposal)->payload['text'] ?? null)
+        ->toBe('Stáhnout nabídku (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.');
 });
 
 it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) {

@@ -94,9 +94,9 @@ final readonly class InvoiceCards
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
         PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.',
         // Zakladatel 25. 11. 2026: „Zeptat se na sazbu (Doporučeno)“ (#1485).
-        // TODO(#1509): „týmž nástrojem“ dnes znamená propose_invoice s úplným seznamem; úprava větou může mít jiný tvar.
+        // TODO(#746): změna textu pro model bez evalu (úprava s invoice_id a version, #1509).
         DocumentContent::INCOMPLETE => 'Částka konceptu je jen odhad, protože sazba DPH u těch položek není jasná. '.SaidInvoiceLines::ASK_RATE
-            .' Až ji řekne, pošli týmž nástrojem znovu všechny položky a u těchto vat_code.',
+            .' Až ji řekne, pošli týmž nástrojem s invoice_id a version z výsledku znovu všechny položky a u těchto vat_code.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */

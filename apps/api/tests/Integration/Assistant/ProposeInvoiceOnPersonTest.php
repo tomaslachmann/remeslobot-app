@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ProposeInvoice\AgreedPaymentTerms;
+use App\Domain\Assistant\Tools\ProposeInvoice\ChangedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
@@ -149,7 +150,7 @@ it('druhá faktura témuž člověku použije čekající koncept na něj a nov�
 
     $result = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(250000, CommandCards::REPLACED.' '), false])
+    expect($result)->toBe([($this->pending)(250000, CommandCards::REPLACED.' ', sprintf(ChangedLines::SAID, '1 „Zaměření“ changed (unit_price)')), false])
         ->and(array_map(fn (Proposal $card) => [$card->status->value, $card->payload['command']['input']['payable']], ($this->cards)()))->toBe([['withdrawn', 200000], ['pending', 250000]])
         ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->eva, 'version' => 3]]);
 });

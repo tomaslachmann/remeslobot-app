@@ -23,6 +23,7 @@ use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -332,7 +333,7 @@ it('koncept se změnil mezi kontrolou verze a zápisem: nic se nezmění a Bára
     Document::retrieved(function (Document $document) use ($id, &$once) {
         if ($once && $document->id === $id) {
             $once = false;
-            DB::table('documents')->where('id', $id)->increment('version');
+            DB::connection(Connections::OWNER)->table('documents')->where('id', $id)->increment('version');
         }
     });
 

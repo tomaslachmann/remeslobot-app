@@ -362,7 +362,8 @@ it('místnost, kterou člověku založila karta, než napsal (#1921, #1926): nab
         ->and($unchecked->rejectionCode(''))->toBe('no_reply_channel')
         ->and([$sent->channel, $sent->reply_to_id, $sent->status])->toBe(['sms', null, OutboundStatus::Sent])
         ->and($sms->json('channel'))->toBe('sms')
-        ->and(writeMyselfSms())->toBe(['Dobrý den, ozývám se.', 'Ještě jednou.']);
+        // Člověk, který ještě nenapsal, pozná z první zprávy, kdo píše (#1591); účet vlastníka jméno nemá.
+        ->and(writeMyselfSms())->toBe(["Dobrý den, ozývám se.\n\nřemeslník, ".$company->name, 'Ještě jednou.']);
 });
 
 it('místnost člověka bez zapsaného kontaktu, který nenapsal: nabídka je prázdná a zpráva neprojde', function () {

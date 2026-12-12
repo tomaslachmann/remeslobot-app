@@ -91,7 +91,7 @@ it('S1: poslední vstup je Janin a vrácení přijde během kontroly: odpověď 
         ->and(RoomReturnScene::wholePrompt($model->prompts()[2]))->not->toContain('Petr píše dál.')->not->toContain('První dotaz Petra.');
 });
 
-it('L2: zastavený tah stáhne i zprávu řemeslníkovi „rovnou odpověděla“', function () {
+it('L2: v zastaveném tahu zpráva řemeslníkovi „rovnou odpověděla“ nevznikne (#1614)', function () {
     $item = PriceList::confirmedItem($this->company);
     GrantedAreas::install(true, onlyType: PriceClaim::class);
     FakeModel::swap([
@@ -105,9 +105,7 @@ it('L2: zastavený tah stáhne i zprávu řemeslníkovi „rovnou odpověděla�
 
     Turns::run($this->company, $this->jana->roomId);
 
-    [$notice] = RoomReturnScene::cards($this, 'notice');
-    expect($notice->payload['text'])->toContain('rovnou odpověděla')
-        ->and($notice->status)->toBe(ProposalStatus::Withdrawn)
+    expect(RoomReturnScene::cards($this, 'notice'))->toBe([])
         ->and(Turns::outbound($this->company, $this->jana->roomId))->toBe([]);
 });
 

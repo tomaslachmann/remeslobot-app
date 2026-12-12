@@ -3,7 +3,6 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -66,7 +65,7 @@ it('L2: vrácení těsně před zařazením: odpověď se odmítne, tah skončí
     janaGetsNewReply($this);
 });
 
-it('L2: odmítnutá odpověď stáhne i zprávu řemeslníkovi „rovnou odpověděla“', function () {
+it('L2: po odmítnuté odpovědi zpráva řemeslníkovi „rovnou odpověděla“ nevznikne (#1614)', function () {
     $item = PriceList::confirmedItem($this->company);
     GrantedAreas::install(true, onlyType: PriceClaim::class);
     app()->instance(OutboundMessages::class, new ReturnDuringSend($this));
@@ -74,8 +73,7 @@ it('L2: odmítnutá odpověď stáhne i zprávu řemeslníkovi „rovnou odpově
 
     Turns::run($this->company, $this->jana->roomId);
 
-    [$notice] = RoomReturnScene::cards($this, 'notice');
-    expect($notice->status)->toBe(ProposalStatus::Withdrawn);
+    expect(RoomReturnScene::cards($this, 'notice'))->toBe([]);
 });
 
 it('L2 a L3: tah založený hned po zápisu času vrácení se zastaví a otevře ho konzument', function (string $gap) {

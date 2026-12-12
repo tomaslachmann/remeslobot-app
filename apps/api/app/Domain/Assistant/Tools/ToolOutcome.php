@@ -127,7 +127,8 @@ final readonly class ToolOutcome
         public ?string $noticeJobId = null,
         /**
          * Odkaz, který nese šablona {@see $template} s odkazem (`MessageTemplate::link()`), když ho volání už zná: odkaz do
-         * portálu, který zákazník dostal se zprávou o nabídce (#1962). Šablonu s ním vykreslí režim; bez šablony je `null`.
+         * portálu, který zákazník dostal se zprávou o nabídce (#1962). Šablonu s ním (a s tvrzeními {@see $templateClaims})
+         * vykreslí režim zákazník; myšlení odkaz nezná, jeho šablony žádný nemají. Bez šablony je `null`.
          */
         public ?MessageLinkRef $templateLink = null,
     ) {}

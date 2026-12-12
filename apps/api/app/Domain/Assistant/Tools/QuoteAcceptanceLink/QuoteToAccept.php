@@ -37,6 +37,9 @@ final readonly class QuoteToAccept
         Quote::LAPSED => 'po platnosti',
     ];
 
+    /** Stav, který {@see self::STATES} nezná (nově přidaný): modelu ne surově, jen že nečeká (review #1964 L3). */
+    private const string OTHER_STATE = 'nečeká na přijetí';
+
     public function __construct(private CustomerJobs $jobs) {}
 
     /**
@@ -63,7 +66,7 @@ final readonly class QuoteToAccept
                 $awaiting[] = ['job' => ['id' => $job['id'], 'title' => $job['title']], 'quote_ids' => array_reverse(array_column($waiting, 'id'))];
             }
             foreach ($quotes as $quote) {
-                $others[] = sprintf('zakázka „%s“: %s', $job['title'], self::STATES[$quote['state']] ?? $quote['state']);
+                $others[] = sprintf('zakázka „%s“: %s', $job['title'], self::STATES[$quote['state']] ?? self::OTHER_STATE);
             }
         }
 

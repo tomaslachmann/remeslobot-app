@@ -1,11 +1,15 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\QuoteToAccept;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
@@ -15,8 +19,10 @@ use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
@@ -29,6 +35,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -42,6 +49,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Zákazník zprávou napíše, že nabídku bere (#1962, zakladatel 25. 11. 2026: „Pošle odkaz na přijetí (Doporučeno)“):
@@ -59,10 +67,19 @@ use Tests\Support\Rooms;
  * | žádná odeslaná nabídka | nic neodejde |
  * | nabídka odeslaná, zpráva s odkazem ale neodešla nebo je stažená, nebo je odkaz odvolaný | nic neodejde, rada předat řemeslníkovi |
  * | nabídky u dvou zakázek | bez `job_id` nic neodejde a model dostane zakázky; s `job_id` odkaz té zakázky |
- * | `job_id` cizí zakázky | nic neodejde |
+ * | `job_id` cizí zakázky, nebo zakázky, která mezi otevřenými zákazníka není | nic neodejde |
+ * | v noci | odkaz odejde hned, tiché hodiny ho nedrží |
+ * | nová verze téže nabídky | odkaz ze zprávy o nejnovější verzi |
+ * | tah spadne po odeslání a obnoví se | druhý odkaz ani druhá zpráva řemeslníkovi nevznikne |
+ * | zákazník napíše „beru“ podruhé | druhý odkaz (odpověď na novou zprávu) i druhá zpráva řemeslníkovi |
+ * | odpověď v tahu už odešla (dnes jen pojistka: odpověď tah končí, jedno volání na odpověď) | nástroj odmítne, nic neodejde, řemeslník nic |
+ * | tah přestal platit (zrušený) | nic neodejde, řemeslník nic |
+ * | odchozí zprávy odkaz odmítnou | řemeslník jen předání ze zálohy, žádná zpráva o odkazu |
  */
 
 uses(CleanDatabase::class);
+
+const ACCEPT_NOTICE = 'Zákazník napsal, že bere nabídku k zakázce „Podlaha v obýváku“. Odkaz, kde ji přijme tlačítkem „Přijímám“, mu odchází; přijatá zatím není.';
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -116,6 +133,12 @@ function acceptNotices(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->orderBy('created_at')->pluck('payload')->map(fn (string $payload): string => json_decode($payload, true)['text'])->all());
 }
 
+/** @return list<string|null> zprávy zákazníka, o kterých oznámení jsou */
+function acceptNoticeInputs(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->orderBy('created_at')->pluck('payload')->map(fn (string $payload): ?string => json_decode($payload, true)[NoticeType::CUSTOMER_INPUT] ?? null)->all());
+}
+
 /** Výsledek nástroje pro model (první výsledek tahu). */
 function acceptResult(FakeModel $model): array
 {
@@ -136,11 +159,12 @@ it('zákazník, který nabídku bere, dostane poděkování s tímtéž odkazem 
     expect($reply)->toHaveCount(1)
         ->and([$reply[0]->room_id, $reply[0]->channel, $reply[0]->initiated_by, $reply[0]->reply_to_id, $reply[0]->link_kind, $reply[0]->link_ref])
         ->toBe([$this->room, 'sms', InitiatedBy::Reply, $beru, PortalMessageLink::NAME, $sent->link_ref])
-        ->and($reply[0]->body)->toBe('Děkuji! Nabídku přijmete tlačítkem „Přijímám“ u nabídky: přijetí se potvrzuje tam, ne touhle zprávou. Najdete ji tady: [odkaz do portálu]')
+        ->and($reply[0]->body)->toBe('Děkuji! Nabídku přijmete tlačítkem „Přijímám“ v odkazu níže, přijetí se potvrzuje tam, ne touhle zprávou: [odkaz do portálu]')
         // Odpověď tahu je jen tahle zpráva: žádná odpověď po kontrole ani šablona předání.
         ->and(count(InvoiceMessages::sent($this->company)))->toBe(2)
         ->and(InvoiceMessages::portalLinks($this->company))->toBe($links)
-        ->and(acceptNotices($this->company))->toBe(['Zákazník napsal, že bere nabídku k zakázce „Podlaha v obýváku“. Odkaz, kde ji přijme tlačítkem „Přijímám“, mu odchází; přijatá zatím není.'])
+        ->and(acceptNotices($this->company))->toBe([ACCEPT_NOTICE])
+        ->and(acceptNoticeInputs($this->company))->toBe([$beru])
         ->and(Quotes::load($this->company, $quote)->state)->toBe(Quote::SENT)
         // Zprávou tah skončil: model se po nástroji už nevolá.
         ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose === Prompt::PURPOSE_TURN))->toHaveCount(1);
@@ -236,7 +260,18 @@ it('nabídky u dvou zakázek: bez job_id nic neodejde a model dostane zakázky, 
     $link = CompanyContext::run($this->company->id, fn () => DB::table('portal_links')->where('id', $reply->link_ref)->value('job_id'));
 
     expect($link)->toBe($other)
-        ->and(acceptNotices($this->company))->toBe(['Zákazník napsal, že bere nabídku k zakázce „Terasa“. Odkaz, kde ji přijme tlačítkem „Přijímám“, mu odchází; přijatá zatím není.']);
+        ->and(acceptNotices($this->company))->toBe([sprintf(SendQuoteAcceptanceLinkTool::NOTICE, 'Terasa')]);
+});
+
+it('job_id, která mezi otevřenými zakázkami zákazníka není, nic nepošle', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    $invented = (string) Str::uuid7();
+    BlindFake::knows($invented, 'model pošle vymyšlené id zakázky');
+
+    $model = acceptTurn($this->company, $this->room, $invented);
+
+    expect(acceptResult($model))->toBe([QuoteToAccept::NOT_OPEN, true])
+        ->and(acceptLinks($this->company))->toBe([]);
 });
 
 it('job_id zakázky jiného zákazníka nic nepošle', function () {
@@ -248,4 +283,105 @@ it('job_id zakázky jiného zákazníka nic nepošle', function () {
 
     expect(acceptResult($model)[1])->toBeTrue()
         ->and(acceptLinks($this->company))->toBe([]);
+});
+
+it('v noci odkaz odejde hned: je to odpověď na zprávu zákazníka, tiché hodiny ho nedrží', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    Outbound::at('2026-11-23 23:30');
+
+    acceptTurn($this->company, $this->room);
+    [$reply] = acceptLinks($this->company);
+
+    expect($reply->held_until)->toBeNull()
+        ->and(acceptNotices($this->company))->toBe([ACCEPT_NOTICE]);
+});
+
+it('nová verze téže nabídky: odkaz ze zprávy o nejnovější verzi', function () {
+    $quote = acceptedQuote($this->company, $this->job, $this->novak);
+    Outbound::at('2026-11-23 11:00');
+    expect(CompanyActions::run($this->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
+        ->and(Quotes::run($this->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
+    $revision = Quotes::revision($this->company, $quote)->id;
+    app(PortalMessages::class)->send(Outbound::tradesman($this->company), new PortalMessageRecipient($this->job, $this->novak, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $this->company->timezone)]);
+    $newest = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($revision))->value('link_ref'));
+    Outbound::at('2026-11-23 12:00');
+
+    acceptTurn($this->company, $this->room);
+    [$reply] = acceptLinks($this->company);
+
+    expect($newest)->not->toBeNull()
+        ->and($reply->link_ref)->toBe($newest);
+});
+
+it('obnovený tah po odeslání odkazu: druhý odkaz ani druhá zpráva řemeslníkovi nevznikne', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    Rooms::sms($this->company, '+420777123456', 'Beru to.');
+    FakeModel::swap([Reply::withToolCall(SendQuoteAcceptanceLinkTool::NAME, ['job_id' => null])]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($this->company, $this->room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Turns::run($this->company, $this->room);
+
+    expect(acceptLinks($this->company))->toHaveCount(1)
+        ->and(acceptNotices($this->company))->toBe([ACCEPT_NOTICE])
+        ->and(Turns::all($this->company)[0]->state)->toBe('done');
+});
+
+it('zákazník napíše „beru“ podruhé: dostane odkaz znovu (odpověď na novou zprávu) a řemeslník druhou zprávu', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+
+    acceptTurn($this->company, $this->room);
+    acceptTurn($this->company, $this->room);
+
+    expect(acceptLinks($this->company))->toHaveCount(2)
+        ->and(acceptNotices($this->company))->toBe([ACCEPT_NOTICE, ACCEPT_NOTICE]);
+});
+
+it('nástroj po odpovědi, která v tahu už odešla: nic dalšího neodejde, nástroj odmítne a řemeslník nic nedostane', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    Rooms::sms($this->company, '+420777123456', 'Beru to, a kdy můžete přijít?');
+    FakeModel::swap([ReplyTurns::call('Děkuji, termín vám pošlu.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $this->room);
+    // Odpověď tah ukončí a režim pustí jedno volání na odpověď modelu: v tahu to dnes nenastane, nástroj se jistí sám.
+    $turn = Turns::first($this->company);
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 2, 0), Actor::assistant($this->company->id));
+
+    $outcome = app(SendQuoteAcceptanceLinkTool::class)->run(new ToolCall('call_link', SendQuoteAcceptanceLinkTool::NAME, '{"job_id":null}'), $run);
+
+    expect([$outcome->text, $outcome->isError, $outcome->pendingNotice])->toBe([SendQuoteAcceptanceLinkTool::ALREADY_REPLIED, true, null])
+        ->and(acceptLinks($this->company))->toBe([])
+        ->and(acceptNotices($this->company))->toBe([])
+        ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->toContain('Děkuji, termín vám pošlu.');
+});
+
+it('tah, který mezitím přestal platit, odkaz nepošle a řemeslník nic nedostane', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    Rooms::sms($this->company, '+420777123456', 'Beru to.');
+    // Tah přestane platit až během volání nástroje (při čtení zprávy o nabídce), těsně před odesláním šablony.
+    RoomMessage::retrieved(function () {
+        if (array_any(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), fn (array $frame): bool => ($frame['class'] ?? null) === SendQuoteAcceptanceLinkTool::class)) {
+            DB::connection(Connections::OWNER)->table('assistant_turns')->update(['cancelled_at' => now()]);
+        }
+    });
+    FakeModel::swap([Reply::withToolCall(SendQuoteAcceptanceLinkTool::NAME, ['job_id' => null])]);
+
+    Turns::run($this->company, $this->room);
+
+    expect(acceptLinks($this->company))->toBe([])
+        ->and(acceptNotices($this->company))->toBe([]);
+});
+
+it('odkaz odchozí zprávy odmítnou: řemeslník dostane jen předání ze zálohy, ne zprávu, že odkaz odchází', function () {
+    acceptedQuote($this->company, $this->job, $this->novak);
+    RecordingOutbound::reset();
+    RecordingOutbound::$rejectWith = 'limit';
+    RecordingOutbound::$rejectOnly = QuoteAcceptLinkTemplate::NAME;
+
+    acceptTurn($this->company, $this->room);
+
+    expect(array_map(fn (array $sent): ?string => RecordingOutbound::template($sent['message']), RecordingOutbound::$sent))->toContain(QuoteAcceptLinkTemplate::NAME)
+        ->and(acceptLinks($this->company))->toBe([])
+        ->and(acceptNotices($this->company))->toBe([])
+        ->and(Turns::handoffs($this->company))->toHaveCount(1);
 });

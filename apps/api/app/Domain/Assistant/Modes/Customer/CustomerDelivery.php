@@ -25,6 +25,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +43,9 @@ use LogicException;
  */
 final readonly class CustomerDelivery
 {
+    /** TODO(#746): text pro model bez evalu. Šablona z volání neodešla, oznámení řemeslníkovi taky ne. */
+    public const string TEMPLATE_NOT_SENT = 'Zpráva zákazníkovi neodešla a řemeslník o ní zprávu nedostal.';
+
     public function __construct(
         private CustomerOutbox $outbox,
         private MessageTemplates $templates,
@@ -109,14 +113,17 @@ final readonly class CustomerDelivery
      * Šablona, kterou volání posílá místo odpovědi (#1069), pod klíčem z klíče volání ({@see TurnKey::template()}):
      * je to odpověď tahu ({@see ReplyCustomerTool::replied()}) a záloha po ní nevznikne. Tah, který přestal platit,
      * nic nepošle a skončí jako každý zastavený tah; výsledek volání se nemění, odkazy v něm (otázka, která už
-     * čeká) patří do kroku i tak. Když šablonu odchozí zprávy odmítnou, tah skončí zálohou předání.
+     * čeká) patří do kroku i tak. Když šablonu odchozí zprávy odmítnou, tah skončí zálohou předání. Výsledek, který
+     * řemeslníkovi slibuje oznámení až po odeslání ({@see ToolOutcome::$pendingNotice}, odkaz na přijetí nabídky, #1962),
+     * dostane chybu, kdykoli šablona neodešla (tah zastavený, odmítnutá, nebo ji zákazník nepotřeboval): oznámení pak
+     * nevznikne a model ani paměť nástrojů nečtou, že odešla.
      */
     private function templated(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome, string $template): ToolOutcome
     {
         if (app(TurnStop::class)->applies($turn)) {
-            return $outcome;
+            return $this->unsent($outcome);
         }
-        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink);
+        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink, ...$outcome->templateClaims);
 
         if ($result->ok()) {
             Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
@@ -124,7 +131,13 @@ final readonly class CustomerDelivery
             Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
 
-        return $outcome;
+        return $result->ok() && ! self::notNeeded($result) ? $outcome : $this->unsent($outcome);
+    }
+
+    /** Výsledek volání, jehož šablona neodešla: s oznámením po odeslání chyba bez oznámení, jinak beze změny. */
+    private function unsent(ToolOutcome $outcome): ToolOutcome
+    {
+        return $outcome->pendingNotice === null ? $outcome : ToolOutcome::endingError(self::TEMPLATE_NOT_SENT);
     }
 
     /** Přestal tah platit? Pak se stáhne i karta nebo zpráva „rovnou odpověděla“, kterou volání založilo. */
@@ -180,9 +193,9 @@ final readonly class CustomerDelivery
      * verdiktu nastaveným výslovně. Stejnou cestou jde i šablona předání k odpovědi, kterou zastavil režim „mluvím jen já“ (#1175).
      * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), nepošle a vrátí úspěch bez zprávy s příznakem `spared`
      * ({@see self::notNeeded()}): není co odmítnout, ale odeslaná není (#1182). Šablona s odkazem ho dostane v `$link`
-     * (odkaz na přijetí nabídky, #1962).
+     * (odkaz na přijetí nabídky, #1962), šablona s tvrzeními je dostane v `$claims`.
      */
-    public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo, ?MessageLinkRef $link = null): Result
+    public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo, ?MessageLinkRef $link = null, TemplateClaim ...$claims): Result
     {
         if (CompanyContext::run($turn->companyId, fn (): bool => $this->outbox->hasMessage([$key]))) {
             return new Result(Outcome::Ok, null, replayed: true);
@@ -193,7 +206,7 @@ final readonly class CustomerDelivery
             return new Result(Outcome::Ok, null, ['spared' => true]);
         }
 
-        $rendered = $link === null ? $this->templates->render($template) : $this->templates->renderLinked($template, $link);
+        $rendered = $link === null ? $this->templates->render($template, ...$claims) : $this->templates->renderLinked($template, $link, ...$claims);
         $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
 
         return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);

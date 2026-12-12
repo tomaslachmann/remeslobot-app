@@ -19,7 +19,8 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
  *
  * Posílá ji tah se zákazníkem místo odpovědi po kontrole (nástroj `send_quote_acceptance_link`), proto původ odpovědi
  * ({@see turnOrigin()}): odejde hned i v noci a zákaz kontaktu ani dohoda ji nedrží, jako každou odpověď na zprávu
- * zákazníka. V režimu „mluvím jen já“ neodejde: mluví za řemeslníka. Text schvaluje zakladatel před sloučením.
+ * zákazníka. V režimu „mluvím jen já“ neodejde: mluví za řemeslníka. Text schválil zakladatel 12. 12. 2026 („S odkazem
+ * níže (Doporučeno)“).
  */
 final readonly class QuoteAcceptLinkTemplate extends MessageTemplate
 {
@@ -61,6 +62,6 @@ final readonly class QuoteAcceptLinkTemplate extends MessageTemplate
     {
         $url = PortalMessageLink::PLACEHOLDER;
 
-        return "Děkuji! Nabídku přijmete tlačítkem „Přijímám“ u nabídky: přijetí se potvrzuje tam, ne touhle zprávou. Najdete ji tady: {$url}";
+        return "Děkuji! Nabídku přijmete tlačítkem „Přijímám“ v odkazu níže, přijetí se potvrzuje tam, ne touhle zprávou: {$url}";
     }
 }

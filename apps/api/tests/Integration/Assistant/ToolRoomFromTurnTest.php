@@ -181,6 +181,8 @@ const TOOL_ARGUMENTS = [
     'reply_customer' => ['channel', 'claims', 'text'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
     'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    // Jen režim řemeslníka (#1512): doklad ověří kód ve firmě tahu, osoba je zákazník dokladu, kanál jen z registru; místnost žádná.
+    'resend_document' => ['channel', 'document_id'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
     // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů, bez ní
@@ -223,6 +225,8 @@ const TOOL_ARGUMENTS = [
     'withdraw_own_proposal' => ['note', 'proposal_id'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
+    // Jen režim řemeslníka (#1541): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
+    'withdraw_quote' => ['quote_id'],
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí.
     'write_customer' => ['text', 'topic'],

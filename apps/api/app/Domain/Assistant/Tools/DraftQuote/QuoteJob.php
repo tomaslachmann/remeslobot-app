@@ -7,6 +7,8 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Quotes\Quote;
@@ -64,10 +66,18 @@ final class QuoteJob
 
     /**
      * Zákazník zakázky nabídky `$quoteId` ve firmě tahu, kterého brána porovná se zákazníkem tahu (`TurnTool::person()`);
-     * `null` bez nabídky. Sdílí `draft_quote` a `send_quote`.
+     * `null` bez nabídky. Sdílí `draft_quote`, `send_quote` a `withdraw_quote`.
      */
     public static function customerOf(?string $quoteId, AssistantTurn $turn): ?string
     {
         return $quoteId === null ? null : CompanyContext::run($turn->companyId, fn (): ?string => Job::query()->find(Quote::query()->find($quoteId)?->job_id)?->customer_person_id);
+    }
+
+    /** `quote_id` z volání (ID nebo adresa `quotes/…`), nebo `null`. Sdílí `send_quote` a `withdraw_quote`. */
+    public static function quoteIdOf(ToolCall $call): ?string
+    {
+        $given = $call->input['quote_id'] ?? null;
+
+        return is_string($given) ? RecordAddress::idOf($given, QuotesRecordKind::NAME) : null;
     }
 }

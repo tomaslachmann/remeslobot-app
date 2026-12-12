@@ -14,7 +14,6 @@ use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Messages\CreditNoteClaim;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -197,10 +196,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     {
         $issued = $this->actions->run($actor, IssueCreditNote::fromApproved($command), $command->idempotencyKey, $command->signature);
 
-        // Tvrzení z dokladu, ne z karty: částka vystaveného dobropisu a číslo jeho faktury.
-        $claims = fn (Document $credit): array => [CreditNoteClaim::of(IssuedPayment::of($credit), IssuedPayment::of(Document::query()->findOrFail($credit->original_document_id)))];
-
-        return $issued->ok() ? $this->message->send($issued, $actor, $command, CreditNoteIssuedTemplate::NAME, $claims) : $issued;
+        return $issued->ok() ? $this->message->send($issued, $actor, $command) : $issued;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

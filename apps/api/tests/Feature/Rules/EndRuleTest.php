@@ -12,6 +12,7 @@ use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
@@ -90,7 +91,8 @@ it('po ukončení výchozí dohody o samostatnosti se Bára u termínů zase pt�
         ->and($result->outcome)->toBe(Outcome::Ok)
         ->and(Rules::stored($a, $autonomy)['origin'])->toBe('default')
         ->and($granted())->toBeFalse()
-        ->and(Rules::inEffect($a, AutonomyKind::NAME, new RuleTarget)?->source)->not->toBe(RuleSource::Agreement);
+        // Výchozí dohoda o částce a splatnosti faktury (#1930) platí dál, termíny jsou zase „zeptá se“.
+        ->and(CompanyContext::run($a->id, fn () => app(AutonomyRules::class)->overview(new RuleTarget))[0])->toBe(['area' => 'appointments', 'level' => AutonomyKind::ASK, 'allows' => false]);
 });
 
 it('ukončená vynucená dohoda nebrání nové dohodě téhož druhu', function () {

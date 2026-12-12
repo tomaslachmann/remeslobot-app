@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\SaidPaymentTerms;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -72,7 +73,8 @@ use Tests\Support\Proposals;
  * | řečená cena u položky ceníku | platí (`said`); rovná ceníku je cena ceníku (`price_list`) |
  * | plátce: řečená sazba u položky ceníku / neplátce: sazba od modelu | řečená přebije ceník / kód ji zahodí |
  * | faktura zakázky zrušená dobropisem | věta o vyfakturovaném má čistý součet po dobropisech a počet vystavených faktur |
- * | plátce, volná položka bez sazby | řádek s odhadem sazby, koncept bez karty; Bára dostane důvod a že sazbu pošle ve vat_code |
+ * | plátce, volná položka bez sazby, vedle položky ceníku (#1485) | řádek s odhadem, koncept bez karty; Bára dostane položku s odhadem, že částka je odhad a ať se zeptá; po odpovědi „snížená“ karta, řádek `reduced` bez odhadu, ceník se svou sazbou |
+ * | plátce řekne sazbu volné položky hned | bez odhadu, karta, Bára se neptá |
  * | přepsaný koncept, který vystavit nejde | Bára dostane důvod, čím ho doplnit, i zmizelé položky |
  * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. koncept bez karty, Bára dostane důvod a čím ho doplnit; 2. karta nad týmž konceptem, verze se neposune; 3. beze změny nic nového |
  * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit (IČO z registru, #1497); po doplnění karta nad týmž konceptem |
@@ -219,16 +221,36 @@ it('čekající koncept téže zakázky se použije a nová karta nahradí staro
         ->and(array_column(($this->drafts)(), 'version'))->toBe([3]);
 });
 
-it('plátce s volnou položkou bez sazby: řádek s odhadem, koncept bez karty a Bára dostane, že sazbu pošle ve vat_code', function () {
+it('plátce s volnou položkou bez sazby: odhad, bez karty a Bára se ptá na položku; po odpovědi karta se sníženou sazbou (#1485)', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    PriceList::vatPayer($company, true);
+    $item = (string) PriceList::add($company, 'Lišty', 'metre', 10000, 'standard')->data['item_id'];
+    PriceList::confirm($company, $item);
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára ji má z čtení ceníku, test ten krok vynechává');
+    $listed = ['name' => 'Lišty', 'quantity' => '10', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null];
+
+    [[$asked, $error]] = ($this->call)(['lines' => [$listed, $this->lines[1]]]);
+    $estimated = ($this->drafts)()[0]['lines'];
+    [[$answered]] = ($this->call)(['lines' => [$listed, [...$this->lines[1], 'vat_code' => 'reduced']]]);
+
+    expect($error)->toBeFalse()
+        ->and($asked)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '15 730 Kč s DPH', sprintf(DocumentContent::ESTIMATED, '2. Práce').' '.InvoiceCards::REMEDIES[DocumentContent::INCOMPLETE]))
+        ->and($estimated)->toBe([['price_list', false], ['said', true]])
+        ->and($answered)->toStartWith(ProposeDecision::PENDING)
+        ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['pending', []]])
+        ->and(($this->drafts)()[0]['lines'])->toBe([['price_list', false], ['said', false]])
+        ->and(($this->vats)())->toBe(['standard', 'reduced']);
+});
+
+it('plátce řekne sazbu volné položky hned: Bára se neptá a karta vznikne (#1485)', function () {
     Issuing::bankAccount($this->scene->company);
     PriceList::vatPayer($this->scene->company, true);
 
-    [[$text, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
+    [[$text]] = ($this->call)(['lines' => [[...$this->lines[1], 'vat_code' => 'standard']]]);
 
-    expect($error)->toBeFalse()
-        ->and($text)->toStartWith('Koncept faktury je uložený na ')->toContain('Sazbu DPH u položky s odhadem pošli ve vat_code')
-        ->and(($this->cards)())->toBe([])
-        ->and(($this->drafts)()[0]['lines'])->toBe([['said', true]]);
+    expect($text)->toStartWith(ProposeDecision::PENDING)
+        ->and(($this->drafts)()[0]['lines'])->toBe([['said', false]]);
 });
 
 it('firma bez účtu: koncept bez karty; po doplnění účtu táž věta založí kartu nad týmž konceptem, beze změny nic nového', function () {

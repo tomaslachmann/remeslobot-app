@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Company\Company;
@@ -342,7 +343,7 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
         'že mu to parťák předal a že se parťák nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',
-        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal',
+        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, fakturační údaje, podržený termín): že mu to parťák předal',
         'Že parťák řemeslníkovi už předal něco dalšího nebo se na to zeptal (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
         'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
@@ -357,6 +358,7 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Na co se ptá, říká content.text nebo content.question',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
+        RelayBillingDetailsTool::REACHED.' = dostal fakturační údaje od zákazníka ke schválení',
         HoldAppointmentTool::REACHED.' = ',
         // Stažení stojí až za obecnou větou: slib „ozve se“ nedědí (review #1266, L1), čas má z content.parts (L2).
         'Že potvrzený bude, nedokládá. '.WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal jen zprávu',

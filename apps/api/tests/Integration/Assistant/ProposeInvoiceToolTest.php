@@ -10,6 +10,7 @@ use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
+use App\Domain\Assistant\Tools\ProposeInvoice\ChangedLines;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
@@ -129,6 +130,8 @@ beforeEach(function () {
 
         return InvoiceDraftText::outcome($outcome);
     };
+    // Věta o změnách, když místo položky ceníku zůstane jen „Práce“ (review #1946 S1).
+    $this->rewritten = sprintf(ChangedLines::SAID, '1 „Práce“ changed (name, quantity, unit, unit_price, origin, price_list_item_id)');
     $this->vats = fn (): array => CompanyContext::run($company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('vat_code')->all());
     Turns::drainEvents();
 });
@@ -211,7 +214,7 @@ it('čekající koncept téže zakázky se použije a nová karta nahradí staro
 
     [$result] = ($this->call)(['job_id' => $this->job, 'name' => null]);
 
-    expect($result)->toBe([($this->pending)(2200000, CommandCards::REPLACED.' '), false])
+    expect($result)->toBe([($this->pending)(2200000, CommandCards::REPLACED.' ').sprintf(ChangedLines::SAID, '2 „Práce“ changed (unit_price)'), false])
         ->and(array_map(fn (array $card) => [$card['status'], $card['input']['payable']], ($this->cards)()))->toBe([['withdrawn', 1900000], ['pending', 2200000]])
         ->and(array_column(($this->drafts)(), 'version'))->toBe([3]);
 });
@@ -337,7 +340,7 @@ it('přepsaný koncept: Bára dostane položky, které z něj zmizely', function
 
     [$result] = ($this->call)(['lines' => [$this->lines[1]]]);
 
-    expect($result)->toBe([($this->pending)(1200000, CommandCards::REPLACED.' ').sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
+    expect($result)->toBe([($this->pending)(1200000, CommandCards::REPLACED.' ').sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč').$this->rewritten, false])
         ->and(array_column(($this->drafts)(), 'lines'))->toBe([[['said', false]]]);
 });
 
@@ -346,7 +349,7 @@ it('přepsaný koncept, který vystavit nejde: Bára dostane důvod i položky, 
 
     [[$result, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
 
-    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
+    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč').$this->rewritten, false])
         ->and(($this->cards)())->toBe([]);
 });
 
@@ -357,7 +360,7 @@ it('zmizení volné položky i jedné ze dvou položek stejného názvu se hlás
 
     [[$text]] = ($this->call)(['lines' => array_map(fn (array $line) => $free(...$line), $after)]);
 
-    expect($text)->toEndWith(sprintf(ReplacedLines::SAID, $said));
+    expect($text)->toContain(sprintf(ReplacedLines::SAID, $said));
 })->with([
     'volná položka nahrazená jinou' => [[['Práce', 1200000], ['Doprava', 80000]], [['Práce', 1200000], ['Materiál', 50000]], 'Doprava, 1 paušál × 800 Kč'],
     'dvě etapy stejného názvu' => [[['Práce', 1200000], ['Práce', 900000]], [['Práce', 1200000]], 'Práce, 1 paušál × 9 000 Kč'],
@@ -370,7 +373,7 @@ it('upravená cena téže položky není zmizení', function () {
 
     [$result] = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(2000000, CommandCards::REPLACED.' '), false]);
+    expect($result)->toBe([($this->pending)(2000000, CommandCards::REPLACED.' ').sprintf(ChangedLines::SAID, '1 „Pokládka vinylu“ changed (unit_price, origin)'), false]);
 });
 
 it('job_id jako adresa záznamu jobs/… určí zakázku i vedle jména', function () {

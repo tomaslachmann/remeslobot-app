@@ -3,8 +3,11 @@
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
@@ -16,7 +19,9 @@ use Illuminate\Support\Str;
  * z výsledku nástroje ({@see InvoiceDraftFacts}). Bez `invoice_id` nic neurčuje a koncept vybere {@see InvoiceJob}
  * jako dosud. Vystavenou fakturu nástroj nemění a pošle Báru na dobropis; koncept, který se od verze, kterou Bára
  * viděla, změnil (třeba úpravou na kartě, #1490), se nepřepíše: Bára dostane jeho aktuální položky a zeptá se. Verze se
- * hlídá jen u položek: platební podmínky jsou na kartě, ne v konceptu. Volá se ve firmě tahu (cizí doklad skryje RLS).
+ * hlídá jen u položek: platební podmínky jsou na kartě, ne v konceptu. Zakázka nebo zákazník poslaní spolu s `invoice_id`
+ * musí koncept určovat taky, jinak se nic nezapíše (review #1946 S2: staré `invoice_id` z paměti nástrojů u faktury
+ * jinému zákazníkovi). Volá se ve firmě tahu (cizí doklad skryje RLS).
  */
 final class InvoiceDraftTarget
 {
@@ -33,6 +38,10 @@ final class InvoiceDraftTarget
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string VERSION_REQUIRED = 'Nic se nezměnilo: u úpravy faktury s invoice_id pošli i version z výsledku. '
         .'Výše jsou aktuální položky a verze konceptu; když tvoje úprava vychází z nich, pošli ji znovu s touhle verzí, jinak se řemeslníka zeptej.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string MISMATCH = 'Nic se nezměnilo: faktura s tímhle invoice_id nepatří zakázce ani zákazníkovi, které posíláš v job_id, name nebo person_id. '
+        .'Když upravuješ tuhle fakturu, pošli invoice_id bez nich; když řemeslník myslí fakturu jiné zakázky nebo jiného zákazníka, pošli ji bez invoice_id. Když to z jeho slov nepoznáš, zeptej se ho.';
 
     /** Koncept z `invoice_id`, `null` bez něj, jinak výsledek pro model, proč se nic nezměnilo. */
     public static function of(ToolCall $call): Document|ToolOutcome|null
@@ -54,7 +63,7 @@ final class InvoiceDraftTarget
 
         return match (true) {
             ! is_int($version) => self::current($document, self::VERSION_REQUIRED),
-            $version !== $document->version => self::current($document, self::STALE),
+            $version !== $document->version => self::stale($document),
             default => $document,
         };
     }
@@ -68,10 +77,27 @@ final class InvoiceDraftTarget
         return Str::isUuid($id) ? Document::query()->where('doc_type', InvoiceType::NAME)->find($id) : null;
     }
 
-    /** Komu koncept patří: zakázka, nebo člověk faktury bez zakázky (ADR 0002). */
-    public static function owner(Document $draft): Job|Person
+    /**
+     * Komu koncept patří: zakázka, nebo člověk faktury bez zakázky (ADR 0002). Neprázdné `job_id`, `name` nebo `person_id`
+     * ve volání musí určit tutéž zakázku, nebo zákazníka konceptu ({@see JobOrCustomer}); jinak {@see MISMATCH}.
+     */
+    public static function owner(Document $draft, ToolCall $call, AssistantTurn $turn): Job|Person|ToolOutcome
     {
-        return $draft->job_id !== null ? Job::query()->findOrFail($draft->job_id) : Person::query()->findOrFail($draft->person_id);
+        $owner = $draft->job_id !== null ? Job::query()->findOrFail($draft->job_id) : Person::query()->findOrFail($draft->person_id);
+        $named = array_filter([$call->input['job_id'] ?? null, $call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
+        if ($named === []) {
+            return $owner;
+        }
+        $given = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, self::MISMATCH, self::MISMATCH);
+        $same = ($given instanceof Job && $given->id === $draft->job_id) || ($given instanceof Person && $given->id === DocumentCustomer::of($draft));
+
+        return $same ? $owner : ToolOutcome::error(self::MISMATCH);
+    }
+
+    /** Aktuální položky a verze konceptu s {@see STALE}: koncept se mezitím změnil a nic se nezapsalo. */
+    public static function stale(Document $draft): ToolOutcome
+    {
+        return self::current($draft, self::STALE);
     }
 
     /** Volání upravuje fakturu z výsledku: nese neprázdné `invoice_id`. */

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -74,8 +75,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Když zákazník žádnou zakázku nemá, faktura vznikne na něj bez zakázky; zakázku kvůli faktuře nezakládej. '
         .'Když řemeslník řekne, že faktura k žádné zakázce nepatří, pošli without_job true, job_id null a zákazníka v name nebo person_id. '
         .'Seznam položek je vždy úplný: čeká-li u zakázky nebo zákazníka koncept, nahradí všechny jeho položky a nová karta nahradí starou, takže pošli všechny položky, které mají na faktuře být, i ty dřívější. '
-        .'Úpravu faktury, kterou už máš z výsledku (jiná cena, množství, sazba, položka navíc nebo pryč), pošli s jejím invoice_id a version a s úplným seznamem: položky z výsledku, jen ta, kterou řemeslník měnil, je změněná. Když z jeho slov nepoznáš, kterou položku myslí, zeptej se ho a nic neposílej. '
-        .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
+        .'Úpravu faktury, kterou už máš z výsledku (jiná cena, množství, sazba, položka navíc nebo pryč), pošli s jejím invoice_id a version a s úplným seznamem: položky z výsledku, jen ta, kterou řemeslník měnil, je změněná; u položek, které neměnil, pošli hodnoty z výsledku beze změny, i unit_price u položky z ceníku. Když z jeho slov nepoznáš, kterou položku myslí, zeptej se ho a nic neposílej. '
+        .'U nové položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
         .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník neschválí; jeho souhlas ji vystaví, a jde-li to, pošle zákazníkovi odkaz na ni; výsledek ti řekne kudy, nebo proč neodejde. '.CardAnswerHints::IN_PHONE_SIGNED.' '
@@ -102,7 +103,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka nebo posíláš invoice_id.'),
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
-                'without_job' => ['type' => 'boolean', 'description' => 'true jen tehdy, když řemeslník řekl, že faktura k žádné zakázce nepatří; pak job_id null. U další úpravy téže faktury pošli without_job stejně jako napoprvé. Jinak false.'],
+                'without_job' => ['type' => 'boolean', 'description' => 'true jen tehdy, když řemeslník řekl, že faktura k žádné zakázce nepatří; pak job_id null. U úpravy faktury s invoice_id nerozhoduje. Jinak false.'],
                 'lines' => ['type' => ['array', 'null'], 'description' => 'Všechny položky faktury v pořadí; null, když měníš jen splatnost nebo způsob platby čekajícího konceptu – položky zůstanou.', 'items' => SaidInvoiceLines::schema()],
                 // TODO(#746): změna textu pro model bez evalu (věta o dohodě, #1876).
                 'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null nechá lhůtu čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak 14 dní. Když řemeslník řekne, že to tak zákazník má vždycky, nabídni mu dohodu (propose_rule).'],
@@ -140,7 +141,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
      * Karta faktury s částkou z kódu, nebo proč nevznikla. Obnovený tah se nejdřív zeptá, jestli karta už vznikla:
      * koncept mezitím vystavený by jinak vedl k novému. Koncept založí jen jednou a položky zapíše jen jednou (klíče
      * z volání). Obnovený tah řekne tutéž částku, důvody i větu o vyfakturovaném; výčet položek nahrazených z čekajícího
-     * konceptu ne, ten se dá říct jen při zápisu.
+     * konceptu a změněných položek ne, ty se dají říct jen při zápisu.
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
@@ -158,7 +159,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($target instanceof ToolOutcome) {
             return $target;
         }
-        $owner = CompanyContext::run($company, fn () => $target === null ? InvoiceJob::of($call, $run->turn) : InvoiceDraftTarget::owner($target));
+        $owner = CompanyContext::run($company, fn () => $target === null ? InvoiceJob::of($call, $run->turn) : InvoiceDraftTarget::owner($target, $call, $run->turn));
         if ($owner instanceof ToolOutcome) {
             return $owner;
         }
@@ -221,7 +222,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /**
      * Zapíše úplný seznam položek do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění). Vrátí větu
-     * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), nebo proč zápis neprošel.
+     * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), a o změněných a přidaných položkách
+     * ({@see ChangedLines}), nebo proč zápis neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí
+     * Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
      * @param  non-empty-list<DraftLine>  $lines
      */
@@ -232,8 +235,14 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return '';
         }
         $result = $this->actions->run($run->actor(), new ReviseInvoiceDraft($draft->id, $draft->version, $lines), "{$run->idempotencyKey}:lines");
+        if ($result->outcome === Outcome::Conflict) {
+            return CompanyContext::run($run->turn->companyId, fn () => InvoiceDraftTarget::stale($draft->refresh()));
+        }
         $line = $result->data['line'] ?? null;
+        // Nový koncept položky nemá: změny se říkají jen u konceptu, který už položky měl.
+        /** @var list<array{line: int, change: string, fields: list<string>}> $changes */
+        $changes = $before === [] ? [] : $result->data['changes'] ?? [];
 
-        return $result->ok() ? ReplacedLines::sentence($before, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+        return $result->ok() ? ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
     }
 }

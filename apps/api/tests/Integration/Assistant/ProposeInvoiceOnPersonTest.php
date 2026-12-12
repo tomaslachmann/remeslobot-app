@@ -73,6 +73,8 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    // Pondělí dopoledne: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“).
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
     PriceList::acceptSignatures();
     app()->forgetInstance(DeferredCommands::class);
     TradesmanTurns::install();
@@ -103,7 +105,7 @@ beforeEach(function () {
     // Koncepty faktur firmy: komu patří a verze.
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'person' => $draft->person_id, 'version' => $draft->version])->all());
-    $this->pending = fn (int $payable, string $more = '', string $after = '', ?string $sends = null): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), $sends ?? sprintf(InvoiceCards::SENDS, 'SMS')).InvoiceJob::KEEP_WITHOUT_JOB.$after;
+    $this->pending = fn (int $payable, string $more = '', string $after = '', ?string $sends = null): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), $sends ?? sprintf(InvoiceCards::SENDS, 'SMS')).$after;
     // Čekající karty faktur: koncept a splatnost.
     $this->waiting = fn (): array => array_values(array_map(fn (Proposal $card) => [$card->payload['command']['input']['document_id'], $card->payload['command']['input']['due_days']], array_filter(($this->cards)(), fn (Proposal $card) => $card->status->value === 'pending')));
     Turns::drainEvents();

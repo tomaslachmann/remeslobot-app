@@ -34,6 +34,15 @@ final class StoredFiles
         return app(FileSubjectTypes::class)->find($file->subject_type)?->jobId($file->subject_id);
     }
 
+    /** Třída uchování souboru firmy (kdo za soubor odpovídá, {@see Retention\RetentionClass}); `null` = firma ho nemá. */
+    public static function retentionClassOf(string $fileId): ?string
+    {
+        CompanyContext::active();
+        $class = Str::isUuid($fileId) ? DB::table('files')->where('id', $fileId)->value('retention_class') : null;
+
+        return is_string($class) ? $class : null;
+    }
+
     /**
      * Čeká soubor firmy na kontrolu virů? Čtení ho do té doby nevydá (404 jako cizí soubor,
      * {@see Files::read()}); volající tak pozná, že má říct „ještě se kontroluje“, ne „nenašla jsem“.

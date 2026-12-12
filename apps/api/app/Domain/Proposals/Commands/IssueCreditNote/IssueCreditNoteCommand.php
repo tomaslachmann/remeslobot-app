@@ -95,9 +95,6 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
 
     private const string FAILED = ' Zákazníkovi neodešel, poslat ho nešlo.';
 
-    /** Druh dokladu v klíči zprávy zákazníkovi ({@see IssuedDocumentMessage}). */
-    private const string KIND = 'credit_note';
-
     private const string CODE = 'invalid_payload';
 
     /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
@@ -156,7 +153,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
             ? 'zákazník už zaplatil o '.SpokenAmount::of(-$outstanding, $payment->currency).' víc'
             : 'zbývá zaplatit '.SpokenAmount::of($outstanding, $payment->currency);
 
-        $note = $this->message->note($credit, self::KIND, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
+        $note = $this->message->note($credit, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
 
         return sprintf(self::OUTCOME, IssuedPayment::of($credit)->documentNumber, $payment->documentNumber, $rest).$note;
     }
@@ -203,7 +200,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         // Tvrzení z dokladu, ne z karty: částka vystaveného dobropisu a číslo jeho faktury.
         $claims = fn (Document $credit): array => [CreditNoteClaim::of(IssuedPayment::of($credit), IssuedPayment::of(Document::query()->findOrFail($credit->original_document_id)))];
 
-        return $issued->ok() ? $this->message->send($issued, $actor, $command, self::KIND, CreditNoteIssuedTemplate::NAME, $claims) : $issued;
+        return $issued->ok() ? $this->message->send($issued, $actor, $command, CreditNoteIssuedTemplate::NAME, $claims) : $issued;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

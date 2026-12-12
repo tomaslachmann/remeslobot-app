@@ -101,9 +101,6 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
 
     private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
 
-    /** Druh dokladu v klíči zprávy zákazníkovi ({@see IssuedDocumentMessage}). */
-    private const string KIND = 'invoice';
-
     private const string CODE = 'invalid_payload';
 
     /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
@@ -154,7 +151,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
 
-        return $issued.$this->message->note($invoice, self::KIND, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
+        return $issued.$this->message->note($invoice, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -196,7 +193,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
 
         $claims = fn (Document $invoice): array => [InvoiceClaim::of(IssuedPayment::of($invoice))];
 
-        return $issued->ok() ? $this->message->send($issued, $actor, $command, self::KIND, InvoiceIssuedTemplate::NAME, $claims) : $issued;
+        return $issued->ok() ? $this->message->send($issued, $actor, $command, InvoiceIssuedTemplate::NAME, $claims) : $issued;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

@@ -34,27 +34,27 @@ final readonly class IssuedDocumentMessage
      * `$templateId` s tvrzeními `$claims` (skládá je až odeslání nad vystaveným dokladem) v téže transakci exekutoru
      * jako vystavení; karta bez kanálu nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy: odeslání běží
      * v uloženém bodě, takže odmítnutí ani chyba (i při skládání tvrzení) vystavení nevrátí. Opakované provedení
-     * zprávu podruhé nezařadí (klíč zprávy je z druhu `$kind` a dokladu).
+     * zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see IssuedMessageKey}).
      *
      * @param  Closure(Document): list<TemplateClaim>  $claims
      */
-    public function send(Result $issued, Actor $actor, ApprovedCommand $command, string $kind, string $templateId, Closure $claims): Result
+    public function send(Result $issued, Actor $actor, ApprovedCommand $command, string $templateId, Closure $claims): Result
     {
         $channel = $command->input['channel'] ?? null;
         $id = $issued->data['document_id'] ?? null;
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
         if ($document !== null) {
-            $this->messages->send($actor, $document, $templateId, IssuedMessageKey::of($document->id, $kind), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
+            $this->messages->send($actor, $document, $templateId, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
         }
 
         return $issued;
     }
 
-    /** Věta souhlasu o zprávě s dokladem `$document` druhu `$kind`; prázdná, když se zpráva ještě neposílala. */
-    public function note(Document $document, string $kind, PortalMessageWording $wording): string
+    /** Věta souhlasu o zprávě s dokladem `$document`; prázdná, když se zpráva ještě neposílala. */
+    public function note(Document $document, PortalMessageWording $wording): string
     {
-        $message = $this->messages->outcome($document->company_id, IssuedMessageKey::of($document->id, $kind));
+        $message = $this->messages->outcome($document->company_id, IssuedMessageKey::of($document));
         if ($message === null) {
             return '';
         }

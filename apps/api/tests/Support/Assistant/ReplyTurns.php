@@ -33,9 +33,9 @@ final class ReplyTurns
     public const string FINDING_REASON = 'nemá oporu';
 
     /** @param  list<array<string, mixed>>  $claims */
-    public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
+    public static function call(string $text, array $claims = [], string $id = 'call_reply', ?string $channel = null): Reply
     {
-        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims)], id: $id);
+        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => $channel], id: $id);
     }
 
     /**
@@ -47,7 +47,7 @@ final class ReplyTurns
      */
     public static function forced(string $text, array $claims = []): Closure
     {
-        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
     }
 
     /**

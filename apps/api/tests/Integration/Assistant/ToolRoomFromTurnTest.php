@@ -79,7 +79,7 @@ const TOOL_ARGUMENTS = [
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.
-    'draft_customer_message' => ['claims', 'name', 'person_id', 'room_id', 'text'],
+    'draft_customer_message' => ['channel', 'claims', 'name', 'person_id', 'room_id', 'text'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
@@ -173,7 +173,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
-    'reply_customer' => ['claims', 'text'],
+    'reply_customer' => ['channel', 'claims', 'text'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
     'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.

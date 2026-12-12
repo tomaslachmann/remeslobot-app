@@ -236,7 +236,10 @@ it('list_visits: blok říká, kolik návštěv je celkem, i když jich nese jen
 
 it('get_day_schedule: mezery nemá den, který už skončil, ani kalendář s neznámým zdrojem; firma bez pracovní doby taky ne', function () {
     $scene = Appointments::scene();
+    // Termín se domlouvá před svým časem (čas, který už začal, se nenabízí, #1920); den skončil až potom.
+    $this->travelTo(Appointments::at('2026-11-05 10:00'));
     $scene->agreed(Appointments::slot('2026-11-06 09:00'));
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
 
     readTool($scene, DayScheduleTool::NAME, ['date' => '2026-11-06']);
     expect(TradesmanTurns::lastBlock($scene)['slots']['free'])->toEqual([]);

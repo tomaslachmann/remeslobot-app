@@ -83,6 +83,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Úsudek nad „Poslat znovu?“, když zákazník mezitím napsal, `resend_message` a `withdraw_message` (#199) má jen Hlídač.
  * Řešení srážky dvou zákazníků navrhne řemeslníkovi jen Hlídač `propose_collision_resolution` (#352, D1); bez jeho souhlasu se nic nestane.
  * Svou kartu z myšlení vezme Hlídač zpátky přes `withdraw_own_proposal` (#1171), řemeslník v rozhovoru přes `withdraw_proposal`.
+ * Stav zakázky z odpovědi řemeslníka na otázku myšlení změní jen Hlídač `change_job_status_on_answer` (#1914); v rozhovoru `change_job_status`.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
  * má jen tahle tři čtení, součet `get_total` (#930) a nástroj na odpověď `answer_search` (#845), který jinde není.
@@ -94,6 +95,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
+ * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
@@ -170,6 +172,7 @@ const MODE_TOOLS = [
         'reverse_payment',
         'search_business_register',
         'search_records',
+        'send_quote',
         'update_job',
         'update_job_brief',
         'update_job_contact',
@@ -215,6 +218,7 @@ const MODE_TOOLS = [
     'watcher' => [
         'alternative_slots',
         'ask_for_decision',
+        'change_job_status_on_answer',
         'get_day_schedule',
         'get_record',
         'get_week_schedule',
@@ -334,6 +338,7 @@ it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; zn
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {
+    RiskTool::reset();
     $tools = new TurnTools([
         app(NoteTool::class),
         new LookupTool,

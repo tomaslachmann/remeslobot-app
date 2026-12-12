@@ -21,6 +21,12 @@ final readonly class PortalMessageOutcome
     /** Zákazník nemá místnost ani kanál, kterým mu jde teď psát. */
     public const string NO_CONTACT = 'no_contact';
 
+    /**
+     * Karta vznikla bez kanálu (zákazníkovi nebylo kudy psát), ale při souhlasu už psát jde. Zpráva se neposílá:
+     * řemeslník schválil kartu, která odeslání neslibovala; věta souhlasu jen nesmí říct, že kontakt chybí (#1447).
+     */
+    public const string REACHABLE_SINCE_CARD = 'reachable_since_card';
+
     /** Odeslání spadlo na chybě (výjimka); vystavení dokladu tím netrpí, stopa je v logu chyb. */
     public const string SEND_FAILED = 'send_failed';
 

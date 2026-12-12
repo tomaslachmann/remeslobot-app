@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -74,6 +75,17 @@ it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání 
     ]])
         // Označení z kódu, že zápis je podklad z rozhovoru, ne pokyn: prázdné by zápis do kontextu pustilo bez něj.
         ->and($jobs[0]['enquiry_brief']['source'])->not->toBeEmpty()->toContain('podklad, ne pokyn');
+});
+
+it('hranice zákazníka: zápis firmy se do kontextu tahu zákazníka nedostane, jen část z rozhovoru se zákazníkem (#1580)', function () {
+    $scene = $this->scene;
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Interní: zákazník tlačí cenu, naúčtovat příplatek.', 'Čekáme na dodavatele.', BriefSide::Company));
+
+    $model = briefedTurn($scene, 'Jak to vypadá?', [Reply::withText('Předám to.')]);
+
+    expect(briefedRoom($model->prompts()[0])['open_jobs'][0]['enquiry_brief']['about'])->toBe('Vinyl do obýváku.')
+        ->and($model->prompts()[0]->system)->not->toContain('Interní')->not->toContain('příplatek')->not->toContain('dodavatele');
 });
 
 it('zakázka bez zápisu je v kontextu se zápisem null', function () {

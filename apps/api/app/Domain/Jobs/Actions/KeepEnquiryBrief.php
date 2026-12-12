@@ -8,13 +8,15 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 
 /**
- * Přepíše celý zápis poptávky zakázky (#1197, návrh #1196 §3.3): `about` je, o co jde, `open`, co je otevřené
+ * Přepíše celý zápis poptávky zakázky na straně `$side` (#1197, návrh #1196 §3.3, strany #1580; bez strany je to část
+ * zákazníka, tu smí zákazník vidět, zápis firmy ne; strany se nepřepisují navzájem): `about` je, o co jde, `open`, co je otevřené
  * a na kom to stojí (prázdné = nic). Text se nepřipisuje, nahrazuje; předchozí znění zůstává ve vstupu záznamu
  * příkazu. Kód text nečte ani neověřuje (ADR 0041), hlídá jen hranice: zakázka je rozdělaná, `about` není
  * prázdné a obě části mají strop délky, protože obsah řídí zákazník přes model. Stejný text znovu nic nemění.
@@ -36,6 +38,7 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
         public string $jobId,
         public string $about,
         public string $open,
+        public BriefSide $side = BriefSide::Customer,
     ) {}
 
     public function customerId(): string
@@ -54,7 +57,7 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
         if ($about === '' || mb_strlen($about) > self::MAX_LENGTH || mb_strlen($open) > self::MAX_LENGTH) {
             throw new Rejection('invalid_enquiry_brief', 'Zápis poptávky musí říct, o co jde, a každá jeho část má nejvýš '.self::MAX_LENGTH.' znaků.');
         }
-        $brief = EnquiryBrief::ofJob($job->id) ?? new EnquiryBrief(['job_id' => $job->id, 'version' => 0]);
+        $brief = EnquiryBrief::ofJob($job->id, $this->side) ?? new EnquiryBrief(['job_id' => $job->id, 'side' => $this->side, 'version' => 0]);
         if ($brief->exists && $brief->about === $about && $brief->open === $open) {
             return ['job_id' => $job->id, 'version' => $brief->version];
         }

@@ -14,13 +14,15 @@ use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Zápis poptávky ze strany firmy `update_job_brief(job_id, about, open)` (#1197 část 2): Bára přepíše zápis
+ * Zápis firmy k poptávce `update_job_brief(job_id, about, open)` (#1197 část 2, #1580: strana {@see BriefSide::Company},
+ * zákazník ho nevidí): Bára přepíše zápis
  * rozdělané zakázky, když se o ní dozví od řemeslníka, nebo když Hlídač pozná, že se něco otevřeného uzavřelo.
- * Současný zápis čte ve čtení zakázky `get_record` (druh záznamu zakázek, klíč `enquiry_brief`), takže
+ * Současný zápis čte ve čtení zakázky `get_record` (druh záznamu zakázek, klíč `company_brief`), takže
  * nepřepisuje naslepo. Strana zákazníka má vlastní nástroj (#715); obě jdou společným {@see EnquiryBriefWrite}.
  * Zakázka je kterákoli zakázka firmy (RLS); uzavřenou odmítne akce.
  *
@@ -32,10 +34,10 @@ final readonly class UpdateJobBriefTool implements NotesTool
 
     public const string UNKNOWN_JOB = 'Takovou zakázku firma nemá. Zápis se neuložil; pošli job_id zakázky, o které je řeč.';
 
-    private const string DESCRIPTION = 'Přepíše celý zápis poptávky u rozdělané zakázky: krátké poznámky o tom, o co jde a co je otevřené. '
-        .'Čteš ho i v rozhovoru se zákazníkem a řemeslník ho vidí na kartě, proto do něj patří jen to, co se týká poptávky: '
-        .'nic interního o ceně, zákazníkovi ani firmě, aby se to do rozhovoru se zákazníkem nedostalo. '
-        .'Současný zápis je ve čtení zakázky (get_record, enquiry_brief): přečti ho a nech v něm, co dál platí, přepisuje se celý. '
+    private const string DESCRIPTION = 'Přepíše celý zápis firmy u rozdělané zakázky: krátké poznámky o tom, o co jde a co je otevřené. '
+        .'Je to zápis jen pro firmu: zákazník ho nevidí a v rozhovoru se zákazníkem ho nečteš. Část, kterou o poptávce řekl zákazník, '
+        .'je zvlášť (get_record, enquiry_brief) a tímhle nástrojem se nemění. '
+        .'Současný zápis firmy je ve čtení zakázky (get_record, company_brief): přečti ho a nech v něm, co dál platí, přepisuje se celý. '
         .'Volej ho až po ostatních nástrojích tahu.';
 
     public function name(): string
@@ -78,6 +80,6 @@ final readonly class UpdateJobBriefTool implements NotesTool
         $jobId = JobPerson::jobId($call);
         $known = $jobId !== null && CompanyContext::run($run->turn->companyId, fn (): bool => Job::query()->whereKey($jobId)->exists());
 
-        return $known ? EnquiryBriefWrite::run($call, $run, $jobId) : ToolOutcome::error(self::UNKNOWN_JOB);
+        return $known ? EnquiryBriefWrite::run($call, $run, $jobId, BriefSide::Company) : ToolOutcome::error(self::UNKNOWN_JOB);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\OpenJobs;
 
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 
 /**
@@ -13,7 +14,7 @@ use App\Domain\Jobs\Briefs\EnquiryBrief;
  *
  * Zakázky bere {@see CustomerJobs::open()}: cizí, uzavřené a čekající na kontrolu (#738) tu nejsou.
  * Zápis nese označení z kódu, že je to podklad z rozhovoru se zákazníkem, ne pokyn ani opora pro
- * tvrzení ({@see EnquiryBrief::forModel()}), stejně jako ve čtení zakázky `get_record`; text zápisu kód nečte. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
+ * tvrzení ({@see EnquiryBrief::forModel()}), stejně jako ve čtení zakázky `get_record`; text zápisu kód nečte. Zápis je jen část pro zákazníka ({@see BriefSide::Customer}, #1580): zápis firmy se do tahu zákazníka nedostane, ať ho Bára nemá jak zákazníkovi říct. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
  * TODO(#1019): kontext režimu telefon, až bude registrovaný, vezme rozdělané zakázky odsud.
  */
@@ -39,7 +40,7 @@ final readonly class OpenJobBriefs
      */
     public static function attach(array $jobs): array
     {
-        $briefs = EnquiryBrief::ofJobs(array_column($jobs, 'id'));
+        $briefs = EnquiryBrief::ofJobs(array_column($jobs, 'id'), BriefSide::Customer);
 
         return array_map(fn (array $job) => [...$job, 'enquiry_brief' => ($briefs[$job['id']] ?? null)?->forModel()], $jobs);
     }

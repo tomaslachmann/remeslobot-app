@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
@@ -47,7 +48,7 @@ function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief
 
 function jobBriefAbout(Appointments $scene): ?string
 {
-    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId)?->about);
+    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId, BriefSide::Company)?->about);
 }
 
 /** Zakázka jiné firmy se zápisem; řemeslník scény `$a` je členem obou firem, dělí je jen hranice firmy. */
@@ -55,7 +56,7 @@ function jobBriefOtherCompany(Appointments $a): Appointments
 {
     $b = Appointments::scene(Companies::create('Novák instalace'), '777999888');
     Companies::addMember($b->company, (new User)->forceFill(['id' => $a->workerId]));
-    Jobs::run($b->company, new KeepEnquiryBrief($b->jobId, 'Kotel Bubeneč, zápis firmy B.', 'Typ kotle neznámý.'));
+    Jobs::run($b->company, new KeepEnquiryBrief($b->jobId, 'Kotel Bubeneč, zápis firmy B.', 'Typ kotle neznámý.', BriefSide::Company));
 
     return $b;
 }
@@ -76,9 +77,12 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
 
     $read = RecordTools::body($results[0])['record'];
 
-    expect($read['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.'])
+    expect($read['company_brief'])->toBeNull()
+        ->and($read['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.'])
         ->and($results[1])->toStartWith('Zápis poptávky (job_id '.$scene->jobId.') je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.')
         ->and(jobBriefAbout($scene))->toBe('Vinyl do obýváku, 22 m² podle řemeslníka.')
+        // Zápis firmy je jiná strana než část zákazníka, kterou nástroj nemění (#1580).
+        ->and(CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId)?->about))->toBe('Vinyl do obýváku.')
         ->and(ReplyTurns::results($unknown)[0][0])->toStartWith(UpdateJobBriefTool::UNKNOWN_JOB)
         ->and(ReplyTurns::results($unknown)[0][1])->toBeTrue();
 });

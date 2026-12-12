@@ -243,8 +243,8 @@ _Kód_: JobStatus
 _Avoid_: vyfakturováno, zaplaceno (to jsou stavy úhrady)
 
 **Zápis poptávky**:
-Krátké poznámky, které si Bára píše k rozdělané zakázce: o co jde a co je otevřené (co se ještě neví, na co se čeká a na kom). Píše ho sama a vždy přepisuje celý, po zprávě zákazníka, po slovech řemeslníka nebo když Hlídač pozná, že se něco uzavřelo. Je to podklad z rozhovoru, ne pokyn: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá. Není to formulář: nemá pole ani seznam toho, co má poptávka mít.
-_Kód_: EnquiryBrief
+Krátké poznámky, které si Bára píše k rozdělané zakázce: o co jde a co je otevřené (co se ještě neví, na co se čeká a na kom). Píše ho sama a vždy přepisuje celý, po zprávě zákazníka, po slovech řemeslníka nebo když Hlídač pozná, že se něco uzavřelo. Je to podklad z rozhovoru, ne pokyn: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá. Není to formulář: nemá pole ani seznam toho, co má poptávka mít. Má dvě strany (#1580): část zákazníka, kterou smí zákazník vidět (píše ji Bára v rozhovoru se zákazníkem a čte ji i tah zákazníka), a zápis firmy, který zákazník nevidí (píše ho Bára na straně firmy, `update_job_brief` a `create_job`, a čte ho jen firma). Strany se nepřepisují navzájem.
+_Kód_: EnquiryBrief, BriefSide
 _Avoid_: brief, formulář poptávky, karta poptávky (to je karta, která zápis ukazuje)
 
 **Karta poptávky**:

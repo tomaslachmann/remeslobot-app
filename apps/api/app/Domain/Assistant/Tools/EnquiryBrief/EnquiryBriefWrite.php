@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 
 /**
  * Společný zápis poptávky pro nástroje obou stran (#1197, #715: strany nástroje nesdílejí): schéma
@@ -29,12 +30,12 @@ final class EnquiryBriefWrite
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
-    /** Přepíše zápis zakázky `$jobId`, kterou nástroj strany ověřil. */
-    public static function run(ToolCall $call, ToolRun $run, string $jobId): ToolOutcome
+    /** Přepíše zápis strany `$side` zakázky `$jobId`, kterou nástroj strany ověřil (#1580: zákazník píše část pro zákazníka, firma zápis firmy). */
+    public static function run(ToolCall $call, ToolRun $run, string $jobId, BriefSide $side): ToolOutcome
     {
         $about = $call->input['about'] ?? null;
         $open = $call->input['open'] ?? null;
-        $brief = new KeepEnquiryBrief($jobId, is_string($about) ? $about : '', is_string($open) ? $open : '');
+        $brief = new KeepEnquiryBrief($jobId, is_string($about) ? $about : '', is_string($open) ? $open : '', $side);
         $result = app(Actions::class)->run($run->actor(), $brief, $run->idempotencyKey);
 
         return ToolOutcome::fromAction($result, $result->ok() ? sprintf(self::WRITTEN, $jobId) : "Zápis se neuložil: {$result->reason}");

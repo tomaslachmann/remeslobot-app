@@ -2,6 +2,7 @@
 
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\JobStatus;
 use App\Support\Tenancy\CompanyContext;
@@ -41,6 +42,33 @@ it('první zápis založí zápis zakázky, další ho celý přepíše a předc
         ->and(enquiryBriefOf($company->id, $jobId))->toBe(['about' => 'Vinyl do obýváku, 22 m², třetí patro bez výtahu.', 'open' => '', 'version' => 2])
         ->and(Jobs::count($company, 'enquiry_briefs'))->toBe(1)
         ->and($inputs)->toBe([' Vinyl do obýváku, asi 20 m². ', 'Vinyl do obýváku, 22 m², třetí patro bez výtahu.']);
+});
+
+it('zápis má dvě strany: část zákazníka a zápis firmy se píší a přepisují nezávisle a zákazník smí vidět jen první (#1580)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $jobId = Jobs::create($company, People::create($company, 'Jana Horáková', '777123456'));
+
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Vinyl do obýváku.', 'Plocha neznámá.'));
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Zákazník je náročný, dát vyšší cenu.', '', BriefSide::Company));
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Vinyl do obýváku, 22 m².', ''));
+    $sides = CompanyContext::run($company->id, fn () => [
+        BriefSide::Customer->value => EnquiryBrief::ofJob($jobId, BriefSide::Customer)?->about,
+        BriefSide::Company->value => EnquiryBrief::ofJob($jobId, BriefSide::Company)?->about,
+        'versions' => EnquiryBrief::query()->orderBy('side')->pluck('version', 'side')->all(),
+    ]);
+
+    expect($sides)->toBe(['customer' => 'Vinyl do obýváku, 22 m².', 'company' => 'Zákazník je náročný, dát vyšší cenu.', 'versions' => ['company' => 1, 'customer' => 2]])
+        ->and(Jobs::count($company, 'enquiry_briefs'))->toBe(2)
+        ->and(BriefSide::Customer->visibleToCustomer())->toBeTrue()
+        ->and(BriefSide::Company->visibleToCustomer())->toBeFalse();
+});
+
+it('strana zápisu je jen customer nebo company: jiná hodnota se do tabulky nezapíše', function () {
+    $company = Companies::create('Hájek podlahy');
+    $jobId = Jobs::create($company, People::create($company, 'Jana Horáková', '777123456'));
+    $row = ['id' => (string) Str::uuid7(), 'company_id' => $company->id, 'job_id' => $jobId, 'side' => 'tradesman', 'about' => 'Vinyl.', 'open' => '', 'created_at' => now(), 'updated_at' => now()];
+
+    expect(fn () => Jobs::run($company, new InsertRow('enquiry_briefs', $row)))->toThrow(QueryException::class, 'enquiry_briefs_side_check');
 });
 
 it('stejný text znovu zápis nemění ani jeho verzi', function () {
@@ -96,7 +124,7 @@ it('zápis drží zakázku jen téže firmy a mimo akci se do něj nezapíše', 
     [$a, $b] = Companies::two();
     $jobB = Jobs::create($b, People::create($b, 'Petr Svoboda', '602111222'));
     $jobA = Jobs::create($a, People::create($a, 'Jana Horáková', '777123456'));
-    $row = fn (string $jobId) => ['id' => (string) Str::uuid7(), 'company_id' => $a->id, 'job_id' => $jobId, 'about' => 'Vinyl.', 'open' => '', 'created_at' => now(), 'updated_at' => now()];
+    $row = fn (string $jobId) => ['id' => (string) Str::uuid7(), 'company_id' => $a->id, 'job_id' => $jobId, 'side' => 'customer', 'about' => 'Vinyl.', 'open' => '', 'created_at' => now(), 'updated_at' => now()];
 
     expect(fn () => Jobs::run($a, new InsertRow('enquiry_briefs', $row($jobB))))->toThrow(QueryException::class, 'foreign key')
         ->and(fn () => CompanyContext::run($a->id, fn () => DB::table('enquiry_briefs')->insert($row($jobA))))->toThrow(QueryException::class)

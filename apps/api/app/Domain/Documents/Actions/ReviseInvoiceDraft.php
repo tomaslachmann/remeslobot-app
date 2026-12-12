@@ -30,7 +30,8 @@ use App\Domain\Documents\Types\DocumentTypes;
  *
  * Částky počítá jen `DocumentTotals` ke dnešku firmy, bezhotovostně jako náhled diktátu: den plnění a způsob platby
  * se volí až při vystavení, které částky spočítá znovu ({@see DraftLines}). Výsledek nese tytéž součty (základ, DPH po
- * sazbách, celkem; {@see ComputedTotals::toArray()}), aby karta (#1490) i odpověď na větu (#1160) nepočítaly podruhé.
+ * sazbách, celkem; {@see ComputedTotals::toArray()}), aby karta (#1490) i odpověď na větu (#1160) nepočítaly podruhé, a tytéž
+ * kódy změn jako událost ({@see DraftLines::changes()}), aby úprava větou řekla, co se změnilo (review #1946 S1).
  */
 final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser
 {
@@ -38,7 +39,7 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
     public function __construct(public string $documentId, public int $expectedVersion, public array $lines) {}
 
     /**
-     * @return array{document_id: string, version: int, totals: array<string, mixed>}
+     * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>}
      *
      * @throws Rejection `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
      */
@@ -59,6 +60,6 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         AggregateVersion::advance($document, $this->expectedVersion);
         $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];
 
-        return [...$document->recorded($context, DocumentDraftRevised::class, $payload), 'totals' => $lines->totals->toArray()];
+        return [...$document->recorded($context, DocumentDraftRevised::class, $payload), 'changes' => $changes, 'totals' => $lines->totals->toArray()];
     }
 }

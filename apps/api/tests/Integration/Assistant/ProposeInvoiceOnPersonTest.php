@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ProposeInvoice\AgreedPaymentTerms;
+use App\Domain\Assistant\Tools\ProposeInvoice\ChangedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\InvoiceDraftText;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -72,6 +74,8 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    // Pondělí dopoledne: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“).
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
     PriceList::acceptSignatures();
     app()->forgetInstance(DeferredCommands::class);
     TradesmanTurns::install();
@@ -89,20 +93,20 @@ beforeEach(function () {
     $this->lines = [['name' => 'Zaměření', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 200000, 'price_list_item_id' => null, 'vat_code' => null]];
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->call = function (array $input): array {
-        $call = ['job_id' => null, 'name' => 'Eva Malá', 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
+        $call = ['invoice_id' => null, 'version' => null, 'job_id' => null, 'name' => 'Eva Malá', 'person_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
         $model = FakeModel::swap([Reply::withToolCall(ProposeInvoiceTool::NAME, $call, id: 'call_person_invoice'), Reply::withText('Máš to na kartě.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Vystav fakturu na 2 000 za zaměření.']);
         TradesmanTurns::run($this->scene);
         Turns::drainEvents();
         $result = ReplyTurns::results($model)[0];
 
-        return [explode("\n\nV tomto tahu", $result[0])[0], $result[1]];
+        return [InvoiceDraftText::of($result[0]), $result[1]];
     };
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()->whereRaw("payload->'command'->>'type' = ?", [IssueInvoiceCommand::NAME])->orderBy('created_at')->orderBy('id')->get()->all());
     // Koncepty faktur firmy: komu patří a verze.
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'person' => $draft->person_id, 'version' => $draft->version])->all());
-    $this->pending = fn (int $payable, string $more = '', string $after = '', ?string $sends = null): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), $sends ?? sprintf(InvoiceCards::SENDS, 'SMS')).InvoiceJob::KEEP_WITHOUT_JOB.$after;
+    $this->pending = fn (int $payable, string $more = '', string $after = '', ?string $sends = null): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), $sends ?? sprintf(InvoiceCards::SENDS, 'SMS')).$after;
     // Čekající karty faktur: koncept a splatnost.
     $this->waiting = fn (): array => array_values(array_map(fn (Proposal $card) => [$card->payload['command']['input']['document_id'], $card->payload['command']['input']['due_days']], array_filter(($this->cards)(), fn (Proposal $card) => $card->status->value === 'pending')));
     Turns::drainEvents();
@@ -146,7 +150,7 @@ it('druhá faktura témuž člověku použije čekající koncept na něj a nov�
 
     $result = ($this->call)([]);
 
-    expect($result)->toBe([($this->pending)(250000, CommandCards::REPLACED.' '), false])
+    expect($result)->toBe([($this->pending)(250000, CommandCards::REPLACED.' ', sprintf(ChangedLines::SAID, '1 „Zaměření“ changed (unit_price)')), false])
         ->and(array_map(fn (Proposal $card) => [$card->status->value, $card->payload['command']['input']['payable']], ($this->cards)()))->toBe([['withdrawn', 200000], ['pending', 250000]])
         ->and(($this->drafts)())->toBe([['job' => null, 'person' => $this->eva, 'version' => 3]]);
 });

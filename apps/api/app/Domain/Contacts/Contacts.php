@@ -90,7 +90,7 @@ final class Contacts
     }
 
     /**
-     * Nezodpovězené otázky člena, které Bára ještě nepoložila (#1571): položí je tah, který je označí, a jen jednou.
+     * Nezodpovězené otázky člena, které Bára ještě nepoložila (#1571): označí je tah, který je dostal, a jen jednou.
      *
      * @internal
      */
@@ -192,16 +192,22 @@ final class Contacts
         return $hashes !== [] && self::privacy($userId)->whereIn('hmac', $hashes)->exists();
     }
 
-    /** @return list<array{person_id: string}> */
+    /**
+     * Nezodpovězené otázky člena: člověk a tah, ve kterém je Bára položila (`null` = ještě ne, #1571).
+     *
+     * @return list<array{person_id: string, raised_turn_id: string|null}>
+     */
     public function pendingQuestions(): array
     {
-        /** @var list<array{person_id: string}> $questions */
+        /** @var list<array{person_id: string, raised_turn_id: string|null}> $questions */
         $questions = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')
-            ->get(['person_id'])->map(function (object $row): array {
+            ->get(['person_id', 'raised_turn_id'])->map(function (object $row): array {
                 /** @var string $personId */
                 $personId = $row->person_id;
+                /** @var string|null $raisedIn */
+                $raisedIn = $row->raised_turn_id;
 
-                return ['person_id' => (string) $personId];
+                return ['person_id' => (string) $personId, 'raised_turn_id' => $raisedIn];
             })->all();
 
         return $questions;

@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
+use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -41,6 +42,9 @@ final readonly class AnswerContactQuestionTool implements TurnTool
     public const string NOT_WRITTEN = 'Nic se nezapsalo: %s Čekající otázky: %s';
 
     public const string UNKNOWN_PERSON = 'Takového člověka mezi lidmi firmy nemáš.';
+
+    /** Za důvodem, když otázka už nečeká: odpověď změní jen řemeslník v aplikaci ({@see SetContactPrivacy}). */
+    public const string CHANGE_IN_APP = 'Jestli chce řemeslník už zapsanou odpověď změnit, změní ji v aplikaci u kontaktu.';
 
     private const string DESCRIPTION = 'Zapíše odpověď řemeslníka na otázku, jestli člověk, kterého má v telefonu jako soukromý kontakt a u firmy je zákazník, je pro práci. '
         .'use_for_work true = pracovní, jeho zprávy se ukládají; false = soukromý, jeho zprávy se neukládají. '
@@ -98,7 +102,8 @@ final readonly class AnswerContactQuestionTool implements TurnTool
     private static function notWritten(?Result $result): ToolOutcome
     {
         $pending = ContactQuestionBrief::people(array_column(app(Contacts::class)->pendingQuestions(), 'person_id'));
-        $text = sprintf(self::NOT_WRITTEN, $result->reason ?? self::UNKNOWN_PERSON, json_encode($pending, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $reason = $result === null ? self::UNKNOWN_PERSON : $result->reason.(($result->data['code'] ?? null) === 'question_not_pending' ? ' '.self::CHANGE_IN_APP : '');
+        $text = sprintf(self::NOT_WRITTEN, $reason, json_encode($pending, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
         return $result === null ? ToolOutcome::error($text) : ToolOutcome::fromAction($result, $text);
     }

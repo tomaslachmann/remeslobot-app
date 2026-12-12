@@ -39,13 +39,11 @@ use Carbon\CarbonImmutable;
 use Closure;
 
 /**
- * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Nastavení
- * `effort: low`, `thinking: adaptive`, výchozí model v `config/ai.php` (`ai.modes`, Sonnet 5.5), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
- * odpovědi smí (jedno volání na odpověď platí jen v režimech zákazníka).
+ * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Nastavení `effort: low`, `thinking: adaptive`, výchozí model
+ * v `config/ai.php` (`ai.modes`, Sonnet 5.5), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné odpovědi smí (jedno volání na odpověď jen v režimech zákazníka).
  *
- * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje
- * jako `thinking_delta` ({@see TurnRelay}) a pak obojí jako záznam rozhovoru; bloky z nástrojů
- * jako záznamy rozhovoru ({@see ConversationDelivery}). Tah, který sečetl peníze (`get_total`, #923),
+ * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje jako `thinking_delta`
+ * ({@see TurnRelay}) a pak obojí jako záznam rozhovoru; bloky z nástrojů jako záznamy rozhovoru ({@see ConversationDelivery}). Tah, který sečetl peníze (`get_total`, #923),
  * text proudem nepouští a přemýšlení nikam nepřikládá: odpověď předá až po kontrole částek ({@see TotalsCheck}).
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
@@ -229,7 +227,8 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
      * ve výsledku nástroje z tohoto tahu nebo ve slovech řemeslníka. Při nálezu vrátí odpověď Báře s výtkou; když ani
      * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923),
-     * ji předá bez přemýšlení: to by mohlo nést odhad částky a kontrolou nejde (rozhodnutí manažera k #923, varianta a).
+     * ji předá bez přemýšlení (mohlo by nést odhad částky; manažer k #923, varianta a). Po zaznamenané odpovědi
+     * označí otázky „soukromý i zákazník“, které tah dostal ({@see ContactQuestionBrief::raise()}, #1571).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
@@ -252,6 +251,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
             return $sent;
         }
         $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $answer->of($end, $text, $sent));
+        $this->contactQuestions->raise($turn);
 
         return TurnFinish::done();
     }

@@ -28,8 +28,8 @@ use Tests\Support\People;
 
 /*
  * Šev 1 (#1571, příběhy 74 a 45): člověka, kterého má řemeslník v telefonu jako soukromý kontakt a u firmy je zákazník,
- * Bára v rozhovoru s řemeslníkem zmíní jednou: otázku dostane jen první tah jejího člena, další už ne, a jiný člen ji
- * nevidí nikdy (zakladatel 21. 11. 2026: „Jen vlastník čísla“). Odpověď zapíše `answer_contact_question` stejnou akcí
+ * Bára v rozhovoru s řemeslníkem zmíní jednou: pokyn se zeptat dostane první tah jejího člena, který odpověď zaznamená,
+ * další už ne, a jiný člen ji nevidí nikdy (zakladatel 21. 11. 2026: „Jen vlastník čísla“). Odpověď zapíše `answer_contact_question` stejnou akcí
  * jako `PUT /contacts/questions/{person}`: pracovní se pak ukládá, soukromý ne. Bez odpovědi se nic nemění.
  */
 uses(CleanDatabase::class);
@@ -62,6 +62,14 @@ function markPrivate(Company $company, string $user, string $number): void
 function questionContext(FakeModel $model): string
 {
     return $model->prompts()[0]->system;
+}
+
+/** Data za textem `$text` v kontextu prvního volání: lidé otázek, nebo jiný klíč (`null`, když chybí). */
+function questionData(FakeModel $model, string $text, string $key = 'contact_questions'): mixed
+{
+    $line = strtok(explode($text."\n", questionContext($model), 2)[1] ?? '', "\n");
+
+    return json_decode((string) $line, true)[$key] ?? null;
 }
 
 /** Tah, ve kterém model zavolá `answer_contact_question`; vrátí výsledek pro model. */
@@ -146,7 +154,49 @@ it('otázky položí jen jejich řemeslníkovi', function () {
     Companies::addMember($this->scene->company, $colleague);
     $owner = $this->scene->workerId;
 
-    $result = UserContext::run($owner, fn () => app(Actions::class)->run(Actor::assistantFor($this->scene->company->id, $colleague->id), new RaiseContactQuestions($owner, (string) Str::uuid7())));
+    $result = UserContext::run($owner, fn () => app(Actions::class)->run(Actor::assistantFor($this->scene->company->id, $colleague->id), new RaiseContactQuestions($owner, (string) Str::uuid7(), ContactQuestionBrief::SHOWN)));
 
     expect($result->outcome)->toBe(Outcome::Rejected)->and($result->data['code'])->toBe('member_only');
+});
+
+it('tah, který skončí bez zaznamenané odpovědi, otázku neoznačí a pokyn dostane další tah', function () {
+    TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText(''), Reply::withText(''), Reply::withText('')]);
+    $next = TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')]);
+
+    expect(questionContext($next))->toContain(ContactQuestionBrief::BRIEF)->not->toContain(ContactQuestionBrief::ASKED);
+});
+
+it('zodpovězená otázka z dalších tahů zmizí', function () {
+    TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic. Petru Malou máš v soukromých, brát ji pracovně?')]);
+    answerQuestionCall($this->scene, ['person_id' => $this->petra, 'use_for_work' => true]);
+    $after = TradesmanTurns::ask($this->scene, 'A pozítří?', [Reply::withText('Taky nic.')]);
+
+    expect(questionContext($after))->not->toContain(ContactQuestionBrief::BRIEF)->not->toContain(ContactQuestionBrief::ASKED);
+});
+
+it('druhá odpověď nic nepřepíše a Bára se dozví, že ji řemeslník změní v aplikaci', function () {
+    answerQuestionCall($this->scene, ['person_id' => $this->petra, 'use_for_work' => false]);
+    $again = answerQuestionCall($this->scene, ['person_id' => $this->petra, 'use_for_work' => true]);
+
+    expect($again)->toBe(['text' => sprintf(AnswerContactQuestionTool::NOT_WRITTEN, 'Otázka už nečeká na odpověď. '.AnswerContactQuestionTool::CHANGE_IN_APP, '[]'), 'error' => true])
+        ->and(ContactQuestions::questions($this->scene->company, $this->scene->workerId))->toBe([['person_id' => $this->petra, 'use_for_work' => false]]);
+});
+
+it('pokyn i data nesou nejvýš pět lidí a zbytek počtem, zbytek dostane s pokynem další tah', function () {
+    foreach (range(1, ContactQuestionBrief::SHOWN) as $i) {
+        $person = ContactQuestions::customer($this->scene->company, "+42060255500{$i}", [$this->scene->workerId]);
+        ContactQuestions::offer($this->scene->company, $this->scene->workerId, $person);
+    }
+    $first = TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')]);
+    $second = TradesmanTurns::ask($this->scene, 'A pozítří?', [Reply::withText('Taky nic.')]);
+    $third = TradesmanTurns::ask($this->scene, 'A ve čtvrtek?', [Reply::withText('Taky nic.')]);
+
+    expect(questionData($first, ContactQuestionBrief::BRIEF))->toHaveCount(ContactQuestionBrief::SHOWN)
+        ->and(questionData($first, ContactQuestionBrief::BRIEF, 'more_people'))->toBe(1)
+        ->and(questionData($second, ContactQuestionBrief::BRIEF))->toHaveCount(1)
+        ->and(questionData($second, ContactQuestionBrief::BRIEF, 'more_people'))->toBeNull()
+        ->and(questionData($second, ContactQuestionBrief::ASKED))->toBe(questionData($first, ContactQuestionBrief::BRIEF))
+        ->and(questionData($third, ContactQuestionBrief::BRIEF))->toBeNull()
+        ->and(questionData($third, ContactQuestionBrief::ASKED))->toHaveCount(ContactQuestionBrief::SHOWN)
+        ->and(questionData($third, ContactQuestionBrief::ASKED, 'more_people'))->toBe(1);
 });

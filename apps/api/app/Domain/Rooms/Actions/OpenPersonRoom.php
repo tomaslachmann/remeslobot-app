@@ -16,8 +16,9 @@ use App\Domain\Rooms\Outbound\PersonContact;
  * Sama nic neposílá: zprávu do ní zařadí až hranice odchozích zpráv se všemi pravidly. Člověk před místností jako
  * u příjmu i sloučení lidí; sloučený místnost nedostane (`person_merged`, #1113). Má-li člověk místnost, vrátí ji.
  *
- * Třída rizika: zápis bez dopadu ven (`Free`); zakládá ji odeslání za řemeslníka a zpráva, kterou Bára zahajuje sama
- * (Hlídač, #1936), strana zákazníka nikdy (`CustomerNever`).
+ * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka nikdy (`CustomerNever`), a to i parťák myšlení.
+ * Zakládá ji odeslání za řemeslníka pod jeho aktérem; pro zprávu, kterou Bára zahajuje sama (Hlídač, #1936), ji
+ * zakládá systém přes `ReachableRoom::openForSubject()`, ne tahle třída.
  */
 final readonly class OpenPersonRoom implements Action, CustomerNever, Free
 {

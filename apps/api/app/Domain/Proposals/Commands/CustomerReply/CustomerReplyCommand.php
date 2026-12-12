@@ -57,7 +57,7 @@ use Carbon\CarbonImmutable;
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
  * skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt
  * ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
- * jinak.“), když její původ doložil tah karty: za řemeslníka i od Hlídače (#1936: „Je to pořád Bára“). Původ, který
+ * jinak.“), když její původ doložil tah karty: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy (Doporučeno)“). Původ, který
  * tah nedoložil (karta bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *

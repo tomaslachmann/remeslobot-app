@@ -22,6 +22,7 @@ use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -39,11 +40,11 @@ use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rules;
 
 /*
  * Zpráva, kterou Bára zahajuje sama z myšlení, odejde i člověku, který ještě nenapsal, na jeho zapsaný kontakt (#1936,
- * zakladatel 11. 12. 2026: „Je to pořád Bára: co smí poslat sama podle dohod nebo přes kartu, pošle i na zapsaný
- * kontakt.“). Stejná definice dosažitelnosti a stejná pravidla jako u člověka, který už psal. Šev 3 s fake modelem nad
+ * zakladatel 11. 12. 2026: „Ano, stejná pravidla jako vždy (Doporučeno)“). Stejná definice dosažitelnosti a stejná pravidla jako u člověka, který už psal. Šev 3 s fake modelem nad
  * podnětem zakázky, skutečná fronta odchozích zpráv. „Teď“ je pondělí 9. 11. 2026 10:00; Jan Novák má jen zapsané číslo.
  *
  * | situace | chování |
@@ -51,7 +52,9 @@ use Tests\Support\Risk\GrantedAreas;
  * | vlastní text (`write_customer`) zákazníkovi bez místnosti | místnost vznikne, zpráva s původem `assistant` jde SMS na číslo (`reply_to_id = null`) |
  * | připomínka termínu ze šablony, oblast povolená | odejde sama SMS na číslo |
  * | připomínka termínu ze šablony, oblast nepovolená | karta, místnost je její předmět; po schválení SMS na číslo |
- * | zákazník řekl „nepište mi“ | odmítnuto (`REFUSED`), nic neodejde |
+ * | vlastní text v tichých hodinách | podržený do rána, ráno odejde SMS na číslo |
+ * | zákazník řekl „nepište mi“ | odmítnuto (`REFUSED`), místnost zůstane prázdná, nic neodejde |
+ * | dohoda „nikdy nezahajuj“ pro zprávy u člověka | odmítnuto (`agreement_forbids`), nic neodejde |
  * | „mluvím jen já“ | odmítnuto (`SILENT`), nic neodejde |
  * | člověk bez kontaktu, kterým jde doručit | `NO_CUSTOMER`, místnost nevznikne |
  * | karta s původem `assistant` z tahu zákazníka nebo bez tahu (nikdo ho nedoložil) | první zprávu nepošle (`no_reply_channel`) |
@@ -160,6 +163,27 @@ it('zákazník jen se zapsaným číslem, který řekl „nepište mi“, z myš
     $model = watcherFirstThought($this, [watcherFirstText(), ReplyTurns::silent()]);
 
     expect(ReplyTurns::results($model)[0])->toBe([TemplateGuards::REFUSED, true])
+        ->and(WatcherThoughts::room($this->novak))->not->toBe('')
+        ->and(watcherFirstOutbound($this))->toBe([]);
+});
+
+it('vlastní text z myšlení v tichých hodinách se zákazníkovi jen se zapsaným číslem podrží a ráno odejde SMS na číslo', function () {
+    Outbound::at('2026-11-09 21:30');
+
+    watcherFirstThought($this, [watcherFirstText(), ReplyTurns::checkPasses()]);
+    [$queued] = watcherFirstOutbound($this);
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect($queued->held_until)->not->toBeNull()
+        ->and(Outbound::message($this->novak->company, $queued->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms');
+});
+
+it('dohoda „nikdy nezahajuj“ u zákazníka jen se zapsaným číslem: z myšlení nic nedostane', function () {
+    Rules::agree($this->novak->company, 'never_initiate', 'person', $this->novak->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
+
+    $model = watcherFirstThought($this, [watcherFirstText(), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith('S řemeslníkem máš dohodu')->toContain('agreement_forbids')
         ->and(watcherFirstOutbound($this))->toBe([]);
 });
 

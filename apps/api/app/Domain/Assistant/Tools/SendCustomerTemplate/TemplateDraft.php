@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate;
 
-use App\Domain\Actions\Actor;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
@@ -93,12 +92,9 @@ final readonly class TemplateDraft implements ApprovedTemplates
     /**
      * Ohnisko subjektu tahu běhu `$run` s místností zákazníka, kam myšlení zahajuje zprávu, nebo `null`, když subjekt
      * zmizel. Zákazník, který ještě nenapsal, ale jde mu napsat na zapsaný kontakt, dostane místnost tady
-     * ({@see ReachableRoom::open()}, #1936, zakladatel 11. 12. 2026: „Je to pořád Bára: co smí poslat sama podle dohod
-     * nebo přes kartu, pošle i na zapsaný kontakt.“); komu napsat nejde, má `room_id` dál `null`. Neprojde-li pak
-     * pojistka nebo kontrola, místnost zůstane prázdná a další pokus použije tutéž. Místnost zakládá systém, ne aktér
-     * tahu: parťák myšlení stojí na straně zákazníka a `OpenPersonRoom` (`CustomerNever`) by mu ji odmítl. Člověk je
-     * zákazník subjektu tahu, ne volba modelu, a prázdná místnost nemá dopad ven; zprávu do ní zařadí až hranice
-     * odchozích zpráv pod aktérem tahu. Čte ve firmě volajícího.
+     * ({@see ReachableRoom::openForSubject()}, #1936, zakladatel 11. 12. 2026: „Ano, stejná pravidla jako vždy
+     * (Doporučeno)“); komu napsat nejde, má `room_id` dál `null`. Neprojde-li pak pojistka nebo kontrola, místnost
+     * zůstane prázdná a další pokus použije tutéž. Čte ve firmě volajícího.
      *
      * @return Focus|null
      */
@@ -109,7 +105,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
         if ($focus === null || $focus['room_id'] !== null) {
             return $focus;
         }
-        $room = app(ReachableRoom::class)->open(Actor::system($turn->companyId), $focus['person_id'], $run->idempotencyKey);
+        $room = app(ReachableRoom::class)->openForSubject($turn->companyId, $focus['person_id'], $run->idempotencyKey);
 
         return $room === null ? $focus : [...$focus, 'room_id' => $room];
     }

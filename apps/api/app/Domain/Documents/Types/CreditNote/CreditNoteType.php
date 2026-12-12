@@ -36,6 +36,11 @@ final readonly class CreditNoteType implements DocumentType, SentToCustomer
         return true;
     }
 
+    public function sentReference(): string
+    {
+        return 'dobropis';
+    }
+
     public function issuedTemplate(): string
     {
         return CreditNoteIssuedTemplate::NAME;

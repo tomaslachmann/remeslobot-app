@@ -144,6 +144,10 @@ final readonly class ResendDocumentTool implements TurnTool
         if ($document === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.self::NO_DOCUMENT);
         }
+        // Koncept poslat nejde vůbec: důvod dřív než zákaz kontaktu nebo chybějící kanál.
+        if ($document->state !== Document::ISSUED) {
+            return ToolOutcome::error(self::NOT_PROPOSED.ResendDocumentCommand::DRAFT.self::HINTS['document_draft']);
+        }
         $recipient = PortalMessageRecipient::ofDocument($document);
         if (RoomCustomer::personRefused($recipient->personId)) {
             return new ToolOutcome(self::REFUSED);

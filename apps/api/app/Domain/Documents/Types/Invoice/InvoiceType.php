@@ -34,6 +34,11 @@ final readonly class InvoiceType implements DocumentType, SentToCustomer
         return true;
     }
 
+    public function sentReference(): string
+    {
+        return 'fakturu';
+    }
+
     public function issuedTemplate(): string
     {
         return InvoiceIssuedTemplate::NAME;

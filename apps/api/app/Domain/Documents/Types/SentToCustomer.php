@@ -23,4 +23,11 @@ interface SentToCustomer
      * @return list<TemplateClaim>
      */
     public function issuedClaims(Document $document): array;
+
+    /**
+     * Doklad tohoto typu ve 4. pádě ve větě karty, která ho posílá zákazníkovi (#1512): „fakturu“ v „Poslat zákazníkovi
+     * znovu fakturu 2026000001 (Jan Novák) SMS?“. Vlastní kontrakt, nezávislý na větě tisku
+     * ({@see DocumentType::printedReference()}), ať změna tisku tiše nezmění kartu.
+     */
+    public function sentReference(): string;
 }

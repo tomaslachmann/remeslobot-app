@@ -10,8 +10,10 @@ use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Story\DocumentStory;
+use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -50,18 +52,20 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | Situace | Výsledek |
  * |---|---|
  * | souhlas s kartou SMS | zpráva šablonou `invoice_issued` jako po vystavení, původ `tradesman`, klíč z karty; bez podpisu; „Schváleno, je to hotové.“ |
+ * | ve 23:00 | nabídne i „Ráno v …“; se souhlasem na ráno zpráva čeká do okna zpráv a věta to řekne; bez volby odejde hned |
  * | exekutor odpověď zpracuje znovu | druhou zprávu nepošle |
  * | druhá karta k témuž dokladu | pošle ho znovu, nová zpráva s vlastním klíčem |
  * | karta e-mailem, e-mail zapsaný | zpráva e-mailem, text karty „… e-mailem?“ |
  * | dobropis | šablona `credit_note_issued`, text karty „Poslat zákazníkovi znovu dobropis D…“ |
  * | zákazník řekne „nepište mi“ až po kartě | nic neodejde; „Schváleno, ale nešlo to: zákazník řekl, ať mu nepíšeme, tak doklad znovu neodešel.“ |
- * | koncept / doklad jiného zákazníka než místnost karty | karta nevznikne (`document_draft` / `invalid_payload`) |
- * | odeslaná zpráva | příběh dokladu má krok „odesláno“ i za opětovné poslání |
+ * | koncept / doklad jiného zákazníka než místnost karty / doklad cizí firmy | karta nevznikne (`document_draft` / `invalid_payload`, „Doklad neexistuje.“) |
+ * | odeslaná zpráva | příběh dokladu má krok „odesláno“ za vystavení i za opětovné poslání, každý se svým kanálem |
  * | řemeslník: „pošli znovu“, bez kanálu | karta výchozím kanálem (SMS na zapsaný kontakt), Bára dostane text karty, nic neodejde |
  * | totéž volání znovu / jiný kanál | stejná čekající karta / nová karta nahradí čekající |
  * | „na e-mail“, e-mailem nedojde | karta nevznikne; Bára dostane, že e-mailem nedojde, a ať se zeptá na adresu |
- * | koncept | karta nevznikne; Bára dostane důvod a ať nabídne vystavení |
- * | zákazník řekl „nepište mi“ / nemá kontakt / doklad neznámý | karta nevznikne, Bára dostane důvod a co dál |
+ * | dobropis | karta „Poslat zákazníkovi znovu dobropis D…“ |
+ * | koncept (i se zákazem kontaktu) | karta nevznikne; Bára dostane důvod a ať nabídne vystavení |
+ * | zákazník řekl „nepište mi“ / nemá kontakt / doklad neznámý / doklad cizí firmy | karta nevznikne, Bára dostane důvod a co dál |
  * | zákazník: „nepřišla mi“ | nástroj nemá, ptá se řemeslníka přes `ask_tradesman` (ToolCatalogTest) |
  */
 
@@ -119,6 +123,22 @@ describe('karta Poslat znovu', function () {
             ->and(($this->spoken)($card))->toBe('Schváleno, je to hotové.');
     });
 
+    it('ve 23:00 nabídne i ráno: se souhlasem na ráno zpráva čeká a věta to řekne, bez volby odejde hned', function (array $answer, ?string $held, string $spoken) {
+        Outbound::at('2026-11-26 23:00');
+        $card = ($this->card)();
+        $options = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->answerOptions(Proposal::query()->findOrFail($card)));
+
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $card, $answer);
+        app(EventConsumers::class)->run();
+        [$message] = InvoiceMessages::sent($this->company);
+
+        expect([Outbound::zulu($options->morningAt), Outbound::zulu($message->held_until)])->toBe(['2026-11-27 07:00', $held])
+            ->and(($this->spoken)($card))->toBe($spoken);
+    })->with([
+        'Ráno v …' => [['decision' => 'approve', 'morning' => true], '2026-11-27 07:00', 'Schváleno: zpráva zákazníkovi čeká a odejde v pátek 27. listopadu v 8:00.'],
+        'Poslat' => [['decision' => 'approve'], null, 'Schváleno, je to hotové.'],
+    ]);
+
     it('exekutor odpověď zpracuje znovu: druhou zprávu nepošle', function () {
         ($this->approve)(($this->card)());
 
@@ -167,22 +187,28 @@ describe('karta Poslat znovu', function () {
             ->and(($this->spoken)($card))->toBe('Schváleno, ale nešlo to: zákazník řekl, ať mu nepíšeme, tak doklad znovu neodešel.');
     });
 
-    it('koncept ani doklad jiného zákazníka než místnost karty karta neposílá', function (Closure $input, string $code) {
+    it('koncept, doklad jiného zákazníka než místnost karty ani doklad cizí firmy karta neposílá', function (Closure $input, string $code, string $reason) {
         $raised = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $input($this->company), 'channel' => 'sms']]], $this->room);
 
-        expect([$raised->ok(), $raised->data['code'] ?? null])->toBe([false, $code]);
+        expect([$raised->ok(), $raised->data['code'] ?? null, $raised->reason])->toBe([false, $code, $reason]);
     })->with([
-        'koncept' => [fn ($company) => Issuing::draft($company, [Issuing::freeRow()]), 'document_draft'],
-        'jiný zákazník' => [fn ($company) => resendInvoice($company), 'invalid_payload'],
+        'koncept' => [fn ($company) => Issuing::draft($company, [Issuing::freeRow()]), 'document_draft', ResendDocumentCommand::DRAFT],
+        'jiný zákazník' => [fn ($company) => resendInvoice($company), 'invalid_payload', 'Doklad nepatří zákazníkovi, u kterého karta vzniká.'],
+        'doklad cizí firmy' => [fn () => resendInvoice(Companies::create('Cizí')), 'invalid_payload', 'Doklad neexistuje.'],
     ]);
 
-    it('odeslaná zpráva je v příběhu dokladu krokem odesláno', function () {
-        ($this->approve)(($this->card)());
+    it('příběh dokladu má krok odesláno za vystavení i za opětovné poslání, každý se svým kanálem', function () {
+        People::run($this->company, new AddPersonIdentifier($this->customer, 'email', 'jan.novak@example.cz'));
+        // Zpráva vystavení: touž cestou pod klíčem vystavení, jako ji pošle karta „Vystavit a poslat“.
+        $document = DocumentDrafts::load($this->company, $this->invoice);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->company), $document, 'sms', IssuedMessageKey::of($document), false);
+        ($this->approve)(($this->card)(['channel' => 'email']));
         Outbound::dispatch('2026-11-26 10:05');
 
         $steps = CompanyContext::run($this->company->id, fn () => app(DocumentStory::class)->of(Document::query()->findOrFail($this->invoice)));
 
-        expect(array_map(fn ($step) => [$step->kind, $step->channel], array_values(array_filter($steps, fn ($step) => $step->kind === 'sent'))))->toBe([['sent', 'sms']]);
+        expect(array_map(fn ($step) => [$step->kind, $step->channel], array_values(array_filter($steps, fn ($step) => $step->kind === 'sent'))))
+            ->toEqualCanonicalizing([['sent', 'sms'], ['sent', 'email']]);
     });
 });
 
@@ -251,16 +277,29 @@ describe('nástroj resend_document', function () {
             ->and(($this->cards)())->toBe([]);
     });
 
-    it('koncept kartu nezaloží; Bára dostane důvod a ať nabídne vystavení', function () {
+    it('dobropis založí kartu s dobropisem', function () {
+        $credit = (string) CreditNotes::issue($this->scene->company, $this->invoice, [['line' => 1, 'quantity' => '1', 'amount' => null]], -140000)->data['document_id'];
+        BlindFake::knows($credit, 'ID dobropisu z výsledku dřívějšího tahu');
+
+        [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $credit]));
+
+        expect($error)->toBeFalse()
+            ->and($text)->toContain('Na kartě stojí: „Poslat zákazníkovi znovu dobropis D2026000001 (Jan Novák) SMS?“');
+    });
+
+    it('koncept kartu nezaloží ani u zákazníka se zákazem kontaktu; Bára dostane důvod a ať nabídne vystavení', function (bool $refused) {
         $draft = Issuing::draft($this->scene->company, [Issuing::freeRow()]);
         BlindFake::knows($draft, 'ID konceptu z výsledku dřívějšího tahu');
+        if ($refused) {
+            People::run($this->scene->company, new SetContactRefusal($this->customer, true));
+        }
 
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $draft]));
 
         expect($error)->toBeTrue()
             ->and($text)->toBe(ResendDocumentTool::NOT_PROPOSED.ResendDocumentCommand::DRAFT.ResendDocumentTool::HINTS['document_draft'])
             ->and(($this->cards)())->toBe([]);
-    });
+    })->with(['bez zákazu' => [false], 'nepište mi' => [true]]);
 
     it('zákazník se zákazem kontaktu, bez kontaktu nebo neznámý doklad: karta nevznikne a Bára ví proč', function (Closure $arrange, string $expected) {
         $arrange($this);
@@ -275,6 +314,10 @@ describe('nástroj resend_document', function () {
         'neznámý doklad' => [function ($test) {
             $test->invoice = (string) Str::uuid7();
             BlindFake::knows($test->invoice, 'neexistující ID');
+        }, ResendDocumentTool::NOT_PROPOSED.ResendDocumentTool::NO_DOCUMENT],
+        'doklad cizí firmy' => [function ($test) {
+            $test->invoice = resendInvoice(Companies::create('Cizí'));
+            BlindFake::knows($test->invoice, 'ID dokladu jiné firmy');
         }, ResendDocumentTool::NOT_PROPOSED.ResendDocumentTool::NO_DOCUMENT],
     ]);
 });

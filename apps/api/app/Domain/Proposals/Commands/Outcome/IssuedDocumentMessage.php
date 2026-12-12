@@ -15,8 +15,11 @@ use App\Domain\Documents\Types\SentToCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
@@ -31,7 +34,7 @@ use LogicException;
  */
 final readonly class IssuedDocumentMessage
 {
-    public function __construct(private PortalMessages $messages, private Channels $channels, private DocumentTypes $types) {}
+    public function __construct(private PortalMessages $messages, private Channels $channels, private DocumentTypes $types, private MessageTemplates $templates) {}
 
     /**
      * Vystavený doklad z výsledku `$issued` pošle zákazníkovi kanálem z karty (`$command->input['channel']`) šablonou
@@ -54,12 +57,25 @@ final readonly class IssuedDocumentMessage
 
     /**
      * Pošle vystavený doklad `$document` zákazníkovi znovu kanálem `$channel` pod klíčem `$messageKey` (#1512): touž
-     * šablonou a cestou jako po vystavení, na výslovný souhlas řemeslníka, takže v noci na ráno nečeká. Pod klíčem, který
-     * už výsledek má, vrátí ten.
+     * šablonou a cestou jako po vystavení, na výslovný souhlas řemeslníka. Odejde hned; v noci počká na ráno, jen když
+     * řemeslník zvolil „Ráno v …“ (`$morning`, {@see MorningSend::holdsFollowUp()}). Pod klíčem, který už výsledek má,
+     * vrátí ten.
      */
-    public function resend(Actor $actor, Document $document, string $channel, string $messageKey): PortalMessageOutcome
+    public function resend(Actor $actor, Document $document, string $channel, string $messageKey, bool $morning): PortalMessageOutcome
     {
-        return $this->deliver($actor, $document, $messageKey, $channel, followUp: false);
+        return $this->deliver($actor, $document, $messageKey, $channel, followUp: $morning);
+    }
+
+    /** Okno zpráv šablony, kterou se doklad `$document` posílá zákazníkovi ({@see MorningSend}). */
+    public function window(Document $document): string
+    {
+        return $this->templates->get($this->typeOf($document)->issuedTemplate())->sendWindow();
+    }
+
+    /** Do kdy zpráva pod klíčem `$messageKey` firmy `$companyId` ještě čeká na ráno; `null`, když nečeká. */
+    public function heldUntil(string $companyId, string $messageKey): ?CarbonImmutable
+    {
+        return $this->messages->outcome($companyId, $messageKey)?->heldUntil;
     }
 
     /** Věta souhlasu o zprávě s dokladem `$document`; prázdná, když se zpráva ještě neposílala. */
@@ -90,12 +106,20 @@ final readonly class IssuedDocumentMessage
     /** Zpráva s dokladem šablonou jeho typu; doklad zakázky i doklad na člověka bez zakázky (#1907), odkaz podle vlastníka. */
     private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp): PortalMessageOutcome
     {
+        $type = $this->typeOf($document);
+        $recipient = CompanyContext::run($document->company_id, fn () => PortalMessageRecipient::ofDocument($document));
+
+        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp);
+    }
+
+    /** Modul typu dokladu `$document`, který se zákazníkovi posílá; typ bez {@see SentToCustomer} je chyba volajícího. */
+    public function typeOf(Document $document): SentToCustomer
+    {
         $type = $this->types->get($document->doc_type);
         if (! $type instanceof SentToCustomer) {
             throw new LogicException("Typ dokladu {$document->doc_type} se zákazníkovi neposílá.");
         }
-        $recipient = CompanyContext::run($document->company_id, fn () => PortalMessageRecipient::ofDocument($document));
 
-        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp);
+        return $type;
     }
 }

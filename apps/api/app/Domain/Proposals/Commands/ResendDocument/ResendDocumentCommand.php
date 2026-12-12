@@ -12,16 +12,19 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
-use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -33,12 +36,14 @@ use Illuminate\Support\Str;
  * Bez podpisu: zpráva nemění částku ani doklad a jde jen zákazníkovi dokladu, kterému už jednou odejít měla. Klíč zprávy
  * je z karty ({@see IssuedMessageKey::resend()}): opakované provedení téhož souhlasu nic nového nepošle, nová karta je
  * nová zpráva, takže poslat znovu jde záměrně kolikrát chce řemeslník. Zpráva odchází na jeho výslovný souhlas (původ
- * `tradesman`): odejde hned, na ráno nečeká. Zákazník, který řekl „nepište mi“, ji nedostane.
+ * `tradesman`) a odejde hned; v noci nabídne vedle „Poslat“ i „Ráno v …“ jako sousední karty ({@see OffersMorning},
+ * rozhodnutí zakladatele 9. 11. 2026: „Ano, nabídnout i u karet“), zpráva pak počká na okno zpráv své šablony.
+ * Zákazník, který řekl „nepište mi“, ji nedostane.
  *
  * Když zpráva neodejde (zákaz kontaktu, kanál mezitím nejde doručit), souhlas skončí odmítnutím s důvodem, ať Bára po
  * pravdě řekne, že doklad znovu neodešel; kudy jde, říká už text karty.
  */
-final readonly class ResendDocumentCommand implements ComposesText, LabelsKind
+final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, OffersMorning
 {
     public const string NAME = 'resend_document';
 
@@ -68,7 +73,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind
     /** Koncept: posílá se jen vystavený doklad. */
     public const string DRAFT = 'Doklad je koncept, znovu poslat jde jen vystavený doklad. Nejdřív ho musí vystavit.';
 
-    public function __construct(private ProposalSubjects $subjects, private Channels $channels, private DocumentTypes $types, private IssuedDocumentMessage $message) {}
+    public function __construct(private ProposalSubjects $subjects, private Channels $channels, private IssuedDocumentMessage $message) {}
 
     public function name(): string
     {
@@ -124,17 +129,45 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $document = CompanyContext::run($command->companyId, fn (): ?Document => self::issued($command->input['document_id'] ?? null));
+        $document = self::issuedIn($command->companyId, $command->input);
         $channel = $command->input['channel'] ?? null;
         if ($document === null || ! is_string($channel)) {
             return Result::rejected(new Rejection(self::CODE, self::GONE));
         }
         $key = IssuedMessageKey::resend($document, $command->proposalId);
-        $outcome = $this->message->resend($actor, $document, $channel, $key);
+        $outcome = $this->message->resend($actor, $document, $channel, $key, ($command->answer[self::ANSWER] ?? false) === true);
 
         return $outcome->code === null
             ? new Result(Outcome::Ok, null, ['document_id' => $document->id])
             : new Result(Outcome::Rejected, null, ['code' => $outcome->code], self::NOT_SENT[$outcome->code] ?? self::NOT_SENT_OTHERWISE);
+    }
+
+    /**
+     * Kdy by zpráva s volbou „Ráno v …“ odešla: začátek okna zpráv šablony dokladu, jen v noci. Výpočet se bere
+     * z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
+     */
+    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        $morning = app(MorningSend::class);
+        $document = $morning->night($proposal->company_id) ? self::issuedIn($proposal->company_id, $input) : null;
+
+        return $document === null ? null : $morning->forCompany($proposal->company_id, $this->message->window($document));
+    }
+
+    public function ensureMorningPossible(array $input, Proposal $proposal): void
+    {
+        $document = self::issuedIn($proposal->company_id, $input);
+        if ($document !== null) {
+            app(MorningSend::class)->ensureOpen($proposal->company_id, $this->message->window($document));
+        }
+    }
+
+    /** Zpráva nese klíč karty ({@see IssuedMessageKey::resend()}), čeká-li ještě na ráno. */
+    public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        $document = self::issuedIn($proposal->company_id, $input);
+
+        return $document === null ? null : $this->message->heldUntil($proposal->company_id, IssuedMessageKey::resend($document, $proposal->id));
     }
 
     /**
@@ -146,7 +179,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind
     {
         $buyer = $document->buyer_snapshot['name'] ?? null;
 
-        return [$this->types->get($document->doc_type)->printedReference(), IssuedPayment::of($document)->documentNumber, is_string($buyer) ? $buyer : self::NAMELESS];
+        return [$this->message->typeOf($document)->sentReference(), IssuedPayment::of($document)->documentNumber, is_string($buyer) ? $buyer : self::NAMELESS];
     }
 
     /** Vystavený doklad firmy z kontextu, nebo `null` (neplatné ID, koncept, cizí firma). */
@@ -155,5 +188,15 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind
         $document = is_string($id) && Str::isUuid($id) ? Document::query()->find($id) : null;
 
         return $document?->state === Document::ISSUED ? $document : null;
+    }
+
+    /**
+     * Vystavený doklad ze vstupu `$input` ve firmě `$companyId`, nebo `null`.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function issuedIn(string $companyId, array $input): ?Document
+    {
+        return CompanyContext::run($companyId, fn (): ?Document => self::issued($input['document_id'] ?? null));
     }
 }

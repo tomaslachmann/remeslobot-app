@@ -22,6 +22,7 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -30,7 +31,8 @@ use App\Support\Tenancy\CompanyContext;
  * nepodepsaný protokol zakázky ({@see DraftHandoverProtocol}), a když ho zakázka už má, upraví ho
  * ({@see EditHandoverProtocol}, verzi čte kód). Zakázka má nejvýš jeden nepodepsaný protokol, takže model posílá jen
  * `job_id`. Popis práce složí model; bez něj nástroj vrátí podklady ({@see HandoverSources}: zápis a přijatá nabídka),
- * a když žádné nejsou, Bára se zeptá, co se dělalo. Kód text nečte ani neskládá (ADR 0041).
+ * a když žádné nejsou, Bára se zeptá, co se dělalo. Kód text nečte ani neskládá (ADR 0041). Podepsaný protokol se
+ * nemění: podklady i nový protokol ho uvedou jako fakt (`signed_protocol`) a o dalším rozhodne řemeslník, ne kód.
  *
  * Dělá rovnou, bez karty: protokol nic neposílá a jde upravit (akce jsou volné za uživatele, zákazník nikdy; výchozí
  * dohodu proto nemá, stejně jako `draft_quote`). Podepíše ho jen zákazník prstem na telefonu řemeslníka (#1951, #280);
@@ -48,11 +50,18 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
     public const string UNKNOWN_JOB = 'Protokol nevznikl: '.JobPerson::NOT_FOUND;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string SOURCES = 'Protokol zatím nevznikl, chybí popis předané práce. Slož ho z podkladů výše a z toho, co řekl řemeslník, a pošli draft_handover_protocol znovu s work. '
+    public const string SOURCES = 'Protokol zatím nevznikl, chybí popis předané práce. Slož ho z podkladů výše a z toho, co řekl řemeslník, a pošli draft_handover_protocol znovu s work a s ním i výhrady a fotky, které už máš. '
         .'Co v podkladech ani v jeho slovech není, nedomýšlej; když nevíš, co se dělalo, zeptej se ho.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_SOURCES = 'Protokol nevznikl: chybí popis předané práce a zakázka nemá zápis ani přijatou nabídku. Zeptej se řemeslníka, co se dělalo, a pak pošli draft_handover_protocol s work.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string SIGNED = 'Zakázka už má podepsaný protokol (signed_protocol) a ten se nemění. Nový vznikne, jen když řemeslník chce další, třeba na vícepráce; '
+        .'jestli to z jeho slov není jasné, zeptej se ho, než ho připravíš.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string BESIDE_SIGNED = 'Zakázka má i dřívější podepsaný protokol (signed_protocol); ten zůstává beze změny a tenhle je další vedle něj. Řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string DRAFTED = 'Protokol je připravený a čeká na podpis zákazníka; zákazníkovi nic neodešlo. '
@@ -84,7 +93,7 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
         .'Když podklady nemáš, pošli work null a nástroj ti je ukáže; když žádné nejsou, zeptej se řemeslníka, co se dělalo. '
         .'reservations jsou výhrady k předání, jak je řekl řemeslník; posílej je celé i s dřívějšími, prázdný text je smaže. '
         .'photo_file_ids jsou file_id fotek z rozhovoru, které mají být v protokolu; seznam nahradí dosavadní fotky. '
-        .'U úpravy pošli null u všeho, co se nemění. Když protokol nejde připravit, výsledek řekne proč; řekni to řemeslníkovi lidsky.';
+        .'U úpravy pošli null u všeho, co se nemění. Podepsaný protokol se už nemění; když ho zakázka má, výsledek to řekne. Když protokol nejde připravit, výsledek řekne proč; řekni to řemeslníkovi lidsky.';
 
     public function __construct(private Actions $actions) {}
 
@@ -183,19 +192,24 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
         }
         $id = $result->data['protocol_id'] ?? null;
         $protocol = is_string($id) ? HandoverProtocol::query()->find($id) : null;
+        $job = $result->data['job_id'] ?? null;
+        $signed = $drafted && is_string($job) ? HandoverSources::signed($job, except: is_string($id) ? $id : null) : null;
         $text = match (true) {
-            $drafted => self::DRAFTED,
+            $drafted => $signed === null ? self::DRAFTED : self::DRAFTED.' '.self::BESIDE_SIGNED,
             ($result->data['unchanged'] ?? false) === true => self::UNCHANGED,
             default => self::EDITED,
         };
-        $outcome = ToolOutcome::fromAction($result, $protocol === null ? $text : self::described($protocol, $text)->text);
-        $job = $result->data['job_id'] ?? null;
+        $outcome = ToolOutcome::fromAction($result, $protocol === null ? $text : self::described($protocol, $text, $signed)->text);
 
         return is_string($job) ? $outcome->touching(new RecordAddress(JobsRecordKind::NAME, $job)) : $outcome;
     }
 
-    /** Protokol jako data se zdrojem a pod ním věta pro model. */
-    private static function described(HandoverProtocol $protocol, string $text): ToolOutcome
+    /**
+     * Protokol jako data se zdrojem a pod ním věta pro model; s dřívějším podepsaným protokolem zakázky, je-li.
+     *
+     * @param  array{protocol_id: string, signed_at: string}|null  $signed
+     */
+    private static function described(HandoverProtocol $protocol, string $text, ?array $signed = null): ToolOutcome
     {
         $listed = SourcedResult::of(self::NAME, [
             'protocol_id' => $protocol->id,
@@ -203,21 +217,32 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
             'work' => $protocol->work,
             'reservations' => $protocol->reservations,
             'photo_file_ids' => $protocol->photoFileIds(),
-            'signed' => false,
+            'signed' => $protocol->signed_at !== null,
+            ...($signed === null ? [] : ['signed_protocol' => $signed]),
         ]);
 
         return new ToolOutcome($listed->text."\n\n".$text);
     }
 
-    /** Podklady k popisu práce, nebo rada zeptat se řemeslníka, když zakázka žádné nemá. */
+    /**
+     * Podklady k popisu práce, nebo rada zeptat se řemeslníka, když zakázka žádné nemá; s podepsaným protokolem zakázky
+     * jako faktem. Ztracená nebo zrušená zakázka podklady nedostane, jen důvod, proč protokol nevznikne.
+     */
     private static function sources(string $jobId): ToolOutcome
     {
-        $sources = HandoverSources::of($jobId);
-        if ($sources === null) {
-            return ToolOutcome::error(self::NO_SOURCES);
+        $closed = DraftHandoverProtocol::closedJob(Job::query()->findOrFail($jobId));
+        if ($closed !== null) {
+            return ToolOutcome::error(sprintf(self::NOT_DRAFTED, $closed->getMessage()));
         }
+        $sources = HandoverSources::of($jobId);
+        $signed = HandoverSources::signed($jobId);
+        if ($signed === null) {
+            return $sources === null ? ToolOutcome::error(self::NO_SOURCES)
+                : new ToolOutcome(SourcedResult::of(HandoverSources::SOURCE, $sources)->text."\n\n".self::SOURCES);
+        }
+        $text = ($sources === null ? self::NO_SOURCES : self::SOURCES).' '.self::SIGNED;
 
-        return new ToolOutcome(SourcedResult::of(HandoverSources::SOURCE, $sources)->text."\n\n".self::SOURCES);
+        return new ToolOutcome(SourcedResult::of(HandoverSources::SOURCE, [...($sources ?? []), 'signed_protocol' => $signed])->text."\n\n".$text);
     }
 
     /** Neprázdný text z argumentu modelu, jinak `null`. */

@@ -37,8 +37,9 @@ final readonly class DraftHandoverProtocol implements Action, CustomerNever, Fre
     public function handle(ActionContext $context): array
     {
         $job = LockedAggregate::find(Job::class, $this->jobId);
-        if ($job->status !== JobStatus::Completed && ! app(JobStatusPolicy::class)->allows($job->status, JobStatus::Completed)) {
-            throw new Rejection(self::JOB_CLOSED, 'Ztracenou nebo zrušenou zakázku nejde předat protokolem.', ['status' => $job->status->value]);
+        $closed = self::closedJob($job);
+        if ($closed !== null) {
+            throw $closed;
         }
         $unsigned = HandoverProtocol::query()->where('job_id', $job->id)->whereNull('signed_at')->value('id');
         if (is_string($unsigned)) {
@@ -51,5 +52,15 @@ final readonly class DraftHandoverProtocol implements Action, CustomerNever, Fre
         $content->writePhotos($protocol);
 
         return $protocol->recorded($context, HandoverProtocolDrafted::class, ['photo_count' => count($content->photoFileIds)]);
+    }
+
+    /** Odmítnutí zakázky, kterou jde uzavřít jen jinak než dokončením (ztracená, zrušená); jinak `null`. */
+    public static function closedJob(Job $job): ?Rejection
+    {
+        if ($job->status === JobStatus::Completed || app(JobStatusPolicy::class)->allows($job->status, JobStatus::Completed)) {
+            return null;
+        }
+
+        return new Rejection(self::JOB_CLOSED, 'Ztracenou nebo zrušenou zakázku nejde předat protokolem.', ['status' => $job->status->value]);
     }
 }

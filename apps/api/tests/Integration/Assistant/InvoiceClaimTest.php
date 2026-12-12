@@ -4,10 +4,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
@@ -15,6 +20,7 @@ use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
@@ -25,14 +31,15 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -183,19 +190,15 @@ it('po zákazu dohody o faktuře i s dohodou jen o penězích jde odpověď s fa
 
 // Živé zkoušení 11. 12. 2026: věta řemeslníka o faktuře je dohoda `autonomy` v oblasti `invoice_facts`, ne volná věta;
 // jen ta po schválení bránu změní. „Zeptej se“ nahrazuje výchozí dohodu, jak by ji Bára navrhla po výpisu platných.
+// Režim `tradesman` tu nahrazuje testovací režim (`Turns::registerTestModules()`), proto volání nástroje z tahu
+// rozhovoru s řemeslníkem přímo, se vstupem, který by poslal model.
 it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schválení brána odpověď pustí nebo vrátí na kartu', function (bool $defaults, string $level, string $agreement, string $body) {
-    TradesmanTurns::install();
     $id = ($this->invoice)(moved: true);
     $facts = $defaults ? invoiceClaimDefaults($this->scene) : null;
-    if ($facts !== null) {
-        BlindFake::knows($facts, 'výchozí dohoda o faktuře; v rozhovoru ji Bára má z výpisu platných dohod ve výsledku propose_rule');
-    }
     $this->travel(1)->minutes();
-    TradesmanTurns::ask($this->scene, 'Když se zákazník zeptá na částku nebo splatnost faktury, kterou jsem mu vystavil, řekni mu to sama a dej mi vědět.', [
-        Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => AutonomyKind::NAME, 'sentence' => 'Částku a splatnost vystavené faktury říkej zákazníkovi sama.', 'scope' => 'company', 'params' => ['level' => $level, 'area' => InvoiceFactsArea::NAME], 'about_price_or_discount' => false, ...($facts === null ? [] : ['supersedes' => $facts])], id: 'call_rule'),
-        Reply::withText('Potvrď to na kartě.'),
-    ]);
-    Turns::drainEvents();
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $input = ['kind' => AutonomyKind::NAME, 'sentence' => 'Částku a splatnost vystavené faktury říkej zákazníkovi sama.', 'scope' => 'company', 'params' => ['level' => $level, 'area' => InvoiceFactsArea::NAME], 'about_price_or_discount' => false, ...($facts === null ? [] : ['supersedes' => $facts])];
+    app(ProposeRuleTool::class)->run(new ToolCall('call_rule', ProposeRuleTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId)));
     $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [AgreeRuleCommand::NAME])->first());
     Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']);
     Turns::drainEvents();

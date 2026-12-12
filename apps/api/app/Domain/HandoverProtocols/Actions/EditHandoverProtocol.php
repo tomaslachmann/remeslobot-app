@@ -49,7 +49,7 @@ final readonly class EditHandoverProtocol implements CustomerNever, ExpectsVersi
             $this->work ?? $protocol->work,
             $this->reservations ?? $protocol->reservations,
             $this->photoFileIds ?? $photos,
-        ))->checked();
+        ))->checked($protocol->job_id);
         $changes = array_keys(array_filter([
             'work' => $content->work !== $protocol->work,
             'reservations' => $content->reservations !== $protocol->reservations,

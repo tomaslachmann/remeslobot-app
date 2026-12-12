@@ -2,6 +2,8 @@
 
 namespace App\Domain\Files;
 
+use App\Domain\Files\Subjects\FileSubject;
+use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,21 @@ final class StoredFiles
         CompanyContext::active();
 
         return Str::isUuid($fileId) && DB::table('files')->where('id', $fileId)->exists();
+    }
+
+    /**
+     * Zakázka, ke které soubor patří přes svůj subjekt ({@see FileSubject::jobId()}); `null` = soubor zakázku nemá
+     * (soubor firmy, člověka, zprávy mimo zakázku) nebo ho firma nemá.
+     */
+    public static function jobOf(string $fileId): ?string
+    {
+        CompanyContext::active();
+        $file = Str::isUuid($fileId) ? DB::table('files')->where('id', $fileId)->first(['subject_type', 'subject_id']) : null;
+        if ($file === null || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
+            return null;
+        }
+
+        return app(FileSubjectTypes::class)->find($file->subject_type)?->jobId($file->subject_id);
     }
 
     /**

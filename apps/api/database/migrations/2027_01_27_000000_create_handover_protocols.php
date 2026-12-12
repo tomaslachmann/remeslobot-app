@@ -27,7 +27,7 @@ return new class extends Migration
             $table->integer('version')->default(1);
             $table->text('work');
             $table->text('reservations')->nullable();
-            CompanyTable::foreign($table, 'signature_file_id', 'files', index: false)->nullable();
+            CompanyTable::foreign($table, 'signature_file_id', 'files')->nullable();
             $table->timestampTz('signed_at')->nullable();
             $table->timestampsTz();
         });

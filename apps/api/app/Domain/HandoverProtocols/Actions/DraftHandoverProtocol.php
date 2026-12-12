@@ -44,7 +44,7 @@ final readonly class DraftHandoverProtocol implements Action, CustomerNever, Fre
         if (is_string($unsigned)) {
             throw new Rejection(self::UNSIGNED_EXISTS, 'U zakázky už je rozpracovaný protokol, uprav ho.', ['protocol_id' => $unsigned]);
         }
-        $content = $this->content->checked();
+        $content = $this->content->checked($job->id);
         $protocol = HandoverProtocol::query()->create([
             'job_id' => $job->id, 'version' => 1, 'work' => $content->work, 'reservations' => $content->reservations,
         ]);

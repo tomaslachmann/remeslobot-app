@@ -18,6 +18,8 @@ final readonly class HandoverContent
 
     public const int MAX_PHOTOS = 30;
 
+    public const string PHOTO_OF_OTHER_JOB = 'handover_photo_of_other_job';
+
     /** @param  list<string>  $photoFileIds */
     public function __construct(
         public string $work,
@@ -26,11 +28,12 @@ final readonly class HandoverContent
     ) {}
 
     /**
-     * Ověřený obsah: oříznutý text, prázdné výhrady jako žádné, fotky bez opakování a jen soubory firmy.
+     * Ověřený obsah: oříznutý text, prázdné výhrady jako žádné, fotky bez opakování a jen soubory firmy. Protokol jde
+     * zákazníkovi, takže fotka jiné zakázky se odmítne; soubor bez zakázky (firmy, z rozhovoru) projde.
      *
      * @throws Rejection
      */
-    public function checked(): self
+    public function checked(string $jobId): self
     {
         $work = trim($this->work);
         if ($work === '' || mb_strlen($work) > self::MAX_TEXT) {
@@ -47,6 +50,10 @@ final readonly class HandoverContent
         $missing = array_values(array_filter($photos, fn (string $id): bool => ! StoredFiles::exists($id)));
         if ($missing !== []) {
             throw new Rejection('photo_not_found', 'Některé fotky nejsou mezi soubory firmy.', ['photo_file_ids' => $missing]);
+        }
+        $foreign = array_values(array_filter($photos, fn (string $id): bool => ! in_array(StoredFiles::jobOf($id), [null, $jobId], true)));
+        if ($foreign !== []) {
+            throw new Rejection(self::PHOTO_OF_OTHER_JOB, 'Některé fotky patří k jiné zakázce.', ['photo_file_ids' => $foreign]);
         }
 
         return new self($work, $reservations === '' ? null : $reservations, $photos);

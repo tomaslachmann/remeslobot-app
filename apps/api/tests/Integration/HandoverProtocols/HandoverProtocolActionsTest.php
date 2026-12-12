@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -12,7 +13,6 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\HandoverProtocol;
-use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -42,6 +42,8 @@ use Tests\Support\People;
  * | zahození | protokol i odkazy na fotky pryč, soubory zůstanou |
  * | podepsaný | úprava i zahození odmítnuto, databáze změnu nepustí |
  * | zákazník, cizí firma, cizí fotka | odmítnuto / 404 |
+ * | fotka jiné zakázky téže firmy / soubor firmy bez zakázky | odmítnuto / připojí |
+ * | 31 různých fotek / 30 | odmítnuto / projde |
  */
 
 uses(CleanDatabase::class);
@@ -53,10 +55,12 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek');
     $this->customer = People::create($this->company, 'Jana Nováková', '+420602555111');
     $this->job = Jobs::create($this->company, $this->customer);
-    $this->tradesman = Actor::tradesman($this->company->id, (string) Str::uuid7());
+    $member = Companies::user(['name' => 'Pavel Hájek']);
+    Companies::addMember($this->company, $member);
+    $this->tradesman = Actor::tradesman($this->company->id, (string) $member->id);
     $this->run = fn (Action $action, ?Actor $actor = null): Result => CompanyActions::run($this->company, $action, actor: $actor ?? $this->tradesman);
-    $this->photo = fn (Company $company, string $job, string $suffix): string => app(Files::class)
-        ->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($suffix)), 'job', $job, 'communication');
+    $this->photo = fn (Company $company, string $subject, string $suffix, string $type = 'job'): string => app(Files::class)
+        ->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($suffix)), $type, $subject, 'communication');
     $this->draft = fn (array $photos = [], ?string $reservations = null): string => CompanyActions::string(
         ($this->run)(new DraftHandoverProtocol($this->job, new HandoverContent('Obklad koupelny a nová baterie.', $reservations, $photos)))->data['protocol_id'] ?? null,
         'Protokol nevznikl.',
@@ -87,6 +91,31 @@ it('založí nepodepsaný protokol s prací, výhradou a fotkami v pořadí; ud�
         ]);
 });
 
+it('přijme nejvýš 30 různých fotek, 31. odmítne', function () {
+    $photos = array_map(fn (int $i): string => ($this->photo)($this->company, $this->job, "fotka-{$i}"), range(1, HandoverContent::MAX_PHOTOS + 1));
+
+    $over = ($this->run)(new DraftHandoverProtocol($this->job, new HandoverContent('Kotel.', null, $photos)));
+
+    expect($over->data['code'] ?? null)->toBe('too_many_photos')
+        ->and(CompanyActions::count($this->company, 'handover_protocols'))->toBe(0)
+        ->and(($this->photos)(($this->draft)(array_slice($photos, 0, HandoverContent::MAX_PHOTOS))))->toHaveCount(HandoverContent::MAX_PHOTOS);
+});
+
+it('fotku jiné zakázky odmítne, soubor firmy bez zakázky připojí', function () {
+    $otherJob = Jobs::create($this->company, People::create($this->company, 'Petr Dvořák', '+420602555333'));
+    $foreign = ($this->photo)($this->company, $otherJob, 'jiná-zakázka');
+    $companyFile = ($this->photo)($this->company, $this->company->id, 'firma', 'company');
+
+    $rejected = ($this->run)(new DraftHandoverProtocol($this->job, new HandoverContent('Kotel.', null, [$companyFile, $foreign])));
+    expect($rejected->data)->toMatchArray(['code' => HandoverContent::PHOTO_OF_OTHER_JOB, 'photo_file_ids' => [$foreign]])
+        ->and(CompanyActions::count($this->company, 'handover_protocols'))->toBe(0);
+
+    $id = ($this->draft)([$companyFile]);
+    expect(($this->photos)($id))->toBe([$companyFile])
+        ->and(($this->run)(new EditHandoverProtocol($id, 1, photoFileIds: [$foreign]))->data['code'] ?? null)->toBe(HandoverContent::PHOTO_OF_OTHER_JOB)
+        ->and(($this->photos)($id))->toBe([$companyFile]);
+});
+
 it('Bára za řemeslníka protokol založí rovnou, zákazník ne', function () {
     $assistant = Actor::assistantFor($this->company->id, (string) $this->tradesman->id);
     $customer = Actor::customerLink($this->company->id, $this->customer);
@@ -112,6 +141,14 @@ it('u zakázky dokončené větou protokol vznikne, u ztracené a zrušené ne',
     'ztracená' => ['lost', 'price', false],
     'zrušená' => ['cancelled', 'customer_cancelled', false],
 ]);
+
+it('databáze sama nepustí druhý nepodepsaný protokol téže zakázky', function () {
+    ($this->draft)();
+
+    expect(fn () => CompanyActions::run($this->company, new RunStatement(
+        "insert into handover_protocols (id, company_id, job_id, work) values (?, ?, ?, 'Kotel.')", [(string) Str::uuid7(), $this->company->id, $this->job],
+    )))->toThrow(QueryException::class, 'handover_protocols_one_unsigned');
+});
 
 it('druhý nepodepsaný protokol téže zakázky odmítne s ID rozpracovaného; po podpisu jde založit další', function () {
     $id = ($this->draft)();
@@ -144,7 +181,7 @@ it('úprava změní jen poslanou část a posune verzi; prázdné výhrady je sm
     expect($result->data)->toMatchArray(['protocol_id' => $id, 'version' => 2, 'unchanged' => false])
         ->and(($this->protocol)($id)->only(['work', 'reservations', 'version']))->toBe(['work' => 'Obklad koupelny.', 'reservations' => null, 'version' => 2])
         ->and(($this->photos)($id))->toBe([$photo])
-        ->and(CompanyActions::events($this->company, 'handover_protocol.edited')[0]['payload'])->toBe([
+        ->and(CompanyActions::events($this->company, 'handover_protocol.edited')[0]['payload'])->toEqual([
             'job_id' => $this->job, 'fields' => ['work', 'reservations'], 'photo_count' => 1,
         ]);
 });
@@ -178,6 +215,17 @@ it('úprava bez části a se starou verzí neprojde', function () {
         ->and(($this->protocol)($id)->work)->toBe('Nová práce.');
 });
 
+it('zákazník protokol neupraví ani nezahodí a zahození se starou verzí neprojde', function () {
+    $id = ($this->draft)();
+    ($this->run)(new EditHandoverProtocol($id, 1, work: 'Nová práce.'));
+    $customer = Actor::customerLink($this->company->id, $this->customer);
+
+    expect(($this->run)(new EditHandoverProtocol($id, 2, work: 'Zákazník.'), $customer)->ok())->toBeFalse()
+        ->and(($this->run)(new DiscardHandoverProtocol($id, 2), $customer)->ok())->toBeFalse()
+        ->and(($this->run)(new DiscardHandoverProtocol($id, 1))->outcome)->toBe(Outcome::Conflict)
+        ->and(($this->protocol)($id)->only(['work', 'version']))->toBe(['work' => 'Nová práce.', 'version' => 2]);
+});
+
 it('zahození smaže protokol i odkazy na fotky, soubory zůstanou', function () {
     $photo = ($this->photo)($this->company, $this->job, 'a');
     $id = ($this->draft)([$photo]);
@@ -204,6 +252,10 @@ it('podepsaný protokol nejde upravit ani zahodit a databáze změnu nepustí', 
         ->toThrow(QueryException::class, 'signed_handover_protocol_is_immutable')
         ->and(fn () => CompanyActions::run($this->company, new RunStatement('delete from handover_protocol_photos where protocol_id = ?', [$id])))
         ->toThrow(QueryException::class, 'signed_handover_photos_are_immutable')
+        ->and(fn () => CompanyActions::run($this->company, new RunStatement(
+            'insert into handover_protocol_photos (id, company_id, protocol_id, file_id, position) values (?, ?, ?, ?, 2)',
+            [(string) Str::uuid7(), $this->company->id, $id, ($this->photo)($this->company, $this->job, 'b')],
+        )))->toThrow(QueryException::class, 'signed_handover_photos_are_immutable')
         ->and(($this->protocol)($id)->work)->toBe('Obklad koupelny a nová baterie.');
 });
 
@@ -216,6 +268,17 @@ it('protokol nevznikne podepsaný a podpis bez souboru databáze odmítne', func
             "insert into handover_protocols (id, company_id, job_id, work, signed_at, signature_file_id) values (?, ?, ?, 'Kotel.', now(), ?)",
             [(string) Str::uuid7(), $this->company->id, $this->job, ($this->photo)($this->company, $this->job, 'p')],
         )))->toThrow(QueryException::class, 'handover_protocol_must_start_unsigned');
+});
+
+it('databáze nepustí přesun protokolu ani fotky k jiné zakázce či protokolu', function () {
+    $id = ($this->draft)([($this->photo)($this->company, $this->job, 'a')]);
+    $otherJob = Jobs::create($this->company, $this->customer);
+    $otherId = CompanyActions::string(($this->run)(new DraftHandoverProtocol($otherJob, new HandoverContent('Kotel.')))->data['protocol_id'] ?? null, 'Protokol nevznikl.');
+
+    expect(fn () => CompanyActions::run($this->company, new RunStatement('update handover_protocols set job_id = ? where id = ?', [$otherJob, $id])))
+        ->toThrow(QueryException::class, 'handover_protocol_identity_is_immutable')
+        ->and(fn () => CompanyActions::run($this->company, new RunStatement('update handover_protocol_photos set protocol_id = ? where protocol_id = ?', [$otherId, $id])))
+        ->toThrow(QueryException::class, 'handover_photo_identity_is_immutable');
 });
 
 it('cizí firma protokol ani zakázku nenajde a cizí fotku nepřipojí', function () {

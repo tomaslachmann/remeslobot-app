@@ -140,6 +140,7 @@ use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\Tools\WithdrawQuote\WithdrawQuoteTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
@@ -239,6 +240,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,
             SendQuoteTool::class,
+            WithdrawQuoteTool::class,
             DraftHandoverProtocolTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,

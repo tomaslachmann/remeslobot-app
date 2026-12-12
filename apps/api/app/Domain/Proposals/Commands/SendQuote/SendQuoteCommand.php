@@ -192,8 +192,8 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         return is_string($id) && Str::isUuid($id) ? Quote::query()->find($id) : null;
     }
 
-    /** Zákazník zakázky nabídky, jak ho ukazují karty (jméno a kontakt). */
-    private static function customer(Quote $quote): string
+    /** Zákazník zakázky nabídky, jak ho ukazují karty nabídky (odeslání i stažení): jméno a kontakt. */
+    public static function customer(Quote $quote): string
     {
         return Person::query()->with('identifiers')->findOrFail(JobCustomer::of($quote->job_id))->cardLabel();
     }

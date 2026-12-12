@@ -8,6 +8,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
@@ -177,6 +178,21 @@ it('po platnosti stránka řekne, že uplynula, „Přijímám“ nenabídne a f
     expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
 
+it('po stažení (#1541) stránka řekne, že nabídka neplatí, „Přijímám“ nenabídne a formulář otevřený před stažením nic nepřijme', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $token = portalQuoteToken($company, $job, $customer);
+    $form = portalQuoteAcceptForm($token);
+
+    expect(Quotes::run($company, new WithdrawQuote($id, 2))->ok())->toBeTrue();
+
+    $this->get("/p/{$token}")->assertSee(__('portal.quote.state.closed'));
+    expect(portalQuoteForm($token, 'accept'))->toBeNull()
+        ->and(portalQuoteForm($token, 'ask'))->not->toBeNull();
+    portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.quote_withdrawn'));
+
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::WITHDRAWN);
+});
+
 it('ručně poslaný formulář nepřijme verzi, kterou stránka k přijetí nenabízí: přijatou ani bez pravdivé věty o dani', function (Closure $change) {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
@@ -263,6 +279,7 @@ it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se �
     'přijatá i po platnosti' => [Quote::ACCEPTED, '2026-11-19', 'accepted'],
     'odmítnutá' => [Quote::DECLINED, null, 'closed'],
     'prošlá' => [Quote::EXPIRED, null, 'closed'],
+    'stažená' => [Quote::WITHDRAWN, '2026-11-20', 'closed'],
 ]);
 
 it('dvě nabídky na stránce ukážou každá jen své položky a název položky se neprovede jako HTML', function () {

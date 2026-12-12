@@ -4,8 +4,10 @@ namespace App\Domain\Quotes\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -20,7 +22,7 @@ use LogicException;
 /**
  * Řemeslník stáhne odeslanou nabídku (#1541): zákazník ji pak nepřijme ani neodmítne
  * ({@see CustomerAnswer::WITHDRAWN}). Stáhnout jde jen nabídku, která čeká na
- * zákazníka (`sent`, i když jí už uplynula platnost); přijatou ne (`quote_closed`, {@see Quote::forChange()}),
+ * zákazníka (`sent`, i když jí už uplynula platnost); přijatou ne (`quote_closed`),
  * koncept, odmítnutou ani už staženou také ne. Zákazníkovi tahle akce nic neposílá (hranice #1541).
  *
  * Staženou nabídku jde jako odmítnutou upravit a poslat znovu (`EditQuote`, `SendQuote`); nová odeslaná verze
@@ -39,13 +41,29 @@ final readonly class WithdrawQuote implements ConcernsCustomer, ConfirmUntilGran
         return JobCustomer::of(AggregateLookup::find(Quote::class, $this->quoteId)->job_id);
     }
 
-    /** @throws Rejection */
-    public function handle(ActionContext $context): array
+    /**
+     * Jde nabídku `$quote` stáhnout? Jen odeslanou, která čeká na zákazníka; stejně ji ověří karta `withdraw_quote`
+     * při vzniku (#1541), ať řemeslník neschvaluje, co se nestáhne.
+     *
+     * @throws Rejection
+     */
+    public static function assertWithdrawable(Quote $quote): void
     {
-        $quote = Quote::forChange($this->quoteId, $this->expectedVersion);
+        if ($quote->state === Quote::ACCEPTED) {
+            throw new Rejection('quote_closed', 'Přijatou nabídku už stáhnout nejde.');
+        }
         if ($quote->state !== Quote::SENT) {
             throw new Rejection(self::NOT_SENT, 'Stáhnout jde jen odeslanou nabídku, která čeká na zákazníka.');
         }
+    }
+
+    /** @throws Rejection */
+    public function handle(ActionContext $context): array
+    {
+        // Ne `Quote::forChange()`: přijatou odmítne větou o stažení, ne o úpravě.
+        $quote = LockedAggregate::find(Quote::class, $this->quoteId);
+        AggregateVersion::expect($quote, $this->expectedVersion);
+        self::assertWithdrawable($quote);
         $quote->state = Quote::WITHDRAWN;
         // Událost nese verzi, kterou zákazník viděl, ne případný rozpracovaný koncept nad ní.
         $sent = SentQuotes::latest($quote->id) ?? throw new LogicException("Odeslaná nabídka {$quote->id} nemá odeslanou verzi.");

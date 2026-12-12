@@ -131,7 +131,7 @@ final readonly class RecordAgreedRescheduleTool implements TurnTool
         if ($result->replayed) {
             return ToolOutcome::fromAction($result, sprintf(self::ALREADY_RECORDED, $this->summary($run, $result)));
         }
-        $unreachable = CompanyContext::run($run->turn->companyId, fn (): bool => app(ReachableRoom::class)->of(JobCustomer::of($appointment->job_id)) === null);
+        $unreachable = CompanyContext::run($run->turn->companyId, fn (): bool => ! app(ReachableRoom::class)->reaches(JobCustomer::of($appointment->job_id)));
 
         return ToolOutcome::fromAction($result, sprintf(self::RECORDED, $this->summary($run, $result)).($unreachable ? self::UNREACHABLE : ''));
     }

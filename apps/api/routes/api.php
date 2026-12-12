@@ -14,6 +14,7 @@ use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Documents\DocumentPdfController;
+use App\Http\Controllers\Documents\DocumentStoryController;
 use App\Http\Controllers\Drawer\DrawerAgreementsController;
 use App\Http\Controllers\Drawer\DrawerController;
 use App\Http\Controllers\Drawer\DrawerDaysController;
@@ -138,6 +139,9 @@ Route::middleware('user')->group(function () {
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');
+        // Příběh vystaveného dokladu (#1511): vystaveno, odesláno, otevřeno, zaplaceno, dobropis.
+        Route::get('/companies/{company}/documents/{document}/story', DocumentStoryController::class)->whereUuid(['company', 'document'])
+            ->name('companies.documents.story');
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');

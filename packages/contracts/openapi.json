@@ -1719,6 +1719,62 @@
                 }
             }
         },
+        "/companies/{company}/documents/{document}/story": {
+            "get": {
+                "operationId": "companies.documents.story",
+                "description": "Kroky jdou od nejstar\u0161\u00edho: vystaveno, PDF p\u0159ipraveno, odesl\u00e1no z\u00e1kazn\u00edkovi, otev\u0159eno v port\u00e1lu, platby a jejich storno, dobropisy.\n\u010cte ho u\u017eivatel firmy dokladu. Koncept, doklad jin\u00e9 firmy a neexistuj\u00edc\u00ed doklad jsou stejn\u00e9 404, a\u0165 odpov\u011b\u010f\nneprozrad\u00ed, jestli doklad existuje. P\u0159\u00edb\u011bh obsahuje jen druhy krok\u016f a \u010dasy, ne \u010d\u00e1stky ani text zpr\u00e1v.\n\n`steps` jsou kroky od nejstar\u0161\u00edho, `at` je \u010das kroku v p\u00e1smu firmy (ISO 8601). `kind` je `issued` (vystaveno),\n`pdf_ready` (PDF p\u0159ipraveno), `sent` (odesl\u00e1no z\u00e1kazn\u00edkovi kan\u00e1lem `channel`, nap\u0159. `sms`), `opened` (z\u00e1kazn\u00edk poprv\u00e9\notev\u0159el doklad v port\u00e1lu: jednou, s prvn\u00edm \u010dasem), `payment_recorded` (platba zaps\u00e1na), `payment_reversed` (platba\nstornov\u00e1na) a `correction` (vystaven dobropis `document_id`). `channel` je jen u `sent` a `document_id` jen u\n`correction`, jinak `null`. Druh\u016f m\u016f\u017ee p\u0159ib\u00fdt (upom\u00ednky), nezn\u00e1m\u00fd druh mobil p\u0159esko\u010d\u00ed.",
+                "summary": "P\u0159\u00edb\u011bh vystaven\u00e9ho dokladu: co se s n\u00edm stalo a kdy, pro \u0160upl\u00edk a detail zak\u00e1zky (#1511)",
+                "tags": [
+                    "DocumentStory"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DocumentStoryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DocumentStoryResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",
@@ -3444,7 +3500,7 @@
         "/companies/{company}/rooms/{room}": {
             "get": {
                 "operationId": "companies.rooms.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nZak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.\n`channels` jsou kan\u00e1ly, kter\u00fdmi jde z\u00e1kazn\u00edkovi te\u010f napsat (bez hovoru a bez kan\u00e1l\u016f, kter\u00fdmi\nzpr\u00e1va nedojde). `reply_channel` je v\u00fdchoz\u00ed z nich, kan\u00e1l, kter\u00fdm z\u00e1kazn\u00edk psal naposledy;\nnull, kdy\u017e j\u00edm te\u010f doru\u010dit nejde nebo z\u00e1kazn\u00edk nic nenapsal. `morning_at` je okam\u017eik, kdy by\nzpr\u00e1va \u201eP\u00ed\u0161u s\u00e1m\u201c s volbou \u201eR\u00e1no v \u2026\u201c ode\u0161la (za\u010d\u00e1tek okna zpr\u00e1v firmy); jen mezi 22:00\na 06:00 \u010dasu firmy; jinak chyb\u00ed, i kdy\u017e firma okno zpr\u00e1v vypnula (#465).",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nZak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.\n`channels` jsou kan\u00e1ly, kter\u00fdmi jde z\u00e1kazn\u00edkovi te\u010f napsat (bez hovoru a bez kan\u00e1l\u016f, kter\u00fdmi\nzpr\u00e1va nedojde). `reply_channel` je v\u00fdchoz\u00ed z nich, kan\u00e1l, kter\u00fdm z\u00e1kazn\u00edk psal naposledy;\nnull, kdy\u017e j\u00edm te\u010f doru\u010dit nejde. Kdy\u017e \u010dlov\u011bk m\u00edstnosti je\u0161t\u011b nenapsal, nab\u00edz\u00ed m\u00edstnost kan\u00e1ly jeho zapsan\u00e9ho\nkontaktu a v\u00fdchoz\u00ed je prvn\u00ed z nich (#1926). `morning_at` je okam\u017eik, kdy by\nzpr\u00e1va \u201eP\u00ed\u0161u s\u00e1m\u201c s volbou \u201eR\u00e1no v \u2026\u201c ode\u0161la (za\u010d\u00e1tek okna zpr\u00e1v firmy); jen mezi 22:00\na 06:00 \u010dasu firmy; jinak chyb\u00ed, i kdy\u017e firma okno zpr\u00e1v vypnula (#465).",
                 "summary": "M\u00edstnost: \u010dlov\u011bk, se kter\u00fdm se v n\u00ed mluv\u00ed, a zak\u00e1zky, na kter\u00e9 jde historii z\u00fa\u017eit",
                 "tags": [
                     "Room"
@@ -3586,7 +3642,7 @@
             },
             "post": {
                 "operationId": "companies.rooms.messages.write",
-                "description": "Ps\u00e1t mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nText odejde p\u0159esn\u011b tak, jak p\u0159i\u0161el, ani o znak jinak (bez o\u0159ezu mezer i ozn\u00e1men\u00ed AI), pod\njm\u00e9nem \u0159emesln\u00edka (`author_kind` `tradesman`). Do stropu zpr\u00e1v, kter\u00e9 par\u0165\u00e1k zahajuje, se\nnepo\u010d\u00edt\u00e1. `channel` vybere kan\u00e1l z `channels` m\u00edstnosti; bez n\u011bj jde zpr\u00e1va kan\u00e1lem, kter\u00fdm\nz\u00e1kazn\u00edk psal naposledy (`reply_channel` m\u00edstnosti). Odpov\u011b\u010f (201) je za\u0159azen\u00e1 zpr\u00e1va ve\ntvaru historie: mailem a SMS odejde po minut\u011b na vr\u00e1cen\u00ed, v\u00fdlohou hned; tich\u00e9 hodiny ji\nnedr\u017e\u00ed. S `morning` true (\u201eR\u00e1no v \u2026\u201c, #465) po\u010dk\u00e1 na za\u010d\u00e1tek okna zpr\u00e1v firmy (`morning_at`\nm\u00edstnosti) a do t\u00e9 doby jde vr\u00e1tit (`undo_until`); kdy\u017e je okno otev\u0159en\u00e9, odejde jako bez\nvolby, a firma s vypnut\u00fdm oknem zpr\u00e1v volbu odm\u00edtne `initiation_closed`. Kan\u00e1l mimo nab\u00eddku\n(i v\u00fdchoz\u00ed, kter\u00fdm doru\u010dit nejde) je odm\u00edtnut\u00ed\n`unreachable_channel`, kan\u00e1l hovoru `spoken_in_call`, nezn\u00e1m\u00fd kan\u00e1l `unknown_channel`,\nm\u00edstnost bez zpr\u00e1vy od z\u00e1kazn\u00edka `no_reply_channel`. Opakovan\u00fd po\u017eadavek se stejn\u00fdm\n`Idempotency-Key` zpr\u00e1vu nepo\u0161le znovu a vr\u00e1t\u00ed tut\u00e9\u017e (201), i kdy\u017e z\u00e1kazn\u00edk mezit\u00edm napsal\ndal\u0161\u00ed zpr\u00e1vu nebo se m\u00edstnost p\u0159esm\u011brovala. Odm\u00edtnut\u00fd pokus vr\u00e1t\u00ed stejn\u00fd kl\u00ed\u010d znovu stejn\u011b\nodm\u00edtnut\u00fd, i kdy\u017e by zpr\u00e1va te\u010f proj\u00edt mohla: poslat ji jde a\u017e s nov\u00fdm kl\u00ed\u010dem. Kdy\u017e u\u017e je\nzpr\u00e1va za\u0159azen\u00e1, je jin\u00fd text, jin\u00fd v\u00fdslovn\u011b vybran\u00fd kan\u00e1l, jin\u00e1 volba `morning` nebo jin\u00fd\n\u010dlen firmy se stejn\u00fdm kl\u00ed\u010dem `idempotency_key_reused`.",
+                "description": "Ps\u00e1t mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nText odejde p\u0159esn\u011b tak, jak p\u0159i\u0161el, ani o znak jinak (bez o\u0159ezu mezer i ozn\u00e1men\u00ed AI), pod\njm\u00e9nem \u0159emesln\u00edka (`author_kind` `tradesman`). Do stropu zpr\u00e1v, kter\u00e9 par\u0165\u00e1k zahajuje, se\nnepo\u010d\u00edt\u00e1. `channel` vybere kan\u00e1l z `channels` m\u00edstnosti; bez n\u011bj jde zpr\u00e1va v\u00fdchoz\u00edm kan\u00e1lem\n(`reply_channel` m\u00edstnosti): kan\u00e1lem, kter\u00fdm z\u00e1kazn\u00edk psal naposledy, a kdy\u017e je\u0161t\u011b nenapsal, na zapsan\u00fd kontakt. Odpov\u011b\u010f (201) je za\u0159azen\u00e1 zpr\u00e1va ve\ntvaru historie: mailem a SMS odejde po minut\u011b na vr\u00e1cen\u00ed, v\u00fdlohou hned; tich\u00e9 hodiny ji\nnedr\u017e\u00ed. S `morning` true (\u201eR\u00e1no v \u2026\u201c, #465) po\u010dk\u00e1 na za\u010d\u00e1tek okna zpr\u00e1v firmy (`morning_at`\nm\u00edstnosti) a do t\u00e9 doby jde vr\u00e1tit (`undo_until`); kdy\u017e je okno otev\u0159en\u00e9, odejde jako bez\nvolby, a firma s vypnut\u00fdm oknem zpr\u00e1v volbu odm\u00edtne `initiation_closed`. Kan\u00e1l mimo nab\u00eddku\n(i v\u00fdchoz\u00ed, kter\u00fdm doru\u010dit nejde) je odm\u00edtnut\u00ed\n`unreachable_channel`, kan\u00e1l hovoru `spoken_in_call`, nezn\u00e1m\u00fd kan\u00e1l `unknown_channel`,\nm\u00edstnost bez zpr\u00e1vy od z\u00e1kazn\u00edka a bez zapsan\u00e9ho kontaktu `no_reply_channel`. Opakovan\u00fd po\u017eadavek se stejn\u00fdm\n`Idempotency-Key` zpr\u00e1vu nepo\u0161le znovu a vr\u00e1t\u00ed tut\u00e9\u017e (201), i kdy\u017e z\u00e1kazn\u00edk mezit\u00edm napsal\ndal\u0161\u00ed zpr\u00e1vu nebo se m\u00edstnost p\u0159esm\u011brovala. Odm\u00edtnut\u00fd pokus vr\u00e1t\u00ed stejn\u00fd kl\u00ed\u010d znovu stejn\u011b\nodm\u00edtnut\u00fd, i kdy\u017e by zpr\u00e1va te\u010f proj\u00edt mohla: poslat ji jde a\u017e s nov\u00fdm kl\u00ed\u010dem. Kdy\u017e u\u017e je\nzpr\u00e1va za\u0159azen\u00e1, je jin\u00fd text, jin\u00fd v\u00fdslovn\u011b vybran\u00fd kan\u00e1l, jin\u00e1 volba `morning` nebo jin\u00fd\n\u010dlen firmy se stejn\u00fdm kl\u00ed\u010dem `idempotency_key_reused`.",
                 "summary": "P\u00ed\u0161u s\u00e1m: \u0159emesln\u00edk nap\u00ed\u0161e z\u00e1kazn\u00edkovi s\u00e1m, bez par\u0165\u00e1ka",
                 "tags": [
                     "Room"
@@ -5878,6 +5934,48 @@
                     "segments"
                 ],
                 "title": "DictationWindowRequest"
+            },
+            "DocumentStoryResource": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "description": "Kroky p\u0159\u00edb\u011bhu od nejstar\u0161\u00edho: k\u00f3d kroku, \u010das v p\u00e1smu firmy (ISO 8601), kan\u00e1l u odesl\u00e1n\u00ed a dobropis u kroku dobropisu.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string"
+                                },
+                                "at": {
+                                    "type": "string"
+                                },
+                                "channel": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "document_id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "at",
+                                "channel",
+                                "document_id"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "steps"
+                ],
+                "title": "DocumentStoryResource"
             },
             "DocumentViewRequest": {
                 "type": "object",

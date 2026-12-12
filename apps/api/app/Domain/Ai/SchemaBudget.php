@@ -34,9 +34,10 @@ final readonly class SchemaBudget
      * 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
      * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
      * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
-     * zákaznického tahu (#104).
+     * zákaznického tahu (#104). 84 = režim customer s polem `channel` v `reply_customer` (#1593),
+     * zákaznický tah s ním prošel živým voláním 12. 12. 2026 (PR #1949).
      */
-    public const int MAX_SCHEMA_SIZE = 82;
+    public const int MAX_SCHEMA_SIZE = 84;
 
     /** Klíčová slova mimo odhad velikosti ({@see SchemaCounts::UNESTIMATED}) strict schéma nemá. */
     public const int MAX_UNESTIMATED_KEYWORDS = 0;

@@ -69,6 +69,9 @@ beforeEach(function () {
     BlindFake::knows($this->job, 'zakázku zákazníka místnosti test založil sám; složka ji ukáže, ale test ji nečte');
 });
 
+// Test (6) mění statiky testovacího nástroje; vrátit, ať nepřežijí do dalšího souboru (review #1937 S2).
+afterEach(fn () => RiskTool::reset());
+
 /** Otázka Hlídače (nebo tahu `$mode`) nad subjektem; vrátí ID karty. */
 function answerFollowQuestion(Company $company, string $subjectId, string $subjectType = 'room', AssistantMode $mode = AssistantMode::Watcher, string $type = 'question'): string
 {

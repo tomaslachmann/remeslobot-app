@@ -25,25 +25,25 @@ use App\Domain\Proposals\Types\CommandCall;
  */
 final class RiskTool implements TurnTool
 {
-    /** Zákazník, kterého se volání týká (rozsah povolení); `register()` ho vynuluje. */
+    /** Zákazník, kterého se volání týká (rozsah povolení); `reset()` ho vynuluje. */
     public static ?string $person = null;
 
     /**
      * Typ, který nástroj bráně tvrdí místo typu akce, kterou doopravdy provede (chyba nástroje,
-     * kterou má chytit strop verdiktu, #344); `null` = typ provedené akce. `register()` ho vynuluje.
+     * kterou má chytit strop verdiktu, #344); `null` = typ provedené akce. `reset()` ho vynuluje.
      *
      * @var class-string|null
      */
     public static ?string $claims = null;
 
     /**
-     * Režimy nástroje místo výchozích (zákazník a řemeslník); `register()` je vynuluje.
+     * Režimy nástroje místo výchozích (zákazník a řemeslník); `reset()` je vynuluje.
      *
      * @var list<AssistantMode>|null
      */
     public static ?array $modes = null;
 
-    /** Ukončí volání tah ({@see ToolOutcome::$endsTurn})? `register()` ho vynuluje. */
+    /** Ukončí volání tah ({@see ToolOutcome::$endsTurn})? `reset()` ho vynuluje. */
     public static bool $endsTurn = false;
 
     /**
@@ -66,6 +66,15 @@ final class RiskTool implements TurnTool
             app()->tag(["test.risk_tool.{$name}"], AssistantServiceProvider::TOOLS);
         }
         app()->forgetInstance(TurnTools::class);
+        self::reset();
+    }
+
+    /**
+     * Vrátí statiky do výchozího stavu. Statiky přežijí test, proto je test, který je mění, vrací v `afterEach`
+     * a test, který staví nástroj bez `register()`, volá tohle napřed (review #1937 S2).
+     */
+    public static function reset(): void
+    {
         RiskActions::$executed = [];
         self::$person = null;
         self::$claims = null;

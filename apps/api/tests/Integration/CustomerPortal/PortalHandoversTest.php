@@ -12,6 +12,7 @@ use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Pdf\RenderHandoverPdf;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ use Tests\Support\People;
  * | protokol je podepsaný, PDF ještě není (render čeká nebo selhal) | oddíl s „PDF se připravuje“; `?pdf=` vrátí na stránku |
  * | nepodepsaný protokol | stránka ho neukáže; `?pdf=` vrátí na stránku |
  * | protokol jiné zakázky téhož zákazníka, jiné firmy, neexistující ID | stránka ho neukáže; `?pdf=` vrátí na stránku stejně jako PDF, které není |
+ * | odkaz kontaktní osoby zakázky | protokol i PDF stejně jako zákazníkovi |
  * | odkaz na člověka bez zakázky | žádný protokol, ani jeho PDF |
  * | PDF faktury vedle protokolu | jde stáhnout dál stejným dotazem |
  */
@@ -134,6 +136,17 @@ it('protokol jiné zakázky téhož zákazníka, jiné firmy ani neexistující 
     foreach ([$sameCustomer, $foreign, '0193a0b4-0000-7000-8000-000000000000', 'ne-uuid'] as $id) {
         ($this->noPdf)($token, $id);
     }
+});
+
+it('odkaz kontaktní osoby zakázky ukáže protokol i jeho PDF stejně jako zákazníkovi', function () {
+    $id = ($this->protocol)($this->job);
+    $contact = People::create($this->company, 'Eva Nováková', '+420602555222');
+    expect(Jobs::run($this->company, new AddJobContact($this->job, $contact))->ok())->toBeTrue();
+    $token = app(PortalLinks::class)->issue($this->tradesman, $this->job, $contact);
+
+    $page = $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Předávací protokol', 'Obklad koupelny a nová baterie.']);
+    expect(portalHandoverPdfLinks($page))->toBe(["?pdf={$id}"]);
+    $this->get("/p/{$token}?pdf={$id}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
 });
 
 it('odkaz na člověka bez zakázky protokol neukáže ani nedá jeho PDF', function () {

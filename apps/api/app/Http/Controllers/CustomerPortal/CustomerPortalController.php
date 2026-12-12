@@ -41,9 +41,9 @@ final readonly class CustomerPortalController
     public function show(Request $request, string $token): Response|RedirectResponse|StreamedResponse
     {
         $link = $this->links->open($token);
-        $document = $request->query('pdf');
-        if ($link !== null && is_string($document)) {
-            $pdf = $this->pdf($link, $document);
+        $id = $request->query('pdf');
+        if ($link !== null && is_string($id)) {
+            $pdf = $this->pdf($link, $id);
 
             return $pdf === null ? redirect()->route('portal.show', ['token' => $token], 303) : DocumentPdfController::stream($pdf);
         }

@@ -11,7 +11,6 @@ use App\Domain\Documents\Rendering\RenderedPdfFile;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\HandoverProtocols\Pdf\RenderedHandoverPdf;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -36,7 +35,7 @@ final readonly class PortalHandovers implements PortalPdf
     {
         $protocols = self::signed($jobId);
         $ids = array_map(fn (HandoverProtocol $protocol): string => $protocol->id, $protocols);
-        $rendered = $ids === [] ? [] : DB::table('handover_protocol_renders')->whereIn('protocol_id', $ids)->pluck('protocol_id')->all();
+        $rendered = RenderedHandoverPdf::ready($ids);
 
         return array_map(fn (HandoverProtocol $protocol) => PortalHandover::of($protocol, $company, in_array($protocol->id, $rendered, true)), $protocols);
     }

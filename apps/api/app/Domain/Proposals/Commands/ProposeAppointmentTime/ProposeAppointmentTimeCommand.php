@@ -4,11 +4,11 @@ namespace App\Domain\Proposals\Commands\ProposeAppointmentTime;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
@@ -21,9 +21,9 @@ use App\Support\Time\IsoTimeRange;
  * Původní čas podržení se tím uvolní, nový termín nevzniká. Vstup je `appointment_id`, verze termínu, na kterou
  * se karta ptala (starou odpověď po novém čase akce odmítne konfliktem), a části nového času (`parts`, ISO 8601).
  * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít nebo ho
- * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`. Nepovinné `chosen_by` je druh aktéra,
- * který čas vybral (řešení srážky od Hlídače, #1709): akce čas ověří za něj, Bářin čas tedy znovu z kalendáře, i když
- * krok provádí řemeslník.
+ * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`. Nepovinné `chosen_by` je aktér
+ * termínu ({@see Parties}), který čas vybral (Bára v řešení srážky od Hlídače i v kartě „Jiný čas“, #1709): akce čas
+ * ověří za něj, Bářin čas tedy znovu z kalendáře, i když krok provádí řemeslník.
  *
  * Smí být krokem příkazu v řetězu (řešení srážky, #352; přesun z věty řemeslníka před zprávou, #1601). Kartu smí schválit
  * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
@@ -33,7 +33,7 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
 {
     public const string NAME = 'propose_appointment_time';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private Parties $parties) {}
 
     public function name(): string
     {
@@ -46,7 +46,7 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
         PayloadFields::id($input, 'appointment_id', 'invalid_payload');
         PayloadFields::count($input, 'version', 'invalid_payload');
         if (array_key_exists('chosen_by', $input)) {
-            PayloadFields::oneOf($input, 'chosen_by', array_column(ActorKind::cases(), 'value'), 'invalid_payload');
+            PayloadFields::oneOf($input, 'chosen_by', $this->parties->names(), 'invalid_payload');
         }
 
         if (IsoTimeRange::listFromFields($input['parts']) === null) {

@@ -6,6 +6,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Appointments\Booking\CalendarFit;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Parties\Parties;
@@ -41,6 +43,12 @@ final readonly class CollisionResolution
     /** Pro model, když nabízený čas kontrolou neprojde; `%s` je důvod odmítnutí. TODO(#746): text bez evalu. */
     public const string OFFER_REFUSED = 'Ten jiný čas druhému zákazníkovi nabídnout nejde: %s Vyber jiný volný čas; volné časy místo jeho termínu ti dá alternative_slots.';
 
+    /** Pro model, když kalendář čas nabídnout neumí (jiný čas by neprošel taky); `%s` je důvod. TODO(#746): text bez evalu. */
+    public const string OFFER_WITHOUT_CALENDAR = 'Ten jiný čas druhému zákazníkovi nabídnout nejde: %s Navrhni řešení bez other_time.';
+
+    /** Odmítnutí kalendáře, po kterém nejde nabídnout žádný jiný čas ({@see CalendarFit}, {@see HoldDeadline}). */
+    private const array WITHOUT_CALENDAR = ['calendar_sources_missing', 'calendar_not_configured'];
+
     public function __construct(private CollisionSides $sides, private LostHolds $lostHolds, private OfferedTimes $offered, private Parties $parties) {}
 
     /**
@@ -70,7 +78,7 @@ final readonly class CollisionResolution
                 $this->offered->check($chooser, $loser->worker_user_id, $loser->kind, $offer, $loser->ownTimeIds());
             }
         } catch (Rejection $rejection) {
-            return sprintf(self::OFFER_REFUSED, $rejection->getMessage());
+            return sprintf(in_array($rejection->reasonCode, self::WITHOUT_CALENDAR, true) ? self::OFFER_WITHOUT_CALENDAR : self::OFFER_REFUSED, $rejection->getMessage());
         }
         $wins = $winnerSide->wins($winner);
         $steps = $offer === null

@@ -8621,7 +8621,13 @@
                                                                         }
                                                                     },
                                                                     "chosen_by": {
-                                                                        "type": "string"
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "tradesman",
+                                                                            "customer_link",
+                                                                            "assistant",
+                                                                            "system"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -8684,7 +8690,13 @@
                                                                                             }
                                                                                         },
                                                                                         "chosen_by": {
-                                                                                            "type": "string"
+                                                                                            "type": "string",
+                                                                                            "enum": [
+                                                                                                "tradesman",
+                                                                                                "customer_link",
+                                                                                                "assistant",
+                                                                                                "system"
+                                                                                            ]
                                                                                         }
                                                                                     },
                                                                                     "required": [

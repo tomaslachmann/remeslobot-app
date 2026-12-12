@@ -34,6 +34,11 @@ use Illuminate\Support\Str;
  * karta, ať ji založilo myšlení nad místností kteréhokoli ze zákazníků ({@see PendingResolutions}): čekající kartu
  * model dostane a může ji vzít zpátky. Karta nese větu z kroků (`text`) a důvod od modelu (`reason`) zvlášť.
  *
+ * Nabízený čas se ověří za aktéra tahu ({@see CollisionResolution::of()}). Nástroj má jen Hlídač a `FollowsTradesmanAnswer`
+ * neimplementuje, takže aktér je vždy Bára (`chosen_by: assistant`). Kdyby ho nástroj dostal (#1927), čas vybraný modelem
+ * po odpovědi řemeslníka by se ověřil za řemeslníka, tedy bez kalendáře, proti řádku 1 tabulky #1709 (review #1943):
+ * pak stranu, která čas vybrala, brát z toho, že čas vybral model, ne z aktéra tahu.
+ *
  * TODO(#192): pokyn, který řemeslník napíše do Rozhovoru mimo kartu, se k myšlení nad srážkou zatím nedostane.
  */
 final readonly class ProposeCollisionResolutionTool implements TurnTool

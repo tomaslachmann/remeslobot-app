@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\CollisionResolution;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
@@ -48,7 +49,7 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
     /** Řetěz dvou kroků příkazu. */
     private const string CHAIN = ChainCommand::NAME;
 
-    public function __construct(private DeferredCommands $commands, private PendingResolutions $pending) {}
+    public function __construct(private DeferredCommands $commands, private PendingResolutions $pending, private Parties $parties) {}
 
     public function name(): string
     {
@@ -67,7 +68,7 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
             'other_version' => PayloadSchema::COUNT,
             'command' => self::call(
                 [self::CHAIN, ...self::STEP_COMMANDS],
-                ['anyOf' => [self::stepInput(), PayloadSchema::object(['steps' => PayloadSchema::listOf(self::call(self::STEP_COMMANDS, self::stepInput()))])]],
+                ['anyOf' => [$this->stepInput(), PayloadSchema::object(['steps' => PayloadSchema::listOf(self::call(self::STEP_COMMANDS, $this->stepInput()))])]],
             ),
         ]);
     }
@@ -87,17 +88,17 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
     /**
      * Vstup jednoho kroku: příkaz termínu karty (potvrzení, uvolnění, prohraná srážka s vítězem, jiný čas s částmi
      * a aktérem, který ho vybral).
-     * Jestli vstup sedí ke svému příkazu, ověří modul příkazu.
+     * Jestli vstup sedí ke svému příkazu, ověří modul příkazu; `chosen_by` je jméno aktéra termínu ({@see Parties}).
      *
      * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
      */
-    private static function stepInput(): array
+    private function stepInput(): array
     {
         $part = PayloadSchema::object(['starts_at' => PayloadSchema::DATE_TIME, 'ends_at' => PayloadSchema::DATE_TIME]);
 
         return PayloadSchema::object(
             ['appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT],
-            ['winner_appointment_id' => PayloadSchema::ID, 'parts' => PayloadSchema::listOf($part), 'chosen_by' => PayloadSchema::TEXT],
+            ['winner_appointment_id' => PayloadSchema::ID, 'parts' => PayloadSchema::listOf($part), 'chosen_by' => PayloadSchema::names(...$this->parties->names())],
         );
     }
 

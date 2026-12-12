@@ -61,6 +61,7 @@ use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
@@ -152,7 +153,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
         $this->app->bind(MessageLinks::class, fn (Application $app) => new MessageLinks($app->tagged(self::LINKS)));
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
-        $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
+        $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         TemplateAreas::bind($this->app, self::TEMPLATE_AREAS);
         $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);

@@ -18,8 +18,9 @@ final readonly class CheckedReply implements OutboundContent
     /**
      * @param  list<array<string, mixed>>  $claims  tvrzení odpovědi, jak je poslal model; zůstanou u ní, ať je kdo odešle zná
      * @param  string|null  $topic  oblast zahajovaného textu, kterou označila Bára (dohoda „nikdy nezahajuj“, #260)
+     * @param  string|null  $via  kanál na přání zákazníka (#1593), jen z nabídky kanálů; `null` = výchozí pravidlo kanálu
      */
-    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null) {}
+    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null, public ?string $via = null) {}
 
     /**
      * Totéž jako zpráva, kterou parťák zahajuje sám (#1281): není odpovědí tahu v rozhovoru, takže po hovoru jde psaně
@@ -27,7 +28,7 @@ final readonly class CheckedReply implements OutboundContent
      */
     public function initiated(): self
     {
-        return new self($this->text, $this->claims, false, $this->topic);
+        return new self($this->text, $this->claims, false, $this->topic, $this->via);
     }
 
     public function text(AssistantPersona $persona): string

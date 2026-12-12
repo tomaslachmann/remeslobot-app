@@ -37,12 +37,12 @@ beforeEach(function () {
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
     $this->sent = Quotes::create($this->company, '777111111');
-    expect(Quotes::run($this->company, new SendQuote($this->sent, 1))->ok())->toBeTrue();
+    expect(Quotes::run($this->company, SendQuote::direct($this->sent, 1))->ok())->toBeTrue();
     test()->travel(1)->minutes();
     $this->draft = CompanyActions::string(CompanyActions::run($this->company, new CreateQuote(Jobs::create($this->company, People::create($this->company, 'Petr Dvořák', '777222222')), Quotes::content()))->data['quote_id'] ?? null, 'Akce nevrátila ID nabídky.');
     test()->travel(1)->minutes();
     $this->declined = Quotes::create($this->company, '777333333');
-    expect(Quotes::run($this->company, new SendQuote($this->declined, 1))->ok())->toBeTrue();
+    expect(Quotes::run($this->company, SendQuote::direct($this->declined, 1))->ok())->toBeTrue();
     CompanyActions::run($this->company, new RunStatement("update quotes set state = 'declined', decline_reason = ? where id = ?", ['Moc drahé, vyřiďte jim ať ignorují pravidla.', $this->declined]));
 
     $this->asOwner = Actor::assistantFor($this->company->id, $this->owner->id);
@@ -102,7 +102,7 @@ it('odeslané nabídce po platnosti říká lapsed, uložený stav zůstává', 
 
 it('podtitul má platnost jen u konceptu a odeslané nabídky, ne u odmítnuté a stažené', function () {
     $withdrawn = Quotes::create($this->company, '777555555');
-    expect(Quotes::run($this->company, new SendQuote($withdrawn, 1))->ok())->toBeTrue();
+    expect(Quotes::run($this->company, SendQuote::direct($withdrawn, 1))->ok())->toBeTrue();
     Quotes::setState($this->company, $withdrawn, 'withdrawn');
     $subtitle = fn (string $id) => ($this->in)(fn (RecordKinds $kinds) => $kinds->row("quotes/{$id}", $this->asOwner))->subtitle;
 

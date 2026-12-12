@@ -8,7 +8,6 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
@@ -16,7 +15,6 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\InvoiceClaim;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
-use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -24,6 +22,8 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -32,7 +32,6 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Support\Json\CanonicalJson;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 
 /**
@@ -53,8 +52,8 @@ use App\Support\Time\SpokenTime;
  * TODO(#58): s povolením oblasti peníze rozhodnout, jestli ho `IssueDocument` (`GrantReplacesSignature`) nahradí i tady.
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), koncept musí být jeho zakázky. Zákazník doklady nevystavuje.
  *
- * Jeden souhlas fakturu vystaví a pošle zákazníkovi (#277): zprávu s odkazem do portálu zařadí {@see self::handOver()}
- * v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
+ * Jeden souhlas fakturu vystaví a pošle zákazníkovi (#277): zprávu s odkazem do portálu zařadí
+ * {@see IssuedDocumentMessage::send()} v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
  * neodejde (zákaz kontaktu, žádný kontakt; `preview.unsent`); věta souhlasu řekne, kudy odkaz odchází, nebo proč
  * neodešel, podle výsledku uloženého při odeslání ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
@@ -94,6 +93,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Zákazníkovi neodešla: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.',
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.',
+        PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Zákazníkovi neodešla: když karta vznikla, nebylo kudy mu ji poslat. Teď už mu psát jde.',
         // Zpráva čekající na ráno se mezitím vrátila nebo stáhla (review #1865 S1); neodeslaná (`failed`) je {@see self::FAILED}.
         OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
         OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',
@@ -106,7 +106,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     /** Koncept mezitím zmizel (zahozený); věta stejná jako v ověření karty. */
     private const string DRAFT_GONE = 'Koncept faktury neexistuje.';
 
-    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private Channels $channels, private PortalMessages $messages) {}
+    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private Channels $channels, private IssuedDocumentMessage $message) {}
 
     public function name(): string
     {
@@ -125,20 +125,13 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     public function text(array $input): ?string
     {
         $payable = $input['payable'] ?? null;
-        $channel = $input['channel'] ?? null;
-        $module = is_string($channel) ? $this->channels->find($channel) : null;
-        if (! is_int($payable) || ($channel !== null && $module === null)) {
+        if (! is_int($payable)) {
             return null;
         }
         $buyer = data_get($input, 'preview.buyer.name');
-        $buyer = is_string($buyer) ? $buyer : self::NAMELESS;
-        if ($module !== null) {
-            return sprintf(self::TEXT, SpokenAmount::of($payable), $buyer, $module->viaWords());
-        }
+        $wording = new PortalMessageWording(self::TEXT, self::TEXTS_UNSENT, self::TEXT_UNSENT);
 
-        $unsent = data_get($input, 'preview.unsent');
-
-        return sprintf(is_string($unsent) ? self::TEXTS_UNSENT[$unsent] ?? self::TEXT_UNSENT : self::TEXT_UNSENT, SpokenAmount::of($payable), $buyer);
+        return $wording->phrase($this->channels, $input['channel'] ?? null, data_get($input, 'preview.unsent'), SpokenAmount::of($payable), is_string($buyer) ? $buyer : self::NAMELESS);
     }
 
     /**
@@ -157,17 +150,8 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         }
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
-        $message = $this->messages->outcome($invoice->company_id, IssuedMessageKey::of($invoice->id));
-        if ($message === null) {
-            return $issued;
-        }
-        if ($message->channel !== null) {
-            $via = $this->channels->get($message->channel)->viaWords();
 
-            return $issued.($message->heldUntil === null ? sprintf(self::SENT, $via) : sprintf(self::HELD, $via, SpokenTime::on($message->heldUntil, Company::query()->findOrFail($invoice->company_id)->timezone)));
-        }
-
-        return $issued.(self::UNSENT[$message->code ?? ''] ?? self::FAILED);
+        return $issued.$this->message->note($invoice, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -207,7 +191,9 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     {
         $issued = $this->actions->run($actor, IssueDocument::fromApproved($command), $command->idempotencyKey, $command->signature);
 
-        return $issued->ok() ? $this->handOver($issued, $actor, $command) : $issued;
+        $claims = fn (Document $invoice): array => [InvoiceClaim::of(IssuedPayment::of($invoice))];
+
+        return $issued->ok() ? $this->message->send($issued, $actor, $command, InvoiceIssuedTemplate::NAME, $claims) : $issued;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection
@@ -215,27 +201,6 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $draft = $input['document_id'] ?? null;
 
         return is_string($draft) && $missing->concerns(Document::class, $draft) ? new Rejection(self::CODE, self::DRAFT_GONE) : null;
-    }
-
-    /**
-     * Vystavenou fakturu pošle zákazníkovi kanálem z karty (`$command->input['channel']`) šablonou s tvrzením `invoice`
-     * z dokladu a odkazem do portálu ({@see PortalMessages}), v téže transakci exekutoru jako vystavení; karta bez kanálu
-     * nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy: odeslání běží v uloženém bodě, takže odmítnutí
-     * ani chyba (i při skládání tvrzení) vystavení nevrátí; věta souhlasu řekne, jak odeslání dopadlo. Opakované
-     * provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see IssuedMessageKey}).
-     */
-    private function handOver(Result $issued, Actor $actor, ApprovedCommand $command): Result
-    {
-        $channel = $command->input['channel'] ?? null;
-        $id = $issued->data['document_id'] ?? null;
-        $invoice = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
-        // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
-        if ($invoice !== null) {
-            $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($invoice->id)))];
-            $this->messages->send($actor, $invoice, InvoiceIssuedTemplate::NAME, IssuedMessageKey::of($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
-        }
-
-        return $issued;
     }
 
     /**

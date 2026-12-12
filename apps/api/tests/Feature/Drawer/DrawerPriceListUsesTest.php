@@ -62,7 +62,7 @@ function priceListUsesQuote(Company $company, string $item, string $phone, bool 
     $job = Jobs::create($company, People::create($company, 'Jan Novák', $phone));
     $quote = CompanyActions::run($company, new CreateQuote($job, priceListUsesContent($item)))->data['quote_id'];
     if ($sent) {
-        expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     }
 
     return $quote;
@@ -95,7 +95,7 @@ it('položka ve 3 nabídkách a 1 faktuře je „použito 4×“; koncepty, dobr
     $quotes = array_map(fn (string $phone) => priceListUsesQuote($this->firm, $vinyl, $phone), ['777123451', '777123452', '777123453']);
     // Druhá odeslaná verze téže nabídky je pořád jedna nabídka.
     expect(Quotes::run($this->firm, new EditQuote($quotes[0], 2, priceListUsesContent($vinyl)))->ok())->toBeTrue()
-        ->and(Quotes::run($this->firm, new SendQuote($quotes[0], 3))->ok())->toBeTrue();
+        ->and(Quotes::run($this->firm, SendQuote::direct($quotes[0], 3))->ok())->toBeTrue();
     priceListUsesQuote($this->firm, $vinyl, '777123454', sent: false);
     // Faktura s položkou na dvou řádcích je jeden doklad.
     $invoice = priceListUsesInvoice($this->firm, $vinyl, lines: 2);

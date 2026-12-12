@@ -48,7 +48,7 @@ function sentQuoteJob(mixed $test, string $title, ?JobStatus $status = null, ?st
 function sentQuote(mixed $test, string $job): string
 {
     $id = CompanyActions::run($test->firm, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($test->firm, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($test->firm, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
     return $id;
 }
@@ -73,7 +73,7 @@ it('odeslaná nabídka čeká na zákazníka od odeslání poslední verze, i u 
     $this->travel(2)->hours();
     expect(Quotes::run($this->firm, new EditQuote($first, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue();
     $draft = sentQuoteRow($this, $enquiry);
-    expect(Quotes::run($this->firm, new SendQuote($first, 3))->ok())->toBeTrue();
+    expect(Quotes::run($this->firm, SendQuote::direct($first, 3))->ok())->toBeTrue();
 
     $resent = sentQuoteRow($this, $enquiry);
 
@@ -138,7 +138,7 @@ it('odeslaná nabídka se ztlumí 14 dní po odeslání; zpráva zákazníka po 
     Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000132', 'Ještě si to rozmyslím.'), CarbonImmutable::now()->addMinute()->toIso8601String());
     $this->travel(13)->days();
     expect(Quotes::run($this->firm, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
-        ->and(Quotes::run($this->firm, new SendQuote($quote, 3))->ok())->toBeTrue();
+        ->and(Quotes::run($this->firm, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     $thirteen = sentQuoteRow($this, $silent);
     $this->travel(1)->days();
 

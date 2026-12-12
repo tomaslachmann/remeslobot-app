@@ -58,7 +58,7 @@ afterEach(fn () => Turns::repairInserts());
 function customerToolsQuote(Appointments $scene): string
 {
     $id = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($scene->company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($scene->company, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
     return $id;
 }

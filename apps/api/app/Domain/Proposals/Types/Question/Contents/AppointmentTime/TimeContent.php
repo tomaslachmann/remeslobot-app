@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\AppointmentTime;
 
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Actions\ReleaseReturnedHold;
@@ -28,7 +29,8 @@ use Carbon\CarbonImmutable;
  * původní (#1184). Větu složí aplikace.
  *
  * `confirm` podržení přesune na nový čas za řemeslníka a termín čeká na zákazníka
- * ({@see ProposeAppointmentTimeCommand}); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
+ * ({@see ProposeAppointmentTimeCommand}). Čas vybrala Bára (kartu zakládá jen `suggest_other_time` v jejím tahu), takže
+ * příkaz nese `chosen_by: assistant` a čas se po souhlasu ověří znovu z kalendáře jako každý čas od Báry (#1709); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
  * kód neprovede: dostane je Bára v navazujícím tahu a navrhne podle nich jiný čas novou kartou. Řemeslník smí odpovědět
  * i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1604).
  */
@@ -96,7 +98,7 @@ final readonly class TimeContent extends QuestionContentModule implements Answer
     public function command(array $payload, array $answer): ?CommandCall
     {
         return ($answer['option'] ?? null) === self::CONFIRM
-            ? new CommandCall(ProposeAppointmentTimeCommand::NAME, ['appointment_id' => $payload['appointment_id'], 'version' => $payload['version'], 'parts' => $payload['parts']])
+            ? new CommandCall(ProposeAppointmentTimeCommand::NAME, ['appointment_id' => $payload['appointment_id'], 'version' => $payload['version'], 'parts' => $payload['parts'], 'chosen_by' => ActorKind::Assistant->value])
             : null;
     }
 

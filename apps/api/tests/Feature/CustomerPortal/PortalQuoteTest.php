@@ -40,7 +40,7 @@ function portalQuoteScene(): array
 {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $job = Quotes::load($company, $id)->job_id;
 
     return [$company, $id, $job, Jobs::load($company, $job)->customer_person_id];
@@ -103,7 +103,7 @@ it('stránka ukáže poslední odeslanou verzi ze snímku: položky, částku s 
 it('přijetí se nabídne každému s odkazem, i příjemci bez mobilního čísla, a projde jedním krokem bez SMS', function () {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company, '222123456');
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $job = Quotes::load($company, $id)->job_id;
     $token = portalQuoteToken($company, $job, Jobs::load($company, $job)->customer_person_id);
     $form = portalQuoteAcceptForm($token);
@@ -156,7 +156,7 @@ it('když mezitím odešla novější verze, přijetí ukázané verze se neprov
     $token = portalQuoteToken($company, $job, $customer);
     $form = portalQuoteAcceptForm($token);
     expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue()
-        ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+        ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
 
     portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.quote_changed'))->assertSee('Jen obývák');
 
@@ -195,7 +195,7 @@ it('ručně poslaný formulář nepřijme verzi, kterou stránka k přijetí nen
             new QuoteLine('Materiál', '1.000', Unit::Piece, 100000, 'standard', 'standard', 'said'),
             new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'reverse_charge_92e', null, 'said'),
         ], 'net', '2026-11-05', '2026-12-05')))->ok())->toBeTrue()
-            ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+            ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
     }],
 ]);
 
@@ -210,7 +210,7 @@ it('předmětem přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak
 })->with([
     'verze nabídky jiné zakázky' => [function (Company $company) {
         $other = Quotes::create($company, '777999888');
-        expect(Quotes::run($company, new SendQuote($other, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($other, 1))->ok())->toBeTrue();
 
         return Quotes::revision($company, $other)->id;
     }],
@@ -268,7 +268,7 @@ it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se �
 it('dvě nabídky na stránce ukážou každá jen své položky a název položky se neprovede jako HTML', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $other = CompanyActions::run($company, new CreateQuote($job, Quotes::content('<script>alert(1)</script>')))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($other, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($other, 1))->ok())->toBeTrue();
     $html = new DOMDocument;
     $page = $this->get('/p/'.portalQuoteToken($company, $job, $customer))->assertOk()
         ->assertSee('<script>alert(1)</script>')->assertDontSee('<script>alert(1)</script>', false);
@@ -306,7 +306,7 @@ it('položky verze jdou v pořadí položek, ne v pořadí uložení, a k nim je
     $rows = $owner->table('quote_lines')->where('revision_id', $draft)->orderByDesc('position')->get()->map(fn ($row) => (array) $row)->all();
     $owner->table('quote_lines')->where('revision_id', $draft)->delete();
     $owner->table('quote_lines')->insert($rows);
-    expect(Quotes::run($company, new SendQuote($id, 2))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 2))->ok())->toBeTrue();
     $revision = Quotes::revision($company, $id);
 
     $lines = CompanyContext::run($company->id, fn () => QuoteRevision::linesOf([$revision->id]))[$revision->id];

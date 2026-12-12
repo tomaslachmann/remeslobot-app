@@ -25,7 +25,7 @@ final readonly class SentMessageSource implements StorySource
 
     public function steps(Document $document): array
     {
-        $message = RoomMessage::query()->where('idempotency_key', IssuedMessageKey::of($document->id))
+        $message = RoomMessage::query()->where('idempotency_key', IssuedMessageKey::of($document))
             ->where('direction', MessageDirection::Outbound)->first(['id', 'channel', 'status']);
         if ($message === null || ! in_array($message->status, OutboundStatus::reached(), true)) {
             return [];

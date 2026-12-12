@@ -27,7 +27,9 @@ use Illuminate\Support\Facades\DB;
  * strany dokladu, zakázka, den podpisu, práce, výhrady) a fotky s podpisem jako přílohy, které šablona vloží jako
  * obrázky. Čas vzniku PDF je čas podpisu, takže tentýž protokol dá vždy tytéž bajty.
  *
- * Nahranou fotku vloží v podobě převedené na JPEG (#1961; HEIC z iPhonu tak projde) a počká, než převod doběhne.
+ * Nahranou fotku vloží v podobě převedené na JPEG (#1961; HEIC z iPhonu tak projde) a počká, než převod doběhne;
+ * převod, který nedoběhl do {@see StoredFiles::CONVERSION_WAIT_MINUTES} minut od kontroly virů, už nečeká a fotku
+ * vloží bez převodu, nebo vynechá s poznámkou.
  * Fotku, kterou PDF vložit neumí (převod selhal a typ PDF nezná, soubor jiného typu, obsah skrytý kontrolou virů),
  * PDF vynechá s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
  * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů nebo převod (job to zkusí

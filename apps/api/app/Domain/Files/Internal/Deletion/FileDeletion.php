@@ -19,7 +19,12 @@ use Illuminate\Support\Str;
 use LogicException;
 use RuntimeException;
 
-/** Výmaz souboru i jeho uloženého obsahu pod zámkem objektu (pro `Files::delete` a obnovu). */
+/**
+ * Výmaz souboru i jeho uloženého obsahu pod zámkem objektu (pro `Files::delete` a obnovu).
+ *
+ * TODO(#1569): výmaz nahraného obrázku smaže i jeho převedenou podobu (`files.converted_file_id`, #1961); dnes
+ * smazání převedeného souboru jen vynuluje odkaz a výmaz originálu převedený soubor nechá.
+ */
 final readonly class FileDeletion
 {
     public function __construct(private Actions $actions, private ObjectStore $store) {}

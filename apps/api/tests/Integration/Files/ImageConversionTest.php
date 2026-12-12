@@ -24,7 +24,9 @@ use Tests\Support\People;
  * |---|---|
  * | HEIC z iPhonu prošel kontrolou | JPEG téhož předmětu a třídy uchování jako systémový soubor; originál beze změny |
  * | velký JPEG | zmenšený na 2560 px delší strany |
- * | JPEG s orientací EXIF naležato | výsledek otočený podle orientace |
+ * | JPEG s orientací EXIF 1–8 | výsledek otočený a zrcadlený podle orientace (barevné rohy na svém místě) |
+ * | HEIC, jehož hlavička hlásí víc než 50 Mpx | odmítne se před dekódováním (`heif-dec` se nespustí), selhání |
+ * | `heif-dec` | běží s omezeným adresním prostorem (`prlimit`, 2 GiB) |
  * | PNG s průhledností | JPEG s bílým pozadím |
  * | poškozený obrázek | originál zůstane, žádný JPEG, jedna událost `file.conversion_failed`; opakovaný job nic nepřidá |
  * | výpadek prostředí, pokusy došly | totéž: selhání a jedna událost |
@@ -74,14 +76,32 @@ function conversionEncoded(GdImage $image, string $format): string
     return (string) ob_get_clean();
 }
 
-/** JPEG s blokem EXIF, jehož jedinou položkou je orientace (TIFF big-endian). */
-function conversionJpegWithOrientation(int $width, int $height, int $orientation): string
+/** JPEG 40 × 20 se čtyřmi barevnými kvadranty a blokem EXIF, jehož jedinou položkou je orientace (TIFF big-endian). */
+function conversionJpegWithOrientation(int $orientation): string
 {
     $tiff = "MM\x00\x2A".pack('N', 8).pack('n', 1).pack('nnNnn', 0x0112, 3, 1, $orientation, 0).pack('N', 0);
     $exif = "Exif\0\0".$tiff;
-    $jpeg = conversionEncoded(conversionImage($width, $height), 'jpeg');
+    $image = conversionImage(40, 20);
+    foreach ([[0, 0, [255, 0, 0]], [20, 0, [0, 255, 0]], [0, 10, [0, 0, 255]], [20, 10, [255, 255, 0]]] as [$x, $y, [$red, $green, $blue]]) {
+        imagefilledrectangle($image, $x, $y, $x + 19, $y + 9, (int) imagecolorallocate($image, $red, $green, $blue));
+    }
+    $jpeg = conversionEncoded($image, 'jpeg');
 
     return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($jpeg, 2);
+}
+
+/** Barvy rohů obrázku (levý horní, pravý horní, levý dolní, pravý dolní) jako písmena r, g, b, y. */
+function conversionCorners(string $jpeg): string
+{
+    $image = imagecreatefromstring($jpeg) ?: throw new RuntimeException('JPEG nejde přečíst.');
+    [$width, $height] = [imagesx($image), imagesy($image)];
+    $corners = '';
+    foreach ([[3, 3], [$width - 4, 3], [3, $height - 4], [$width - 4, $height - 4]] as [$x, $y]) {
+        $pixel = imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
+        $corners .= ['100' => 'r', '010' => 'g', '001' => 'b', '110' => 'y'][($pixel['red'] > 127 ? '1' : '0').($pixel['green'] > 127 ? '1' : '0').($pixel['blue'] > 127 ? '1' : '0')] ?? '?';
+    }
+
+    return $corners;
 }
 
 it('HEIC z iPhonu po čisté kontrole: JPEG vedle originálu jako systémový soubor téhož předmětu a třídy uchování', function () {
@@ -118,18 +138,54 @@ it('velký JPEG se zmenší na 2560 px delší strany, PNG s průhledností dost
         ->and([$pixel['red'] > 245, $pixel['green'] > 245, $pixel['blue'] > 245])->toBe([true, true, true]);
 });
 
-it('JPEG s orientací EXIF naležato se otočí podle ní', function (int $orientation, array $size) {
-    $id = ($this->upload)(conversionJpegWithOrientation(40, 20, $orientation));
+it('JPEG s orientací EXIF se otočí a zrcadlí podle ní', function (int $orientation, array $size, string $corners) {
+    $id = ($this->upload)(conversionJpegWithOrientation($orientation));
 
     ($this->process)();
 
-    expect(array_slice(getimagesizefromstring(($this->read)((string) ($this->row)($id)['converted_file_id'])) ?: [], 0, 2))->toBe($size);
+    $jpeg = ($this->read)((string) ($this->row)($id)['converted_file_id']);
+    expect([array_slice(getimagesizefromstring($jpeg) ?: [], 0, 2), conversionCorners($jpeg)])->toBe([$size, $corners]);
 })->with([
-    'beze změny' => [1, [40, 20]],
-    'otočit o 180°' => [3, [40, 20]],
-    'otočit doprava' => [6, [20, 40]],
-    'otočit doleva' => [8, [20, 40]],
+    // Uložený obrázek: vlevo nahoře červená, vpravo nahoře zelená, vlevo dole modrá, vpravo dole žlutá.
+    'beze změny' => [1, [40, 20], 'rgby'],
+    'zrcadlit vodorovně' => [2, [40, 20], 'gryb'],
+    'otočit o 180°' => [3, [40, 20], 'ybgr'],
+    'zrcadlit svisle' => [4, [40, 20], 'byrg'],
+    'transponovat' => [5, [20, 40], 'rbgy'],
+    'otočit doprava' => [6, [20, 40], 'bryg'],
+    'transponovat přes vedlejší úhlopříčku' => [7, [20, 40], 'ygbr'],
+    'otočit doleva' => [8, [20, 40], 'gyrb'],
 ]);
+
+it('HEIC nad 50 Mpx podle hlavičky se odmítne bez dekódování; heif-dec běží s omezenou pamětí', function () {
+    // Náhradní heif-dec před skutečným v PATH zapíše mez adresního prostoru, se kterou běží, a skončí chybou.
+    $bin = sys_get_temp_dir().'/fake-heif-'.bin2hex(random_bytes(4));
+    mkdir($bin);
+    file_put_contents($bin.'/heif-dec', "#!/bin/sh\nulimit -v >> {$bin}/calls\nexit 1\n");
+    chmod($bin.'/heif-dec', 0755);
+    $path = (string) getenv('PATH');
+    $setPath = function (string $value): void {
+        putenv('PATH='.$value);
+        $_SERVER['PATH'] = $_ENV['PATH'] = $value;
+    };
+    $setPath($bin.':'.$path);
+    $this->beforeApplicationDestroyed(function () use ($setPath, $path, $bin) {
+        $setPath($path);
+        array_map('unlink', glob($bin.'/*') ?: []);
+        rmdir($bin);
+    });
+    // Hlavička (box ispe) hlásí 10 000 × 10 000 px, obsah je malá fotka.
+    $heic = (string) file_get_contents(base_path('tests/Fixtures/Files/photo.heic'));
+    $huge = substr_replace($heic, pack('NN', 10_000, 10_000), (int) strpos($heic, 'ispe') + 8, 8);
+    $hugeId = ($this->upload)($huge);
+    $smallId = ($this->upload)($heic);
+
+    ($this->process)();
+
+    expect(file($bin.'/calls', FILE_IGNORE_NEW_LINES))->toBe([(string) (2 * 1024 * 1024)])
+        ->and([($this->row)($hugeId)['converted_file_id'], ($this->row)($smallId)['converted_file_id']])->toBe([null, null])
+        ->and(($this->failures)())->toEqualCanonicalizing([$hugeId, $smallId]);
+});
 
 it('poškozený obrázek: originál zůstane, JPEG nevznikne, jedna událost; opakovaný job ani pozdní selhání nic nepřidají', function () {
     $broken = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic".str_repeat("\0", 32);

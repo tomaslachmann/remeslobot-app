@@ -47,6 +47,7 @@ use Tests\Support\People;
  * | protokol je podepsaný | vznikne PDF se stranami jako u dokladu, prací, výhradami, fotkami a podpisem; soubor zakázky, řádek renderu, událost bez obsahu |
  * | nahraná fotka z iPhonu (HEIC) | PDF ji vloží převedenou na JPEG (#1961), skutečný Typst ji vykreslí |
  * | nahraná fotka ještě čeká na převod | render selže k opakování |
+ * | převod se do 15 minut od kontroly virů nespustil (ztracený job) | render nečeká, HEIC vynechá s poznámkou |
  * | fotka, kterou PDF vložit neumí (systémový HEIC bez převodu, jiný typ souboru) | PDF vznikne bez ní s viditelnou poznámkou |
  * | podpis, který PDF vložit neumí, nebo soubor čekající na kontrolu virů | render selže k opakování, nic se neuloží; po pokusech jedno oznámení |
  * | okno údržby kontroly virů | job se vrátí do fronty a po něm doběhne |
@@ -234,7 +235,7 @@ it('fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru), PDF vynechá s v
         ->and(($this->state)()['renders'])->toHaveCount(1);
 });
 
-it('nahraná fotka z iPhonu (HEIC) se vloží převedená na JPEG a Typst ji vykreslí; fotka čekající na převod render odloží', function () {
+it('nahraná fotka z iPhonu (HEIC) se vloží převedená na JPEG a Typst ji vykreslí; fotka čekající na převod render odloží, nejvýš 15 minut', function () {
     // Nahrání zákazníkem: kontrola virů (job z fronty), pak převod po čistém výsledku (synchronní fronta).
     $upload = function (string $bytes): string {
         $id = app(Files::class)->storeIncoming(Actor::system($this->company->id), FileFixtures::stream($bytes), 'job', $this->job, 'communication');
@@ -246,19 +247,29 @@ it('nahraná fotka z iPhonu (HEIC) se vloží převedená na JPEG a Typst ji vyk
     };
     // Platné PNG 1 × 1 jako v testu se skutečným Typstem níž.
     $signature = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', true);
-    $id = ($this->protocol)([$upload((string) file_get_contents(base_path('tests/Fixtures/Files/photo.heic')))]);
+    $heic = (string) file_get_contents(base_path('tests/Fixtures/Files/photo.heic'));
+    $id = ($this->protocol)([$upload($heic)]);
     ($this->sign)($id, $signature);
     $source = app(HandoverPdf::class)->source($this->company->id, $id) ?? throw new RuntimeException('Zdroj PDF nevznikl.');
+    // Job převodu se nespustí (ztracený): render čeká, po 15 minutách od kontroly virů už ne. Jiné bajty než první HEIC.
     Queue::fake([ScanFileObject::class, RenderHandoverPdf::class, ConvertImageFile::class]);
-    $waiting = ($this->protocol)([$upload(FileFixtures::png('převádí se'))]);
+    $waiting = ($this->protocol)([$upload($heic."\0")]);
     ($this->sign)($waiting, FileFixtures::png('podpis'));
 
     expect($source->data)->toMatchArray(['photos' => ['photo-01.jpg'], 'photo_notes' => [], 'signature' => 'signature.png'])
         ->and(getimagesizefromstring($source->attachments['photo-01.jpg'])[2] ?? null)->toBe(IMAGETYPE_JPEG)
         ->and($source->attachments['signature.png'])->toBe($signature)
         ->and(Poppler::run(app(TypstRenderer::class)->render($source), 'pdfimages', '-list'))->toContain('jpeg')
-        ->and(fn () => ($this->render)($waiting))->toThrow(RenderFailed::class, 'se ještě převádí')
+        ->and(fn () => ($this->render)($waiting))->toThrow(RenderFailed::class, 'se ještě převádí');
+    $this->travel(14)->minutes();
+    expect(fn () => ($this->render)($waiting))->toThrow(RenderFailed::class, 'se ještě převádí')
         ->and(($this->state)()['renders'])->toBe([]);
+
+    $this->travel(2)->minutes();
+    ($this->render)($waiting);
+    expect($this->fake->rendered[0]->data)->toMatchArray(['photos' => [], 'photo_notes' => [
+        'Fotku č. 1 se nepodařilo vložit do PDF: je ve formátu, který PDF neumí zobrazit. Fotka zůstává uložená u zakázky.',
+    ]])->and(($this->state)()['renders'])->toHaveCount(1);
 });
 
 it('podpis, který PDF vložit neumí, a fotka čekající na kontrolu virů: render selže k opakování a nic neuloží; po pokusech jedno oznámení', function () {

@@ -6,12 +6,14 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Files\Consumers\ConvertScannedImages;
 use App\Domain\Files\Conversion\ImageConverter;
+use App\Domain\Files\Conversion\ImageDecoder;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Actions\RecordConversion;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Domain\Files\StoredFiles;
+use App\Support\Database\SessionLock;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Query\JoinClause;
@@ -43,6 +45,9 @@ final class ConvertImageFile implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300];
 
+    /** Nad dva procesy dekodéru ({@see ImageDecoder::PROCESS_TIMEOUT}) s rezervou na kopii a uložení. */
+    public int $timeout = 3 * ImageDecoder::PROCESS_TIMEOUT;
+
     /** Paměť PHP po dobu převodu, je-li mez nižší; ostatní joby workeru běží s výchozí mezí. */
     private const string MEMORY_LIMIT = '512M';
 
@@ -56,37 +61,41 @@ final class ConvertImageFile implements ShouldQueue
 
             return;
         }
-        $file = $this->file();
-        if ($file === null) {
-            return;
-        }
-        $path = tempnam(sys_get_temp_dir(), 'convert-');
-        $previous = self::raiseMemoryLimit();
-        try {
-            $this->copy($store, $file, $path);
-            $jpeg = $converter->toJpeg($file['mime'], $path);
-        } finally {
-            if ($previous !== null) {
-                // Vrátit jde jen nad aktuální spotřebu; obrázek už je uvolněný, jinak mez zůstane vyšší do konce procesu.
-                @ini_set('memory_limit', $previous);
+        // Zámek souboru: souběžný druhý job (dvojí událost, přehrání konzumenta) počká a pak převod najde hotový,
+        // takže nevznikne druhý JPEG, který by osiřel (smazat ho třída uchování nedovolí).
+        SessionLock::run('file_conversion', $this->companyId.':'.$this->fileId, function () use ($store, $files, $converter, $actions): void {
+            $file = $this->file();
+            if ($file === null) {
+                return;
             }
-            if (is_string($path)) {
-                @unlink($path);
-            }
-        }
-        $system = Actor::system($this->companyId);
-        $converted = null;
-        if ($jpeg !== null) {
-            $stream = fopen('php://temp', 'w+b') ?: throw new RuntimeException('Dočasný stream nelze vytvořit.');
-            fwrite($stream, $jpeg);
-            rewind($stream);
+            $path = tempnam(sys_get_temp_dir(), 'convert-');
+            $previous = self::raiseMemoryLimit();
             try {
-                $converted = $files->storeTrusted($system, $stream, $file['subject_type'], $file['subject_id'], $file['retention_class']);
+                $this->copy($store, $file, $path);
+                $jpeg = $converter->toJpeg($file['mime'], $path);
             } finally {
-                fclose($stream);
+                if ($previous !== null) {
+                    // Vrátit jde jen nad aktuální spotřebu; obrázek už je uvolněný, jinak mez zůstane vyšší do konce procesu.
+                    @ini_set('memory_limit', $previous);
+                }
+                if (is_string($path)) {
+                    @unlink($path);
+                }
             }
-        }
-        $actions->run($system, new RecordConversion($this->fileId, $converted));
+            $system = Actor::system($this->companyId);
+            $converted = null;
+            if ($jpeg !== null) {
+                $stream = fopen('php://temp', 'w+b') ?: throw new RuntimeException('Dočasný stream nelze vytvořit.');
+                fwrite($stream, $jpeg);
+                rewind($stream);
+                try {
+                    $converted = $files->storeTrusted($system, $stream, $file['subject_type'], $file['subject_id'], $file['retention_class']);
+                } finally {
+                    fclose($stream);
+                }
+            }
+            $actions->run($system, new RecordConversion($this->fileId, $converted));
+        });
     }
 
     /** Pokusy došly (výpadek prostředí): originál zůstane, převod se zapíše jako selhání. */
@@ -111,13 +120,13 @@ final class ConvertImageFile implements ShouldQueue
     }
 
     /**
-     * Nahraný čistý obrázek, který čeká na převod ({@see StoredFiles::awaitsConversion()}); jinak `null`.
+     * Nahraný čistý obrázek, který čeká na převod ({@see StoredFiles::needsConversion()}); jinak `null`.
      *
      * @return array{mime: string, storage_key: string, size: int, subject_type: string, subject_id: string, retention_class: string}|null
      */
     private function file(): ?array
     {
-        $row = CompanyContext::run($this->companyId, fn () => StoredFiles::awaitsConversion($this->fileId) ? DB::table('files')
+        $row = CompanyContext::run($this->companyId, fn () => StoredFiles::needsConversion($this->fileId) ? DB::table('files')
             ->join('file_objects', function (JoinClause $join) {
                 $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
             })

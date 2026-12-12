@@ -17,6 +17,12 @@ interface ImageDecoder extends Named
      */
     public const int MAX_PIXELS = 50_000_000;
 
+    /**
+     * Nejdelší běh jednoho procesu dekodéru (s): dekodér smí spustit nejvýš dva (hlavička a dekódování), job převodu
+     * má strop nad nimi, aby výpadek nahlásil dekodér, ne worker.
+     */
+    public const int PROCESS_TIMEOUT = 60;
+
     /** @return list<string> typy obsahu (MIME z modulu Files), které dekodér čte */
     public function mimes(): array;
 

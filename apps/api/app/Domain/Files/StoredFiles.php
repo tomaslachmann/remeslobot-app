@@ -6,6 +6,7 @@ use App\Domain\Files\Conversion\ImageConverter;
 use App\Domain\Files\Subjects\FileSubject;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,6 +14,9 @@ use Illuminate\Support\Str;
 /** Dotazy na soubory firmy z aktivního kontextu pro ostatní moduly (subjekt návrhu, #160; čekání na kontrolu, #504; převod, #1961). */
 final class StoredFiles
 {
+    /** Jak dlouho od čisté kontroly virů čeká volající na převod obrázku, než ho použije bez něj (#1961). */
+    public const int CONVERSION_WAIT_MINUTES = 15;
+
     public static function exists(string $fileId): bool
     {
         CompanyContext::active();
@@ -77,8 +81,19 @@ final class StoredFiles
     /**
      * Čeká čistý nahraný obrázek firmy na převod na JPEG ({@see ImageConverter})? Volající, který převedenou podobu
      * potřebuje (render PDF), to zkusí znovu; po selhání převodu nebo u souboru, který převést nejde, je odpověď `false`.
+     * Čekání má strop {@see self::CONVERSION_WAIT_MINUTES} od čisté kontroly (nebo nahrání): převod, který se nikdy
+     * nespustil (ztracený job), tak neblokuje volajícího navždy a ten soubor použije bez převodu.
      */
     public static function awaitsConversion(string $fileId): bool
+    {
+        return self::needsConversion($fileId, now()->subMinutes(self::CONVERSION_WAIT_MINUTES));
+    }
+
+    /**
+     * Má se čistý nahraný obrázek firmy převést (převod ještě nedoběhl ani neselhal)? Pro job převodu bez stropu
+     * čekání; `$changedAfter` omezí odpověď na soubor, jehož kontrola virů (nebo nahrání) doběhla po tomto čase.
+     */
+    public static function needsConversion(string $fileId, ?CarbonInterface $changedAfter = null): bool
     {
         CompanyContext::active();
         $mime = Str::isUuid($fileId) ? DB::table('files')
@@ -88,6 +103,8 @@ final class StoredFiles
             ->where('files.id', $fileId)->where('files.origin', Origin::Incoming->value)->where('files.announced', true)
             ->whereNull('files.converted_file_id')->whereNull('files.conversion_failed_at')
             ->where('file_objects.status', FileObjectStatus::Ready->value)->where('file_objects.scan_status', ScanStatus::Clean->value)
+            // Výsledek kontroly zapíše čas do objektu, nahrání (i obsahu už zkontrolovaného dřív) do souboru.
+            ->when($changedAfter, fn ($query) => $query->whereRaw('greatest(files.updated_at, file_objects.updated_at) > ?', [$changedAfter]))
             ->value('file_objects.mime') : null;
 
         return is_string($mime) && app(ImageConverter::class)->converts($mime);

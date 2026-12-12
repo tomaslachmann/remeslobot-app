@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
+use App\Domain\Assistant\Tools\AnswerContactQuestion\AnswerContactQuestionTool;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -192,6 +193,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             RecordPersonTool::class,
             PersonContactTool::class,
+            AnswerContactQuestionTool::class,
             CloseHandoffTool::class,
             AnswerCardTool::class,
             RecordAgreedAppointmentTool::class,

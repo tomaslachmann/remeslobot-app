@@ -104,15 +104,14 @@ final class ContactController extends Controller
         return response()->json(['private' => (bool) $data['private'], 'version' => (int) $data['version']]);
     }
 
-    /** Jednorázové otázky přihlášeného člena; čísla ani hashe kolegů se nevracejí. */
+    /**
+     * Jednorázové otázky přihlášeného člena; čísla ani hashe kolegů se nevracejí.
+     *
+     * @response array{questions: list<array{person_id: string}>}
+     */
     public function questions(Contacts $contacts): JsonResponse
     {
-        /** @var list<array{person_id: string, raised_turn_id: string|null}> $pending */
-        $pending = $contacts->pendingQuestions();
-        $questions = [];
-        foreach ($pending as $question) {
-            $questions[] = ['person_id' => $question['person_id']];
-        }
+        $questions = array_map(fn (array $question): array => ['person_id' => $question['person_id']], $contacts->pendingQuestions());
 
         return response()->json(['questions' => $questions])->header('Cache-Control', 'no-store, private');
     }

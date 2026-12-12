@@ -16,6 +16,7 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\InvoiceClaim;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -156,7 +157,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         }
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
-        $message = $this->messages->outcome($invoice->company_id, self::messageKey($invoice->id));
+        $message = $this->messages->outcome($invoice->company_id, IssuedMessageKey::of($invoice->id));
         if ($message === null) {
             return $issued;
         }
@@ -221,7 +222,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
      * z dokladu a odkazem do portálu ({@see PortalMessages}), v téže transakci exekutoru jako vystavení; karta bez kanálu
      * nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy: odeslání běží v uloženém bodě, takže odmítnutí
      * ani chyba (i při skládání tvrzení) vystavení nevrátí; věta souhlasu řekne, jak odeslání dopadlo. Opakované
-     * provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see self::messageKey()}).
+     * provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see IssuedMessageKey}).
      */
     private function handOver(Result $issued, Actor $actor, ApprovedCommand $command): Result
     {
@@ -231,16 +232,10 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
         if ($invoice !== null) {
             $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($invoice->id)))];
-            $this->messages->send($actor, $invoice, InvoiceIssuedTemplate::NAME, self::messageKey($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
+            $this->messages->send($actor, $invoice, InvoiceIssuedTemplate::NAME, IssuedMessageKey::of($invoice->id), is_string($channel) ? $channel : null, $claims, followUp: true);
         }
 
         return $issued;
-    }
-
-    /** Klíč zprávy zákazníkovi s vystavenou fakturou `$documentId`: jedna zpráva na vystavení. */
-    private static function messageKey(string $documentId): string
-    {
-        return "invoice:{$documentId}:issued_message";
     }
 
     /**

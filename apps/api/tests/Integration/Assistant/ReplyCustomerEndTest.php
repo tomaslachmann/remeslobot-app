@@ -81,7 +81,7 @@ it('odpověď a otázka v jedné odpovědi modelu: brána odmítne obě, nic se 
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $both = new Reply([
-        new ToolCall('call_reply', ReplyCustomerTool::NAME, '{"text":"Zeptám se řemeslníka.","claims":[]}'),
+        new ToolCall('call_reply', ReplyCustomerTool::NAME, '{"text":"Zeptám se řemeslníka.","claims":[],"channel":null}'),
         new ToolCall('call_ask', AskTradesmanTool::NAME, '{"question":"Kolik to bude stát?"}'),
     ], StopReason::ToolCall);
     $ask = Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Kolik to bude stát?'], id: 'call_ask_alone');
@@ -404,8 +404,8 @@ it('odmítnutá volání pokus nespotřebují: po dvou odpovědích v jedné odp
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $both = new Reply([
-        new ToolCall('call_a', ReplyCustomerTool::NAME, '{"text":"Kde to je?","claims":[]}'),
-        new ToolCall('call_b', ReplyCustomerTool::NAME, '{"text":"A kdy?","claims":[]}'),
+        new ToolCall('call_a', ReplyCustomerTool::NAME, '{"text":"Kde to je?","claims":[],"channel":null}'),
+        new ToolCall('call_b', ReplyCustomerTool::NAME, '{"text":"A kdy?","claims":[],"channel":null}'),
     ], StopReason::ToolCall);
     $model = FakeModel::swap([
         $both,

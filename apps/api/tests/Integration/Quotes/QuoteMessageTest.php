@@ -1,0 +1,214 @@
+<?php
+
+use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
+use App\Domain\Quotes\Quote;
+use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\InvoiceMessages;
+use Tests\Support\Jobs;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Quotes;
+
+/*
+ * Zpráva zákazníkovi s odkazem na nabídku (#1530): souhlas s kartou „Poslat nabídku?“ (#1531) verzi odešle
+ * a `QuoteSentMessage` pak pošle šablonu `quote_sent` s odkazem do portálu tutéž cestou jako faktura (`PortalMessages`,
+ * `InvoiceSendTest`). Exekutor návrhů je konzument logu, proto se skutečným commitem; fronta odchozích zpráv skutečná,
+ * bez rozeslání jobem. „Dnes“ je pondělí 23. 11. 2026 10:00, nabídka z `Quotes::content()` (7 000 Kč) platí do
+ * soboty 5. 12. 2026; zákazník Jan Novák píše SMS z 777 123 456. Karta vzniká na zakázce nabídky.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | zákazník se SMS | karta říká „… zákazníkovi SMS?“; souhlas verzi odešle a pošle SMS šablonou `quote_sent`, původ `tradesman`, platnost z verze, odkaz do portálu zakázky pro jejího zákazníka; věta souhlasu „Odkaz na ni odchází zákazníkovi SMS.“ |
+ * | zákazník z výlohy | zpráva s odkazem v místnosti výlohy |
+ * | zákazník, který ještě nenapsal (jen zapsaný telefon) | zpráva odejde na zapsaný kontakt, místnost se založí |
+ * | zákazník odmítl kontakt před kartou / po vzniku karty | verze odeslaná, nic neodejde, odkaz se nevydá; věta souhlasu řekne proč |
+ * | druhé odeslání (nová verze) | nová zpráva s novým odkazem pod klíčem nové verze, starý odkaz platí dál |
+ * | odkaz otevře jiná firma | adresu nesloží, nic nevidí |
+ * | exekutor odpověď zpracuje znovu | druhou zprávu ani odkaz nevydá |
+ * | podpis v noci | verze odeslaná hned, zpráva počká na ráno; věta řekne kdy |
+ * | podpis v noci posledního dne platnosti | zpráva platí do konce dne, ráno se stáhne (`past_valid_until`), věta řekne, že odkaz neodešel |
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Outbound::resetClock());
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    InvoiceMessages::realOutbound();
+    // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    Outbound::at('2026-11-23 10:00');
+    $this->company = Companies::create('Hájek');
+    $this->quote = Quotes::create($this->company);
+    $this->room = Proposals::room($this->company);
+    $this->customer = fn (?string $quote = null): string => CompanyContext::run($this->company->id, fn () => JobCustomer::of(Quotes::load($this->company, $quote ?? $this->quote)->job_id));
+    // Vstup karty, jak ho skládá založení karty: nabídka, verze a výchozí kanál zákazníka.
+    $this->input = fn (?string $quote = null): array => CompanyContext::run($this->company->id, function () use ($quote) {
+        $found = Quote::query()->findOrFail($quote ?? $this->quote);
+
+        return ['quote_id' => $found->id, 'expected_version' => $found->version, ...app(QuoteSentMessage::class)->input($found)];
+    });
+    $this->card = fn (?string $quote = null, ?array $input = null): string => Proposals::id(Proposals::raise($this->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input ?? ($this->input)($quote)]], Quotes::load($this->company, $quote ?? $this->quote)->job_id, subjectType: 'job'));
+    $this->approve = function (string $proposal): void {
+        $hash = Proposals::load($this->company, $proposal)->payload_hash;
+        Proposals::answer($this->company, Proposals::tradesman($this->company), $proposal, ['decision' => 'approve'], new DeviceSignature($hash, Quotes::SIGNED));
+        app(EventConsumers::class)->run();
+    };
+    $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
+    $this->url = fn (RoomMessage $message, ?Company $company = null): ?string => app(PortalLinks::class)->messageUrl(($company ?? $this->company)->id, (string) $message->link_ref, $message->room_id);
+    $this->link = fn (RoomMessage $message) => app(PortalLinks::class)->open(Str::afterLast((string) ($this->url)($message), '/p/'));
+    $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456)';
+    $this->sentAs = "Schváleno, je to hotové. Nabídka {$this->said} je odeslaná s platností do 5. prosince.";
+});
+
+it('souhlas verzi odešle a zákazníkovi pošle SMS s platností nabídky a odkazem do portálu zakázky', function () {
+    $proposal = ($this->card)();
+
+    expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)->toBe("Poslat nabídku {$this->said} s platností do 5. prosince zákazníkovi SMS?");
+
+    ($this->approve)($proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+    $link = ($this->link)($message);
+    $revision = Quotes::revision($this->company, $this->quote);
+
+    expect($revision->sent_at)->not->toBeNull()
+        ->and([$message->room_id, $message->channel, $message->initiated_by, $message->template, $message->link_kind])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, QuoteSentTemplate::NAME, PortalMessageLink::NAME])
+        ->and($message->body)->toBe('Posílám vám nabídku, platí do 5. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]')
+        ->and($message->idempotency_key)->toBe("quote:{$revision->id}:sent_message")
+        // Platnost zprávy: konec posledního dne platnosti v pásmu firmy (půlnoc na 6. 12. SEČ).
+        ->and(Outbound::zulu($message->valid_until))->toBe('2026-12-05 23:00')
+        ->and([$link?->job_id, $link?->person_id])->toBe([Quotes::load($this->company, $this->quote)->job_id, ($this->customer)()])
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(($this->spoken)($proposal))->toBe($this->sentAs.' Odkaz na ni odchází zákazníkovi SMS.');
+});
+
+it('zákazník z výlohy dostane zprávu s odkazem v místnosti výlohy', function () {
+    $room = (string) app(StorefrontMessages::class)->receive($this->company->id, 'relace-1', 'Dobrý den, pošlete mi nabídku na podlahu.')->roomId;
+    $person = (string) CompanyContext::run($this->company->id, fn () => RoomCustomer::of($room));
+    $quote = (string) CompanyActions::run($this->company, new CreateQuote(Jobs::create($this->company, $person), Quotes::content()))->data['quote_id'];
+
+    ($this->approve)(($this->card)($quote));
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect([$message->room_id, $message->channel, $message->template])->toBe([$room, 'storefront', QuoteSentTemplate::NAME])
+        ->and(($this->url)($message))->toBeString();
+});
+
+it('zákazník, který ještě nenapsal, dostane zprávu na zapsaný kontakt', function () {
+    $quote = Quotes::create($this->company, '777123457');
+
+    ($this->approve)(($this->card)($quote));
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect($message->channel)->toBe('sms')
+        ->and($message->room_id)->not->toBe($this->room)
+        ->and(CompanyContext::run($this->company->id, fn () => RoomCustomer::of($message->room_id)))->toBe(($this->customer)($quote))
+        ->and(($this->link)($message)?->person_id)->toBe(($this->customer)($quote));
+});
+
+it('zákazník řekl „nepište mi“: verze je odeslaná, odkaz neodejde a věta souhlasu řekne proč', function (bool $beforeCard, ?string $text) {
+    $refuse = fn () => expect(CompanyActions::run($this->company, new SetContactRefusal(($this->customer)(), true))->ok())->toBeTrue();
+    if ($beforeCard) {
+        $refuse();
+    }
+    $proposal = ($this->card)();
+    if (! $beforeCard) {
+        $refuse();
+    }
+
+    ($this->approve)($proposal);
+
+    expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)->toBe($text ?? "Poslat nabídku {$this->said} s platností do 5. prosince zákazníkovi SMS?")
+        ->and(Quotes::revision($this->company, $this->quote)->sent_at)->not->toBeNull()
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toBe($this->sentAs.' Odkaz na ni zákazníkovi neodešel: řekl, ať mu nepíšeme.');
+})->with([
+    'před kartou' => [true, 'Poslat nabídku na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do 5. prosince? Zákazník řekl, ať mu nepíšeme, takže mu odkaz na ni nepošlu.'],
+    'po vzniku karty' => [false, null],
+]);
+
+it('druhé odeslání nové verze vydá nový odkaz pod klíčem nové verze a starý platí dál', function () {
+    ($this->approve)(($this->card)());
+    $first = Quotes::revision($this->company, $this->quote)->id;
+    expect(Quotes::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+
+    ($this->approve)(($this->card)());
+    $messages = InvoiceMessages::sent($this->company);
+    $second = Quotes::revision($this->company, $this->quote)->id;
+
+    expect(count($messages))->toBe(2)
+        ->and(array_map(fn (RoomMessage $message) => $message->idempotency_key, $messages))->toBe(["quote:{$first}:sent_message", "quote:{$second}:sent_message"])
+        ->and(InvoiceMessages::portalLinks($this->company))->toBe(2)
+        ->and($messages[0]->link_ref)->not->toBe($messages[1]->link_ref)
+        ->and(array_map(fn (RoomMessage $message) => ($this->link)($message)?->job_id, $messages))
+        ->toBe(array_fill(0, 2, Quotes::load($this->company, $this->quote)->job_id));
+});
+
+it('odkaz jiná firma nesloží', function () {
+    ($this->approve)(($this->card)());
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect(($this->url)($message, Companies::create('Cizí')))->toBeNull();
+});
+
+it('exekutor odpověď zpracuje znovu: druhou zprávu ani odkaz nevydá', function () {
+    ($this->approve)(($this->card)());
+
+    InvoiceMessages::reexecute($this->company);
+
+    expect([count(InvoiceMessages::sent($this->company)), InvoiceMessages::portalLinks($this->company)])->toBe([1, 1]);
+});
+
+it('podpis v noci verzi odešle hned a zpráva s odkazem počká na ráno', function () {
+    Outbound::at('2026-11-23 23:00');
+    $proposal = ($this->card)();
+
+    ($this->approve)($proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect(Quotes::revision($this->company, $this->quote)->sent_at)->not->toBeNull()
+        ->and($message->held_until?->setTimezone('Europe/Prague')->format('Y-m-d H:i'))->toBe('2026-11-24 08:00')
+        ->and(($this->spoken)($proposal))->toBe($this->sentAs.' Odkaz na ni odejde zákazníkovi SMS v úterý 24. listopadu v 8:00.');
+});
+
+it('podpis v noci posledního dne platnosti: zpráva po konci platnosti neodejde a věta to řekne', function () {
+    Outbound::at('2026-12-05 22:30');
+    $proposal = ($this->card)();
+    ($this->approve)($proposal);
+    [$queued] = InvoiceMessages::sent($this->company);
+
+    Outbound::dispatch('2026-12-07 08:00');
+
+    expect(Outbound::zulu($queued->valid_until))->toBe('2026-12-05 23:00')
+        ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::PAST_VALID_UNTIL)
+        ->and(($this->spoken)($proposal))->toBe($this->sentAs.' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.');
+});

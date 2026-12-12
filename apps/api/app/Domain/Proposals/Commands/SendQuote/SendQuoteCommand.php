@@ -38,21 +38,25 @@ use Illuminate\Support\Str;
  *
  * Platnost se ověří při vzniku karty i znovu při souhlasu: karta schválená až po konci platnosti nabídku neodešle.
  *
- * TODO(#1530): po odeslání poslat zákazníkovi zprávu s odkazem do portálu ({@see self::execute()}), text karty a věta
- * souhlasu pak řeknou kanál; do té doby věta souhlasu říká, že zpráva neodešla.
+ * Jeden souhlas verzi odešle a pošle zákazníkovi zprávu s odkazem do portálu (#1530, {@see QuoteSentMessage}) kanálem
+ * z karty (`channel`, bez kanálu důvod `preview.unsent` jako u faktury). Text karty kanál říká, věta souhlasu řekne,
+ * kudy odkaz odchází, kdy odejde, nebo proč neodešel. Zpráva, která neodejde, odeslání verze nevrací.
  */
 final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'send_quote';
 
-    /** Text karty: částka k úhradě s větou o dani, komu a platnost. */
-    private const string TEXT = 'Poslat nabídku na %s (%s)%s?';
+    /** Pole vstupu karty; `preview` nese jen `unsent`, proč zpráva s odkazem bez kanálu neodejde. */
+    public const array FIELDS = ['quote_id', 'expected_version', 'channel', 'preview'];
+
+    /** Text karty bez konce: částka k úhradě s větou o dani, komu a platnost; konec s kanálem dodá {@see QuoteSentMessage}. */
+    private const string TEXT = 'Poslat nabídku na %s (%s)%s';
 
     /** Platnost v textu karty a ve větě souhlasu. */
     private const string VALID = ' s platností do %s';
 
-    /** TODO(#1530): se zprávou s odkazem říct, kudy nabídka zákazníkovi odchází. */
-    private const string OUTCOME = 'Nabídka na %s (%s) je odeslaná%s. Zprávu s odkazem na ni zákazník zatím nedostal.';
+    /** Věta souhlasu bez konce; o zprávě s odkazem řekne {@see QuoteSentMessage::note()}. */
+    private const string OUTCOME = 'Nabídka na %s (%s) je odeslaná%s.';
 
     private const string CODE = 'invalid_payload';
 
@@ -62,7 +66,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
     private const string QUOTE_GONE = 'Nabídka neexistuje.';
 
-    public function __construct(private Actions $actions, private ProposalSubjects $subjects) {}
+    public function __construct(private Actions $actions, private ProposalSubjects $subjects, private QuoteSentMessage $message) {}
 
     public function name(): string
     {
@@ -74,20 +78,27 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         return 'odeslání nabídky';
     }
 
-    /** „Poslat nabídku na 34 800 Kč (Jan Novák, 777 123 456) s platností do 10. ledna?“ z poslední verze nabídky. */
+    /**
+     * „Poslat nabídku na 34 800 Kč (Jan Novák, 777 123 456) s platností do 10. ledna zákazníkovi SMS?“ z poslední verze
+     * nabídky a kanálu ze vstupu; bez kanálu řekne, proč odkaz neodejde (`preview.unsent`).
+     */
     public function text(array $input): ?string
     {
         $quote = self::quote($input['quote_id'] ?? null);
         $revision = $quote?->latestRevision();
         $payable = $revision?->spokenPayable();
-        if ($quote === null || $revision === null || $payable === null) {
+        $ending = $this->message->ending($input);
+        if ($quote === null || $revision === null || $payable === null || $ending === null) {
             return null;
         }
 
-        return sprintf(self::TEXT, $payable, self::customer($quote), self::validity($revision));
+        return sprintf(self::TEXT, $payable, self::customer($quote), self::validity($revision)).$ending;
     }
 
-    /** „Nabídka na 34 800 Kč (Jan Novák, 777 123 456) je odeslaná s platností do 10. ledna. …“ z odeslané verze. */
+    /**
+     * „Nabídka na 34 800 Kč (Jan Novák, 777 123 456) je odeslaná s platností do 10. ledna. Odkaz na ni odchází zákazníkovi
+     * SMS.“ z odeslané verze; o zprávě podle výsledku uloženého při odeslání (čte se živě).
+     */
     public function outcomeNote(Result $result): ?string
     {
         $quote = self::quote($result->data['quote_id'] ?? null);
@@ -98,12 +109,18 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             return null;
         }
 
-        return sprintf(self::OUTCOME, $payable, self::customer($quote), self::validity($revision));
+        return sprintf(self::OUTCOME, $payable, self::customer($quote), self::validity($revision)).$this->message->note($quote->company_id, $result);
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['quote_id', 'expected_version'], [], self::CODE);
+        PayloadFields::only($input, self::FIELDS, [], self::CODE);
+        if (! is_array($input['preview']) || array_keys($input['preview']) !== ['unsent']) {
+            throw new Rejection(self::CODE, 'Pole preview nese jen unsent.');
+        }
+        if ($this->message->ending($input) === null) {
+            throw new Rejection(self::CODE, 'Neznámý kanál odeslání nebo důvod, proč odkaz neodejde.');
+        }
         $id = (string) PayloadFields::id($input, 'quote_id', self::CODE);
         $version = PayloadFields::count($input, 'expected_version', self::CODE);
 
@@ -140,10 +157,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      * Platnost se ověří znovu: karta schválená po konci platnosti by odeslala nabídku, kterou zákazník nemůže přijmout
      * (`SendQuote` sám platnost nehlídá). Smazaný koncept tu projde a odmítne ho až akce ({@see self::missingAggregate()}).
      *
-     * TODO(#1530): po úspěšném odeslání poslat zprávu s odkazem do portálu přes `PortalMessages::send()` jako faktura
-     * a dobropis: zpráva běží v uloženém bodě a odeslání verze nikdy nevrací. Zpráva, která neodejde (zákaz kontaktu,
-     * kanál nejde doručit), nechá verzi odeslanou a věta souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review #1950);
-     * karta pak ponese kanál jako `issue_invoice`.
+     * Po odeslání pošle zprávu s odkazem do portálu ({@see QuoteSentMessage::send()}): běží v uloženém bodě a odeslání
+     * verze nikdy nevrací. Zpráva, která neodejde (zákaz kontaktu, kanál nejde doručit), nechá verzi odeslanou a věta
+     * souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review #1950).
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
@@ -153,7 +169,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             return Result::rejected($lapsed);
         }
 
-        return $this->actions->run($actor, SendQuote::fromApproved($command), $command->idempotencyKey, $command->signature);
+        $sent = $this->actions->run($actor, SendQuote::fromApproved($command), $command->idempotencyKey, $command->signature);
+
+        return $sent->ok() ? $this->message->send($sent, $actor, $command) : $sent;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

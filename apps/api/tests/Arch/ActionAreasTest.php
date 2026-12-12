@@ -4,6 +4,7 @@ use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGrantedRisk;
 use App\Domain\Actions\Risk\WithoutArea;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Arch\PhpFiles;
@@ -56,7 +57,7 @@ function declaredActionAreas(string $type): array
 test('jeden seznam oblastí: každá oblast akcí je oblast šablon', function () {
     $modules = actionAreaModules();
 
-    expect(array_map(fn (ActionArea $area) => $area->name(), $modules))->toEqualCanonicalizing(['appointments', 'money', 'messages'])
+    expect(array_map(fn (ActionArea $area) => $area->name(), $modules))->toEqualCanonicalizing(['appointments', 'money', 'invoice_facts', 'messages'])
         ->and(array_values(array_filter($modules, fn (ActionArea $area) => ! $area instanceof TemplateArea)))->toBe([]);
 });
 
@@ -74,11 +75,13 @@ function typesWithActionArea(): array
     return array_values(array_filter($types, fn (string $type) => declaredActionAreas($type) !== []));
 }
 
-test('značku oblasti nese jen akce nad daty firmy: nástroj, tvrzení ani šablona oblast nedostanou', function () {
+// Výjimkou je tvrzení o vystavené faktuře ve vlastní oblasti `invoice_facts`: zakladatel 11. 12. 2026 (#1930): „Vlastní úzká
+// dohoda o fakturách (Doporučeno)“.
+test('značku oblasti nese jen akce nad daty firmy a tvrzení o faktuře: nástroj, jiné tvrzení ani šablona oblast nedostanou', function () {
     $withArea = typesWithActionArea();
 
     expect($withArea)->not->toBe([])
-        ->and(array_values(array_diff($withArea, ActionTypes::company())))->toBe([]);
+        ->and(array_values(array_diff($withArea, ActionTypes::company())))->toBe([InvoiceClaim::class]);
 });
 
 test('typ s oblastí se ptá na povolení: má třídu confirm_until_granted nebo request_until_granted (i přes podpis zařízení)', function () {

@@ -63,7 +63,7 @@ final readonly class DraftQuoteTool implements TurnTool
         .'Až budeš tuhle nabídku upravovat, pošli její quote_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. Zeptej se řemeslníka na sazbu a pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
+    public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. '.SaidInvoiceLines::ASK_RATE.' Až ji řekne, pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string INTO_DRAFT = ' Zakázka už měla rozpracovaný koncept nabídky, takže nová nabídka nevznikla a položky se zapsaly do něj (jeho quote_id je výše).';

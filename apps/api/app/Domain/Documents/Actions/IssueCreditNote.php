@@ -45,8 +45,8 @@ use Carbon\CarbonImmutable;
  * (`CreateDocumentDraft`, `invalid_original`).
  * Ke schválení s podpisem ho nabízí karta `issue_credit_note` ({@see self::fromApproved()}): podepsaná je pak zpráva
  * souhlasu s kartou, jinak obsah akce ({@see self::direct()}); zvenku jinou zprávu předat nejde.
- * Z věty řemeslníka („U Svobody jsem účtoval o hodinu víc“) ho navrhuje nástroj `propose_credit_note`; odeslání
- * zákazníkovi čeká na #272 a #277 (značky jsou u příkazu karty).
+ * Z věty řemeslníka („U Svobody jsem účtoval o hodinu víc“) ho navrhuje nástroj `propose_credit_note`; zákazníkovi
+ * ho po vystavení pošle příkaz karty (#1447), tato akce nic neposílá.
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech.
  * TODO(#296): důvod opravy je volný text řemeslníka a může nést osobní údaje zákazníka; ve vstupu akce
  * (`action_invocations.input`) ho výmaz člověka musí redigovat. Na dokladu zůstává (archivace § 35 ZDPH).

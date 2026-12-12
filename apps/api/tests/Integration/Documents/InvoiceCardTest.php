@@ -227,11 +227,11 @@ it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nev
     'řádek s odhadem sazby DPH' => [
         function (Company $company, string $draft) {
             DraftRevisions::payer($company);
-            Issuing::draft($company, [Issuing::freeRow(vatCode: 'standard', estimated: true)], $draft);
+            Issuing::draft($company, [Issuing::freeRow(vatCode: 'standard', estimated: true), Issuing::freeRow(vatCode: 'standard'), Issuing::freeRow(vatCode: 'standard', estimated: true)], $draft);
         },
         PaymentMethod::Cash,
         'document_incomplete',
-        'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.',
+        'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH. Sazba DPH je zatím jen odhad výchozí sazbou firmy u položek: 1. baterie, 3. baterie.',
     ],
 ]);
 

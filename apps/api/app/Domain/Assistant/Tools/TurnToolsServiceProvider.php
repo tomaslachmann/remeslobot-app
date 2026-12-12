@@ -84,6 +84,7 @@ use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
@@ -226,6 +227,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeCreditNoteTool::class,
             SearchBusinessRegisterTool::class,
             ProposeBillingDetailsTool::class,
+            RelayBillingDetailsTool::class,
             ProposeCompanyDetailsTool::class,
             ProposeBankAccountTool::class,
             AddPriceListItemTool::class,

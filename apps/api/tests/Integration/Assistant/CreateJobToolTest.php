@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
@@ -69,7 +70,7 @@ function createJobJobs(Appointments $scene, string $personId): array
 
 function createJobBrief(Appointments $scene, string $jobId): ?EnquiryBrief
 {
-    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($jobId));
+    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($jobId, BriefSide::Company));
 }
 
 it('„Novák volal, koupelna, Lipová 12“: najde Nováka a založí poptávku s neověřenou adresou, nabídkou z mapy a zápisem', function () {
@@ -93,6 +94,20 @@ it('„Novák volal, koupelna, Lipová 12“: najde Nováka a založí poptávku
         ->and($job->offeredPlaceIds())->toBe(['place-lipova'])
         ->and(createJobBrief($scene, $job->id)?->only(['about', 'open']))->toBe(['about' => 'Rekonstrukce koupelny.', 'open' => 'Rozměry neznámé.'])
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
+});
+
+it('věcný popis zakázky Bára zapíše se side customer do části pro zákazníka, zápis firmy zůstane prázdný (#1580)', function () {
+    $scene = $this->scene;
+
+    TradesmanTurns::ask($scene, 'Novák volal, chce koupelnu.', [
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'),
+        createJobCall($this->novak, ['side' => 'customer']),
+        Reply::withText('Založila jsem.'),
+    ]);
+    [$job] = createJobJobs($scene, $this->novak);
+
+    expect(CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($job->id, BriefSide::Customer))?->only(['about', 'open']))->toBe(['about' => 'Rekonstrukce koupelny.', 'open' => 'Rozměry neznámé.'])
+        ->and(createJobBrief($scene, $job->id))->toBeNull();
 });
 
 it('Novák s otevřenou zakázkou bez separate_job: nic nového nevznikne a model dostane existující; se separate_job vznikne druhá', function () {

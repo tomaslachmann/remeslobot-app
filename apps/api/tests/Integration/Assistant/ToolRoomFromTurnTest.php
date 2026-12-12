@@ -73,7 +73,7 @@ const TOOL_ARGUMENTS = [
     'create_enquiry' => ['separate_job', 'title'],
     // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
     // zakázky; mimo režim řemeslníka zákazníka neurčuje (`person()` vrací `null`), místnost nikdy, zbytek jsou údaje zakázky.
-    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'status', 'title'],
+    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'side', 'status', 'title'],
     // Jen režim řemeslníka (#1514): koncept ověří kód ve firmě tahu (RLS), zakázka ani zákazník jen zúží, které koncepty se nabídnou; místnost neurčují.
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
@@ -205,7 +205,7 @@ const TOOL_ARGUMENTS = [
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
     // Jen režim řemeslníka (#1575): zakázku ověří kód ve firmě tahu (RLS), zákazníka dává zakázka, ne model; místnost neurčuje.
     'update_job' => ['address', 'job_id', 'place_id', 'title'],
-    'update_job_brief' => ['about', 'job_id', 'open'],
+    'update_job_brief' => ['about', 'job_id', 'open', 'side'],
     // Jen režim řemeslníka (#1567, odebrání kartou #1922): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě a vezme
     // jeho jedinou otevřenou zakázku; kontaktní osobu `contact_person_id` čte `PersonTargets::byId` ve firmě tahu. Osoba je
     // zákazník zakázky, kterou volání určí (z `job_id`, nebo jediná otevřená zakázka zákazníka), místnost žádná.

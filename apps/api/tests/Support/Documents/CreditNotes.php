@@ -99,8 +99,8 @@ final class CreditNotes
     }
 
     /**
-     * Vstup karty `issue_credit_note`: koncept dobropisu `$credit` ve verzi 1 s opravou „o hodinu víc“ (−650 Kč);
-     * `$input` pole přepíše.
+     * Vstup karty `issue_credit_note`: koncept dobropisu `$credit` ve verzi 1 s opravou „o hodinu víc“ (−650 Kč),
+     * odeslání zákazníkovi SMS (#1447); `$input` pole přepíše.
      *
      * @param  array<string, mixed>  $input
      * @return array{type: string, input: array<string, mixed>}
@@ -114,6 +114,8 @@ final class CreditNotes
             'payable' => -65000,
             'reason' => self::REASON,
             'due_days' => PaymentTerms::DEFAULT_DUE_DAYS,
+            'channel' => 'sms',
+            'preview' => ['unsent' => null],
             ...$input,
         ]];
     }

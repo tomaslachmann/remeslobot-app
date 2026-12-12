@@ -52,7 +52,7 @@ function dossierFinishedJob(mixed $company, string $job, ?string $state): ?strin
     $quote = null;
     if ($state !== null) {
         $quote = CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-        expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
         if ($state === Quote::ACCEPTED) {
             Quotes::setState($company, $quote, Quote::ACCEPTED);
         }
@@ -164,7 +164,7 @@ it('doklad na zákazníka bez zakázky `without_document` nemění, ale je vedle
 it('dvě přijaté nabídky jsou obě ve složce a limit omezuje nabídky i doklady', function () {
     dossierFinishedJob($this->company, $this->job, Quote::ACCEPTED);
     $second = CompanyActions::run($this->company, new CreateQuote($this->job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($this->company, new SendQuote($second, 1))->ok())->toBeTrue();
+    expect(Quotes::run($this->company, SendQuote::direct($second, 1))->ok())->toBeTrue();
     Quotes::setState($this->company, $second, Quote::ACCEPTED);
     foreach ([1, 2] as $_) {
         $invoice = DocumentDrafts::create($this->company, job: $this->job);

@@ -244,6 +244,7 @@ function templateAreasBeforeExplicit(): array
         'apology_no_slots' => [null, 'appointments', null, ['execute']],
         'receipt_confirmation' => [null, 'messages', null, ['execute']],
         'invoice_issued' => [null, 'money', null, ['execute']],
+        'credit_note_issued' => [null, 'money', null, ['execute']],
         'handoff' => ['messages', 'messages', 'propose', ['execute']],
         'reply_pending' => ['messages', 'messages', 'propose', ['execute']],
         'principal_will_reply' => ['messages', 'messages', 'propose', ['execute']],

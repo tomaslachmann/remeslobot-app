@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
@@ -93,6 +94,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
+ * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
@@ -167,6 +169,7 @@ const MODE_TOOLS = [
         'reverse_payment',
         'search_business_register',
         'search_records',
+        'send_quote',
         'update_job',
         'update_job_brief',
         'update_job_contact',
@@ -186,6 +189,7 @@ const MODE_TOOLS = [
         'move_agreed_time',
         'propose_room_assignment',
         'refuse_contact',
+        'relay_billing_details',
         'relay_customer_note',
         'reply_customer',
         'save_customer_contact',
@@ -260,7 +264,7 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry, save_customer_contact, save_job_address a propose_room_assignment', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry, save_customer_contact, save_job_address, propose_room_assignment a relay_billing_details', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
@@ -268,12 +272,13 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
     ));
 
     // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
-    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) jen v režimu zákazník; zápis poptávky `update_enquiry_brief` (#1197) a zákaz kontaktu `refuse_contact` (#1038) v obou.
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) a fakturační údaje od zákazníka `relay_billing_details` (#1564) jen v režimu zákazník; zápis poptávky `update_enquiry_brief` (#1197) a zákaz kontaktu `refuse_contact` (#1038) v obou.
     expect(ToolClasses::customerViolations($tools))->toBe([])
         ->and($writeInternal(AssistantMode::Customer))->toBe([
             OpenEnquiryTool::NAME,
             ProposeRoomAssignmentTool::NAME,
             RefuseContactTool::NAME,
+            RelayBillingDetailsTool::NAME,
             NoteFromCustomerTool::NAME,
             SaveCustomerContactTool::NAME,
             SaveJobAddressTool::NAME,

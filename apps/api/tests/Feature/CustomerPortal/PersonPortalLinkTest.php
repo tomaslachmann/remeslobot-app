@@ -44,7 +44,7 @@ function personLinkToken(Appointments $scene, string $personId): string
 function personLinkQuote(Appointments $scene): array
 {
     $quote = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($scene->company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $revision = CompanyContext::run($scene->company->id, fn () => DB::table('quote_revisions')->where('quote_id', $quote)->whereNotNull('sent_at')->value('id'));
 
     return [$quote, $revision];

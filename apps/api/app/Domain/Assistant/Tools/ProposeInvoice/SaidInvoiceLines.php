@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Values\Item\ItemValue;
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
@@ -30,6 +31,13 @@ use Illuminate\Support\Str;
  */
 final class SaidInvoiceLines
 {
+    /**
+     * Doptání na sazbu položek s odhadem, jedno znění pro fakturu ({@see InvoiceCards::REMEDIES}) i nabídku
+     * (`draft_quote`); zakladatel 25. 11. 2026: „Zeptat se na sazbu (Doporučeno)“ (#1485).
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ASK_RATE = 'Řekni to řemeslníkovi a zeptej se ho, jestli je u těch položek základní, nebo snížená sazba (snížená bývá u práce na bydlení). Sazbu sama nevybírej.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
 

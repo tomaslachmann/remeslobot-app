@@ -494,6 +494,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/documents/{document}/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Příběh vystaveného dokladu: co se s ním stalo a kdy, pro Šuplík a detail zakázky (#1511)
+         * @description Kroky jdou od nejstaršího: vystaveno, PDF připraveno, odesláno zákazníkovi, otevřeno v portálu, platby a jejich storno, dobropisy.
+         *     Čte ho uživatel firmy dokladu. Koncept, doklad jiné firmy a neexistující doklad jsou stejné 404, ať odpověď
+         *     neprozradí, jestli doklad existuje. Příběh obsahuje jen druhy kroků a časy, ne částky ani text zpráv.
+         *
+         *     `steps` jsou kroky od nejstaršího, `at` je čas kroku v pásmu firmy (ISO 8601). `kind` je `issued` (vystaveno),
+         *     `pdf_ready` (PDF připraveno), `sent` (odesláno zákazníkovi kanálem `channel`, např. `sms`), `opened` (zákazník poprvé
+         *     otevřel doklad v portálu: jednou, s prvním časem), `payment_recorded` (platba zapsána), `payment_reversed` (platba
+         *     stornována) a `correction` (vystaven dobropis `document_id`). `channel` je jen u `sent` a `document_id` jen u
+         *     `correction`, jinak `null`. Druhů může přibýt (upomínky), neznámý druh mobil přeskočí.
+         */
+        get: operations["companies.documents.story"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/document-views": {
         parameters: {
             query?: never;
@@ -1690,6 +1718,16 @@ export interface components {
                 text: string;
                 start_ms: number;
                 end_ms: number;
+            }[];
+        };
+        /** DocumentStoryResource */
+        DocumentStoryResource: {
+            /** @description Kroky příběhu od nejstaršího: kód kroku, čas v pásmu firmy (ISO 8601), kanál u odeslání a dobropis u kroku dobropisu. */
+            steps: {
+                kind: string;
+                at: string;
+                channel: string | null;
+                document_id: string | null;
             }[];
         };
         /**
@@ -3897,6 +3935,40 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.documents.story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DocumentStoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStoryResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

@@ -24,9 +24,8 @@ use Throwable;
 
 /**
  * Render PDF podepsaného předávacího protokolu ve frontě `default` (#1952) stávajícím renderem dokladů (port
- * `PdfRenderer`, jako `RenderDocumentPdf` z #1452). Podpis ho pošle jedním voláním {@see self::request()} ve své
- * transakci (fronta `database` je na stejném spojení, takže pád mezi nimi render neztratí).
- * TODO(#1951): operace podpisu protokolu po zápisu podpisu zavolá `RenderHandoverPdf::request($companyId, $protocolId)`.
+ * `PdfRenderer`, jako `RenderDocumentPdf` z #1452). Po podpisu ho pošle konzument události `handover_protocol.signed`
+ * ({@see RenderSignedHandoverProtocols}) jedním voláním {@see self::request()}.
  *
  * Render, uložení a záznam jsou společný krok s doklady ({@see StoreRenderedPdf}): soubor se uloží přes modul Files
  * mimo transakci jako soubor zakázky protokolu, pak akce zapíše řádek `handover_protocol_renders` a událost.

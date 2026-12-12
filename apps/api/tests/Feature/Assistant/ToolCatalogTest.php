@@ -113,6 +113,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Doklad bez zakázky přiřadí k zakázce téhož zákazníka `assign_document_to_job` (#1882), jen v režimu řemeslník.
  * Člověka nebo kontakt z věty řemeslníka zapíše `record_person` (#1563), jen v režimu řemeslník; zákazník data lidí nemění.
  * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
+ * Předávací protokol z věty řemeslníka připraví a upraví `draft_handover_protocol` (#1578), jen v režimu řemeslník.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -133,6 +134,7 @@ const MODE_TOOLS = [
         'create_job',
         'discard_draft',
         'draft_customer_message',
+        'draft_handover_protocol',
         'draft_quote',
         'forget_memory',
         'get_day_schedule',

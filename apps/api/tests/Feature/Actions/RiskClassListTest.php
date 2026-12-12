@@ -181,7 +181,7 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
-        // Předávací protokol (#279 díl 1, PR #1944): nepodepsaný protokol je za uživatele volný; zákazník nikdy (značky z PR #1944).
+        // Předávací protokol (#1944): koncept, úprava a zahození bez dopadu ven, volné pro uživatele firmy; zákazník protokol nezakládá.
         'App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\EditHandoverProtocol' => $people,
@@ -189,6 +189,8 @@ function approvedActionClasses(): array
         // (`system_required`).
         'App\Domain\HandoverProtocols\Actions\RecordHandoverRender' => $untilGranted,
         'App\Domain\HandoverProtocols\Actions\RecordHandoverRenderFailure' => $untilGranted,
+        // Podpis (#1951): třídu zvolila implementace podle dílu 1; podepsat smí jen člen firmy v aplikaci, to hlídá akce sama (ne zákazník, ne Bára).
+        'App\Domain\HandoverProtocols\Actions\SignHandoverProtocol' => $people,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
         // Oprava omylu v zakázce (zadání orchestrátora 8. 12. 2026): změna zákazníka mění, komu zakázka patří, jako ruční přepsání stavu; přejmenování je zápis bez dopadu ven jako založení.

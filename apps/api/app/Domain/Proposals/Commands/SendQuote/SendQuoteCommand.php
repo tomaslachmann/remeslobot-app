@@ -36,8 +36,10 @@ use Illuminate\Support\Str;
  * 21. 11. 2026: „Podpis vždy (Recommended)“; {@see SendQuote} nenese `GrantReplacesSignature`).
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), nabídka musí být jeho zakázky. Zákazník nabídky neposílá.
  *
- * TODO(#1530): po odeslání poslat zákazníkovi zprávu s odkazem do portálu v téže transakci ({@see self::execute()}),
- * text karty a věta souhlasu pak řeknou kanál; do té doby věta souhlasu říká, že zpráva neodešla.
+ * Platnost se ověří při vzniku karty i znovu při souhlasu: karta schválená až po konci platnosti nabídku neodešle.
+ *
+ * TODO(#1530): po odeslání poslat zákazníkovi zprávu s odkazem do portálu ({@see self::execute()}), text karty a věta
+ * souhlasu pak řeknou kanál; do té doby věta souhlasu říká, že zpráva neodešla.
  */
 final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
@@ -53,6 +55,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     private const string OUTCOME = 'Nabídka na %s (%s) je odeslaná%s. Zprávu s odkazem na ni zákazník zatím nedostal.';
 
     private const string CODE = 'invalid_payload';
+
+    /** Platnost uplynula; stejná věta při vzniku karty i při souhlasu. */
+    private const string LAPSED = 'Platnost nabídky už uplynula.';
 
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
     private const string QUOTE_GONE = 'Nabídka neexistuje.';
@@ -115,9 +120,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         }
         $revision = $quote->latestRevision();
         SendQuote::assertSendable($revision);
-        // Rozhodnuto implementací: nabídku s uplynulou platností karta neposílá, zákazník by ji nemohl přijmout.
-        if ($revision->lapsedOn(Company::current()->today())) {
-            throw new Rejection('quote_validity_lapsed', 'Platnost nabídky už uplynula.');
+        $lapsed = self::lapsed($revision);
+        if ($lapsed !== null) {
+            throw $lapsed;
         }
     }
 
@@ -132,14 +137,22 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     }
 
     /**
-     * TODO(#1530): po úspěšném odeslání zařadit zprávu s odkazem do portálu v téže transakci exekutoru. Očekávané rozhraní:
-     * `PortalMessages::send()` přijme nabídku (zákazník a zakázka z `JobCustomer::of($quote->job_id)`), šablonu „posílám
-     * nabídku“ s tvrzením `quote` a klíč `quote:{revision_id}:sent_message` a vrátí `PortalMessageOutcome`. Pořadí: zpráva,
-     * která neodejde (zákaz kontaktu, kanál nejde doručit), vrátí i odeslání verze (uložený bod a odmítnutí), aby nevznikla
-     * odeslaná verze bez zprávy (story #47, UC-1); karta pak ponese kanál jako `issue_invoice`.
+     * Platnost se ověří znovu: karta schválená po konci platnosti by odeslala nabídku, kterou zákazník nemůže přijmout
+     * (`SendQuote` sám platnost nehlídá). Smazaný koncept tu projde a odmítne ho až akce ({@see self::missingAggregate()}).
+     *
+     * TODO(#1530): po úspěšném odeslání poslat zprávu s odkazem do portálu přes `PortalMessages::send()` jako faktura
+     * a dobropis: zpráva běží v uloženém bodě a odeslání verze nikdy nevrací. Zpráva, která neodejde (zákaz kontaktu,
+     * kanál nejde doručit), nechá verzi odeslanou a věta souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review #1950);
+     * karta pak ponese kanál jako `issue_invoice`.
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
+        $quote = self::quote($command->input['quote_id'] ?? null);
+        $lapsed = $quote === null ? null : self::lapsed($quote->latestRevision());
+        if ($lapsed !== null) {
+            return Result::rejected($lapsed);
+        }
+
         return $this->actions->run($actor, SendQuote::fromApproved($command), $command->idempotencyKey, $command->signature);
     }
 
@@ -148,6 +161,12 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
         $quote = $input['quote_id'] ?? null;
 
         return is_string($quote) && $missing->concerns(Quote::class, $quote) ? new Rejection(self::CODE, self::QUOTE_GONE) : null;
+    }
+
+    /** Rozhodnuto implementací: nabídku s uplynulou platností karta neposílá, zákazník by ji nemohl přijmout. */
+    private static function lapsed(QuoteRevision $revision): ?Rejection
+    {
+        return $revision->lapsedOn(Company::current()->today()) ? new Rejection('quote_validity_lapsed', self::LAPSED) : null;
     }
 
     private static function quote(mixed $id): ?Quote

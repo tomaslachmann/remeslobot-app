@@ -59,7 +59,7 @@ it('dotaz z portálu (#274) pošle job tahu v režimu zákazník nad místností
     $customer = People::create($a, 'Jana Horáková', '+420777000111');
     $job = Jobs::create($a, $customer, 'Podlaha Horáková');
     $quote = CompanyActions::run($a, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($a, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($a, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $author = $customer;
     if ($viaContact) {
         $author = People::create($a, 'Petr Výbor', '+420777000222');

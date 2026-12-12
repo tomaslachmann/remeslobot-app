@@ -73,7 +73,7 @@ function discountOptionsQuote(Company $company, string $room, ?QuoteContent $con
     $person ??= (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $person), $content ?? Quotes::content()))->data['quote_id'];
     $draft?->__invoke($id);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
 
     return $id;
 }
@@ -99,7 +99,7 @@ function discountOptionsRevise(Company $company, string $id, bool $send): void
 {
     expect(CompanyActions::run($company, new EditQuote($id, 2, discountOptionsContent([['Pokládka vinylu', '20.000', 50000, 'non_payer', null]])))->ok())->toBeTrue();
     if ($send) {
-        expect(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
     }
 }
 

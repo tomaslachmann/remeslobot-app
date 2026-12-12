@@ -132,9 +132,9 @@ it('karta, kterou by odeslání odmítlo, nevznikne a Bára dostane důvod', fun
     }, 'Nabídku nejde odeslat, dokud u každé položky není jasná sazba DPH.'.QuoteSendCards::HINTS['quote_incomplete']],
     'uplynulá platnost' => [fn ($company, string $quote) => CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $company->today()->plusDays(-1), $quote])),
         'Platnost nabídky už uplynula.'.QuoteSendCards::HINTS['quote_validity_lapsed']],
-    'odeslaná verze' => [fn ($company, string $quote) => Quotes::run($company, new SendQuote($quote, 1)), 'Tahle verze už byla odeslána.'],
+    'odeslaná verze' => [fn ($company, string $quote) => Quotes::run($company, SendQuote::direct($quote, 1)), 'Tahle verze už byla odeslána.'],
     'přijatá nabídka' => [function ($company, string $quote) {
-        Quotes::run($company, new SendQuote($quote, 1));
+        Quotes::run($company, SendQuote::direct($quote, 1));
         Quotes::setState($company, $quote, Quote::ACCEPTED);
     }, 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.'.QuoteSendCards::HINTS['quote_closed']],
 ]);

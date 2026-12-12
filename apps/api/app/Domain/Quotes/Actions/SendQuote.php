@@ -32,13 +32,14 @@ use App\Support\Json\CanonicalJson;
  */
 final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
-    /**
-     * Přímé odeslání (`$approvedMessage` null): zařízení podepisuje obsah akce. Zprávu souhlasu předává jen
-     * {@see self::fromApproved()}; konstruktor zůstává veřejný kvůli přímému odeslání v testech nabídky.
-     *
-     * @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s kartou
-     */
-    public function __construct(public string $quoteId, public int $expectedVersion, public ?string $approvedMessage = null) {}
+    /** @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s kartou ({@see self::fromApproved()}) */
+    private function __construct(public string $quoteId, public int $expectedVersion, public ?string $approvedMessage = null) {}
+
+    /** Přímé odeslání: zařízení podepisuje obsah akce. */
+    public static function direct(string $quoteId, int $expectedVersion): self
+    {
+        return new self($quoteId, $expectedVersion);
+    }
 
     /**
      * Odeslání ze schválené karty `send_quote`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde

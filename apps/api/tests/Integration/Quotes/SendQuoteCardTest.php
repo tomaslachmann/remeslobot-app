@@ -40,6 +40,7 @@ use Tests\Support\Quotes;
  * | souhlas bez podpisu / s neplatným podpisem | nic neodejde |
  * | úprava konceptu mezi kartou a souhlasem (podpis k jiné verzi) | nic neodejde, návrh `failed` |
  * | koncept smazaný mezi kartou a souhlasem | nic neodejde, Bára dostane „Nabídka neexistuje.“ |
+ * | platnost uplyne mezi kartou a souhlasem | nic neodejde, návrh `failed`, Bára dostane „Platnost nabídky už uplynula.“ |
  * | verze s odhadem sazby, uplynulá platnost, odeslaná verze, přijatá nabídka, jiná verze, cizí nabídka, pole navíc, místnost jiného zákazníka | karta nevznikne s kódem odmítnutí |
  * | text, který neříká vstup | karta nevznikne |
  */
@@ -120,6 +121,19 @@ it('koncept smazaný mezi kartou a souhlasem: nic neodejde a Bára dostane důvo
         ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Nabídka neexistuje.');
 });
 
+it('souhlas po konci platnosti nabídku neodešle a řemeslník dostane důvod', function () {
+    $proposal = ($this->card)();
+    // Platnost uplyne mezi kartou a souhlasem.
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) Companies::find($this->company->id)->today()->plusDays(-1), $this->quote]));
+
+    ($this->approve)($proposal);
+
+    expect(($this->sent)())->toBeFalse()
+        ->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::DRAFT)
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Platnost nabídky už uplynula.');
+});
+
 it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) {
     $company = $this->company;
     $command = ($this->input)($prepare($company, $this->quote));
@@ -135,12 +149,12 @@ it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) 
     'cizí nabídka' => [fn () => ['quote_id' => Quotes::create(Companies::create('Svoboda'))], 'invalid_payload'],
     'jiná verze' => [fn () => ['expected_version' => 2], 'stale_version'],
     'odeslaná verze' => [function ($company, string $quote) {
-        Quotes::run($company, new SendQuote($quote, 1));
+        Quotes::run($company, SendQuote::direct($quote, 1));
 
         return ['expected_version' => 2];
     }, 'quote_already_sent'],
     'přijatá nabídka' => [function ($company, string $quote) {
-        Quotes::run($company, new SendQuote($quote, 1));
+        Quotes::run($company, SendQuote::direct($quote, 1));
         Quotes::setState($company, $quote, Quote::ACCEPTED);
 
         return ['expected_version' => 2];

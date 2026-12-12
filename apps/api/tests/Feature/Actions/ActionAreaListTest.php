@@ -11,6 +11,7 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
@@ -70,6 +71,7 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     // takže šablona povolení oblasti nedostane a jde dál na kartu.
     'šablona termínů' => AppointmentsArea::class,
     'šablona o penězích' => MoneyArea::class,
+    'šablona o částce a splatnosti faktury' => InvoiceFactsArea::class,
     'šablona zpráv' => MessagesArea::class,
 ]);
 

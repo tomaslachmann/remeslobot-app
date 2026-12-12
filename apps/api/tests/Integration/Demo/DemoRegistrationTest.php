@@ -68,7 +68,10 @@ function demoAgreements(string $company): array
     ));
 }
 
-const DEMO_DEFAULT_AGREEMENTS = [['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'appointments'], 'default']];
+const DEMO_DEFAULT_AGREEMENTS = [
+    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'appointments'], 'default'],
+    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'invoice_facts'], 'default'],
+];
 
 function demoUserName(string $user): ?string
 {
@@ -82,7 +85,7 @@ it('místní registrace založí Josefa Nováka s podlahářskou firmou a rozhov
 
     expect(demoUserName($account['user']))->toBe('Josef Novák')
         ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3])
-        ->and(demoAgreements($account['company']))->toBe(DEMO_DEFAULT_AGREEMENTS);
+        ->and(demoAgreements($account['company']))->toEqualCanonicalizing(DEMO_DEFAULT_AGREEMENTS);
     $this->withToken($account['token'])->getJson('/api/companies/'.$account['company'])->assertOk()->assertJsonPath('name', 'Podlahy Josef Novák');
     $brief = CompanyContext::run($account['company'], fn () => app(TurnContext::class)->companyBrief(Company::current()));
     expect($brief)->toStartWith("Firma: Podlahy Josef Novák\nObor: podlahy\n\nParťák:")
@@ -107,7 +110,7 @@ it('skutečná registrace mimo pojistku zůstane se zástupným názvem a bez uk
     $this->withToken($token)->getJson("/api/companies/{$company}")->assertOk()->assertJsonPath('name', 'Moje firma');
     expect(demoUserName($user))->toBeNull()
         ->and(DemoCompany::records($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0])
-        ->and(demoAgreements($company))->toBe(DEMO_DEFAULT_AGREEMENTS);
+        ->and(demoAgreements($company))->toEqualCanonicalizing(DEMO_DEFAULT_AGREEMENTS);
 })->with([
     'produkce s falešnou SMS' => ['production', 'fake'],
     'test s falešnou SMS' => ['testing', 'fake'],

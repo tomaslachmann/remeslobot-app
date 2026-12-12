@@ -47,17 +47,19 @@ use Carbon\CarbonImmutable;
  * `assistant` (zeď 22–06, tiché hodiny, strop). Rozhodnutí zakladatele 3. 11. 2026 (review
  * #186): „Kód podle vzniku“.
  *
- * Nepovinný `channel` je kanál, o který si zákazník řekl („napište mi SMS“); pozná to model,
- * návrh ho jen nese (šev pro #104, moje rozhodnutí (implementace)).
+ * Nepovinný `channel` je kanál na přání zákazníka nebo řemeslníka („napište mi SMS“, #1593); pozná to model,
+ * návrh ho jen nese a karta ho ukáže. Odejde jen jím, a jen když jím jde zprávu při odeslání doručit (`$reachableOnly`),
+ * jinak hranice vrátí odmítnutí `unreachable_channel` a návrh skončí `failed`.
  *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
  * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
- * skončí `failed`. Zpráva za řemeslníka (původ `tradesman`) bez vstupu a bez kanálu jde člověku, který ještě
- * nenapsal, na jeho zapsaný kontakt ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy
- * poslat na kontakt to nedava smysl jinak.“); původ jinak (Hlídač, rozhovor) první zprávu dál nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt
+ * ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
+ * jinak.“), když její původ doložil tah karty: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy (Doporučeno)“). Původ, který
+ * tah nedoložil (karta bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
  * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
@@ -100,13 +102,14 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
      *
      * @param  array<string, mixed>  $reply  odpověď v tvaru obsahu `$content` (bez něj v tvaru `reply_customer`)
      * @param  string|null  $content  obsah odpovědi z registru ({@see ReplyContents}); `null` = napsaná odpověď
+     * @param  string|null  $channel  kanál na přání (#1593); `null` = výchozí pravidlo kanálu
      */
-    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId, ?string $content = null): CommandCall
+    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId, ?string $content = null, ?string $channel = null): CommandCall
     {
         $claims = JsonObjects::listed($reply['claims'] ?? null);
         $stored = $claims === [] ? $reply : [...$reply, 'claims' => JsonObjects::canonicalUuids($claims)];
 
-        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId, ...($content === null ? [] : ['content' => $content])]);
+        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId, ...($content === null ? [] : ['content' => $content]), ...($channel === null ? [] : ['channel' => $channel])]);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -161,10 +164,13 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
-        $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
+        $turnId = $this->turnOf($command->proposalId);
+        $origin = $this->allowedIn($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
-        $first = $origin === InitiatedBy::Tradesman && $input['reply_to_input_id'] === null && ! isset($input['channel'])
+        $first = $origin === $this->turnAllowed($turnId) && $input['reply_to_input_id'] === null && ! isset($input['channel'])
             ? $this->contact->firstChannel($command->subject->id) : null;
+        // Kanál na přání (#1593) i první zpráva na zapsaný kontakt (#1926) jdou jen kanálem, kterým zpráva teď dojde.
+        $via = $input['channel'] ?? $first;
 
         return $this->outbox->send(
             $actor,
@@ -173,8 +179,8 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
-            $input['channel'] ?? $first,
-            reachableOnly: $first !== null,
+            $via,
+            reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
     }
@@ -268,18 +274,24 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         return app(ReplyContents::class)->get(is_string($content) ? $content : self::WRITTEN);
     }
 
-    /** Tvrzený původ, pokud ho dovolí tah návrhu; jinak `assistant` (nejpřísnější hranice). */
-    private function origin(InitiatedBy $claimed, string $proposalId, ?string $replyTo): InitiatedBy
+    /** Tah, který návrh `$proposalId` založil, nebo `null`. */
+    private function turnOf(string $proposalId): ?string
     {
         $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
 
-        return $this->allowedIn(is_string($turnId) ? $turnId : null, $claimed, $replyTo);
+        return is_string($turnId) ? $turnId : null;
     }
 
-    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
+    /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
+    private function turnAllowed(?string $turnId): ?InitiatedBy
+    {
+        return $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
+    }
+
+    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; jinak `assistant` (nejpřísnější hranice). */
     private function allowedIn(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
     {
-        $allowed = $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
+        $allowed = $this->turnAllowed($turnId);
 
         return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
     }

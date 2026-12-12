@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
@@ -135,13 +136,13 @@ final class InvoiceCardInput
      */
     public static function defaultChannel(Document $draft): ?string
     {
-        return app(PortalMessages::class)->defaultChannel($draft);
+        return app(PortalMessages::class)->defaultChannel(PortalMessageRecipient::ofDocument($draft));
     }
 
     /** Proč faktura z konceptu neodejde ({@see PortalMessageOutcome}). */
     private static function unsentReason(Document $draft): string
     {
-        return app(PortalMessages::class)->unsentReason($draft);
+        return app(PortalMessages::class)->unsentReason(PortalMessageRecipient::ofDocument($draft));
     }
 
     /**

@@ -246,6 +246,7 @@ function templateAreasBeforeExplicit(): array
         'invoice_issued' => [null, 'money', null, ['execute']],
         'credit_note_issued' => [null, 'money', null, ['execute']],
         'quote_sent' => [null, 'money', null, ['execute']],
+        'handover_protocol_signed' => [null, 'messages', null, ['execute']],
         'handoff' => ['messages', 'messages', 'propose', ['execute']],
         'reply_pending' => ['messages', 'messages', 'propose', ['execute']],
         'principal_will_reply' => ['messages', 'messages', 'propose', ['execute']],

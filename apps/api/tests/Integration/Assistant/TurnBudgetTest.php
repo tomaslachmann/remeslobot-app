@@ -258,7 +258,7 @@ it('zákazník: odpověď, která vyčerpá strop útraty tahu, odejde a šablon
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
     // Kontrola tvrzení je volání stranou: do stropu tahu nepatří a odpověď po ní odejde.
     FakeModel::swap([
-        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Řemeslník se vám ozve.', 'claims' => []], id: 'call_reply', usage: costing(budgetDefault())),
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Řemeslník se vám ozve.', 'claims' => [], 'channel' => null], id: 'call_reply', usage: costing(budgetDefault())),
         ReplyTurns::checkPasses(),
     ]);
 

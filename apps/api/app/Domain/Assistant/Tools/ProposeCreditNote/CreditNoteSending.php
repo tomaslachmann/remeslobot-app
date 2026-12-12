@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ProposeCreditNote;
 
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
@@ -40,9 +41,10 @@ final class CreditNoteSending
     public static function input(Document $invoice): array
     {
         $messages = app(PortalMessages::class);
-        $channel = $messages->defaultChannel($invoice);
+        $recipient = PortalMessageRecipient::ofDocument($invoice);
+        $channel = $messages->defaultChannel($recipient);
 
-        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $messages->unsentReason($invoice) : null]];
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $messages->unsentReason($recipient) : null]];
     }
 
     /**

@@ -181,7 +181,7 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
-        // Předávací protokol (#279 díl 1, PR #1944): nepodepsaný nic neposílá a jde zahodit, Bára ho za řemeslníka založí rovnou, zákazník ne.
+        // Předávací protokol (#1944): koncept, úprava a zahození bez dopadu ven, volné pro uživatele firmy; zákazník protokol nezakládá.
         'App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\EditHandoverProtocol' => $people,

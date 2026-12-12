@@ -30,6 +30,7 @@ use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
@@ -53,7 +54,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
  * zákazníkovi se zákazem kontaktu, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
- * nástroj nenabízí ({@see offered()}). Místnost bez příchozí zprávy nemá kam psát. Pokusy hlídá šev podle kanálu
+ * nástroj nenabízí ({@see offered()}). Zákazníkovi, který ještě nenapsal, jde zpráva na zapsaný kontakt (#1936). Pokusy hlídá šev podle kanálu
  * ({@see WatcherMessageChannel}): nález a jeden další pokus; když dojdou, tah nekončí a Bára se může zeptat řemeslníka.
  *
  * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu
@@ -162,10 +163,11 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     }
 
     /**
-     * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, subjekt nemá zákazníka s místností, do
-     * které jde odepsat, nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu, stejná jako pro
-     * bránu ({@see person()}); kanál scénáře je kanál poslední příchozí zprávy místnosti, stejně jako v rozhovoru kanál
-     * vstupu tahu (odchozí zprávy pak posílají jeho kanálem psané odpovědi). Časová osa se bere z kontejneru až při
+     * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, subjekt nemá zákazníka, kterému jde napsat,
+     * nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu, stejná jako pro bránu ({@see person()});
+     * kdo ještě nenapsal, dostane ji na zapsaný kontakt ({@see TemplateDraft::reachableFocus()}, #1936). Kanál scénáře je
+     * kanál poslední příchozí zprávy místnosti, stejně jako v rozhovoru kanál vstupu tahu (odchozí zprávy pak posílají
+     * jeho kanálem psané odpovědi); bez příchozí zprávy kanál první zprávy ({@see PersonContact::firstChannel()}). Časová osa se bere z kontejneru až při
      * volání, nástroj žije celý běh workeru.
      */
     private function draft(ToolCall $call, ToolRun $run): Draft|Malformed|ToolOutcome
@@ -175,10 +177,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($turn->companyId, function () use ($turn, $call): CheckedTextScope|ToolOutcome {
-            $focus = $this->focus($turn);
+        $scope = CompanyContext::run($turn->companyId, function () use ($run, $turn, $call): CheckedTextScope|ToolOutcome {
+            $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
-            $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null);
+            $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null) ?? app(PersonContact::class)->firstChannel($room);
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }

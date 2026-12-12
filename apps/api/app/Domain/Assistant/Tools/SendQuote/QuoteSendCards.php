@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
@@ -16,7 +17,8 @@ use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Karty „Poslat nabídku?“ (`send_quote`, #1531) na subjektu tahu: založení nad poslední verzí nabídky a stažení karty,
+ * Karty „Poslat nabídku?“ (`send_quote`, #1531) na subjektu tahu: založení nad poslední verzí nabídky s kanálem, kterým
+ * po souhlasu odejde odkaz zákazníkovi ({@see QuoteSentMessage::input()}, #1530), a stažení karty,
  * kterou nová verze konceptu předběhla. Na jednu nabídku čeká nejvýš jedna karta: nová nahradí čekající
  * (`REPLACING quote_id`, {@see CommandCards}), stejná nevznikne podruhé. Karta, kterou by odeslání odmítlo, nevznikne
  * a Bára dostane důvod a co s ním ({@see self::HINTS}).
@@ -47,7 +49,7 @@ final readonly class QuoteSendCards
 
     private const string FAILED = 'Karta k odeslání nabídky nešla založit';
 
-    public function __construct(private CommandCards $cards, private SendQuoteCommand $command) {}
+    public function __construct(private CommandCards $cards, private SendQuoteCommand $command, private QuoteSentMessage $message) {}
 
     /** Karta odeslání nabídky `$quoteId` v její dnešní verzi s textem karty pro model, nebo proč nevznikla. */
     public function raise(ToolCall $call, ToolRun $run, string $quoteId): ToolOutcome
@@ -58,7 +60,7 @@ final readonly class QuoteSendCards
             if ($quote === null) {
                 return ToolOutcome::error(self::NOT_PROPOSED.self::NO_QUOTE);
             }
-            $input = ['quote_id' => $quote->id, 'expected_version' => $quote->version];
+            $input = ['quote_id' => $quote->id, 'expected_version' => $quote->version, ...$this->message->input($quote)];
             try {
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {

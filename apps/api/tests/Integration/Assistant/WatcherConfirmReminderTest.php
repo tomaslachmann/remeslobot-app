@@ -268,6 +268,7 @@ it('„pořád ověřuju“ čeká na ráno a zákazník mezitím navrhne jiný 
 });
 
 it('zprávu k termínu bez strany v klíči přeověření čekajícího termínu nechá být', function () {
+    Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     $message = new RoomMessage(['idempotency_key' => AppointmentMessageKey::of('turn:call', $id)]);

@@ -10,6 +10,7 @@ use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\RecordHandoverRender;
+use App\Domain\HandoverProtocols\Actions\RecordHandoverRenderFailure;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Pdf\HandoverPdf;
 use App\Domain\HandoverProtocols\Pdf\RenderHandoverPdf;
@@ -25,6 +26,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
@@ -38,7 +40,10 @@ use Tests\Support\People;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | protokol je podepsaný | vznikne PDF s prací, výhradami, fotkami a podpisem; soubor zakázky, řádek renderu, událost bez obsahu |
+ * | protokol je podepsaný | vznikne PDF se stranami jako u dokladu, prací, výhradami, fotkami a podpisem; soubor zakázky, řádek renderu, událost bez obsahu |
+ * | fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru) | PDF vznikne bez ní s viditelnou poznámkou |
+ * | podpis, který PDF vložit neumí, nebo soubor čekající na kontrolu virů | render selže k opakování, nic se neuloží |
+ * | okno údržby kontroly virů | job se vrátí do fronty a po něm doběhne |
  * | opakovaný job | nic se nezdvojí |
  * | protokol není podepsaný | PDF nevzniká; akce i databáze zápis renderu odmítnou |
  * | render PDF selže, pokusy došly | log, jedna událost k ručnímu ověření a jedno oznámení u zakázky |
@@ -81,7 +86,8 @@ beforeEach(function () {
         ->withHeader('Accept', 'application/json')->get("/api/companies/{$companyId}/handover-protocols/{$protocol}/pdf");
 });
 
-it('podepsaný protokol: PDF s prací, výhradami, fotkami a podpisem jako soubor zakázky, řádek renderu a událost bez obsahu', function () {
+it('podepsaný protokol: PDF se stranami jako u dokladu, prací, výhradami, fotkami a podpisem jako soubor zakázky, řádek renderu a událost bez obsahu', function () {
+    DocumentDrafts::withDocumentDetails($this->company);
     [$first, $second] = [($this->file)(FileFixtures::png('a')), ($this->file)(FileFixtures::png('b'))];
     $id = ($this->protocol)([$second, $first]);
     ($this->sign)($id, ($this->file)(FileFixtures::png('podpis')));
@@ -94,9 +100,12 @@ it('podepsaný protokol: PDF s prací, výhradami, fotkami a podpisem jako soubo
         ->and($source->template)->toBe(resource_path('typst/handover'))
         ->and($source->createdAt->format(DATE_ATOM))->toBe('2026-12-12T15:30:00+00:00')
         ->and($source->data)->toBe([
-            'title' => 'Předávací protokol', 'company' => $this->company->name, 'job' => 'Koupelna Nováková', 'customer' => 'Jana Nováková',
+            'title' => 'Předávací protokol',
+            'company' => ['name' => $this->company->name, 'street' => 'Dlouhá 12', 'city' => "110\u{00A0}00 Praha", 'country' => null, 'ico' => '12345678', 'dic' => 'CZ12345678'],
+            'job' => 'Koupelna Nováková',
+            'customer' => ['name' => 'Jana Nováková', 'street' => '', 'city' => '', 'country' => null, 'ico' => null, 'dic' => null],
             'signed' => "12.\u{00A0}12.\u{00A0}2026", 'work' => 'Obklad koupelny a nová baterie.', 'reservations' => 'Spára u vany se dodělá.',
-            'photos' => ['photo-01.png', 'photo-02.png'], 'signature' => 'signature.png',
+            'photos' => ['photo-01.png', 'photo-02.png'], 'photo_notes' => [], 'signature' => 'signature.png',
         ])
         ->and($source->attachments)->toBe(['photo-01.png' => FileFixtures::png('b'), 'photo-02.png' => FileFixtures::png('a'), 'signature.png' => FileFixtures::png('podpis')])
         ->and($state['renders'])->toHaveCount(1)
@@ -144,11 +153,17 @@ it('render zapíše jen systém a jen soubor zakázky protokolu se sedícím oti
     $id = ($this->protocol)();
     ($this->sign)($id, ($this->file)(FileFixtures::png('podpis')));
     $file = ($this->file)('%PDF-ruční');
-    $record = fn (string $sha, ?Actor $actor = null) => app(Actions::class)->run($actor ?? Actor::system($this->company->id), new RecordHandoverRender($id, $file, $sha, str_repeat('a', 64), 'fake'));
+    $record = fn (string $sha, ?Actor $actor = null, string $template = 'a') => app(Actions::class)
+        ->run($actor ?? Actor::system($this->company->id), new RecordHandoverRender($id, $file, $sha, str_repeat($template, 64), 'fake'));
 
     expect($record(hash('sha256', '%PDF-jiné'))->rejectionCode(''))->toBe('render_file_mismatch')
         ->and($record(hash('sha256', '%PDF-ruční'), $this->tradesman)->rejectionCode(''))->toBe('system_required')
         ->and(($this->state)()['renders'])->toBe([]);
+
+    // Druhý zápis (jiná verze šablony mezi pokusy) vrátí první řádek a událost nezdvojí.
+    $first = $record(hash('sha256', '%PDF-ruční'))->data;
+    expect($record(hash('sha256', '%PDF-ruční'), template: 'b')->data)->toBe($first)
+        ->and(($this->state)()['renders'])->toHaveCount(1)->and(($this->state)()['events'])->toHaveCount(1);
 });
 
 it('pokusy došly: chyba do logu, jedna událost k ručnímu ověření a jedno oznámení u zakázky; hotový render nedostane nic', function () {
@@ -173,15 +188,53 @@ it('pokusy došly: chyba do logu, jedna událost k ručnímu ověření a jedno 
     $this->fake->fails = false;
     ($this->render)($id);
     $job->failed(null);
-    expect($notices())->toHaveCount(1)->and(($this->state)()['events'])->toHaveCount(2);
+    $after = app(Actions::class)->run(Actor::system($this->company->id), new RecordHandoverRenderFailure($id, 3, 'render_failed'));
+    expect($notices())->toHaveCount(1)->and(($this->state)()['events'])->toHaveCount(2)->and($after->data['job_id'])->toBeNull();
 });
 
-it('fotka nebo podpis v podobě, kterou PDF neumí vložit, render selže k opakování a ručnímu ověření', function () {
-    $id = ($this->protocol)([($this->file)('%PDF-1.7 místo fotky')]);
+it('fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru), PDF vynechá s viditelnou poznámkou; ostatní fotky a podpis zůstanou', function () {
+    $heic = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic".str_repeat("\0", 32);
+    $id = ($this->protocol)([($this->file)(FileFixtures::png('a')), ($this->file)($heic), ($this->file)('%PDF-1.7 místo fotky')]);
     ($this->sign)($id, ($this->file)(FileFixtures::png('podpis')));
 
-    expect(fn () => ($this->render)($id))->toThrow(RenderFailed::class)
+    ($this->render)($id);
+
+    expect($this->fake->rendered[0]->data)->toMatchArray(['photos' => ['photo-01.png'], 'signature' => 'signature.png', 'photo_notes' => [
+        'Fotku č. 2 se nepodařilo vložit do PDF: je ve formátu, který PDF neumí zobrazit. Fotka zůstává uložená u zakázky.',
+        'Fotku č. 3 se nepodařilo vložit do PDF: je ve formátu, který PDF neumí zobrazit. Fotka zůstává uložená u zakázky.',
+    ]])
+        ->and(array_keys($this->fake->rendered[0]->attachments))->toBe(['photo-01.png', 'signature.png'])
+        ->and(($this->state)()['renders'])->toHaveCount(1);
+});
+
+it('podpis, který PDF vložit neumí, a fotka čekající na kontrolu virů: render selže k opakování a nic neuloží', function () {
+    $unsigned = ($this->protocol)();
+    ($this->sign)($unsigned, ($this->file)('%PDF-1.7 místo podpisu'));
+    $pending = app(Files::class)->storeIncoming(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('čeká')), 'job', $this->job, 'communication');
+    $scanning = ($this->protocol)([$pending]);
+    ($this->sign)($scanning, ($this->file)(FileFixtures::png('podpis')));
+
+    expect(fn () => ($this->render)($unsigned))->toThrow(RenderFailed::class, 'Podpis předávacího protokolu nejde vložit do PDF.')
+        ->and(fn () => ($this->render)($scanning))->toThrow(RenderFailed::class, 'ještě čeká na kontrolu virů')
+        ->and($this->fake->rendered)->toBe([])
         ->and(($this->state)())->toBe(['renders' => [], 'pdfs' => [], 'events' => []]);
+});
+
+it('v okně údržby kontroly virů se job vrátí do fronty a po něm doběhne', function () {
+    config(['files.maintenance.enabled' => true, 'files.maintenance.start' => '01:00', 'files.maintenance.minutes' => 30, 'files.maintenance.timezone' => 'Europe/Prague']);
+    $this->travelTo(now('Europe/Prague')->setTime(12, 0));
+    $id = ($this->protocol)();
+    ($this->sign)($id, ($this->file)(FileFixtures::png('podpis')));
+    $job = new RenderHandoverPdf($this->company->id, $id);
+    $this->travelTo(now('Europe/Prague')->setTime(1, 10)->addDay());
+
+    app()->call([$job->withFakeQueueInteractions(), 'handle']);
+    $job->assertReleased(delay: 20 * 60);
+    expect(($this->state)()['renders'])->toBe([])->and($this->fake->rendered)->toBe([]);
+
+    $this->travel(21)->minutes();
+    ($this->render)($id);
+    expect(($this->state)()['renders'])->toHaveCount(1);
 });
 
 it('člen firmy čte uložené PDF; nepodepsaný, bez renderu, cizí firma i cizí protokol jsou 404', function () {
@@ -219,17 +272,19 @@ it('řádek renderu nejde změnit ani smazat a cizí firma ho nevidí', function
     expect(CompanyContext::run($other->id, fn () => DB::table('handover_protocol_renders')->count()))->toBe(0);
 });
 
-it('šablona se skutečným Typstem: PDF/A s prací, výhradami, fotkami a podpisem', function () {
+it('šablona se skutečným Typstem: PDF/A se stranami, prací, výhradami, fotkami, poznámkou k nevložené fotce a podpisem', function () {
+    DocumentDrafts::withDocumentDetails($this->company);
     // Platné PNG 1 × 1 (`FileFixtures::png` má poškozené CRC, které Typst nedekóduje); data za IEND dekodér přeskočí.
     $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', true);
-    $id = ($this->protocol)([($this->file)($png.'fotka')]);
+    $id = ($this->protocol)([($this->file)($png.'fotka'), ($this->file)('%PDF-1.7 místo fotky')]);
     ($this->sign)($id, ($this->file)($png.'podpis'));
     $source = app(HandoverPdf::class)->source($this->company->id, $id) ?? throw new RuntimeException('Zdroj PDF nevznikl.');
 
     $pdf = app(TypstRenderer::class)->render($source);
 
     expect(Poppler::flat(Poppler::text($pdf)))->toContain(
-        'Předávací protokol', 'Koupelna Nováková', 'Zákazník', 'Jana Nováková', 'PŘEDANÁ PRÁCE', 'Obklad koupelny a nová baterie.',
-        'VÝHRADY', 'Spára u vany se dodělá.', 'FOTKY', 'PODPIS ZÁKAZNÍKA', 'Podepsáno 12. 12. 2026',
+        'Předávací protokol', 'Koupelna Nováková', 'ZHOTOVITEL', 'IČO 12345678', 'Dlouhá 12', 'ZÁKAZNÍK', 'Jana Nováková',
+        'PŘEDANÁ PRÁCE', 'Obklad koupelny a nová baterie.', 'VÝHRADY', 'Spára u vany se dodělá.', 'FOTKY', 'Fotku č. 2 se nepodařilo vložit do PDF',
+        'PODPIS ZÁKAZNÍKA', 'Podepsáno 12. 12. 2026',
     )->and(Poppler::run($pdf, 'pdfinfo'))->toContain('PDF version:');
 });

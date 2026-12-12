@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Domain\Documents\Rendering;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Pdf\PdfRenderer;
+use App\Domain\Documents\Pdf\RenderFailed;
+use App\Domain\Files\FileRejected;
+use App\Domain\Files\Files;
+use App\Domain\Files\Scanning\MaintenanceWindow;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Společný krok jobu renderu PDF (#1452, sjednoceno v #1952) pro každý {@see PdfRenderTarget}: render, uložení přes
+ * modul Files mimo transakci a akce záznamu renderu. Opakování nic nezdvojí: cíl s hotovým renderem dá `null` zdroj,
+ * stejné PDF (render je deterministický) Files vrátí jako tentýž soubor a akce s klíčem cíle druhý řádek nezapíše.
+ * Jen když se mezi pokusy změní verze šablony a dva pokusy běží souběžně, zůstane soubor druhého pokusu bez řádku
+ * renderu (platí první zápis); je to soubor předmětu s jeho třídou uchování, nic na něj neodkazuje.
+ * V nočním okně údržby kontroly virů vrátí, za kolik sekund to zkusit znovu; job se tím vrátí do fronty.
+ */
+final readonly class StoreRenderedPdf
+{
+    public function __construct(private PdfRenderer $renderer, private Files $files, private Actions $actions) {}
+
+    /**
+     * @return int|null za kolik sekund to zkusit znovu (okno údržby), jinak `null`
+     *
+     * @throws RenderFailed|Rejection
+     */
+    public function run(PdfRenderTarget $target): ?int
+    {
+        if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
+            return $wait;
+        }
+        $source = $target->source();
+        if ($source === null) {
+            return null;
+        }
+        $pdf = $this->renderer->render($source);
+        [$subjectType, $subjectId, $retention] = $target->storedAs();
+        $system = Actor::system($target->renderCompanyId());
+        $stream = fopen('php://temp', 'r+b') ?: throw new RenderFailed('PDF nejde připravit k uložení.');
+        try {
+            fwrite($stream, $pdf);
+            rewind($stream);
+            $fileId = $this->files->storeTrusted($system, $stream, $subjectType, $subjectId, $retention);
+        } catch (FileRejected $rejected) {
+            if ($rejected->reasonCode !== FileRejected::MAINTENANCE) {
+                throw $rejected;
+            }
+            $wait = $rejected->data['retry_after'] ?? null;
+
+            return is_int($wait) ? $wait : 60;
+        } finally {
+            fclose($stream);
+        }
+        $record = $target->recordRender($fileId, hash('sha256', $pdf), $source->templateVersion(), $this->renderer->version());
+        $result = $this->actions->run($system, $record, $target->recordKey());
+        if (! $result->ok()) {
+            throw new Rejection($result->rejectionCode('render_record_failed'), $result->reason ?? 'Render PDF nejde zapsat.');
+        }
+
+        return null;
+    }
+
+    /**
+     * Pro akce záznamu renderu: do neměnného řádku jde jen soubor předmětu `$subjectType`/`$subjectId` s otiskem,
+     * který sedí s uloženým obsahem. Volá se v kontextu firmy.
+     *
+     * @param  string  $reason  text odmítnutí pro daný cíl
+     *
+     * @throws Rejection
+     */
+    public static function assertStored(string $fileId, string $sha256, string $subjectType, string $subjectId, string $reason): void
+    {
+        $stored = DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->where('files.id', $fileId)->where('files.subject_type', $subjectType)->where('files.subject_id', $subjectId)
+            ->value('file_objects.sha256');
+        if (! is_string($stored) || ! hash_equals($stored, $sha256)) {
+            throw new Rejection('render_file_mismatch', $reason);
+        }
+    }
+}

@@ -6,27 +6,34 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
+use App\Domain\Documents\Printing\PrintedParty;
 use App\Domain\Documents\Printing\Typeset;
+use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Files\Files;
+use App\Domain\Files\ScanStatus;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use DateTimeImmutable;
-use finfo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Zdroj PDF podepsaného předávacího protokolu (#1952) pro stávající render dokladů (port `PdfRenderer`, #1448):
- * šablona `resources/typst/handover` se společnými částmi tištěných dokumentů, data (firma, zakázka, zákazník,
- * den podpisu, práce, výhrady) a fotky s podpisem jako přílohy, které šablona vloží jako obrázky. Čas vzniku PDF
- * je čas podpisu, takže tentýž protokol dá vždy tytéž bajty.
+ * šablona `resources/typst/handover` se společnými částmi tištěných dokumentů, data (zhotovitel a zákazník jako
+ * strany dokladu, zakázka, den podpisu, práce, výhrady) a fotky s podpisem jako přílohy, které šablona vloží jako
+ * obrázky. Čas vzniku PDF je čas podpisu, takže tentýž protokol dá vždy tytéž bajty.
+ *
+ * Fotku, kterou PDF vložit neumí (HEIC z iPhonu, soubor jiného typu, obsah skrytý kontrolou virů), PDF vynechá
+ * s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
+ * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů (job to zkusí znovu).
  */
 final readonly class HandoverPdf
 {
-    /** Obrázky, které šablona umí vložit, podle typu obsahu (identifikátor MIME, ne jazyk). */
-    private const array IMAGE_EXTENSIONS = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'image/svg+xml' => 'svg'];
+    /** Obrázky, které šablona umí vložit, podle typu obsahu z modulu Files (identifikátor MIME, ne jazyk). */
+    private const array IMAGE_EXTENSIONS = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
     private const string SIGNATURE = 'signature';
 
@@ -35,7 +42,7 @@ final readonly class HandoverPdf
     /**
      * Zdroj PDF, nebo `null`, když protokol není podepsaný nebo už PDF má.
      *
-     * @throws RenderFailed fotka nebo podpis nejde přečíst (třeba ještě čeká na kontrolu virů) nebo ho šablona neumí vložit
+     * @throws RenderFailed soubor ještě čeká na kontrolu virů nebo nejde přečíst, podpis nejde vložit
      */
     public function source(string $companyId, string $protocolId): ?PdfSource
     {
@@ -45,17 +52,17 @@ final readonly class HandoverPdf
         }
         [$data, $files, $signedAt] = $printed;
         $attachments = [];
-        $data['photos'] = [];
-        foreach ($files as $name => [$fileId, $subjectType, $subjectId]) {
-            $bytes = $this->bytes(Actor::system($companyId), $fileId, $subjectType, $subjectId);
-            $file = $name.'.'.self::extension($bytes);
-            $attachments[$file] = $bytes;
+        $photos = [];
+        foreach ($files as $name => [$fileId, $subjectType, $subjectId, $extension]) {
+            $file = $name.'.'.$extension;
+            $attachments[$file] = $this->bytes(Actor::system($companyId), $fileId, $subjectType, $subjectId);
             if ($name === self::SIGNATURE) {
                 $data[self::SIGNATURE] = $file;
             } else {
-                $data['photos'][] = $file;
+                $photos[] = $file;
             }
         }
+        $data['photos'] = $photos;
 
         return new PdfSource(resource_path('typst/handover'), $data, $attachments, $signedAt);
     }
@@ -63,7 +70,9 @@ final readonly class HandoverPdf
     /**
      * Data tisku, soubory k vložení (fotky v pořadí protokolu, podpis poslední) a čas podpisu; v kontextu firmy.
      *
-     * @return array{array<string, string|null>, array<string, array{string, string, string}>, DateTimeImmutable}|null
+     * @return array{array<string, mixed>, array<string, array{string, string, string, string}>, DateTimeImmutable}|null
+     *
+     * @throws RenderFailed
      */
     private static function printed(string $protocolId): ?array
     {
@@ -76,29 +85,64 @@ final readonly class HandoverPdf
         $job = Job::query()->findOrFail($protocol->job_id);
         $named = [];
         foreach ($protocol->photoFileIds() as $index => $id) {
-            $named[sprintf('photo-%02d', $index + 1)] = $id;
+            $named[$index + 1] = $id;
         }
         $named[self::SIGNATURE] = $protocol->signature_file_id;
-        $subjects = DB::table('files')->whereIn('id', array_values($named))->get(['id', 'subject_type', 'subject_id'])->keyBy('id');
+        $stored = DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->whereIn('files.id', array_values($named))
+            ->get(['files.id', 'files.subject_type', 'files.subject_id', 'file_objects.mime', 'file_objects.scan_status'])->keyBy('id');
         $files = [];
+        $notes = [];
         foreach ($named as $name => $id) {
-            $subject = $subjects->get($id);
-            if (! is_string($subject?->subject_type) || ! is_string($subject->subject_id)) {
+            $row = $stored->get($id);
+            if (! is_string($row?->subject_type) || ! is_string($row->subject_id) || ! is_string($row->scan_status)) {
                 throw new RenderFailed('Soubor předávacího protokolu chybí.');
             }
-            $files[$name] = [$id, $subject->subject_type, $subject->subject_id];
+            $scan = ScanStatus::from($row->scan_status);
+            if ($scan === ScanStatus::Pending) {
+                throw new RenderFailed('Fotka nebo podpis předávacího protokolu ještě čeká na kontrolu virů.');
+            }
+            $extension = $scan->hidesContent() ? null : (is_string($row->mime) ? self::IMAGE_EXTENSIONS[$row->mime] ?? null : null);
+            if ($extension === null && $name === self::SIGNATURE) {
+                throw new RenderFailed('Podpis předávacího protokolu nejde vložit do PDF.');
+            }
+            if ($extension === null) {
+                $notes[] = $scan->hidesContent()
+                    ? "Fotku č. {$name} se nepodařilo vložit do PDF."
+                    : "Fotku č. {$name} se nepodařilo vložit do PDF: je ve formátu, který PDF neumí zobrazit. Fotka zůstává uložená u zakázky.";
+
+                continue;
+            }
+            $files[is_int($name) ? sprintf('photo-%02d', $name) : $name] = [$id, $row->subject_type, $row->subject_id, $extension];
         }
+        $customer = Person::query()->with('identifiers')->find($job->customer_person_id);
         $data = [
             'title' => 'Předávací protokol',
-            'company' => $company->name,
+            'company' => PrintedParty::of(Parties::supplier($company, null)),
             'job' => $job->title,
-            'customer' => Person::query()->with('identifiers')->find($job->customer_person_id)?->shownName(),
+            'customer' => $customer instanceof Person ? self::customer($customer) : null,
             'signed' => Typeset::number($protocol->signed_at->setTimezone($company->timezone->name)->format('j. n. Y')),
             'work' => $protocol->work,
             'reservations' => $protocol->reservations,
+            'photos' => [],
+            'photo_notes' => $notes,
         ];
 
         return [$data, $files, $protocol->signed_at->toDateTimeImmutable()];
+    }
+
+    /**
+     * Zákazník jako strana dokladu ({@see Parties::person()}); bez fakturačního názvu i jména ho ukáže kontakt.
+     *
+     * @return array<string, string|null>
+     */
+    private static function customer(Person $person): array
+    {
+        $party = PrintedParty::of(Parties::person($person));
+        $party['name'] = $party['name'] !== '' ? $party['name'] : ($person->shownName() ?? '');
+
+        return $party;
     }
 
     /** @throws RenderFailed */
@@ -116,13 +160,5 @@ final readonly class HandoverPdf
         }
 
         return is_string($bytes) ? $bytes : throw new RenderFailed('Fotka nebo podpis předávacího protokolu nejde přečíst.');
-    }
-
-    /** @throws RenderFailed */
-    private static function extension(string $bytes): string
-    {
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-
-        return self::IMAGE_EXTENSIONS[$mime] ?? throw new RenderFailed('Fotku nebo podpis předávacího protokolu nejde vložit do PDF (nepodporovaný formát).');
     }
 }

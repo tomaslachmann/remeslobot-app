@@ -53,7 +53,17 @@ final class Parties
      */
     public static function buyer(Document $document): array
     {
-        $person = AggregateLookup::find(Person::class, DocumentCustomer::of($document));
+        return self::person(AggregateLookup::find(Person::class, DocumentCustomer::of($document)));
+    }
+
+    /**
+     * Člověk `$person` jako strana tištěného dokumentu s fakturačními údaji, jak je má teď: odběratel dokladu
+     * ({@see self::buyer()}), zákazník předávacího protokolu (#1952).
+     *
+     * @return array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
+     */
+    public static function person(Person $person): array
+    {
         $billing = BillingDetails::of($person);
 
         return [

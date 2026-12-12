@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\JobBriefEdits\JobBriefEdit
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -46,9 +47,9 @@ beforeEach(function () {
     $this->room = Dossiers::room($this->scene->company, $this->scene->customerId);
 });
 
-function briefEdit(Appointments $scene, ?Actor $actor, string $about, string $open = ''): void
+function briefEdit(Appointments $scene, ?Actor $actor, string $about, string $open = '', BriefSide $side = BriefSide::Customer): void
 {
-    Appointments::ok(Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, $about, $open), actor: $actor));
+    Appointments::ok(Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, $about, $open, $side), actor: $actor));
 }
 
 /** @return list<array<string, mixed>> */
@@ -73,6 +74,20 @@ it('řemeslník přepíše zápis Báry: řádek nese znění před a po, aktér
             'after' => ['about' => 'Vinyl do obýváku, 24 m2, zákazník je při práci.', 'open' => ''],
         ])
         ->and($rows[0]['at'])->toStartWith('2026-11-09T11:00:00');
+});
+
+it('strany zápisu se v historii neslučují: před je znění téže strany a označení patří straně (#1580)', function () {
+    briefEdit($this->scene, $this->scene->customer(), 'Vinyl do obýváku.', 'Fotky od zákazníka.');
+    briefEdit($this->scene, $this->scene->tradesman(), 'Interní: zákazník tlačí cenu.', '', BriefSide::Company);
+    briefEdit($this->scene, $this->scene->tradesman(), 'Interní: zákazník tlačí cenu, sleva do 5 %.', '', BriefSide::Company);
+    briefEdit($this->scene, $this->scene->tradesman(), 'Vinyl do obýváku, 24 m2.', 'Fotky od zákazníka.');
+
+    $rows = briefEditsOf($this->scene, CueSubject::JOB, $this->scene->jobId);
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows[0])->toMatchArray(['source' => EnquiryBrief::COMPANY_SOURCE, 'after' => ['about' => 'Interní: zákazník tlačí cenu.', 'open' => '']])->not->toHaveKey('before')
+        ->and($rows[1])->toMatchArray(['source' => EnquiryBrief::COMPANY_SOURCE, 'before' => ['about' => 'Interní: zákazník tlačí cenu.', 'open' => '']])
+        ->and($rows[2])->toMatchArray(['source' => EnquiryBrief::SOURCE, 'before' => ['about' => 'Vinyl do obýváku.', 'open' => 'Fotky od zákazníka.'], 'after' => ['about' => 'Vinyl do obýváku, 24 m2.', 'open' => 'Fotky od zákazníka.']]);
 });
 
 it('složka člověka i místnost zákazníka řádek mají, složka firmy ne', function () {
@@ -160,7 +175,7 @@ it('produkční dotaz na historii příkazů používá index (pod RLS firmy)', 
 
     $plan = CompanyContext::run($this->scene->company->id, fn () => DB::transaction(function () {
         DB::statement('set local enable_seqscan = off');
-        $rows = DB::select('explain '.InvocationHistory::sql(1), [KeepEnquiryBrief::class, $this->scene->jobId, CarbonImmutable::now()->subDays(Dossier::DAYS)]);
+        $rows = DB::select('explain '.InvocationHistory::sql(1, true), ['side', 'customer', KeepEnquiryBrief::class, $this->scene->jobId, CarbonImmutable::now()->subDays(Dossier::DAYS)]);
 
         return implode("\n", array_map(fn ($row) => $row->{'QUERY PLAN'}, $rows));
     }));

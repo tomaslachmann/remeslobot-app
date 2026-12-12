@@ -19,6 +19,7 @@ use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Proposals\TurnKey;
@@ -138,7 +139,7 @@ final readonly class CreateJobTool implements TurnTool
             return ToolOutcome::fromAction($created, "Zakázka se nezaložila: {$created->reason}");
         }
         $texts = [sprintf(self::CREATED, $jobId, ($status ?? $this->statuses->initialStatus())->value), $this->site($call, $run, $jobId)];
-        $texts[] = EnquiryBriefWrite::run($call, new ToolRun($run->turn, TurnKey::brief($key), $run->actor()), $jobId)->text;
+        $texts[] = EnquiryBriefWrite::run($call, new ToolRun($run->turn, TurnKey::brief($key), $run->actor()), $jobId, BriefSide::Company)->text;
 
         return new ToolOutcome(implode(' ', array_filter($texts)), false, $created->invocationId);
     }

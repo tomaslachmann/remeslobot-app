@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
@@ -69,7 +70,7 @@ function createJobJobs(Appointments $scene, string $personId): array
 
 function createJobBrief(Appointments $scene, string $jobId): ?EnquiryBrief
 {
-    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($jobId));
+    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($jobId, BriefSide::Company));
 }
 
 it('„Novák volal, koupelna, Lipová 12“: najde Nováka a založí poptávku s neověřenou adresou, nabídkou z mapy a zápisem', function () {

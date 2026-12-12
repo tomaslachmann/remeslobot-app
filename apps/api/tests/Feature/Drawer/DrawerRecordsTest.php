@@ -4,6 +4,7 @@ use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\NamePerson;
@@ -234,7 +235,7 @@ it('zákazník v detailu zakázky nese tvary jména od modelu stejně jako míst
 
 it('detail zakázky pro aplikaci zápis poptávky nenese: ten je jen pro Báru ve čtení zakázky (#1197 část 2B, review #1234 L1)', function () {
     $job = drawerRecordsJob($this, 'Podlaha 2026');
-    expect(Jobs::run($this->firm, new KeepEnquiryBrief($job, 'Vinyl do obýváku, zápis pro Báru.', 'Plocha neznámá.'))->ok())->toBeTrue();
+    expect(Jobs::run($this->firm, new KeepEnquiryBrief($job, 'Vinyl do obýváku, zápis pro Báru.', 'Plocha neznámá.', BriefSide::Customer))->ok())->toBeTrue();
 
     $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$job}")->assertOk();
     $list = drawerRecords($this, ['kind' => 'jobs'])->assertOk();

@@ -43,7 +43,8 @@ final readonly class JobDossier implements DossierSubject
                     ...CustomerJobs::facts($job),
                     ...($this->reviews->among([$job->id]) === [] ? [] : ['under_review' => true]),
                     // Zápis poptávky (#1200): co je otevřené a na kom to stojí; Hlídač ho smí přepsat, když se něco uzavřelo.
-                    'enquiry_brief' => EnquiryBrief::ofJob($job->id)?->forModel(),
+                    // Obě strany (#1580): část pro zákazníka a zápis firmy, ten zákazník nevidí.
+                    ...EnquiryBrief::bothForModel($job->id),
                 ],
                 'customer_name' => $customer->display_name,
             ],

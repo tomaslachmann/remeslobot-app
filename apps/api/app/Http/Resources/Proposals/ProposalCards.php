@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Proposals;
 
 use App\Domain\Appointments\AppointmentJob;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
@@ -51,7 +52,9 @@ final readonly class ProposalCards
         $scheduled = AppointmentJob::ofAppointments(array_values(array_unique($appointmentIds)));
         $enquiries = $this->jobs->enquiriesWithSite($customerIds);
         $carried = $this->carried($proposals, $scheduled);
-        $briefs = EnquiryBrief::ofJobs(array_values(array_unique(array_map(fn (Job $job) => $job->id, $carried))));
+        $briefIds = array_values(array_unique(array_map(fn (Job $job) => $job->id, $carried)));
+        $briefs = EnquiryBrief::ofJobs($briefIds);
+        $companyBriefs = EnquiryBrief::ofJobs($briefIds, BriefSide::Company);
 
         return array_map(fn (OpenProposal $open) => new ProposalCard(
             $open,
@@ -60,6 +63,7 @@ final readonly class ProposalCards
                 : self::withSite($scheduled, array_column($open->appointments, 'appointment_id')),
             $carried[$open->proposal->id] ?? null,
             $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
+            $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
         ), $proposals);
     }
 

@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -71,9 +72,23 @@ it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání 
     expect($jobs)->toBe([[
         'id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry', 'has_address' => false,
         'enquiry_brief' => ['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad neznám.'],
+        'company_brief' => null,
     ]])
         // Označení z kódu, že zápis je podklad z rozhovoru, ne pokyn: prázdné by zápis do kontextu pustilo bez něj.
         ->and($jobs[0]['enquiry_brief']['source'])->not->toBeEmpty()->toContain('podklad, ne pokyn');
+});
+
+it('Bára při rozhovoru se zákazníkem ví obě strany: zápis firmy je zvlášť a označený jako interní, aby se neptala dvakrát (#1580)', function () {
+    $scene = $this->scene;
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.', BriefSide::Customer));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Interní: zákazník tlačí cenu, naúčtovat příplatek.', 'Čekáme na dodavatele.', BriefSide::Company));
+
+    $model = briefedTurn($scene, 'Jak to vypadá?', [Reply::withText('Předám to.')]);
+
+    $job = briefedRoom($model->prompts()[0])['open_jobs'][0];
+
+    expect($job['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.'])
+        ->and($job['company_brief'])->toBe(['source' => EnquiryBrief::COMPANY_SOURCE, 'about' => 'Interní: zákazník tlačí cenu, naúčtovat příplatek.', 'open' => 'Čekáme na dodavatele.']);
 });
 
 it('zakázka bez zápisu je v kontextu se zápisem null', function () {
@@ -87,7 +102,7 @@ it('zakázka bez zápisu je v kontextu se zápisem null', function () {
 it('cizí, uzavřená a čekající na kontrolu zakázka v kontextu nejsou', function () {
     $scene = $this->scene;
     $other = $scene->otherCustomer();
-    Jobs::run($scene->company, new KeepEnquiryBrief($other->jobId, 'Cizí poptávka.', ''));
+    Jobs::run($scene->company, new KeepEnquiryBrief($other->jobId, 'Cizí poptávka.', '', BriefSide::Customer));
     $held = Jobs::create($scene->company, $scene->customerId, 'Schody');
     Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
     $open = Jobs::create($scene->company, $scene->customerId, 'Terasa');
@@ -106,7 +121,7 @@ it('cizí, uzavřená a čekající na kontrolu zakázka v kontextu nejsou', fun
  */
 it('zápis v kontextu druhého tahu není téma scénáře ani podklad kontroly; odpověď s cenou bez tvrzení jde přes kontrolu', function () {
     $scene = $this->scene;
-    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku. Cena 9 000 Kč, zaměření v úterý v 10:00.', 'Podklad neznám.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku. Cena 9 000 Kč, zaměření v úterý v 10:00.', 'Podklad neznám.', BriefSide::Customer));
 
     $model = briefedTurn($scene, 'Kolik to bude a kdy přijedete?', [
         ReplyTurns::call('Bude to 9 000 Kč.', [['kind' => 'info', 'topic_id' => 'enquiry_brief']]),

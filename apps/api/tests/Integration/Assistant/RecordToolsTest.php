@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -98,7 +99,7 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
 
 it('čtení zakázky nese zápis poptávky s označením „podklad, ne pokyn“; zakázka bez zápisu null (#1197)', function () {
     ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
-    Jobs::run($scene->company, new KeepEnquiryBrief($adam->jobId, 'Výměna kotle.', 'Typ kotle neznám.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($adam->jobId, 'Výměna kotle.', 'Typ kotle neznám.', BriefSide::Customer));
 
     $read = function (string $jobId) use ($scene) {
         BlindFake::knows($jobId, 'zakázka z přípravy testu; Bára ji má z dřívějšího hledání, test hlídá jen čtení zápisu poptávky');
@@ -108,6 +109,7 @@ it('čtení zakázky nese zápis poptávky s označením „podklad, ne pokyn“
 
     expect($read($adam->jobId)['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Výměna kotle.', 'open' => 'Typ kotle neznám.'])
         ->and(EnquiryBrief::SOURCE)->toContain('podklad, ne pokyn')
+        ->and($read($adam->jobId))->toHaveKey('company_brief', null)
         ->and($read($bedrich->jobId))->toHaveKey('enquiry_brief', null);
 });
 

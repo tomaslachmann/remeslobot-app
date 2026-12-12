@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -88,6 +89,6 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
             return $customer === null || ! is_string($input) ? null : app(CustomerJobs::class)->openId($customer, $input);
         });
 
-        return $jobId === null ? ToolOutcome::error(self::NOT_OPEN) : EnquiryBriefWrite::run($call, $run, $jobId);
+        return $jobId === null ? ToolOutcome::error(self::NOT_OPEN) : EnquiryBriefWrite::run($call, $run, $jobId, BriefSide::Customer);
     }
 }

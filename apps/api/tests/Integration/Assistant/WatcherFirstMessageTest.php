@@ -52,7 +52,7 @@ use Tests\Support\Rules;
  * | vlastní text (`write_customer`) zákazníkovi bez místnosti | místnost vznikne, zpráva s původem `assistant` jde SMS na číslo (`reply_to_id = null`) |
  * | připomínka termínu ze šablony, oblast povolená | odejde sama SMS na číslo |
  * | připomínka termínu ze šablony, oblast nepovolená | karta, místnost je její předmět; po schválení SMS na číslo |
- * | vlastní text v tichých hodinách | podržený do rána, ráno odejde SMS na číslo |
+ * | vlastní text v tichých hodinách | podržený do rána, ráno odejde SMS na číslo s oznámením AI, které nese i firmu (#1591) |
  * | zákazník řekl „nepište mi“ | odmítnuto (`REFUSED`), místnost zůstane prázdná, nic neodejde |
  * | dohoda „nikdy nezahajuj“ pro zprávy u člověka | odmítnuto (`agreement_forbids`), nic neodejde |
  * | „mluvím jen já“ | odmítnuto (`SILENT`), nic neodejde |
@@ -175,7 +175,9 @@ it('vlastní text z myšlení v tichých hodinách se zákazníkovi jen se zapsa
     Outbound::dispatch('2026-11-10 09:00');
 
     expect($queued->held_until)->not->toBeNull()
-        ->and(Outbound::message($this->novak->company, $queued->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms');
+        ->and(Outbound::message($this->novak->company, $queued->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms')
+        // Člověk, který nikdy nepsal, se z oznámení AI dozví i firmu (#1591).
+        ->body->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy. '.WATCHER_FIRST_TEXT);
 });
 
 it('dohoda „nikdy nezahajuj“ u zákazníka jen se zapsaným číslem: z myšlení nic nedostane', function () {

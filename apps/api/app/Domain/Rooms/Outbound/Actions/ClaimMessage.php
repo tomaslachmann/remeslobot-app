@@ -11,7 +11,6 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
-use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -66,9 +65,8 @@ use LogicException;
  *   ne při zařazení, takže ho neztratí vrácená ani stažená dřívější zpráva; zámek místnosti
  *   řadí převzetí zpráv jedné místnosti za sebou. Dokud se jiná zpráva parťáka kanálu odesílá,
  *   zpráva počká ve frontě ({@see AiDisclosure::awaits()}, `skipped` s důvodem
- *   {@see self::AWAITS_DISCLOSURE});
- * - představení člověku, který ještě nenapsal (#1591): jméno řemeslníka a firmy v oznámení AI, nebo podpisem
- *   zprávy řemeslníka ({@see FirstContact}); rozhoduje se tady ze stejného důvodu jako o oznámení.
+ *   {@see self::AWAITS_DISCLOSURE}).
+ *   Člověku, který ještě nenapsal, oznámení AI řekne i firmu ({@see FirstContact}, #1591).
  *
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
@@ -188,23 +186,18 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             return ['outcome' => 'skipped', 'status' => OutboundStatus::Queued->value, 'reason' => self::AWAITS_DISCLOSURE];
         }
         $disclose = AiDisclosure::opens($message);
-        // Člověku, který ještě nenapsal, se zpráva představí jménem řemeslníka a firmy (#1591): v oznámení AI, nebo podpisem.
-        $introduce = app(FirstContact::class)->owed($message);
         // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
         $greet = ! $disclose && $origin->greets() && $message->dispatched_room_id === null;
+        // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
+        $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::GREETING.'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'limit_waiver' => null,
             // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
             'dispatched_room_id' => $message->room_id,
-            ...($disclose ? [
-                // Za koho Bára mluví, stejně jako v textu zprávy (#1061).
-                'body' => ($introduce ? app(FirstContact::class)->disclosure($message) : AiDisclosure::text(app(CustomerPersonas::class)->of($message->company_id)))." {$message->body}",
-                'ai_disclosure' => true,
-            ] : []),
-            ...(! $disclose && $introduce ? ['body' => app(FirstContact::class)->signed($message)] : []),
-            ...($greet ? ['body' => AiDisclosure::GREETING.". {$message->body}"] : []),
+            ...($opening === '' ? [] : ['body' => $opening.$message->body]),
+            ...($disclose ? ['ai_disclosure' => true] : []),
         ]);
 
         return ['outcome' => 'dispatching', 'attempt' => $message->attempt];

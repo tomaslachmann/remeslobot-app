@@ -2,9 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound;
 
-use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Stav odchozí zprávy (datový model §9.4). Stejné hodnoty hlídá CHECK
@@ -70,20 +68,6 @@ enum OutboundStatus: string
     public static function reached(): array
     {
         return [self::Sent, self::Delivered, self::Read];
-    }
-
-    /**
-     * Jen odchozí zprávy, které k zákazníkovi odešly ({@see self::reached()}), i `failed` z doručenky: poskytovatel ji
-     * přijal, má jeho ID („Jen po odeslání“, zakladatel 15. 11. 2026, #1034). Jedna definice pro oznámení AI
-     * ({@see RoomTimeline::assistantReached()}) i představení člověku, který ještě nenapsal (`FirstContact`, #1591).
-     *
-     * @param  Builder<RoomMessage>  $query
-     * @return Builder<RoomMessage>
-     */
-    public static function whereReached(Builder $query): Builder
-    {
-        return $query->where(fn (Builder $q) => $q->whereIn('status', array_map(fn (self $status) => $status->value, self::reached()))
-            ->orWhere(fn (Builder $f) => $f->where('status', self::Failed->value)->whereNotNull('provider_message_id')));
     }
 
     /** Smí zpráva v tomto stavu přejít do `$next`? */

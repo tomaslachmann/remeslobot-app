@@ -207,7 +207,7 @@ final readonly class RoomTimeline
      */
     public function assistantReached(string $roomId, string $channel): bool
     {
-        return OutboundStatus::whereReached($this->assistantOutbound($roomId, $channel))->exists();
+        return $this->assistantOutbound($roomId, $channel)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
     }
 
     /**

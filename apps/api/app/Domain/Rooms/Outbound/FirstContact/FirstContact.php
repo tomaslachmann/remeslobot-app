@@ -3,57 +3,51 @@
 namespace App\Domain\Rooms\Outbound\FirstContact;
 
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\AiDisclosure;
-use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Tradesman\AuthorName;
 use App\Domain\Rooms\RoomMessage;
+use App\Models\User;
 
 /**
- * Představení člověku, který Báře nikdy nepsal (#1591, zakladatel 25. 11. 2026: „se jménem řemeslníka a firmy ve
- * zprávě“): dostane zprávu z čísla, které nezná, tak z ní musí poznat, kdo píše. Jediné místo, které o tom rozhoduje
- * a skládá text; volá ho převzetí odchozí zprávy ({@see ClaimMessage}) stejně jako oznámení AI, takže platí pro
- * každou cestu k zákazníkovi (karta, šablona, Hlídač, „Píšu sám“) a podle původu ani kanálu se nevětví.
+ * Oznámení AI pro zprávu parťáka (ADR 0033), které člověku, který Báře nikdy nepsal, řekne i firmu (#1591, zakladatel
+ * 25. 11. 2026: „jen na pokyn nebo po souhlasu řemeslníka na kartě, se jménem řemeslníka a firmy ve zprávě“): dostane
+ * zprávu z čísla, které nezná, tak z ní musí poznat, kdo píše. Volá ho převzetí odchozí zprávy ({@see ClaimMessage})
+ * tam, kde zpráva oznámení AI nese, takže platí pro každou cestu zprávy parťáka (karta, šablona, Hlídač, portál) a podle
+ * původu ani kanálu se nevětví. Zprávu, kterou píše řemeslník sám nebo jeho jménem, nemění: odejde přesně, jak ji viděl.
  *
- * Představení dluží zpráva do místnosti bez jediné příchozí zprávy, dokud v jejím kanálu zákazníkovi žádná zpráva
- * (kohokoli) neodešla ({@see OutboundStatus::whereReached()}); po odeslání ho další zprávy neopakují, stejně jako
- * oznámení AI. Zpráva parťáka ho nese v oznámení AI („AI asistentka pana Hájka z firmy …“), zpráva, kterou píše
- * řemeslník sám nebo jeho jménem, podpisem „jméno, firma“ na konci. Opakovaný pokus už ho nese z prvního převzetí.
+ * „Nikdy nepsal“ = místnost nemá žádnou příchozí zprávu, kterýmkoli kanálem. Kdy oznámení zpráva nese (jednou v kanálu,
+ * po neodeslané znovu), rozhoduje {@see AiDisclosure::opens()}. Firma se vynechá, když se jmenuje přesně jako
+ * zastupovaný člen (OSVČ z ARES: „Jan Hájek“), a zastupovaného známe jménem; porovnání řetězců, nic se neskloňuje.
  * Čte ve firmě převzetí.
  */
 final readonly class FirstContact
 {
-    /** Oddělení podpisu od textu zprávy řemeslníka. */
-    private const string SIGNATURE_SEPARATOR = "\n\n";
-
     public function __construct(private CustomerPersonas $personas) {}
 
-    /** Dluží zpráva `$message` představení? Jen při prvním převzetí (opakovaný pokus ho nese z minula). */
-    public function owed(RoomMessage $message): bool
-    {
-        if ($message->dispatched_room_id !== null || $message->ai_disclosure) {
-            return false;
-        }
-        $room = RoomMessage::query()->where('room_id', $message->room_id);
-
-        return ! (clone $room)->where('direction', MessageDirection::Inbound)->exists()
-            && ! OutboundStatus::whereReached((clone $room)->where('direction', MessageDirection::Outbound)->where('channel', $message->channel))->exists();
-    }
-
-    /** Oznámení AI, které nese i firmu, za kterou parťák píše. */
+    /** Oznámení AI, kterým zpráva `$message` začne; člověku, který nikdy nepsal, i s firmou. */
     public function disclosure(RoomMessage $message): string
     {
-        return AiDisclosure::text($this->personas->of($message->company_id), Company::current()->name);
+        $persona = $this->personas->of($message->company_id);
+
+        return AiDisclosure::text($persona, $this->neverWrote($message->room_id) ? $this->company($persona) : null);
     }
 
-    /**
-     * Text zprávy, která představení dluží a oznámení AI nenese (píše ji řemeslník sám nebo jeho jménem): na konci
-     * podpis „jméno, firma“ ({@see AuthorName}, stejně jako podpis ve výloze).
-     */
-    public function signed(RoomMessage $message): string
+    private function neverWrote(string $roomId): bool
     {
-        return $message->body.self::SIGNATURE_SEPARATOR.AuthorName::of($message).', '.Company::current()->name;
+        return ! RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Inbound)->exists();
+    }
+
+    /** Firma, za kterou parťák píše; `null`, když by jen opakovala jméno zastupovaného („pana Hájka z firmy Jan Hájek“). */
+    private function company(AssistantPersona $persona): ?string
+    {
+        $company = trim(Company::current()->name);
+        $memberId = Principal::memberId(Company::current()->id);
+        $name = $memberId === null ? null : User::query()->whereKey($memberId)->value('name');
+
+        return $persona->principal()->data() !== null && is_string($name) && trim($name) === $company ? null : $company;
     }
 }

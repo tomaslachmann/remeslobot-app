@@ -22,6 +22,7 @@ use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Geocoding\GeocodingServiceProvider;
+use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
@@ -48,6 +49,7 @@ return [
     FilesServiceProvider::class,
     BusinessRegisterServiceProvider::class,
     GeocodingServiceProvider::class,
+    HandoverProtocolsServiceProvider::class,
     RoutingServiceProvider::class,
     CompanyServiceProvider::class,
     SubscriptionsServiceProvider::class,

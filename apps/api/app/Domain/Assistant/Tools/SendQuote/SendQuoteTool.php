@@ -13,8 +13,6 @@ use App\Domain\Assistant\Tools\DraftQuote\QuoteJob;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 
 /**
@@ -62,7 +60,7 @@ final readonly class SendQuoteTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return QuoteJob::customerOf(self::quoteId($call), $turn);
+        return QuoteJob::customerOf(QuoteJob::quoteIdOf($call), $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -77,16 +75,8 @@ final readonly class SendQuoteTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $id = self::quoteId($call);
+        $id = QuoteJob::quoteIdOf($call);
 
         return $id === null ? ToolOutcome::error(QuoteSendCards::NOT_PROPOSED.QuoteSendCards::NO_QUOTE) : $this->cards->raise($call, $run, $id);
-    }
-
-    /** `quote_id` z volání (ID nebo adresa `quotes/…`), nebo `null`. */
-    private static function quoteId(ToolCall $call): ?string
-    {
-        $given = $call->input['quote_id'] ?? null;
-
-        return is_string($given) ? RecordAddress::idOf($given, QuotesRecordKind::NAME) : null;
     }
 }

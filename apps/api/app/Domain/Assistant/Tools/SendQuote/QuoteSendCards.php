@@ -2,32 +2,23 @@
 
 namespace App\Domain\Assistant\Tools\SendQuote;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\CommandCards\CommandCards;
-use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\QuoteCards\QuoteCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Quotes\Quote;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Karty „Poslat nabídku?“ (`send_quote`, #1531) na subjektu tahu: založení nad poslední verzí nabídky s kanálem, kterým
- * po souhlasu odejde odkaz zákazníkovi ({@see QuoteSentMessage::input()}, #1530), a stažení karty,
- * kterou nová verze konceptu předběhla. Na jednu nabídku čeká nejvýš jedna karta: nová nahradí čekající
- * (`REPLACING quote_id`, {@see CommandCards}), stejná nevznikne podruhé. Karta, kterou by odeslání odmítlo, nevznikne
- * a Bára dostane důvod a co s ním ({@see self::HINTS}).
+ * po souhlasu odejde odkaz zákazníkovi ({@see QuoteSentMessage::input()}, #1530); kostra karty nabídky je společná se
+ * stažením ({@see QuoteCards}). Karty, které nová verze konceptu předběhla, stáhne `draft_quote`
+ * ({@see self::STALE_WITHDRAWN}). Karta, kterou by odeslání odmítlo, nevznikne a Bára dostane důvod a co s ním
+ * ({@see self::HINTS}).
  */
 final readonly class QuoteSendCards
 {
-    /** Nová karta nahradí čekající kartu téže nabídky. */
-    public const array REPLACING = ['quote_id'];
-
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_PROPOSED = 'Karta k odeslání nabídky nevznikla: ';
 
@@ -49,40 +40,11 @@ final readonly class QuoteSendCards
 
     private const string FAILED = 'Karta k odeslání nabídky nešla založit';
 
-    public function __construct(private CommandCards $cards, private SendQuoteCommand $command, private QuoteSentMessage $message) {}
+    public function __construct(private QuoteCards $cards, private SendQuoteCommand $command, private QuoteSentMessage $message) {}
 
     /** Karta odeslání nabídky `$quoteId` v její dnešní verzi s textem karty pro model, nebo proč nevznikla. */
     public function raise(ToolCall $call, ToolRun $run, string $quoteId): ToolOutcome
     {
-        return $this->cards->raise($call, $run, function () use ($run, $quoteId): Deferral|ToolOutcome {
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $quote = Quote::query()->find($quoteId);
-            if ($quote === null) {
-                return ToolOutcome::error(self::NOT_PROPOSED.self::NO_QUOTE);
-            }
-            $input = ['quote_id' => $quote->id, 'expected_version' => $quote->version, ...$this->message->input($quote)];
-            try {
-                $this->command->validate($input, $subject);
-            } catch (Rejection $rejection) {
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().(self::HINTS[$rejection->reasonCode] ?? ''));
-            }
-
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SendQuoteCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING, cardInResult: true);
-    }
-
-    /**
-     * Stáhne čekající karty odeslání nabídky `$quoteId` na subjektu tahu ke starší verzi, než je `$version` (úprava
-     * konceptu je předběhla: souhlas by skončil konfliktem verze). Vrátí větu pro model, nebo prázdnou, když nebylo co
-     * stáhnout; kartu, kterou řemeslník mezitím vyřídil, nechá být.
-     */
-    public function withdrawStale(ToolRun $run, string $quoteId, int $version): string
-    {
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $stale = CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, SendQuoteCommand::NAME, ['quote_id' => [$quoteId]]))
-            ->filter(fn (Proposal $card): bool => data_get($card->payload, 'command.input.expected_version') !== $version);
-        $withdrawn = $stale->filter(fn (Proposal $card): bool => $this->cards->withdrawn($run, $card->id, '')?->isError === false);
-
-        return $withdrawn->isEmpty() ? '' : self::STALE_WITHDRAWN;
+        return $this->cards->raise($call, $run, $quoteId, $this->command, self::NOT_PROPOSED, self::NO_QUOTE, self::HINTS, self::FAILED, fn (Quote $quote): array => $this->message->input($quote));
     }
 }

@@ -87,6 +87,7 @@ return [
         'invalid_text' => 'Dotaz se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
         'quote_changed' => 'Nabídka se mezitím změnila. Podívejte se prosím na novou verzi.',
         'quote_not_awaiting_acceptance' => 'Nabídku už nejde přijmout. Napište prosím řemeslníkovi.',
+        'quote_withdrawn' => 'Nabídka už neplatí, řemeslník ji stáhl. Napište mu prosím.',
         'question_not_received' => 'Dotaz se nepodařilo odeslat. Napište prosím řemeslníkovi.',
     ],
 ];

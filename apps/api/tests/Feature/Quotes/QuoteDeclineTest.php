@@ -42,7 +42,7 @@ function quoteDeclineScene(): array
 {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $job = Quotes::load($company, $id)->job_id;
     $links = app(PortalLinks::class);
     $token = $links->issue(Rules::tradesman($company), $job, Jobs::load($company, $job)->customer_person_id);
@@ -110,7 +110,7 @@ it('po odmítnutí řemeslník upraví a pošle novou verzi, důvod zmizí a zá
     [$company, $id, , $actor] = quoteDeclineScene();
     expect(quoteDeclineRun($actor, new DeclineQuote($id, quoteDeclineSeen($company, $id), 'Drahé'))->ok())->toBeTrue()
         ->and(Quotes::run($company, new EditQuote($id, 3, Quotes::content('Jen obývák')))->ok())->toBeTrue()
-        ->and(Quotes::run($company, new SendQuote($id, 4))->ok())->toBeTrue()
+        ->and(Quotes::run($company, SendQuote::direct($id, 4))->ok())->toBeTrue()
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
         ->and(Quotes::load($company, $id)->decline_reason)->toBeNull();
 
@@ -123,7 +123,7 @@ it('odmítnutí starší verze, než jakou zákazník teď vidí, je konflikt a 
     [$company, $id, , $actor] = quoteDeclineScene();
     $first = quoteDeclineSeen($company, $id);
     expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue()
-        ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+        ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
 
     expect(quoteDeclineRun($actor, new DeclineQuote($id, $first))->outcome)->toBe(Outcome::Conflict)
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)

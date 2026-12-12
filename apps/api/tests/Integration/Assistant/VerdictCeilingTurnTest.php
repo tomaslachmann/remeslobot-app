@@ -42,6 +42,9 @@ beforeEach(function () {
     AppointmentTool::register();
 });
 
+// Testy mění statiky testovacího nástroje; vrátit, ať nepřežijí do dalšího souboru (review #1937 S2).
+afterEach(fn () => RiskTool::reset());
+
 /** Místnost zákazníka (vznikla jeho první zprávou). */
 function ceilingRoom(Company $company, string $personId): string
 {

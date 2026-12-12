@@ -196,7 +196,7 @@ it('úprava odeslané nabídky s propadlou platností bez valid_days se zeptá n
     $company = $this->scene->company;
     $quote = ($this->drafted)();
     CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) Companies::find($company->id)->today()->plusDays(-1), $quote]));
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $before = ($this->quotes)();
 
     [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null]);
@@ -207,7 +207,7 @@ it('úprava odeslané nabídky s propadlou platností bez valid_days se zeptá n
 
 it('úprava odeslané nabídky je nová verze konceptu; odeslaná zůstane', function () {
     $quote = ($this->drafted)();
-    expect(Quotes::run($this->scene->company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($this->scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
     [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => 14, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
 
@@ -218,7 +218,7 @@ it('úprava odeslané nabídky je nová verze konceptu; odeslaná zůstane', fun
 
 it('úprava přijaté nabídky se odmítne a Bára nabídne novou nabídku', function () {
     $quote = ($this->drafted)();
-    Quotes::run($this->scene->company, new SendQuote($quote, 1));
+    Quotes::run($this->scene->company, SendQuote::direct($quote, 1));
     Quotes::setState($this->scene->company, $quote, Quote::ACCEPTED);
     $before = ($this->quotes)();
 
@@ -231,7 +231,7 @@ it('úprava přijaté nabídky se odmítne a Bára nabídne novou nabídku', fun
 it('věta bez quote_id nesáhne na přijatou nabídku s neodeslanou verzí a založí novou', function () {
     $company = $this->scene->company;
     $quote = ($this->drafted)();
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $sent = Quotes::revision($company, $quote)->id;
     ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
     // Rozpracovaná verze přijetí odeslané nebrání (AcceptQuote); přijme zákazník přes odkaz zakázky.

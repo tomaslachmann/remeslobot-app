@@ -83,7 +83,7 @@ beforeEach(function () {
     // Zakázka zákazníka: termín, dvě odeslané nabídky a dvě vystavené faktury; k tomu dvě další otevřené zakázky.
     foreach (['Pokládka vinylu v obýváku a chodbě včetně lišt', 'Broušení a lakování parket'] as $name) {
         $quote = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content($name)))->data['quote_id'];
-        Quotes::run($scene->company, new SendQuote($quote, 1));
+        Quotes::run($scene->company, SendQuote::direct($quote, 1));
     }
     $scene->agreed(Appointments::slot('2026-11-16 08:00'));
     foreach ([1, 2] as $ignored) {

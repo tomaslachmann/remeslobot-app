@@ -2,10 +2,13 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\CollisionResolution;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Calendar\Sources\BusyTimeSource;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -33,6 +36,8 @@ use Tests\Support\Proposals;
  * ji neblokuje a sama zastaví jinou kartu tématu `work_date` (kolo 2 L4); karta se stáhne, když se změní kterýkoli z jejích
  * dvou termínů nebo když čas vítěze podrží nový zákazník, o kterém věta karty neví (kolo 3 L2); obsah pustí jen kroky,
  * které strany srážky vyrábějí, na termíny karty v její verzi. Řešení, které nejde, kartu nezaloží a model se dozví proč.
+ * Jiný čas pro druhého zákazníka ověří kód jako každý čas od Báry (#1709): obsazený čas, den nepřítomnosti, čas před
+ * lhůtou ani čas bez napojeného kalendáře kartu nezaloží a obsazení, které přibude mezi kartou a souhlasem, krok odmítne a řemeslník se dozví proč.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -275,4 +280,50 @@ it('řešení, které nejde, kartu nezaloží a model se dozví proč', function
         'appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.',
         'other_time' => [IsoTimeRange::toFieldsIn(Appointments::slot('2026-11-13 10:00'), Timezone::fromName(Appointments::TIMEZONE)), IsoTimeRange::toFieldsIn(Appointments::slot('2026-11-13 13:00'), Timezone::fromName(Appointments::TIMEZONE))],
     ], 'Zaměření je jeden úsek v jednom dni.'],
+    'jiný čas, kdy má řemeslník obsazeno' => [function (object $t) {
+        $t->a->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-13 09:30+01,2026-11-13 11:30+01)']);
+
+        return collisionOffer($t);
+    }, sprintf(CollisionResolution::OFFER_REFUSED, 'Ten čas v kalendáři volný není.')],
+    'jiný čas ve dni nepřítomnosti' => [function (object $t) {
+        $t->a->calendarRow('absences', ['state' => 'active', 'during' => '[2026-11-13,2026-11-14)']);
+
+        return collisionOffer($t);
+    }, sprintf(CollisionResolution::OFFER_REFUSED, 'Ten čas v kalendáři volný není.')],
+    // Lhůta a čas před sebou platí i pro Hlídače: dnešek, minulý čas ani zítřek, který se nestihne ověřit (review #1943 L3).
+    'jiný čas dnes odpoledne' => [fn (object $t) => collisionOffer($t, '2026-11-09 13:00'), 'z kalendáře se nedomlouvá dnešek'],
+    'jiný čas, který už minul' => [fn (object $t) => collisionOffer($t, '2026-11-09 08:00'), 'z kalendáře se nedomlouvá dnešek'],
+    'jiný čas na zítřek po 16:00' => [function (object $t) {
+        $t->travelTo(Appointments::at('2026-11-09 17:00'));
+
+        return collisionOffer($t, '2026-11-10 09:00');
+    }, 'Ten čas se už do večera před termínem nestihne ověřit.'],
+    'kalendář bez napojeného obsazení' => [function (object $t) {
+        app()->offsetUnset(BusyTimeSource::class);
+
+        return collisionOffer($t);
+    }, sprintf(CollisionResolution::OFFER_WITHOUT_CALENDAR, 'Kalendář ještě nezná obsazené časy a nepřítomnosti, čas z něj nabídnout nejde. Termín domluví řemeslník.')],
 ]);
+
+/** Řešení „čas dostane A, B nabídnu `$local`“ (výchozí pátek 13. 11. v 10:00). */
+function collisionOffer(object $t, string $local = '2026-11-13 10:00'): array
+{
+    return [
+        'appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Dvořák má volno i v pátek.',
+        'other_time' => [IsoTimeRange::toFieldsIn(Appointments::slot($local), Timezone::fromName(Appointments::TIMEZONE))],
+    ];
+}
+
+it('jiný čas obsazený mezi kartou a souhlasem: krok se neprovede, karta skončí failed s důvodem a oba termíny čekají dál', function () {
+    expect(CollisionTurns::resolve($this->a->company, $this->roomB, collisionOffer($this)))->toContain(ProposeCollisionResolutionTool::ASKED);
+    [$card] = CollisionTurns::cards($this->a->company);
+    $this->a->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-13 10:00+01,2026-11-13 11:00+01)']);
+
+    CollisionTurns::answer($this->a, $card, ['option' => 'accept']);
+
+    $failure = CompanyContext::run($this->a->company->id, fn () => app(FailedSteps::class)->ofChains([$card->id]))[$card->id] ?? null;
+    expect(Proposals::load($this->a->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($failure)->toBe(['done_steps' => [], 'failure_reason' => 'Ten čas v kalendáři volný není.'])
+        ->and($this->a->load($this->first)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($this->b->load($this->second)->state)->toBe(AppointmentState::AwaitingTradesman);
+});

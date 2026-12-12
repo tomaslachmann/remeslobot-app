@@ -2503,6 +2503,8 @@ export interface components {
                             /** Format: date-time */
                             ends_at: string;
                         }[];
+                        /** @enum {string} */
+                        chosen_by?: "tradesman" | "customer_link" | "assistant" | "system";
                     } | {
                         steps: {
                             /** @enum {string} */
@@ -2519,6 +2521,8 @@ export interface components {
                                     /** Format: date-time */
                                     ends_at: string;
                                 }[];
+                                /** @enum {string} */
+                                chosen_by?: "tradesman" | "customer_link" | "assistant" | "system";
                             };
                         }[];
                     };

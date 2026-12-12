@@ -164,7 +164,7 @@ it('odeslaná nabídka, vystavená faktura i koncept drží svůj snímek polož
     $job = Jobs::create($company, People::create($company, 'Jan Novák', '+420601123456'));
     $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, QuoteLine::FROM_PRICE_LIST, $id)], 'net', '2026-11-05');
     $quote = CompanyActions::run($company, new CreateQuote($job, $content))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue()
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue()
         ->and(Issuing::issue($company, [Issuing::listedRow($id)])->ok())->toBeTrue();
     Issuing::draft($company, [Issuing::listedRow($id)]);
     $before = editedItemSnapshots($company);

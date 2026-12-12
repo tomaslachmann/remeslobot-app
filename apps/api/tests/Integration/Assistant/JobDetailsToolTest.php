@@ -49,7 +49,7 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
     $scene = Appointments::scene();
     $company = $scene->company;
     $quote = CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue()
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue()
         ->and(CompanyActions::run($company, new EditQuote($quote, 2, Quotes::content('Nový koncept')))->ok())->toBeTrue()
         ->and(CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->ok())->toBeTrue();
 
@@ -60,7 +60,7 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
 
     $otherJob = Jobs::create($company, $scene->customerId, 'Vedlejší zakázka');
     $otherQuote = CompanyActions::run($company, new CreateQuote($otherJob, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($otherQuote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($otherQuote, 1))->ok())->toBeTrue();
     DocumentDrafts::issue($company, DocumentDrafts::create($company, job: $otherJob));
 
     $outcome = ($this->readDetails)($scene, $scene->jobId);
@@ -87,7 +87,7 @@ it('nevrátí odeslanou nabídku ani vystavený doklad z cizí zakázky', functi
     $scene = Appointments::scene();
     $other = $sameCompany ? $scene->otherCustomer() : Appointments::scene();
     $quote = CompanyActions::run($other->company, new CreateQuote($other->jobId, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($other->company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($other->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $invoice = DocumentDrafts::create($other->company, job: $other->jobId);
     GoldenDocuments::billedBuyer($other->company, $invoice);
     DocumentDrafts::issue($other->company, $invoice);
@@ -108,7 +108,7 @@ it('poslední den platnosti je nabídka odeslaná a další den má stav lapsed'
     $scene = Appointments::scene();
     $company = $scene->company;
     $quote = CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
     $this->travelTo(Appointments::at('2026-12-05 10:00'));
     $valid = ($this->readDetails)($scene, $scene->jobId);

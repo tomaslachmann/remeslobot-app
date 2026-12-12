@@ -8785,6 +8785,15 @@
                                                                             ],
                                                                             "additionalProperties": false
                                                                         }
+                                                                    },
+                                                                    "chosen_by": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "tradesman",
+                                                                            "customer_link",
+                                                                            "assistant",
+                                                                            "system"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -8845,6 +8854,15 @@
                                                                                                 ],
                                                                                                 "additionalProperties": false
                                                                                             }
+                                                                                        },
+                                                                                        "chosen_by": {
+                                                                                            "type": "string",
+                                                                                            "enum": [
+                                                                                                "tradesman",
+                                                                                                "customer_link",
+                                                                                                "assistant",
+                                                                                                "system"
+                                                                                            ]
                                                                                         }
                                                                                     },
                                                                                     "required": [

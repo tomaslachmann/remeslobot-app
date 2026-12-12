@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Quotes\Quote;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -59,5 +60,14 @@ final class QuoteJob
         return Quote::query()->where('job_id', $job->id)->where('state', '!=', Quote::ACCEPTED)
             ->whereExists(fn (Builder $revisions) => $revisions->from('quote_revisions')->whereColumn('quote_revisions.quote_id', 'quotes.id')->whereNull('sent_at'))
             ->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Zákazník zakázky nabídky `$quoteId` ve firmě tahu, kterého brána porovná se zákazníkem tahu (`TurnTool::person()`);
+     * `null` bez nabídky. Sdílí `draft_quote` a `send_quote`.
+     */
+    public static function customerOf(?string $quoteId, AssistantTurn $turn): ?string
+    {
+        return $quoteId === null ? null : CompanyContext::run($turn->companyId, fn (): ?string => Job::query()->find(Quote::query()->find($quoteId)?->job_id)?->customer_person_id);
     }
 }

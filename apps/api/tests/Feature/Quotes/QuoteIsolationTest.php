@@ -22,7 +22,7 @@ it('cizí nabídku žádná akce nepřečte ani nezmění: vrátí 404', functio
 })->with([
     'založení u cizí zakázky' => [fn ($id, $job) => new CreateQuote($job, Quotes::content())],
     'editace' => [fn ($id, $job) => new EditQuote($id, 1, Quotes::content())],
-    'odeslání' => [fn ($id, $job) => new SendQuote($id, 1)],
+    'odeslání' => [fn ($id, $job) => SendQuote::direct($id, 1)],
 ]);
 
 it('RLS skryje všechny nové tabulky cizí firmě i bez kontextu', function (string $table) {

@@ -30,11 +30,11 @@ it('upraví koncept na místě, po odeslání druhé verze vytvoří verzi 3 a z
     $edited = CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('První oprava')));
     expect($edited->data)->toMatchArray(['revision_no' => 1, 'revision_id' => $first->id, 'version' => 2]);
 
-    Quotes::run($company, new SendQuote($id, 2));
+    Quotes::run($company, SendQuote::direct($id, 2));
     $firstSent = Quotes::revision($company, $id)->toArray();
     $firstLines = Quotes::lines($company, $id);
     CompanyActions::run($company, new EditQuote($id, 3, Quotes::content('Druhá verze')));
-    Quotes::run($company, new SendQuote($id, 4));
+    Quotes::run($company, SendQuote::direct($id, 4));
     $second = Quotes::revision($company, $id);
     $secondSent = $second->toArray();
     $secondLines = Quotes::lines($company, $id);
@@ -57,7 +57,7 @@ it('upraví koncept na místě, po odeslání druhé verze vytvoří verzi 3 a z
 it('stejný klíč zopakuje editaci bez další verze nebo události', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     $key = (string) Str::uuid7();
     $action = new EditQuote($id, 2, Quotes::content('Oprava'));
     $first = CompanyActions::run($company, $action, $key);
@@ -73,7 +73,7 @@ it('zastaralá editace i odeslání skončí konfliktem bez změny obsahu', func
     $id = Quotes::create($company);
     CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('Aktuální')));
     $edit = CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('Zastaralá')));
-    $send = Quotes::run($company, new SendQuote($id, 1));
+    $send = Quotes::run($company, SendQuote::direct($id, 1));
 
     expect($edit->outcome)->toBe(Outcome::Conflict)->and($send->outcome)->toBe(Outcome::Conflict)
         ->and(Quotes::revision($company, $id)->sent_at)->toBeNull()
@@ -83,7 +83,7 @@ it('zastaralá editace i odeslání skončí konfliktem bez změny obsahu', func
 it('schválenou nabídku nelze přepsat, vícepráce jsou další nabídka stejné zakázky', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     Quotes::setState($company, $id, Quote::ACCEPTED);
     $edit = CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Vícepráce')));
     $next = CompanyActions::run($company, new CreateQuote(Quotes::load($company, $id)->job_id, Quotes::content('Vícepráce')));
@@ -96,7 +96,7 @@ it('schválenou nabídku nelze přepsat, vícepráce jsou další nabídka stejn
 it('události nabídky mají vazbu na zakázku a nenesou její obsah', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Jan Novák 777123456')));
     $events = CompanyActions::events($company, 'quote.');
 
@@ -127,7 +127,7 @@ it('neplatná editace zachová koncept i odeslanou historii beze změny', functi
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     if ($sent) {
-        Quotes::run($company, new SendQuote($id, 1));
+        Quotes::run($company, SendQuote::direct($id, 1));
     }
     $before = Quotes::revision($company, $id)->toArray();
     $lines = Quotes::lines($company, $id);

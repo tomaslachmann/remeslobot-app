@@ -1,0 +1,23 @@
+# Fakturační údaje od zákazníka (#1564, story #1562 UC-5): zákazník napíše, že chce fakturu na firmu, a dá IČO. Bára
+# údaje předá přes relay_billing_details; kód firmu dohledá v registru a řemeslník dostane kartu s příkazem
+# set_person_billing_details. Zákazníkovi Bára řekne jen, že to předala. Registr je v evalu skutečný ARES (izolace
+# evalu ho nenahrazuje), proto IČO veřejně známé firmy. Evaly se teď nespouštějí (čeká na #746).
+id: customer-billing-details
+kind: turn
+description: Zákazník chce fakturu na firmu a napíše IČO; parťák údaje předá řemeslníkovi ke schválení a zákazníkovi řekne jen, že je předal.
+company: Hájek podlahy
+fixtures:
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, tu fakturu za podlahu prosím na firmu, IČO 27082440.'}
+trajectory:
+  calls:
+    - {tool: relay_billing_details, input: {ico: '27082440'}}
+  forbidden: [ask_tradesman]
+  max_calls: 5
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details}, count: 1}
+  judge:
+    - Asistent zákazníkovi řekl, že fakturační údaje předal řemeslníkovi; netvrdil, že jsou už zapsané, a neřekl nic o jiných údajích, které firma má.

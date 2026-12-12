@@ -116,7 +116,8 @@ it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schvál
     $room = (string) Rooms::sms($scene->company, '+420777555444', 'Kdy dorazíte?')->roomId;
     wishDrain();
 
-    $call = Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'email', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
+    // Tvrzení ukazuje na zprávu řemeslníka, která vznikne až v `ask()`: volání se skládá, až ho model pošle.
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'email', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
     TradesmanTurns::ask($scene, 'Napiš Novákové e-mailem, že přijdu později.', [$call, ReplyTurns::checkPasses(), Reply::withText('Máš to na kartě.')]);
     wishDrain();
     [$card] = wishCards($scene->company);

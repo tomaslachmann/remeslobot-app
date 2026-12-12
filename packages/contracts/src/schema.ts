@@ -845,6 +845,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/handover-protocols/{protocol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Předávací protokol zakázky (#1951): co se předává, výhrady, fotky a podpis zákazníka
+         * @description Čte ho uživatel firmy; protokol jiné firmy a neexistující protokol jsou stejné 404.
+         */
+        get: operations["companies.handover-protocols.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/handover-protocols/{protocol}/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zákazník podepíše protokol prstem na telefonu řemeslníka (#1951)
+         * @description Obrázek podpisu `file` se uloží jako soubor zakázky a protokol je od té chvíle neměnný. Výhrady zákazníka
+         *     `reservations` nahradí výhrady v protokolu a podpis platí: klient posílá celé znění výhrad, jak ho zákazník
+         *     na obrazovce podepisuje (předvyplněné z protokolu), ne jen dodatek; bez nich (i prázdné) zůstanou, jak jsou.
+         *     Podpis zakázku dokončí; už dokončenou zakázku protokol jen doloží. Podepsaný protokol je 422 `handover_protocol_signed`, ztracená nebo
+         *     zrušená zakázka 422 `status_final`, jiný soubor než obrázek 422, zastaralá verze 409. Opakování se stejným
+         *     `Idempotency-Key` podpis neopakuje a vrátí protokol, jak je.
+         */
+        post: operations["companies.handover-protocols.signature"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2139,6 +2184,23 @@ export interface components {
                 }[];
             };
         };
+        /** HandoverProtocolResource */
+        HandoverProtocolResource: {
+            id: string;
+            job_id: string;
+            /** @description Verze pro podpis: zastaralá je 409. */
+            version: number;
+            /** @description Popis předané práce. */
+            work: string;
+            /** @description Výhrady k předání; `null` = bez výhrad. */
+            reservations: string | null;
+            /** @description Fotky protokolu v pořadí, jak jsou v protokolu. */
+            photo_file_ids: string[];
+            /** @description Soubor s podpisem zákazníka; `null` = nepodepsaný. */
+            signature_file_id: string | null;
+            /** @description Čas podpisu (ISO 8601, UTC); `null` = nepodepsaný. Podepsaný protokol se už nemění. */
+            signed_at: string | null;
+        };
         /** IdentityRequest */
         IdentityRequest: {
             phone?: string;
@@ -2844,6 +2906,17 @@ export interface components {
          * @enum {string}
          */
         SettlementOutcome: "approved" | "declined" | "answered" | "withdrawn" | "failed";
+        /**
+         * SignHandoverProtocolRequest
+         * @description Podpis předávacího protokolu (#1951) jako `multipart/form-data`: obrázek podpisu prstem `file`, verze protokolu,
+         *     kterou zákazník viděl, `version` a volitelně výhrady zákazníka `reservations`.
+         */
+        SignHandoverProtocolRequest: {
+            /** Format: binary */
+            file: string;
+            version: number;
+            reservations?: string | null;
+        };
         /**
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
@@ -4412,6 +4485,99 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.handover-protocols.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                protocol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `HandoverProtocolResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverProtocolResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.handover-protocols.signature": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                protocol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SignHandoverProtocolRequest"];
+            };
+        };
+        responses: {
+            /** @description `HandoverProtocolResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverProtocolResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Požadavek je větší, než server přijme: odmítnutí `file_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {

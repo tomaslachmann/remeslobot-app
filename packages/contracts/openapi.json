@@ -2635,6 +2635,165 @@
                 }
             }
         },
+        "/companies/{company}/handover-protocols/{protocol}": {
+            "get": {
+                "operationId": "companies.handover-protocols.show",
+                "description": "\u010cte ho u\u017eivatel firmy; protokol jin\u00e9 firmy a neexistuj\u00edc\u00ed protokol jsou stejn\u00e9 404.",
+                "summary": "P\u0159ed\u00e1vac\u00ed protokol zak\u00e1zky (#1951): co se p\u0159ed\u00e1v\u00e1, v\u00fdhrady, fotky a podpis z\u00e1kazn\u00edka",
+                "tags": [
+                    "HandoverProtocol"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "protocol",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`HandoverProtocolResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HandoverProtocolResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/handover-protocols/{protocol}/signature": {
+            "post": {
+                "operationId": "companies.handover-protocols.signature",
+                "description": "Obr\u00e1zek podpisu `file` se ulo\u017e\u00ed jako soubor zak\u00e1zky a protokol je od t\u00e9 chv\u00edle nem\u011bnn\u00fd. V\u00fdhrady z\u00e1kazn\u00edka\n`reservations` nahrad\u00ed v\u00fdhrady v protokolu a podpis plat\u00ed: klient pos\u00edl\u00e1 cel\u00e9 zn\u011bn\u00ed v\u00fdhrad, jak ho z\u00e1kazn\u00edk\nna obrazovce podepisuje (p\u0159edvypln\u011bn\u00e9 z protokolu), ne jen dodatek; bez nich (i pr\u00e1zdn\u00e9) z\u016fstanou, jak jsou.\nPodpis zak\u00e1zku dokon\u010d\u00ed; u\u017e dokon\u010denou zak\u00e1zku protokol jen dolo\u017e\u00ed. Podepsan\u00fd protokol je 422 `handover_protocol_signed`, ztracen\u00e1 nebo\nzru\u0161en\u00e1 zak\u00e1zka 422 `status_final`, jin\u00fd soubor ne\u017e obr\u00e1zek 422, zastaral\u00e1 verze 409. Opakov\u00e1n\u00ed se stejn\u00fdm\n`Idempotency-Key` podpis neopakuje a vr\u00e1t\u00ed protokol, jak je.",
+                "summary": "Z\u00e1kazn\u00edk podep\u00ed\u0161e protokol prstem na telefonu \u0159emesln\u00edka (#1951)",
+                "tags": [
+                    "HandoverProtocol"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "protocol",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignHandoverProtocolRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`HandoverProtocolResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HandoverProtocolResource"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Po\u017eadavek je v\u011bt\u0161\u00ed, ne\u017e server p\u0159ijme: odm\u00edtnut\u00ed `file_too_large`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -7465,6 +7624,64 @@
                 "additionalProperties": false,
                 "title": "FreeTimeBlock"
             },
+            "HandoverProtocolResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "job_id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "Verze pro podpis: zastaral\u00e1 je 409."
+                    },
+                    "work": {
+                        "type": "string",
+                        "description": "Popis p\u0159edan\u00e9 pr\u00e1ce."
+                    },
+                    "reservations": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "V\u00fdhrady k p\u0159ed\u00e1n\u00ed; `null` = bez v\u00fdhrad."
+                    },
+                    "photo_file_ids": {
+                        "type": "array",
+                        "description": "Fotky protokolu v po\u0159ad\u00ed, jak jsou v protokolu.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "signature_file_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Soubor s podpisem z\u00e1kazn\u00edka; `null` = nepodepsan\u00fd."
+                    },
+                    "signed_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "\u010cas podpisu (ISO 8601, UTC); `null` = nepodepsan\u00fd. Podepsan\u00fd protokol se u\u017e nem\u011bn\u00ed."
+                    }
+                },
+                "required": [
+                    "id",
+                    "job_id",
+                    "version",
+                    "work",
+                    "reservations",
+                    "photo_file_ids",
+                    "signature_file_id",
+                    "signed_at"
+                ],
+                "title": "HandoverProtocolResource"
+            },
             "IdentityRequest": {
                 "type": "object",
                 "properties": {
@@ -9956,6 +10173,33 @@
                     "failed"
                 ],
                 "title": "SettlementOutcome"
+            },
+            "SignHandoverProtocolRequest": {
+                "type": "object",
+                "description": "Podpis p\u0159ed\u00e1vac\u00edho protokolu (#1951) jako `multipart/form-data`: obr\u00e1zek podpisu prstem `file`, verze protokolu,\nkterou z\u00e1kazn\u00edk vid\u011bl, `version` a voliteln\u011b v\u00fdhrady z\u00e1kazn\u00edka `reservations`.",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentMediaType": "application/octet-stream"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "reservations": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 5000
+                    }
+                },
+                "required": [
+                    "file",
+                    "version"
+                ],
+                "title": "SignHandoverProtocolRequest"
             },
             "SignInRequest": {
                 "type": "object",

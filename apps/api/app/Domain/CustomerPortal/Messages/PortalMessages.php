@@ -88,7 +88,7 @@ final readonly class PortalMessages
             if ($done !== null) {
                 return $done;
             }
-            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentReason($recipient)) : $this->deliver($actor, $recipient, $templateId, $idempotencyKey, $channel, $claims, $followUp);
+            $outcome = $channel === null ? PortalMessageOutcome::unsent($this->unsentWithoutChannel($recipient)) : $this->deliver($actor, $recipient, $templateId, $idempotencyKey, $channel, $claims, $followUp);
             if ($outcome->code !== null) {
                 $this->actions->run(Actor::system($companyId), new RecordUnsentMessage($recipient->recordId, $outcome->code), self::unsentKey($idempotencyKey));
             }
@@ -157,6 +157,16 @@ final readonly class PortalMessages
 
             return PortalMessageOutcome::unsent(PortalMessageOutcome::SEND_FAILED);
         }
+    }
+
+    /**
+     * Proč neodejde zpráva karty bez kanálu: dnešní důvod ({@see self::unsentReason()}), nebo
+     * {@see PortalMessageOutcome::REACHABLE_SINCE_CARD}, když zákazníkovi od vzniku karty psát jde. Ani pak se nic
+     * neposílá: souhlas patří kartě, která odeslání neslibovala.
+     */
+    private function unsentWithoutChannel(PortalMessageRecipient $recipient): string
+    {
+        return $this->defaultChannel($recipient) === null ? $this->unsentReason($recipient) : PortalMessageOutcome::REACHABLE_SINCE_CARD;
     }
 
     private static function unsentKey(string $idempotencyKey): string

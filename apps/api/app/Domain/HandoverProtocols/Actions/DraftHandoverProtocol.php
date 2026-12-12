@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Domain\HandoverProtocols\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\HandoverProtocols\Content\HandoverContent;
+use App\Domain\HandoverProtocols\Events\HandoverProtocolDrafted;
+use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+/**
+ * Založí nepodepsaný předávací protokol u zakázky (#279, story #55 UC-8). Nic neodchází a jde upravit i zahodit, takže
+ * ho řemeslník i Bára za něj založí rovnou; zákazník protokoly nezakládá. Zakázka musí jít podpisem dokončit, nebo už
+ * dokončená být (protokol ji pak jen doloží); ztracenou ani zrušenou předat nejde. Na zakázku je nejvýš jeden
+ * nepodepsaný protokol: další se odmítne s ID toho rozpracovaného.
+ */
+final readonly class DraftHandoverProtocol implements Action, CustomerNever, FreeForUser
+{
+    public const string JOB_CLOSED = 'handover_job_closed';
+
+    public const string UNSIGNED_EXISTS = 'handover_protocol_unsigned_exists';
+
+    public function __construct(public string $jobId, public HandoverContent $content) {}
+
+    /**
+     * @throws Rejection zakázka jde jen uzavřít jinak než dokončením, rozpracovaný protokol už je, obsah mimo meze
+     * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
+     */
+    public function handle(ActionContext $context): array
+    {
+        $job = LockedAggregate::find(Job::class, $this->jobId);
+        if ($job->status !== JobStatus::Completed && ! app(JobStatusPolicy::class)->allows($job->status, JobStatus::Completed)) {
+            throw new Rejection(self::JOB_CLOSED, 'Ztracenou nebo zrušenou zakázku nejde předat protokolem.', ['status' => $job->status->value]);
+        }
+        $unsigned = HandoverProtocol::query()->where('job_id', $job->id)->whereNull('signed_at')->value('id');
+        if (is_string($unsigned)) {
+            throw new Rejection(self::UNSIGNED_EXISTS, 'U zakázky už je rozpracovaný protokol, uprav ho.', ['protocol_id' => $unsigned]);
+        }
+        $content = $this->content->checked($job->id);
+        $protocol = HandoverProtocol::query()->create([
+            'job_id' => $job->id, 'version' => 1, 'work' => $content->work, 'reservations' => $content->reservations,
+        ]);
+        $content->writePhotos($protocol);
+
+        return $protocol->recorded($context, HandoverProtocolDrafted::class, ['photo_count' => count($content->photoFileIds)]);
+    }
+}

@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -24,6 +25,8 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rules\Defaults\DefaultAgreements;
@@ -60,6 +63,8 @@ use Tests\Support\Rules;
  * | zákazník „mluvím jen já“ | termín čeká na řemeslníka, karta |
  * | firma bez výchozích dohod | termín čeká na řemeslníka, karta |
  * | cena, sleva, šablona z myšlení | karta, jako dnes |
+ * | částka a splatnost vystavené faktury (tvrzení `invoice`, vlastní oblast `invoice_facts`, #1930) | odejde a řemeslník dostane oznámení |
+ * | šablona o penězích nebo o faktuře z myšlení | karta, jako dnes: modul oblasti značku nenese |
  * | faktura (asistent) | odmítnuto, jako dnes |
  * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
  * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
@@ -195,16 +200,20 @@ it('odpověď s potvrzenou cenou jde dál na kartu a zákazník cenu nedostane',
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
-it('výchozí dohody dají povolení jen oblasti termínů: cena, sleva i šablona termínů z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
+it('výchozí dohody dají povolení oblasti termínů a tvrzení o faktuře: cena, sleva i šablony z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
     $scene = defaultAutonomyBase();
 
     expect(app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value)->toBe($decision);
 })->with([
     'podržení termínu' => [HoldAppointment::class, 'execute_and_notify'],
     'cena' => [PriceClaim::class, 'propose'],
+    'částka a splatnost vystavené faktury' => [InvoiceClaim::class, 'execute_and_notify'],
     'předaná sleva' => [RelayedDiscountClaim::class, 'propose'],
     'faktura' => [IssueDocument::class, 'reject'],
     'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
+    // Review #1933 L3: oblast faktury je povolená výchozí dohodou, šablona z myšlení přesto jde na kartu.
+    'šablona o faktuře z myšlení' => [InvoiceFactsArea::class, 'propose'],
+    'šablona o penězích z myšlení' => [MoneyArea::class, 'propose'],
 ]);
 
 // #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“); část C přidala zrušení termínu z pokynu řemeslníka, #1601 přesun.

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
@@ -82,6 +83,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Úsudek nad „Poslat znovu?“, když zákazník mezitím napsal, `resend_message` a `withdraw_message` (#199) má jen Hlídač.
  * Řešení srážky dvou zákazníků navrhne řemeslníkovi jen Hlídač `propose_collision_resolution` (#352, D1); bez jeho souhlasu se nic nestane.
  * Svou kartu z myšlení vezme Hlídač zpátky přes `withdraw_own_proposal` (#1171), řemeslník v rozhovoru přes `withdraw_proposal`.
+ * Stav zakázky z odpovědi řemeslníka na otázku myšlení změní jen Hlídač `change_job_status_on_answer` (#1914); v rozhovoru `change_job_status`.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
  * má jen tahle tři čtení, součet `get_total` (#930) a nástroj na odpověď `answer_search` (#845), který jinde není.
@@ -93,6 +95,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
+ * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
@@ -167,6 +170,7 @@ const MODE_TOOLS = [
         'reverse_payment',
         'search_business_register',
         'search_records',
+        'send_quote',
         'update_job',
         'update_job_brief',
         'update_job_contact',
@@ -186,6 +190,7 @@ const MODE_TOOLS = [
         'move_agreed_time',
         'propose_room_assignment',
         'refuse_contact',
+        'relay_billing_details',
         'relay_customer_note',
         'reply_customer',
         'save_customer_contact',
@@ -211,6 +216,7 @@ const MODE_TOOLS = [
     'watcher' => [
         'alternative_slots',
         'ask_for_decision',
+        'change_job_status_on_answer',
         'get_day_schedule',
         'get_record',
         'get_week_schedule',
@@ -260,7 +266,7 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry, save_customer_contact, save_job_address a propose_room_assignment', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry, save_customer_contact, save_job_address, propose_room_assignment a relay_billing_details', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
@@ -268,12 +274,13 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
     ));
 
     // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
-    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) jen v režimu zákazník; zápis poptávky `update_enquiry_brief` (#1197) a zákaz kontaktu `refuse_contact` (#1038) v obou.
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) a fakturační údaje od zákazníka `relay_billing_details` (#1564) jen v režimu zákazník; zápis poptávky `update_enquiry_brief` (#1197) a zákaz kontaktu `refuse_contact` (#1038) v obou.
     expect(ToolClasses::customerViolations($tools))->toBe([])
         ->and($writeInternal(AssistantMode::Customer))->toBe([
             OpenEnquiryTool::NAME,
             ProposeRoomAssignmentTool::NAME,
             RefuseContactTool::NAME,
+            RelayBillingDetailsTool::NAME,
             NoteFromCustomerTool::NAME,
             SaveCustomerContactTool::NAME,
             SaveJobAddressTool::NAME,
@@ -329,6 +336,7 @@ it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; zn
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {
+    RiskTool::reset();
     $tools = new TurnTools([
         app(NoteTool::class),
         new LookupTool,

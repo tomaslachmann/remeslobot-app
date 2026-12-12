@@ -3,8 +3,6 @@
 namespace App\Domain\Quotes;
 
 use App\Domain\Events\EventsServiceProvider;
-use App\Domain\Proposals\Commands\QuoteMessage\QuoteMessageCommand;
-use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Quotes\Events\QuoteAccepted;
 use App\Domain\Quotes\Events\QuoteCreated;
 use App\Domain\Quotes\Events\QuoteDeclined;
@@ -22,6 +20,5 @@ final class QuotesServiceProvider extends ServiceProvider
     {
         $this->app->tag([QuoteCreated::class, QuoteEdited::class, QuoteSent::class, QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteDraftDeleted::class], EventsServiceProvider::TYPES);
         $this->app->tag([QuoteSentTemplate::class], RoomsServiceProvider::TEMPLATES);
-        $this->app->tag([QuoteMessageCommand::class], ProposalsServiceProvider::COMMANDS);
     }
 }

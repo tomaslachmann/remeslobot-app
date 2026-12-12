@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\SendQuote;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
+use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
+use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
+use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Zpráva zákazníkovi s odkazem na nabídku, kterou karta „Poslat nabídku?“ právě odeslala (#1530, story Nabídka #47):
+ * tutéž cestou jako faktura a dobropis ({@see PortalMessages}, {@see IssuedDocumentMessage}). Odkaz vydá
+ * `PortalLinks::issueLinked()` pro zakázku nabídky a jejího zákazníka; token je jen v adrese při odeslání (ADR 0005,
+ * dodatek ADR 0047). Zákazník, který ještě nenapsal, ji dostane na zapsaný kontakt (`PersonContact`, zakladatel
+ * 11. 12. 2026: „vzdy poslat na kontakt“).
+ *
+ * Kanál vybere karta při vzniku ({@see self::input()}), bez kanálu nese důvod `preview.unsent`; text karty i věta
+ * souhlasu se skládají přes {@see PortalMessageWording}. Zpráva běží v uloženém bodě až po odeslání verze a odeslání
+ * nikdy nevrací: když neodejde, verze zůstane odeslaná a věta souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review
+ * #1950). Klíč zprávy je z odeslané verze ({@see self::key()}): opakované provedení téhož souhlasu nic nového nevydá,
+ * nová verze je nová zpráva s novým odkazem a starý platí dál. Zpráva je následek úkonu karty, v noci proto počká
+ * na ráno ({@see MorningSend::holdsFollowUp()}) a po konci platnosti nabídky se stáhne ({@see QuoteSentTemplate}).
+ */
+final readonly class QuoteSentMessage
+{
+    /** Konec textu karty s kanálem, kterým odkaz na nabídku po souhlasu odejde. */
+    private const string TEXT_SENDS = ' zákazníkovi %s?';
+
+    /** Konec textu karty bez kanálu podle kódu `preview.unsent`. */
+    private const array TEXTS_UNSENT = [
+        PortalMessageOutcome::NO_CONTACT => '? Odkaz na ni zákazníkovi nemám kudy poslat.',
+        PortalMessageOutcome::CUSTOMER_REFUSED => '? Zákazník řekl, ať mu nepíšeme, takže mu odkaz na ni nepošlu.',
+    ];
+
+    /** Zpráva je zařazená, ne nutně doručená: „odchází“. */
+    private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
+
+    /** Zpráva podepsaná v noci čeká na ráno: kanál a kdy odejde. */
+    private const string HELD = ' Odkaz na ni odejde zákazníkovi %s %s.';
+
+    /** Proč odkaz na odeslanou nabídku neodešel, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
+    private const array UNSENT = [
+        PortalMessageOutcome::CUSTOMER_REFUSED => ' Odkaz na ni zákazníkovi neodešel: řekl, ať mu nepíšeme.',
+        PortalMessageOutcome::NO_CONTACT => ' Odkaz na ni zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
+        RefuseOutbound::UNREACHABLE_CHANNEL => ' Odkaz na ni zákazníkovi neodešel: kanálem z karty mu ho teď doručit nejde.',
+        PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Odkaz na ni zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.',
+        OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
+        OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',
+    ];
+
+    private const string FAILED = ' Odkaz na ni zákazníkovi neodešel, poslat ho nešlo.';
+
+    public function __construct(private PortalMessages $messages, private Channels $channels, private IssuedDocumentMessage $note) {}
+
+    /**
+     * Kanál a důvod, proč zpráva bez kanálu neodejde, do vstupu karty nabídky `$quote` (týž tvar jako karta faktury
+     * a dobropisu). Čte ve firmě z kontextu volajícího.
+     *
+     * @return array{channel: string|null, preview: array{unsent: string|null}}
+     */
+    public function input(Quote $quote): array
+    {
+        $recipient = self::recipient($quote);
+        $channel = $this->messages->defaultChannel($recipient);
+
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null]];
+    }
+
+    /**
+     * Konec textu karty podle vstupu `$input`: s kanálem ho říká, bez něj důvod `preview.unsent`; `null`, když kanál
+     * registr nezná, důvod kód nezná, nebo vstup nese obojí či nic.
+     *
+     * @param  array<array-key, mixed>  $input
+     */
+    public function ending(array $input): ?string
+    {
+        $channel = $input['channel'] ?? null;
+        $unsent = data_get($input, 'preview.unsent');
+        $wording = new PortalMessageWording(self::TEXT_SENDS, self::TEXTS_UNSENT, null);
+
+        return $channel !== null && $unsent !== null ? null : $wording->phrase($this->channels, $channel, $unsent);
+    }
+
+    /**
+     * Odeslanou verzi z výsledku `$sent` oznámí zákazníkovi kanálem z karty (`$command->input['channel']`) v téže
+     * transakci exekutoru jako odeslání; karta bez kanálu nic neposílá, jen se zapíše proč. Výsledek odeslání vrací vždy.
+     */
+    public function send(Result $sent, Actor $actor, ApprovedCommand $command): Result
+    {
+        $id = $sent->data['revision_id'] ?? null;
+        $prepared = is_string($id) ? CompanyContext::run($command->companyId, function () use ($id): ?array {
+            $revision = QuoteRevision::query()->find($id);
+            $quote = $revision === null ? null : Quote::query()->find($revision->quote_id);
+
+            return $revision === null || $quote === null ? null : [self::recipient($quote), $revision];
+        }) : null;
+        if ($prepared !== null) {
+            [$recipient, $revision] = $prepared;
+            $channel = $command->input['channel'] ?? null;
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::of($revision->validUntil(), Company::current()->timezone)], followUp: true);
+        }
+
+        return $sent;
+    }
+
+    /** Věta souhlasu o zprávě s odkazem na verzi z výsledku `$sent` firmy `$companyId`; prázdná, když se neposílala. */
+    public function note(string $companyId, Result $sent): string
+    {
+        $id = $sent->data['revision_id'] ?? null;
+
+        return is_string($id) ? $this->note->noteOf($companyId, self::key($id), new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD)) : '';
+    }
+
+    /** Klíč zprávy s odkazem na odeslanou verzi `$revisionId`: jedna zpráva na odeslání. */
+    public static function key(string $revisionId): string
+    {
+        return "quote:{$revisionId}:sent_message";
+    }
+
+    /** Zákazník zakázky nabídky a odkaz do portálu její zakázky. Čte ve firmě z kontextu volajícího. */
+    private static function recipient(Quote $quote): PortalMessageRecipient
+    {
+        return new PortalMessageRecipient($quote->job_id, JobCustomer::of($quote->job_id), $quote->id);
+    }
+}

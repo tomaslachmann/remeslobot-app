@@ -40,7 +40,8 @@ use Tests\Support\Rooms;
 /*
  * „Jiný čas“ u podržení (#1073; zakladatel 14. 11. 2026: „Bára navrhne čas sama (Recommended)“): řemeslník ťukne
  * „Jiný čas“, Bára v navazujícím tahu vybere čas a dá ho řemeslníkovi na kartu; po potvrzení se podržení přesune
- * na nový čas, čeká na zákazníka a Bára mu čas nabídne (co mu smí říct, hlídá `AcceptedTimeOfferTest`). Přes šev:
+ * na nový čas (ověřený znovu z kalendáře, #1709), čeká na zákazníka a Bára mu čas nabídne (co mu smí říct, hlídá
+ * `AcceptedTimeOfferTest`). Přes šev:
  * tah zákazníka s `hold_appointment`, odpovědi řemeslníka, konzumenti událostí a joby navazujících tahů s fake modelem.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 10. 11. 12:00.
  */
@@ -199,6 +200,8 @@ it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedos
         $other = $test->scene->otherCustomer();
         $other->held($other->customer(), Appointments::slot('2026-11-12 09:30'));
     }, true],
+    // Čas vybrala Bára: po souhlasu se ověří znovu z kalendáře, i když krok provádí řemeslník (#1709, review #1943 S1).
+    'řemeslník si ten čas mezitím zapsal jako obsazený' => [fn (mixed $test) => $test->scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 08:30+01,2026-11-12 10:30+01)']), false],
 ]);
 
 it('2: neprovedená karta času: řemeslníkův tah dostane znění pro člověka, bez pokynů pro tah se zákazníkem (#1861)', function () {

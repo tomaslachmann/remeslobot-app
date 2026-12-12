@@ -42,7 +42,7 @@ function acceptanceScene(): array
 {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $job = Quotes::load($company, $id)->job_id;
 
     return [$company, $id, $job, Jobs::load($company, $job)->customer_person_id];
@@ -66,7 +66,7 @@ function acceptanceRun(Actor $actor, AcceptQuote $action): Result
 function acceptanceResend(Company $company, string $id, int $version): string
 {
     expect(Quotes::run($company, new EditQuote($id, $version, Quotes::content('Jen obývák')))->ok())->toBeTrue()
-        ->and(Quotes::run($company, new SendQuote($id, $version + 1))->ok())->toBeTrue();
+        ->and(Quotes::run($company, SendQuote::direct($id, $version + 1))->ok())->toBeTrue();
 
     return Quotes::revision($company, $id)->id;
 }
@@ -105,7 +105,7 @@ it('přijetí starší verze, než jakou zákazník teď vidí, je konflikt a ni
 it('verze jiné nabídky téže zakázky je konflikt a nic nezmění', function () {
     [$company, $id, $job, $customer] = acceptanceScene();
     $other = CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($company, new SendQuote($other, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($other, 1))->ok())->toBeTrue();
 
     $result = acceptanceRun(acceptanceActor($company, $job, $customer), new AcceptQuote($id, Quotes::revision($company, $other)->id));
 

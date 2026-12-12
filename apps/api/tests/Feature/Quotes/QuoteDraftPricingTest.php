@@ -108,13 +108,13 @@ it('verzi s odhadnutou sazbou nejde odeslat; s řečenou sazbou odejde', functio
     $estimated = quotePricingDraft($company, [[...$line, 'vat_code' => 'reduced'], [...$line, 'vat_code' => null]])->data['quote_id'];
     $said = quotePricingDraft($company, [[...$line, 'vat_code' => 'reduced']], '777123457')->data['quote_id'];
 
-    $rejected = Quotes::run($company, new SendQuote($estimated, 1));
+    $rejected = Quotes::run($company, SendQuote::direct($estimated, 1));
 
     expect($rejected->outcome)->toBe(Outcome::Rejected)
         ->and($rejected->data['code'])->toBe('quote_incomplete')
         ->and($rejected->data['unknown_lines'])->toBe([2])
         ->and(Quotes::revision($company, $estimated)->sent_at)->toBeNull()
-        ->and(Quotes::run($company, new SendQuote($said, 1))->ok())->toBeTrue();
+        ->and(Quotes::run($company, SendQuote::direct($said, 1))->ok())->toBeTrue();
 });
 
 it('volná položka s cenou za jednotku bez jednotky se odmítne jako u faktury a nabídka nevznikne', function () {

@@ -40,14 +40,12 @@ final readonly class OpenJobBriefs
      */
     public static function attach(array $jobs): array
     {
-        $ids = array_column($jobs, 'id');
-        $briefs = EnquiryBrief::ofJobs($ids, BriefSide::Customer);
-        $company = EnquiryBrief::ofJobs($ids, BriefSide::Company);
+        $briefs = EnquiryBrief::bothForModelOfJobs(array_column($jobs, 'id'));
 
         return array_map(fn (array $job) => [
             ...$job,
-            'enquiry_brief' => ($briefs[$job['id']] ?? null)?->forModel(),
-            'company_brief' => ($company[$job['id']] ?? null)?->forModel(),
+            'enquiry_brief' => $briefs[$job['id']]['enquiry_brief'] ?? null,
+            'company_brief' => $briefs[$job['id']]['company_brief'] ?? null,
         ], $jobs);
     }
 }

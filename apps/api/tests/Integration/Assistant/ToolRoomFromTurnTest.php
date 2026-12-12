@@ -73,7 +73,7 @@ const TOOL_ARGUMENTS = [
     'create_enquiry' => ['separate_job', 'title'],
     // Jen režim řemeslníka (#1573): člověka (`person_id`) čte `PersonTargets::byId` ve firmě tahu a je zákazníkem nové
     // zakázky; mimo režim řemeslníka zákazníka neurčuje (`person()` vrací `null`), místnost nikdy, zbytek jsou údaje zakázky.
-    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'status', 'title'],
+    'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'side', 'status', 'title'],
     // Jen režim řemeslníka (#1514): koncept ověří kód ve firmě tahu (RLS), zakázka ani zákazník jen zúží, které koncepty se nabídnou; místnost neurčují.
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.

@@ -78,9 +78,24 @@ final class EnquiryBrief extends Model
      */
     public static function bothForModel(string $jobId): array
     {
-        $sides = self::query()->where('job_id', strtolower($jobId))->get()->keyBy(fn (self $brief) => $brief->side->value);
+        return self::bothForModelOfJobs([$jobId])[strtolower($jobId)] ?? ['enquiry_brief' => null, 'company_brief' => null];
+    }
 
-        return ['enquiry_brief' => $sides->get(BriefSide::Customer->value)?->forModel(), 'company_brief' => $sides->get(BriefSide::Company->value)?->forModel()];
+    /**
+     * {@see self::bothForModel()} pro víc zakázek jedním dotazem, podle `job_id`; zakázka bez zápisu v mapě chybí.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, array{enquiry_brief: array{source: string, about: string, open: string}|null, company_brief: array{source: string, about: string, open: string}|null}>
+     */
+    public static function bothForModelOfJobs(array $jobIds): array
+    {
+        $both = [];
+        foreach ($jobIds === [] ? [] : self::query()->whereIn('job_id', array_map(strtolower(...), $jobIds))->get() as $brief) {
+            $both[$brief->job_id] ??= ['enquiry_brief' => null, 'company_brief' => null];
+            $both[$brief->job_id][$brief->side === BriefSide::Customer ? 'enquiry_brief' : 'company_brief'] = $brief->forModel();
+        }
+
+        return $both;
     }
 
     /**

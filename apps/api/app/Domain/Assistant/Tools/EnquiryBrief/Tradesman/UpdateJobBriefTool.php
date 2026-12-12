@@ -41,9 +41,6 @@ final readonly class UpdateJobBriefTool implements NotesTool
         .'a nech v ní, co dál platí, přepisuje se celá. '
         .'Volej ho až po ostatních nástrojích tahu.';
 
-    private const string SIDE = 'Kam zápis patří podle obsahu: customer je věcné upřesnění poptávky (co zákazník chce, rozměry, termíny), '
-        .'company interní poznámky (cena, marže, dojem, co si firma myslí). Když si nejsi jistá, company.';
-
     public function name(): string
     {
         return self::NAME;
@@ -55,7 +52,7 @@ final readonly class UpdateJobBriefTool implements NotesTool
             'Rozdělaná zakázka firmy.',
             'O co jde: co zákazník chce a co se o tom ví, stručně.',
             'Co je otevřené: co se ještě neví, na co se čeká a na kom. Prázdné, když nic.',
-            self::SIDE,
+            true,
         ));
     }
 
@@ -85,14 +82,6 @@ final readonly class UpdateJobBriefTool implements NotesTool
         $jobId = JobPerson::jobId($call);
         $known = $jobId !== null && CompanyContext::run($run->turn->companyId, fn (): bool => Job::query()->whereKey($jobId)->exists());
 
-        return $known ? EnquiryBriefWrite::run($call, $run, $jobId, self::side($call)) : ToolOutcome::error(self::UNKNOWN_JOB);
-    }
-
-    /** Strana zápisu, kterou Bára zvolila; bez ní nebo s neznámou hodnotou zápis firmy (zákazník ho nevidí). */
-    private static function side(ToolCall $call): BriefSide
-    {
-        $side = $call->input['side'] ?? null;
-
-        return (is_string($side) ? BriefSide::tryFrom($side) : null) ?? BriefSide::Company;
+        return $known ? EnquiryBriefWrite::run($call, $run, $jobId, EnquiryBriefWrite::sideOf($call)) : ToolOutcome::error(self::UNKNOWN_JOB);
     }
 }

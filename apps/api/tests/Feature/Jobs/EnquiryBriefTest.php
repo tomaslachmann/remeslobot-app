@@ -140,6 +140,8 @@ it('zápis pro model: označení strany z kódu před textem; část pro zákazn
 });
 
 // Hranice zákazníka (#1580): Bára obě strany ví, ale co se zákazníkovi ukazuje (portál), zápis poptávky nečte.
-arch('zákazníkovi viditelný portál zápis poptávky nečte')
-    ->expect('App\Domain\CustomerPortal')->not->toUse(EnquiryBrief::class)
-    ->and('App\Http\Controllers\CustomerPortal')->not->toUse(EnquiryBrief::class);
+arch('obsah, který jde k zákazníkovi (portál, SMS, nabídky, doklady a jejich zprávy), zápis poptávky nečte')
+    ->expect([
+        'App\Domain\CustomerPortal', 'App\Http\Controllers\CustomerPortal', 'App\Domain\Sms', 'App\Domain\Quotes',
+        'App\Domain\Documents', 'App\Http\Controllers\Documents', 'App\Http\Resources\Documents',
+    ])->not->toUse(EnquiryBrief::class);

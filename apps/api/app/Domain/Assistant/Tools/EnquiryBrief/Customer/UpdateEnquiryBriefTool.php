@@ -44,7 +44,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
     private const string DESCRIPTION = 'Přepíše celý zápis poptávky u otevřené zakázky zákazníka: krátké poznámky, ze kterých řemeslník pozná, '
         .'o co jde, a nemusí zákazníkovi volat kvůli tomu, co jsi mohla zjistit ty. Čte ho i tvůj další tah. Volej ho až po všech '
         .'ostatních nástrojích tahu, těsně před odpovědí, ať v něm je, co jsi zjistila. Bez dopadu ven, zákazník ho nevidí; '
-        .'cenu, čas ani slib o něj neopřeš.';
+        .'cenu, čas ani slib o něj neopřeš. Z interního zápisu firmy (company_brief) do něj nic nepřepisuj.';
 
     public function name(): string
     {

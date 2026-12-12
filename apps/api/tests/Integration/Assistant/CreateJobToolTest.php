@@ -96,6 +96,20 @@ it('„Novák volal, koupelna, Lipová 12“: najde Nováka a založí poptávku
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
 });
 
+it('věcný popis zakázky Bára zapíše se side customer do části pro zákazníka, zápis firmy zůstane prázdný (#1580)', function () {
+    $scene = $this->scene;
+
+    TradesmanTurns::ask($scene, 'Novák volal, chce koupelnu.', [
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'),
+        createJobCall($this->novak, ['side' => 'customer']),
+        Reply::withText('Založila jsem.'),
+    ]);
+    [$job] = createJobJobs($scene, $this->novak);
+
+    expect(CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($job->id, BriefSide::Customer))?->only(['about', 'open']))->toBe(['about' => 'Rekonstrukce koupelny.', 'open' => 'Rozměry neznámé.'])
+        ->and(createJobBrief($scene, $job->id))->toBeNull();
+});
+
 it('Novák s otevřenou zakázkou bez separate_job: nic nového nevznikne a model dostane existující; se separate_job vznikne druhá', function () {
     $scene = $this->scene;
     BlindFake::knows($scene->customerId, 'zákazník scény z přípravy testu; Bára ho má z hledání, test ten krok vynechává');

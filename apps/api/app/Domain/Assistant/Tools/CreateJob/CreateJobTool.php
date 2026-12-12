@@ -19,14 +19,13 @@ use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Actions\SetJobSite;
-use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Zakázka z věty řemeslníka `create_job(person_id, title, about, open, address, status, separate_job)` (#1573, story #55
+ * Zakázka z věty řemeslníka `create_job(person_id, title, about, open, address, status, side, separate_job)` (#1573, story #55
  * UC-2): „Novák volal, chce koupelnu, Lipová 12“ a Bára zakázku založí rovnou, bez karty; zákazníkovi nic neodchází.
  * Zakládá ji tatáž akce jako poptávku ({@see CreateJob}, třída rizika volná za uživatele), ruční zdroj, takže se
  * nepočítá do stropu poptávek zákazníka (#235). Starou rozdělanou zakázku převede i v jiném otevřeném stavu
@@ -34,7 +33,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Adresu ukládá stejnou cestou jako `save_job_address` ({@see GeocodedJobSite}): neověřenou, s nabídkou z mapy.
  * Místo z nabídky potvrdí řemeslník opravou adresy (`update_job`, #1575); do té doby zůstane neověřená. Zápis poptávky jde
- * společným {@see EnquiryBriefWrite}. Adresa i zápis mají vlastní klíč odvozený z klíče volání, obnovený tah je přehraje.
+ * společným {@see EnquiryBriefWrite} a stranu zápisu volí Bára stejným polem `side` jako u `update_job_brief` (bez něj zápis firmy). Adresa i zápis mají vlastní klíč odvozený z klíče volání, obnovený tah je přehraje.
  *
  * Zákazníka posílá model jako `person_id` z hledání ({@see PersonTargets::byId()}); člověka nezakládá.
  * TODO(#1563): nového člověka z věty založí story Lidé a kontakty. Otevřená zakázka téhož člověka bez `separate_job`
@@ -82,6 +81,7 @@ final readonly class CreateJobTool implements TurnTool
                 'open' => $text('Co je otevřené: co se ještě neví, na co se čeká a na kom. Prázdné, když nic.', KeepEnquiryBrief::MAX_LENGTH),
                 'address' => ['type' => ['string', 'null'], 'maxLength' => SetJobSite::MAX_ADDRESS_LENGTH, 'description' => 'Adresa místa práce, jak ji řekl; null, když ji neřekl.'],
                 'status' => ['type' => 'string', 'enum' => $this->openStatuses(), 'description' => 'Jen u staré rozdělané zakázky: stav, ve kterém je (quoted = nabídka poslaná, agreed = domluveno, in_progress = probíhá). U nové poptávky vynech.'],
+                'side' => EnquiryBriefWrite::sideProperty(),
                 'separate_job' => ['type' => 'boolean', 'description' => 'true jen když zákazník už má otevřenou zakázku a tohle je jiná práce; jinak false.'],
             ],
             'required' => ['person_id', 'title', 'about', 'open', 'separate_job'],
@@ -139,7 +139,7 @@ final readonly class CreateJobTool implements TurnTool
             return ToolOutcome::fromAction($created, "Zakázka se nezaložila: {$created->reason}");
         }
         $texts = [sprintf(self::CREATED, $jobId, ($status ?? $this->statuses->initialStatus())->value), $this->site($call, $run, $jobId)];
-        $texts[] = EnquiryBriefWrite::run($call, new ToolRun($run->turn, TurnKey::brief($key), $run->actor()), $jobId, BriefSide::Company)->text;
+        $texts[] = EnquiryBriefWrite::run($call, new ToolRun($run->turn, TurnKey::brief($key), $run->actor()), $jobId, EnquiryBriefWrite::sideOf($call))->text;
 
         return new ToolOutcome(implode(' ', array_filter($texts)), false, $created->invocationId);
     }

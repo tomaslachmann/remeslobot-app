@@ -18,8 +18,30 @@ final class EnquiryBriefWrite
 {
     public const string WRITTEN = 'Zápis poptávky (job_id %s) je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.';
 
-    /** Schéma nástroje: popisy říká strana, tvar a strop délky jsou společné; `$side` je popis volitelného výběru strany zápisu. */
-    public static function schema(string $job, string $about, string $open, ?string $side = null): string
+    /** Popis volby strany zápisu (`side`) u nástrojů řemeslníka: sdílí ho `update_job_brief` i `create_job`. */
+    public const string SIDE = 'Kam zápis patří podle obsahu: customer je věcné upřesnění poptávky (co zákazník chce, rozměry, termíny), '
+        .'company interní poznámky (cena, marže, dojem, co si firma myslí). Když si nejsi jistá, company.';
+
+    /**
+     * Pole `side` ve schématu nástroje řemeslníka.
+     *
+     * @return array{type: string, enum: list<string>, description: string}
+     */
+    public static function sideProperty(): array
+    {
+        return ['type' => 'string', 'enum' => array_column(BriefSide::cases(), 'value'), 'description' => self::SIDE];
+    }
+
+    /** Strana zápisu, kterou Bára zvolila; bez ní nebo s neznámou hodnotou zápis firmy (zákazník ho nevidí). */
+    public static function sideOf(ToolCall $call): BriefSide
+    {
+        $side = $call->input['side'] ?? null;
+
+        return (is_string($side) ? BriefSide::tryFrom($side) : null) ?? BriefSide::Company;
+    }
+
+    /** Schéma nástroje: popisy říká strana, tvar a strop délky jsou společné; `$withSide` přidá volbu strany zápisu. */
+    public static function schema(string $job, string $about, string $open, bool $withSide = false): string
     {
         $text = fn (string $description) => ['type' => 'string', 'maxLength' => KeepEnquiryBrief::MAX_LENGTH, 'description' => $description];
 
@@ -29,7 +51,7 @@ final class EnquiryBriefWrite
                 'job_id' => ['type' => 'string', 'description' => $job],
                 'about' => $text($about),
                 'open' => $text($open),
-                ...($side === null ? [] : ['side' => ['type' => 'string', 'enum' => array_column(BriefSide::cases(), 'value'), 'description' => $side]]),
+                ...($withSide ? ['side' => self::sideProperty()] : []),
             ],
             'required' => ['job_id', 'about', 'open'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

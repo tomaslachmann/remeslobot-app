@@ -2,16 +2,21 @@
 
 namespace App\Domain\Documents\Types\CreditNote;
 
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Messages\CreditNoteClaim;
+use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Documents\Types\SentToCustomer;
 
 /**
  * Dobropis (CONTEXT: Dobropis): jediný způsob, jak opravit vystavenou fakturu. Má vlastní číselnou
  * řadu a odkazuje na fakturu, kterou opravuje. Vystavuje ho `IssueCreditNote` (#54) se zrcadlem opravovaných
  * položek a sazbami ke dni plnění faktury.
  */
-final readonly class CreditNoteType implements DocumentType
+final readonly class CreditNoteType implements DocumentType, SentToCustomer
 {
     public const string NAME = 'credit_note';
 
@@ -29,6 +34,17 @@ final readonly class CreditNoteType implements DocumentType
     public function allowsWithoutJob(): bool
     {
         return true;
+    }
+
+    public function issuedTemplate(): string
+    {
+        return CreditNoteIssuedTemplate::NAME;
+    }
+
+    /** Částka vystaveného dobropisu a číslo faktury, kterou opravuje, z dokladů, ne z karty. */
+    public function issuedClaims(Document $document): array
+    {
+        return [CreditNoteClaim::of(IssuedPayment::of($document), IssuedPayment::of(Document::query()->findOrFail($document->original_document_id)))];
     }
 
     /** Číslo ve tvaru faktury s předponou `D` (`D2026000015`). */

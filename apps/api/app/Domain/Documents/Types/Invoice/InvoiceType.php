@@ -2,14 +2,19 @@
 
 namespace App\Domain\Documents\Types\Invoice;
 
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Internal\NumberSeries;
+use App\Domain\Documents\Messages\InvoiceClaim;
+use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentType;
+use App\Domain\Documents\Types\SentToCustomer;
 use LogicException;
 
 /** Faktura (CONTEXT: Faktura): daňový doklad za provedenou práci, žádný jiný doklad neopravuje. */
-final readonly class InvoiceType implements DocumentType
+final readonly class InvoiceType implements DocumentType, SentToCustomer
 {
     public const string NAME = 'invoice';
 
@@ -27,6 +32,17 @@ final readonly class InvoiceType implements DocumentType
     public function allowsWithoutJob(): bool
     {
         return true;
+    }
+
+    public function issuedTemplate(): string
+    {
+        return InvoiceIssuedTemplate::NAME;
+    }
+
+    /** Částka, splatnost a VS z vystavené faktury. */
+    public function issuedClaims(Document $document): array
+    {
+        return [InvoiceClaim::of(IssuedPayment::of($document))];
     }
 
     /**

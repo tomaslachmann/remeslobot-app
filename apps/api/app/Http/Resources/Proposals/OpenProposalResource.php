@@ -40,7 +40,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * u karty, která tu volbu mezi `answer_options` nabízí, jinak chybí.
  * `enquiry` je poptávka, kterou karta nese (CONTEXT: Karta poptávky, #1198): u karty poptávky ta její, u karty s termínem
  * zakázka jejího prvního termínu v jakémkoli stavu, i ruční. Fakta ze záznamů jsou zakázka, místo realizace (`site`, `null` = adresa není) a vedle nich
- * `customer` a `appointments` karty; pod nimi zápis poptávky (`brief`, `null`, dokud žádný není). Zápis píše Bára
+ * `customer` a `appointments` karty; pod nimi zápis poptávky: část pro zákazníka (`brief`) a zápis firmy (`company_brief`), každý `null`, dokud žádný není. Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
  * `signature_request` je žádost o podpis karty (#1810): kdo, kdy a jeho slova; chybí bez platné žádosti.
@@ -76,7 +76,7 @@ final class OpenProposalResource extends JsonResource
             ])]),
             ...($open->customer === null ? [] : ['customer' => RoomResource::person($open->customer)]),
             ...($this->resource->jobSites === [] ? [] : ['job_sites' => array_map(fn (Job $job) => ['id' => $job->id, 'title' => $job->title, 'site' => RoomJobResource::site($job)], $this->resource->jobSites)]),
-            ...($this->resource->enquiry === null ? [] : ['enquiry' => self::enquiry($this->resource->enquiry, $this->resource->brief)]),
+            ...($this->resource->enquiry === null ? [] : ['enquiry' => self::enquiry($this->resource->enquiry, $this->resource->brief, $this->resource->companyBrief)]),
             'answer_options' => $open->options->choices,
             'free_text_field' => $open->options->freeTextField,
             ...($open->options->morningAt === null ? [] : ['morning_at' => $open->options->morningAt->toIso8601ZuluString('microsecond')]),
@@ -101,15 +101,16 @@ final class OpenProposalResource extends JsonResource
     /**
      * Poptávka karty: zakázka a místo realizace ze záznamů, pod nimi zápis poptávky.
      *
-     * @return array{job_id: string, title: string, site: array{address: string, verified: bool}|null, brief: array{about: string, open: string}|null}
+     * @return array{job_id: string, title: string, site: array{address: string, verified: bool}|null, brief: array{about: string, open: string}|null, company_brief: array{about: string, open: string}|null}
      */
-    private static function enquiry(Job $job, ?EnquiryBrief $brief): array
+    private static function enquiry(Job $job, ?EnquiryBrief $brief, ?EnquiryBrief $companyBrief): array
     {
         return [
             'job_id' => $job->id,
             'title' => $job->title,
             'site' => RoomJobResource::site($job),
             'brief' => $brief === null ? null : ['about' => $brief->about, 'open' => $brief->open],
+            'company_brief' => $companyBrief === null ? null : ['about' => $companyBrief->about, 'open' => $companyBrief->open],
         ];
     }
 }

@@ -59,6 +59,7 @@ it('pád konzumenta odnese podnět i job watcher, opakování je založí znovu'
 
 it('pád konzumenta u události termínu odnese podnět i job watcher', function () {
     config(['queue.default' => 'database']);
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $novak = Appointments::scene();
     app(EventConsumers::class)->run();
     $novak->agreed(Appointments::slot('2026-11-11 09:00'));

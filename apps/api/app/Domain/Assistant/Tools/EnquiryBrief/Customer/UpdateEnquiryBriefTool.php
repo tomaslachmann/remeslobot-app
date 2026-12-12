@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -43,7 +44,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
     private const string DESCRIPTION = 'Přepíše celý zápis poptávky u otevřené zakázky zákazníka: krátké poznámky, ze kterých řemeslník pozná, '
         .'o co jde, a nemusí zákazníkovi volat kvůli tomu, co jsi mohla zjistit ty. Čte ho i tvůj další tah. Volej ho až po všech '
         .'ostatních nástrojích tahu, těsně před odpovědí, ať v něm je, co jsi zjistila. Bez dopadu ven, zákazník ho nevidí; '
-        .'cenu, čas ani slib o něj neopřeš.';
+        .'cenu, čas ani slib o něj neopřeš. Z interního zápisu firmy (company_brief) do něj nic nepřepisuj.';
 
     public function name(): string
     {
@@ -88,6 +89,6 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
             return $customer === null || ! is_string($input) ? null : app(CustomerJobs::class)->openId($customer, $input);
         });
 
-        return $jobId === null ? ToolOutcome::error(self::NOT_OPEN) : EnquiryBriefWrite::run($call, $run, $jobId);
+        return $jobId === null ? ToolOutcome::error(self::NOT_OPEN) : EnquiryBriefWrite::run($call, $run, $jobId, BriefSide::Customer);
     }
 }

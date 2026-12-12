@@ -47,9 +47,6 @@ final class InvoiceJob
     public const string PERSON_DRAFT_WAITING = 'Nic se nezaložilo ani nezměnilo: zákazník má rozpracovanou fakturu bez zakázky. '
         .'Jde-li o její úpravu, pošli propose_invoice znovu s without_job true. Má-li vzniknout jiná faktura k zakázce, pošli job_id té zakázky.';
 
-    /** Výsledek u faktury bez zakázky: další úprava jde stejně (review #1906 S1). TODO(#746): změna textu pro model bez evalu. */
-    public const string KEEP_WITHOUT_JOB = ' Další úpravy téhle faktury pošli s without_job true.';
-
     /** Faktura bez zakázky vedle rozpracované faktury k zakázce téhož zákazníka. TODO(#746): změna textu pro model bez evalu. */
     public const string JOB_DRAFT_WAITS = ' Rozpracovaná faktura k zakázce %s dál čeká beze změny.';
 
@@ -114,7 +111,8 @@ final class InvoiceJob
 
     /**
      * Věta za kartou podle toho, komu koncept `$draft` patří: u zakázky co je na ní už vyfakturováno ({@see JobInvoiced}),
-     * bez zakázky pokyn k dalším úpravám a které rozpracované faktury zákazníka k zakázkám dál čekají (review #1906 S1).
+     * bez zakázky které rozpracované faktury zákazníka k zakázkám dál čekají (review #1906 S1). Jak poslat další úpravu,
+     * říká koncept ve výsledku ({@see InvoiceDraftFacts}: s `invoice_id`, review #1946 L3), ne `without_job`.
      */
     public static function aside(Document $draft): string
     {
@@ -124,7 +122,7 @@ final class InvoiceJob
         $drafted = Document::query()->select('job_id')->where('doc_type', InvoiceType::NAME)->where('state', Document::DRAFT);
         $waiting = Job::query()->where('customer_person_id', $draft->person_id)->whereIn('id', $drafted)->orderBy('created_at')->orderBy('id')->get()->map(fn (Job $job) => "„{$job->title}“")->all();
 
-        return self::KEEP_WITHOUT_JOB.($waiting === [] ? '' : sprintf(self::JOB_DRAFT_WAITS, implode(', ', $waiting)));
+        return $waiting === [] ? '' : sprintf(self::JOB_DRAFT_WAITS, implode(', ', $waiting));
     }
 
     /**

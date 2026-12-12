@@ -43,6 +43,8 @@ use Tests\Support\Quotes;
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového |
  * | úprava konceptu přes `draft_quote` (nová verze) | čekající karta se stáhne, Bára dostane, ať zavolá `send_quote` znovu |
  * | nová karta po úpravě | nová karta nad novou verzí, nic nečeká navíc |
+ * | nová verze mimo `draft_quote`, pak `send_quote` | nová karta nahradí čekající kartu starší verze |
+ * | karta jiné nabídky téhož zákazníka | čekající karta první nabídky zůstane |
  * | verze s odhadem sazby DPH / uplynulá platnost | karta nevznikne; Bára dostane důvod a ať se zeptá na sazbu / platnost |
  * | odeslaná verze | karta nevznikne, Bára dostane důvod |
  * | nabídka neznámá nebo cizí firmy | karta nevznikne, Bára dostane, že nabídku nenajde |
@@ -55,7 +57,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     $company = $this->scene->company;
-    $job = DocumentDrafts::job($company);
+    $this->job = $job = DocumentDrafts::job($company);
     $this->quote = (string) CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
     // Platnost za 30 dní: s uplynulou platností karta nevznikne.
     CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $company->today()->plusDays(30), $this->quote]));
@@ -115,6 +117,33 @@ it('úprava konceptu stáhne čekající kartu a nová karta vznikne nad novou v
         ->and($error)->toBeFalse()
         ->and($text)->toContain('„Poslat nabídku na 6 000 Kč')->not->toContain(CommandCards::REPLACED)
         ->and(($this->cards)())->toBe([[ProposalStatus::Withdrawn, 1, true], [ProposalStatus::Pending, 2, true]]);
+});
+
+it('nová verze mimo draft_quote: nová karta nahradí čekající kartu téže nabídky', function () {
+    ($this->call)(($this->send)());
+    Quotes::run($this->scene->company, new EditQuote($this->quote, 1, Quotes::content('Pokládka dlažby')));
+    CompanyActions::run($this->scene->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->scene->company->today()->plusDays(30), $this->quote]));
+
+    [[$text, $error]] = ($this->call)(($this->send)());
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain(CommandCards::REPLACED)
+        ->and(array_map(fn (array $card) => $card[1], ($this->cards)()))->toBe([1, 2])
+        ->and(array_column(($this->cards)(), 0)[1])->toBe(ProposalStatus::Pending)
+        ->and(array_column(($this->cards)(), 0)[0])->not->toBe(ProposalStatus::Pending);
+});
+
+it('karta jiné nabídky téhož zákazníka čekající kartu nenahradí', function () {
+    ($this->call)(($this->send)());
+    $other = (string) CompanyActions::run($this->scene->company, new CreateQuote($this->job, Quotes::content('Pokládka dlažby')))->data['quote_id'];
+    CompanyActions::run($this->scene->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->scene->company->today()->plusDays(30), $other]));
+    BlindFake::knows($other, 'druhá nabídka téhož zákazníka');
+
+    [[$text, $error]] = ($this->call)(($this->send)($other));
+
+    expect($error)->toBeFalse()
+        ->and($text)->not->toContain(CommandCards::REPLACED)
+        ->and(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending, ProposalStatus::Pending]);
 });
 
 it('karta, kterou by odeslání odmítlo, nevznikne a Bára dostane důvod', function (Closure $prepare, string $said) {

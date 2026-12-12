@@ -21,6 +21,7 @@ use App\Http\Controllers\Drawer\DrawerDaysController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
+use App\Http\Controllers\HandoverProtocols\HandoverProtocolPdfController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
@@ -139,6 +140,9 @@ Route::middleware('user')->group(function () {
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');
+        // PDF podepsaného předávacího protokolu (#1952): uložený soubor z renderu po podpisu.
+        Route::get('/companies/{company}/handover-protocols/{protocol}/pdf', HandoverProtocolPdfController::class)->whereUuid(['company', 'protocol'])
+            ->name('companies.handover-protocols.pdf');
         // Příběh vystaveného dokladu (#1511): vystaveno, odesláno, otevřeno, zaplaceno, dobropis.
         Route::get('/companies/{company}/documents/{document}/story', DocumentStoryController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.story');

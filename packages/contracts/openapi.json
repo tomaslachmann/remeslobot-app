@@ -2635,6 +2635,74 @@
                 }
             }
         },
+        "/companies/{company}/handover-protocols/{protocol}/pdf": {
+            "get": {
+                "operationId": "companies.handover-protocols.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy protokolu; `Content-Disposition` je `inline; filename=predavaci-protokol-<id>.pdf`.\nPDF se renderuje na pozad\u00ed po podpisu a do t\u00e9 doby, ne\u017e je ulo\u017een\u00e9 a zkontrolovan\u00e9, vrac\u00ed 404 stejn\u011b jako\nnepodepsan\u00fd protokol nebo protokol, kter\u00fd ve firm\u011b nen\u00ed.",
+                "summary": "PDF podepsan\u00e9ho p\u0159ed\u00e1vac\u00edho protokolu (#1952): ulo\u017een\u00fd nem\u011bnn\u00fd soubor, kter\u00fd vznikl po podpisu",
+                "tags": [
+                    "HandoverProtocolPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "protocol",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",

@@ -3,6 +3,8 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
@@ -339,25 +341,42 @@ it('první zpráva parťáka po zprávě řemeslníka v témž kanálu oznámen�
     expect(Outbound::message($room['company'], $handoff->id)->ai_disclosure)->toBeTrue();
 });
 
-it('místnost člověka, který ještě nenapsal (#1921): vybranou SMS zpráva odejde na zapsané číslo, bez volby neprojde', function () {
+it('místnost, kterou člověku založila karta, než napsal (#1921, #1926): nabídne SMS na zapsané číslo a zpráva bez volby odejde', function () {
     Outbound::at('2026-11-03 10:00');
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
     $company = Companies::find($companyId);
+    // Kartu se zprávou za řemeslníka zakládá místnost touto akcí (PersonContact::room()).
     $opened = CompanyActions::run($company, new OpenPersonRoom(People::create($company, 'Jan Novák', '+420731000111')));
     $room = ['token' => $token, 'company' => $company, 'room' => (string) $opened->data['room_id']];
 
-    $default = writeMyself($this, $room, ['text' => 'Bez volby.'])->assertUnprocessable();
-    $sms = writeMyself($this, $room, ['text' => 'Dobrý den, ozývám se.', 'channel' => 'sms'])->assertCreated();
+    $offer = writeMyselfOffer($this, $room);
+    $default = writeMyself($this, $room, ['text' => 'Dobrý den, ozývám se.'])->assertCreated();
+    $sms = writeMyself($this, $room, ['text' => 'Ještě jednou.', 'channel' => 'sms'])->assertCreated();
     Outbound::dispatch('2026-11-03 10:02');
-    $sent = Outbound::message($company, $sms->json('id'));
+    $sent = Outbound::message($company, $default->json('id'));
 
     // Vybraný kanál bez „jen doručitelným“ (odpověď z karty) do místnosti bez vstupu nejde: první zprávu má jen výslovná volba.
     $unchecked = app(CustomerOutbox::class)->send(Actor::tradesman($company->id, Proposals::tradesman($company)), $room['room'], new TradesmanText('Bez kontroly.'), InitiatedBy::Tradesman, 'bez-kontroly', via: 'sms');
 
-    expect($default->json('code'))->toBe('no_reply_channel')
+    expect($offer)->toBe(['channels' => ['sms'], 'reply_channel' => 'sms'])
         ->and($unchecked->rejectionCode(''))->toBe('no_reply_channel')
         ->and([$sent->channel, $sent->reply_to_id, $sent->status])->toBe(['sms', null, OutboundStatus::Sent])
-        ->and(writeMyselfSms())->toBe(['Dobrý den, ozývám se.']);
+        ->and($sms->json('channel'))->toBe('sms')
+        ->and(writeMyselfSms())->toBe(['Dobrý den, ozývám se.', 'Ještě jednou.']);
+});
+
+it('místnost člověka bez zapsaného kontaktu, který nenapsal: nabídka je prázdná a zpráva neprojde', function () {
+    Outbound::at('2026-11-03 10:00');
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $opened = CompanyActions::run($company, new OpenPersonRoom((string) People::run($company, new CreatePerson('Jan Novák', roles: [PersonRole::Customer]))->data['person_id']));
+    $room = ['token' => $token, 'company' => $company, 'room' => (string) $opened->data['room_id']];
+
+    $default = writeMyself($this, $room, ['text' => 'Komu?'])->assertUnprocessable();
+
+    expect(writeMyselfOffer($this, $room))->toBe(['channels' => [], 'reply_channel' => null])
+        ->and($default->json('code'))->toBe('no_reply_channel')
+        ->and(Outbound::outgoing($company, $room['room']))->toBe([]);
 });
 
 it('kontaktní osoba napsala SMS do místnosti zákazníka bez čísla: SMS jde jí, ne zákazníkovi místnosti', function () {

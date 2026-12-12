@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
+use App\Domain\Assistant\Tools\SendQuote\QuoteSendCards;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -37,7 +38,8 @@ use Illuminate\Support\Str;
  * a založí nabídku (`CreateQuote`), nebo zapíše novou verzi (`EditQuote`: koncept se přepíše, po odeslané verzi vznikne
  * nová). Platnost řeší {@see QuoteValidity}. Výsledek nese `quote_id`, verzi, `revision_no` a součty z kódu; Bára nepočítá.
  *
- * Nic neodchází zákazníkovi: odeslání nabídky je karta „Poslat nabídku?“ (#1531). Ceny bere z ceníku v okamžiku volání,
+ * Nic neodchází zákazníkovi: odeslání nabídky je karta „Poslat nabídku?“ (`send_quote`, #1531); čekající kartu, kterou
+ * nová verze předběhla, úprava stáhne ({@see QuoteSendCards::withdrawStale()}). Ceny bere z ceníku v okamžiku volání,
  * náhled, proti kterému by se ceník kontroloval (`PriceListCheck`, #99), tu není, stejně jako u faktury z věty.
  *
  * Třída nástroje je založení nabídky (volné za uživatele, zákazník nikdy). Jen v režimu řemeslník; vlastníka od člena
@@ -61,7 +63,7 @@ final readonly class DraftQuoteTool implements TurnTool
         .'Až budeš tuhle nabídku upravovat, pošli její quote_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. Zeptej se řemeslníka na sazbu a pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
+    public const string ESTIMATED = ' Sazba DPH u položek %s je jen odhad výchozí sazbou firmy. '.SaidInvoiceLines::ASK_RATE.' Až ji řekne, pošli draft_quote znovu s quote_id, všemi položkami a u těchto s vat_code.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string INTO_DRAFT = ' Zakázka už měla rozpracovaný koncept nabídky, takže nová nabídka nevznikla a položky se zapsaly do něj (jeho quote_id je výše).';
@@ -80,7 +82,7 @@ final readonly class DraftQuoteTool implements TurnTool
         .'valid_days je, na kolik dní nabídka platí, jak to řekl řemeslník nebo jak plyne z dohody o platnosti nabídek; když to nevíš, pošli null a nástroj ti řekne, co dál. U úpravy null platnost nechá. '
         .'Částku nabídky ti vrátí nástroj; řekni ji tak, jak je.';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private QuoteSendCards $sendCards) {}
 
     public function name(): string
     {
@@ -113,11 +115,8 @@ final readonly class DraftQuoteTool implements TurnTool
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
         $quote = self::quoteId($call);
-        if ($quote === null) {
-            return JobPerson::ofJob($call, $turn);
-        }
 
-        return CompanyContext::run($turn->companyId, fn (): ?string => Job::query()->find(Quote::query()->find($quote)?->job_id)?->customer_person_id);
+        return $quote === null ? JobPerson::ofJob($call, $turn) : QuoteJob::customerOf($quote, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -154,8 +153,11 @@ final readonly class DraftQuoteTool implements TurnTool
         [$command, $before, $lines] = $prepared;
         $result = $this->actions->run($run->actor(), $command, $key);
         $replaced = $result->ok() && $before !== [] ? ReplacedLines::sentence($before, $lines, self::REPLACED) : '';
+        // Nová verze předběhla čekající kartu „Poslat nabídku?“ (#1531): stáhne se, ať řemeslník neschvaluje starou.
+        $version = $result->data['version'] ?? null;
+        $stale = $result->ok() && $command instanceof EditQuote && is_int($version) ? $this->sendCards->withdrawStale($run, $command->quoteId, $version) : '';
 
-        return CompanyContext::run($company, fn () => $this->outcome($result, $intoDraft && $command instanceof EditQuote, $replaced));
+        return CompanyContext::run($company, fn () => $this->outcome($result, $intoDraft && $command instanceof EditQuote, $replaced.$stale));
     }
 
     /**

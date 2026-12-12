@@ -22,7 +22,7 @@ use Tests\Support\Signatures\DeviceKey;
  */
 
 it('odeslání chce podpis zařízení vždy, povolení oblasti ho nenahradí', function () {
-    expect(new SendQuote((string) Str::uuid7(), 1))->toBeInstanceOf(RequiresSignature::class)
+    expect(SendQuote::direct((string) Str::uuid7(), 1))->toBeInstanceOf(RequiresSignature::class)
         ->not->toBeInstanceOf(GrantReplacesSignature::class);
 });
 
@@ -30,7 +30,7 @@ it('bez platného podpisu nabídka neodejde a nic se nezmění', function (?stri
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
 
-    $result = Quotes::run($company, new SendQuote($id, 1), signature: $signature);
+    $result = Quotes::run($company, SendQuote::direct($id, 1), signature: $signature);
 
     expect($result->outcome)->toBe(Outcome::RejectedSignature)
         ->and(Quotes::revision($company, $id)->sent_at)->toBeNull()
@@ -48,21 +48,21 @@ it('řemeslník se skutečným klíčem nabídku odešle; podpis jiné nabídky,
     $other = Quotes::create($company, '777123457');
     $send = fn (SendQuote $signed, SendQuote $action) => app(Actions::class)->run($actor, $action, signature: $key->sign($signed->signedMessage($actor)));
 
-    expect($send(new SendQuote($other, 1), new SendQuote($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($send(new SendQuote($id, 2), new SendQuote($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and(app(Actions::class)->run($actor, new SendQuote($id, 1), signature: $key->sign((new SendQuote($id, 1))->signedMessage(Actor::tradesman((string) Str::uuid7(), $user))))->outcome)
+    expect($send(SendQuote::direct($other, 1), SendQuote::direct($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($send(SendQuote::direct($id, 2), SendQuote::direct($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(app(Actions::class)->run($actor, SendQuote::direct($id, 1), signature: $key->sign((SendQuote::direct($id, 1))->signedMessage(Actor::tradesman((string) Str::uuid7(), $user))))->outcome)
         ->toBe(Outcome::RejectedSignature)
-        ->and($send(new SendQuote($id, 1), new SendQuote($id, 1))->outcome)->toBe(Outcome::Ok)
+        ->and($send(SendQuote::direct($id, 1), SendQuote::direct($id, 1))->outcome)->toBe(Outcome::Ok)
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
 
 it('odeslanou verzi nejde odeslat podruhé', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     $sentAt = Quotes::revision($company, $id)->sent_at;
 
-    $again = Quotes::run($company, new SendQuote($id, 2));
+    $again = Quotes::run($company, SendQuote::direct($id, 2));
 
     expect($again->outcome)->toBe(Outcome::Rejected)->and($again->data['code'])->toBe('quote_already_sent')
         ->and(Quotes::revision($company, $id)->sent_at)->toEqual($sentAt)
@@ -73,12 +73,12 @@ it('odeslanou verzi nejde odeslat podruhé', function () {
 it('odmítnutou i prošlou nabídku jde upravit a poslat znovu jako novou verzi', function (string $state) {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     Quotes::setState($company, $id, $state);
 
     $edit = Quotes::run($company, new EditQuote($id, 2, Quotes::content('Nová platnost')));
     $stateAfterEdit = Quotes::load($company, $id)->state;
-    $send = Quotes::run($company, new SendQuote($id, 3));
+    $send = Quotes::run($company, SendQuote::direct($id, 3));
 
     expect($edit->outcome)->toBe(Outcome::Ok)->and($edit->data['revision_no'])->toBe(2)
         // Rozpracovaná úprava stav nemění, zákazník dál vidí odeslanou verzi 1.
@@ -91,11 +91,11 @@ it('odmítnutou i prošlou nabídku jde upravit a poslat znovu jako novou verzi'
 it('schválenou nabídku s rozpracovaným konceptem nejde odeslat', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, SendQuote::direct($id, 1));
     Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná úprava')));
     Quotes::setState($company, $id, Quote::ACCEPTED);
 
-    $send = Quotes::run($company, new SendQuote($id, 3));
+    $send = Quotes::run($company, SendQuote::direct($id, 3));
 
     expect($send->outcome)->toBe(Outcome::Rejected)->and($send->data['code'])->toBe('quote_closed')
         ->and(Quotes::revision($company, $id)->revision_no)->toBe(2)

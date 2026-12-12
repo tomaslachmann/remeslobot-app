@@ -494,6 +494,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/documents/{document}/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Příběh vystaveného dokladu: co se s ním stalo a kdy, pro Šuplík a detail zakázky (#1511)
+         * @description Kroky jdou od nejstaršího: vystaveno, PDF připraveno, odesláno zákazníkovi, otevřeno v portálu, platby a jejich storno, dobropisy.
+         *     Čte ho uživatel firmy dokladu. Koncept, doklad jiné firmy a neexistující doklad jsou stejné 404, ať odpověď
+         *     neprozradí, jestli doklad existuje. Příběh obsahuje jen druhy kroků a časy, ne částky ani text zpráv.
+         *
+         *     `steps` jsou kroky od nejstaršího, `at` je čas kroku v pásmu firmy (ISO 8601). `kind` je `issued` (vystaveno),
+         *     `pdf_ready` (PDF připraveno), `sent` (odesláno zákazníkovi kanálem `channel`, např. `sms`), `opened` (zákazník poprvé
+         *     otevřel doklad v portálu: jednou, s prvním časem), `payment_recorded` (platba zapsána), `payment_reversed` (platba
+         *     stornována) a `correction` (vystaven dobropis `document_id`). `channel` je jen u `sent` a `document_id` jen u
+         *     `correction`, jinak `null`. Druhů může přibýt (upomínky), neznámý druh mobil přeskočí.
+         */
+        get: operations["companies.documents.story"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/document-views": {
         parameters: {
             query?: never;
@@ -1083,7 +1111,8 @@ export interface paths {
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
          *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
          *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
-         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal. `morning_at` je okamžik, kdy by
+         *     null, když jím teď doručit nejde. Když člověk místnosti ještě nenapsal, nabízí místnost kanály jeho zapsaného
+         *     kontaktu a výchozí je první z nich (#1926). `morning_at` je okamžik, kdy by
          *     zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
          *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
          */
@@ -1121,15 +1150,15 @@ export interface paths {
          *
          *     Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
          *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-         *     nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva kanálem, kterým
-         *     zákazník psal naposledy (`reply_channel` místnosti). Odpověď (201) je zařazená zpráva ve
+         *     nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva výchozím kanálem
+         *     (`reply_channel` místnosti): kanálem, kterým zákazník psal naposledy, a když ještě nenapsal, na zapsaný kontakt. Odpověď (201) je zařazená zpráva ve
          *     tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned; tiché hodiny ji
          *     nedrží. S `morning` true („Ráno v …“, #465) počká na začátek okna zpráv firmy (`morning_at`
          *     místnosti) a do té doby jde vrátit (`undo_until`); když je okno otevřené, odejde jako bez
          *     volby, a firma s vypnutým oknem zpráv volbu odmítne `initiation_closed`. Kanál mimo nabídku
          *     (i výchozí, kterým doručit nejde) je odmítnutí
          *     `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
-         *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
+         *     místnost bez zprávy od zákazníka a bez zapsaného kontaktu `no_reply_channel`. Opakovaný požadavek se stejným
          *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201), i když zákazník mezitím napsal
          *     další zprávu nebo se místnost přesměrovala. Odmítnutý pokus vrátí stejný klíč znovu stejně
          *     odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Když už je
@@ -1689,6 +1718,16 @@ export interface components {
                 text: string;
                 start_ms: number;
                 end_ms: number;
+            }[];
+        };
+        /** DocumentStoryResource */
+        DocumentStoryResource: {
+            /** @description Kroky příběhu od nejstaršího: kód kroku, čas v pásmu firmy (ISO 8601), kanál u odeslání a dobropis u kroku dobropisu. */
+            steps: {
+                kind: string;
+                at: string;
+                channel: string | null;
+                document_id: string | null;
             }[];
         };
         /**
@@ -2442,6 +2481,8 @@ export interface components {
                             /** Format: date-time */
                             ends_at: string;
                         }[];
+                        /** @enum {string} */
+                        chosen_by?: "tradesman" | "customer_link" | "assistant" | "system";
                     } | {
                         steps: {
                             /** @enum {string} */
@@ -2458,6 +2499,8 @@ export interface components {
                                     /** Format: date-time */
                                     ends_at: string;
                                 }[];
+                                /** @enum {string} */
+                                chosen_by?: "tradesman" | "customer_link" | "assistant" | "system";
                             };
                         }[];
                     };
@@ -3892,6 +3935,40 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.documents.story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DocumentStoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStoryResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

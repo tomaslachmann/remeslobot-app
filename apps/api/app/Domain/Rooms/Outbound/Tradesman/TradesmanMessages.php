@@ -11,6 +11,7 @@ use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
+use App\Domain\Rooms\Outbound\PersonContact;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -22,7 +23,8 @@ use LogicException;
  * zpráv se nepočítá (K10). Okno na vrácení u mailu a SMS platí jako u každé odchozí zprávy.
  *
  * Kanál vybírá řemeslník; bez volby jde zpráva kanálem, kterým zákazník psal naposledy,
- * převedeným na kanál psané odpovědi ({@see Channel::replyVia()}).
+ * převedeným na kanál psané odpovědi ({@see Channel::replyVia()}). Když člověk místnosti ještě nenapsal, je výchozí
+ * první kanál jeho zapsaného kontaktu ({@see PersonContact::firstChannel()}, #1926).
  *
  * Stejný klíč dá vždy stejný výsledek (#771, tabulka zakladatele): opakování vrátí uložený
  * výsledek dřív, než se znovu odvodí vstup, na který zpráva odpovídá. Zákazník mezitím mohl
@@ -34,6 +36,7 @@ final readonly class TradesmanMessages
     public function __construct(
         private CustomerOutbox $outbox,
         private MorningSend $morning,
+        private PersonContact $contact,
     ) {}
 
     /**
@@ -49,7 +52,7 @@ final readonly class TradesmanMessages
 
     /**
      * Pošle text `$text` zákazníkovi místnosti `$roomId` kanálem `$channel` (`null` = výchozí).
-     * Jde jen kanálem z nabídky {@see CustomerOutbox::offer()}, i bez volby; jinak je
+     * Jde jen kanálem z nabídky {@see PersonContact::ofRoom()}, i bez volby; jinak je
      * odmítnutí `unreachable_channel` (rozhodnutí manažera k PR #463). Odmítnutí (není kam
      * poslat, kanál je hovor, kanálem nejde doručit) je výsledek, ne výjimka.
      *
@@ -72,7 +75,7 @@ final readonly class TradesmanMessages
         }
 
         try {
-            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text, $tradesman->id), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $morning);
+            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text, $tradesman->id), InitiatedBy::Tradesman, $idempotencyKey, via: $channel ?? $this->contact->firstChannel($roomId), reachableOnly: true, waitsForWindow: $morning);
         } catch (IdempotencyKeyConflict $conflict) {
             // Souběh: první pokus skončil mezi čtením výše a zámkem klíče a zákazník mezitím napsal.
             return $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey, $morning) ?? throw $conflict;

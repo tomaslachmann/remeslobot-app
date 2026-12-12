@@ -15,8 +15,8 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 
 /**
- * Přepíše celý zápis poptávky zakázky na straně `$side` (#1197, návrh #1196 §3.3, strany #1580; bez strany je to část
- * zákazníka, tu smí zákazník vidět, zápis firmy ne; strany se nepřepisují navzájem): `about` je, o co jde, `open`, co je otevřené
+ * Přepíše celý zápis poptávky zakázky na straně `$side` (#1197, návrh #1196 §3.3, strany #1580: část pro zákazníka,
+ * tu smí zákazník vidět, a zápis firmy, ten ne; strany se nepřepisují navzájem a volající stranu vždy říká): `about` je, o co jde, `open`, co je otevřené
  * a na kom to stojí (prázdné = nic). Text se nepřipisuje, nahrazuje; předchozí znění zůstává ve vstupu záznamu
  * příkazu. Kód text nečte ani neověřuje (ADR 0041), hlídá jen hranice: zakázka je rozdělaná, `about` není
  * prázdné a obě části mají strop délky, protože obsah řídí zákazník přes model. Stejný text znovu nic nemění.
@@ -38,7 +38,7 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
         public string $jobId,
         public string $about,
         public string $open,
-        public BriefSide $side = BriefSide::Customer,
+        public BriefSide $side,
     ) {}
 
     public function customerId(): string

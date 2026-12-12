@@ -17,19 +17,21 @@ final class InvocationHistory
 {
     /**
      * Povedené příkazy typu `$type` nad zakázkami `$things` od `$since`, od nejstaršího; `before` je vstup předchozího
-     * povedeného příkazu téže věci, i staršího než `$since`, nebo `null`, když žádný nebyl.
+     * povedeného příkazu téže věci, i staršího než `$since`, nebo `null`, když žádný nebyl. Má-li věc ve vstupu víc
+     * souběžných hodnot (zápis poptávky po stranách), `$splitBy` je klíč vstupu, podle kterého se historie dělí
+     * (`$unset`, když ho starší vstup nemá): předchozí příkaz je pak jen z téže hodnoty.
      *
      * @param  class-string<Action>  $type
      * @param  list<string>  $things  ID zakázek
      * @return list<array{at: CarbonImmutable, actor: Actor, input: array<string, mixed>, before: array<string, mixed>|null}>
      */
-    public static function successions(string $type, array $things, CarbonImmutable $since): array
+    public static function successions(string $type, array $things, CarbonImmutable $since, ?string $splitBy = null, string $unset = ''): array
     {
         if ($things === []) {
             return [];
         }
         /** @var list<object{created_at: string, actor_kind: string, company_id: string, actor_id: string|null, input: string, previous: string|null}> $rows */
-        $rows = DB::select(self::sql(count($things)), [$type, ...array_map(strtolower(...), $things), $since]);
+        $rows = DB::select(self::sql(count($things), $splitBy !== null), [...($splitBy === null ? [] : [$splitBy, $unset]), $type, ...array_map(strtolower(...), $things), $since]);
 
         $successions = [];
         foreach ($rows as $row) {
@@ -48,13 +50,14 @@ final class InvocationHistory
      * Dotaz na `$count` zakázek; `outcome = 'ok'` je {@see Outcome::Ok} a musí sedět s podmínkou indexu
      * `action_invocations_job_history`. Veřejný jen pro test plánu dotazu.
      */
-    public static function sql(int $count): string
+    public static function sql(int $count, bool $split = false): string
     {
         $in = implode(',', array_fill(0, $count, '?'));
+        $partition = "lower(input->>'jobId')".($split ? ', coalesce(input->>cast(? as text), cast(? as text))' : '');
 
         return "select * from (
                 select id, created_at, actor_kind, company_id, actor_id, input,
-                       lag(input) over (partition by lower(input->>'jobId') order by id) as previous
+                       lag(input) over (partition by {$partition} order by id) as previous
                 from action_invocations
                 where command_type = ? and outcome = 'ok' and lower(input->>'jobId') in ({$in})
             ) as history where created_at >= ? order by id";

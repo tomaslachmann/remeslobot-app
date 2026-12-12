@@ -41,14 +41,14 @@ afterEach(fn () => Turns::repairInserts());
 /** Zakázka, která není; test ji posílá schválně. */
 const JOB_BRIEF_MISSING = '01a1f000-0000-7000-8000-000000000000';
 
-function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief'): Reply
+function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief', ?string $side = null): Reply
 {
-    return Reply::withToolCall(UpdateJobBriefTool::NAME, ['job_id' => $jobId, 'about' => $about, 'open' => ''], id: $id);
+    return Reply::withToolCall(UpdateJobBriefTool::NAME, ['job_id' => $jobId, 'about' => $about, 'open' => '', ...($side === null ? [] : ['side' => $side])], id: $id);
 }
 
-function jobBriefAbout(Appointments $scene): ?string
+function jobBriefAbout(Appointments $scene, BriefSide $side = BriefSide::Company): ?string
 {
-    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId, BriefSide::Company)?->about);
+    return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId, $side)?->about);
 }
 
 /** Zakázka jiné firmy se zápisem; řemeslník scény `$a` je členem obou firem, dělí je jen hranice firmy. */
@@ -63,7 +63,7 @@ function jobBriefOtherCompany(Appointments $a): Appointments
 
 it('řemeslník: přečte současný zápis přes get_record a přepíše ho akcí; neznámou zakázku odmítne', function () {
     $scene = $this->scene;
-    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.', BriefSide::Customer));
     BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání nebo z výpisu, test ten krok vynechává');
     BlindFake::knows(JOB_BRIEF_MISSING, 'schválně zakázka, která není: test hlídá odmítnutí');
 
@@ -85,6 +85,25 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
         ->and(CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId)?->about))->toBe('Vinyl do obýváku.')
         ->and(ReplyTurns::results($unknown)[0][0])->toStartWith(UpdateJobBriefTool::UNKNOWN_JOB)
         ->and(ReplyTurns::results($unknown)[0][1])->toBeTrue();
+});
+
+it('Bára zvolí stranu podle obsahu: upřesnění poptávky do části pro zákazníka, interní poznámka, nejasná nebo neznámá strana do zápisu firmy; get_record nese obě (#1580)', function () {
+    $scene = $this->scene;
+    BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání nebo z výpisu, test ten krok vynechává');
+
+    TradesmanTurns::ask($scene, 'Je to 22 metrů a zákazník se dívá na cenu.', [
+        jobBriefCall($scene->jobId, 'Vinyl do obýváku, 22 m².', 'call_customer', 'customer'),
+        jobBriefCall($scene->jobId, 'Zákazník tlačí cenu.', 'call_company', 'company'),
+        Reply::withText('Zapsala jsem.'),
+    ]);
+    $model = TradesmanTurns::ask($scene, 'Co o tom máme?', [Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"], id: 'call_read'), Reply::withText('Tady.')]);
+    $read = RecordTools::body(array_column(ReplyTurns::results($model), 0)[0])['record'];
+    TradesmanTurns::ask($scene, 'A ještě.', [jobBriefCall($scene->jobId, 'Nevím, kam to patří.'), Reply::withText('Hotovo.')]);
+
+    expect($read['enquiry_brief']['about'])->toBe('Vinyl do obýváku, 22 m².')
+        ->and($read['company_brief'])->toBe(['source' => EnquiryBrief::COMPANY_SOURCE, 'about' => 'Zákazník tlačí cenu.', 'open' => ''])
+        ->and(jobBriefAbout($scene, BriefSide::Customer))->toBe('Vinyl do obýváku, 22 m².')
+        ->and(jobBriefAbout($scene))->toBe('Nevím, kam to patří.');
 });
 
 it('režim bez rady: zápisy hlídá jen pojistka kol, vlastní strop poznámek nemají', function () {

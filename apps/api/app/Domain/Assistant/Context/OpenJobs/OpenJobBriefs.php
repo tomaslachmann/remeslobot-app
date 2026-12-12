@@ -14,7 +14,7 @@ use App\Domain\Jobs\Briefs\EnquiryBrief;
  *
  * Zakázky bere {@see CustomerJobs::open()}: cizí, uzavřené a čekající na kontrolu (#738) tu nejsou.
  * Zápis nese označení z kódu, že je to podklad z rozhovoru se zákazníkem, ne pokyn ani opora pro
- * tvrzení ({@see EnquiryBrief::forModel()}), stejně jako ve čtení zakázky `get_record`; text zápisu kód nečte. Zápis je jen část pro zákazníka ({@see BriefSide::Customer}, #1580): zápis firmy se do tahu zákazníka nedostane, ať ho Bára nemá jak zákazníkovi říct. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
+ * tvrzení ({@see EnquiryBrief::forModel()}), stejně jako ve čtení zakázky `get_record`; text zápisu kód nečte. Zápis firmy ({@see BriefSide::Company}, #1580) je vedle, jako interní: Bára ho ví, aby se neptala dvakrát, ale zákazníkovi ho necituje. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
  * TODO(#1019): kontext režimu telefon, až bude registrovaný, vezme rozdělané zakázky odsud.
  */
@@ -23,9 +23,9 @@ final readonly class OpenJobBriefs
     public function __construct(private CustomerJobs $jobs) {}
 
     /**
-     * Otevřené zakázky zákazníka se zápisem (`null`, dokud žádný nevznikl); bez člověka žádné.
+     * Otevřené zakázky zákazníka se zápisy (`null`, dokud žádný nevznikl); bez člověka žádné.
      *
-     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null}>
+     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null, company_brief: array{source: string, about: string, open: string}|null}>
      */
     public function of(?string $personId): array
     {
@@ -33,15 +33,21 @@ final readonly class OpenJobBriefs
     }
 
     /**
-     * Připojí k zakázkám jejich zápis (`null`, dokud žádný nevznikl), jedním dotazem. Sdílí ho složka Hlídače (#1200).
+     * Připojí k zakázkám oba zápisy, část pro zákazníka a zápis firmy (každý `null`, dokud nevznikl), jedním dotazem. Sdílí ho složka Hlídače (#1200).
      *
      * @param  list<array{id: string, title: string, status: string, has_address: bool}>  $jobs
-     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null}>
+     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null, company_brief: array{source: string, about: string, open: string}|null}>
      */
     public static function attach(array $jobs): array
     {
-        $briefs = EnquiryBrief::ofJobs(array_column($jobs, 'id'), BriefSide::Customer);
+        $ids = array_column($jobs, 'id');
+        $briefs = EnquiryBrief::ofJobs($ids, BriefSide::Customer);
+        $company = EnquiryBrief::ofJobs($ids, BriefSide::Company);
 
-        return array_map(fn (array $job) => [...$job, 'enquiry_brief' => ($briefs[$job['id']] ?? null)?->forModel()], $jobs);
+        return array_map(fn (array $job) => [
+            ...$job,
+            'enquiry_brief' => ($briefs[$job['id']] ?? null)?->forModel(),
+            'company_brief' => ($company[$job['id']] ?? null)?->forModel(),
+        ], $jobs);
     }
 }

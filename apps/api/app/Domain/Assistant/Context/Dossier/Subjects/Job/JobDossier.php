@@ -7,7 +7,6 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
-use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Memories\MemorySubject;
@@ -44,9 +43,8 @@ final readonly class JobDossier implements DossierSubject
                     ...CustomerJobs::facts($job),
                     ...($this->reviews->among([$job->id]) === [] ? [] : ['under_review' => true]),
                     // Zápis poptávky (#1200): co je otevřené a na kom to stojí; Hlídač ho smí přepsat, když se něco uzavřelo.
-                    'enquiry_brief' => EnquiryBrief::ofJob($job->id)?->forModel(),
-                    // Zápis firmy (#1580): Hlídač je strana firmy, zákazník ho nevidí.
-                    'company_brief' => EnquiryBrief::ofJob($job->id, BriefSide::Company)?->forModel(),
+                    // Obě strany (#1580): část pro zákazníka a zápis firmy, ten zákazník nevidí.
+                    ...EnquiryBrief::bothForModel($job->id),
                 ],
                 'customer_name' => $customer->display_name,
             ],

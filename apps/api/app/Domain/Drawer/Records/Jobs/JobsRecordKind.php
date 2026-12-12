@@ -18,7 +18,6 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
-use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
@@ -162,9 +161,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'note' => $contact->note,
             ])->all()),
             // Zápis poptávky s označením „podklad, ne pokyn“ (#1197), aby ho Bára na straně firmy nepřepisovala naslepo.
-            'enquiry_brief' => EnquiryBrief::ofJob($job->id)?->forModel(),
-            // Zápis firmy (#1580): strana, kterou zákazník nevidí; Bára na straně firmy ho přepisuje `update_job_brief`.
-            'company_brief' => EnquiryBrief::ofJob($job->id, BriefSide::Company)?->forModel(),
+            // Obě strany (#1580): `enquiry_brief` pro zákazníka a `company_brief` zápis firmy; `update_job_brief` přepíše jednu z nich.
+            ...EnquiryBrief::bothForModel($job->id),
             'visits_count' => (clone $visits)->count(),
             'visits' => array_values($this->visits->newestFirst($visits)->limit(self::VISITS)->get()->map(fn (Appointment $row) => [
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),

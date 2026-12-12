@@ -14,6 +14,7 @@ use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InInvoiceFactsArea;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -31,10 +32,13 @@ use Illuminate\Support\Str;
  *
  * Bez opory tah nekončí: Bára dostane radu zjistit doklady nástrojem. Rada je pro neznámý i cizí doklad stejná, o cizím
  * nic neprozradí. Třída rizika jako u nabídky (`quote`) a ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
- * sama (Recommended)“. Tvrzení ale nemá oblast v registru oblastí, takže ho dohoda nepovolí a odpověď s fakturou jde
- * dnes vždy na kartu (review #1923 L1; jestli má oblast dostat, rozhodne zakladatel).
+ * sama (Recommended)“. Na rozdíl od nich má tvrzení vlastní úzkou oblast ({@see InInvoiceFactsArea}), ne oblast peněz:
+ * zakladatel 11. 12. 2026 (#1930) k částce a splatnosti faktury: „Rovnou sama, jako dohoda (Doporučeno)“ a „Vlastní
+ * úzká dohoda o fakturách (Doporučeno)“. Odpověď s fakturou odejde sama, když dohoda o samostatnosti povolí tuhle
+ * oblast (nová firma ji má výchozí), jinak jde na kartu. Oporu dá každá vystavená faktura zákazníka, i ta, o které mu
+ * zpráva zatím neodešla: je to jeho doklad (okraj rozhodl orchestrátor, #1930).
  */
-final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
+final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, SingleIdClaim
 {
     public const string NAME = 'invoice';
 

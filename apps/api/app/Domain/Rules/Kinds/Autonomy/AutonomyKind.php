@@ -19,7 +19,7 @@ use LogicException;
 
 /**
  * Samostatnost (ADR 0044, #1446, druh vynucený kódem): kolik smí parťák sám v oblasti (`appointments`, `money`,
- * `messages`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
+ * `invoice_facts`, `messages`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
  * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Povolení z dohod čte brána ({@see AutonomyRules}).
  *
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
@@ -124,11 +124,16 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     /**
      * Nová firma: ve věcech o termínech jedná sama a dá vědět, pro celou firmu (#1791; zakladatel 5. 12. 2026
      * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
-     * (Doporučeno)“). Peníze a zprávy výchozí dohodu nemají, Bára se v nich zeptá.
+     * (Doporučeno)“). Stejně v úzké oblasti částky a splatnosti vystavené faktury v odpovědi zákazníkovi (#1930;
+     * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“). Peníze a zprávy výchozí dohodu nemají,
+     * Bára se v nich zeptá.
      */
     public function defaults(): array
     {
-        return [['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => 'appointments']]];
+        return array_map(
+            fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
+            ['appointments', 'invoice_facts'],
+        );
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Rooms\Channels\Channels;
@@ -44,7 +45,7 @@ final readonly class IssuedDocumentMessage
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
         if ($document !== null) {
-            $this->messages->send($actor, $document, $templateId, self::key($kind, $document->id), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
+            $this->messages->send($actor, $document, $templateId, IssuedMessageKey::of($document->id, $kind), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
         }
 
         return $issued;
@@ -53,7 +54,7 @@ final readonly class IssuedDocumentMessage
     /** Věta souhlasu o zprávě s dokladem `$document` druhu `$kind`; prázdná, když se zpráva ještě neposílala. */
     public function note(Document $document, string $kind, PortalMessageWording $wording): string
     {
-        $message = $this->messages->outcome($document->company_id, self::key($kind, $document->id));
+        $message = $this->messages->outcome($document->company_id, IssuedMessageKey::of($document->id, $kind));
         if ($message === null) {
             return '';
         }
@@ -63,11 +64,5 @@ final readonly class IssuedDocumentMessage
         $when = SpokenTime::on($message->heldUntil, Company::query()->findOrFail($document->company_id)->timezone);
 
         return sprintf($wording->held, $this->channels->get($message->channel)->viaWords(), $when);
-    }
-
-    /** Klíč zprávy zákazníkovi s vystaveným dokladem `$documentId` druhu `$kind`: jedna zpráva na vystavení. */
-    private static function key(string $kind, string $documentId): string
-    {
-        return "{$kind}:{$documentId}:issued_message";
     }
 }

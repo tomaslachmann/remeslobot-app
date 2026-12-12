@@ -181,6 +181,10 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
+        // Předávací protokol (#1944): koncept, úprava a zahození bez dopadu ven, volné pro uživatele firmy; zákazník protokol nezakládá.
+        'App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol' => $people,
+        'App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol' => $people,
+        'App\Domain\HandoverProtocols\Actions\EditHandoverProtocol' => $people,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
         // Oprava omylu v zakázce (zadání orchestrátora 8. 12. 2026): změna zákazníka mění, komu zakázka patří, jako ruční přepsání stavu; přejmenování je zápis bez dopadu ven jako založení.

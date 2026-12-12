@@ -24,8 +24,8 @@ use Illuminate\Support\Str;
  * Návrh řešení srážky dvou zákazníků `propose_collision_resolution(appointment_id, other_appointment_id, other_time,
  * reason)` (#352, rozhodnutí orchestrátora 22. 11. 2026, D1). Zakladatel 3. 11. 2026: „Navrhnout optimalni reseni
  * a zeptat se jestli souhlasi nebo co chce zmenit zase brat v potaz vse“. Kdo čas dostane a co nabídnout druhému,
- * rozhoduje Hlídač v myšlení podle všeho, co ví (ADR 0041); kód hlídá jen srážku, volný nabízený čas a pořadí
- * kroků ({@see CollisionResolution}).
+ * rozhoduje Hlídač v myšlení podle všeho, co ví (ADR 0041); kód hlídá jen srážku, nabízený čas (volný v kalendáři,
+ * #1709) a pořadí kroků ({@see CollisionResolution}).
  *
  * Nástroj jen položí řemeslníkovi otázku s řešením (třída rizika je založení návrhu, jako `ask_for_decision`);
  * řešení se provede, až když na kartě zvolí „accept“, a to i s povolením oblasti termínů. Po souhlasu provede
@@ -33,6 +33,11 @@ use Illuminate\Support\Str;
  * slovy, co změnit, probudí to myšlení (#1178) a to navrhne upravenou kartu. K jedné srážce čeká nejvýš jedna
  * karta, ať ji založilo myšlení nad místností kteréhokoli ze zákazníků ({@see PendingResolutions}): čekající kartu
  * model dostane a může ji vzít zpátky. Karta nese větu z kroků (`text`) a důvod od modelu (`reason`) zvlášť.
+ *
+ * Nabízený čas se ověří za aktéra tahu ({@see CollisionResolution::of()}). Nástroj má jen Hlídač a `FollowsTradesmanAnswer`
+ * neimplementuje, takže aktér je vždy Bára (`chosen_by: assistant`). Kdyby ho nástroj dostal (#1927), čas vybraný modelem
+ * po odpovědi řemeslníka by se ověřil za řemeslníka, tedy bez kalendáře, proti řádku 1 tabulky #1709 (review #1943):
+ * pak stranu, která čas vybrala, brát z toho, že čas vybral model, ne z aktéra tahu.
  *
  * TODO(#192): pokyn, který řemeslník napíše do Rozhovoru mimo kartu, se k myšlení nad srážkou zatím nedostane.
  */
@@ -118,7 +123,7 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
         if (array_key_exists('other_time', $call->input) && $offer === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'other_time potřebuje části se začátkem a koncem v ISO 8601 s posunem.');
         }
-        $content = CompanyContext::run($run->turn->companyId, function () use ($call, $offer, $reason): array|string|ToolOutcome {
+        $content = CompanyContext::run($run->turn->companyId, function () use ($call, $run, $offer, $reason): array|string|ToolOutcome {
             $winner = self::appointment($call->input['appointment_id'] ?? null);
             $loser = self::appointment($call->input['other_appointment_id'] ?? null);
             if ($winner === null || $loser === null || $winner->id === $loser->id) {
@@ -129,7 +134,7 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
                 // Odkaz na existující kartu tah nezajistil: `pendingQuestion` by ji počítal k tématu (review #1343, L2).
                 return new ToolOutcome(sprintf(self::ALREADY_PROPOSED, $card->id, self::text($card->payload['text'] ?? null)));
             }
-            $resolution = $this->resolution->of($winner, $loser, $offer);
+            $resolution = $this->resolution->of($run->actor(), $winner, $loser, $offer);
             if (is_string($resolution)) {
                 return $resolution;
             }

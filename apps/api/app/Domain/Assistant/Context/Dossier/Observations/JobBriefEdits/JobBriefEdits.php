@@ -10,18 +10,19 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\SubjectJobs;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Postřeh „co řemeslník doplnil k poptávce“ (#1217, smyčka učení #1207): zápis poptávky zakázky ({@see EnquiryBrief})
+ * Postřeh „co řemeslník doplnil k poptávce“ (#1217, smyčka učení #1207): zápis poptávky zakázky ({@see EnquiryBrief}, každá strana zvlášť: před je předchozí znění téže strany, #1580)
  * přepsal řemeslník nebo parťák za něj ({@see Actor::actsForUser()}). Řádek nese znění před a po
  * (`about`, `open`; před chybí, když zápis do té doby neexistoval) a kdo ho změnil (`by`, druh aktéra). Zápis, který
  * přepsala Bára v rozhovoru se zákazníkem, a přepis beze změny sem nepatří. Znění před je vstup předchozího příkazu
  * zakázky ({@see InvocationHistory}), takže nic nového se neukládá. Co řemeslník doplnil, se pozná ze záznamů, kód
- * text nečte (ADR 0041); zda se doplnění opakuje, pozná model. Text zápisu nese označení z kódu ({@see EnquiryBrief::SOURCE}).
+ * text nečte (ADR 0041); zda se doplnění opakuje, pozná model. Text zápisu nese označení strany z kódu ({@see EnquiryBrief::sourceOf()}).
  * Složka firmy ho nemá: zakázky patří ohnisku místnosti, člověka a zakázky ({@see SubjectJobs}).
  *
  * TODO(#296): výmaz člověka vyprázdní vstupy příkazů; řádek bez textu se pak ve složce nezobrazí.
@@ -41,7 +42,7 @@ final readonly class JobBriefEdits implements ObservationSource
 
     public function of(array $focus, CarbonImmutable $since, Timezone $timezone, int $limit): array
     {
-        $edits = InvocationHistory::successions(KeepEnquiryBrief::class, $this->jobs->ids($focus), $since);
+        $edits = InvocationHistory::successions(KeepEnquiryBrief::class, $this->jobs->ids($focus), $since, 'side', BriefSide::Customer->value);
         $rows = [];
         foreach ($edits as $edit) {
             $jobId = $edit['input']['jobId'] ?? null;
@@ -54,7 +55,7 @@ final readonly class JobBriefEdits implements ObservationSource
                 'at' => IsoTimeRange::instantIn($edit['at'], $timezone),
                 'ref' => (new RecordAddress(JobsRecordKind::NAME, $jobId))->toString(),
                 'by' => $edit['actor']->kind->value,
-                'source' => EnquiryBrief::SOURCE,
+                'source' => EnquiryBrief::sourceOf(BriefSide::tryFrom(is_string($edit['input']['side'] ?? null) ? $edit['input']['side'] : '') ?? BriefSide::Customer),
                 ...$this->wording('before', $edit['before']),
                 ...$this->wording('after', $edit['input']),
             ];

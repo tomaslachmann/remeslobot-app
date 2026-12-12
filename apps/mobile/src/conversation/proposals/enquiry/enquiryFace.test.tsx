@@ -19,7 +19,7 @@ const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const base = { status: 'pending', requires_signature: false, created_at: '2026-11-08T09:00:00Z', room_id: 'r-7', turn_id: null } as const;
 const customer = { id: 'person-1', name: 'Karel Novák', short_name: 'Novák', initial: 'N', name_forms: null, identifier: '+420 777 123 456' };
 const site = { address: 'Dlouhá 12, Kolín', verified: false };
-const full: Enquiry = { job_id: 'job-1', title: 'Koupelna', site, brief: { about: 'Chce obložit koupelnu, asi 12 m².', open: 'Čeká se na fotky od zákazníka.' } };
+const full: Enquiry = { job_id: 'job-1', title: 'Koupelna', site, brief: { about: 'Chce obložit koupelnu, asi 12 m².', open: 'Čeká se na fotky od zákazníka.' }, company_brief: null };
 
 const TITLE = 'Nová poptávka: Koupelna';
 const ADDRESS = 'Dlouhá 12, Kolín (neověřená adresa)';

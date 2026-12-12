@@ -21,6 +21,7 @@ use App\Http\Controllers\Drawer\DrawerDaysController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
+use App\Http\Controllers\HandoverProtocols\HandoverProtocolController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
@@ -142,6 +143,9 @@ Route::middleware('user')->group(function () {
         // Příběh vystaveného dokladu (#1511): vystaveno, odesláno, otevřeno, zaplaceno, dobropis.
         Route::get('/companies/{company}/documents/{document}/story', DocumentStoryController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.story');
+        // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
+        Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
+            ->name('companies.handover-protocols.show');
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');
@@ -161,6 +165,9 @@ Route::middleware('company.without_transaction')->group(function () {
     // Soubor do rozhovoru (#504): ukládá se mimo transakci, kontrola virů běží po něm.
     Route::put('/companies/{company}/conversation/files/{entry}', [ConversationController::class, 'file'])->whereUuid(['company', 'entry'])
         ->name('companies.conversation.files.put');
+    // Podpis předávacího protokolu (#1951): obrázek podpisu se ukládá mimo transakci, pak podpis akcí.
+    Route::post('/companies/{company}/handover-protocols/{protocol}/signature', [HandoverProtocolController::class, 'sign'])->whereUuid(['company', 'protocol'])
+        ->middleware('idempotent')->name('companies.handover-protocols.signature');
     Route::post('/companies/{company}/dictations/{dictation}/windows', [DictationController::class, 'window'])->whereUuid(['company', 'dictation'])
         ->name('companies.dictations.windows');
     Route::post('/companies/{company}/dictations/{dictation}/finish', [DictationController::class, 'finish'])->whereUuid(['company', 'dictation'])

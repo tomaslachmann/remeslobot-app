@@ -9,7 +9,7 @@ type Enquiry = NonNullable<OpenProposal['enquiry']>;
 const customer = { id: 'c-1', name: 'Eva Kučerová', short_name: 'Kučerová', initial: 'K', name_forms: null, identifier: '+420 731 000 111' };
 const site = { address: 'Na Petřinách 12, Praha 6', verified: true };
 const about = 'Chce položit vinyl v kuchyni a v chodbě, dohromady asi 25 m². Starou dlažbu chce nechat pod ním.';
-const full: Enquiry = { job_id: 'job-1', title: 'Podlaha v kuchyni', site, brief: { about, open: 'Čeká se na fotky dlažby od zákazníka.' } };
+const full: Enquiry = { job_id: 'job-1', title: 'Podlaha v kuchyni', site, brief: { about, open: 'Čeká se na fotky dlažby od zákazníka.' }, company_brief: null };
 
 /** Karta poptávky: oznámení s `payload.job_id`, fakta a zápis skládá výpis do `enquiry` (#1198). */
 const enquiryCard = (id: string, enquiry: Enquiry, references: Partial<ProposalOf<'notice'>> = {}): ProposalOf<'notice'> => ({

@@ -2,6 +2,7 @@
 
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use Tests\Support\Appointments;
@@ -49,12 +50,13 @@ it('čekající karta termínu nese zakázku a téma, oznámení ani jedno', fun
 
 it('zápis poptávky je v místnosti zákazníka i u zakázky, zakázka bez zápisu má `null`', function () {
     $without = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room);
-    Jobs::run($this->scene->company, new KeepEnquiryBrief($this->scene->jobId, 'Vinyl do obýváku.', 'Zákazník slíbil fotky.'));
+    Jobs::run($this->scene->company, new KeepEnquiryBrief($this->scene->jobId, 'Vinyl do obýváku.', 'Zákazník slíbil fotky.', BriefSide::Customer));
 
     $inRoom = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room)['who']['open_jobs'][0];
     $inJob = Dossiers::of($this->scene->company, CueSubject::JOB, $this->scene->jobId)['who']['job_details'];
 
     expect($without['who']['open_jobs'][0]['enquiry_brief'])->toBeNull()
         ->and($inRoom['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Zákazník slíbil fotky.'])
-        ->and($inJob['enquiry_brief'])->toBe($inRoom['enquiry_brief']);
+        ->and($inJob['enquiry_brief'])->toBe($inRoom['enquiry_brief'])
+        ->and($inJob['company_brief'])->toBeNull()->and($inRoom['company_brief'])->toBeNull();
 });

@@ -22,6 +22,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -115,7 +116,7 @@ final readonly class CustomerDelivery
         if (app(TurnStop::class)->applies($turn)) {
             return $outcome;
         }
-        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput());
+        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink);
 
         if ($result->ok()) {
             Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
@@ -178,9 +179,10 @@ final readonly class CustomerDelivery
      * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména. Jde mimo bránu se stropem
      * verdiktu nastaveným výslovně. Stejnou cestou jde i šablona předání k odpovědi, kterou zastavil režim „mluvím jen já“ (#1175).
      * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), nepošle a vrátí úspěch bez zprávy s příznakem `spared`
-     * ({@see self::notNeeded()}): není co odmítnout, ale odeslaná není (#1182).
+     * ({@see self::notNeeded()}): není co odmítnout, ale odeslaná není (#1182). Šablona s odkazem ho dostane v `$link`
+     * (odkaz na přijetí nabídky, #1962).
      */
-    public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
+    public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo, ?MessageLinkRef $link = null): Result
     {
         if (CompanyContext::run($turn->companyId, fn (): bool => $this->outbox->hasMessage([$key]))) {
             return new Result(Outcome::Ok, null, replayed: true);
@@ -191,7 +193,7 @@ final readonly class CustomerDelivery
             return new Result(Outcome::Ok, null, ['spared' => true]);
         }
 
-        $rendered = $this->templates->render($template);
+        $rendered = $link === null ? $this->templates->render($template) : $this->templates->renderLinked($template, $link);
         $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
 
         return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);

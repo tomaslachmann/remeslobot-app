@@ -10,6 +10,7 @@ use App\Domain\Quotes\Events\QuoteDraftDeleted;
 use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Events\QuoteSent;
 use App\Domain\Quotes\Events\QuoteWithdrawn;
+use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
@@ -19,6 +20,6 @@ final class QuotesServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([QuoteCreated::class, QuoteEdited::class, QuoteSent::class, QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteDraftDeleted::class], EventsServiceProvider::TYPES);
-        $this->app->tag([QuoteSentTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([QuoteSentTemplate::class, QuoteAcceptLinkTemplate::class], RoomsServiceProvider::TEMPLATES);
     }
 }

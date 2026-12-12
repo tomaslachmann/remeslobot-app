@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\QuoteAcceptanceLink;
+
+use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Company\Company;
+use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\SentQuotes;
+
+/**
+ * Kterou nabídku zákazník bere (#1962): mezi otevřenými zakázkami zákazníka místnosti ({@see CustomerJobs}) zakázka,
+ * jejíž odeslaná nabídka čeká na přijetí (`SentQuotes::factsOfJob()`, stav pro zákazníka `sent`: ne přijatá, odmítnutá,
+ * stažená ani po dni platnosti). Že zákazník nabídku bere, pozná model (ADR 0041); kód jen najde, ke které zakázce to
+ * jde pravdivě vztáhnout, a jinak řekne proč ne. Odkaz do portálu je odkaz zakázky, proto rozhoduje zakázka, ne nabídka:
+ * víc čekajících nabídek téže zakázky je jedna zakázka. Čte ve firmě z kontextu volajícího.
+ */
+final readonly class QuoteToAccept
+{
+    /** TODO(#746): texty pro model bez evalu. */
+    public const string NONE = 'Zákazník nemá žádnou odeslanou nabídku, kterou by šlo přijmout. Nic neodešlo. Neříkej, že nabídku přijal; '
+        .'když nevíš, co bere, zeptej se ho, jinak to předej řemeslníkovi přes ask_tradesman.';
+
+    public const string NOT_AWAITING = 'Žádná nabídka zákazníka teď na přijetí nečeká (%s). Nic neodešlo a nic se nepřijalo. '
+        .'Když je nabídka už přijatá, řekni mu to; jinak to předej řemeslníkovi přes ask_tradesman a zákazníkovi řekni, že se ptáš.';
+
+    public const string MANY = 'Na přijetí čekají nabídky u víc zakázek: %s. Nic neodešlo. Zavolej znovu s job_id té, kterou zákazník bere; '
+        .'když to z rozhovoru nepoznáš, zeptej se ho.';
+
+    public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Nic neodešlo. Zavolej znovu s job_id z open_jobs, nebo bez něj.';
+
+    /** Jak se stav nabídky, která na přijetí nečeká, řekne modelu. */
+    private const array STATES = [
+        Quote::ACCEPTED => 'už přijatá',
+        Quote::DECLINED => 'odmítnutá',
+        Quote::WITHDRAWN => 'stažená řemeslníkem',
+        Quote::EXPIRED => 'po platnosti',
+        Quote::LAPSED => 'po platnosti',
+    ];
+
+    public function __construct(private CustomerJobs $jobs) {}
+
+    /**
+     * Zakázka zákazníka `$personId` (jen `$jobId`, když ho model poslal) s nabídkami, které čekají na přijetí, od
+     * nejnovější; jinak text pro model, proč odkaz poslat nejde.
+     *
+     * @return array{job: array{id: string, title: string}, quote_ids: list<string>}|string
+     */
+    public function of(string $personId, ?string $jobId): array|string
+    {
+        $jobs = $this->jobs->open($personId);
+        if ($jobId !== null) {
+            $jobs = array_values(array_filter($jobs, fn (array $job): bool => $job['id'] === strtolower($jobId)));
+            if ($jobs === []) {
+                return self::NOT_OPEN;
+            }
+        }
+        $today = Company::current()->today();
+        [$awaiting, $others] = [[], []];
+        foreach ($jobs as $job) {
+            $quotes = SentQuotes::factsOfJob($job['id'], $today);
+            $waiting = array_values(array_filter($quotes, fn (array $quote): bool => $quote['state'] === Quote::SENT));
+            if ($waiting !== []) {
+                $awaiting[] = ['job' => ['id' => $job['id'], 'title' => $job['title']], 'quote_ids' => array_reverse(array_column($waiting, 'id'))];
+            }
+            foreach ($quotes as $quote) {
+                $others[] = sprintf('zakázka „%s“: %s', $job['title'], self::STATES[$quote['state']] ?? $quote['state']);
+            }
+        }
+
+        return match (true) {
+            count($awaiting) === 1 => $awaiting[0],
+            count($awaiting) > 1 => sprintf(self::MANY, implode(', ', array_map(fn (array $found): string => "„{$found['job']['title']}“ (job_id {$found['job']['id']})", $awaiting))),
+            $others === [] => self::NONE,
+            default => sprintf(self::NOT_AWAITING, implode(', ', $others)),
+        };
+    }
+}

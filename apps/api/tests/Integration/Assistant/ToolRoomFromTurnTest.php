@@ -198,6 +198,8 @@ const TOOL_ARGUMENTS = [
     'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
     // Jen režim řemeslníka (#1531): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
     'send_quote' => ['quote_id'],
+    // Jen režim zákazník (#1962): zakázku ověří kód proti otevřeným zakázkám zákazníka místnosti, zákazníka a místnost dává tah.
+    'send_quote_acceptance_link' => ['job_id'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],

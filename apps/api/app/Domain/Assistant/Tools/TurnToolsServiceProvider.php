@@ -75,6 +75,7 @@ use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ProposeTradeAndRegion\ProposeTradeAndRegionTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
+use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -243,6 +244,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             WithdrawQuoteTool::class,
+            SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,

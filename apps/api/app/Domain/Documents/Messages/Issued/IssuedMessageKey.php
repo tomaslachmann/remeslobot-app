@@ -6,12 +6,25 @@ use App\Domain\Documents\Document;
 
 /**
  * Klíč zprávy zákazníkovi s vystaveným dokladem (druh je z dokladu): jedna zpráva na vystavení. Pod ním
- * ji zařadí karta „Vystavit a poslat“ a podle něj ji najde příběh dokladu (#1511).
+ * ji zařadí karta „Vystavit a poslat“ a podle něj ji najde příběh dokladu (#1511). Opětovné poslání (#1512) má
+ * klíč z karty „Poslat znovu?“ ({@see self::resend()}): týž souhlas zprávu podruhé nezařadí, nová karta je nová zpráva.
  */
 final class IssuedMessageKey
 {
     public static function of(Document $document): string
     {
         return "{$document->doc_type}:{$document->id}:issued_message";
+    }
+
+    /** Klíč zprávy, kterou doklad `$document` posílá znovu karta `$cardId`: jedna zpráva na kartu. */
+    public static function resend(Document $document, string $cardId): string
+    {
+        return self::resendPrefix($document).$cardId;
+    }
+
+    /** Společný začátek klíčů všech opětovných poslání dokladu `$document`, podle něj je najde příběh dokladu. */
+    public static function resendPrefix(Document $document): string
+    {
+        return self::of($document).':resend:';
     }
 }

@@ -181,6 +181,8 @@ const TOOL_ARGUMENTS = [
     'reply_customer' => ['channel', 'claims', 'text'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
     'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    // Jen režim řemeslníka (#1512): doklad ověří kód ve firmě tahu, osoba je zákazník dokladu, kanál jen z registru; místnost žádná.
+    'resend_document' => ['channel', 'document_id'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
     // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů, bez ní

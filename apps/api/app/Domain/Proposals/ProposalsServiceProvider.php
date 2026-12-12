@@ -31,6 +31,7 @@ use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
 use App\Domain\Proposals\Commands\ReleaseLostCollision\ReleaseLostCollisionCommand;
 use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
 use App\Domain\Proposals\Commands\RemoveJobContact\RemoveJobContactCommand;
+use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
@@ -118,7 +119,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, CancelForTradesmanCommand::class, EndedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, SetCompanyDetailsFromRegisterCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, RemoveJobContactCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
         $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class], self::COMMANDS);
-        $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class], self::COMMANDS);
+        $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, ResendDocumentCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class], self::QUESTION_CONTENTS);
 

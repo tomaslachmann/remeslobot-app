@@ -13,8 +13,6 @@ use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Messages\InvoiceClaim;
-use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -191,9 +189,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     {
         $issued = $this->actions->run($actor, IssueDocument::fromApproved($command), $command->idempotencyKey, $command->signature);
 
-        $claims = fn (Document $invoice): array => [InvoiceClaim::of(IssuedPayment::of($invoice))];
-
-        return $issued->ok() ? $this->message->send($issued, $actor, $command, InvoiceIssuedTemplate::NAME, $claims) : $issued;
+        return $issued->ok() ? $this->message->send($issued, $actor, $command) : $issued;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

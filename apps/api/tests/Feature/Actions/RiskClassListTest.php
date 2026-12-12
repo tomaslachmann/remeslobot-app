@@ -187,6 +187,10 @@ function approvedActionClasses(): array
         'App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol' => $people,
         'App\Domain\HandoverProtocols\Actions\EditHandoverProtocol' => $people,
+        // Záznam renderu PDF podepsaného protokolu a jeho selhání (#1952, vzor renderu dokladu #1452): zapisuje jen systém
+        // (`system_required`).
+        'App\Domain\HandoverProtocols\Actions\RecordHandoverRender' => $untilGranted,
+        'App\Domain\HandoverProtocols\Actions\RecordHandoverRenderFailure' => $untilGranted,
         // Podpis (#1951): třídu zvolila implementace podle dílu 1; podepsat smí jen člen firmy v aplikaci, to hlídá akce sama (ne zákazník, ne Bára).
         'App\Domain\HandoverProtocols\Actions\SignHandoverProtocol' => $people,
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],

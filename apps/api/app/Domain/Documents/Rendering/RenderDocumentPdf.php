@@ -2,20 +2,22 @@
 
 namespace App\Domain\Documents\Rendering;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Actions\RecordDocumentRender;
+use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
-use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Printing\DocumentPdf;
-use App\Domain\Files\FileRejected;
-use App\Domain\Files\Files;
-use App\Domain\Files\Scanning\MaintenanceWindow;
+use App\Domain\People\Merge\PersonMerge;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -24,11 +26,10 @@ use Throwable;
 
 /**
  * Render PDF jednoho vystaveného dokladu ve frontě `default` (#1452). Posílá ho konzument `document.issued`.
- * Sestavení je pro každý typ dokladu stejné ({@see DocumentPdf}). Soubor se uloží přes modul Files mimo
- * transakci, pak akce zapíše řádek `document_renders` a událost. Opakování nic nezdvojí: hotový render job
- * přeskočí, stejné PDF (render je deterministický) Files vrátí jako tentýž soubor a akce s klíčem dokladu
- * druhý řádek nezapíše. V nočním okně údržby kontroly virů počká na jeho konec; selhání renderu
- * ({@see RenderFailed}) zopakuje jako kontrola virů v modulu Files (`ScanFileObject`).
+ * Sestavení je pro každý typ dokladu stejné ({@see DocumentPdf}). Render, uložení a záznam jsou společný krok
+ * {@see StoreRenderedPdf}: soubor se uloží přes modul Files mimo transakci, pak akce zapíše řádek
+ * `document_renders` a událost; opakování nic nezdvojí. V nočním okně údržby kontroly virů počká na jeho konec;
+ * selhání renderu ({@see RenderFailed}) zopakuje jako kontrola virů v modulu Files (`ScanFileObject`).
  *
  * Když pokusy dojdou, {@see self::failed()} zapíše chybu do logu, událost `document.pdf_render_failed` pro ruční
  * kontrolu a řemeslník dostane oznámení u zakázky dokladu.
@@ -36,7 +37,7 @@ use Throwable;
  * z `failed_jobs`, nebo nové `dispatch(new RenderDocumentPdf($companyId, $documentId))`. Přehrát jde i celý
  * konzument `documents.render_issued` (smazat jeho řádek v `event_consumers`): hotové rendery přeskočí.
  */
-final class RenderDocumentPdf implements ShouldQueue
+final class RenderDocumentPdf implements PdfRenderTarget, ShouldQueue
 {
     use Queueable;
 
@@ -51,49 +52,27 @@ final class RenderDocumentPdf implements ShouldQueue
     public function __construct(public string $companyId, public string $documentId) {}
 
     /** @throws RenderFailed|Rejection */
-    public function handle(PdfRenderer $renderer, Files $files, Actions $actions): void
+    public function handle(StoreRenderedPdf $store): void
     {
-        if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
+        $wait = $store->run($this);
+        if ($wait !== null) {
             $this->release($wait);
-
-            return;
-        }
-        $source = $this->source();
-        if ($source === null) {
-            return;
-        }
-        $pdf = $renderer->render($source);
-        $stream = fopen('php://temp', 'r+b') ?: throw new RenderFailed('PDF dokladu nejde připravit k uložení.');
-        try {
-            fwrite($stream, $pdf);
-            rewind($stream);
-            $fileId = $files->storeTrusted(Actor::system($this->companyId), $stream, DocumentSubject::NAME, $this->documentId, DocumentRetention::NAME);
-        } catch (FileRejected $rejected) {
-            if ($rejected->reasonCode !== FileRejected::MAINTENANCE) {
-                throw $rejected;
-            }
-            $wait = $rejected->data['retry_after'] ?? null;
-            $this->release(is_int($wait) ? $wait : 60);
-
-            return;
-        } finally {
-            fclose($stream);
-        }
-        $record = new RecordDocumentRender($this->documentId, $fileId, hash('sha256', $pdf), $source->templateVersion(), $renderer->version());
-        $result = $actions->run(Actor::system($this->companyId), $record, 'document_render:'.$this->documentId);
-        if (! $result->ok()) {
-            throw new Rejection($result->rejectionCode('document_render_failed'), $result->reason ?? 'Render dokladu nejde zapsat.');
         }
     }
 
     /** Pokusy došly: stopa v logu, událost pro ruční kontrolu a oznámení řemeslníkovi ({@see RenderFailures}). */
     public function failed(?Throwable $exception): void
     {
-        app(RenderFailures::class)->record($this->companyId, $this->documentId, $this->attempts(), $exception);
+        app(RenderFailures::class)->record($this, $this->attempts(), $exception);
+    }
+
+    public function renderCompanyId(): string
+    {
+        return $this->companyId;
     }
 
     /** Zdroj PDF, nebo `null`, když doklad není vystavený nebo už PDF má. */
-    private function source(): ?PdfSource
+    public function source(): ?PdfSource
     {
         return CompanyContext::run($this->companyId, function (): ?PdfSource {
             $document = Document::query()->find($this->documentId);
@@ -103,5 +82,50 @@ final class RenderDocumentPdf implements ShouldQueue
 
             return DB::table('document_renders')->where('document_id', $document->id)->exists() ? null : DocumentPdf::source($document);
         });
+    }
+
+    public function storedAs(): array
+    {
+        return [DocumentSubject::NAME, $this->documentId, DocumentRetention::NAME];
+    }
+
+    public function recordRender(string $fileId, string $sha256, string $templateVersion, string $rendererVersion): Action
+    {
+        return new RecordDocumentRender($this->documentId, $fileId, $sha256, $templateVersion, $rendererVersion);
+    }
+
+    public function recordKey(): string
+    {
+        return 'document_render:'.$this->documentId;
+    }
+
+    public function recordFailure(int $attempts, string $kind): Action
+    {
+        return new RecordDocumentRenderFailure($this->documentId, $attempts, $kind);
+    }
+
+    /**
+     * Oznámení u zakázky dokladu, u dokladu bez zakázky v místnosti jeho člověka (#1885). `null`, když PDF mezitím
+     * vzniklo (akce nevrátí ani jedno), nebo když člověk místnost nemá: selhání pak zůstává jen v logu aplikace
+     * a v události pro administraci.
+     */
+    public function failureNotice(array $failure): ?RaiseProposal
+    {
+        $jobId = $failure['job_id'] ?? null;
+        $personId = $failure['person_id'] ?? null;
+        $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
+        $subject = match (true) {
+            is_string($jobId) => [JobSubject::NAME, $jobId],
+            is_string($roomId) => [RoomSubject::NAME, $roomId],
+            default => null,
+        };
+
+        return $subject === null ? null
+            : new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => RenderFailures::NOTICE], "document-pdf-failed:{$this->documentId}");
+    }
+
+    public function failureLog(): array
+    {
+        return ['PDF vystaveného dokladu nevzniklo ani po všech pokusech.', ['document_id' => $this->documentId]];
     }
 }

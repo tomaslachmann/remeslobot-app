@@ -12,7 +12,7 @@ use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentPdfRendered;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
-use Illuminate\Database\Query\JoinClause;
+use App\Domain\Documents\Rendering\StoreRenderedPdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -42,7 +42,7 @@ final readonly class RecordDocumentRender implements Action, ConcernsNoCustomer,
         if ($document->state !== Document::ISSUED) {
             throw new Rejection('document_not_issued', 'PDF má jen vystavený doklad.');
         }
-        $this->assertFileOf($document);
+        StoreRenderedPdf::assertStored($this->fileId, $this->sha256, DocumentSubject::NAME, $document->id, 'Soubor PDF nepatří tomuto dokladu nebo nesedí jeho otisk.');
         $renderId = (string) Str::uuid7();
         $inserted = DB::table('document_renders')->insertOrIgnore([
             'id' => $renderId,
@@ -60,21 +60,5 @@ final readonly class RecordDocumentRender implements Action, ConcernsNoCustomer,
         $render = DB::table('document_renders')->where('document_id', $document->id)->first(['id', 'file_id']);
 
         return ['document_id' => $document->id, 'render_id' => $render?->id, 'file_id' => $render?->file_id];
-    }
-
-    /**
-     * Do neměnného řádku jde jen PDF tohoto dokladu (subjekt `document`) s otiskem, který sedí s uloženým obsahem.
-     *
-     * @throws Rejection
-     */
-    private function assertFileOf(Document $document): void
-    {
-        $sha256 = DB::table('files')->join('file_objects', function (JoinClause $join) {
-            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
-        })->where('files.id', $this->fileId)->where('files.subject_type', DocumentSubject::NAME)->where('files.subject_id', $document->id)
-            ->value('file_objects.sha256');
-        if (! is_string($sha256) || ! hash_equals($sha256, $this->sha256)) {
-            throw new Rejection('render_file_mismatch', 'Soubor PDF nepatří tomuto dokladu nebo nesedí jeho otisk.');
-        }
     }
 }

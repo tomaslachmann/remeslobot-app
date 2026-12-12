@@ -8,6 +8,8 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -22,6 +24,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -132,7 +135,7 @@ it('nová práce: na konci tahu jedna karta poptávky a výpis ji ukáže s fakt
         ->and($list)->toHaveCount(1)
         ->and($list[0])->toHaveKey('customer')
         ->and($list[0]['id'])->toBe($card->id)
-        ->and($list[0]['enquiry'])->toBe(['job_id' => $jobId, 'title' => 'Oprava podlahy', 'site' => null, 'brief' => null]);
+        ->and($list[0]['enquiry'])->toBe(['job_id' => $jobId, 'title' => 'Oprava podlahy', 'site' => null, 'brief' => null, 'company_brief' => null]);
 });
 
 it('další zpráva kartu nezdvojí a zápis poptávky se na ní doplní na místě', function () {
@@ -145,12 +148,15 @@ it('další zpráva kartu nezdvojí a zápis poptávky se na ní doplní na mís
         ReplyTurns::call('Děkuji, a kde to je?', id: 'call_reply_second'),
         ReplyTurns::checkPasses(),
     ], 'Je to obývák, asi 20 metrů, parkety vržou.');
+    Jobs::run($scene->company, new KeepEnquiryBrief($jobId, 'Zákazník tlačí cenu.', 'Čekáme na dodavatele.', BriefSide::Company));
     $list = enquiryCardList($this);
 
     expect(enquiryCards($scene))->toHaveCount(1)
         ->and($list)->toHaveCount(1)
         ->and($list[0]['id'])->toBe($card->id)
-        ->and($list[0]['enquiry']['brief'])->toBe(['about' => 'Vrzající parkety v obýváku, asi 20 m².', 'open' => 'Adresu zákazník ještě neřekl.']);
+        ->and($list[0]['enquiry']['brief'])->toBe(['about' => 'Vrzající parkety v obýváku, asi 20 m².', 'open' => 'Adresu zákazník ještě neřekl.'])
+        // Firma v aplikaci vidí obě části, každou zvlášť (#1580).
+        ->and($list[0]['enquiry']['company_brief'])->toBe(['about' => 'Zákazník tlačí cenu.', 'open' => 'Čekáme na dodavatele.']);
 });
 
 it('kartu, kterou řemeslník vyřídil, další tah znovu nezaloží', function () {
@@ -188,7 +194,7 @@ it('podržení termínu v dalším tahu kartu poptávky stáhne a poptávku nese
         ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Withdrawn)
         ->and($list)->toHaveCount(1)
         ->and($list[0]['payload']['kind'])->toBe('appointment_request')
-        ->and($list[0]['enquiry'])->toBe(['job_id' => $jobId, 'title' => 'Oprava podlahy', 'site' => null, 'brief' => null]);
+        ->and($list[0]['enquiry'])->toBe(['job_id' => $jobId, 'title' => 'Oprava podlahy', 'site' => null, 'brief' => null, 'company_brief' => null]);
 });
 
 it('podržení s novou poptávkou kartu poptávky nezaloží: poptávku nese rovnou karta termínu', function () {

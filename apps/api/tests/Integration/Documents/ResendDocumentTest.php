@@ -291,7 +291,7 @@ describe('nástroj resend_document', function () {
         $draft = Issuing::draft($this->scene->company, [Issuing::freeRow()]);
         BlindFake::knows($draft, 'ID konceptu z výsledku dřívějšího tahu');
         if ($refused) {
-            People::run($this->scene->company, new SetContactRefusal($this->customer, true));
+            People::run($this->scene->company, new SetContactRefusal(resendCustomer($this->scene->company, $draft), true));
         }
 
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $draft]));

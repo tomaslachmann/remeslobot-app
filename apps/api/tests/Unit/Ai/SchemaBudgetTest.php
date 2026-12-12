@@ -130,7 +130,7 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
         ->and($keywords(false)->violations())->toBe([]);
 });
 
-it('strop odpovídá zákaznickému tahu s polem channel v reply_customer (#1593, živé ověření před sloučením)', function () {
+it('strop odpovídá zákaznickému tahu s polem channel v reply_customer ověřenému živě 12. 12. 2026 v PR #1949', function () {
     expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(84);
 });
 

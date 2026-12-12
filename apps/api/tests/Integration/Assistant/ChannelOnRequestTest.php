@@ -6,7 +6,10 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
@@ -20,6 +23,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -35,7 +39,6 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
-    Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
 });
@@ -52,6 +55,38 @@ function wishDrain(): void
     } while ($processed > 0);
 }
 
+/**
+ * Firma s místností zákazníka, který psal SMS, pro zákaznický tah. Testovací moduly tahů jen tady: nahradí režim
+ * řemeslníka testovacím, v jehož tahu by nástroj řemeslníka místnost člověku nezaložil.
+ *
+ * @return array{0: Company, 1: string}
+ */
+function wishShop(): array
+{
+    Turns::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $a = Companies::create('Hájek instalatérství');
+
+    return [$a, ReplyTurns::room($a)];
+}
+
+/** Jana Nováková se zapsaným číslem i e-mailem; vrátí její ID. */
+function wishJana(Company $company): string
+{
+    $identifiers = [['type' => 'phone', 'value' => '+420777555444'], ['type' => 'email', 'value' => 'jana.novakova@example.cz']];
+
+    return (string) People::run($company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: $identifiers))->data['person_id'];
+}
+
+/** Bára dostane od řemeslníka „napiš Novákové e-mailem“ a připraví kartu se zprávou e-mailem. */
+function wishTradesmanEmail(Appointments $scene): void
+{
+    // Tvrzení ukazuje na zprávu řemeslníka, která vznikne až v `ask()`: volání se skládá, až ho model pošle.
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'email', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
+    TradesmanTurns::ask($scene, 'Napiš Novákové e-mailem, že přijdu později.', [$call, ReplyTurns::checkPasses(), Reply::withText('Máš to na kartě.')]);
+    wishDrain();
+}
+
 /** @return list<object> karty schválení firmy */
 function wishCards(Company $company): array
 {
@@ -59,9 +94,8 @@ function wishCards(Company $company): array
 }
 
 it('zákazník: „pište mi na mail“ a e-mailem jde psát: odpověď odejde e-mailem, další bez přání zase SMS', function () {
+    [$a, $room] = wishShop();
     Outbound::registerTestModules();
-    $a = Companies::create('Hájek instalatérství');
-    $room = ReplyTurns::room($a);
     FakeModel::swap([ReplyTurns::call('Pošlu vám to mailem.', channel: 'email'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
@@ -72,9 +106,9 @@ it('zákazník: „pište mi na mail“ a e-mailem jde psát: odpověď odejde e
     expect(Turns::outbound($a, $room))->toBe([['channel' => 'email', 'body' => 'Pošlu vám to mailem.'], ['channel' => 'sms', 'body' => 'Jakou?']]);
 });
 
-it('zákazník chce kanál, kudy teď zpráva nedojde: model dostane důvod, nic tudy neodejde, zeptá se výchozím kanálem', function (string $channel, string $reason) {
-    $a = Companies::create('Hájek instalatérství');
-    $room = ReplyTurns::room($a);
+it('zákazník chce kanál, kudy teď zpráva nedojde: model dostane důvod, nic tudy neodejde, zeptá se výchozím kanálem', function (string $channel, string $reason, Closure $setup) {
+    [$a, $room] = wishShop();
+    $setup();
     $model = FakeModel::swap([ReplyTurns::call('Pošlu vám to.', channel: $channel), ReplyTurns::call('Na jakou adresu vám to mám poslat?', id: 'call_ask'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
@@ -84,12 +118,45 @@ it('zákazník chce kanál, kudy teď zpráva nedojde: model dostane důvod, nic
         ->and($isError)->toBeTrue()
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => 'Na jakou adresu vám to mám poslat?']]);
-})->with(['e-mail bez odeslání' => ['email', 'E-mailem'], 'telefon' => ['phone', 'Telefonem']]);
+})->with([
+    'e-mail bez odeslání' => ['email', 'E-mailem', fn () => null],
+    'e-mail nezapsaný: odeslání je, kontakt ne' => ['email', 'E-mailem', function () {
+        Outbound::registerTestModules();
+        TestTransport::$reaches = false;
+    }],
+    'telefon' => ['phone', 'Telefonem', fn () => null],
+]);
+
+it('neznámé jméno kanálu (jména rozlišují velikost písmen): model dostane jména kanálů z registru a pošle správné', function () {
+    [$a, $room] = wishShop();
+    $model = FakeModel::swap([ReplyTurns::call('Pošlu vám to esemeskou.', channel: 'SMS'), ReplyTurns::call('Pošlu vám to esemeskou.', id: 'call_retry', channel: 'sms'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+    [$refusal, $isError] = ReplyTurns::results($model)[0];
+
+    expect($refusal)->toContain('Kanál „SMS“ neexistuje, nic neodešlo. Pošli jméno kanálu přesně, jedno z: '.implode(', ', app(Channels::class)->names()).'.')
+        ->and($refusal)->not->toContain('teď zpráva nedojde')
+        ->and($isError)->toBeTrue()
+        ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => 'Pošlu vám to esemeskou.']]);
+});
+
+it('kanál na přání přestal jít mezi kontrolou a odesláním: odpověď jím neodejde, hranice ji odmítne', function () {
+    [$a, $room] = wishShop();
+    Outbound::registerTestModules();
+    FakeModel::swap([ReplyTurns::call('Pošlu vám to mailem.', channel: 'email'), function () {
+        TestTransport::$reaches = false;
+
+        return ReplyTurns::checkPasses();
+    }]);
+
+    Turns::run($a, $room);
+
+    expect(array_column(Turns::outbound($a, $room), 'channel'))->not->toContain('email');
+});
 
 it('odpověď na kartě nese kanál na přání a ukáže ho; po schválení odejde jím', function () {
+    [$a, $room] = wishShop();
     Outbound::registerTestModules();
-    $a = Companies::create('Hájek instalatérství');
-    $room = ReplyTurns::room($a);
     Outbound::silent($a, (string) CompanyContext::run($a->id, fn () => RoomCustomer::of($room)));
     FakeModel::swap([ReplyTurns::call('Fotku pošlete sem.', channel: 'email'), ReplyTurns::checkPasses()]);
 
@@ -112,18 +179,15 @@ it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schvál
     Outbound::registerTestModules();
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
-    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    wishJana($scene->company);
     $room = (string) Rooms::sms($scene->company, '+420777555444', 'Kdy dorazíte?')->roomId;
     wishDrain();
 
-    // Tvrzení ukazuje na zprávu řemeslníka, která vznikne až v `ask()`: volání se skládá, až ho model pošle.
-    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'email', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
-    TradesmanTurns::ask($scene, 'Napiš Novákové e-mailem, že přijdu později.', [$call, ReplyTurns::checkPasses(), Reply::withText('Máš to na kartě.')]);
-    wishDrain();
+    wishTradesmanEmail($scene);
     [$card] = wishCards($scene->company);
     $payload = json_decode($card->payload, true);
 
-    expect($payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444, e-mailem. Napsala bych takhle. Můžu to poslat?')
+    expect($payload['text'])->toBe('Komu: Jana Nováková, jana.novakova@example.cz, e-mailem. Napsala bych takhle. Můžu to poslat?')
         ->and($payload['command']['input']['channel'])->toBe('email');
 
     Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
@@ -145,4 +209,39 @@ it('řemeslník chce kanál, kudy zpráva nedojde: karta nevznikne a Bára dosta
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith('Telefonem teď zpráva nedojde: buď na to není zapsaný kontakt, nebo tudy zprávy neodcházejí. Nic neodešlo. Jde to jen: SMS. '.DraftCustomerMessageTool::OTHER_CHANNEL)
         ->and(wishCards($scene->company))->toBe([]);
+});
+
+it('řemeslník píše e-mailem člověku, který ještě nenapsal (#1926): karta mu založí místnost a první zpráva odejde e-mailem', function () {
+    TradesmanTurns::install();
+    Outbound::registerTestModules();
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $jana = wishJana($scene->company);
+    wishDrain();
+
+    wishTradesmanEmail($scene);
+    [$card] = wishCards($scene->company);
+    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+    wishDrain();
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($jana));
+
+    expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(Turns::outbound($scene->company, $room))->toBe([['channel' => 'email', 'body' => 'Přijdu později.']]);
+});
+
+it('kanál z karty při schválení přestal jít: zpráva jím neodejde ani jinudy a karta skončí nezdarem', function () {
+    [$a, $room] = wishShop();
+    Outbound::registerTestModules();
+    Outbound::silent($a, (string) CompanyContext::run($a->id, fn () => RoomCustomer::of($room)));
+    FakeModel::swap([ReplyTurns::call('Fotku pošlete sem.', channel: 'email'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+    [$card] = wishCards($a);
+    $before = Turns::outbound($a, $room);
+
+    TestTransport::$reaches = false;
+    Proposals::answer($a, Proposals::tradesman($a), $card->id, ['decision' => 'approve']);
+    wishDrain();
+
+    expect(Proposals::load($a, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(Turns::outbound($a, $room))->toBe($before);
 });

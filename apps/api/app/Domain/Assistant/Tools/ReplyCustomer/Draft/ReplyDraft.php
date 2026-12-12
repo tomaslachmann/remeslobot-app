@@ -39,6 +39,7 @@ final readonly class ReplyDraft
         private CheckedText $text,
         private ReplyHandoff $handoff,
         private CustomerOutbox $outbox,
+        private ChannelWish $wish,
     ) {}
 
     /**
@@ -51,7 +52,8 @@ final readonly class ReplyDraft
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
         $topics = $this->handoff->topics($call, $run->turn);
-        $wish = app(ChannelWish::class)->refusal($call, CompanyContext::run($run->turn->companyId, fn () => $this->outbox->offer($run->turn->subjectId)), ReplyCustomerTool::OTHER_CHANNEL);
+        $wish = ChannelWish::of($call) === null ? null
+            : $this->wish->refusal($call, CompanyContext::run($run->turn->companyId, fn () => $this->outbox->offer($run->turn->subjectId)), ReplyCustomerTool::OTHER_CHANNEL);
         $reply = match (true) {
             count($topics) > 1 => $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF)),
             $wish !== null => $this->judged($run, new Malformed($wish)),

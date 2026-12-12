@@ -240,7 +240,7 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
 
         return $room === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($run, $person, app(ChannelWish::class)->words($call)),
+            $this->sentence($run, $person, $call),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null, channel: ChannelWish::of($call)),
         );
     }
@@ -284,15 +284,17 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     }
 
     /**
-     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne, a s kanálem na přání (`$via`).
+     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne; s kanálem na přání
+     * ukáže kontakt, kam zpráva tím kanálem odejde ({@see ChannelWish::contact()}), a kanál.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    private function sentence(ToolRun $run, Person $person, ?string $via): string
+    private function sentence(ToolRun $run, Person $person, ToolCall $call): string
     {
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
-        $recipient = array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null);
+        $wish = app(ChannelWish::class);
+        $recipient = array_filter([$person->display_name, $wish->contact($call, $person)], fn (?string $part) => $part !== null);
 
-        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$recipient === [] ? self::UNNAMED : implode(', ', $recipient), $via])));
+        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$recipient === [] ? self::UNNAMED : implode(', ', $recipient), $wish->words($call)])));
     }
 }

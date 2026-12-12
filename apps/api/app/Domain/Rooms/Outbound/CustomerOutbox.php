@@ -66,9 +66,10 @@ final readonly class CustomerOutbox
      * a o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}). Odpověď
      * tahu na hovor se říká v hovoru, psaná zpráva nevznikne. Čte ve firmě z `CompanyContext::run()` volajícího.
      *
-     * Kanál na přání zákazníka (`$via` v {@see self::send()}, #1593) zvolí model až v odpovědi, věta tedy platí pro výchozí kanál.
-     * Samotné oznámení se řídí kanálem, kterým zpráva opravdu odejde (převzetí, ADR 0033), takže ho odpověď jiným kanálem dostane
-     * podle toho kanálu; nanejvýš pak zákazník dostane pozdrav dvakrát (moje rozhodnutí, #1593).
+     * Kanál na přání zákazníka (`$via` v {@see self::send()}, #1593) zvolí model až v odpovědi, v tomtéž volání jako text,
+     * takže věta (a pokyny kanálu z {@see self::writtenReplyChannel()}) platí pro výchozí kanál: kontext tahu vzniká dřív, než
+     * model kanál řekne, a jiný kanál by chtěl další volání modelu. Samotné oznámení se řídí kanálem, kterým zpráva opravdu
+     * odejde (převzetí, ADR 0033); aby za ním model nezdravil podruhé, říká mu to popis pole `channel` v `reply_customer`.
      * TODO(#45): až Bára bude brát hovory, věta musí platit i pro odpověď z karty, která po hovoru odejde psaně přes `replyVia` (SMS, {@see ApprovedReply::partOfConversation()} je `false`) a oznámení dostane; teď je u hovoru vždycky `null`.
      */
     public function openingDisclosure(string $roomId, string $inputId): ?string

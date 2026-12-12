@@ -101,7 +101,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /** Co dál, když kanál na přání nejde ({@see ChannelWish::refusal()}). */
     public const string OTHER_CHANNEL = 'Když chce zákazník psát jinudy, zeptej se ho na kontakt; tu odpověď jinudy neposílej.';
 
-    private const string CHANNEL = 'Kanál, o který si zákazník řekl („pište mi na mail“ je email), jinak null a odpověď půjde, kudy psal naposledy. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
+    private const string CHANNEL = 'Kanál, o který si zákazník řekl („pište mi na mail“ je email), jinak null a odpověď půjde, kudy psal naposledy. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod. Odpověď jiným kanálem může začít představením, sama nezdrav.';
 
     public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 

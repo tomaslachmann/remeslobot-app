@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 
 /**
@@ -15,8 +16,8 @@ use App\Domain\CustomerPortal\Messages\PortalMessages;
  */
 final readonly class RecordUnsentMessage implements Action, Free
 {
-    /** @param  string  $documentId  doklad, se kterým zpráva měla odejít (zakázka i člověk jsou z něj) */
-    public function __construct(public string $documentId, public string $code) {}
+    /** @param  string  $recordId  doklad nebo nabídka, se kterými zpráva měla odejít ({@see PortalMessageRecipient::$recordId}) */
+    public function __construct(public string $recordId, public string $code) {}
 
     public function handle(ActionContext $context): array
     {

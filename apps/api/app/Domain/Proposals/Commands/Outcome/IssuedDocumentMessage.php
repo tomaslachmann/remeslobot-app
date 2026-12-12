@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\Outcome;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
@@ -45,7 +46,8 @@ final readonly class IssuedDocumentMessage
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         // Doklad zakázky i doklad na člověka bez zakázky (#1907): odkaz vydá zpráva podle vlastníka dokladu.
         if ($document !== null) {
-            $this->messages->send($actor, $document, $templateId, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
+            $recipient = CompanyContext::run($command->companyId, fn () => PortalMessageRecipient::ofDocument($document));
+            $this->messages->send($actor, $recipient, $templateId, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, fn (): array => $claims(Document::query()->findOrFail($document->id)), followUp: true);
         }
 
         return $issued;
@@ -54,14 +56,24 @@ final readonly class IssuedDocumentMessage
     /** Věta souhlasu o zprávě s dokladem `$document`; prázdná, když se zpráva ještě neposílala. */
     public function note(Document $document, PortalMessageWording $wording): string
     {
-        $message = $this->messages->outcome($document->company_id, IssuedMessageKey::of($document));
+        return $this->noteOf($document->company_id, IssuedMessageKey::of($document), $wording);
+    }
+
+    /**
+     * Věta souhlasu o zprávě s odkazem do portálu pod klíčem `$messageKey` firmy `$companyId` slovy `$wording`; prázdná,
+     * když se zpráva ještě neposílala. Sdílí ji každý úkon, který po souhlasu posílá zprávu s odkazem (doklad, nabídka
+     * #1530), takže věta o kanálu, ránu i důvodu neodeslání má jednu definici.
+     */
+    public function noteOf(string $companyId, string $messageKey, PortalMessageWording $wording): string
+    {
+        $message = $this->messages->outcome($companyId, $messageKey);
         if ($message === null) {
             return '';
         }
         if ($message->channel === null || $message->heldUntil === null || $wording->held === null) {
             return (string) $wording->phrase($this->channels, $message->channel, $message->code);
         }
-        $when = SpokenTime::on($message->heldUntil, Company::query()->findOrFail($document->company_id)->timezone);
+        $when = SpokenTime::on($message->heldUntil, Company::query()->findOrFail($companyId)->timezone);
 
         return sprintf($wording->held, $this->channels->get($message->channel)->viaWords(), $when);
     }

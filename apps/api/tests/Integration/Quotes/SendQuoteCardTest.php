@@ -23,6 +23,8 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\InvoiceMessages;
+use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -35,20 +37,25 @@ use Tests\Support\Quotes;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | karta nad konceptem | text „Poslat nabídku na 7 000 Kč (Jan Novák, …) s platností do …?“, s podpisem; do souhlasu nic neodejde |
- * | souhlas s podpisem | verze odeslaná, nabídka `sent`, deník „odesláno“ (`quote.sent`); podpis ověřen nad zprávou souhlasu; věta souhlasu řekne částku, platnost a že zpráva s odkazem neodešla (TODO(#1530)) |
+ * | karta nad konceptem | text „Poslat nabídku na 7 000 Kč (Jan Novák, …) s platností do … zákazníkovi SMS?“, s podpisem; do souhlasu nic neodejde |
+ * | souhlas s podpisem | verze odeslaná, nabídka `sent`, deník „odesláno“ (`quote.sent`); podpis ověřen nad zprávou souhlasu; věta souhlasu řekne částku, platnost a kudy odkaz odchází (zpráva s odkazem: `QuoteMessageTest`) |
  * | souhlas bez podpisu / s neplatným podpisem | nic neodejde |
  * | úprava konceptu mezi kartou a souhlasem (podpis k jiné verzi) | nic neodejde, návrh `failed` |
  * | koncept smazaný mezi kartou a souhlasem | nic neodejde, Bára dostane „Nabídka neexistuje.“ |
  * | platnost uplyne mezi kartou a souhlasem | nic neodejde, návrh `failed`, Bára dostane „Platnost nabídky už uplynula.“ |
- * | verze s odhadem sazby, uplynulá platnost, odeslaná verze, přijatá nabídka, jiná verze, cizí nabídka, pole navíc, místnost jiného zákazníka | karta nevznikne s kódem odmítnutí |
+ * | verze s odhadem sazby, uplynulá platnost, odeslaná verze, přijatá nabídka, jiná verze, cizí nabídka, pole navíc, neznámý kanál, kanál i důvod neodeslání, preview navíc, místnost jiného zákazníka | karta nevznikne s kódem odmítnutí |
  * | text, který neříká vstup | karta nevznikne |
  */
 
 uses(CleanDatabase::class);
 
+afterEach(fn () => Outbound::resetClock());
+
 beforeEach(function () {
     Proposals::registerTestModules();
+    InvoiceMessages::realOutbound();
+    // Ve dne: zpráva s odkazem odejde hned, v noci by čekala na ráno (`QuoteMessageTest`).
+    Outbound::at('2026-11-23 10:00');
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     AcceptSignatures::$messages = [];
@@ -59,7 +66,7 @@ beforeEach(function () {
     CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do '.SpokenTime::date($this->until);
     $this->room = Proposals::room($this->company);
-    $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, ...$input]];
+    $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null], ...$input]];
     $this->card = fn (): string => Proposals::approval($this->company, $this->room, ($this->input)(), text: null);
     $this->approve = function (string $proposal, ?string $signature = Quotes::SIGNED): void {
         $hash = Proposals::load($this->company, $proposal)->payload_hash;
@@ -76,7 +83,7 @@ it('karta nic neodešle; souhlas s podpisem verzi odešle a podpis se ověřuje 
     $raised = Proposals::load($company, $proposal);
 
     expect($raised->requires_signature)->toBeTrue()
-        ->and($raised->payload['text'] ?? null)->toBe("Poslat nabídku {$this->said}?")
+        ->and($raised->payload['text'] ?? null)->toBe("Poslat nabídku {$this->said} zákazníkovi SMS?")
         ->and(($this->sent)())->toBeFalse();
 
     ($this->approve)($proposal);
@@ -85,7 +92,7 @@ it('karta nic neodešle; souhlas s podpisem verzi odešle a podpis se ověřuje 
         ->and(Quotes::load($company, $this->quote)->state)->toBe(Quote::SENT)
         ->and(CompanyActions::events($company, 'quote.sent'))->toHaveCount(1)
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Nabídka '.str_replace(' s platností', ' je odeslaná s platností', $this->said).'. Zprávu s odkazem na ni zákazník zatím nedostal.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Nabídka '.str_replace(' s platností', ' je odeslaná s platností', $this->said).'. Odkaz na ni odchází zákazníkovi SMS.')
         // Souhlas i odeslání ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
@@ -144,7 +151,10 @@ it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) 
         ->and($result->data['code'] ?? null)->toBe($code)
         ->and(CompanyContext::run($company->id, fn () => Proposal::query()->count()))->toBe(0);
 })->with([
-    'pole navíc' => [fn () => ['channel' => 'sms'], 'invalid_payload'],
+    'pole navíc' => [fn () => ['note' => 'x'], 'invalid_payload'],
+    'neznámý kanál' => [fn () => ['channel' => 'pigeon'], 'invalid_payload'],
+    'kanál i důvod neodeslání' => [fn () => ['preview' => ['unsent' => 'no_contact']], 'invalid_payload'],
+    'preview navíc' => [fn () => ['preview' => ['unsent' => null, 'lines' => []]], 'invalid_payload'],
     'verze textem' => [fn () => ['expected_version' => '1'], 'invalid_payload'],
     'cizí nabídka' => [fn () => ['quote_id' => Quotes::create(Companies::create('Svoboda'))], 'invalid_payload'],
     'jiná verze' => [fn () => ['expected_version' => 2], 'stale_version'],
@@ -175,7 +185,7 @@ it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) 
 ]);
 
 it('karta s textem, který neodpovídá vstupu, nevznikne', function () {
-    $result = Proposals::raise($this->company, 'approval', ['text' => str_replace('7 000 Kč', '700 Kč', "Poslat nabídku {$this->said}?"), 'command' => ($this->input)()], $this->room);
+    $result = Proposals::raise($this->company, 'approval', ['text' => str_replace('7 000 Kč', '700 Kč', "Poslat nabídku {$this->said} zákazníkovi SMS?"), 'command' => ($this->input)()], $this->room);
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data['code'] ?? null)->toBe('invalid_payload');

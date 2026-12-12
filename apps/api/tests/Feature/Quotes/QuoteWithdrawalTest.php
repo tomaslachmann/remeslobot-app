@@ -25,7 +25,7 @@ beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', '
 it('řemeslník stáhne odeslanou nabídku; událost nese odeslanou verzi, ne koncept nad ní', function () {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $sent = Quotes::revision($company, $id)->id;
     expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná')))->ok())->toBeTrue();
 
@@ -43,7 +43,7 @@ it('nabídku, která na zákazníka nečeká, stáhnout nejde: přijatou ani kon
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
     if ($state !== null) {
-        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+        expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
         Quotes::setState($company, $id, $state);
     }
     $version = Quotes::load($company, $id)->version;
@@ -63,7 +63,7 @@ it('nabídku, která na zákazníka nečeká, stáhnout nejde: přijatou ani kon
 it('stažení se zastaralou verzí agregátu je konflikt; nabídku po platnosti stáhnout jde', function () {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
     $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00', 'Europe/Prague'));
 
     expect(Quotes::run($company, new WithdrawQuote($id, 1))->outcome)->toBe(Outcome::Conflict)
@@ -73,10 +73,10 @@ it('stažení se zastaralou verzí agregátu je konflikt; nabídku po platnosti 
 it('staženou nabídku řemeslník upraví a pošle znovu, zákazník ji pak zase vidí jako čekající', function () {
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue()
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()
         ->and(Quotes::run($company, new WithdrawQuote($id, 2))->ok())->toBeTrue()
         ->and(Quotes::run($company, new EditQuote($id, 3, Quotes::content('Jen obývák')))->ok())->toBeTrue()
-        ->and(Quotes::run($company, new SendQuote($id, 4))->ok())->toBeTrue();
+        ->and(Quotes::run($company, SendQuote::direct($id, 4))->ok())->toBeTrue();
     $job = Quotes::load($company, $id)->job_id;
 
     expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
@@ -105,7 +105,7 @@ it('odeslanou nabídku smazat nejde, ani s konceptem nad ní; zastaralá verze j
     $company = Companies::create('Hájek podlahy');
     $id = Quotes::create($company);
     $other = Quotes::create($company, '777123457');
-    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue()
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()
         ->and(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná')))->ok())->toBeTrue();
 
     $sent = Quotes::run($company, new DeleteQuoteDraft($id, 3));

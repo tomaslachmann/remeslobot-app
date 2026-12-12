@@ -49,7 +49,8 @@ final readonly class CollisionResolution
     /** Odmítnutí kalendáře, po kterém nejde nabídnout žádný jiný čas ({@see CalendarFit}, {@see HoldDeadline}). */
     private const array WITHOUT_CALENDAR = ['calendar_sources_missing', 'calendar_not_configured'];
 
-    public function __construct(private CollisionSides $sides, private LostHolds $lostHolds, private OfferedTimes $offered, private Parties $parties) {}
+    /** `OfferedTimes` se resolvuje až při použití: táhne scoped svátky a katalog nástrojů je singleton (TurnToolsGraphTest). */
+    public function __construct(private CollisionSides $sides, private LostHolds $lostHolds, private Parties $parties) {}
 
     /**
      * Příkaz karty a věta pro řemeslníka, nebo důvod pro model, proč řešení nejde navrhnout. Nabízený čas ověří
@@ -75,7 +76,7 @@ final readonly class CollisionResolution
         try {
             // Tvar času podle druhu, kalendář a lhůta stejně jako u každého času od Báry, ať souhlas neskončí odmítnutím nabídky.
             if ($offer !== null) {
-                $this->offered->check($chooser, $loser->worker_user_id, $loser->kind, $offer, $loser->ownTimeIds());
+                app(OfferedTimes::class)->check($chooser, $loser->worker_user_id, $loser->kind, $offer, $loser->ownTimeIds());
             }
         } catch (Rejection $rejection) {
             return sprintf(in_array($rejection->reasonCode, self::WITHOUT_CALENDAR, true) ? self::OFFER_WITHOUT_CALENDAR : self::OFFER_REFUSED, $rejection->getMessage());

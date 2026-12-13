@@ -1,5 +1,6 @@
 import type { ApiClient } from '@remeslobot/contracts';
 import { requestKey } from '@/api/idempotency/RequestKey';
+import { isCode } from '@/api/rejection';
 import type { DeviceSigner } from '@/signature/deviceSigner';
 import type { DeviceIdentity } from './DeviceIdentity';
 import { registerDevice } from './registerDevice';
@@ -60,7 +61,7 @@ export class SigningKeyRegistration {
       const signingKey = await this.signer.publicKey();
       // TODO(#75): push token až po vysvětlení v seznámení; do té doby zařízení bez tokenu (#32).
       const { ok, code } = await registerDevice(this.api, this.identity, null, requestKey(this.newUuid), signingKey);
-      if (code === 'signing_key_exists') return code;
+      if (isCode(code, 'signing_key_exists')) return code;
       // Telefon, který podpis neumí vůbec (Android do #1785), klíč nikdy mít nebude: stačí zařízení.
 
       return ok && (signingKey !== null || !this.signer.supported) ? 'registered' : 'unregistered';

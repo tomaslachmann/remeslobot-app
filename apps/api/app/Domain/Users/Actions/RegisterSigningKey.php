@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class RegisterSigningKey implements UserAction
 {
+    /** Zařízení už má jiný klíč; aplikace podle kódu jedná, kontrakt ho vypíše v `RejectionCode` (#1979). */
+    public const string KEY_EXISTS = 'signing_key_exists';
+
     public function __construct(
         public string $deviceId,
         public string $platform,
@@ -33,7 +36,7 @@ final readonly class RegisterSigningKey implements UserAction
         $written = (clone $device)->whereNull('signing_public_key')->update(['signing_public_key' => $key, 'key_created_at' => now()]);
 
         if ($written === 0 && $device->value('signing_public_key') !== $key) {
-            throw new Rejection('signing_key_exists', 'Zařízení už podpisový klíč má. Nový dostane až po odhlášení a novém přihlášení.');
+            throw new Rejection(self::KEY_EXISTS, 'Zařízení už podpisový klíč má. Nový dostane až po odhlášení a novém přihlášení.');
         }
 
         return $result;

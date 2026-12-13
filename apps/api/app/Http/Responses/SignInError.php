@@ -17,7 +17,7 @@ final class SignInError
 
         return match ($rejected->reasonCode) {
             'locked', 'too_soon', 'daily_limit', 'rate_limited' => response()->json($body, 429, ['Retry-After' => (string) $rejected->retryAfter]),
-            'identity_taken', 'identity_present', 'device_taken' => response()->json($body, 409),
+            'identity_taken', 'identity_present', SignInRejected::DEVICE_TAKEN => response()->json($body, 409),
             default => response()->json($body, 422),
         };
     }

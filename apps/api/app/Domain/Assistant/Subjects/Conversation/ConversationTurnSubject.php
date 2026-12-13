@@ -43,7 +43,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     /**
      * Okno historie ve větách, ne v záznamech (#1991): bez použitelného shrnutí (#807) posledních tolik vět, a aspoň tolik
      * i se shrnutím. Karty, výsledky karet a kroky Báry jsou stranou ({@see Aside}) a do okna se nepočítají, vidí je
-     * mezi větami nejvýš stejně mnoho. Číslo z měření 13. 12. 2026 (#1991): okno dvaceti záznamů neslo v mediánu 15
+     * mezi větami, každou skupinu (kroky, karty) nejvýš stejně mnoho jako vět. Číslo z měření 13. 12. 2026 (#1991): okno dvaceti záznamů neslo v mediánu 15
      * vět, karty a jejich výsledky zabíraly čtvrtinu záznamů řeči; 30 se rovná prahu shrnutí, takže co shrnutí ještě
      * nepokrylo, má Bára doslova. Platí pro tah i pro slova řemeslníka v kontrole odpovědi ({@see tradesmanHistory()}).
      */

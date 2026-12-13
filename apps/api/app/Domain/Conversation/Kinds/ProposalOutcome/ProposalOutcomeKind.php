@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
+use App\Domain\Conversation\Kinds\AsideGroup;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
@@ -23,6 +24,11 @@ use App\Domain\Proposals\CardConversation;
 final readonly class ProposalOutcomeKind implements Aside, NotAThing, SystemInput
 {
     public const string NAME = 'proposal_outcome';
+
+    public function group(): AsideGroup
+    {
+        return AsideGroup::Cards;
+    }
 
     public function name(): string
     {

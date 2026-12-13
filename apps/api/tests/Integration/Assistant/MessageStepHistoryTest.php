@@ -375,3 +375,48 @@ it('karty a jejich výsledky se do prahu shrnutí nepočítají: shrnutí spust�
 
     Queue::assertPushed(ComposeConversationSummary::class, 1);
 });
+
+/** Pět karet s výsledky, které jsou starší než dávka čtyřiceti kroků, a za ní `$tail` vět (#1991, review: dávka kroků karty nevytlačí). */
+function stepCardsThenBatch(Appointments $scene, string $room, int $tail = 1): void
+{
+    $assistant = Actor::assistantFor($scene->company->id, $scene->workerId);
+    Conversations::assistantText($scene->company, $scene->workerId, 'Řeč 1.');
+    foreach (range(1, 5) as $ignored) {
+        $card = Proposals::question($scene->company, $room);
+        Conversations::append($assistant, $scene->workerId, 'proposal_ref', [], proposalId: $card);
+        Conversations::append($assistant, $scene->workerId, 'proposal_outcome', [], proposalId: $card);
+    }
+    sendReminders($scene, $room, 40);
+    Conversations::assistantTexts($scene->company, $scene->workerId, $tail);
+}
+
+it('dávka čtyřiceti kroků karty z okna nevytlačí: kroky a karty mají každé vlastní strop (#1991)', function () {
+    $scene = Appointments::scene();
+    stepCardsThenBatch($scene, Outbound::customer($scene->company, 'sms')['room']);
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+    $history = $conversation['history'];
+    $cards = array_filter($history, fn (array $entry) => ! isset($entry['step']) && ! isset($entry['text']));
+
+    // Všech pět karet s výsledky (deset záznamů) zůstalo, ze čtyřiceti kroků nejnovějších třicet, deset se jen spočítalo.
+    expect($cards)->toHaveCount(10)
+        ->and(array_filter($history, fn (array $entry) => isset($entry['step'])))->toHaveCount(ConversationTurnSubject::HISTORY_LIMIT)
+        ->and($conversation['omitted_steps'] ?? null)->toBe(40 - ConversationTurnSubject::HISTORY_LIMIT);
+});
+
+it('dávka čtyřiceti kroků karty ze shrnutí nevytlačí: strop kroků shrnutí neplatí pro karty (#1991)', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    stepCardsThenBatch($scene, Outbound::customer($scene->company, 'sms')['room'], ConversationSummaryComposer::THRESHOLD);
+    $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste karty.')]);
+
+    ConversationSummaries::compose($scene->company->id, $scene->workerId);
+    $entries = ConversationSummaries::data(ConversationSummaries::prompts($model)[0])['entries'];
+
+    expect(array_filter($entries, fn (array $entry) => ! isset($entry['step']) && ! isset($entry['text'])))->toHaveCount(10)
+        ->and(array_filter($entries, fn (array $entry) => isset($entry['step'])))->toHaveCount(ConversationSummaryComposer::MAX_STEPS);
+});
+
+it('okno historie tahu je aspoň práh shrnutí: co shrnutí ještě nepokrylo, má Bára doslova (#1991)', function () {
+    expect(ConversationTurnSubject::HISTORY_LIMIT)->toBeGreaterThanOrEqual(ConversationSummaryComposer::THRESHOLD);
+});

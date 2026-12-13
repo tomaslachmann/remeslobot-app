@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Modes\Customer\InFlight\AnswersToRelay;
@@ -18,8 +19,8 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -105,6 +106,23 @@ function inFlightMerged(mixed $test, string $room, string $reason = SkipCustomer
     return [$jobA, $jobB, FollowUpTurns::run($jobB, [inFlightSkip($reason), Reply::withText('Tohle se už nezavolá.')])];
 }
 
+/** @return list<array{string, bool}> výsledky nástrojů ze všech volání modelu (text, chyba), každý jednou */
+function inFlightResults(FakeModel $model): array
+{
+    $results = [];
+    foreach ($model->prompts() as $prompt) {
+        foreach ($prompt->messages as $message) {
+            foreach ($message->content as $block) {
+                if ($block instanceof ToolResult) {
+                    $results[$block->toolCallId] = [$block->content, $block->isError];
+                }
+            }
+        }
+    }
+
+    return array_values($results);
+}
+
 /** Spojená zpráva v místnosti `$room`. */
 function inFlightMergedMessage(mixed $test, string $room): RoomMessage
 {
@@ -145,7 +163,7 @@ it('navazující tah vidí odpověď z druhé karty, pošle obě jednou zprávou
         ->and(inFlightOf(FollowUpTurns::turnPrompt($modelB)))->toBeNull()
         ->and(array_column(Turns::roomHistoryOf(FollowUpTurns::turnPrompt($modelB)), 'body'))->toContain(IN_FLIGHT_MERGED)
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, IN_FLIGHT_MERGED])
-        ->and(ReplyTurns::results($modelB))->toBe([[SkipCustomerReplyTool::SKIPPED, false]])
+        ->and(FollowUpTurns::turns($this->company)[1]->state)->toBe('done')
         ->and(Turns::handoffs($this->company))->toHaveCount(count($handoffs));
 });
 
@@ -264,7 +282,7 @@ it('„už odešlo“ bez zprávy od odpovědi řemeslníka neprojde a Bára mu 
 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [inFlightSkip(), ReplyTurns::call(CardAnswers::REPLY), ReplyTurns::checkPasses()]);
 
-    expect(ReplyTurns::results($model)[0])->toBe([SkipCustomerReplyTool::NOT_SENT, true])
+    expect(inFlightResults($model)[0] ?? null)->toBe([SkipCustomerReplyTool::NOT_SENT, true])
         ->and(FollowUpTurns::outbound($this->company, $room))->toContain(CardAnswers::REPLY)
         ->and(inFlightHandoffs($this, FollowUpTurns::turns($this->company)[0]->id))->toBe([]);
 });

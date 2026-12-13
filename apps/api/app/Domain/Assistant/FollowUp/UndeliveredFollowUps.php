@@ -51,7 +51,7 @@ final readonly class UndeliveredFollowUps implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        $status = $event->is(MessageStatusChanged::class) ? OutboundStatus::tryFrom((string) ($event->payload['status'] ?? '')) : null;
+        $status = $event->is(MessageStatusChanged::class) && is_string($event->payload['status'] ?? null) ? OutboundStatus::tryFrom($event->payload['status']) : null;
         $message = in_array($status, OutboundStatus::dropped(), true) ? RoomMessage::query()->find($event->aggregateId) : null;
 
         if ($message !== null) {
@@ -89,6 +89,9 @@ final readonly class UndeliveredFollowUps implements Consumer
     private function coverDropped(string $companyId, RoomMessage $message): void
     {
         $roomId = RoomRedirect::resolve($message->room_id)->id;
+        if ($message->created_at === null) {
+            return;
+        }
         foreach ($this->followUps->endedSince($companyId, AssistantMode::Customer, RoomRedirect::merged($roomId), $message->created_at) as $turn) {
             if ($this->skip->skippedAs($turn) === SkipCustomerReplyTool::ALREADY_SENT && ! $this->skip->sent($turn)) {
                 $this->handOver($turn, $roomId);

@@ -18,6 +18,8 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -67,7 +69,7 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     public const string NOT_HERE = 'Tohle jde jen, když předáváš, co řekl řemeslník. Zákazník čeká na odpověď: odpověz mu, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnJournal $journal, private TurnFollowUps $followUps, private CustomerOutbox $outbox) {}
+    public function __construct(private TurnJournal $journal, private TurnFollowUps $followUps, private CustomerOutbox $outbox, private EventLog $events) {}
 
     public function name(): string
     {
@@ -125,7 +127,8 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
         $cardId = $this->followUps->of($turn);
 
         return $cardId !== null && CompanyContext::run($turn->companyId, function () use ($turn, $cardId): bool {
-            $answered = Proposal::query()->find($cardId)?->answered_at;
+            // Čas události s mikrosekundami; `answered_at` má jen sekundy a vzal by i zprávu z téže sekundy před odpovědí.
+            $answered = $this->events->latest(ProposalAnswered::class, $cardId)->occurredAt ?? Proposal::query()->find($cardId)?->answered_at;
 
             return $answered !== null && $this->outbox->sentSince(RoomRedirect::resolve($turn->subjectId)->id, $answered);
         });

@@ -46,7 +46,8 @@ final readonly class CustomerContext
             // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
             company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
             beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $channel, $customer], 'is_string')),
-            afterSubject: array_values(array_filter([$this->inFlight->of($turn, $inputs)], 'is_string')),
+            // Jediný prvek: `array_filter` z něj nechá seznam, `array_values` netřeba (phpstan).
+            afterSubject: array_filter([$this->inFlight->of($turn, $inputs)], 'is_string'),
         );
     }
 }

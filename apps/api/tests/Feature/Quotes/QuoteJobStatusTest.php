@@ -184,6 +184,15 @@ it('ztracená zakázka odmítne čekající nabídky, koncept a staženou nechá
     expect($accepted->outcome)->toBe(Outcome::Rejected)->and($accepted->data['code'] ?? null)->toBe(CustomerAnswer::NOT_AWAITING);
 })->with(['ručně' => [true], 'automaticky' => [false]]);
 
+it('odeslaná nabídka po platnosti se při ztrátě zakázky taky odmítne', function () {
+    [$company, $id, $job] = jobStatusQuoteScene();
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue();
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00', 'Europe/Prague'));
+
+    expect(Jobs::run($company, new OverrideJobStatus($job, JobStatus::Lost, 2, CloseReason::CustomerUnresponsive))->ok())->toBeTrue()
+        ->and(Quotes::load($company, $id))->state->toBe(Quote::DECLINED)->version->toBe(3);
+});
+
 it('zrušení domluvené zakázky ani znovuotevření ztracené nabídky nemění', function () {
     [$company, $id, $job] = jobStatusQuoteScene(JobStatus::Agreed);
     expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()

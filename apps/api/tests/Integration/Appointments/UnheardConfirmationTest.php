@@ -332,7 +332,7 @@ it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se
     $after = customerTurn($this->scene, 'Díky.', [ReplyTurns::call('Rádo se stalo.'), ReplyTurns::checkPasses()]);
 
     expect(toldReply($this->scene)->proposal_id)->toBe($card->id)
-        ->and(toldReply($this->scene)->claims)->toBe([['kind' => 'appointment', 'appointment_id' => $id], $price])
+        ->and(toldReply($this->scene)->claims)->toEqual([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 
@@ -386,7 +386,7 @@ it('karta s id termínu velkými písmeny se uloží malými a počítá se jako
 
     $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
 
-    expect($card->payload['command']['input']['reply']['claims'])->toBe([['kind' => 'appointment', 'appointment_id' => $id], $price])
+    expect($card->payload['command']['input']['reply']['claims'])->toEqual([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 

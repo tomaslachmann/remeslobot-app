@@ -20,6 +20,7 @@ use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\TurnKey;
@@ -110,7 +111,7 @@ function handoverDraft(Appointments $scene, ?string $reservations = null): void
 
 it('„u Nováka hotovo, udělej protokol“: Bára dostane zápis a přijatou nabídku, složí popis práce a protokol vznikne', function () {
     $scene = $this->scene;
-    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny a výměna baterie.', 'Barva spárování neznámá.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny a výměna baterie.', 'Barva spárování neznámá.', BriefSide::Customer));
     $quote = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content('Obklad koupelny')))->data['quote_id'];
     expect(Quotes::run($scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     Quotes::setState($scene->company, $quote, Quote::ACCEPTED);
@@ -181,7 +182,7 @@ it('fotka z rozhovoru je v protokolu; fotka jiné zakázky se odmítne a protoko
 
 it('ztracenou zakázku protokolem předat nejde ani pro podklady; neznámou zakázku nástroj nenajde', function () {
     $scene = $this->scene;
-    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny.', 'Nic.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny.', 'Nic.', BriefSide::Customer));
     Jobs::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Lost, 1, CloseReason::Price));
     $unknown = (string) Str::uuid();
     BlindFake::knows($unknown, 'neexistující zakázka; test hlídá odmítnutí');
@@ -224,7 +225,7 @@ it('soubor z rozhovoru bez zakázky projde; úprava bez photo_file_ids fotky nec
 
 it('odeslaná, ale nepřijatá nabídka do podkladů nepatří; položek je v podkladech nejvýš strop', function () {
     $scene = $this->scene;
-    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny.', 'Nic.'));
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Obklad koupelny.', 'Nic.', BriefSide::Customer));
     $sent = CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content('Nepřijatá položka')))->data['quote_id'];
     expect(Quotes::run($scene->company, SendQuote::direct($sent, 1))->ok())->toBeTrue();
 

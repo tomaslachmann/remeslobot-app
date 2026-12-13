@@ -17,6 +17,7 @@ use App\Domain\Files\Retention\RetentionClasses;
 use App\Domain\Files\ScanStatus;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -52,6 +53,10 @@ final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUnt
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $company = $context->companyId();
+        $converted = $this->converted($company);
+        if ($converted !== null) {
+            return $converted;
+        }
         $objects = DB::table('file_objects');
         $object = $objects->where('sha256', $this->sha256)->first();
         if ($object !== null && $object->status === FileObjectStatus::Deleting->value) {
@@ -87,5 +92,26 @@ final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUnt
         }
 
         return ['file_id' => $fileId, 'object_id' => $objectId, 'storage_key' => $key, 'status' => $status];
+    }
+
+    /**
+     * Soubor téhož předmětu, třídy a původu, který vznikl z tohoto obsahu a převedl se na JPEG (#1961; originál
+     * se po převodu smaže): opakované nahrání téhož originálu dostane týž soubor jako před převodem, ne další.
+     *
+     * @return array{file_id: string, object_id: string, storage_key: string, status: string}|null
+     */
+    private function converted(string $company): ?array
+    {
+        $file = DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->where([
+            'files.company_id' => $company, 'files.original_sha256' => $this->sha256, 'files.subject_type' => $this->subjectType,
+            'files.subject_id' => $this->subjectId, 'files.retention_class' => $this->retentionClass, 'files.origin' => $this->origin->value,
+        ])->orderBy('files.id')->first(['files.id', 'files.object_id', 'file_objects.storage_key', 'file_objects.status']);
+        if ($file === null || ! is_string($file->id) || ! is_string($file->object_id) || ! is_string($file->storage_key) || ! is_string($file->status)) {
+            return null;
+        }
+
+        return ['file_id' => $file->id, 'object_id' => $file->object_id, 'storage_key' => $file->storage_key, 'status' => $file->status];
     }
 }

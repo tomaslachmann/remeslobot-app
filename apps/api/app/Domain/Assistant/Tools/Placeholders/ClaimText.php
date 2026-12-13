@@ -39,6 +39,9 @@ final readonly class ClaimText
 
     public const string REPEATED_TIME = 'repeated_time';
 
+    /** Značka doslovné `{` v textu s `$escapes` (znak z oblasti pro vlastní užití, v textu se nevyskytuje). */
+    private const string LITERAL_BRACE = "\u{E000}";
+
     /** Porušení slovy odpovědi zákazníkovi; `%1$s` je klíč místa, `%2$d` číslo položky. */
     private const array CLAIM_WORDING = [
         self::EMPTY => 'Text odpovědi je prázdný, nic neodešlo. Napiš ho a zavolej nástroj znovu.',
@@ -54,19 +57,27 @@ final readonly class ClaimText
      * @param  list<string|null>  $phrases  fráze položek v pořadí, `null` = položka bez fráze
      * @param  string  $key  klíč místa, malými písmeny
      * @param  array<string, string>  $wording  věta pro model ke každému porušení
+     * @param  bool  $escapes  `{{` v textu je doslovná `{` (do textu, který skládá kód, třeba podpis se jménem se závorkami; {@see self::escape()})
      */
-    public function __construct(private string $text, private array $phrases, private string $key = 'claim', private array $wording = self::CLAIM_WORDING) {}
+    public function __construct(private string $text, private array $phrases, private string $key = 'claim', private array $wording = self::CLAIM_WORDING, private bool $escapes = false) {}
+
+    /** Text `$literal` pro text s `$escapes`: jeho složené závorky zůstanou doslovné a zástupná místa netvoří. */
+    public static function escape(string $literal): string
+    {
+        return str_replace('{', '{{', $literal);
+    }
 
     /** Proč text kontrakt porušuje, jako instruktivní text pro model; `null` = neporušuje. */
     public function violation(): ?string
     {
-        if (trim($this->text) === '') {
+        $text = $this->source();
+        if (trim($text) === '') {
             return $this->say(self::EMPTY);
         }
-        if (str_contains((string) preg_replace($this->placeholder().'/', '', $this->text), '{'.$this->key)) {
+        if (str_contains((string) preg_replace($this->placeholder().'/', '', $text), '{'.$this->key)) {
             return $this->say(self::MALFORMED);
         }
-        preg_match_all($this->placeholder().'/', $this->text, $matches);
+        preg_match_all($this->placeholder().'/', $text, $matches);
         $used = array_map(intval(...), $matches[1]);
 
         foreach ($used as $number) {
@@ -101,7 +112,7 @@ final readonly class ClaimText
     private function repeatsTime(string $phrase): bool
     {
         $phrase = mb_strtolower($phrase);
-        $outside = $this->outside($this->text);
+        $outside = $this->outside($this->source());
         $daysOutside = array_filter(self::dayWords(), fn (string $day): bool => self::containsWhole($outside, $day));
         if (array_filter($daysOutside, fn (string $day): bool => self::containsWhole($phrase, $day)) !== []) {
             return true;
@@ -166,11 +177,19 @@ final readonly class ClaimText
      */
     public function rendered(): string
     {
-        return (string) preg_replace_callback($this->placeholder().'(?=(\.?))/', function (array $match): string {
+        $rendered = (string) preg_replace_callback($this->placeholder().'(?=(\.?))/', function (array $match): string {
             $phrase = (string) $this->phrases[(int) $match[1] - 1];
 
             return $match[2] === '.' && str_ends_with($phrase, '.') ? substr($phrase, 0, -1) : $phrase;
-        }, $this->text);
+        }, $this->source());
+
+        return $this->escapes ? str_replace(self::LITERAL_BRACE, '{', $rendered) : $rendered;
+    }
+
+    /** Text, v němž je doslovná `{` (`{{`) nahrazená znakem, který zástupné místo ani kontrolu netvoří; bez `$escapes` text sám. */
+    private function source(): string
+    {
+        return $this->escapes ? str_replace('{{', self::LITERAL_BRACE, $this->text) : $this->text;
     }
 
     /** Vzor místa bez koncového oddělovače, ať jde rozšířit ({@see rendered()}). */

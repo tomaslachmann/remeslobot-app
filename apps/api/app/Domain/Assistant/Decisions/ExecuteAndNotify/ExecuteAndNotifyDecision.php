@@ -53,7 +53,8 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             ? "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"
             : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
         $subject = $deferral instanceof Deferral ? $deferral->subject : null;
-        $pending = $outcome->noticeAfterHandOver ? new PendingNotice($text, $subject) : null;
+        // Zpráva zákazníka, o které je vlastní oznámení nástroje (odkaz v odpovědi, #1965), zůstane i ve spojeném (review #1971 L2).
+        $pending = $outcome->noticeAfterHandOver ? new PendingNotice($text, $subject, $outcome->pendingNotice?->customerInputId) : null;
         $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject, jobId: $outcome->notice === null ? null : $outcome->noticeJobId) : null;
 
         // Co volání podává (blok, odpověď po kontrole, šablona), předá dál režim: zpráva řemeslníkovi to nenahrazuje.

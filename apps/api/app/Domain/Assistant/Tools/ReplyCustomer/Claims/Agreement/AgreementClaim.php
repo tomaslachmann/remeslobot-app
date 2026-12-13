@@ -7,7 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Rules\RuleInEffect;
 use Carbon\CarbonImmutable;
 
@@ -23,8 +23,11 @@ use Carbon\CarbonImmutable;
  * opory neodejde nikdy: zakladatel 7. 11. 2026). Drží to kontrola odpovědi ({@see CustomerReplyCheck}), kód text
  * dohody nečte (ADR 0041). Proto odpověď s ním odejde sama jako `info`; dohodu potvrdil řemeslník a zákazník ji
  * nezmění (`AgreeRule`).
+ *
+ * Model ho posílá ve společné větvi `{kind, id}` ({@see SingleIdClaim}): vlastní větev by rozpočet strict schémat
+ * režimu customer přetáhla, až přibylo tvrzení `quote_acceptance_link` (#1965).
  */
-final readonly class AgreementClaim implements ClaimKind, Free
+final readonly class AgreementClaim implements Free, SingleIdClaim
 {
     public const string NAME = 'agreement';
 
@@ -35,12 +38,17 @@ final readonly class AgreementClaim implements ClaimKind, Free
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'agreement_id';
+    }
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'agreement_id' => [
+            $this->idKey() => [
                 'type' => 'string',
                 'description' => 'id dohody s řemeslníkem z kontextu (řádek „- id …“), o kterou se odpověď opírá. Co z ní pro zákazníka plyne, řekni vlastními slovy. Cenu a lhůtu dokládá jen tu, kterou věta dohody sama obsahuje. Slevu, konkrétní termín, dostupnost ani slib nad rámec věty dohody nedokládá.',
             ],

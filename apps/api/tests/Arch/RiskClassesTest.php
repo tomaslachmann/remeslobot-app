@@ -125,12 +125,14 @@ test('podpis není vlastnost akce: nepatří do vstupu, který se porovnává p�
  * a `Actions::run` u `GrantReplacesSignature`: taková akce má `RequiresSignature`, tedy vždy
  * `ConfirmUntilGranted` (#275). Akce termínu s `CustomerNever` (zápis domluveného mimo aplikaci, #1598) parťák
  * na straně zákazníka vůbec neprovede, ani pod stropem s povolením, takže příznak povolení u ní nic neotevře.
+ * `Proposer::chosenBy()` z něj bere jen zapsaný původ času u podržení a jiného času (obě akce na povolení, #1615):
+ * původ „vybrala Bára“ nic neotevře, potvrzení za zákazníka v rozhovoru naopak zavře.
  */
 test('příznak povolení čtou jen strana parťáka v termínech a Actions::run a všechny akce termínů jsou ConfirmUntilGranted, RequestUntilGranted, nebo zákazníkovi zakázané', function () {
     $readers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'actsWithGrant()')));
     $appointmentActions = array_filter(ActionTypes::company(), fn (string $type) => str_starts_with($type, 'App\\Domain\\Appointments\\Actions\\'));
 
-    $allowed = ['app/Domain/Actions/Actor.php', 'app/Domain/Actions/Actions.php', 'app/Domain/Actions/Risk/RequestUntilGranted/RequestUntilGrantedRisk.php', 'app/Domain/Appointments/Parties/Assistant/AssistantParty.php'];
+    $allowed = ['app/Domain/Actions/Actor.php', 'app/Domain/Actions/Actions.php', 'app/Domain/Actions/Risk/RequestUntilGranted/RequestUntilGrantedRisk.php', 'app/Domain/Appointments/Parties/Assistant/AssistantParty.php', 'app/Domain/Appointments/Proposer.php'];
 
     expect(array_values(array_diff($readers, $allowed)))->toBe([])
         ->and(is_a(GrantReplacesSignature::class, RequiresSignature::class, true))->toBeTrue()

@@ -256,7 +256,7 @@ it('falešný ovladač doručuje jen v local a testing; dohledání se nikdy ned
 it('neznámý EMAIL_DRIVER shodí start srozumitelnou hláškou', function () {
     Config::set('email.driver', 'sess');
 
-    expect(fn () => new EmailServiceProvider(app())->boot())->toThrow(LogicException::class, 'EMAIL_DRIVER „sess“ není ovladač e-mailu; známé: fake.');
+    expect(fn () => new EmailServiceProvider(app())->boot())->toThrow(LogicException::class, 'EMAIL_DRIVER „sess“ není ovladač e-mailu; známé: fake, ses.');
 });
 
 it('firma bez adresy parťáka: e-mail se nenabídne a nic neodejde (no_sender_address)', function () {

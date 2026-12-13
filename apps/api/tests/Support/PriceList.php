@@ -83,6 +83,19 @@ final class PriceList
         return $id;
     }
 
+    /**
+     * Tvrzení `price` odpovědi zákazníkovi z nově potvrzené položky (12 m²): nový údaj, který bez dohody o cenách pošle
+     * odpověď na kartu, i vedle údaje, který zákazník zná (#1990).
+     *
+     * @return array{kind: string, price_item_id: string, quantity: int}
+     */
+    public static function replyClaim(Company $company, ?Actor $actor = null): array
+    {
+        self::acceptSignatures();
+
+        return ['kind' => 'price', 'price_item_id' => self::confirmedItem($company, actor: $actor), 'quantity' => 12];
+    }
+
     public static function confirm(Company $company, string $id, int $version = 1, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
     {
         return self::run($company, ConfirmPriceListItem::direct($id, $version), $signature, $actor);

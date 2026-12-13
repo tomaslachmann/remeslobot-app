@@ -39,6 +39,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -100,10 +101,15 @@ function customerTurn(Appointments $scene, string $text, array $replies): FakeMo
     return unheardTurn($scene, $replies);
 }
 
-/** Odpověď, která zákazníkovi termín `$id` řekne tvrzením, a kontrola, která ji pustí. */
-function toldReplies(string $id): array
+/**
+ * Odpověď, která zákazníkovi termín `$id` řekne tvrzením, a kontrola, která ji pustí. S cenou `$price` jde bez povolení
+ * na kartu: domluvený termín sám kartu nezaloží, zákazník ho zná (#1990).
+ */
+function toldReplies(string $id, ?array $price = null): array
 {
-    return [ReplyTurns::call('Pan Novák termín potvrdil, počítáme s vámi {claim:1}. Na lištu se ho zeptám.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()];
+    $claims = [['kind' => 'appointment', 'appointment_id' => $id], ...($price === null ? [] : [$price])];
+
+    return [ReplyTurns::call('Pan Novák termín potvrdil, počítáme s vámi {claim:1}. '.($price === null ? 'Na lištu se ho zeptám.' : 'Lišta vyjde {claim:2}.'), $claims), ReplyTurns::checkPasses()];
 }
 
 /** @return array<string, mixed> místnost z popisu subjektu, jak ji tah dostal (vrstva 5) */
@@ -316,7 +322,7 @@ it('tah bez vstupů fakt nedostane, tah se vstupem ano', function () {
 it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se počítá a další tah fakt nedostane', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id, $price = PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']);
@@ -326,7 +332,7 @@ it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se
     $after = customerTurn($this->scene, 'Díky.', [ReplyTurns::call('Rádo se stalo.'), ReplyTurns::checkPasses()]);
 
     expect(toldReply($this->scene)->proposal_id)->toBe($card->id)
-        ->and(toldReply($this->scene)->claims)->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
+        ->and(toldReply($this->scene)->claims)->toEqual([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 
@@ -359,7 +365,7 @@ it('pojistka nejde, když Bára termín řekla tvrzením', function () {
 it('čekající karta s tvrzením: fakt se nenabízí a pojistka nejde; po zamítnutí karty se fakt nabízí znovu', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id, PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     drainConsumers();
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
 
@@ -375,12 +381,12 @@ it('čekající karta s tvrzením: fakt se nenabízí a pojistka nejde; po zamí
 it('karta s id termínu velkými písmeny se uloží malými a počítá se jako čekající', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies(Str::upper($id)));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies(Str::upper($id), $price = PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
 
     $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
 
-    expect($card->payload['command']['input']['reply']['claims'])->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
+    expect($card->payload['command']['input']['reply']['claims'])->toEqual([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 
@@ -436,7 +442,7 @@ it('zpráva řemeslníka pojistku nespustí', function () {
 it('karta s nabídkou zrušení pořád čeká: fakt se nenabízí', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id, PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card->id)->update(['status' => 'cancel_offered']);
 

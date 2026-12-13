@@ -223,9 +223,8 @@ it('instrukce kontroly: domluvený termín dokládá příjezd, starší zpráva
     expect($reply)->toContain('agreed = domluvený: tvrzení dokládá i to, že řemeslník v ten čas přijede, takže slib příjezdu v čase z phrase oporu má;')
         ->toContain('Řemeslník mluví k parťákovi, takže jeho slova bývají pokyn („napiš jí, že…“): pokyn říká jeho rozhodnutí a parťák ho smí zákazníkovi předat jako rozhodnutí řemeslníka. Věta o pokynech pro parťáka u tvrzení agreement se slov řemeslníka netýká.')
         ->toContain('Kdy to řekl, říká content.answered (date, weekday, time): den, který řekl vůči chvíli odpovědi (zítra, pozítří), se počítá od ní.')
-        // Potvrzení termínu ověřuje kód (appointment agreed) a sleva patří #1990: příklady pokynu je nepředbíhají.
-        ->not->toContain('potvrď jí středu')
-        ->not->toContain('slevu jí nedávej');
+        // Potvrzení termínu ověřuje kód (appointment agreed): příklad pokynu ho nepředbíhá. Odmítnutí slevy má vlastní větu (#1990).
+        ->not->toContain('potvrď jí středu');
     // Sdílené odstavce o assistant_said a o pořadí slov platí pro obě kontroly textu zákazníkovi.
     foreach ([$reply, (new InitiatedMessageCheck)->instructions()] as $instructions) {
         expect($instructions)->toContain('Starší zpráva v assistant_said oporu tvrzení ani podkladu nebere: jak věc stojí teď, říkají claims a facts (třeba termín, který parťák dřív teprve ověřoval). Když text mění údaj ze starší zprávy, posuď ho dál jako opravu.')
@@ -236,6 +235,6 @@ it('instrukce kontroly: domluvený termín dokládá příjezd, starší zpráva
 it('popis tvrzení relayed_terms a relayed_discount pro model: smí zopakovat i dřívější odpověď řemeslníka, ne jen vstup from tradesman_answer', function (ClaimKind $claim) {
     $description = $claim->schema()['properties']['kind']['description'];
 
-    expect($description)->toContain('k tomuhle zákazníkovi řekl řemeslník a máš ji předat nebo zopakovat: z odpovědi ve vstupu from tradesman_answer, nebo z jeho dřívější odpovědi na tvou kartu, kterou znáš (třeba z tvé dřívější zprávy zákazníkovi). Když to později změnil, platí pozdější.')
+    expect($description)->toContain('předat nebo zopakovat: z odpovědi ve vstupu from tradesman_answer, nebo z jeho dřívější odpovědi na tvou kartu, kterou znáš (třeba z tvé dřívější zprávy zákazníkovi). Když to později změnil, platí pozdější.')
         ->not->toContain('Jen když');
 })->with([fn () => new RelayedTermsClaim, fn () => new RelayedDiscountClaim]);

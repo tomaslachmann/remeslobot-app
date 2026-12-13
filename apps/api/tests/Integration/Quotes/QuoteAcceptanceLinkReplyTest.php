@@ -44,6 +44,7 @@ use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Risk\GrantedAreas;
@@ -63,7 +64,7 @@ use Tests\Support\Rooms;
  * | nabídky u dvou zakázek | odpověď neodejde, model dostane radu: odpovědět bez odkazu, doptat se a odkaz poslat nástrojem potom |
  * | „proveď a oznam“ | jedna zpráva řemeslníkovi: o odkazu a o odpovědi, se zprávou zákazníka |
  * | místo odkazu dvakrát, nebo napsané modelem bez tvrzení | odpověď neodejde, tah skončí zálohou; řemeslník jen předání |
- * | odpověď jde na kartu (cena nabídky bez povolení, „mluvím jen já“ i zapnuté až po kartě) | karta nese odkaz, schválená odpověď ho pošle |
+ * | odpověď jde na kartu (cena z ceníku bez povolení, „mluvím jen já“ i zapnuté až po kartě) | karta nese odkaz, schválená odpověď ho pošle |
  * | mezi kartou a schválením nabídka stažená nebo nová verze | odpověď neodejde, řemeslník dostane důvod |
  * | tah spadne po odeslání (před zprávou řemeslníkovi i po ní) a obnoví se | druhá odpověď ani druhá zpráva řemeslníkovi nevznikne |
  * | zástupné místo odkazu bez odkazu, dvakrát, nebo s odkazem jiného druhu | odchozí zprávy text odmítnou (`unrenderable_reply`) |
@@ -197,7 +198,7 @@ it('„proveď a oznam“: řemeslník dostane jedno spojené oznámení o odkaz
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
     GrantedAreas::install(true);
 
-    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses());
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], PriceList::replyClaim($this->company)]), ReplyTurns::checkPasses());
     $input = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('body', 'Beru to, a kdy můžete přijít?')->value('id'));
     $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->pluck('payload')->map(fn (string $payload): array => json_decode($payload, true))->all());
 
@@ -208,11 +209,12 @@ it('„proveď a oznam“: řemeslník dostane jedno spojené oznámení o odkaz
         ->and($notices[0][NoticeType::CUSTOMER_INPUT] ?? null)->toBe($input);
 });
 
-it('odpověď s cenou nabídky na kartě: karta nese odkaz a schválená odpověď ho pošle, i po zapnutí „mluvím jen já“', function (bool $silentAfterCard) {
+// Cena z ceníku pošle odpověď na kartu; částku odeslané nabídky zákazník zná a kartu nezaloží (#1990).
+it('odpověď s cenou z ceníku na kartě: karta nese odkaz a schválená odpověď ho pošle, i po zapnutí „mluvím jen já“', function (bool $silentAfterCard) {
     $quote = linkReplyQuote($this->company, $this->job, $this->novak);
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
 
-    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses());
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], PriceList::replyClaim($this->company)]), ReplyTurns::checkPasses());
     $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'approval')->first());
     [$sent] = array_values(array_filter(InvoiceMessages::sent($this->company), fn (RoomMessage $message): bool => $message->template === QuoteSentTemplate::NAME));
 
@@ -228,7 +230,7 @@ it('odpověď s cenou nabídky na kartě: karta nese odkaz a schválená odpově
     [$reply] = linkReplies($this->company);
 
     expect($reply->link_ref)->toBe($sent->link_ref)
-        ->and($reply->body)->toEndWith('je vaše, přijmete ji tady: [odkaz do portálu].');
+        ->and($reply->body)->toContain('je vaše, přijmete ji tady: [odkaz do portálu].');
 })->with(['bez změny' => false, '„mluvím jen já“ zapnuté po kartě' => true]);
 
 it('„mluvím jen já“: odpověď s odkazem jde na kartu a mezi kartou a schválením změněná nabídka ji zastaví', function (Closure $change, ?string $reason) {

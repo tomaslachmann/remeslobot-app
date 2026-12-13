@@ -40,3 +40,7 @@
     value.split(" ").map(word => if measure(word).width > width { word.clusters().join("\u{200B}") } else { word }).join(" ")
   })
 }
+
+// Věta pod částkou (neplátce, § 92e): šedá, tisknutá jak je napsaná, tečka na konci nesmí viset za pravý okraj
+// (`overhang`), jinak přečnívá okraj částky. Společné pro doklad i nabídku.
+#let notice-text(value) = text(size: 10pt, fill: muted, overhang: false, as-written(value))

@@ -50,13 +50,14 @@ final readonly class QuoteToAccept
 
     /**
      * Zakázka ({@see of()}) a platný odkaz, který zákazník místnosti `$roomId` dostal se zprávou o některé z jejích čekajících
-     * nabídek, od nejnovější ({@see QuoteSentMessage::sentLink()}); jinak text pro model, proč odkaz poslat nejde.
+     * nabídek, od nejnovější ({@see QuoteSentMessage::sentLink()}); jinak text pro model, proč odkaz poslat nejde. `$many`
+     * je rada u nabídek víc zakázek ({@see of()}).
      *
      * @return array{job: array{id: string, title: string}, link: MessageLinkRef}|string
      */
-    public function link(string $personId, string $roomId, ?string $jobId): array|string
+    public function link(string $personId, string $roomId, ?string $jobId, string $many = self::MANY): array|string
     {
-        $quote = $this->of($personId, $jobId);
+        $quote = $this->of($personId, $jobId, $many);
         if (is_string($quote)) {
             return $quote;
         }
@@ -72,11 +73,12 @@ final readonly class QuoteToAccept
 
     /**
      * Zakázka zákazníka `$personId` (jen `$jobId`, když ho model poslal) s nabídkami, které čekají na přijetí, od
-     * nejnovější; jinak text pro model, proč odkaz poslat nejde.
+     * nejnovější; jinak text pro model, proč odkaz poslat nejde. U nabídek víc zakázek rada `$many` (formát se `%s` pro
+     * zakázky): nástroj umí zakázku vybrat `job_id`, tvrzení odpovědi ne (#1965).
      *
      * @return array{job: array{id: string, title: string}, quote_ids: list<string>}|string
      */
-    public function of(string $personId, ?string $jobId): array|string
+    public function of(string $personId, ?string $jobId, string $many = self::MANY): array|string
     {
         $jobs = $this->jobs->open($personId);
         if ($jobId !== null) {
@@ -100,7 +102,7 @@ final readonly class QuoteToAccept
 
         return match (true) {
             count($awaiting) === 1 => $awaiting[0],
-            count($awaiting) > 1 => sprintf(self::MANY, implode(', ', array_map(fn (array $found): string => "„{$found['job']['title']}“ (job_id {$found['job']['id']})", $awaiting))),
+            count($awaiting) > 1 => sprintf($many, implode(', ', array_map(fn (array $found): string => "„{$found['job']['title']}“ (job_id {$found['job']['id']})", $awaiting))),
             $others === [] => self::NONE,
             default => sprintf(self::NOT_AWAITING, implode(', ', $others)),
         };

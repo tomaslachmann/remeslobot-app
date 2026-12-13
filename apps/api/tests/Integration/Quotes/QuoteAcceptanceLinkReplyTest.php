@@ -4,8 +4,8 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\QuoteToAccept;
-use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\QuoteAcceptanceLink\QuoteAcceptanceLinkClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
@@ -18,8 +18,10 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
@@ -29,6 +31,7 @@ use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -43,6 +46,7 @@ use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -55,10 +59,13 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | „beru to, a kdy přijdete?“, jedna odeslaná nabídka a zpráva o ní odešla | jedna odpověď Báry s jejím textem a tímtéž odkazem (adresa až v SMS), řemeslník zprávu o „beru to“; nabídka čeká dál, nový odkaz nevznikne |
- * | „mluvím jen já“, nabídka nečeká, zpráva s odkazem neodešla, nabídky u dvou zakázek | odpověď s tvrzením neodejde, model dostane radu jako od nástroje |
- * | místo odkazu dvakrát v textu | odpověď neodejde, tah skončí zálohou; řemeslník jen předání |
- * | odpověď jde na kartu (cena nabídky bez povolení) | karta nese odkaz, schválená odpověď ho pošle |
- * | tah spadne po odeslání a obnoví se | druhá odpověď ani druhá zpráva řemeslníkovi nevznikne |
+ * | nabídka nečeká, zpráva s odkazem neodešla | odpověď s tvrzením neodejde, model dostane radu jako od nástroje |
+ * | nabídky u dvou zakázek | odpověď neodejde, model dostane radu: odpovědět bez odkazu, doptat se a odkaz poslat nástrojem potom |
+ * | „proveď a oznam“ | jedna zpráva řemeslníkovi: o odkazu a o odpovědi, se zprávou zákazníka |
+ * | místo odkazu dvakrát, nebo napsané modelem bez tvrzení | odpověď neodejde, tah skončí zálohou; řemeslník jen předání |
+ * | odpověď jde na kartu (cena nabídky bez povolení, „mluvím jen já“ i zapnuté až po kartě) | karta nese odkaz, schválená odpověď ho pošle |
+ * | mezi kartou a schválením nabídka stažená nebo nová verze | odpověď neodejde, řemeslník dostane důvod |
+ * | tah spadne po odeslání (před zprávou řemeslníkovi i po ní) a obnoví se | druhá odpověď ani druhá zpráva řemeslníkovi nevznikne |
  * | zástupné místo odkazu bez odkazu, dvakrát, nebo s odkazem jiného druhu | odchozí zprávy text odmítnou (`unrenderable_reply`) |
  */
 
@@ -160,10 +167,6 @@ it('tvrzení bez opory: odpověď neodejde a model dostane tutéž radu jako od 
         ->and(linkReplies($this->company))->toBe([])
         ->and(linkReplyNotices($this->company))->not->toContain(LINK_REPLY_NOTICE);
 })->with([
-    'mluvím jen já' => [function ($test) {
-        linkReplyQuote($test->company, $test->job, $test->novak);
-        expect(CompanyActions::run($test->company, new SetReplyMode($test->novak, ReplyMode::Silent))->ok())->toBeTrue();
-    }, fn () => SendQuoteAcceptanceLinkTool::SILENT],
     'nabídka přijatá' => [function ($test) {
         Quotes::setState($test->company, linkReplyQuote($test->company, $test->job, $test->novak), Quote::ACCEPTED);
     }, fn () => sprintf(QuoteToAccept::NOT_AWAITING, 'zakázka „Podlaha v obýváku“: už přijatá')],
@@ -172,20 +175,40 @@ it('tvrzení bez opory: odpověď neodejde a model dostane tutéž radu jako od 
         linkReplyQuote($test->company, $test->job, $test->novak);
         $test->other = Jobs::create($test->company, $test->novak, 'Terasa');
         linkReplyQuote($test->company, $test->other, $test->novak);
-    }, fn ($test) => sprintf(QuoteToAccept::MANY, "„Podlaha v obýváku“ (job_id {$test->job}), „Terasa“ (job_id {$test->other})")],
+    }, fn ($test) => sprintf(QuoteAcceptanceLinkClaim::MANY, "„Podlaha v obýváku“ (job_id {$test->job}), „Terasa“ (job_id {$test->other})")],
 ]);
 
-it('místo odkazu dvakrát v textu: odpověď neodejde a tah skončí zálohou, řemeslník nedostane zprávu o odkazu', function () {
+it('místo odkazu dvakrát, nebo napsané modelem bez tvrzení: odpověď neodejde a tah skončí zálohou, řemeslník nedostane zprávu o odkazu', function (Reply $reply) {
     linkReplyQuote($this->company, $this->job, $this->novak);
 
-    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídku přijmete tady: {claim:1}, kdyby to nešlo, zkuste znovu {claim:1}.', [['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses());
+    linkReplyTurn($this->company, $this->room, $reply, ReplyTurns::checkPasses());
 
     expect(linkReplies($this->company))->toBe([])
+        ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->not->toContain('Nabídku přijmete tady: [odkaz do portálu].')
         ->and(linkReplyNotices($this->company))->not->toContain(LINK_REPLY_NOTICE)
         ->and(Turns::handoffs($this->company))->toHaveCount(1);
+})->with([
+    'místo dvakrát' => [fn () => ReplyTurns::call('Nabídku přijmete tady: {claim:1}, kdyby to nešlo, zkuste znovu {claim:1}.', [['kind' => QuoteAcceptanceLinkClaim::NAME]])],
+    'místo napsané modelem' => [fn () => ReplyTurns::call('Nabídku přijmete tady: [odkaz do portálu].')],
+]);
+
+it('„proveď a oznam“: řemeslník dostane jedno spojené oznámení o odkazu i odpovědi se zprávou zákazníka', function () {
+    $quote = linkReplyQuote($this->company, $this->job, $this->novak);
+    BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
+    GrantedAreas::install(true);
+
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses());
+    $input = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('body', 'Beru to, a kdy můžete přijít?')->value('id'));
+    $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->pluck('payload')->map(fn (string $payload): array => json_decode($payload, true))->all());
+
+    expect(Turns::steps($this->company))->toContain('gate_decision:execute_and_notify')
+        ->and(linkReplies($this->company))->toHaveCount(1)
+        ->and($notices)->toHaveCount(1)
+        ->and($notices[0]['text'])->toStartWith(LINK_REPLY_NOTICE.' ')->toContain('je vaše, přijmete ji tady: [odkaz do portálu].')
+        ->and($notices[0][NoticeType::CUSTOMER_INPUT] ?? null)->toBe($input);
 });
 
-it('odpověď s cenou nabídky na kartě: karta nese odkaz a schválená odpověď ho pošle', function () {
+it('odpověď s cenou nabídky na kartě: karta nese odkaz a schválená odpověď ho pošle, i po zapnutí „mluvím jen já“', function (bool $silentAfterCard) {
     $quote = linkReplyQuote($this->company, $this->job, $this->novak);
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
 
@@ -197,19 +220,51 @@ it('odpověď s cenou nabídky na kartě: karta nese odkaz a schválená odpově
         ->and(json_decode((string) $card->payload, true)['command']['input']['reply']['link'] ?? null)->toEqual(['kind' => PortalMessageLink::NAME, 'ref' => $sent->link_ref])
         ->and(linkReplies($this->company))->toBe([]);
 
+    if ($silentAfterCard) {
+        expect(CompanyActions::run($this->company, new SetReplyMode($this->novak, ReplyMode::Silent))->ok())->toBeTrue();
+    }
     Proposals::answer($this->company, Proposals::tradesman($this->company), $card->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
     [$reply] = linkReplies($this->company);
 
     expect($reply->link_ref)->toBe($sent->link_ref)
         ->and($reply->body)->toEndWith('je vaše, přijmete ji tady: [odkaz do portálu].');
-});
+})->with(['bez změny' => false, '„mluvím jen já“ zapnuté po kartě' => true]);
 
-it('obnovený tah po odeslání odpovědi s odkazem: druhá odpověď ani druhá zpráva řemeslníkovi nevznikne', function () {
+it('„mluvím jen já“: odpověď s odkazem jde na kartu a mezi kartou a schválením změněná nabídka ji zastaví', function (Closure $change, ?string $reason) {
+    $quote = linkReplyQuote($this->company, $this->job, $this->novak);
+    expect(CompanyActions::run($this->company, new SetReplyMode($this->novak, ReplyMode::Silent))->ok())->toBeTrue();
+
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call(LINK_REPLY_TEXT, [['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses());
+    $card = (string) CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'approval')->value('id'));
+    $change($this, $quote);
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+    $discarded = CompanyContext::run($this->company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect($card)->not->toBe('')
+        ->and(linkReplies($this->company))->toHaveCount($reason === null ? 1 : 0)
+        ->and($discarded?->result['reason'])->toBe($reason);
+    if ($reason !== null) {
+        expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Failed);
+    }
+})->with([
+    'beze změny odejde' => [fn () => null, null],
+    'nabídka stažená' => [fn ($test, string $quote) => Quotes::setState($test->company, $quote, Quote::WITHDRAWN), ReplyClaims::CHANGED],
+    'nová verze s novou zprávou' => [function ($test, string $quote) {
+        Outbound::at('2026-11-23 11:00');
+        expect(CompanyActions::run($test->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
+            ->and(Quotes::run($test->company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
+        $revision = Quotes::revision($test->company, $quote)->id;
+        app(PortalMessages::class)->send(Outbound::tradesman($test->company), new PortalMessageRecipient($test->job, $test->novak, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $test->company->timezone)]);
+    }, ReplyClaims::LINK_CHANGED],
+]);
+
+it('obnovený tah po odeslání odpovědi s odkazem: druhá odpověď ani druhá zpráva řemeslníkovi nevznikne', function (string $table, ?string $kind) {
     linkReplyQuote($this->company, $this->job, $this->novak);
     Rooms::sms($this->company, '+420777123456', 'Beru to, a kdy můžete přijít?');
     FakeModel::swap([ReplyTurns::call(LINK_REPLY_TEXT, [['kind' => QuoteAcceptanceLinkClaim::NAME]]), ReplyTurns::checkPasses()]);
-    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($this->company, $this->room))->toThrow(TurnFailed::class);
     Turns::repairInserts();
@@ -218,7 +273,10 @@ it('obnovený tah po odeslání odpovědi s odkazem: druhá odpověď ani druhá
     expect(linkReplies($this->company))->toHaveCount(1)
         ->and(linkReplyNotices($this->company))->toBe([LINK_REPLY_NOTICE])
         ->and(Turns::all($this->company)[0]->state)->toBe('done');
-});
+})->with([
+    'pád před zprávou řemeslníkovi' => ['proposals', null],
+    'pád před zápisem výsledku' => ['assistant_turn_steps', 'tool_result'],
+]);
 
 it('odchozí zprávy přijmou zástupné místo odkazu jen s odkazem jeho druhu a právě jednou', function (string $text, ?MessageLinkRef $link, bool $accepted) {
     $checked = fn () => app(MessageLinks::class)->checked($text, $link);
@@ -234,3 +292,17 @@ it('odchozí zprávy přijmou zástupné místo odkazu jen s odkazem jeho druhu 
     'odkaz bez místa' => ['Děkuji.', new MessageLinkRef(PortalMessageLink::NAME, 'odkaz'), false],
     'odkaz jiného druhu' => ['Tady: [odkaz do portálu]', new MessageLinkRef('jiny', 'odkaz'), false],
 ]);
+
+it('dvě čekající nabídky téže zakázky: odpověď nese odkaz ze zprávy o starší, když o nejnovější žádná neodešla', function () {
+    linkReplyQuote($this->company, $this->job, $this->novak);
+    [$sent] = array_values(array_filter(InvoiceMessages::sent($this->company), fn (RoomMessage $message): bool => $message->template === QuoteSentTemplate::NAME));
+    Outbound::at('2026-11-23 11:00');
+    linkReplyQuote($this->company, $this->job, $this->novak, message: false);
+    Outbound::at('2026-11-23 12:00');
+
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call(LINK_REPLY_TEXT, [['kind' => QuoteAcceptanceLinkClaim::NAME]]));
+    $reply = linkReplies($this->company);
+
+    expect($reply)->toHaveCount(1)
+        ->and($reply[0]->link_ref)->toBe($sent->link_ref);
+});

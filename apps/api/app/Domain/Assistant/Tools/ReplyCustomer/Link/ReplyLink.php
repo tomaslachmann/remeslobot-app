@@ -62,24 +62,20 @@ final readonly class ReplyLink
     }
 
     /**
-     * Zpráva řemeslníkovi u rozhodnutí „proveď a oznam“: u odpovědi s odkazem napřed, že zákazník nabídku bere, pak
-     * `$replyNotice` („rovnou jsem odpověděla“).
+     * Argumenty výsledku odeslané odpovědi (i obnovené) kromě textu a odpovědi: u rozhodnutí „proveď a oznam“ zpráva
+     * řemeslníkovi napřed o odkazu, pak `$replyNotice` („rovnou jsem odpověděla“); jinak ji o odpovědi s odkazem jádro
+     * tahu založí po předání (`pendingNotice`) jako u nástroje `send_quote_acceptance_link`. Bez odkazu jen `$replyNotice`.
      *
      * @param  array{link: MessageLinkRef, notice: string}|null  $linked  z {@see of()}
+     * @return array{notice: string, endsTurn: true, noticeAfterHandOver: true, pendingNotice: PendingNotice|null}
      */
-    public static function notice(string $replyNotice, ?array $linked): string
+    public static function sent(AssistantTurn $turn, ?array $linked, string $replyNotice): array
     {
-        return $linked === null ? $replyNotice : "{$linked['notice']} {$replyNotice}";
-    }
-
-    /**
-     * Zpráva řemeslníkovi o odpovědi s odkazem, kterou jádro tahu založí po jejím předání i bez „proveď a oznam“, jako
-     * u nástroje `send_quote_acceptance_link`; bez odkazu žádná.
-     *
-     * @param  array{link: MessageLinkRef, notice: string}|null  $linked  z {@see of()}
-     */
-    public static function pending(AssistantTurn $turn, ?array $linked): ?PendingNotice
-    {
-        return $linked === null ? null : new PendingNotice($linked['notice'], null, $turn->lastInputId);
+        return [
+            'notice' => $linked === null ? $replyNotice : "{$linked['notice']} {$replyNotice}",
+            'endsTurn' => true,
+            'noticeAfterHandOver' => true,
+            'pendingNotice' => $linked === null ? null : new PendingNotice($linked['notice'], null, $turn->lastInputId),
+        ];
     }
 }

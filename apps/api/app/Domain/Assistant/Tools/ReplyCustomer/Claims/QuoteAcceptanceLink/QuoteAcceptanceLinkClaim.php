@@ -9,10 +9,10 @@ use App\Domain\Assistant\Tools\QuoteAcceptanceLink\QuoteToAccept;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
-use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\RoomCustomer;
+use WeakMap;
 
 /**
  * Tvrzení `quote_acceptance_link` (#1965, story Nabídka #47; zakladatel 12. 12. 2026: „Odkaz v odpovědi Báry (Doporučeno)“,
@@ -23,11 +23,13 @@ use App\Domain\Rooms\RoomCustomer;
  *
  * Tvrzení nemá `job_id`, jen druh: rozpočet strict schémat režimu customer (stejná velikost jako dřív, `agreement` se kvůli
  * tomu přesunulo do společné větve) další pole nepustí. Zakázku najde kód, když nabídka čeká jen u jedné; u víc zakázek
- * Bára dostane radu nástroje (zakázky a doptat se) a odkaz pošle nástrojem s `job_id` (okraj #1965).
+ * Bára dostane vlastní radu {@see MANY}: odpovědět bez odkazu, doptat se a odkaz poslat nástrojem s `job_id` až potom
+ * (pravidlo jedné zprávy na tah, okraj #1965).
  *
- * Oporu nedá zákazník v režimu „mluvím jen já“, nabídka, která na přijetí nečeká, ani odkaz, který neodešel nebo neplatí:
- * Bára dostane tutéž radu jako od nástroje a další pokus. Řemeslník se o „beru to“ dozví jako u nástroje
- * ({@see notice()}). Třída rizika jako nástroj: odkaz je ten, který řemeslník už poslal, odpověď s ním odejde sama.
+ * Oporu nedá nabídka, která na přijetí nečeká, ani odkaz, který neodešel nebo neplatí: Bára dostane tutéž radu jako od
+ * nástroje a další pokus. Režim „mluvím jen já“ oporu nebere: odpověď v něm jde vždy na kartu a schválenou odpověď
+ * řemeslník posílá sám (review #1971 L1). Řemeslník se o „beru to“ dozví jako u nástroje ({@see notice()}). Třída rizika
+ * jako nástroj: odkaz je ten, který řemeslník už poslal, odpověď s ním odejde sama.
  */
 final readonly class QuoteAcceptanceLinkClaim implements CarriesLink, Free, GuidesRetry
 {
@@ -40,7 +42,19 @@ final readonly class QuoteAcceptanceLinkClaim implements CarriesLink, Free, Guid
     /** Co tvrzení dokládá, pro kontrolní volání. */
     public const string SUPPORT = 'odkaz, kde zákazník nabídku přijme tlačítkem „Přijímám“; přijatá zatím není';
 
-    public function __construct(private QuoteToAccept $quotes, private MessageLinks $links) {}
+    /** TODO(#746): text pro model bez evalu. Rada u nabídek víc zakázek; `%s` jsou zakázky s `job_id`. */
+    public const string MANY = 'Na přijetí čekají nabídky u víc zakázek: %s. Nic neodešlo. Tvrzení quote_acceptance_link zakázku vybrat neumí '
+        .'a nástroj send_quote_acceptance_link pošle jen poděkování s odkazem, bez odpovědi na zbytek zprávy. Odpověz proto přes '
+        .'reply_customer bez tohoto tvrzení na ostatní, co zákazník chce, a zeptej se ho, kterou nabídku bere. Odkaz mu pošli '
+        .'nástrojem send_quote_acceptance_link s job_id, až to napíše.';
+
+    /** @var WeakMap<ScriptContent, array{job: array{id: string, title: string}, link: MessageLinkRef}|string> nalezené pro scénář */
+    private WeakMap $found;
+
+    public function __construct(private QuoteToAccept $quotes, private MessageLinks $links)
+    {
+        $this->found = new WeakMap;
+    }
 
     public function name(): string
     {
@@ -56,7 +70,7 @@ final readonly class QuoteAcceptanceLinkClaim implements CarriesLink, Free, Guid
 
     public function support(array $claim, ScriptContent $script): ?array
     {
-        $found = $this->silent($script) ? null : $this->found($script);
+        $found = $this->found($script);
 
         return is_array($found) ? ['job' => $found['job']['title'], 'link' => self::SUPPORT] : null;
     }
@@ -84,7 +98,7 @@ final readonly class QuoteAcceptanceLinkClaim implements CarriesLink, Free, Guid
 
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
-        $found = $this->silent($script) ? SendQuoteAcceptanceLinkTool::SILENT : $this->found($script);
+        $found = $this->found($script);
 
         return is_string($found) ? $found : QuoteToAccept::NO_LINK;
     }
@@ -100,24 +114,21 @@ final readonly class QuoteAcceptanceLinkClaim implements CarriesLink, Free, Guid
         return false;
     }
 
-    /** Je zákazník scénáře v režimu „mluvím jen já“? Odkaz mu Bára neposílá, jako nástroj. */
-    private function silent(ScriptContent $script): bool
-    {
-        $person = $script->personId === null ? null : Person::query()->find($script->personId);
-
-        return $person !== null && RoomCustomer::silentPerson($person);
-    }
-
     /**
      * Zakázka a odkaz pro zákazníka scénáře a jeho místnost, nebo text pro model, proč odkaz poslat nejde. Čte ve firmě
-     * z kontextu volajícího.
+     * z kontextu volajícího jednou na scénář: oporu, frázi, odkaz i zprávu řemeslníkovi skládá týž scénář (review #1971 L3).
      *
      * @return array{job: array{id: string, title: string}, link: MessageLinkRef}|string
      */
     private function found(ScriptContent $script): array|string
     {
-        $room = $script->personId === null ? null : RoomCustomer::roomIdOfPerson($script->personId);
+        if (! isset($this->found[$script])) {
+            $room = $script->personId === null ? null : RoomCustomer::roomIdOfPerson($script->personId);
+            $this->found[$script] = $script->personId === null || $room === null
+                ? SendQuoteAcceptanceLinkTool::NO_CUSTOMER
+                : $this->quotes->link($script->personId, $room, null, self::MANY);
+        }
 
-        return $script->personId === null || $room === null ? SendQuoteAcceptanceLinkTool::NO_CUSTOMER : $this->quotes->link($script->personId, $room, null);
+        return $this->found[$script];
     }
 }

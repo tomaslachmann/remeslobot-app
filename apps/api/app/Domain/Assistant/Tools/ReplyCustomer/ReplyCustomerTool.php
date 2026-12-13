@@ -177,7 +177,6 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     public function cardFor(AssistantTurn $turn, ToolCall $call, string $text): Deferral
     {
         $draft = $call->input['text'] ?? null;
-
         $claims = ReplyClaims::internalClaims($call, $this->kinds);
 
         return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims], $call);
@@ -191,12 +190,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-        // Odkaz z tvrzení (#1965) odpověď nese a řemeslník o ní dostane zprávu i bez „proveď a oznam“ ({@see ReplyLink}).
         $linked = app(ReplyLink::class)->of($call, $turn);
         // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá. Zprávu řemeslníkovi
         // u „proveď a oznam“ jádro tahu založí, jen když ještě není (`TurnNotice`): tah mohl spadnout mezi zařazením a jí.
         if ($this->holds($turn, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::SENT, notice: ReplyLink::notice($this->notice($turn, null), $linked), endsTurn: true, noticeAfterHandOver: true, pendingNotice: ReplyLink::pending($turn, $linked));
+            return new ToolOutcome(self::SENT, ...ReplyLink::sent($turn, $linked, $this->notice($turn, null)));
         }
         $handedOff = app(ReplyHandoff::class)->handedOff($call, $run);
         if ($handedOff !== null) {
@@ -204,9 +202,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         }
         $draft = $this->draft($call, $run, sends: true);
 
-        return is_array($draft)
-            ? new ToolOutcome(self::SENT, notice: ReplyLink::notice($this->notice($turn, $draft['text']), $linked), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call), link: $linked['link'] ?? null), endsTurn: true, noticeAfterHandOver: true, pendingNotice: ReplyLink::pending($turn, $linked))
-            : $draft;
+        return is_array($draft) ? new ToolOutcome(
+            self::SENT,
+            ...ReplyLink::sent($turn, $linked, $this->notice($turn, $draft['text'])),
+            reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call), link: $linked['link'] ?? null),
+        ) : $draft;
     }
 
     /**

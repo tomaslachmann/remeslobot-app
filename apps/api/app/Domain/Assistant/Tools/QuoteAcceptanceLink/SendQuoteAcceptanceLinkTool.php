@@ -29,7 +29,8 @@ use App\Support\Tenancy\CompanyContext;
  * přijme ji jen zákazník přes odkaz (`AcceptQuote`). Že ji zákazník bere, pozná model (ADR 0041), ne kód.
  *
  * Zakázku a odkaz najde {@see QuoteToAccept::link()} mezi otevřenými zakázkami zákazníka místnosti, `job_id` od modelu jen
- * vybírá mezi nimi. Odkaz je tentýž, který zákazník dostal se zprávou o nabídce: parťák na straně zákazníka nový odkaz vydat nesmí (`IssuePortalLink` je „zákazník nikdy“). Zpráva je odpověď tahu místo
+ * vybírá mezi nimi. Odkaz je tentýž, který zákazník dostal se zprávou o nabídce: parťák na straně zákazníka nový odkaz
+ * vydat nesmí (`IssuePortalLink` je „zákazník nikdy“). Zpráva je odpověď tahu místo
  * `reply_customer`: pošle ji režim ({@see CustomerDelivery}) pod klíčem z klíče volání a tah jí končí, jako šablonou
  * předání. Když odkaz poslat nejde (žádná, stažená, prošlá či přijatá nabídka, odkaz neodešel nebo neplatí, „mluvím jen
  * já“, odpověď v tahu už odešla), nic neodejde a model dostane pravdivý důvod a radu.

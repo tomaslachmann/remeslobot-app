@@ -9,6 +9,9 @@ use App\Domain\Ai\Usage;
 use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Evals\Running\Isolation\EvalTransport;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Channels\Sms\SmsTransport;
+use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -329,6 +332,8 @@ it('případ `turn`, který by nic neověřil, odmítne při načtení', functio
 ]);
 
 it('odpověď kanálem bez odeslání (e-mail) je srozumitelná chyba běhu, ne zacyklení', function () {
+    // E-mail odeslání má (#244); kanál bez odeslání tu představuje e-mail vyřazený z registru, izolace bere jména z něj.
+    app()->instance(Transports::class, new Transports([app(StorefrontTransport::class), app(SmsTransport::class)], app(Channels::class)));
     $model = scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.'), ReplyTurns::forcedFails()]]);
 
     $failures = failuresOfCase("id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: email, from: jana@example.com, body: 'Kolik stojí výměna baterie?'}\noutcome:\n  database:\n    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}\n");

@@ -42,8 +42,8 @@ use App\Support\Tenancy\CompanyContext;
  * „chce doplnit věci a potvrdit zároveň, to nedává smysl“): koncept zůstane, čekající karta k němu se stáhne a Bára
  * dostane důvody i čím je doplnit (`REMEDIES`). Po doplnění další volání kartu založí nad týmž konceptem.
  *
- * TODO(#1490): úprava řádků z karty (HTTP) karta nemá tah ani volání; potřebuje založení mimo tah se stejným
- * nahrazením a použije {@see InvoiceCardInput} i tenhle modul místo vlastní kopie.
+ * Úprava položek přímo na kartě (HTTP, #1490) tah ani volání nemá: kartu nahradí mimo tah se stejným vstupem
+ * ({@see InvoiceCardInput}), textem a pravidlem důvodů modul `Proposals\CardLines\Invoice\InvoiceCardLines`.
  */
 final readonly class InvoiceCards
 {

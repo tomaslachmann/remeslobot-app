@@ -114,9 +114,8 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
     }
 
     /**
-     * Řemeslníkovi se nic nehlásí: selhání je jen v logu aplikace a v události pro administraci.
-     *
-     * TODO(#2009): díl 3 musí počítat se stavem „PDF není“ (skrýt tlačítko, žádná 500) a ideálně nabídnout znovupuštění.
+     * Řemeslníkovi se nic nehlásí: selhání je jen v logu aplikace a v události pro administraci (rozhodnutí
+     * zakladatele 13. 12. 2026, #2009: „Ne, jen záznam“). Portál PDF bez renderu nenabízí ({@see RenderedQuotePdf}).
      */
     public function failureNotice(array $failure): ?RaiseProposal
     {

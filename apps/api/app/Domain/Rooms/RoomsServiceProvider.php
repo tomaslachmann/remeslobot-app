@@ -9,6 +9,7 @@ use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
+use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\Channels\Portal\PortalChannel;
 use App\Domain\Rooms\Channels\Share\ShareChannel;
@@ -140,7 +141,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(SenderScreens::class, fn (Application $app) => new SenderScreens($app->tagged(self::SENDER_SCREENS)));
 
         // Ne singletony: testy přidávají moduly pod tag a registr se má sestavit znovu.
-        $this->app->tag([StorefrontTransport::class, SmsTransport::class], self::TRANSPORTS);
+        $this->app->tag([StorefrontTransport::class, SmsTransport::class, EmailTransport::class], self::TRANSPORTS);
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));

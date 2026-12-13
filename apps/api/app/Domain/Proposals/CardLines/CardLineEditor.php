@@ -21,7 +21,7 @@ interface CardLineEditor extends Named
     /**
      * Zapíše položky `$lines` do konceptu čekající karty `$card` v očekávané verzi `$expectedVersion` za řemeslníka
      * `$tradesman` a kartu nahradí. Neúspěch zápisu (zastaralá verze, odmítnutí akce) vrátí ve výsledku; co selže
-     * po zápisu (karta mezitím vyřízená), vyhodí, ať se zápis vrátí s transakcí požadavku.
+     * po zápisu (karta mezitím vyřízená), vyhodí a zápis vrátí: zápis a nahrazení karty jsou jedna transakce.
      *
      * @param  list<array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null}>  $lines
      *

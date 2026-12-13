@@ -48,6 +48,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/proposals/{proposal}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Položky konceptu upravené na kartě
+         * @description Položky zapíše tatáž úprava konceptu jako úprava větou a čekající karta se nahradí novou nad novou verzí konceptu:
+         *     původní souhlas propadne a aplikace načte novou kartu z výpisu návrhů. Položky beze změny nic nezapíšou a karta
+         *     zůstane. Zastaralá verze (položky mezitím změnila Bára nebo jiný telefon) je 409: aplikace načte aktuální kartu.
+         *     Karta, na které položky upravit nejde, je `lines_not_editable`; vyřízená karta `already_decided`; přidaná nebo
+         *     odebraná položka `lines_count_changed`; vystavená faktura `document_already_issued`; sazba, kterou firma nesmí
+         *     použít, `vat_code_not_applicable` nebo `vat_rate_not_found`; jiné neplatné hodnoty položky kódem úpravy konceptu.
+         *     Cizí nebo neznámá karta je 404. Opakování se stejným `Idempotency-Key` vrátí tentýž výsledek.
+         */
+        put: operations["companies.proposals.lines.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}": {
         parameters: {
             query?: never;
@@ -1549,6 +1575,32 @@ export interface components {
             status: "withdrawn";
         };
         /**
+         * CardLinesRequest
+         * @description Položky upravené přímo na kartě (#1490): všechny položky karty v pořadí, jak je karta ukazuje (`preview.lines`),
+         *     s hodnotami, které řemeslník přepsal. Tvar a meze hodnot (kladné množství, cena v mezích, sazba, kterou firma smí
+         *     použít) ověří úprava konceptu stejně jako u úpravy větou, ne tenhle požadavek.
+         */
+        CardLinesRequest: {
+            /** @description Verze konceptu z karty (`expected_version` ve vstupu karty). */
+            expected_version: number;
+            /** @description Všechny položky karty v pořadí karty; přidat nebo odebrat položku tu nejde. */
+            lines: {
+                /** @description Název položky. */
+                name: string;
+                /** @description Množství jako desetinné číslo v textu s tečkou, nejvýš tři desetinná místa. */
+                quantity: string;
+                /**
+                 * @description Jednotka.
+                 * @enum {string}
+                 */
+                unit: "metre" | "square_metre" | "cubic_metre" | "piece" | "package" | "hour" | "day" | "kilogram" | "tonne" | "litre" | "lump_sum" | "kilometre" | "set" | "roll";
+                /** @description Cena za jednotku v haléřích. */
+                unit_price: number;
+                /** @description Kód sazby DPH; neplátce `null`. */
+                vat_code: string | null;
+            }[];
+        };
+        /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
          *     IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
@@ -2747,6 +2799,22 @@ export interface components {
          * @enum {string}
          */
         ReplyMode: "normal" | "silent";
+        /** RevisedCardResource */
+        RevisedCardResource: {
+            /** @description Verze konceptu po úpravě. */
+            version: number;
+            /**
+             * Format: uuid
+             * @description Karta nad upravenými položkami; při úpravě beze změny táž karta. `null`, když koncept teď vystavit nejde:
+             *     karta nevznikla a důvody jsou v `blockers`.
+             */
+            proposal_id: string | null;
+            /** @description Co vystavení brání (`code`, věta `reason`); prázdné, když karta vznikla. */
+            blockers: {
+                code: string;
+                reason: string;
+            }[];
+        };
         /** RoomAssignmentRequest */
         RoomAssignmentRequest: {
             /** Format: uuid */
@@ -3210,6 +3278,56 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.proposals.lines.update": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLinesRequest"];
+            };
+        };
+        responses: {
+            /** @description `RevisedCardResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisedCardResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.show": {

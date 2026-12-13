@@ -7,6 +7,7 @@ use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -56,7 +57,7 @@ beforeEach(function () {
  *
  * @param  list<array<string, mixed>>  $lines
  */
-function cardLinesRequest(mixed $test, string $proposal, int $version, array $lines, string $key = 'card-lines-1', ?string $token = null, ?string $company = null): TestResponse
+function cardLinesRequest(mixed $test, string $proposal, int $version, array $lines, ?string $key = null, ?string $token = null, ?string $company = null): TestResponse
 {
     return $test->withToken($token ?? $test->token)->putJson('/api/companies/'.($company ?? $test->company->id)."/proposals/{$proposal}/lines", ['expected_version' => $version, 'lines' => $lines], IdempotencyKey::header($key));
 }
@@ -89,8 +90,9 @@ it('opakovaný požadavek se stejným klíčem vrátí tentýž výsledek a tře
     $old = ($this->card)();
     $version = DocumentDrafts::load($this->company, $this->draft)->version;
 
-    $first = cardLinesRequest($this, $old, $version, ($this->lines)())->assertOk()->json();
-    $again = cardLinesRequest($this, $old, $version, ($this->lines)())->assertOk()->json();
+    $key = (string) Str::uuid7();
+    $first = cardLinesRequest($this, $old, $version, ($this->lines)(), $key)->assertOk()->json();
+    $again = cardLinesRequest($this, $old, $version, ($this->lines)(), $key)->assertOk()->json();
 
     expect($again)->toBe($first)
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(2);

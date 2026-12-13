@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -18,6 +19,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
 /**
@@ -30,7 +32,7 @@ use LogicException;
  * konceptu vznikne nová se stejnými platebními podmínkami, výchozím kanálem zákazníka ({@see InvoiceCardInput}) a na
  * stejném subjektu; původní souhlas propadne. Kartu stahuje a zakládá parťák za řemeslníka jako v rozhovoru (stáhnout
  * návrh smí jen parťák). Když koncept teď vystavit nejde (`preview.blockers`), nová karta nevznikne a výsledek nese
- * důvody. Karta, kterou řemeslník mezitím vyřídil, vrátí odmítnutí a zápis se s transakcí požadavku vrátí.
+ * důvody. Karta, kterou řemeslník mezitím vyřídil, vrátí odmítnutí a zápis položek se vrátí s ní (jedna transakce).
  */
 final readonly class InvoiceCardLines implements CardLineEditor
 {
@@ -52,6 +54,15 @@ final readonly class InvoiceCardLines implements CardLineEditor
         if ($expectedVersion === $draft->version && $card->status === ProposalStatus::Pending && ! EditedInvoiceLines::changes($stored, $edited)) {
             return RevisedCard::revised($action, $draft->version, $card->id);
         }
+
+        // Zápis i nahrazení karty v jedné transakci: odmítnutí po zápisu (karta mezitím vyřízená) vrátí i zápis položek.
+        // Transakce požadavku to nezaručí, výjimku vykreslí na odpověď už router uvnitř ní.
+        return CompanyContext::run((string) $tradesman->companyId, fn (): RevisedCard => $this->replace($tradesman, $card, $draft, $action, $idempotencyKey));
+    }
+
+    /** @throws Rejection */
+    private function replace(Actor $tradesman, Proposal $card, Document $draft, ReviseInvoiceDraft $action, string $idempotencyKey): RevisedCard
+    {
         $revised = $this->actions->run($tradesman, $action, $idempotencyKey);
         if (! $revised->ok()) {
             return RevisedCard::failed($action, $revised);
@@ -59,7 +70,7 @@ final readonly class InvoiceCardLines implements CardLineEditor
         $assistant = Actor::assistantFor((string) $tradesman->companyId, (string) $tradesman->id);
         self::assertOk($this->proposals->withdraw($assistant, $card->id, "{$idempotencyKey}:withdraws:{$card->id}"));
         $draft->refresh();
-        [$method, $dueDays, $account] = self::terms($input);
+        [$method, $dueDays, $account] = self::terms(data_get($card->payload, 'command.input'));
         $next = InvoiceCardInput::of($draft, $method, $dueDays, $account, InvoiceCardInput::defaultChannel($draft));
         /** @var list<array{code: string, reason: string}> $blockers */
         $blockers = $next['preview']['blockers'] ?? [];

@@ -25,7 +25,10 @@ function editedListedLine(): DraftLine
     return new DraftLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'reduced', 'price_list', EDITED_ITEM);
 }
 
-/** @return array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null} */
+/**
+ * @param  array<string, mixed>  $changes
+ * @return array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null}
+ */
 function editedCardLine(array $changes = []): array
 {
     return [...['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 35000, 'vat_code' => 'reduced'], ...$changes];

@@ -36,7 +36,7 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník jen se zapsaným číslem | karta nabídne SMS; souhlas mu založí místnost a zpráva `invoice_issued` s odkazem v ní odejde SMS bez vstupu, na který by odpovídala; věta „Odkaz na ni odchází zákazníkovi SMS.“ |
+ * | zákazník jen se zapsaným číslem | karta nabídne SMS; souhlas mu založí místnost a zpráva `invoice_issued` s odkazem v ní odejde SMS bez vstupu, na který by odpovídala; věta „Odkaz na ni odchází zákazníkovi SMS.“; SMS začne oznámením AI s firmou (#1591) |
  * | zákazník bez místnosti i bez kontaktu | karta bez kanálu („… nemám kudy poslat.“); nic neodejde, odkaz ani místnost nevznikne |
  * | zákazník bez místnosti řekl „nepište mi“ | karta bez kanálu, `customer_refused`; nic neodejde, místnost nevznikne |
  * | číslo zmizí mezi kartou a souhlasem | hranice zprávu odmítne (`unreachable_channel`), založená místnost se vrátí s ní |
@@ -121,6 +121,15 @@ it('číslo zmizí mezi kartou a souhlasem: zpráva neodejde a založená místn
 
     expect([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRoom)()])->toBe([[], 0, null])
         ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.');
+});
+
+it('SMS s odkazem do portálu člověku, který nikdy nepsal, začne oznámením AI s firmou (#1591)', function () {
+    CreditNotes::approveCard($this->company, ($this->card)());
+    [$message] = InvoiceMessages::sent($this->company);
+    Outbound::dispatch('2026-11-26 10:05');
+
+    expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Sent)
+        ->body->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek. ');
 });
 
 it('faktura bez zakázky na zákazníka bez místnosti: SMS odejde a odkaz do portálu je na člověka', function () {

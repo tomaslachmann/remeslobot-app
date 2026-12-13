@@ -25,10 +25,8 @@ use LogicException;
  * ne z živých údajů firmy, takže PDF nikdy netiskne „není plátcem DPH“ u ceny s daní. Strany jsou dodavatel (údaje
  * firmy z kontextu) a zákazník zakázky a čtou se živě jako u předávacího protokolu; nabídka není daňový doklad, nemá číslo účtu, variabilní symbol ani QR Platbu.
  *
- * Volá se v kontextu firmy nabídky.
- *
- * TODO(#1457): díl 2 (uložení) renderuje jednou při odeslání verze a soubor z živých dat neobnovuje; strany se
- * pozdější změnou firmy nebo zákazníka v uloženém PDF nemění.
+ * Volá se v kontextu firmy nabídky. Ukládá ho {@see RenderQuotePdf} jednou po odeslání verze (#2008) a uložený soubor
+ * se z živých dat neobnovuje, takže pozdější změna firmy nebo zákazníka v něm nic nemění.
  */
 final class PrintedQuote
 {

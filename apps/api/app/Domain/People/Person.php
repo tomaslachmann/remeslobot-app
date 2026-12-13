@@ -104,10 +104,35 @@ final class Person extends Model
         );
     }
 
-    /** Dá se člověku ozvat: má identifikátor, nebo sám uvedl kontakt. Hromadně načti `identifiers` předem. */
+    /**
+     * Dá se člověku ozvat: má identifikátor, na který jde psát ({@see self::reachableIdentifiers()}), nebo sám uvedl
+     * kontakt. Hromadně načti `identifiers` předem.
+     */
     public function hasContact(): bool
     {
-        return $this->identifiers->isNotEmpty() || $this->unverified_contacts !== null;
+        return $this->reachableIdentifiers()->isNotEmpty() || $this->unverified_contacts !== null;
+    }
+
+    /**
+     * Identifikátory, na které jde člověku psát: bez těch, na které si stěžoval u poskytovatele jako na spam (#1594,
+     * `complained_at`). Jediné místo pro „kam člověku psát“. Hromadně načti `identifiers` předem.
+     *
+     * @return Collection<int, PersonIdentifier>
+     */
+    public function reachableIdentifiers(): Collection
+    {
+        return $this->identifiers->filter(fn (PersonIdentifier $identifier) => $identifier->getAttribute('complained_at') === null)->values();
+    }
+
+    /**
+     * Druhy identifikátorů, na které si člověk stěžoval u poskytovatele jako na spam (#1594), bez opakování.
+     * Hromadně načti `identifiers` předem.
+     *
+     * @return list<string>
+     */
+    public function complainedTypes(): array
+    {
+        return array_values(array_unique(array_map(fn (PersonIdentifier $identifier) => $identifier->type, $this->identifiers->diff($this->reachableIdentifiers())->all())));
     }
 
     /**

@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Email\Ses\Status\SesEvent;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\People\Actions\AddPersonIdentifier;
@@ -12,6 +14,7 @@ use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -39,6 +43,15 @@ const SES_TOPIC = 'arn:aws:sns:eu-central-1:123456789012:remeslobot-ses-events';
 const SES_CERT_URL = 'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-0000000000000000000000.pem';
 const SES_SUBSCRIBE_URL = 'https://sns.eu-central-1.amazonaws.com/?Action=ConfirmSubscription&TopicArn=x&Token=abc';
 const SES_ADDRESS = 'jan.novak@example.cz';
+/** Adresy certifikátu, které kontrola adresy nepustí, i když by z nich certifikát šel stáhnout. */
+const SES_FORGED_CERT_URLS = [
+    'https://sns.eu-central-1.amazonaws.com.evil.example/cert.pem',
+    'https://sns.us-east-1.amazonaws.com/SimpleNotificationService-0000000000000000000000.pem',
+    'https://sns.eu-central-1.amazonaws.com:8443/SimpleNotificationService-0000000000000000000000.pem',
+    'https://x@sns.eu-central-1.amazonaws.com/SimpleNotificationService-0000000000000000000000.pem',
+    'https://sns.eu-central-1.amazonaws.com/jinde/cert.pem',
+    'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-0000000000000000000000.pem?x=1',
+];
 
 beforeEach(function () {
     Outbound::registerTestModules();
@@ -112,14 +125,20 @@ function sesComplaint(string $address = SES_ADDRESS): array
  * @param  array<string, mixed>  $fields
  * @param  array<string, mixed>  $override
  */
-function sesEnvelope(string $type, array $fields, string $topic = SES_TOPIC, array $override = []): array
+function sesEnvelope(string $type, array $fields, string $topic = SES_TOPIC, array $override = [], string $version = '2'): array
 {
-    $message = ['Type' => $type, 'MessageId' => (string) Str::uuid(), 'TopicArn' => $topic, 'Timestamp' => '2026-12-04T09:01:07.000Z', ...$fields];
+    $message = ['Type' => $type, 'MessageId' => (string) Str::uuid(), 'TopicArn' => $topic, 'Timestamp' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'), ...$fields];
     $order = $type === 'Notification' ? ['Message', 'MessageId', 'Subject', 'Timestamp', 'TopicArn', 'Type'] : ['Message', 'MessageId', 'SubscribeURL', 'Timestamp', 'Token', 'TopicArn', 'Type'];
     $signed = implode('', array_map(fn (string $field) => isset($message[$field]) ? "{$field}\n{$message[$field]}\n" : '', $order));
-    openssl_sign($signed, $signature, sesKeys()['key'], OPENSSL_ALGO_SHA256);
+    openssl_sign($signed, $signature, sesKeys()['key'], $version === '1' ? OPENSSL_ALGO_SHA1 : OPENSSL_ALGO_SHA256);
 
-    return [...$message, 'SignatureVersion' => '2', 'Signature' => base64_encode($signature), 'SigningCertURL' => SES_CERT_URL, ...$override];
+    return [...$message, 'SignatureVersion' => $version, 'Signature' => base64_encode($signature), 'SigningCertURL' => SES_CERT_URL, ...$override];
+}
+
+/** Obálka oznámení s událostí `$event` a dalšími podepsanými poli `$fields`. */
+function sesNotification(array $event, array $fields = [], array $override = [], string $version = '2'): array
+{
+    return sesEnvelope('Notification', ['Message' => (string) json_encode($event), ...$fields], override: $override, version: $version);
 }
 
 function sesPost(mixed $test, array $envelope): TestResponse
@@ -274,6 +293,21 @@ it('stížnost zapsaná podruhé jiným klíčem nic nezapíše', function () {
         ->and(CompanyActions::events($this->company, 'person.identifier_complained'))->toHaveCount(1);
 });
 
+it('stížnost zapisuje jen systém: řemeslník ani parťák akcí neprojdou', function () {
+    $message = sesDispatched($this->company);
+    $identifier = sesEmailOf($this->company, $message);
+    $user = Companies::user();
+    Companies::addMember($this->company, $user);
+
+    $tradesman = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier), actor: Actor::tradesman($this->company->id, (string) $user->id));
+    $assistant = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier), actor: Actor::assistant($this->company->id));
+
+    expect($tradesman->rejectionCode('ok'))->toBe('system_required')
+        ->and($assistant->rejectionCode('ok'))->not->toBe('ok')
+        ->and(sesComplainedAt($this->company, $identifier))->toBeNull()
+        ->and(CompanyActions::events($this->company, 'person.identifier_complained'))->toBe([]);
+});
+
 it('štítek cizí firmy nezmění zprávu ani adresu této firmy', function () {
     $message = sesDispatched($this->company);
     $identifier = sesEmailOf($this->company, $message);
@@ -292,7 +326,7 @@ it('štítek cizí firmy nezmění zprávu ani adresu této firmy', function () 
 
 it('neověřená zpráva vrátí 401 a nic nezmění', function (Closure $envelope) {
     // Podvržené adresy certifikátu by „fungovaly“: odmítnout je musí kontrola adresy, ne chyba stažení.
-    Http::fake(['https://sns.eu-central-1.amazonaws.com.evil.example/*' => Http::response(sesKeys()['certificate'])]);
+    Http::fake(array_fill_keys(SES_FORGED_CERT_URLS, Http::response(sesKeys()['certificate'])));
     $message = sesDispatched($this->company);
     $writes = sesWrites($this->company);
 
@@ -305,7 +339,15 @@ it('neověřená zpráva vrátí 401 a nic nezmění', function (Closure $envelo
 })->with([
     'neplatný podpis' => [fn (array $event) => sesEnvelope('Notification', ['Message' => (string) json_encode($event)], override: ['Message' => (string) json_encode([...$event, 'eventType' => 'Delivery'])])],
     'cizí téma s platným podpisem' => [fn (array $event) => sesEnvelope('Notification', ['Message' => (string) json_encode($event)], 'arn:aws:sns:eu-central-1:999999999999:cizi')],
-    'certifikát mimo SNS' => [fn (array $event) => sesEnvelope('Notification', ['Message' => (string) json_encode($event)], override: ['SigningCertURL' => 'https://sns.eu-central-1.amazonaws.com.evil.example/cert.pem'])],
+    'certifikát mimo SNS' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[0]])],
+    'certifikát z jiného regionu než téma' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[1]])],
+    'certifikát na portu' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[2]])],
+    'certifikát s přihlášením v adrese' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[3]])],
+    'certifikát s jinou cestou' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[4]])],
+    'certifikát s dotazem' => [fn (array $event) => sesNotification($event, override: ['SigningCertURL' => SES_FORGED_CERT_URLS[5]])],
+    'podepsaný předmět změněný po podpisu' => [fn (array $event) => sesNotification($event, ['Subject' => 'Událost SES'], ['Subject' => 'Jiný předmět'])],
+    'podpis verze 1 vydávaný za verzi 2' => [fn (array $event) => sesNotification($event, override: ['SignatureVersion' => '2'], version: '1')],
+    'stará zpráva s platným podpisem' => [fn (array $event) => sesNotification($event, ['Timestamp' => now()->subHours(3)->utc()->format('Y-m-d\TH:i:s.v\Z')])],
     'neznámá verze podpisu' => [fn (array $event) => sesEnvelope('Notification', ['Message' => (string) json_encode($event)], override: ['SignatureVersion' => '3'])],
     'bez podpisu' => [fn (array $event) => sesEnvelope('Notification', ['Message' => (string) json_encode($event)], override: ['Signature' => null])],
 ]);
@@ -321,12 +363,15 @@ it('bez nastaveného tématu nepřijme nic', function () {
 
 it('certifikát, který nejde stáhnout, zprávu nepustí; mimo adresu SNS se nesahá', function () {
     $message = sesDispatched($this->company);
-    $missing = 'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-missing.pem';
+    $missing = 'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-ffff.pem';
     Http::fake([$missing => Http::response('chyba', 500), 'http://sns.eu-central-1.amazonaws.com/*' => Http::response(sesKeys()['certificate'])]);
 
     sesNotify($this, sesEvent('Delivery', $message), ['SigningCertURL' => $missing])->assertUnauthorized();
-    sesNotify($this, sesEvent('Delivery', $message), ['SigningCertURL' => 'http://sns.eu-central-1.amazonaws.com/cert.pem'])->assertUnauthorized();
+    sesNotify($this, sesEvent('Delivery', $message), ['SigningCertURL' => $missing])->assertUnauthorized();
+    sesNotify($this, sesEvent('Delivery', $message), ['SigningCertURL' => 'http://sns.eu-central-1.amazonaws.com/SimpleNotificationService-ffff.pem'])->assertUnauthorized();
 
+    // Nestažený certifikát je krátce v cache: druhá zpráva se stejnou adresou nevolá SNS znovu.
+    Http::assertSentCount(1);
     Http::assertNotSent(fn (ClientRequest $request) => str_starts_with($request->url(), 'http://'));
     expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent);
 });
@@ -337,8 +382,47 @@ it('potvrzení odběru tématu potvrdí na adrese SNS; adresu mimo SNS nevolá a
     Http::assertSent(fn (ClientRequest $request) => $request->url() === SES_SUBSCRIBE_URL);
 
     sesPost($this, sesEnvelope('SubscriptionConfirmation', ['Message' => 'x', 'SubscribeURL' => 'https://evil.example/confirm', 'Token' => 'abc']))->assertStatus(503);
+    $otherRegion = 'https://sns.us-east-1.amazonaws.com/?Action=ConfirmSubscription&Token=abc';
+    sesPost($this, sesEnvelope('SubscriptionConfirmation', ['Message' => 'x', 'SubscribeURL' => $otherRegion, 'Token' => 'abc']))->assertStatus(503);
 
-    Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'evil.example'));
+    Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'evil.example') || $request->url() === $otherRegion);
+});
+
+it('potvrzení odhlášení tématu jen potvrdí 204: nic nevolá a nic nezapíše', function () {
+    $writes = sesWrites($this->company);
+
+    sesPost($this, sesEnvelope('UnsubscribeConfirmation', ['Message' => 'You have chosen to deactivate…', 'SubscribeURL' => SES_SUBSCRIBE_URL, 'Token' => 'abc']))->assertNoContent();
+
+    Http::assertNotSent(fn (ClientRequest $request) => $request->url() === SES_SUBSCRIBE_URL);
+    expect(sesWrites($this->company))->toBe($writes);
+});
+
+it('podpis verze 1 (SHA1) a podepsaný předmět zprávu pustí', function (array $fields, string $version) {
+    $message = sesDispatched($this->company);
+
+    sesPost($this, sesNotification(sesEvent('Delivery', $message), $fields, version: $version))->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Delivered);
+})->with([
+    'verze 1' => [[], '1'],
+    'verze 2 s předmětem' => [['Subject' => 'Událost SES'], '2'],
+]);
+
+it('po stížnosti má složka místnosti fakt o stížnosti a zablokovaná adresa se nepočítá jako kontakt', function () {
+    $message = sesDispatched($this->company);
+    sesEmailOf($this->company, $message);
+    $person = (string) Outbound::roomPerson($this->company, $message->room_id);
+    $who = fn (): array => Dossiers::of($this->company, CueSubject::ROOM, $message->room_id)['who']['person'];
+    $before = $who();
+
+    sesNotify($this, sesEvent('Complaint', $message, sesComplaint()))->assertNoContent();
+    $after = $who();
+    // Zbývá jen zablokovaný e-mail: telefon odebraný mimo aplikaci.
+    DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $person)->where('type', 'phone')->delete();
+
+    expect($before)->not->toHaveKey('spam_complaints')->and($before['has_contact'])->toBeTrue()
+        ->and($after['spam_complaints'] ?? null)->toBe(['email'])->and($after['has_contact'])->toBeTrue()
+        ->and($who()['has_contact'])->toBeFalse();
 });
 
 it('štítky zprávy nesou firmu, zprávu a pokus bez dvojtečky, kterou SES ve štítku nepřipustí', function () {

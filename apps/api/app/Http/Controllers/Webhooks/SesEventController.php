@@ -6,7 +6,6 @@ use App\Domain\Email\Ses\Status\SesStatusReceipts;
 use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -28,7 +27,7 @@ final readonly class SesEventController
         /** @var array<string, mixed> $message ověřená zpráva SNS (`VerifySnsSignature`) */
         $message = json_decode($request->getContent(), true);
         $type = $message['Type'];
-        if ($type === 'SubscriptionConfirmation' && ! self::confirm($message['SubscribeURL'] ?? null)) {
+        if ($type === 'SubscriptionConfirmation' && ! self::confirm($message['SubscribeURL'] ?? null, $message['TopicArn'])) {
             abort(503);
         }
         if ($type !== 'Notification') {
@@ -42,16 +41,16 @@ final readonly class SesEventController
         return response()->noContent();
     }
 
-    /** Potvrdí odběr tématu na adrese SNS ze zprávy; adresa jinam se nevolá. */
-    private static function confirm(mixed $url): bool
+    /** Potvrdí odběr tématu `$topicArn` na adrese SNS ze zprávy; adresa jinam se nevolá. */
+    private static function confirm(mixed $url, mixed $topicArn): bool
     {
-        if (! is_string($url) || ! VerifySnsSignature::isSnsUrl($url)) {
+        if (! is_string($url) || ! is_string($topicArn) || ! VerifySnsSignature::isSubscribeUrl($url, $topicArn)) {
             Log::warning('Potvrzení odběru SNS s adresou mimo SNS; nic se nepotvrdilo.');
 
             return false;
         }
         try {
-            Http::timeout(5)->get($url)->throw();
+            VerifySnsSignature::client()->get($url)->throw();
         } catch (Throwable) {
             Log::warning('Odběr tématu SNS se nepotvrdil; SNS ho zopakuje.');
 

@@ -35,9 +35,6 @@ final readonly class SesEvent
 
     public const string COMPLAINT = 'Complaint';
 
-    /** Kanál, ke kterému události patří. */
-    private const string CHANNEL = 'email';
-
     /** Událost SES → stav odchozí zprávy a kód důvodu nedoručení; vrácení podle `bounceType`. */
     private const array STATUSES = [
         'Delivery' => [OutboundStatus::Delivered, null],
@@ -109,8 +106,8 @@ final readonly class SesEvent
         return $this->type === self::COMPLAINT;
     }
 
-    /** Doručenka k pokusu; `null` bez reference pokusu nebo u události, která stav nemění. */
-    public function receipt(): ?DeliveryReceipt
+    /** Doručenka k pokusu kanálu `$channel`; `null` bez reference pokusu nebo u události, která stav nemění. */
+    public function receipt(string $channel): ?DeliveryReceipt
     {
         $key = $this->bounceType === null ? $this->type : "{$this->type}:{$this->bounceType}";
         $status = self::STATUSES[$key] ?? null;
@@ -118,7 +115,7 @@ final readonly class SesEvent
             return null;
         }
 
-        return new DeliveryReceipt(self::CHANNEL, $this->reference, $status[0], self::PROVIDER, $this->sesMessageId, $status[1]);
+        return new DeliveryReceipt($channel, $this->reference, $status[0], self::PROVIDER, $this->sesMessageId, $status[1]);
     }
 
     /**

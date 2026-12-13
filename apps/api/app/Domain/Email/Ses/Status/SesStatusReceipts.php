@@ -8,6 +8,7 @@ use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
 use App\Domain\Rooms\Outbound\Receipts\ReceiptOutcome;
 use App\Support\Tenancy\CompanyContext;
@@ -21,13 +22,12 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class SesStatusReceipts
 {
-    /** Druh identifikátoru, na který si příjemce stěžuje: adresa příjemce e-mailu. */
-    private const string IDENTIFIER_TYPE = 'email';
-
+    /** Kanál e-mailu určuje jméno kanálu doručenky i druh identifikátoru adresy příjemce. */
     public function __construct(
         private DeliveryReceipts $receipts,
         private Actions $actions,
         private IdentifierTypes $types,
+        private EmailChannel $channel,
     ) {}
 
     /**
@@ -56,7 +56,7 @@ final readonly class SesStatusReceipts
 
             return true;
         }
-        $receipt = $event->receipt();
+        $receipt = $event->receipt($this->channel->name());
         if ($receipt === null) {
             Log::info('Událost SES bez reference pokusu nebo taková, která stav nemění; nic se nezměnilo.', $trace);
 
@@ -76,7 +76,7 @@ final readonly class SesStatusReceipts
     {
         foreach ($addresses as $address) {
             try {
-                $identifier = $this->types->identify(self::IDENTIFIER_TYPE, $address);
+                $identifier = $this->types->identify($this->channel->senderIdentifierType(), $address);
             } catch (InvalidIdentifier) {
                 Log::warning('Stížnost SES s neplatnou adresou; nic se nezměnilo.', $trace);
 

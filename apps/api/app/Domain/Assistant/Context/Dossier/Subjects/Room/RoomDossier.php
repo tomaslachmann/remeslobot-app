@@ -34,7 +34,7 @@ final readonly class RoomDossier implements DossierSubject
     public function focus(string $subjectId): array
     {
         $room = RoomRedirect::resolve($subjectId);
-        $person = $room->person_id === null ? null : Person::query()->with('roles')->find($room->person_id);
+        $person = $room->person_id === null ? null : Person::query()->with(['roles', 'identifiers'])->find($room->person_id);
         $target = RuleTarget::forCustomer($person);
 
         return [
@@ -48,6 +48,9 @@ final readonly class RoomDossier implements DossierSubject
                     'has_contact' => $person->hasContact(),
                     // Zákaz kontaktu (#1038): zákazník nechce zprávy od Báry, Hlídač mu zprávu nenavrhuje.
                     'contact_refused' => $person->contact_refused,
+                    // Stížnost u poskytovatele (#1594): člověk označil zprávu od nás na tomto druhu kontaktu jako spam,
+                    // tam už nic neodejde a `has_contact` ho nepočítá. Bez stížnosti klíč chybí.
+                    ...(($complained = $person->complainedTypes()) === [] ? [] : ['spam_complaints' => $complained]),
                 ],
                 'open_jobs' => $this->openJobs($person?->id),
             ],

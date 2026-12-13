@@ -13,7 +13,8 @@ use App\Domain\Rooms\RoomCustomer;
  * Příjemce si u poskytovatele stěžoval na zprávu od nás (spam, #1594): na identifikátor už nic neodejde.
  * V logu je jen ID identifikátoru a druh, hodnota ne (ADR 0040).
  *
- * Je to podnět (ADR 0044): parťák se zamyslí nad místností člověka a řemeslníkovi řekne, co se stalo.
+ * Je to podnět (ADR 0044): parťák se zamyslí nad místností člověka (fakt má ve složce, `spam_complaints`)
+ * a řemeslníkovi řekne, co se stalo.
  * Člověk bez místnosti (nebo už sloučený) podnět nedá.
  */
 final readonly class PersonIdentifierComplained implements Cueing

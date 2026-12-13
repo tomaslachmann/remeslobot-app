@@ -6,6 +6,7 @@ import type { RoomHistory } from '@/room/history/useRoomHistory';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
 import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { hasText } from '@/ui/bar/field/hasText';
+import { pendingSignOff, withoutSignOff, withSignOff } from './signOff';
 import { defaultChannel, offeredChannels, type WritableChannel } from './channel/writableChannels';
 
 /** Vrácení běží, nebo spadlo tak, že nevíme, jak dopadlo (`unsure`), a jde zopakovat. */
@@ -18,6 +19,8 @@ export type ComposerState = {
   readonly channel: WritableChannel | null;
   readonly sending: boolean;
   readonly canSend: boolean;
+  /** Podpis, který se k textu při odeslání připojí a je vidět pod polem; jinak `null`. */
+  readonly signOff: string | null;
   readonly undoPhases: ReadonlyMap<string, UndoPhase>;
   /** Běží odeslání nebo vrácení. */
   readonly busy: boolean;
@@ -33,7 +36,8 @@ export type ComposerState = {
   readonly explainBusy: () => void;
 };
 
-type Tried = { readonly text: string; readonly channel: string };
+/** `typed` je text v poli, `outgoing` to, co odešlo (s podpisem): opakování po nejisté chybě pošle totéž tělo. */
+type Tried = { readonly typed: string; readonly outgoing: string; readonly channel: string };
 type UndoAttempt = { readonly write: IdempotentWrite; running: boolean };
 
 /**
@@ -54,6 +58,8 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
   const [sent, setSent] = useState(0);
   const [undoPhases, setUndoPhases] = useState<ReadonlyMap<string, UndoPhase>>(new Map());
   const [failure, setFailure] = useState<string | null>(null);
+  // Podpis, který už odešel: dokud ho nepřevezme čerstvá místnost, další zpráva ho nedostane (první zpráva už byla).
+  const [spentSignOff, setSpentSignOff] = useState<string | null>(null);
   const [write] = useState(() => new IdempotentWrite(newKey));
   const sendRunning = useRef(false);
   const tried = useRef<Tried | null>(null);
@@ -65,6 +71,8 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
   // Kanál, který z nabídky zmizel, se nenahrazuje jiným: řemeslník zvolí sám.
   const channel = picked && offered.includes(picked) ? picked : null;
   const undoing = [...undoPhases.values()].includes('running');
+  const roomSignOff = room?.sign_off !== undefined && room.sign_off === spentSignOff ? undefined : room?.sign_off;
+  const signOff = pendingSignOff(roomSignOff, text);
   const canSend = hasText(text) && channel !== null && !sending && !undoing;
 
   /**
@@ -87,17 +95,25 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
   const send = async () => {
     const undoRunning = [...undoAttempts.current.values()].some(({ running }) => running);
     if (sendRunning.current || undoRunning || !hasText(text) || channel === null) return;
-    if (tried.current !== null && (tried.current.text !== text || tried.current.channel !== channel)) write.reset();
-    tried.current = { text, channel };
+    const repeated = tried.current !== null && tried.current.typed === text && tried.current.channel === channel;
+    // Opakování po nejisté chybě pošle stejné tělo, i když místnost mezitím podpis přestala vracet.
+    const outgoing = repeated && tried.current !== null ? tried.current.outgoing : withSignOff(text, roomSignOff);
+    if (tried.current !== null && !repeated) write.reset();
+    tried.current = { typed: text, outgoing, channel };
     sendRunning.current = true;
     setSending(true);
     setFailure(null);
     try {
-      await write.run((key) => history.write({ text, channel }, key.headers()));
+      await write.run((key) => history.write({ text: outgoing, channel }, key.headers()));
       tried.current = null;
       // Co se během odesílání připsalo za odeslaný text, zůstane v poli.
       setText((current) => (current.startsWith(text) ? current.slice(text.length) : current));
       setSent((count) => count + 1);
+      // Zpráva už první není: podpis se hned potlačí, čerstvá místnost ho potvrdí.
+      if (room?.sign_off !== undefined) {
+        setSpentSignOff(room.sign_off);
+        history.refreshRoom();
+      }
     } catch (error) {
       const rejection = refuse(write, error);
       if (isTemporaryFailure(rejection)) {
@@ -116,11 +132,14 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
 
   const takeBack = (undone: RoomMessage) => {
     // Vrátila se zpráva z nejistého odeslání: pod jejím klíčem by server jen vrátil tuhle vrácenou.
-    if (tried.current?.text === undone.body && tried.current.channel === undone.channel) {
+    if (tried.current?.outgoing === undone.body && tried.current.channel === undone.channel) {
       write.reset();
       tried.current = null;
     }
-    setText((current) => (hasText(current) && current !== undone.body ? `${undone.body}\n${current}` : undone.body));
+    // Zpráva je zase první: podpis se vrátí pod pole, v textu zůstat nesmí.
+    setSpentSignOff(null);
+    const restored = withoutSignOff(undone.body, spentSignOff ?? room?.sign_off);
+    setText((current) => (hasText(current) && current !== restored ? `${restored}\n${current}` : restored));
     const channelOfUndone = offered.find((each) => each === undone.channel);
     if (channelOfUndone !== undefined) setPicked(channelOfUndone);
   };
@@ -157,6 +176,7 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     channel,
     sending,
     canSend,
+    signOff,
     undoPhases,
     busy: sending || undoing,
     sent,

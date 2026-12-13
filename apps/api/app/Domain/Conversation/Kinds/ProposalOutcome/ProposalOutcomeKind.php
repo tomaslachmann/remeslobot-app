@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
@@ -17,9 +18,9 @@ use App\Domain\Proposals\CardConversation;
  * dopadla a co odešlo nebo proč ne, se čte z návrhu při čtení, takže text zákazníka se do rozhovoru nekopíruje.
  * Obsah nese jen {@see SystemInput::STARTS_TURN}, když výsledek spustí tah (o tom rozhoduje
  * {@see CardConversation::outcomeStartsTurn()}); jinak je prázdný a Bára o kartě ví v dalším tahu. Slova řemeslníka to nejsou. Aplikace ho neukazuje a není to místo karty: vyřízená
- * karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane.
+ * karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane. Věta to není, je stranou řeči ({@see Aside}, #1991).
  */
-final readonly class ProposalOutcomeKind implements NotAThing, SystemInput
+final readonly class ProposalOutcomeKind implements Aside, NotAThing, SystemInput
 {
     public const string NAME = 'proposal_outcome';
 

@@ -9,10 +9,10 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Výběr z rozhovoru pro model: řeč a kroky stranou mezi ní ({@see Aside}, #291). Jediné místo, kde se
- * meze počítají: okno historie tahu i shrnutí rozhovoru je počítají jen z řeči a kroky mají vlastní
- * strop, takže dávka kroků řeč nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele
- * z kontextu volajícího.
+ * Výběr z rozhovoru pro model: řeč (věty řemeslníka a Báry) a záznamy stranou mezi ní, tedy kroky, karty a jejich
+ * výsledky ({@see Aside}, #291, #1991). Jediné místo, kde se meze počítají: okno historie tahu i shrnutí rozhovoru
+ * je počítají jen z řeči a záznamy stranou mají vlastní strop (v kódu „kroky“), takže dávka kroků ani karet řeč
+ * nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele z kontextu volajícího.
  */
 final readonly class SpokenWindow
 {

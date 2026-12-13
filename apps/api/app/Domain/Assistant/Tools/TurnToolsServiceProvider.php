@@ -121,6 +121,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
+use App\Domain\Assistant\Tools\ResendUndelivered\ResendUndeliveredTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -245,6 +246,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             ResendDocumentTool::class,
+            ResendUndeliveredTool::class,
             WithdrawQuoteTool::class,
             SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,

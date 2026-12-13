@@ -3,6 +3,7 @@ import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { CommandFace } from './commandFace';
+import { documentFace } from './document/documentFace';
 import { invoiceFace } from './invoice/invoiceFace';
 
 const texts = proposalTexts.approval;
@@ -20,6 +21,8 @@ const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', invoiceFace],
+  ['send_quote', (input) => documentFace(input, proposalTexts.quote)],
+  ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
 
 /** Schválení, které odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */

@@ -5,11 +5,13 @@ namespace App\Domain\Email;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\EmailDrivers;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
+use App\Domain\Email\Drivers\Ses\SesEmailSender;
+use AsyncAws\Ses\SesClient;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 
-/** Port e-mailu (#244): ovladač z registru podle `email.driver` (zatím jen `fake`). */
+/** Port e-mailu (#244): ovladač z registru podle `email.driver` (`fake`, nebo `ses` přes Amazon SES, #2005). */
 final class EmailServiceProvider extends ServiceProvider
 {
     /** Ovladače e-mailu se registrují pod tímto tagem. */
@@ -19,7 +21,10 @@ final class EmailServiceProvider extends ServiceProvider
     {
         // Jedna instance: fake si pamatuje odeslané e-maily pro testy.
         $this->app->singleton(FakeEmailSender::class);
-        $this->app->tag([FakeEmailSender::class], self::DRIVERS);
+        // Klienta SES sestaví až první odeslání; test ho nahradí klientem nad falešným HTTP.
+        $this->app->singleton(SesClient::class, fn (): SesClient => SesEmailSender::client());
+        $this->app->singleton(SesEmailSender::class, fn (Application $app): SesEmailSender => new SesEmailSender(fn (): SesClient => $app->make(SesClient::class)));
+        $this->app->tag([FakeEmailSender::class, SesEmailSender::class], self::DRIVERS);
         EmailDrivers::bind($this->app, self::DRIVERS);
         $this->app->singleton(EmailDriver::class, fn (Application $app): EmailDriver => $app->make(EmailDrivers::class)->get(self::driverName()));
     }

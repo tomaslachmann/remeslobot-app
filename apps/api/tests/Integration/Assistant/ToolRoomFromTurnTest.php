@@ -204,8 +204,9 @@ const TOOL_ARGUMENTS = [
     'send_quote' => ['quote_id'],
     // Jen režim zákazník (#1962): zakázku ověří kód proti otevřeným zakázkám zákazníka místnosti, zákazníka a místnost dává tah.
     'send_quote_acceptance_link' => ['job_id'],
-    // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
-    'skip_customer_reply' => [],
+    // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov; důvod jen z výčtu, „už odešlo“ ověří
+    // kód v místnosti tahu (#1993).
+    'skip_customer_reply' => ['reason'],
     'stay_silent' => ['reason'],
     'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.

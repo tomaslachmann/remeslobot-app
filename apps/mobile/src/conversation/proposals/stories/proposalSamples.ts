@@ -101,3 +101,43 @@ export const invoiceProposal = ({ estimated = false, channel = 'sms' as string |
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });
+
+/** Položky a součty z náhledu karty nabídky a opětovného poslání (`DocumentCardPreview` na serveru): plátce, 21 %, 9 075 Kč. */
+const documentPreview = (estimated: boolean, recipient: string) => ({
+  payable: 907500,
+  recipient,
+  lines: [
+    { name: 'Pokládka vinylu', quantity: '20.0000', unit: 'square_metre', unit_price: 35000, vat_code: 'standard', vat_rate_bp: 2100, vat_estimated: estimated, total: 847000 },
+    { name: 'Doprava', quantity: '1.0000', unit: 'lump_sum', unit_price: 50000, vat_code: 'standard', vat_rate_bp: 2100, vat_estimated: false, total: 60500 },
+  ],
+  recap: [{ vat_mode: 'standard', vat_code: 'standard', vat_rate_bp: 2100, base: 750000, vat: 157500, total: 907500 }],
+  base: 750000,
+  vat: 157500,
+  total: 907500,
+  cash_rounding: 0,
+});
+
+/** Karta „Poslat nabídku?“ (#1531, #1532) ve tvaru vstupu `send_quote` ze serveru; `estimated`: u pokládky je sazba DPH jen odhad. */
+export const quoteProposal = ({ estimated = false } = {}): ProposalOf<'approval'> => ({
+  ...base,
+  id: estimated ? 'p-quote-estimated' : 'p-quote',
+  type: 'approval',
+  requires_signature: true,
+  payload: {
+    text: 'Poslat nabídku na 9 075 Kč s DPH (Jana Nováková, +420 777 000 111) s platností do 27. prosince zákazníkovi SMS?',
+    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111') } } },
+  },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+});
+
+/** Karta „Poslat znovu?“ (#1512, #1532) ve tvaru vstupu `resend_document` ze serveru. */
+export const resendDocumentProposal = (): ProposalOf<'approval'> => ({
+  ...base,
+  id: 'p-resend-document',
+  type: 'approval',
+  payload: {
+    text: 'Poslat zákazníkovi znovu fakturu 2026000012 (Jan Novák) SMS?',
+    command: { type: 'resend_document', input: { document_id: '0193a3c4-0000-7000-8000-0000000000b1', channel: 'sms', preview: documentPreview(false, 'Jan Novák') } },
+  },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+});

@@ -13,8 +13,10 @@ use App\Http\OpenApi\Names\RegistryNames;
  * Kódy odmítnutí, podle kterých aplikace jedná (#1979): kontrakt je vypíše ve výčtu
  * `RejectionCode` a mobil s nimi porovnává jen přes ten typ, takže překlep nebo přejmenování
  * shodí kontrolu typů. Každý kód má jednu definici u toho, kdo odmítá; tady se jen vyjmenují.
- * Kód, na který má aplikace nově reagovat, se přidá sem. Ostatní kódy server posílá dál
- * a aplikace u nich ukáže `message`.
+ * Kód, na který má aplikace nově reagovat, se přidá sem; dokud tu není, mobil ho přes `isCode`
+ * neporovná. Odebrání kódu shodí kontrolu typů mobilu všude, kde ho používá, a to je záměr.
+ * Že je kód jen jednou a v `app/` jen ve své konstantě, hlídá `tests/Arch/RejectionCodesTest`.
+ * Ostatní kódy server posílá dál a aplikace u nich ukáže `message`.
  */
 final class RejectionCodeName implements RegistryNames
 {

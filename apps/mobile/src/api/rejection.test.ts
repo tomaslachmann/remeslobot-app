@@ -46,4 +46,9 @@ describe('kód odmítnutí z kontraktu', () => {
     expect(isCode('brand_new_code', 'device_taken')).toBe(false);
     expect(isCode(null, 'device_taken')).toBe(false);
   });
+
+  it('kód, který kontrakt nezná, se porovnat nedá', () => {
+    // @ts-expect-error překlep v kódu odmítnutí shodí kontrolu typů
+    expect(isCode('device_taken', 'devise_taken')).toBe(false);
+  });
 });

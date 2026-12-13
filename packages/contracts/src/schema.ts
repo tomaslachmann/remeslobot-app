@@ -1112,10 +1112,10 @@ export interface paths {
         put?: never;
         /**
          * Místnost člověka, kam mu psát („Napsat“ v profilu, #1992)
-         * @description Má-li člověk místnost, vrátí ji. Jinak ji založí, když mu jde napsat na zapsaný kontakt (stejná definice jako
-         *     u karet se zprávou za řemeslníka); zpráva se nikam neposílá, tu zařadí až „Píšu sám“ v místnosti. Člověk bez
-         *     kontaktu je odmítnutí `no_contact`, sloučený nebo cizí člověk 404. Opakovaný požadavek se stejným
-         *     `Idempotency-Key` vrátí tutéž místnost.
+         * @description Pravidlo je {@see ReachableRoom::forPerson()}: má-li člověk místnost, vrátí ji, jinak ji založí, když mu jde
+         *     napsat na zapsaný kontakt. Zpráva se nikam neposílá, tu zařadí až „Píšu sám“ v místnosti. Člověk bez kontaktu
+         *     je odmítnutí `person_no_contact`, člověk s kontaktem, na který teď nejde psát, `person_unreachable`; sloučený
+         *     nebo cizí člověk 404. Opakovaný požadavek se stejným `Idempotency-Key` vrátí tutéž místnost.
          */
         post: operations["companies.people.room.open"];
         delete?: never;
@@ -2843,7 +2843,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "not_queued" | "already_dispatched";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -5139,7 +5139,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        room_id: string;
+                        room_id: string | null;
                     };
                 };
             };

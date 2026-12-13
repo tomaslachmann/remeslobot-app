@@ -1,16 +1,22 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\People;
 
@@ -63,15 +69,78 @@ it('člověku s telefonem, který nepsal, založí místnost a ukáže odkaz do 
         ->and($result['text'])->toBe('Odkaz do místnosti s Lucie Černá je u řemeslníka. Řekni mu jednou větou, že místnost je otevřená a může v ní psát; nic dalšího k tomu nepřidávej.');
 });
 
-it('člověk bez telefonu i e-mailu místnost nedostane, Bára to řekne řemeslníkovi', function () {
+it('člověk bez telefonu i e-mailu místnost nedostane, Bára nabídne zápis kontaktu', function () {
     $scene = Appointments::scene();
     $karel = (string) People::run($scene->company, new CreatePerson('Karel Dvořák', roles: [PersonRole::Customer]))->data['person_id'];
 
     $result = openRoomCall($scene, ['name' => 'Karel Dvořák']);
 
-    expect($result['text'])->toBe(OpenPersonRoomTool::UNREACHABLE)
+    expect($result['text'])->toBe(OpenPersonRoomTool::NO_CONTACT)
         ->and(CompanyContext::run($scene->company->id, fn (): ?string => RoomCustomer::roomIdOfPerson($karel)))->toBeNull()
         ->and(roomNotices($scene))->toBe([]);
+});
+
+it('člověk jen s e-mailem při nedoručujícím ovladači místnost nedostane a Bára nenabízí zápis kontaktu', function () {
+    $scene = Appointments::scene();
+    $jana = (string) People::run($scene->company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: [['type' => 'email', 'value' => 'jana@example.cz']]))->data['person_id'];
+    app()->instance('env', 'production'); // falešný ovladač e-mailu doručuje jen v local a testing
+
+    try {
+        $result = openRoomCall($scene, ['name' => 'Nováková']);
+    } finally {
+        app()->instance('env', 'testing');
+    }
+
+    expect($result['text'])->toBe(OpenPersonRoomTool::UNREACHABLE)
+        ->and($result['text'])->not->toContain('nemá zapsaný')
+        ->and(CompanyContext::run($scene->company->id, fn (): ?string => RoomCustomer::roomIdOfPerson($jana)))->toBeNull()
+        ->and(roomNotices($scene))->toBe([]);
+});
+
+it('člověk jen s e-mailem a doručujícím ovladačem místnost dostane', function () {
+    $scene = Appointments::scene();
+    $jana = (string) People::run($scene->company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: [['type' => 'email', 'value' => 'jana@example.cz']]))->data['person_id'];
+
+    openRoomCall($scene, ['name' => 'Nováková']);
+
+    expect(CompanyContext::run($scene->company->id, fn (): ?string => RoomCustomer::roomIdOfPerson($jana)))->not->toBeNull();
+});
+
+it('člověk bez jména se ukáže telefonem, věta nemá díru', function () {
+    $scene = Appointments::scene();
+    $nameless = (string) People::run($scene->company, new CreatePerson(null, roles: [PersonRole::Customer], identifiers: [['type' => 'phone', 'value' => '+420777333444']]))->data['person_id'];
+
+    BlindFake::knows($nameless, 'člověk bez jména z přípravy testu; v rozhovoru ho Bára má z hledání');
+    $result = openRoomCall($scene, ['person_id' => $nameless]);
+
+    expect(roomNotices($scene)[0][0])->toBe('Místnost, kde můžeš psát sám: +420 777 333 444.')
+        ->and($result['text'])->toStartWith('Odkaz do místnosti s +420 777 333 444 je u řemeslníka.');
+});
+
+it('oznámení s odkazem se v otevřených návrzích vrátí do aplikace s room_id místnosti', function () {
+    $scene = Appointments::scene();
+    $lucie = People::create($scene->company, 'Lucie Černá', '+420777111222');
+    openRoomCall($scene, ['name' => 'Černá']);
+    $room = CompanyContext::run($scene->company->id, fn (): ?string => RoomCustomer::roomIdOfPerson($lucie));
+
+    $open = CompanyContext::run($scene->company->id, fn () => app(DomainProposals::class)->waiting(listing: Listing::Everything));
+
+    expect(array_map(fn ($proposal) => $proposal->roomId, $open))->toBe([$room]);
+});
+
+it('obnovený tah (stejný klíč) po pádu před výsledkem nezaloží druhou místnost ani druhé oznámení', function () {
+    $scene = Appointments::scene();
+    $lucie = People::create($scene->company, 'Lucie Černá', '+420777111222');
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => openRoomCall($scene, ['name' => 'Černá']))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    FakeModel::swap([Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($scene);
+    $room = CompanyContext::run($scene->company->id, fn (): ?string => RoomCustomer::roomIdOfPerson($lucie));
+
+    expect($room)->not->toBeNull()
+        ->and(roomNotices($scene))->toBe([['Místnost, kde můžeš psát sám: Lucie Černá.', $room]]);
 });
 
 it('člověk, který už místnost má, dostane odkaz do té samé', function () {

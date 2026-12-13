@@ -4,6 +4,7 @@ namespace App\Http\OpenApi\Names\Registries;
 
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
+use App\Domain\Rooms\Outbound\PersonRoom;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -29,6 +30,8 @@ final class RejectionCodeName implements RegistryNames
             RegisterSigningKey::KEY_EXISTS,
             AssignRoom::ALREADY_ASSIGNED,
             RefuseOutbound::UNREACHABLE_CHANNEL,
+            PersonRoom::NO_CONTACT,
+            PersonRoom::UNREACHABLE,
             UndoMessage::NOT_QUEUED,
             UndoMessage::ALREADY_DISPATCHED,
         ];

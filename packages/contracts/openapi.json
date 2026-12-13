@@ -3516,7 +3516,7 @@
         "/companies/{company}/people/{person}/room": {
             "post": {
                 "operationId": "companies.people.room.open",
-                "description": "M\u00e1-li \u010dlov\u011bk m\u00edstnost, vr\u00e1t\u00ed ji. Jinak ji zalo\u017e\u00ed, kdy\u017e mu jde napsat na zapsan\u00fd kontakt (stejn\u00e1 definice jako\nu karet se zpr\u00e1vou za \u0159emesln\u00edka); zpr\u00e1va se nikam nepos\u00edl\u00e1, tu za\u0159ad\u00ed a\u017e \u201eP\u00ed\u0161u s\u00e1m\u201c v m\u00edstnosti. \u010clov\u011bk bez\nkontaktu je odm\u00edtnut\u00ed `no_contact`, slou\u010den\u00fd nebo ciz\u00ed \u010dlov\u011bk 404. Opakovan\u00fd po\u017eadavek se stejn\u00fdm\n`Idempotency-Key` vr\u00e1t\u00ed tut\u00e9\u017e m\u00edstnost.",
+                "description": "Pravidlo je {@see ReachableRoom::forPerson()}: m\u00e1-li \u010dlov\u011bk m\u00edstnost, vr\u00e1t\u00ed ji, jinak ji zalo\u017e\u00ed, kdy\u017e mu jde\nnapsat na zapsan\u00fd kontakt. Zpr\u00e1va se nikam nepos\u00edl\u00e1, tu za\u0159ad\u00ed a\u017e \u201eP\u00ed\u0161u s\u00e1m\u201c v m\u00edstnosti. \u010clov\u011bk bez kontaktu\nje odm\u00edtnut\u00ed `person_no_contact`, \u010dlov\u011bk s kontaktem, na kter\u00fd te\u010f nejde ps\u00e1t, `person_unreachable`; slou\u010den\u00fd\nnebo ciz\u00ed \u010dlov\u011bk 404. Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tut\u00e9\u017e m\u00edstnost.",
                 "summary": "M\u00edstnost \u010dlov\u011bka, kam mu ps\u00e1t (\u201eNapsat\u201c v profilu, #1992)",
                 "tags": [
                     "PersonRoom"
@@ -3558,7 +3558,10 @@
                                     "type": "object",
                                     "properties": {
                                         "room_id": {
-                                            "type": "string"
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
                                         }
                                     },
                                     "required": [
@@ -9849,6 +9852,8 @@
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
+                    "person_no_contact",
+                    "person_unreachable",
                     "not_queued",
                     "already_dispatched"
                 ],

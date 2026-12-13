@@ -17,14 +17,14 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
+use App\Domain\Rooms\Outbound\PersonRoom;
 use App\Domain\Rooms\Outbound\ReachableRoom;
-use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Místnost člověka `open_person_room(name, person_id)` (#1992, zakladatel 13. 12. 2026: „Tlačítko i přes Báru“):
  * řemeslník řekne „otevři mi místnost s Lucií“ a dostane odkaz do místnosti, ve které jí napíše sám („Píšu sám“).
- * Má-li člověk místnost, použije ji; jinak ji založí, když mu jde napsat na zapsaný kontakt ({@see ReachableRoom::open()},
+ * Má-li člověk místnost, použije ji; jinak ji založí, když mu jde napsat na zapsaný kontakt ({@see ReachableRoom::forPerson()},
  * tatáž definice jako u karet se zprávou za řemeslníka a u „Napsat“ v profilu). Zprávu nikam neposílá. Odkaz je
  * oznámení nad místností ({@see TurnNotice}), které aplikace ukáže s „Otevřít místnost“, existujícím prvkem místnosti
  * u návrhu. Jen v rozhovoru s řemeslníkem; třída rizika je založení prázdné místnosti bez dopadu ven.
@@ -36,16 +36,20 @@ final readonly class OpenPersonRoomTool implements TurnTool
     /** Kolik lidí se stejným jménem model dostane na výběr. */
     public const int LIMIT = 5;
 
-    private const string DESCRIPTION = 'Otevře místnost člověka, ve které mu řemeslník napíše sám („otevři mi místnost s Lucií“, „chci napsat Novákovi sám“). '
-        .'Pošli jméno v 1. pádě a s háčky a čárkami, nebo person_id z dřívějšího výsledku. Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí. '
-        .'Řemeslník dostane odkaz do místnosti, nic se nikomu neposílá. Chce-li zprávu napsat ty za něj, použij draft_customer_message.';
+    private const string DESCRIPTION = 'Otevře místnost člověka, kde mu řemeslník napíše sám („otevři mi místnost s Lucií“). '
+        .'Pošli jméno v 1. pádě s háčky a čárkami, nebo person_id. Při více shodách se zeptej, kterého myslí. '
+        .'Nic se neposílá; zprávu za něj napíše draft_customer_message.';
 
     /** Pro model, když jménu nikdo neodpovídá. */
     private const string ASK_NOBODY = 'Zeptej se řemeslníka, jak se jmenuje.';
 
-    /** Pro model, když člověku není kudy napsat a místnost nevznikla. */
-    public const string UNREACHABLE = 'Tomuhle člověku není kudy napsat, nemá zapsaný telefon ani e-mail, a místnost proto nevznikla. '
+    /** Pro model, když člověk nemá žádný kontakt a místnost nevznikla. */
+    public const string NO_CONTACT = 'Tomuhle člověku není kudy napsat, nemá zapsaný telefon ani e-mail, a místnost proto nevznikla. '
         .'Řekni to řemeslníkovi a nabídni, že kontakt zapíšeš, jakmile ti ho řekne.';
+
+    /** Pro model, když člověk kontakt má, ale teď na něj nejde psát. */
+    public const string UNREACHABLE = 'Tomuhle člověku teď není kudy napsat, i když nějaký kontakt zapsaný má, a místnost proto nevznikla. '
+        .'Řekni to řemeslníkovi a zápis kontaktu mu nenabízej.';
 
     /** Pro model, když odkaz do místnosti je u řemeslníka. */
     public const string OPENED = 'Odkaz do místnosti s %s je u řemeslníka. Řekni mu jednou větou, že místnost je otevřená a může v ní psát; nic dalšího k tomu nepřidávej.';
@@ -97,15 +101,15 @@ final readonly class OpenPersonRoomTool implements TurnTool
         });
     }
 
-    /** Místnost člověka a odkaz do ní; člověk bez kontaktu a bez místnosti ji nedostane. */
+    /** Místnost člověka a odkaz do ní ({@see ReachableRoom::forPerson()}); člověk bez místnosti, kterému nejde psát, ji nedostane. */
     private function open(Person $person, ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $room = RoomCustomer::roomIdOfPerson($person->id) ?? $this->rooms->open($run->actor(), $person->id, $run->idempotencyKey);
-        if ($room === null) {
-            return new ToolOutcome(self::UNREACHABLE);
+        $result = $this->rooms->forPerson($run->actor(), $person, $run->idempotencyKey);
+        if ($result->roomId === null) {
+            return new ToolOutcome($result->refusal === PersonRoom::NO_CONTACT ? self::NO_CONTACT : self::UNREACHABLE);
         }
-        $name = $person->shownName() ?? '';
-        $this->notice->tell($call, $run, sprintf(self::NOTICE, $name), 'Odkaz do místnosti nešel založit', new SubjectRef(RoomSubject::NAME, $room));
+        $name = $person->shownName() ?? 'člověk bez jména';
+        $this->notice->tell($call, $run, sprintf(self::NOTICE, $name), 'Odkaz do místnosti nešel založit', new SubjectRef(RoomSubject::NAME, $result->roomId));
 
         return new ToolOutcome(sprintf(self::OPENED, $name));
     }

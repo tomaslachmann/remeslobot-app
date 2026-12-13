@@ -434,9 +434,9 @@ it('po stížnosti má složka místnosti fakt o stížnosti a zablokovaná adre
     // Zbývá jen zablokovaný e-mail: telefon odebraný mimo aplikaci.
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $person)->where('type', 'phone')->delete();
 
-    expect($before)->not->toHaveKey('spam_complaints')->and($before['has_contact'])->toBeTrue()
-        ->and($after['spam_complaints'] ?? null)->toBe([['type' => 'email', 'at' => '2026-12-13T10:30:00+01:00']])->and($after['has_contact'])->toBeTrue()
-        ->and($who()['has_contact'])->toBeFalse();
+    expect($before)->not->toHaveKey('spam_complaints')->and($before['contact']['recorded'])->toBe(['email', 'phone'])
+        ->and($after['spam_complaints'] ?? null)->toBe([['type' => 'email', 'at' => '2026-12-13T10:30:00+01:00']])->and($after['contact']['recorded'])->toBe(['phone'])
+        ->and($who()['contact']['recorded'])->toBe([]);
 });
 
 it('štítky zprávy nesou firmu, zprávu a pokus bez dvojtečky, kterou SES ve štítku nepřipustí', function () {

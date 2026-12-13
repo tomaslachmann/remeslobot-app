@@ -10,6 +10,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Time\IsoTimeRange;
@@ -18,7 +19,9 @@ use Carbon\CarbonImmutable;
 /**
  * Co Bára řemeslníkovi k subjektu navrhla a on ještě nerozhodl (CONTEXT: Návrh), nejdéle čekající
  * první, i ze spojených míst ({@see PendingProposals::ofMerged()}). Nese i jejich znění, jak ho Bára napsala
- * ({@see ProposalWording}); slova zákazníka bez obalu ne (#1158, review #1177 S1-2).
+ * ({@see ProposalWording}); slova zákazníka bez obalu ne (#1158, review #1177 S1-2): karta, jejíž obsah jsou slova
+ * zákazníka (poznámka od zákazníka), je nese zvlášť jako `customer_words` ({@see CarriesCustomerWords}, #1995), ať
+ * Hlídač ví, o co jde, a nečeká naslepo na řemeslníka.
  *
  * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u zakázky jako subjektu ta zakázka) a téma
  * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
@@ -59,9 +62,18 @@ final readonly class ProposalItems implements OpenItemSource
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
             'yours' => $proposal->turn_id !== null && in_array(strtolower($proposal->turn_id), $yours, true),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
+            ...(($words = $this->customerWords($proposal)) !== null ? ['customer_words' => $words] : []),
             ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),
         ], $shown);
+    }
+
+    /** Slova zákazníka na kartě, když je její druh nese ({@see CarriesCustomerWords}); jinak nic. */
+    private function customerWords(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof CarriesCustomerWords ? $type->customerWords($proposal->payload) : null;
     }
 
     /**

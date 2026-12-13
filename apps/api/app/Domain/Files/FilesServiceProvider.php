@@ -3,6 +3,7 @@
 namespace App\Domain\Files;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\Consumers\ConvertScannedImages;
 use App\Domain\Files\Consumers\NotifyScanResults;
 use App\Domain\Files\Consumers\ScanStoredFiles;
 use App\Domain\Files\Content\ContentFormats;
@@ -19,8 +20,12 @@ use App\Domain\Files\Content\Formats\Image\Png;
 use App\Domain\Files\Content\Formats\Image\Webp;
 use App\Domain\Files\Content\Formats\Video\Mov;
 use App\Domain\Files\Content\Formats\Video\Mp4;
+use App\Domain\Files\Conversion\Decoders\Gd\GdDecoder;
+use App\Domain\Files\Conversion\Decoders\Heif\HeifDecoder;
+use App\Domain\Files\Conversion\ImageDecoders;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Events\AttachmentRemoved;
+use App\Domain\Files\Events\FileConversionFailed;
 use App\Domain\Files\Events\FileDeleted;
 use App\Domain\Files\Events\FileScanned;
 use App\Domain\Files\Events\FileStored;
@@ -51,6 +56,9 @@ final class FilesServiceProvider extends ServiceProvider
 
     public const string RETENTION_CLASSES = 'files.retention_classes';
 
+    /** Dekodéry obrázků pro převod na JPEG (#1961) se registrují pod tímto tagem. */
+    public const string IMAGE_DECODERS = 'files.image_decoders';
+
     /** Adaptéry antivirové kontroly (#160) se registrují pod tímto tagem. */
     public const string SCANNERS = 'files.scanners';
 
@@ -73,7 +81,7 @@ final class FilesServiceProvider extends ServiceProvider
     {
         $this->app->tag([M4a::class, Jpeg::class, Png::class, Heic::class, Webp::class, Pdf::class, Isdoc::class, Mp3::class, OggOpus::class, Aac::class, Wav::class, Mp4::class, Mov::class], self::FORMATS);
         ContentFormats::bind($this->app, self::FORMATS);
-        $this->app->tag([FileStored::class, FileScanned::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class], EventsServiceProvider::TYPES);
+        $this->app->tag([FileStored::class, FileScanned::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class, FileConversionFailed::class], EventsServiceProvider::TYPES);
         $this->app->tag([CompanySubject::class, PersonSubject::class, JobSubject::class, MessageSubject::class], self::SUBJECTS);
         FileSubjectTypes::bind($this->app, self::SUBJECTS);
         RetentionClasses::bind($this->app, self::RETENTION_CLASSES);
@@ -91,7 +99,9 @@ final class FilesServiceProvider extends ServiceProvider
 
             return $scanner;
         });
-        $this->app->tag([ScanStoredFiles::class, NotifyScanResults::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([GdDecoder::class, HeifDecoder::class], self::IMAGE_DECODERS);
+        ImageDecoders::bind($this->app, self::IMAGE_DECODERS);
+        $this->app->tag([ScanStoredFiles::class, NotifyScanResults::class, ConvertScannedImages::class], EventsServiceProvider::CONSUMERS);
 
         $this->app->singleton(ObjectStore::class, function () {
             $root = Config::get('files.root');

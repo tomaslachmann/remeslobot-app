@@ -1343,6 +1343,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/ses/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Událost e-mailu z Amazon SES přes Amazon SNS
+         * @description Volá jen SNS s podepsanou zprávou tématu událostí SES, ne mobil. Potvrzení odběru tématu server potvrdí na adrese
+         *     SNS. Zapsanou, opakovanou, opožděnou i ignorovanou událost potvrdí 204; na jinou odpověď SNS posílá znovu.
+         *     Událost, která předběhla výsledek odeslání, a nepotvrzený odběr vrátí 503, ať je SNS zopakuje.
+         */
+        post: operations["webhooks.ses.events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -5458,6 +5480,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "webhooks.ses.events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description An error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example
+                         */
+                        message: string;
+                    };
                 };
             };
         };

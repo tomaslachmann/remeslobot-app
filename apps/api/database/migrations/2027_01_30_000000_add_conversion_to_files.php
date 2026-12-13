@@ -4,21 +4,51 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Převod nahraného obrázku na JPEG pro PDF (#1961): převedený soubor vedle originálu (systémový soubor téhož
- * předmětu), nebo čas, kdy převod selhal. Nejvýš jedno z obojího; bez obojího převod čeká nebo se netýká.
- * Smazání převedeného souboru odkaz vynuluje, originál zůstane. Před pilotem nejsou data, nic se nepřevádí zpětně.
+ * Převod nahraného obrázku na JPEG pro PDF (#1961): po úspěšném převodu vede tentýž soubor na obsah JPEG
+ * (`converted_at`) a původní obsah se smaže (rozhodnutí zakladatele 13. 12.), po selhání zůstane originál
+ * (`conversion_failed_at`). Nejvýš jedno z obojího; bez obojího převod čeká nebo se netýká.
+ * Identita souboru zůstává neměnná až na jedinou výjimku: obsah (`object_id`) se vymění právě jednou, a to
+ * v témže zápisu, který nastaví `converted_at`. Jedna vazba obsahu na předmět platí jen pro nepřevedené soubory:
+ * tentýž obrázek nahraný dvakrát (nebo v jiném formátu) dá po převodu tentýž JPEG u obou souborů.
+ * Před pilotem nejsou data, nic se nepřevádí zpětně.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement('alter table files add column converted_file_id uuid, add column conversion_failed_at timestamptz');
-        DB::statement('alter table files add constraint files_converted_file_foreign foreign key (company_id, converted_file_id) references files (company_id, id) on delete set null (converted_file_id)');
-        DB::statement('alter table files add constraint files_conversion_check check (converted_file_id is null or conversion_failed_at is null)');
+        DB::statement('alter table files add column converted_at timestamptz, add column conversion_failed_at timestamptz');
+        DB::statement('alter table files add constraint files_conversion_check check (converted_at is null or conversion_failed_at is null)');
+        DB::statement('alter table files drop constraint files_reference_unique');
+        DB::statement('create unique index files_reference_unique on files (company_id, object_id, subject_type, subject_id, retention_class, origin) where converted_at is null');
+        self::identity(<<<'SQL'
+            if (new.retention_class, new.company_id, new.subject_type, new.subject_id, new.origin) is distinct from (old.retention_class, old.company_id, old.subject_type, old.subject_id, old.origin)
+                or (new.object_id is distinct from old.object_id and not (old.converted_at is null and new.converted_at is not null))
+                or (old.converted_at is not null and new.converted_at is distinct from old.converted_at) then
+            SQL);
     }
 
     public function down(): void
     {
-        DB::statement('alter table files drop column converted_file_id, drop column conversion_failed_at');
+        self::identity(<<<'SQL'
+            if (new.retention_class, new.company_id, new.object_id, new.subject_type, new.subject_id, new.origin) is distinct from (old.retention_class, old.company_id, old.object_id, old.subject_type, old.subject_id, old.origin) then
+            SQL);
+        DB::statement('drop index files_reference_unique');
+        DB::statement('alter table files drop column converted_at, drop column conversion_failed_at');
+        DB::statement('alter table files add constraint files_reference_unique unique (company_id, object_id, subject_type, subject_id, retention_class, origin)');
+    }
+
+    /** Funkce triggeru `keep_file_identity` s danou podmínkou porušení identity. */
+    private static function identity(string $violation): void
+    {
+        DB::statement(<<<SQL
+            create or replace function keep_file_identity() returns trigger language plpgsql as \$\$
+            begin
+                {$violation}
+                    raise exception 'Identitu souboru nelze měnit.' using errcode = '23514';
+                end if;
+                return new;
+            end
+            \$\$
+            SQL);
     }
 };

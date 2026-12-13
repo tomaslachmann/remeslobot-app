@@ -10,6 +10,7 @@ use App\Domain\Files\Conversion\ImageDecoder;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Actions\RecordConversion;
+use App\Domain\Files\Internal\Deletion\FileDeletion;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Domain\Files\StoredFiles;
@@ -25,11 +26,13 @@ use stdClass;
 use Throwable;
 
 /**
- * Převod nahraného obrázku na JPEG pro PDF (#1961; posílá ho {@see ConvertScannedImages}).
- * Převedený soubor vznikne vedle originálu jako systémový soubor téhož předmětu a třídy uchování, takže se uchová
- * a smaže s ním; originál se nemění (podpis, fotky podepsaného protokolu i vložené soubory dokladů zůstanou, jak
- * jsou). Převádí se jen nahraný (ne systémový) a čistý soubor, jednou. Poškozený obsah zapíše selhání hned
- * (jedna událost, bez opakování); výpadek prostředí se zkusí znovu a po vyčerpání pokusů zapíše selhání také.
+ * Převod nahraného obrázku na JPEG pro PDF (#1961; posílá ho {@see ConvertScannedImages}). Po úspěchu vede tentýž
+ * soubor (stejné ID, předmět, třída uchování) na obsah JPEG a původní obsah se smaže (rozhodnutí zakladatele 13. 12.),
+ * takže každé čtení (stažení, PDF, portál, model) dostane JPEG bez vědomí o převodu. Pořadí bezpečné při pádu:
+ * JPEG se nejdřív uloží (dočasný systémový soubor), pak {@see RecordConversion} v jedné transakci vymění obsah
+ * a původní pošle do výmazu, až potom se smaže z úložiště; nedokončený výmaz dokončí obnova (`files:recover`).
+ * Převádí se jen nahraný (ne systémový) a čistý soubor, jednou. Poškozený obsah zapíše selhání hned (originál
+ * zůstane, jedna událost, bez opakování); výpadek prostředí se zkusí znovu a po vyčerpání pokusů zapíše selhání také.
  * V nočním okně údržby kontroly virů (nahrávání stojí) počká na jeho konec.
  * Paměť pro obrázek job zvedne jen po dobu převodu (fotka 48 Mpx zabere v gd ~200 MB) a pak vrátí.
  */
@@ -54,16 +57,15 @@ final class ConvertImageFile implements ShouldQueue
     public function __construct(public string $companyId, public string $fileId) {}
 
     /** @throws FileRejected */
-    public function handle(ObjectStore $store, Files $files, ImageConverter $converter, Actions $actions): void
+    public function handle(ObjectStore $store, Files $files, ImageConverter $converter, Actions $actions, FileDeletion $deletion): void
     {
         if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
             $this->release($wait);
 
             return;
         }
-        // Zámek souboru: souběžný druhý job (dvojí událost, přehrání konzumenta) počká a pak převod najde hotový,
-        // takže nevznikne druhý JPEG, který by osiřel (smazat ho třída uchování nedovolí).
-        SessionLock::run('file_conversion', $this->companyId.':'.$this->fileId, function () use ($store, $files, $converter, $actions): void {
+        // Zámek souboru: souběžný druhý job (dvojí událost, přehrání konzumenta) počká a pak převod najde hotový.
+        SessionLock::run('file_conversion', $this->companyId.':'.$this->fileId, function () use ($store, $files, $converter, $actions, $deletion): void {
             $file = $this->file();
             if ($file === null) {
                 return;
@@ -94,7 +96,13 @@ final class ConvertImageFile implements ShouldQueue
                     fclose($stream);
                 }
             }
-            $actions->run($system, new RecordConversion($this->fileId, $converted));
+            // Pod zámkem obsahu originálu jako výmaz souboru: souběžné nahrání téhož obsahu nenaváže na obsah, který se maže.
+            SessionLock::run('file_io', $this->companyId.':'.$file['sha256'], function () use ($actions, $deletion, $system, $converted): void {
+                $released = $actions->run($system, new RecordConversion($this->fileId, $converted))->data['released'] ?? null;
+                if (is_string($released)) {
+                    $deletion->delete($system, $released);
+                }
+            });
         });
     }
 
@@ -122,7 +130,7 @@ final class ConvertImageFile implements ShouldQueue
     /**
      * Nahraný čistý obrázek, který čeká na převod ({@see StoredFiles::needsConversion()}); jinak `null`.
      *
-     * @return array{mime: string, storage_key: string, size: int, subject_type: string, subject_id: string, retention_class: string}|null
+     * @return array{mime: string, storage_key: string, sha256: string, size: int, subject_type: string, subject_id: string, retention_class: string}|null
      */
     private function file(): ?array
     {
@@ -131,14 +139,14 @@ final class ConvertImageFile implements ShouldQueue
                 $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
             })
             ->where('files.id', $this->fileId)
-            ->first(['file_objects.mime', 'file_objects.storage_key', 'file_objects.size', 'files.subject_type', 'files.subject_id', 'files.retention_class']) : null);
-        if (! $row instanceof stdClass || ! is_string($row->mime) || ! is_string($row->storage_key) || ! is_numeric($row->size)
+            ->first(['file_objects.mime', 'file_objects.storage_key', 'file_objects.sha256', 'file_objects.size', 'files.subject_type', 'files.subject_id', 'files.retention_class']) : null);
+        if (! $row instanceof stdClass || ! is_string($row->mime) || ! is_string($row->storage_key) || ! is_string($row->sha256) || ! is_numeric($row->size)
             || ! is_string($row->subject_type) || ! is_string($row->subject_id) || ! is_string($row->retention_class)) {
             return null;
         }
 
         return [
-            'mime' => $row->mime, 'storage_key' => $row->storage_key, 'size' => (int) $row->size,
+            'mime' => $row->mime, 'storage_key' => $row->storage_key, 'sha256' => $row->sha256, 'size' => (int) $row->size,
             'subject_type' => $row->subject_type, 'subject_id' => $row->subject_id, 'retention_class' => $row->retention_class,
         ];
     }

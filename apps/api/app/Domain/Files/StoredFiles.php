@@ -67,18 +67,6 @@ final class StoredFiles
     }
 
     /**
-     * Převedená podoba obrázku (JPEG pro PDF, #1961): ID systémového souboru téhož předmětu, nebo `null`, když
-     * převod není hotový, selhal nebo se souboru netýká.
-     */
-    public static function convertedOf(string $fileId): ?string
-    {
-        CompanyContext::active();
-        $converted = Str::isUuid($fileId) ? DB::table('files')->where('id', $fileId)->value('converted_file_id') : null;
-
-        return is_string($converted) ? $converted : null;
-    }
-
-    /**
      * Čeká čistý nahraný obrázek firmy na převod na JPEG ({@see ImageConverter})? Volající, který převedenou podobu
      * potřebuje (render PDF), to zkusí znovu; po selhání převodu nebo u souboru, který převést nejde, je odpověď `false`.
      * Čekání má strop {@see self::CONVERSION_WAIT_MINUTES} od čisté kontroly (nebo nahrání): převod, který se nikdy
@@ -101,7 +89,7 @@ final class StoredFiles
                 $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
             })
             ->where('files.id', $fileId)->where('files.origin', Origin::Incoming->value)->where('files.announced', true)
-            ->whereNull('files.converted_file_id')->whereNull('files.conversion_failed_at')
+            ->whereNull('files.converted_at')->whereNull('files.conversion_failed_at')
             ->where('file_objects.status', FileObjectStatus::Ready->value)->where('file_objects.scan_status', ScanStatus::Clean->value)
             // Výsledek kontroly zapíše čas do objektu, nahrání (i obsahu už zkontrolovaného dřív) do souboru.
             ->when($changedAfter, fn ($query) => $query->whereRaw('greatest(files.updated_at, file_objects.updated_at) > ?', [$changedAfter]))

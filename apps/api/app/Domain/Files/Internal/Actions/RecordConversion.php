@@ -8,38 +8,47 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Files\Events\FileConversionFailed;
+use App\Domain\Files\FileObjectStatus;
+use App\Domain\Files\Origin;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * Výsledek převodu obrázku na JPEG (#1961): převedený soubor vedle originálu, nebo selhání s jednou událostí.
- * Výsledek je konečný; další zápis (opakovaný job, pozdní selhání po úspěchu) nic nezmění.
+ * Výsledek převodu obrázku na JPEG (#1961). Úspěch: soubor dál vede na obsah JPEG, který job uložil jako dočasný
+ * systémový soubor téhož předmětu a třídy uchování (`$jpegFileId`); ten se tu zruší a původní obsah, na který
+ * už nic nevede, přejde do výmazu (rozhodnutí zakladatele 13. 12.: po převodu zůstane jen JPEG). Jeho fyzické
+ * smazání dokončí volající, po pádu obnova (`files:recover`, `deleted_file_id` = zrušený dočasný soubor).
+ * Selhání (`null`): originál zůstane, jedna událost. Výsledek je konečný; další zápis nic nezmění.
  */
 final readonly class RecordConversion implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
-    /** @param  string|null  $convertedFileId  `null` = převod selhal */
-    public function __construct(public string $fileId, public ?string $convertedFileId) {}
+    /** @param  string|null  $jpegFileId  `null` = převod selhal */
+    public function __construct(public string $fileId, public ?string $jpegFileId) {}
 
+    /** @return array{released?: string} `released` = ID zrušeného dočasného souboru, je-li původní obsah ve výmazu */
     public function handle(ActionContext $context): array
     {
         $file = DB::table('files')->where('id', $this->fileId)->lockForUpdate()->first();
         if ($file === null) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
-        if ($file->converted_file_id !== null || $file->conversion_failed_at !== null) {
-            return [];
+        $jpeg = $this->jpegFileId === null ? null : DB::table('files')->where('id', $this->jpegFileId)->lockForUpdate()->first();
+        if ($this->jpegFileId !== null && ($jpeg === null || $jpeg->origin !== Origin::System->value
+            || [$jpeg->subject_type, $jpeg->subject_id, $jpeg->retention_class] !== [$file->subject_type, $file->subject_id, $file->retention_class])) {
+            throw new LogicException('Převedený obsah musí být systémový soubor téhož předmětu a třídy uchování.');
         }
-        if ($this->convertedFileId !== null) {
-            $sameSubject = DB::table('files')->where('id', $this->convertedFileId)
-                ->where('subject_type', $file->subject_type)->where('subject_id', $file->subject_id)->exists();
-            if (! $sameSubject) {
-                throw new LogicException('Převedený soubor musí patřit ke stejnému předmětu jako originál.');
-            }
-            DB::table('files')->where('id', $this->fileId)->update(['converted_file_id' => $this->convertedFileId, 'updated_at' => now()]);
+        if ($jpeg !== null) {
+            DB::table('files')->where('id', $this->jpegFileId)->delete();
+        }
+        if ($file->converted_at !== null || $file->conversion_failed_at !== null) {
+            return $jpeg === null ? [] : self::release((string) $jpeg->object_id, (string) $jpeg->id);
+        }
+        if ($jpeg !== null) {
+            DB::table('files')->where('id', $this->fileId)->update(['object_id' => $jpeg->object_id, 'converted_at' => now(), 'updated_at' => now()]);
 
-            return [];
+            return self::release((string) $file->object_id, (string) $jpeg->id);
         }
         DB::table('files')->where('id', $this->fileId)->update(['conversion_failed_at' => now(), 'updated_at' => now()]);
         if (! is_string($file->subject_type) || ! is_string($file->subject_id)) {
@@ -50,5 +59,23 @@ final readonly class RecordConversion implements Action, ConcernsNoCustomer, Con
         ]);
 
         return [];
+    }
+
+    /**
+     * Obsah, na který už žádný soubor nevede, přejde do výmazu jako u posledního souboru ({@see DeleteFile});
+     * `$goneFileId` je zrušený dočasný soubor, podle kterého výmaz dokončí volající nebo obnova.
+     *
+     * @return array{released?: string}
+     */
+    private static function release(string $objectId, string $goneFileId): array
+    {
+        if (DB::table('files')->where('object_id', $objectId)->exists()) {
+            return [];
+        }
+        DB::table('file_objects')->where('id', $objectId)->update([
+            'status' => FileObjectStatus::Deleting->value, 'deleted_file_id' => $goneFileId, 'recovery_attempts' => 0, 'recovery_after' => null, 'updated_at' => now(),
+        ]);
+
+        return ['released' => $goneFileId];
     }
 }

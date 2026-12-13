@@ -6,14 +6,17 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
+use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rules\RuleTarget;
+use App\Support\Time\IsoTimeRange;
 
 /**
  * Člověk přes svou místnost: kdo to je a jeho otevřené zakázky, jak je zná řemeslník (i ty, které
@@ -48,9 +51,9 @@ final readonly class RoomDossier implements DossierSubject
                     'has_contact' => $person->hasContact(),
                     // Zákaz kontaktu (#1038): zákazník nechce zprávy od Báry, Hlídač mu zprávu nenavrhuje.
                     'contact_refused' => $person->contact_refused,
-                    // Stížnost u poskytovatele (#1594): člověk označil zprávu od nás na tomto druhu kontaktu jako spam,
-                    // tam už nic neodejde a `has_contact` ho nepočítá. Bez stížnosti klíč chybí.
-                    ...(($complained = $person->complainedTypes()) === [] ? [] : ['spam_complaints' => $complained]),
+                    // Stížnost u poskytovatele (#1594): člověk označil zprávu od nás na tomto kontaktu jako spam, tam už
+                    // nic neodejde a `has_contact` ho nepočítá. Čas stížnosti, ať Bára nehlásí starou znovu. Bez stížnosti klíč chybí.
+                    ...(($complaints = $this->complaints($person)) === [] ? [] : ['spam_complaints' => $complaints]),
                 ],
                 'open_jobs' => $this->openJobs($person?->id),
             ],
@@ -63,6 +66,21 @@ final readonly class RoomDossier implements DossierSubject
             'memory' => $person === null ? [] : [new Touched(MemorySubject::Person, $person->id)],
             'rule_target' => $target,
         ];
+    }
+
+    /**
+     * Stížnosti člověka jako `{type, at}`, čas v pásmu firmy (jako jinde ve složce).
+     *
+     * @return list<array{type: string, at: string}>
+     */
+    private function complaints(Person $person): array
+    {
+        $timezone = Company::current()->timezone;
+
+        return array_values(array_filter($person->complainedIdentifiers()->map(fn (PersonIdentifier $identifier): ?array => $identifier->complained_at === null ? null : [
+            'type' => $identifier->type,
+            'at' => IsoTimeRange::instantIn($identifier->complained_at, $timezone),
+        ])->all()));
     }
 
     /**

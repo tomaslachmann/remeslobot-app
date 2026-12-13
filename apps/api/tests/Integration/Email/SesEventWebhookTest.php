@@ -15,6 +15,8 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -361,6 +363,17 @@ it('bez nastaveného tématu nepřijme nic', function () {
     expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent);
 });
 
+it('certifikát za přesměrováním zprávu nepustí: přesměrování se nesleduje', function () {
+    $message = sesDispatched($this->company);
+    $redirected = 'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-eeee.pem';
+    Http::fake([$redirected => Http::response('', 302, ['Location' => 'https://evil.example/cert.pem']), 'https://evil.example/*' => Http::response(sesKeys()['certificate'])]);
+
+    sesNotify($this, sesEvent('Delivery', $message), ['SigningCertURL' => $redirected])->assertUnauthorized();
+
+    Http::assertNotSent(fn (ClientRequest $request) => str_starts_with($request->url(), 'https://evil.example/'));
+    expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent);
+});
+
 it('certifikát, který nejde stáhnout, zprávu nepustí; mimo adresu SNS se nesahá', function () {
     $message = sesDispatched($this->company);
     $missing = 'https://sns.eu-central-1.amazonaws.com/SimpleNotificationService-ffff.pem';
@@ -415,13 +428,16 @@ it('po stížnosti má složka místnosti fakt o stížnosti a zablokovaná adre
     $who = fn (): array => Dossiers::of($this->company, CueSubject::ROOM, $message->room_id)['who']['person'];
     $before = $who();
 
+    // Čas stížnosti ve složce je v pásmu firmy (Praha), ať Bára pozná novou stížnost od staré.
+    Carbon::setTestNow($complainedAt = CarbonImmutable::parse('2026-12-13 09:30:00', 'UTC'));
+    CarbonImmutable::setTestNow($complainedAt);
     sesNotify($this, sesEvent('Complaint', $message, sesComplaint()))->assertNoContent();
     $after = $who();
     // Zbývá jen zablokovaný e-mail: telefon odebraný mimo aplikaci.
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $person)->where('type', 'phone')->delete();
 
     expect($before)->not->toHaveKey('spam_complaints')->and($before['has_contact'])->toBeTrue()
-        ->and($after['spam_complaints'] ?? null)->toBe(['email'])->and($after['has_contact'])->toBeTrue()
+        ->and($after['spam_complaints'] ?? null)->toBe([['type' => 'email', 'at' => '2026-12-13T10:30:00+01:00']])->and($after['has_contact'])->toBeTrue()
         ->and($who()['has_contact'])->toBeFalse();
 });
 

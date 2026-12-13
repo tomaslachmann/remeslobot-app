@@ -121,18 +121,18 @@ final class Person extends Model
      */
     public function reachableIdentifiers(): Collection
     {
-        return $this->identifiers->filter(fn (PersonIdentifier $identifier) => $identifier->getAttribute('complained_at') === null)->values();
+        return $this->identifiers->filter(fn (PersonIdentifier $identifier) => $identifier->complained_at === null)->values();
     }
 
     /**
-     * Druhy identifikátorů, na které si člověk stěžoval u poskytovatele jako na spam (#1594), bez opakování.
+     * Identifikátory, na které si člověk stěžoval u poskytovatele jako na spam (#1594), od nejstarší stížnosti.
      * Hromadně načti `identifiers` předem.
      *
-     * @return list<string>
+     * @return Collection<int, PersonIdentifier>
      */
-    public function complainedTypes(): array
+    public function complainedIdentifiers(): Collection
     {
-        return array_values(array_unique(array_map(fn (PersonIdentifier $identifier) => $identifier->type, $this->identifiers->diff($this->reachableIdentifiers())->all())));
+        return $this->identifiers->diff($this->reachableIdentifiers())->sortBy(fn (PersonIdentifier $identifier) => $identifier->complained_at?->getTimestamp())->values();
     }
 
     /**

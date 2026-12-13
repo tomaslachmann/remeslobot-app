@@ -45,7 +45,7 @@ final readonly class RecordIdentifierComplaint implements Action, ConcernsCustom
             throw new Rejection('system_required', 'Stížnost příjemce zapisuje jen systém z ověřeného webhooku poskytovatele.');
         }
         $identifier = LockedAggregate::find(PersonIdentifier::class, $this->identifierId);
-        $changed = $identifier->getAttribute('complained_at') === null;
+        $changed = $identifier->complained_at === null;
 
         if ($changed) {
             $identifier->forceFill(['complained_at' => now()])->save();

@@ -150,7 +150,7 @@ it.each([
 it('celý náhled ukáže v kartě viditelné tlačítko i podržení položky: údaje odběratele, účet a součty, nic podruhé', async () => {
   const warning = 'Na faktuře bude chybět údaj o zápisu v rejstříku.';
   const card = await showCard(withPreview((preview) => ({ ...preview, warnings: [{ code: 'registry_entry_missing', reason: warning }], bank_account: { number: '123456789/0100', iban: 'CZ6501000000000123456789' } })));
-  const preview = ['Odběratel', 'Dlouhá 12, 110 00 Praha', 'Bankovní účet', 'Účet', '123456789/0100', 'IBAN', 'CZ65 0100 0000 0001 2345 6789', 'Základ', '9 400 Kč', 'DPH celkem', 'Celkem'];
+  const preview = ['Odběratel', 'Dlouhá 12, 110 00 Praha', 'Bankovní účet', 'Účet', '123456789/0100', 'IBAN', 'CZ65 0100 0000 0001 2345 6789', 'Základ', '9 400 Kč', 'DPH celkem'];
   expect(shownOf(card)).not.toContain('123456789/0100');
   const before = shownOf(card);
 

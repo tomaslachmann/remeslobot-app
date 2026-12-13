@@ -4,10 +4,10 @@ namespace App\Domain\HandoverProtocols\Pdf;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Documents\Rendering\RenderedPdfFile;
+use App\Domain\Documents\Rendering\StoredPdf;
 use App\Domain\Files\Files;
 use App\Domain\Files\Subjects\Job\JobSubject;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,10 +31,7 @@ final readonly class RenderedHandoverPdf
      */
     public static function ready(array $protocolIds): array
     {
-        return $protocolIds === [] ? [] : array_values(array_filter(
-            DB::table('handover_protocol_renders')->whereIn('protocol_id', $protocolIds)->pluck('protocol_id')->all(),
-            is_string(...),
-        ));
+        return StoredPdf::ready('handover_protocol_renders', 'protocol_id', $protocolIds);
     }
 
     /** `null`, když PDF není (zatím) k přečtení. */
@@ -51,12 +48,7 @@ final readonly class RenderedHandoverPdf
         if ($render === null || ! is_string($render->file_id) || ! is_string($render->job_id)) {
             return null;
         }
-        try {
-            $stream = $this->files->read($reader, $render->file_id, (new JobSubject)->name(), $render->job_id);
-        } catch (ModelNotFoundException) {
-            return null;
-        }
 
-        return new RenderedPdfFile($stream, 'predavaci-protokol-'.strtolower($protocolId).'.pdf');
+        return StoredPdf::open($this->files, $reader, $render->file_id, (new JobSubject)->name(), $render->job_id, 'predavaci-protokol-'.strtolower($protocolId).'.pdf');
     }
 }

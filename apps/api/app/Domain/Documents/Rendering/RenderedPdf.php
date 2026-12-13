@@ -8,7 +8,6 @@ use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -31,10 +30,7 @@ final readonly class RenderedPdf
      */
     public static function ready(array $documentIds): array
     {
-        return $documentIds === [] ? [] : array_values(array_filter(
-            DB::table('document_renders')->whereIn('document_id', $documentIds)->pluck('document_id')->all(),
-            is_string(...),
-        ));
+        return StoredPdf::ready('document_renders', 'document_id', $documentIds);
     }
 
     /** `null`, když PDF není (zatím) k přečtení. */
@@ -49,12 +45,7 @@ final readonly class RenderedPdf
         if ($render === null) {
             return null;
         }
-        try {
-            $stream = $this->files->read($reader, $render[0], DocumentSubject::NAME, $documentId);
-        } catch (ModelNotFoundException) {
-            return null;
-        }
 
-        return new RenderedPdfFile($stream, $render[1].'.pdf');
+        return StoredPdf::open($this->files, $reader, $render[0], DocumentSubject::NAME, $documentId, $render[1].'.pdf');
     }
 }

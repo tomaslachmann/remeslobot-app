@@ -114,7 +114,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
             throw new Rejection(self::CODE, 'Doklad nepatří zákazníkovi, u kterého karta vzniká.');
         }
         if (! is_array($input['preview']) || ! DocumentCardPreview::matches($input['preview'], $this->previewOf($document))) {
-            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s dokladem.');
+            throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s dokladem.');
         }
     }
 
@@ -131,6 +131,10 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     /**
      * Pošle doklad znovu pod klíčem karty. Zpráva běží v uloženém bodě ({@see IssuedDocumentMessage::resend()}); když
      * neodejde, vrátí odmítnutí s kódem a důvodem z výsledku zprávy (opakované provedení vrátí týž).
+     *
+     * Znění zprávy z karty (`preview.message`) se při souhlasu nesrovnává: ověřilo se při vzniku karty a tady se zpráva
+     * vykreslí znovu z aktuální šablony, persony a časového pásma firmy. Změna některé z nich mezi kartou a souhlasem
+     * pošle aktuální znění (rozhodnutý okraj, zakladatel 13. 12. 2026); částku a platnost hlídá neměnnost dokladu.
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
@@ -176,14 +180,14 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     }
 
     /**
-     * Položky a součty vystaveného dokladu pro kartu, ať je vidět, co odejde (#1532); doklad se nemění, takže karta
+     * Položky, součty a znění zprávy vystaveného dokladu pro kartu, ať je vidět, co odejde (#1532, #2011); doklad se nemění, takže karta
      * nemá verzi.
      *
      * @return array<string, mixed>
      */
     public function previewOf(Document $document): array
     {
-        return DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document));
+        return [...DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document)), 'message' => $this->message->wording($document)];
     }
 
     /**

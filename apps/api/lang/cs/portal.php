@@ -1,6 +1,6 @@
 <?php
 
-// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274), vystaveného dokladu (#278), podepsaného předávacího protokolu (#1579; odkaz na PDF a „připravuje se“ sdílí s dokladem). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274), vystaveného dokladu (#278), podepsaného předávacího protokolu (#1579; odkaz na PDF a „připravuje se“ sdílí s dokladem; odkaz na PDF nabídky #2009 je totéž `portal.document.pdf`, „připravuje se“ u nabídky není). Karta podle stavu termínu, skončený termín podle stavu a důvodu
 // konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.

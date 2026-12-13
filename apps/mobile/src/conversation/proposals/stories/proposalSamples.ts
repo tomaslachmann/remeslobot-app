@@ -102,8 +102,8 @@ export const invoiceProposal = ({ estimated = false, channel = 'sms' as string |
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });
 
-/** Položky a součty z náhledu karty nabídky a opětovného poslání (`DocumentCardPreview` na serveru): plátce, 21 %, 9 075 Kč. */
-const documentPreview = (estimated: boolean, recipient: string) => ({
+/** Položky, součty a znění zprávy z náhledu karty nabídky a opětovného poslání (`DocumentCardPreview` na serveru): plátce, 21 %, 9 075 Kč. */
+const documentPreview = (estimated: boolean, recipient: string, message: string) => ({
   payable: 907500,
   recipient,
   lines: [
@@ -115,6 +115,7 @@ const documentPreview = (estimated: boolean, recipient: string) => ({
   vat: 157500,
   total: 907500,
   cash_rounding: 0,
+  message,
 });
 
 /** Karta „Poslat nabídku?“ (#1531, #1532) ve tvaru vstupu `send_quote` ze serveru; `estimated`: u pokládky je sazba DPH jen odhad. */
@@ -125,7 +126,7 @@ export const quoteProposal = ({ estimated = false } = {}): ProposalOf<'approval'
   requires_signature: true,
   payload: {
     text: 'Poslat nabídku na 9 075 Kč s DPH (Jana Nováková, +420 777 000 111) s platností do 27. prosince zákazníkovi SMS?',
-    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111') } } },
+    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111', 'Posílám vám nabídku na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]') } } },
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });
@@ -137,7 +138,7 @@ export const resendDocumentProposal = (): ProposalOf<'approval'> => ({
   type: 'approval',
   payload: {
     text: 'Poslat zákazníkovi znovu fakturu 2026000012 (Jan Novák) SMS?',
-    command: { type: 'resend_document', input: { document_id: '0193a3c4-0000-7000-8000-0000000000b1', channel: 'sms', preview: documentPreview(false, 'Jan Novák') } },
+    command: { type: 'resend_document', input: { document_id: '0193a3c4-0000-7000-8000-0000000000b1', channel: 'sms', preview: documentPreview(false, 'Jan Novák', 'Posílám vám fakturu na 9 075 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: [odkaz do portálu]') } },
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });

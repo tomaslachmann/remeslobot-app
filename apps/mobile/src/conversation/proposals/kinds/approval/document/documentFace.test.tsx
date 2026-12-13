@@ -86,3 +86,39 @@ it('potvrzovací list před podpisem ukáže totéž co karta: větu, položky a
   expect(shown).toEqual(expect.arrayContaining(['Pokládka vinylu', 'Doprava', 'Cena nabídky', '9 075 Kč', 'Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.']));
   expect(buttonNamed(sheet, 'Podepsat a schválit')).toBeDefined();
 });
+
+const quoteMessage = 'Posílám vám nabídku na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]';
+const invoiceMessage = 'Posílám vám fakturu na 9 075 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: [odkaz do portálu]';
+
+it('karta nabídky i opětovného poslání ukáže znění zprávy, která zákazníkovi odejde, přesně jak ho dal server', async () => {
+  expect(shownOf(await showCard(quoteProposal()))).toEqual(expect.arrayContaining(['Zpráva zákazníkovi', quoteMessage]));
+  expect(shownOf(await showCard(resendDocumentProposal()))).toEqual(expect.arrayContaining(['Zpráva zákazníkovi', invoiceMessage]));
+});
+
+it('znění zprávy ukáže i potvrzovací list před podpisem', async () => {
+  const sheet = await renderNative(<SignatureSheet proposal={quoteProposal()} reader={null} onConfirm={() => undefined} onClose={() => undefined} />);
+
+  expect(shownOf(sheet)).toEqual(expect.arrayContaining(['Zpráva zákazníkovi', quoteMessage]));
+});
+
+it.each([
+  ['bez znění (karta staršího tvaru)', (preview: ProposalAnswer) => Object.fromEntries(Object.entries(preview).filter(([key]) => key !== 'message'))],
+  ['znění null (zpráva bez kanálu neodejde)', (preview: ProposalAnswer) => ({ ...preview, message: null })],
+  ['prázdné znění', (preview: ProposalAnswer) => ({ ...preview, message: '' })],
+])('%s: karta nadpis zprávy ani prázdné místo neukáže a schválit jde', async (_, change) => {
+  const card = await showCard(withPreview(quoteProposal(), change));
+
+  expect(shownOf(card)).not.toContain('Zpráva zákazníkovi');
+  expect(shownOf(card)).toContain('Cena nabídky');
+  expect(approveOf(card)?.props.accessibilityState).toMatchObject({ disabled: false });
+});
+
+it('součet je v kartě jednou: celý náhled neopakuje „Celkem“, když je stejné jako cena nabídky', async () => {
+  const card = await showCard(quoteProposal());
+  await tap(buttonNamed(card, 'Celý náhled'));
+  const shown = shownOf(card);
+
+  expect(shown).toEqual(expect.arrayContaining(['Základ', 'DPH celkem']));
+  expect(shown).not.toContain('Celkem');
+  expect(shown.filter((text) => text === '9 075 Kč')).toHaveLength(1);
+});

@@ -115,6 +115,10 @@ final readonly class Receipts
             return ['status' => self::SCANNING];
         }
         $photo = $this->files->image($actor, $fileId);
+        // Formát, který model neumí (HEIC), se po kontrole virů převádí na JPEG (#1961): do té doby se ještě zpracovává.
+        if ($photo === null && CompanyContext::run($company, fn (): bool => StoredFiles::awaitsConversion($fileId))) {
+            return ['status' => self::SCANNING];
+        }
         $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($linked !== null) {
             // Zrušený náklad (#1544): jeho doklad z věty jde jen odpojit (a doložit k platnému nákladu), jinak se nic nemění.

@@ -17,7 +17,9 @@ use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ConvertImageFile;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\ScanStatus;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -301,6 +303,20 @@ it('zákazník, systém ani fotka, kterou model neumí, se k modelu nedostanou',
         ->and(fn () => app(Files::class)->image(Actor::system($company->id), receiptPhoto($company)))->toThrow(ModelNotFoundException::class)
         ->and($fake->prompts())->toBe([])
         ->and(CompanyActions::count($company, 'costs'))->toBe(0);
+});
+
+it('účtenka HEIC čtená po čisté kontrole, ale před převodem na JPEG, se ještě zpracovává; po selhání převodu ji model neumí', function () {
+    [$company, $owner] = receiptOwner();
+    $heic = app(Files::class)->storeIncoming(Actor::system($company->id), FileFixtures::stream((string) file_get_contents(base_path('tests/Fixtures/Files/photo.heic'))), 'company', $company->id, 'communication');
+    app(Files::class)->recordScan(Actor::system($company->id), $heic, ScanStatus::Clean);
+    $fake = FakeModel::swap([receiptReply()]);
+
+    $beforeConversion = app(Receipts::class)->read($owner, $heic, ($this->request)());
+    (new ConvertImageFile($company->id, $heic))->failed(new RuntimeException('výpadek'));
+
+    expect($beforeConversion)->toBe(['status' => Receipts::SCANNING])
+        ->and(app(Receipts::class)->read($owner, $heic, ($this->request)()))->toBe(['status' => Receipts::UNSUPPORTED_IMAGE])
+        ->and($fake->prompts())->toBe([]);
 });
 
 it('akce nezaloží k téže fotce druhý náklad: vrátí cost_exists s prvním nákladem', function () {

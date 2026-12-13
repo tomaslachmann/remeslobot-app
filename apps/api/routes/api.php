@@ -34,8 +34,10 @@ use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
+use App\Http\Controllers\Webhooks\SesEventController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\Controllers\Webhooks\VonageMessageStatusController;
+use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
@@ -194,3 +196,9 @@ Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEB
     // Doručenky (#1034): idempotentní a monotónní (starší stav nepřepíše novější), viz `DeliveryReceipts`.
     Route::post('/messages/status', VonageMessageStatusController::class)->name('webhooks.vonage.messages.status');
 });
+
+// Události e-mailu z Amazon SES přes SNS (#1594): veřejná adresa s limitem podle adresy, pak projde jen podepsaná
+// zpráva tématu událostí SES, jinak 401 bez zápisu (`VerifySnsSignature`). Opakování zastaví idempotenční klíče
+// `DeliveryReceipts` a stížnosti, starší stav nepřepíše novější.
+Route::post('/webhooks/ses/events', SesEventController::class)
+    ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifySnsSignature::class])->name('webhooks.ses.events');

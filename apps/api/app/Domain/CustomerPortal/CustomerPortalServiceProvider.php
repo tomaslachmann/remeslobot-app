@@ -15,6 +15,8 @@ use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
+use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpened;
+use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
 use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
@@ -49,7 +51,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
     {
         $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class], self::STEPS);
         PortalSteps::bind($this->app, self::STEPS);
-        $this->app->tag([DocumentOpening::class], self::OPENINGS);
+        $this->app->tag([DocumentOpening::class, QuoteOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
         $this->app->tag([PortalDocuments::class, PortalHandovers::class], self::PDFS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
@@ -57,7 +59,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);
-        $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class, QuoteOpened::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

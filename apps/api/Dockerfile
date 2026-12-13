@@ -5,9 +5,14 @@ FROM php:8.5-cli
 
 # poppler-utils (`pdfinfo`, `pdftotext`, `pdfdetach`): testy čtou vyrenderované PDF dokladu (#1448).
 # xz-utils: rozbalení Typstu níž.
+# Převod nahraných obrázků na JPEG pro PDF (#1961, schválil zakladatel 12. 12. 2026): `heif-dec` z libheif-examples
+# dekóduje HEIC z iPhonu, rozšíření gd (JPEG, PNG, WebP) zmenší a zakóduje výsledek. Bez doporučených balíčků
+# (kodéry x265 a aom převod nepotřebuje, jen dekodér libde265).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git unzip libpq-dev libicu-dev libzip-dev poppler-utils xz-utils \
- && docker-php-ext-install pdo_pgsql intl zip bcmath pcntl \
+    libheif-examples libjpeg62-turbo-dev libpng-dev libwebp-dev \
+ && docker-php-ext-configure gd --with-jpeg --with-webp \
+ && docker-php-ext-install pdo_pgsql intl zip bcmath pcntl gd \
  && rm -rf /var/lib/apt/lists/*
 
 # Typst renderuje PDF/A-3 dokladů (#272, #1448): statická binárka z GitHub Releases pro architekturu

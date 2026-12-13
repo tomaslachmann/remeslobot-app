@@ -85,8 +85,13 @@ final class ConvertImageFile implements ShouldQueue
                 }
             }
             $system = Actor::system($this->companyId);
-            $converted = null;
-            if ($jpeg !== null) {
+            if ($jpeg === null) {
+                $this->record($actions, $deletion, new RecordConversion($this->fileId, null), $file['sha256']);
+
+                return;
+            }
+            // Zámek výsledku: souběžné převody téhož snímku (HEIC a PNG dají týž JPEG) by sdílely jeden dočasný soubor.
+            SessionLock::run('file_conversion_result', $this->companyId.':'.hash('sha256', $jpeg), function () use ($files, $actions, $deletion, $system, $file, $jpeg): void {
                 $stream = fopen('php://temp', 'w+b') ?: throw new RuntimeException('Dočasný stream nelze vytvořit.');
                 fwrite($stream, $jpeg);
                 rewind($stream);
@@ -95,14 +100,31 @@ final class ConvertImageFile implements ShouldQueue
                 } finally {
                     fclose($stream);
                 }
-            }
-            // Pod zámkem obsahu originálu jako výmaz souboru: souběžné nahrání téhož obsahu nenaváže na obsah, který se maže.
-            SessionLock::run('file_io', $this->companyId.':'.$file['sha256'], function () use ($actions, $deletion, $system, $converted): void {
-                $released = $actions->run($system, new RecordConversion($this->fileId, $converted))->data['released'] ?? null;
-                if (is_string($released)) {
-                    $deletion->delete($system, $released);
+                try {
+                    $this->record($actions, $deletion, new RecordConversion($this->fileId, $converted), $file['sha256']);
+                } catch (Throwable $e) {
+                    // Dočasný soubor nesmí zůstat, ani když pokusy dojdou; opakování JPEG uloží znovu.
+                    $this->record($actions, $deletion, new RecordConversion($this->fileId, $converted, discard: true), hash('sha256', $jpeg));
+                    throw $e;
                 }
             });
+        });
+    }
+
+    /**
+     * Zápis výsledku pod zámkem obsahu `$sha256`, jako výmaz souboru: souběžné nahrání téhož obsahu nenaváže
+     * na obsah, který se maže. Obsah, který zápis uvolnil, hned smaže z úložiště.
+     *
+     * @throws FileRejected
+     */
+    private function record(Actions $actions, FileDeletion $deletion, RecordConversion $conversion, string $sha256): void
+    {
+        $system = Actor::system($this->companyId);
+        SessionLock::run('file_io', $this->companyId.':'.$sha256, function () use ($actions, $deletion, $system, $conversion): void {
+            $released = $actions->run($system, $conversion)->data['released'] ?? null;
+            if (is_string($released)) {
+                $deletion->delete($system, $released);
+            }
         });
     }
 

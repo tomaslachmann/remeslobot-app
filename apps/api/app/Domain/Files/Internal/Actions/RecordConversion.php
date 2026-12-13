@@ -20,12 +20,14 @@ use LogicException;
  * systémový soubor téhož předmětu a třídy uchování (`$jpegFileId`); ten se tu zruší a původní obsah, na který
  * už nic nevede, přejde do výmazu (rozhodnutí zakladatele 13. 12.: po převodu zůstane jen JPEG). Jeho fyzické
  * smazání dokončí volající, po pádu obnova (`files:recover`, `deleted_file_id` = zrušený dočasný soubor).
- * Selhání (`null`): originál zůstane, jedna událost. Výsledek je konečný; další zápis nic nezmění.
+ * Převedený soubor si drží otisk původního obsahu (`original_sha256`): opakované nahrání téhož originálu vrátí
+ * týž soubor ({@see ReserveFile}). Selhání (`null`): originál zůstane, jedna událost. Výsledek je konečný; další
+ * zápis nic nezmění. `$discard`: pokus po uložení JPEG spadl, jen se zruší dočasný soubor (opakování ho uloží znovu).
  */
 final readonly class RecordConversion implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** @param  string|null  $jpegFileId  `null` = převod selhal */
-    public function __construct(public string $fileId, public ?string $jpegFileId) {}
+    public function __construct(public string $fileId, public ?string $jpegFileId, public bool $discard = false) {}
 
     /** @return array{released?: string} `released` = ID zrušeného dočasného souboru, je-li původní obsah ve výmazu */
     public function handle(ActionContext $context): array
@@ -35,6 +37,9 @@ final readonly class RecordConversion implements Action, ConcernsNoCustomer, Con
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $jpeg = $this->jpegFileId === null ? null : DB::table('files')->where('id', $this->jpegFileId)->lockForUpdate()->first();
+        if ($this->discard && $jpeg === null) {
+            return [];
+        }
         if ($this->jpegFileId !== null && ($jpeg === null || $jpeg->origin !== Origin::System->value
             || [$jpeg->subject_type, $jpeg->subject_id, $jpeg->retention_class] !== [$file->subject_type, $file->subject_id, $file->retention_class])) {
             throw new LogicException('Převedený obsah musí být systémový soubor téhož předmětu a třídy uchování.');
@@ -47,11 +52,14 @@ final readonly class RecordConversion implements Action, ConcernsNoCustomer, Con
         if ($jpeg !== null) {
             DB::table('files')->where('id', $this->jpegFileId)->delete();
         }
-        if ($file->converted_at !== null || $file->conversion_failed_at !== null) {
+        if ($this->discard || $file->converted_at !== null || $file->conversion_failed_at !== null) {
             return is_string($jpegObject) ? self::release($jpegObject, $this->jpegFileId) : [];
         }
         if (is_string($jpegObject)) {
-            DB::table('files')->where('id', $this->fileId)->update(['object_id' => $jpegObject, 'converted_at' => now(), 'updated_at' => now()]);
+            DB::table('files')->where('id', $this->fileId)->update([
+                'object_id' => $jpegObject, 'converted_at' => now(), 'updated_at' => now(),
+                'original_sha256' => DB::table('file_objects')->where('id', $original)->value('sha256'),
+            ]);
 
             return self::release($original, $this->jpegFileId);
         }

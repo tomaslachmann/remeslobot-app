@@ -371,7 +371,7 @@ it('PDF ani systémový soubor se nepřevádí; mez paměti PHP se po převodu v
         ->and(($this->failures)())->toBe([]);
 });
 
-it('obsah souboru jde vyměnit jen jednou, spolu se zápisem převodu; jinak identita zůstává neměnná', function () {
+it('obsah souboru a otisk originálu jdou vyměnit jen jednou, spolu se zápisem převodu; jinak identita zůstává neměnná', function () {
     Queue::fake([ConvertImageFile::class]);
     $id = ($this->upload)(conversionEncoded(conversionImage(10, 10), 'png'));
     $original = ($this->row)($id)['object_id'];
@@ -389,9 +389,12 @@ it('obsah souboru jde vyměnit jen jednou, spolu se zápisem převodu; jinak ide
         }
     });
 
-    expect(fn () => $update(['object_id' => $target]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit');
-    $update(['object_id' => $target, 'converted_at' => now()]);
+    expect(fn () => $update(['object_id' => $target]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit')
+        ->and(fn () => $update(['original_sha256' => str_repeat('a', 64)]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit')
+        ->and(fn () => $update(['object_id' => $target, 'converted_at' => now()]))->toThrow(QueryException::class, 'files_original_check');
+    $update(['object_id' => $target, 'converted_at' => now(), 'original_sha256' => str_repeat('a', 64)]);
     expect(($this->row)($id)['object_id'])->toBe($target)
         ->and(fn () => $update(['object_id' => $original, 'converted_at' => now()->addMinute()]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit')
-        ->and(fn () => $update(['converted_at' => null]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit');
+        ->and(fn () => $update(['converted_at' => null]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit')
+        ->and(fn () => $update(['original_sha256' => str_repeat('b', 64)]))->toThrow(QueryException::class, 'Identitu souboru nelze měnit');
 });

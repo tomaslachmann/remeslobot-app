@@ -10,6 +10,7 @@ use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -57,8 +58,8 @@ final class Outbound
 
     public static function registerTestModules(): void
     {
-        app()->bind('test.transport.email', fn () => new TestTransport('email'));
-        app()->tag(['test.transport.email'], RoomsServiceProvider::TRANSPORTS);
+        // Místo odeslání e-mailu přes falešný ovladač testovací poskytovatel, kterým test řídí výsledek.
+        app()->bind(EmailTransport::class, fn () => new TestTransport('email'));
         app()->tag([PaidRecheck::class], RoomsServiceProvider::RECHECKS);
         app()->tag([ReminderTemplate::class, VisitTemplate::class], RoomsServiceProvider::TEMPLATES);
         TestTransport::reset();

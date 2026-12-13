@@ -83,9 +83,7 @@ final readonly class CustomerDelivery
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
-        // Vrácení přiřazení mohlo přijít až během zařazení; slib „rovnou odpověděla“ pak neplatí.
-        $this->stopped($actor, $turn, $callKey, $outcome);
-
+        // Zpráva řemeslníkovi „rovnou odpověděla“ po chybě nevznikne: jádro tahu ji zakládá až po předání (#1614).
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
     }
 
@@ -126,7 +124,7 @@ final readonly class CustomerDelivery
         return $outcome;
     }
 
-    /** Přestal tah platit? Pak se stáhne i karta nebo zpráva „rovnou odpověděla“, kterou volání založilo. */
+    /** Přestal tah platit? Pak se stáhne i karta, kterou volání založilo; zpráva „rovnou odpověděla“ po chybě předání nevznikne. */
     private function stopped(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): bool
     {
         if (! app(TurnStop::class)->applies($turn)) {

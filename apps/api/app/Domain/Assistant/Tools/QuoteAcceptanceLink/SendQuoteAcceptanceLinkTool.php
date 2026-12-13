@@ -16,11 +16,9 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -30,17 +28,18 @@ use App\Support\Tenancy\CompanyContext;
  * potvrzuje tam ({@see QuoteAcceptLinkTemplate}); řemeslník dostane zprávu ({@see PendingNotice}). Nabídka se sama nepřijme:
  * přijme ji jen zákazník přes odkaz (`AcceptQuote`). Že ji zákazník bere, pozná model (ADR 0041), ne kód.
  *
- * Zakázku najde {@see QuoteToAccept} mezi otevřenými zakázkami zákazníka místnosti, `job_id` od modelu jen vybírá mezi
- * nimi. Odkaz je tentýž, který zákazník dostal se zprávou o nabídce ({@see QuoteSentMessage::sentLink()}): parťák na
- * straně zákazníka nový odkaz vydat nesmí (`IssuePortalLink` je „zákazník nikdy“). Zpráva je odpověď tahu místo
+ * Zakázku a odkaz najde {@see QuoteToAccept::link()} mezi otevřenými zakázkami zákazníka místnosti, `job_id` od modelu jen
+ * vybírá mezi nimi. Odkaz je tentýž, který zákazník dostal se zprávou o nabídce: parťák na straně zákazníka nový odkaz
+ * vydat nesmí (`IssuePortalLink` je „zákazník nikdy“). Zpráva je odpověď tahu místo
  * `reply_customer`: pošle ji režim ({@see CustomerDelivery}) pod klíčem z klíče volání a tah jí končí, jako šablonou
  * předání. Když odkaz poslat nejde (žádná, stažená, prošlá či přijatá nabídka, odkaz neodešel nebo neplatí, „mluvím jen
  * já“, odpověď v tahu už odešla), nic neodejde a model dostane pravdivý důvod a radu.
  *
  * Zprávu řemeslníkovi nástroj jen přiloží ({@see PendingNotice}); založí ji jádro tahu až po předání, když šablona
  * opravdu odešla (review #1964 S1): šablonu, kterou režim nepošle (zastavený tah, odmítnutí, odpověď už odešla),
- * řemeslník jako odcházející nečte. Když zákazník chce v téže zprávě i něco dalšího, odpoví Bára běžně přes
- * `reply_customer` a nástroj nevolá (zakladatel 12. 12. 2026); odkaz jako součást její odpovědi řeší TODO(#1965).
+ * řemeslník jako odcházející nečte. Když zákazník chce v téže zprávě i něco dalšího, odpoví Bára přes `reply_customer`
+ * a nástroj nevolá; odkaz dá do své odpovědi tvrzením `quote_acceptance_link` (zakladatel 12. 12. 2026: „Odkaz v odpovědi
+ * Báry (Doporučeno)“, #1965), které najde zakázku a odkaz stejně jako nástroj.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`): zprávu řemeslníkovi zakládá jádro, odpověď zákazníkovi
  * posílá režim jako každou odpověď tahu. Navazující tah ho proto nemá. Schéma není strict: strict schémata režimu customer
@@ -54,7 +53,7 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
     public const string DESCRIPTION = 'Zavolej, když zákazník zprávou napíše, že nabídku bere nebo přijímá (třeba „beru to“, „souhlasím s nabídkou“). '
         .'Zákazník místo tvé odpovědi dostane poděkování a odkaz, kde nabídku přijme tlačítkem „Přijímám“, a řemeslník zprávu, že ji zákazník bere. '
         .'Nabídka se tím sama nepřijme. Zpráva s odkazem je tvoje odpověď a tah jí končí: ostatní nástroje volej dřív, reply_customer už ne. '
-        .'Když zákazník v téže zprávě chce i něco dalšího (třeba se ptá, kdy přijdete), odpověz mu běžně přes reply_customer a tenhle nástroj nevolej. '
+        .'Když zákazník v téže zprávě chce i něco dalšího (třeba se ptá, kdy přijdete), tenhle nástroj nevolej: odpověz mu přes reply_customer a odkaz dej do odpovědi tvrzením quote_acceptance_link. '
         .'Když se zákazník na nabídku jen ptá nebo váhá, nevolej ho.';
 
     public const string JOB_ID = 'id zakázky z open_jobs, jejíž nabídku zákazník bere; null, když to z rozhovoru nevíš.';
@@ -67,8 +66,7 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
     public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník, odkaz mu neposílám. Nic neodešlo a nabídka přijatá není. '
         .'Předej řemeslníkovi přes ask_tradesman, že ji zákazník chce přijmout.';
 
-    public const string NO_LINK = 'Odkaz na nabídku zákazník se zprávou o ní nedostal nebo už neplatí, takže ho poslat nejde. Nic neodešlo a nabídka přijatá není. '
-        .'Předej řemeslníkovi přes ask_tradesman, že ji zákazník chce přijmout, a zákazníkovi řekni, že se ptáš.';
+    public const string NO_LINK = QuoteToAccept::NO_LINK;
 
     public const string ALREADY_REPLIED = 'Odpověď zákazníkovi v tomhle tahu už odešla, odkaz mu proto neposílám. Nic neodešlo a nabídka přijatá není. '
         .'Předej řemeslníkovi přes ask_tradesman, že ji zákazník chce přijmout.';
@@ -76,7 +74,7 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
     /** Zpráva řemeslníkovi; odkaz ani token v ní není. */
     public const string NOTICE = 'Zákazník napsal, že bere nabídku k zakázce „%s“. Odkaz, kde ji přijme tlačítkem „Přijímám“, mu odchází; přijatá zatím není.';
 
-    public function __construct(private QuoteToAccept $quotes, private QuoteSentMessage $sent, private ReplyCustomerTool $reply, private CustomerOutbox $outbox) {}
+    public function __construct(private QuoteToAccept $quotes, private ReplyCustomerTool $reply, private CustomerOutbox $outbox) {}
 
     public function name(): string
     {
@@ -130,13 +128,9 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
             if (RoomCustomer::silent($room)) {
                 return self::SILENT;
             }
-            $quote = $this->quotes->of($customer, JobPerson::jobId($call));
-            if (is_string($quote)) {
-                return $quote;
-            }
-            $link = $this->link($quote['quote_ids'], $room);
+            $quote = $this->quotes->link($customer, $room, JobPerson::jobId($call));
 
-            return $link === null ? self::NO_LINK : [$quote['job']['title'], $link];
+            return is_string($quote) ? $quote : [$quote['job']['title'], $quote['link']];
         });
         if (is_string($found)) {
             return ToolOutcome::error($found);
@@ -145,22 +139,5 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
         $notice = new PendingNotice(sprintf(self::NOTICE, $title), null, $run->turn->lastInputId);
 
         return new ToolOutcome(self::SENT, endsTurn: true, template: QuoteAcceptLinkTemplate::NAME, pendingNotice: $notice, templateLink: $link);
-    }
-
-    /**
-     * Platný odkaz, který zákazník místnosti `$room` dostal se zprávou o některé z nabídek `$quoteIds` (od nejnovější).
-     *
-     * @param  list<string>  $quoteIds
-     */
-    private function link(array $quoteIds, string $room): ?MessageLinkRef
-    {
-        foreach ($quoteIds as $quoteId) {
-            $link = $this->sent->sentLink($quoteId, $room);
-            if ($link !== null) {
-                return $link;
-            }
-        }
-
-        return null;
     }
 }

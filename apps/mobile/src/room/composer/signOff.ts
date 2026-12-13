@@ -15,3 +15,10 @@ export function withSignOff(text: string, signOff: string | undefined): string {
 
   return pending === null ? text : `${text.trimEnd()}\n\n${pending}`;
 }
+
+/** Vrácené tělo bez podpisu na konci (přesná shoda), ať podpis zůstane pod polem a neskončí uprostřed textu. */
+export function withoutSignOff(body: string, signOff: string | undefined): string {
+  if (signOff === undefined || signOff.trim() === '' || !body.endsWith(signOff)) return body;
+
+  return body.slice(0, body.length - signOff.length).trimEnd();
+}

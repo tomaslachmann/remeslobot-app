@@ -4,15 +4,16 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\Aside;
+use App\Domain\Conversation\Kinds\AsideGroup;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Výběr z rozhovoru pro model: řeč a kroky stranou mezi ní ({@see Aside}, #291). Jediné místo, kde se
- * meze počítají: okno historie tahu i shrnutí rozhovoru je počítají jen z řeči a kroky mají vlastní
- * strop, takže dávka kroků řeč nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele
- * z kontextu volajícího.
+ * Výběr z rozhovoru pro model: řeč (věty řemeslníka a Báry) a záznamy stranou mezi ní, tedy kroky, karty a jejich
+ * výsledky ({@see Aside}, #291, #1991). Jediné místo, kde se meze počítají: okno historie tahu i shrnutí rozhovoru
+ * je počítají jen z řeči a záznamy stranou mají vlastní strop v každé skupině, takže dávka kroků ani karet řeč
+ * nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele z kontextu volajícího.
  */
 final readonly class SpokenWindow
 {
@@ -34,12 +35,14 @@ final readonly class SpokenWindow
     }
 
     /**
-     * Nejnovější řeč v rozsahu (`$after`, `$before`), nejvýš `$spoken` záznamů, a mezi ní nejvýš `$steps`
-     * nejnovějších kroků, vše od nejstaršího. Kroky sahají dolů k nejstarší vybrané řeči, a když se vešla
-     * všechna řeč rozsahu (`complete`), až k `$after`. Nahoru sahají k `$before`, s `$trailing = false`
-     * jen k poslední vybrané řeči (`lastSpoken`). Kroky nad strop se jen spočítají (`omittedSteps`).
+     * Nejnovější řeč v rozsahu (`$after`, `$before`), nejvýš `$spoken` záznamů, a mezi ní nejvýš `$perGroup`
+     * nejnovějších záznamů stranou z každé skupiny ({@see AsideGroup}: kroky zvlášť, karty zvlášť),
+     * vše od nejstaršího. Záznamy stranou sahají dolů k nejstarší vybrané řeči, a když se vešla všechna řeč rozsahu
+     * (`complete`), až k `$after`. Nahoru sahají k `$before`, s `$trailing = false`
+     * jen k poslední vybrané řeči (`lastSpoken`). Záznamy nad strop se jen spočítají (`omittedSteps`).
+     * TODO(#1991): `omitted_steps` nese i karty; přejmenovat a přeformulovat po sloučení #1998 a #2000 (mění `Tradesman/instructions.md`).
      */
-    public function between(?int $after, int $before, int $spoken, int $steps, bool $trailing = true): SpokenSlice
+    public function between(?int $after, int $before, int $spoken, int $perGroup, bool $trailing = true): SpokenSlice
     {
         $found = $this->spoken()->where('seq', '<', $before)->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))
             ->orderByDesc('seq')->limit($spoken + 1)->get();
@@ -48,10 +51,16 @@ final readonly class SpokenWindow
         $lastSpoken = $said->first()?->seq;
         $from = $complete ? $after : $said->last()?->seq;
         $upper = $trailing ? $before : $lastSpoken;
-        $range = $upper === null ? null : $this->entries()->whereIn('kind', $this->kinds->asides())
-            ->where('seq', '<', $upper)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from));
-        $asides = $range === null ? [] : (clone $range)->orderByDesc('seq')->limit($steps)->get()->all();
-        $omitted = count($asides) < $steps || $range === null ? 0 : $range->count() - count($asides);
+        $range = $upper === null ? null : $this->entries()->where('seq', '<', $upper)
+            ->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from));
+        $asides = [];
+        $omitted = 0;
+        foreach (AsideGroup::cases() as $group) {
+            $inGroup = $range === null ? null : (clone $range)->whereIn('kind', $this->kinds->asidesOf($group));
+            $taken = $inGroup === null ? [] : (clone $inGroup)->orderByDesc('seq')->limit($perGroup)->get()->all();
+            $asides = [...$asides, ...$taken];
+            $omitted += $inGroup === null || count($taken) < $perGroup ? 0 : $inGroup->count() - count($taken);
+        }
 
         return new SpokenSlice(array_values($said->concat($asides)->sortBy('seq')->values()->all()), $complete, $lastSpoken, $omitted);
     }

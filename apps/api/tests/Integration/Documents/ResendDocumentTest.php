@@ -86,6 +86,12 @@ function resendInvoice(Company $company): string
     return $draft;
 }
 
+/** Položky a součty vystaveného dokladu, jak je nese karta (#1532). */
+function resendPreview(Company $company, string $document): array
+{
+    return CompanyContext::run($company->id, fn (): array => app(ResendDocumentCommand::class)->previewOf(Document::query()->findOrFail($document)));
+}
+
 /** Zákazník dokladu `$document` (zákazník jeho zakázky). */
 function resendCustomer(Company $company, string $document): string
 {
@@ -103,7 +109,7 @@ describe('karta Poslat znovu', function () {
         $this->invoice = resendInvoice($this->company);
         $this->room = CreditNotes::room($this->company, $this->invoice);
         $this->customer = resendCustomer($this->company, $this->invoice);
-        $this->card = fn (array $input = []): string => Proposals::approval($this->company, $this->room, ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $this->invoice, 'channel' => 'sms', ...$input]], text: null);
+        $this->card = fn (array $input = []): string => Proposals::approval($this->company, $this->room, ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $this->invoice, 'channel' => 'sms', 'preview' => resendPreview($this->company, $input['document_id'] ?? $this->invoice), ...$input]], text: null);
         $this->approve = fn (string $card) => CreditNotes::approveCard($this->company, $card, null);
         $this->spoken = fn (string $card): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($card)));
         $this->messages = fn (): array => array_map(fn (RoomMessage $message) => [$message->channel, $message->template, $message->idempotency_key], InvoiceMessages::sent($this->company));
@@ -187,8 +193,18 @@ describe('karta Poslat znovu', function () {
             ->and(($this->spoken)($card))->toBe('Schváleno, ale nešlo to: zákazník řekl, ať mu nepíšeme, tak doklad znovu neodešel.');
     });
 
+    it('karta nese položky a součty dokladu z jeho snímku a doklad s jinými položkami nevznikne', function () {
+        $totals = CompanyContext::run($this->company->id, fn () => Document::query()->findOrFail($this->invoice)->totals);
+        $preview = Proposals::load($this->company, ($this->card)())->payload['command']['input']['preview'];
+        $wrong = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $this->invoice, 'channel' => 'sms', 'preview' => [...$preview, 'payable' => 1]]]], $this->room);
+
+        expect($preview['payable'])->toBe($totals['payable'])
+            ->and($preview['lines'])->not->toBeEmpty()
+            ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+    });
+
     it('koncept, doklad jiného zákazníka než místnost karty ani doklad cizí firmy karta neposílá', function (Closure $input, string $code, string $reason) {
-        $raised = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $input($this->company), 'channel' => 'sms']]], $this->room);
+        $raised = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $input($this->company), 'channel' => 'sms', 'preview' => []]]], $this->room);
 
         expect([$raised->ok(), $raised->data['code'] ?? null, $raised->reason])->toBe([false, $code, $reason]);
     })->with([

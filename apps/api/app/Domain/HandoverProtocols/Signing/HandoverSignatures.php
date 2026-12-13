@@ -12,7 +12,6 @@ use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
 
 /**
@@ -33,11 +32,13 @@ final readonly class HandoverSignatures
     public function __construct(private Files $files) {}
 
     /**
+     * Cizí nebo neexistující protokol vyhodí ModelNotFoundException (404). Bez `@throws`: Scramble by ho jinak zapsal
+     * do kontraktu routy místo 404 z middleware `company`, které mají všechny routy za `company` stejné.
+     *
      * @param  resource  $signature
      * @return string|null ID souboru s podpisem; `null` = protokol teď podepsat nejde a soubor se neuložil
      *
      * @throws FileRejected jiný soubor než obrázek, příliš velký, noční údržba kontroly virů
-     * @throws ModelNotFoundException cizí nebo neexistující protokol (404)
      */
     public function store(Actor $actor, string $protocolId, int $expectedVersion, mixed $signature): ?string
     {

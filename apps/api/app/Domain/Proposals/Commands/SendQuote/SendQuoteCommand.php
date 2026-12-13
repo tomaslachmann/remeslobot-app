@@ -124,8 +124,8 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
         $revision = $quote->latestRevision();
-        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote)))) {
-            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s nabídkou.');
+        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), $this->message->card($quote, is_string($input['channel'] ?? null) ? $input['channel'] : null))) {
+            throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s nabídkou.');
         }
         SendQuote::assertSendable($revision);
         $lapsed = self::lapsed($revision);
@@ -151,6 +151,10 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      * Po odeslání pošle zprávu s odkazem do portálu ({@see QuoteSentMessage::send()}): běží v uloženém bodě a odeslání
      * verze nikdy nevrací. Zpráva, která neodejde (zákaz kontaktu, kanál nejde doručit), nechá verzi odeslanou a věta
      * souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review #1950).
+     *
+     * Znění zprávy z karty (`preview.message`) se při souhlasu nesrovnává: ověřilo se při vzniku karty a tady se zpráva
+     * vykreslí znovu z aktuální šablony, persony a časového pásma firmy. Změna některé z nich mezi kartou a souhlasem
+     * pošle aktuální znění (rozhodnutý okraj, zakladatel 13. 12. 2026); částku a platnost hlídá `expected_version`.
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {

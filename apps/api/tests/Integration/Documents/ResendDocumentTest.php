@@ -126,6 +126,8 @@ describe('karta Poslat znovu', function () {
         expect([$raised->payload['text'] ?? null, $raised->requires_signature])->toBe([RESEND_SMS_TEXT, false])
             ->and([$message->channel, $message->template, $message->initiated_by, $message->idempotency_key])->toBe(['sms', InvoiceIssuedTemplate::NAME, InitiatedBy::Tradesman, IssuedMessageKey::resend($document, $card)])
             ->and($message->body)->toBe(RESEND_BODY)
+            // Karta ukáže totéž znění, které odešlo (#2011).
+            ->and($raised->payload['command']['input']['preview']['message'])->toBe($message->body)
             ->and(($this->spoken)($card))->toBe('Schváleno, je to hotové.');
     });
 
@@ -197,10 +199,12 @@ describe('karta Poslat znovu', function () {
         $totals = CompanyContext::run($this->company->id, fn () => Document::query()->findOrFail($this->invoice)->totals);
         $preview = Proposals::load($this->company, ($this->card)())->payload['command']['input']['preview'];
         $wrong = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $this->invoice, 'channel' => 'sms', 'preview' => [...$preview, 'payable' => 1]]]], $this->room);
+        $reworded = Proposals::raise($this->company, 'approval', ['command' => ['type' => ResendDocumentCommand::NAME, 'input' => ['document_id' => $this->invoice, 'channel' => 'sms', 'preview' => [...$preview, 'message' => 'Jiný text.']]]], $this->room);
 
         expect($preview['payable'])->toBe($totals['payable'])
             ->and($preview['lines'])->not->toBeEmpty()
-            ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+            ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload'])
+            ->and([$reworded->ok(), $reworded->data['code'] ?? null])->toBe([false, 'invalid_payload']);
     });
 
     it('koncept, doklad jiného zákazníka než místnost karty ani doklad cizí firmy karta neposílá', function (Closure $input, string $code, string $reason) {

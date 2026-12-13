@@ -6,7 +6,7 @@ import { stripKinds, type StripKindName } from './stripKinds';
 const meta = {
   title: 'Stavy/Proužek s informací',
   component: InfoStrip,
-  args: { kind: 'warning', message: 'Nejsi online. Ukazuju poslední stav.' },
+  args: { kind: 'offline', message: 'Nejsi online. Ukazuju poslední stav.' },
   argTypes: { kind: { control: 'select', options: Object.keys(stripKinds) as StripKindName[] } },
 } satisfies Meta<typeof InfoStrip>;
 
@@ -19,7 +19,8 @@ export const Both: Story = {
   name: 'Proužky',
   render: () => (
     <StorySection title="Proužek s informací" layout="column">
-      <InfoStrip kind="warning" message="Nejsi online. Ukazuju poslední stav." />
+      <InfoStrip kind="offline" message="Nejsi online. Ukazuju poslední stav." />
+      <InfoStrip kind="warning" message="Tomuhle člověku není kudy napsat, nemám na něj kontakt." />
       <InfoStrip kind="info" message="Horáková vidí tvoje i Bářiny zprávy." />
     </StorySection>
   ),

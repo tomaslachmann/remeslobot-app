@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\CustomerPortal\Messages\PortalMessageText;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
@@ -71,7 +72,7 @@ final readonly class QuoteSentMessage
 
     private const string FAILED = ' Odkaz na ni zákazníkovi neodešel, poslat ho nešlo.';
 
-    public function __construct(private PortalMessages $messages, private Channels $channels, private IssuedDocumentMessage $note, private PortalLinks $links) {}
+    public function __construct(private PortalMessages $messages, private Channels $channels, private IssuedDocumentMessage $note, private PortalLinks $links, private PortalMessageText $text) {}
 
     /**
      * Kanál a důvod, proč zpráva bez kanálu neodejde, do vstupu karty nabídky `$quote` (týž tvar jako karta faktury
@@ -85,9 +86,22 @@ final readonly class QuoteSentMessage
     {
         $recipient = self::recipient($quote);
         $channel = $this->messages->defaultChannel($recipient);
+
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null, ...$this->card($quote, $channel)]];
+    }
+
+    /**
+     * Položky, součty a znění zprávy poslední verze nabídky `$quote` pro kartu (bez `unsent`): znění je to, které po
+     * souhlasu odejde kanálem `$channel` ({@see PortalMessageText}, tatáž šablona a tvrzení jako {@see self::send()}),
+     * `null`, když kanál není a nic neodejde (#2011). Karta i její ověření při vzniku berou tvar odsud.
+     *
+     * @return array<string, mixed>
+     */
+    public function card(Quote $quote, ?string $channel): array
+    {
         $revision = $quote->latestRevision();
 
-        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null, ...DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote))]];
+        return [...DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote)), 'message' => $channel === null ? null : $this->text->of($quote->company_id, QuoteSentTemplate::NAME, self::claim($revision))];
     }
 
     /**
@@ -121,7 +135,7 @@ final readonly class QuoteSentMessage
         if ($prepared !== null) {
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::ofRevision($revision, Company::current()->timezone)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [self::claim($revision)], followUp: true);
         }
 
         return $sent;
@@ -158,6 +172,12 @@ final readonly class QuoteSentMessage
     public static function key(string $revisionId): string
     {
         return "quote:{$revisionId}:sent_message";
+    }
+
+    /** Tvrzení zprávy o odeslané verzi `$revision`: jediné složení pro odeslání i znění na kartě. Čte ve firmě z kontextu volajícího. */
+    private static function claim(QuoteRevision $revision): QuoteMessageClaim
+    {
+        return QuoteMessageClaim::ofRevision($revision, Company::current()->timezone);
     }
 
     /** Zákazník zakázky nabídky a odkaz do portálu její zakázky. Čte ve firmě z kontextu volajícího. */

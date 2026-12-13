@@ -3,6 +3,7 @@
 namespace App\Domain\People\Identifiers;
 
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $type
  * @property string $value_normalized
  * @property bool $verified
+ * @property CarbonImmutable|null $complained_at stížnost příjemce u poskytovatele jako na spam (#1594)
  */
 final class PersonIdentifier extends Model
 {
@@ -27,6 +29,6 @@ final class PersonIdentifier extends Model
 
     protected function casts(): array
     {
-        return ['verified' => 'boolean'];
+        return ['verified' => 'boolean', 'complained_at' => 'immutable_datetime'];
     }
 }

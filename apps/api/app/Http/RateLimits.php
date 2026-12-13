@@ -33,7 +33,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
  * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
  *
- * Webhooky Vonage (#241): veřejná adresa, limit podle adresy před ověřením podpisu; odmítnutí jde do logu.
+ * Webhooky Vonage (#241) a události SES přes SNS (#1594): veřejná adresa, limit podle adresy před ověřením podpisu;
+ * odmítnutí jde do logu.
  *
  * Portál zákazníka (#34): otevření odkazu podle adresy. Krok z portálu (#35, dotaz #274) navíc podle odkazu a za hodinu
  * podle adresy jako zpráva z výlohy: dotaz je zpráva přes karanténu a tah Báry na účet firmy.
@@ -55,6 +56,8 @@ final class RateLimits
     public const string PORTAL_STEP = 'portal-step';
 
     public const string VONAGE_WEBHOOK = 'vonage-webhook';
+
+    public const string SES_WEBHOOK = 'ses-webhook';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -93,6 +96,12 @@ final class RateLimits
      * Při 429 Vonage webhook zopakuje. TODO(#119): za proxy by se o limit dělil celý server.
      */
     private const int VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
+
+    /**
+     * Zpráv SNS za minutu z jedné adresy (#1594): stejný odhad jako u Vonage, SNS posílá z adres AWS a při 429
+     * zprávu zopakuje podle zásady doručení tématu. TODO(#119): za proxy by se o limit dělil celý server.
+     */
+    private const int SES_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
 
     public static function register(): void
     {
@@ -141,6 +150,10 @@ final class RateLimits
             self::VONAGE_WEBHOOK => fn (Request $request) => self::respond(
                 Limit::perMinute(self::VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('vonage-webhook:address:'.ClientAddress::key($request->ip())),
                 fn () => Log::warning('Webhook Vonage odmítnut.', ['reason' => 'rate_limited']),
+            ),
+            self::SES_WEBHOOK => fn (Request $request) => self::respond(
+                Limit::perMinute(self::SES_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('ses-webhook:address:'.ClientAddress::key($request->ip())),
+                fn () => Log::warning('Zpráva SNS odmítnuta.', ['reason' => 'rate_limited']),
             ),
         ];
     }

@@ -124,8 +124,8 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
         $revision = $quote->latestRevision();
-        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote)))) {
-            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s nabídkou.');
+        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), $this->message->card($quote, is_string($input['channel'] ?? null) ? $input['channel'] : null))) {
+            throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s nabídkou.');
         }
         SendQuote::assertSendable($revision);
         $lapsed = self::lapsed($revision);

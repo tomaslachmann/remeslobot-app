@@ -16,7 +16,7 @@ export type DocumentFaceTexts = {
 /**
  * Obsah karty příkazu, který odesílá doklad nebo nabídku (`send_quote`, `resend_document`, #1532): položky se
  * sazbou, rekapitulace DPH a částka z `preview` vstupu karty (`DocumentCardPreview` na serveru), tedy to, co potvrzovací
- * list před podpisem ukáže přesně. Částky jsou z API, karta nic nepočítá. Náhled, který tahle verze aplikace nepřečte,
+ * list před podpisem ukáže přesně, a znění zprávy zákazníkovi (`preview.message`), je-li ho co ukázat (#2011). Částky jsou z API, karta nic nepočítá. Náhled, který tahle verze aplikace nepřečte,
  * karta neukáže a schválit nejde: souhlas s něčím, co nejde přečíst, nesmí být na jedno ťuknutí. Položka s odhadnutou
  * sazbou je označená a je-li pro příkaz uvedený důvod (`estimatedRate`), schválení vypne.
  */
@@ -27,9 +27,12 @@ export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts): C
   if (figures === undefined || !isAmount(payable)) return { unavailable: proposalTexts.document.unreadable, card: { text: { body: proposalTexts.document.unreadable } } };
   const recipient = typeof preview?.recipient === 'string' && preview.recipient !== '' ? preview.recipient : proposalTexts.document.nameless;
   const value = amountOf(payable);
+  const message = typeof preview?.message === 'string' && preview.message !== '' ? preview.message : undefined;
 
   return {
     card: {
+      // Znění zprávy je ze serveru, tatáž věta, která odejde (#2011); karta ho jen ukáže, nic neskládá.
+      ...(message === undefined ? {} : { text: { title: proposalTexts.document.message, body: message } }),
       spoken: texts.spoken(recipient, countForm(figures.lines.length, proposalTexts.document.items), value),
       rows: [<DocumentLines key="lines" figures={figures} sections={[]} />],
       total: { label: texts.payable, value },

@@ -84,6 +84,8 @@ export const proposalTexts = {
     previewHint: 'Ukáže v kartě celý náhled dokladu. Jde i podržením položky.',
     nameless: 'zákazníka bez jména',
     unreadable: 'Položky na kartě nejdou přečíst, proto ji teď nejde schválit. Dej mi vědět.',
+    /** Nadpis znění zprávy, která po schválení odejde zákazníkovi (#2011); text zprávy je ze serveru. */
+    message: 'Zpráva zákazníkovi',
     items: { zero: 'bez položek', one: 'položka', few: 'položky', many: 'položek' },
     units: {
       metre: 'm',

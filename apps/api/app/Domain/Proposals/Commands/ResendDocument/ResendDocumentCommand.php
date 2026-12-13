@@ -114,7 +114,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
             throw new Rejection(self::CODE, 'Doklad nepatří zákazníkovi, u kterého karta vzniká.');
         }
         if (! is_array($input['preview']) || ! DocumentCardPreview::matches($input['preview'], $this->previewOf($document))) {
-            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s dokladem.');
+            throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s dokladem.');
         }
     }
 
@@ -176,14 +176,14 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     }
 
     /**
-     * Položky a součty vystaveného dokladu pro kartu, ať je vidět, co odejde (#1532); doklad se nemění, takže karta
+     * Položky, součty a znění zprávy vystaveného dokladu pro kartu, ať je vidět, co odejde (#1532, #2011); doklad se nemění, takže karta
      * nemá verzi.
      *
      * @return array<string, mixed>
      */
     public function previewOf(Document $document): array
     {
-        return DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document));
+        return [...DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document)), 'message' => $this->message->wording($document)];
     }
 
     /**

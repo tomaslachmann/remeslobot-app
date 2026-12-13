@@ -18,6 +18,7 @@ use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
+use App\Domain\Email\EmailServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
@@ -80,6 +81,7 @@ return [
     QuarantineServiceProvider::class,
     CrystallizationServiceProvider::class,
     SmsServiceProvider::class,
+    EmailServiceProvider::class,
     PushServiceProvider::class,
     UsersServiceProvider::class,
     EvalsServiceProvider::class,

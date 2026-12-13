@@ -54,7 +54,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
- * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
+ * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` dostane taky, s časem odpovědi; zpráva odejde (#1989: slova smí Bára zopakovat kdykoli) |
  * | zamyšlení z běžného podnětu, žádná odpověď | podklad `tradesman_words` kontrola nedostane |
  * | řemeslník zrušil jinou kartu (vyřízení bez odpovědi) | myšlení se probudí, ale podklad `tradesman_words` kontrola nedostane |
  *
@@ -153,17 +153,17 @@ it('kontrola najde, co řemeslník neřekl: nic neodejde', function () {
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('podklad platí jen v tahu, který odpověď probudila: další zamyšlení z jiného podnětu ho nedostane', function () {
+it('podklad platí i v dalším zamyšlení z jiného podnětu po téže odpovědi, s časem odpovědi (#1989)', function () {
     expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
     Turns::drainEvents();
     relayThought($this->company, $this->room, [ReplyTurns::silent()]);
-    Outbound::at('2026-11-09 12:00');
+    Turns::startAt(Outbound::at('2026-11-09 12:00'));
     plainCue($this->company, $this->room);
 
-    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkFinds(RELAYED), ReplyTurns::silent()]);
+    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
 
-    expect(relayedWords($model))->toBe([])
-        ->and(RecordingOutbound::$sent)->toBe([]);
+    expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00']]])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
 });
 
 it('zamyšlení bez odpovědi řemeslníka podklad jeho slov nemá', function (bool $withdrawn) {

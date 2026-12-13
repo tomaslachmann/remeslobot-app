@@ -10,6 +10,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\SystemInput;
@@ -39,10 +40,16 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
     private const int INPUT_LIMIT = 20;
 
-    /** Bez použitelného shrnutí (#807): okno posledních záznamů jako záloha. */
-    private const int HISTORY_LIMIT = 20;
+    /**
+     * Okno historie ve větách, ne v záznamech (#1991): bez použitelného shrnutí (#807) posledních tolik vět, a aspoň tolik
+     * i se shrnutím. Karty, výsledky karet a kroky Báry jsou stranou ({@see Aside}) a do okna se nepočítají, vidí je
+     * mezi větami, každou skupinu (kroky, karty) nejvýš stejně mnoho jako vět. Číslo z měření 13. 12. 2026 (#1991): okno dvaceti záznamů neslo v mediánu 15
+     * vět, karty a jejich výsledky zabíraly čtvrtinu záznamů řeči; 30 se rovná prahu shrnutí, takže co shrnutí ještě
+     * nepokrylo, má Bára doslova. Platí pro tah i pro slova řemeslníka v kontrole odpovědi ({@see tradesmanHistory()}).
+     */
+    public const int HISTORY_LIMIT = 30;
 
-    /** Po shrnutí běžně není víc záznamů, než je jeho práh; strop kontextu, kdyby shrnutí stálo (moje rozhodnutí, #807). */
+    /** Po shrnutí běžně není víc vět, než je jeho práh; strop kontextu, kdyby shrnutí stálo (moje rozhodnutí, #807). */
     private const int HISTORY_AFTER_SUMMARY_LIMIT = 40;
 
     public function __construct(
@@ -141,9 +148,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
      * Shrnutí, které sahá za první vstup tahu (tah se obnovil pozdě), se nepoužije: mluvilo by
      * o tom, co bylo až po vstupu. Vypnuté shrnutí se nepoužije vůbec.
      *
-     * Okno i strop se počítají jen z řeči; kroky stranou do nich nepatří a model je vidí mezi ní, nejvýš
-     * stejně mnoho ({@see SpokenWindow}, #291), takže dávka připomínek řeč řemeslníka nevytlačí. Kolik
-     * kroků se nevešlo, dostane model počtem.
+     * Okno i strop se počítají jen z vět; záznamy stranou (kroky, karty a jejich výsledky) do nich nepatří a model je
+     * vidí mezi nimi, nejvýš stejně mnoho ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč
+     * řemeslníka nevytlačí. Kolik záznamů stranou se nevešlo, dostane model počtem.
      *
      * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}}
      */

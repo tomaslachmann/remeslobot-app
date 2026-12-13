@@ -25,6 +25,16 @@ final class TaxNote
      */
     public static function of(array $totals): ?string
     {
+        return self::kind($totals)?->value;
+    }
+
+    /**
+     * Totéž jako {@see self::of()} jako výčet ({@see VatNote}), pro tvrzení šablony zprávy.
+     *
+     * @param  array<string, mixed>  $totals
+     */
+    public static function kind(array $totals): ?VatNote
+    {
         $vat = $totals['vat'] ?? null;
         $recap = JsonObjects::listed($totals['recap'] ?? null);
         $modes = array_map(fn (array $row): ?VatMode => is_string($row['vat_mode'] ?? null) ? VatModes::registered()->find($row['vat_mode']) : null, $recap);
@@ -34,9 +44,9 @@ final class TaxNote
         $owed = count(array_filter($modes, fn (VatMode $mode): bool => $mode->customerOwesVat()));
         if ($owed === 0) {
             // Dobropis má daň zápornou, i ta je v částce.
-            return $vat !== 0 ? ' s DPH' : '';
+            return $vat !== 0 ? VatNote::WithVat : VatNote::NoVat;
         }
 
-        return $owed === count($modes) ? ' bez DPH' : null;
+        return $owed === count($modes) ? VatNote::WithoutVat : null;
     }
 }

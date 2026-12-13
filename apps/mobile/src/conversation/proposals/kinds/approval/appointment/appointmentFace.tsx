@@ -1,0 +1,42 @@
+import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
+import { objectOf, objectsOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
+import { alternativeRows } from '@/conversation/proposals/kinds/question/contents/appointmentRows/appointmentRows';
+import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import { recipientRow } from '@/conversation/proposals/customer/recipientRow';
+import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { appointmentSteps } from './steps/appointmentSteps';
+import type { AppointmentPieces } from './steps/appointmentStep';
+
+const { forCustomer } = proposalTexts.approval;
+
+/** Co z kroků řetězu přečte aplikace: kroky mimo registr nebo s nečitelným vstupem nic nepřidají. */
+function piecesOf(input: ProposalAnswer): AppointmentPieces {
+  const steps = objectsOf(input.steps) ?? [];
+
+  return steps.reduce<AppointmentPieces>((all, { type, input: stepInput }) => {
+    const read = typeof type === 'string' ? appointmentSteps.get(type) : undefined;
+    const fields = objectOf(stepInput) as ProposalAnswer | undefined;
+
+    return read && fields ? { ...all, ...read(fields) } : all;
+  }, {});
+}
+
+/**
+ * Karta termínu od řemeslníka (#1600): nabídka (#1599), přesun (#1601) a zrušení či stažení nabídky (#1602) jsou řetěz
+ * kroků. Karta ukáže komu zpráva odejde, čas (u nabídky nabízený, u přesunu nový) a znění zprávy tak, jak odejde,
+ * i s podpisem řemeslníka na konci. Věta návrhu zůstává ze serveru. Starý čas přesunu ani čas zrušeného termínu kontrakt
+ * v kartě neposílá, proto je jen ve větě. Řetěz, jehož kroky karta nezná, zůstane jen větou.
+ */
+export function appointmentFace(input: ProposalAnswer, person: ProposalPerson | null): CommandFace {
+  const { kind, time, message } = piecesOf(input);
+  if (time === undefined && message === undefined) return {};
+
+  return {
+    card: {
+      ...(person === null ? {} : { lead: [recipientRow(person)] }),
+      ...(message === undefined ? {} : { text: person === null ? { title: forCustomer, body: message } : { body: message } }),
+      ...(time === undefined ? {} : { rows: alternativeRows(time.parts, time.role(kind)) }),
+    },
+  };
+}

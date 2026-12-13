@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Costs\Actions\ClarifyCost;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Receipts;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /**
  * Oprava už jistých údajů nákladu v nástroji `clarify_cost` (#1545, story #65): částka, popis a den nákupu nákladu
  * zapsaného z věty. Nástroj na entitu (zakladatel 9. 12. 2026): doplnění nejasných údajů i oprava jistých jsou drobné
- * úpravy téhož nákladu, proto jeden nástroj a dvě akce ({@see \App\Domain\Costs\Actions\ClarifyCost},
+ * úpravy téhož nákladu, proto jeden nástroj a dvě akce ({@see ClarifyCost},
  * {@see CorrectCost}). Bára opravuje sama na výslovný pokyn (zakladatel 25. 11. 2026: „Sama na výslovný pokyn“);
  * oprávnění dává třída rizika akce za bránou, stejná jako u upřesnění, žádná karta navíc.
  *

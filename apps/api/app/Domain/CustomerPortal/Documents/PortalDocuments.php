@@ -5,6 +5,7 @@ namespace App\Domain\CustomerPortal\Documents;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Page\PortalDocument;
+use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
  * PDF se za odkaz čte za systém firmy ({@see RenderedPdf}, `Files::read`): uživatel firmy to není, a který soubor smí
  * zákazník dostat, hlídá tahle třída. Hádané ID dokladu jiné zakázky dá totéž co PDF, které ještě není.
  */
-final readonly class PortalDocuments
+final readonly class PortalDocuments implements PortalPdf
 {
     public function __construct(private RenderedPdf $pdf) {}
 
@@ -59,9 +60,9 @@ final readonly class PortalDocuments
     }
 
     /** PDF dokladu, který stránka odkazu ukazuje, nebo `null` (doklad tam není, nebo PDF ještě není hotové). */
-    public function pdf(PortalLink $link, string $documentId): ?RenderedPdfFile
+    public function pdf(PortalLink $link, string $id): ?RenderedPdfFile
     {
-        $id = strtolower($documentId);
+        $id = strtolower($id);
         $shown = Str::isUuid($id) && CompanyContext::run($link->company_id, fn (): bool => in_array($id, self::idsOf($link), true));
 
         return $shown ? $this->pdf->read(Actor::system($link->company_id), $id) : null;

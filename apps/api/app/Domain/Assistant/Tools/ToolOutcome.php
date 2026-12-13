@@ -9,6 +9,7 @@ use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 
 /**
@@ -124,6 +125,12 @@ final readonly class ToolOutcome
          * ji nenese.
          */
         public ?string $noticeJobId = null,
+        /**
+         * Odkaz, který nese šablona {@see $template} s odkazem (`MessageTemplate::link()`), když ho volání už zná: odkaz do
+         * portálu, který zákazník dostal se zprávou o nabídce (#1962). Šablonu s ním (a s tvrzeními {@see $templateClaims})
+         * vykreslí režim zákazník; myšlení odkaz nezná, jeho šablony žádný nemají. Bez šablony je `null`.
+         */
+        public ?MessageLinkRef $templateLink = null,
     ) {}
 
     public static function error(string $text): self
@@ -245,6 +252,7 @@ final readonly class ToolOutcome
             waitingCardId: $waitingCardId ?? $this->waitingCardId,
             failure: $failure ?? $this->failure,
             noticeJobId: $this->noticeJobId,
+            templateLink: $this->templateLink,
         );
     }
 }

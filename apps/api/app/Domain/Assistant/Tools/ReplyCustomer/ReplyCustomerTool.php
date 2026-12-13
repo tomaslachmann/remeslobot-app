@@ -23,6 +23,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
+use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -190,10 +191,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     {
         $turn = $run->turn;
 
-        // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá. Zpráva
-        // řemeslníkovi u „proveď a oznam“ vznikla před odesláním a pod svým klíčem už je (`TurnNotice`).
+        // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá. Zprávu řemeslníkovi
+        // u „proveď a oznam“ jádro tahu založí, jen když ještě není (`TurnNotice`): tah mohl spadnout mezi zařazením a jí.
         if ($this->holds($turn, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true);
+            return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true, noticeAfterHandOver: true);
         }
         $handedOff = app(ReplyHandoff::class)->handedOff($call, $run);
         if ($handedOff !== null) {
@@ -202,7 +203,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         $draft = $this->draft($call, $run, sends: true);
 
         return is_array($draft)
-            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call)), endsTurn: true)
+            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call)), endsTurn: true, noticeAfterHandOver: true)
             : $draft;
     }
 
@@ -270,10 +271,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     /**
      * Co řemeslník dostane, když odpověď odešla bez ptaní, protože oblast povolil (rozhodnutí brány
-     * „proveď a oznam“); jinde se zpráva nepoužije. `$text` = `null` u obnovy, kde zpráva už je.
-     *
-     * TODO(#58): zpráva vznikne dřív, než odpověď přijmou odchozí zprávy (pořadí rozhodnutí a předání
-     * režimem v `ToolCalls`); když ji odmítnou, řemeslník má zprávu o odpovědi, která neodešla.
+     * „proveď a oznam“); jinde se zpráva nepoužije. `$text` = `null` u obnovy, kde odpověď už je.
+     * Zpráva vznikne až po přijetí odpovědi odchozími zprávami ({@see ToolOutcome::$noticeAfterHandOver}, #1614):
+     * odpověď, kterou odmítly, řemeslník za odeslanou nedostane. Když odpověď přijatou dispečer později stáhne nebo ji
+     * kanál odmítne, řekne to druhé oznámení ({@see UnsentReplyNotice}).
      */
     private function notice(AssistantTurn $turn, ?string $text): string
     {

@@ -9,7 +9,7 @@ use App\Domain\Documents\Document;
 /**
  * Komu a k čemu zpráva s odkazem do portálu jde ({@see PortalMessages}, #277 a #1530): zakázka, ke které odkaz vydá
  * {@see PortalLinks::issueLinked()} (`null` = odkaz na člověka, doklad bez zakázky, #1907), zákazník, kterému patří,
- * a záznam, se kterým zpráva odchází (doklad, nabídka), pro stopu neodeslání. Skládá ji modul, který zprávu posílá;
+ * a záznam, se kterým zpráva odchází (doklad, nabídka, podepsaný předávací protokol), pro stopu neodeslání. Skládá ji modul, který zprávu posílá;
  * cesta zprávy se podle druhu záznamu nevětví.
  */
 final readonly class PortalMessageRecipient
@@ -17,7 +17,7 @@ final readonly class PortalMessageRecipient
     /**
      * @param  string|null  $jobId  zakázka odkazu; `null` = odkaz na člověka bez zakázky
      * @param  string  $personId  zákazník, kterému zpráva i odkaz patří
-     * @param  string  $recordId  záznam, se kterým zpráva odchází (doklad, nabídka)
+     * @param  string  $recordId  záznam, se kterým zpráva odchází (doklad, nabídka, předávací protokol)
      */
     public function __construct(public ?string $jobId, public string $personId, public string $recordId) {}
 

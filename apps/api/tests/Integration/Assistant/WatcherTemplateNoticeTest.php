@@ -46,7 +46,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | oblast povolená, odchozí zprávy zprávu odmítnou | nic | žádné oznámení, model dostane chybu |
  * | pád po zařazení zprávy, před oznámením | jedna zpráva | jedno oznámení s textem uložené zprávy (obnova zprávu neskládá, review #1286 L1) |
  * | pád po oznámení, před výsledkem | jedna zpráva | jedno oznámení s textem |
- * | režim zákazník, `reply_customer` s povolenou cenou | odpověď | oznámení založené před předáním, jako dřív |
+ * | režim zákazník, `reply_customer` s povolenou cenou | odpověď | oznámení založené až po předání, stejně (#1614) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -164,7 +164,7 @@ it('obnovený tah oznámení nezdvojí: pád kolem oznámení, nový běh, jedna
     'pád po oznámení, před výsledkem nástroje' => ['assistant_turn_steps', 'tool_result', true],
 ]);
 
-it('režim zákazník beze změny: oznámení „rovnou odpověděla“ vznikne před předáním odpovědi', function () {
+it('režim zákazník stejně: oznámení „rovnou odpověděla“ vznikne až po předání odpovědi (#1614)', function () {
     Proposals::registerTestModules();
     PriceList::acceptSignatures();
     $company = Companies::create('Hájek podlahy');
@@ -177,6 +177,6 @@ it('režim zákazník beze změny: oznámení „rovnou odpověděla“ vznikne 
     Turns::run($company, $room);
 
     expect(Turns::steps($company))->toContain('gate_decision:execute_and_notify')
-        ->and($seen->getArrayCopy())->toBe([1])
+        ->and($seen->getArrayCopy())->toBe([0])
         ->and(templateNotices($company))->toHaveCount(1);
 });

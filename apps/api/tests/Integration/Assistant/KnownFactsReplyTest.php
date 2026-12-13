@@ -61,12 +61,6 @@ function kfrAgreed(Appointments $scene): string
     return $id;
 }
 
-/** @return array<string, mixed> tvrzení ceny z potvrzeného ceníku: nový údaj, bez povolení jde na kartu */
-function kfrPrice(Appointments $scene): array
-{
-    return ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($scene->company, actor: $scene->tradesman()), 'quantity' => 12];
-}
-
 /** @return list<array{string, string}> karty s odpovědí zákazníkovi: místnost a stav, od nejstarší */
 function kfrReplyCards(Company $company): array
 {
@@ -92,7 +86,7 @@ it('domluvený termín vedle nové ceny: o odpovědi rozhodne cena a jde na kart
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = kfrAgreed($scene);
-    FakeModel::swap([ReplyTurns::call('Přijedeme {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'appointment', 'appointment_id' => $id], kfrPrice($scene)]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Přijedeme {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'appointment', 'appointment_id' => $id], PriceList::replyClaim($scene->company, $scene->tradesman())]), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
 

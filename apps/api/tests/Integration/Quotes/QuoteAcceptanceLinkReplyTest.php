@@ -116,19 +116,6 @@ function linkReplyTurn(Company $company, string $room, Reply $reply, Reply ...$a
     return $model;
 }
 
-/**
- * Tvrzení ceny z potvrzeného ceníku: nový údaj, který bez povolení pošle odpověď na kartu. Částka odeslané nabídky to už
- * neudělá, zákazník ji zná (#1990, „Zopakuje sama“).
- *
- * @return array<string, mixed>
- */
-function linkReplyPrice(Company $company): array
-{
-    PriceList::acceptSignatures();
-
-    return ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-}
-
 /** @return list<RoomMessage> odpovědi Báry s odkazem */
 function linkReplies(Company $company): array
 {
@@ -211,7 +198,7 @@ it('„proveď a oznam“: řemeslník dostane jedno spojené oznámení o odkaz
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
     GrantedAreas::install(true);
 
-    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], linkReplyPrice($this->company)]), ReplyTurns::checkPasses());
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], PriceList::replyClaim($this->company)]), ReplyTurns::checkPasses());
     $input = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('body', 'Beru to, a kdy můžete přijít?')->value('id'));
     $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->pluck('payload')->map(fn (string $payload): array => json_decode($payload, true))->all());
 
@@ -222,11 +209,12 @@ it('„proveď a oznam“: řemeslník dostane jedno spojené oznámení o odkaz
         ->and($notices[0][NoticeType::CUSTOMER_INPUT] ?? null)->toBe($input);
 });
 
+// Cena z ceníku pošle odpověď na kartu; částku odeslané nabídky zákazník zná a kartu nezaloží (#1990).
 it('odpověď s cenou z ceníku na kartě: karta nese odkaz a schválená odpověď ho pošle, i po zapnutí „mluvím jen já“', function (bool $silentAfterCard) {
     $quote = linkReplyQuote($this->company, $this->job, $this->novak);
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je z get_job_details');
 
-    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], linkReplyPrice($this->company)]), ReplyTurns::checkPasses());
+    linkReplyTurn($this->company, $this->room, ReplyTurns::call('Nabídka na {claim:1} je vaše, přijmete ji tady: {claim:2}. Pokládka navíc vyjde orientačně {claim:3}.', [['kind' => 'quote', 'quote_id' => $quote], ['kind' => QuoteAcceptanceLinkClaim::NAME], PriceList::replyClaim($this->company)]), ReplyTurns::checkPasses());
     $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'approval')->first());
     [$sent] = array_values(array_filter(InvoiceMessages::sent($this->company), fn (RoomMessage $message): bool => $message->template === QuoteSentTemplate::NAME));
 

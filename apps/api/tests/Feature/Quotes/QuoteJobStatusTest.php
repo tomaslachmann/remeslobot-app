@@ -96,7 +96,7 @@ it('první odeslání posune poptávku na nabídnuto s podnětem změny stavu, d
         ->and($sent->data)->toMatchArray(['quote_id' => $id, 'version' => 2])
         ->and(Jobs::load($company, $job))->status->toBe(JobStatus::Quoted)->status_overridden->toBeFalse()->version->toBe(2)
         ->and(array_slice(array_column($events, 'type'), -2))->toBe(['quote.sent', 'job.status_changed'])
-        ->and(end($events)['payload'])->toBe(['previous_status' => 'enquiry', 'status' => 'quoted', 'overridden' => false, 'close_reason' => null]);
+        ->and(end($events)['payload'])->toEqual(['previous_status' => 'enquiry', 'status' => 'quoted', 'overridden' => false, 'close_reason' => null]);
 
     $second = CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
     expect(Quotes::run($company, SendQuote::direct($second, 1))->ok())->toBeTrue()

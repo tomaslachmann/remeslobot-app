@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Unsent;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\TurnNotice;
+use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Events\Consumer;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StartFrom;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\RaisedProposal;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\AiDisclosure;
+use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
+use App\Domain\Rooms\RoomMessage;
+
+/**
+ * Odpověď, o které řemeslník dostal „Zákazníkovi jsem rovnou odpověděla“ ({@see ReplyCustomerTool}, „proveď a oznam“),
+ * k zákazníkovi nakonec nedošla (#1614): odchozí zprávy ji přijaly, ale dispečer ji pak stáhl (řemeslník mezitím zapnul
+ * „mluvím jen já“, strop, přeověření) nebo ji kanál odmítl. Řemeslník dostane druhé oznámení, že nedošla, ať to první
+ * nezůstane nepravdivé. Zprávu, kterou vrátil řemeslník sám ({@see OutboundStatus::retracted()}), neoznamuje: ví o ní.
+ *
+ * Které oznámení ke zprávě patří, pozná podle klíče: oznámení z volání má klíč odvozený z klíče volání
+ * ({@see TurnNotice}, {@see TurnKey::notice()}) a odpověď z volání jde pod klíčem volání; podle druhu zprávy se nevětví.
+ * TODO(#1281): párování podle tvaru klíče platí, dokud oznámení z volání dostává jen odpověď; až ho dostane i
+ * `write_customer` (zprávu posílá pod klíčem volání), text „moje odpověď“ u zprávy, kterou Bára zahájila sama, sedět nebude.
+ *
+ * Bez prvního oznámení (nebo když ho Bára mezitím stáhla) se nic neoznamuje: řemeslník o odeslání neví, není co
+ * opravovat. Když stažení založilo ke zprávě kartu (modul otázky z `ask` události, u „mluvím jen já“ karta s toutéž
+ * odpovědí), řekne mu to karta sama a druhé oznámení nevznikne (rozhodnutí orchestrátora k #1614); pozdější
+ * nedoručení téže zprávy (po „Poslat i tak?“) kartu nemá a oznámí se.
+ *
+ * Rozhoduje pozdější ze dvou událostí, takže na pořadí nezáleží: změna stavu zprávy najde oznámení, které už je, a
+ * založení oznámení najde zprávu, která už nedošla (obnovený tah po pádu mezi zařazením a oznámením, vrácení přiřazení
+ * mezi předáním a oznámením). Druhé oznámení je nad subjektem prvního a má klíč z jeho klíče: opakované zpracování ani
+ * obě cesty ho nezdvojí. Konzument logu, takže i po pádu workeru.
+ */
+final readonly class UnsentReplyNotice implements Consumer
+{
+    public const string TEXT = 'Zákazníkovi nakonec nedošla moje odpověď: „%s“';
+
+    public function __construct(
+        private Proposals $proposals,
+        private EventLog $log,
+        private WithdrawalQuestions $questions,
+        private CustomerPersonas $personas,
+    ) {}
+
+    public function name(): string
+    {
+        return 'assistant.unsent_reply_notice';
+    }
+
+    public function startsAt(): StartFrom
+    {
+        return StartFrom::Now;
+    }
+
+    public function handle(StoredEvent $event): void
+    {
+        $change = $this->change($event);
+        if ($change === null || ! self::unsent($change->payload['status'] ?? null)) {
+            return;
+        }
+        $message = RoomMessage::query()->find($change->aggregateId);
+        $key = $message?->idempotency_key;
+        $told = is_string($key) ? Proposal::query()->where('type', NoticeType::NAME)->where('idempotency_key', TurnKey::notice($key))
+            ->where('status', '!=', ProposalStatus::Withdrawn->value)->first() : null;
+
+        if ($message === null || $told === null || $this->carded($change, $message)) {
+            return;
+        }
+        $correction = "{$told->idempotency_key}:unsent";
+        RaisedProposal::require(
+            $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, $told->subject_type, $told->subject_id, ['text' => sprintf(self::TEXT, $this->quote($message))], $correction)),
+            "Oznámení o odpovědi, která nedošla ({$correction})",
+        );
+    }
+
+    /**
+     * Změna stavu zprávy, o kterou jde: sama událost, nebo u založeného oznámení z volání poslední změna stavu zprávy
+     * pod klíčem toho volání; jinak `null`.
+     */
+    private function change(StoredEvent $event): ?StoredEvent
+    {
+        if ($event->is(MessageStatusChanged::class)) {
+            return $event;
+        }
+        $noticeKey = $event->is(ProposalRaised::class)
+            ? Proposal::query()->whereKey($event->aggregateId)->where('type', NoticeType::NAME)->value('idempotency_key') : null;
+        $callKey = is_string($noticeKey) ? TurnKey::noticedCall($noticeKey) : null;
+        $messageId = $callKey === null ? null : RoomMessage::query()->where('idempotency_key', $callKey)->value('id');
+
+        return is_string($messageId) ? $this->log->latest(MessageStatusChanged::class, $messageId) : null;
+    }
+
+    /**
+     * Založila změna stavu `$change` ke zprávě kartu pro řemeslníka, která pořád platí? Kartu zakládá {@see AskTradesman}
+     * nad toutéž událostí a běží dřív (modul místností je v `bootstrap/providers.php` před asistentem); karty najde podle
+     * klíče z modulu otázky jako vrácení přiřazení. Když otázka ještě nevznikla (konzument otázek je pro firmu odložený),
+     * oznámení vznikne: řemeslník dostane o zprávu víc, ne nepravdu.
+     */
+    private function carded(StoredEvent $change, RoomMessage $message): bool
+    {
+        $ask = $change->payload['ask'] ?? null;
+        $question = is_string($ask) ? $this->questions->find($ask) : null;
+
+        return $question !== null && Proposal::query()->where('idempotency_key', 'like', $question->keyPrefix($message->id).'%')
+            ->where('status', '!=', ProposalStatus::Withdrawn->value)->exists();
+    }
+
+    /**
+     * Text odpovědi, jak ho citovalo první oznámení (text odpovědi po kontrole, se kterým se zpráva zařadila): tělo zprávy
+     * bez představení AI, které jí přidalo až převzetí ({@see ClaimMessage}). Když se persona mezi převzetím a teď změnila,
+     * cituje celé tělo, jak odešlo.
+     */
+    private function quote(RoomMessage $message): string
+    {
+        $opening = AiDisclosure::text($this->personas->of($message->company_id)).' ';
+
+        return $message->ai_disclosure && str_starts_with($message->body, $opening) ? substr($message->body, strlen($opening)) : $message->body;
+    }
+
+    /** Zpráva k zákazníkovi nedošla a nedojde, a nevrátil ji řemeslník sám. */
+    private static function unsent(mixed $status): bool
+    {
+        $unsent = array_udiff(OutboundStatus::dropped(), OutboundStatus::retracted(), fn (OutboundStatus $a, OutboundStatus $b) => strcmp($a->value, $b->value));
+
+        return is_string($status) && in_array(OutboundStatus::tryFrom($status), $unsent, true);
+    }
+}

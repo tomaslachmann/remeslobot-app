@@ -160,6 +160,8 @@ it('slibující šablona má téma své oblasti', function () {
 });
 
 it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat a drží zprávu bez známé oblasti', function () {
+    // Oblasti registru před přidáním testovací (včetně `invoice_facts` z #1933): nová přibude na konec.
+    $before = app(TemplateAreas::class)->names();
     app()->instance('test.area.warranty', new class implements TemplateArea
     {
         public function name(): string
@@ -189,5 +191,5 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Sama nezahajuj zprávy o záruce.')
         ->and(forbiddingSentence($a, $novak, null))->toBe('Sama nezahajuj zprávy o záruce.')
         ->and(forbiddingSentence($a, $novak, 'money'))->toBeNull()
-        ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages', 'warranty']);
+        ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe([...$before, 'warranty']);
 });

@@ -9,6 +9,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\CustomerPortal\Appointments\JobAppointments;
 use App\Domain\CustomerPortal\Documents\PortalDocuments;
+use App\Domain\CustomerPortal\Handovers\PortalHandovers;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
@@ -20,10 +21,10 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Co stránka portálu ukáže (ADR 0047): jméno řemeslníka jako na výloze, název zakázky odkazu, její
  * termíny ({@see JobAppointments}, {@see PortalAppointment}, #35), odeslané nabídky s obsahem, dotazem
- * a přijetím ({@see PortalQuote}, #274), vystavené doklady s QR platbou a PDF ({@see PortalDocument}, #278) a podpis parťáka, který říká, že je AI (ADR 0033). Zakázka i firma
+ * a přijetím ({@see PortalQuote}, #274), vystavené doklady s QR platbou a PDF ({@see PortalDocument}, #278), podepsané předávací protokoly s PDF ({@see PortalHandover}, #1579) a podpis parťáka, který říká, že je AI (ADR 0033). Zakázka i firma
  * se berou jen z odkazu, nikdy ze vstupu, a čtou se pod RLS firmy odkazu. Nabídky se čtou pevným počtem
- * dotazů, ať jich zakázka má kolik chce. Odkaz na člověka (#1881) zakázku nemá: stránka je bez názvu zakázky, termínů
- * a nabídek a ukáže jen jeho doklady bez zakázky.
+ * dotazů, ať jich zakázka má kolik chce. Odkaz na člověka (#1881) zakázku nemá: stránka je bez názvu zakázky, termínů,
+ * nabídek a protokolů a ukáže jen jeho doklady bez zakázky.
  */
 final readonly class PortalPage
 {
@@ -32,6 +33,7 @@ final readonly class PortalPage
      * @param  list<PortalQuote>  $quotes  odeslané nabídky zakázky od nejstarší
      * @param  list<PortalDocument>  $documents  vystavené doklady odkazu od nejstaršího
      * @param  string|null  $jobTitle  název zakázky; `null` u odkazu na člověka
+     * @param  list<PortalHandover>  $handovers  podepsané předávací protokoly zakázky od nejstaršího
      */
     public function __construct(
         public string $tradesmanName,
@@ -40,6 +42,7 @@ final readonly class PortalPage
         public string $assistantSignature,
         public array $quotes = [],
         public array $documents = [],
+        public array $handovers = [],
     ) {}
 
     /** Stránka platného odkazu, nebo `null`, když zakázka odkazu nebo firma mezitím zmizela. */
@@ -62,7 +65,7 @@ final readonly class PortalPage
     }
 
     /**
-     * Stránka odkazu zakázky `$jobId` s termíny a nabídkami, nebo `null`, když zakázka mezitím zmizela.
+     * Stránka odkazu zakázky `$jobId` s termíny, nabídkami a protokoly, nebo `null`, když zakázka mezitím zmizela.
      *
      * @param  list<PortalDocument>  $documents
      */
@@ -75,7 +78,7 @@ final readonly class PortalPage
         $slots = app(AlternativeSlots::class);
         $appointments = array_map(fn (Appointment $appointment) => PortalAppointment::of($appointment, $company->timezone, $slots), JobAppointments::shown($job->id));
 
-        return new self($name, $job->title, $appointments, $signature, self::quotes($job->id, $company), $documents);
+        return new self($name, $job->title, $appointments, $signature, self::quotes($job->id, $company), $documents, PortalHandovers::ofJob($job->id, $company));
     }
 
     /** @return list<PortalQuote> */

@@ -11,6 +11,10 @@ use App\Domain\Quotes\Events\BelongsToQuote;
  * řemeslník i parťák, jestli nabídku zákazník viděl. Jen jednou za nabídku ({@see QuoteOpening}); `revision_id` je
  * poslední odeslaná verze, kterou stránka ukázala. Nese jen vazby a číslo verze, ne obsah stránky ani IP; kdo
  * otevřel, říká příčina události (zákazník přes odkaz).
+ *
+ * Smluvní čtení „zákazník viděl nejnovější verzi“: `opened.revision_no` se rovná `revision_no` posledního `quote.sent`
+ * téže nabídky. Verze odeslaná po otevření novou událost nezaloží (předmětem je nabídka, jádro je společné s dokladem),
+ * takže rozdíl čísel říká „viděl starší verzi, novou ne“.
  */
 final class QuoteOpened implements EventType, LinksAggregates
 {

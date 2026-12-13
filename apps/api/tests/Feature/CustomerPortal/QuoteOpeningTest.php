@@ -6,7 +6,9 @@ use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Quote;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
@@ -117,4 +119,81 @@ it('druh nabídky je v registru vedle dokladu a po otevření ho registr nehlás
     $this->get("/p/{$token}")->assertOk();
 
     expect($unopened())->toBe([])->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+});
+
+/** Pošle další verzi nabídky `$id` (úprava konceptu nad poslední verzí a odeslání); vrací číslo odeslané verze. */
+function quoteOpeningSendNext(Company $company, string $id, bool $send = true): int
+{
+    expect(Quotes::run($company, new EditQuote($id, Quotes::load($company, $id)->version, Quotes::content('Nová cena')))->ok())->toBeTrue();
+    if ($send) {
+        expect(Quotes::run($company, SendQuote::direct($id, Quotes::load($company, $id)->version))->ok())->toBeTrue();
+    }
+
+    return Quotes::revision($company, $id)->revision_no;
+}
+
+/** Číslo verze z posledního `quote.sent` nabídky: s ním se smluvně porovnává `quote.opened` („viděl nejnovější verzi“). */
+function quoteOpeningLastSent(Company $company, string $quote): int
+{
+    return CompanyContext::run($company->id, fn () => (int) json_decode((string) DB::table('domain_events')->where('type', 'quote.sent')->where('aggregate_id', $quote)->orderByDesc('seq')->value('payload'), true)['revision_no']);
+}
+
+it('verze 2 odeslaná po otevření: událost zůstává jedna s revision_no 1 a čtečka pozná, že novou verzi zákazník neviděl', function () {
+    [$company, $id, $job, $customer] = quoteOpeningScene();
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer);
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(quoteOpeningSendNext($company, $id))->toBe(2);
+    $this->get("/p/{$token}")->assertOk();
+
+    $opened = quoteOpenings($company, $id);
+    expect($opened)->toHaveCount(1)->and($opened[0]['revision_no'])->toBe(1)
+        ->and(quoteOpeningLastSent($company, $id))->toBe(2)->and($opened[0]['revision_no'] === quoteOpeningLastSent($company, $id))->toBeFalse();
+});
+
+it('nabídka s víc odeslanými verzemi před otevřením: událost nese poslední odeslanou verzi', function () {
+    [$company, $id, $job, $customer] = quoteOpeningScene();
+    quoteOpeningSendNext($company, $id);
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer);
+
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(array_column(quoteOpenings($company, $id), 'revision_no'))->toBe([2])->and(quoteOpeningLastSent($company, $id))->toBe(2);
+});
+
+it('koncept nad odeslanou verzí se nečte: událost nese poslední odeslanou verzi', function () {
+    [$company, $id, $job, $customer] = quoteOpeningScene();
+    expect(quoteOpeningSendNext($company, $id, send: false))->toBe(2);
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer);
+
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(array_column(quoteOpenings($company, $id), 'revision_no'))->toBe([1]);
+});
+
+it('přijatá i odvolaná nabídka, kterou stránka ukazuje, se otevře', function () {
+    [$company, $accepted, $job, $customer] = quoteOpeningScene();
+    Quotes::setState($company, $accepted, Quote::ACCEPTED);
+    $withdrawn = CompanyActions::run($company, new CreateQuote($job, Quotes::content('Lišty')))->data['quote_id'];
+    expect(Quotes::run($company, SendQuote::direct($withdrawn, 1))->ok())->toBeTrue()
+        ->and(Quotes::run($company, new WithdrawQuote($withdrawn, Quotes::load($company, $withdrawn)->version))->ok())->toBeTrue();
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer);
+
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(quoteOpenings($company, $accepted))->toHaveCount(1)->and(quoteOpenings($company, $withdrawn))->toHaveCount(1);
+});
+
+it('odkaz jiné zakázky ani jiné firmy cizí nabídku neotevře', function () {
+    [$company, $id, $job, $customer] = quoteOpeningScene();
+    [$other, $otherId, $otherJob, $otherCustomer] = quoteOpeningScene();
+    $sameCompanyJob = Jobs::create($company, $customer);
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($other), $otherJob, $otherCustomer);
+    $emptyJobToken = app(PortalLinks::class)->issue(Rules::tradesman($company), $sameCompanyJob, $customer);
+
+    $this->get("/p/{$emptyJobToken}")->assertOk();
+    expect(quoteOpenings($company, $id))->toBe([]);
+    $this->get("/p/{$token}")->assertOk();
+
+    expect(quoteOpenings($other, $otherId))->toHaveCount(1)->and(quoteOpenings($company, $id))->toBe([]);
 });

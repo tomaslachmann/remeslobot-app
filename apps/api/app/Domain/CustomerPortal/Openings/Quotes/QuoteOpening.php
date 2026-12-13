@@ -13,6 +13,10 @@ use LogicException;
  * Otevření nabídky v portálu (#1538): předměty jsou odeslané nabídky zakázky odkazu ({@see SentQuotes::ofJob()}),
  * tedy ty, které stránka ukazuje; odkaz na člověka zakázku ani nabídky nemá. „Otevřel“ je {@see QuoteOpened} v logu
  * nabídky s poslední odeslanou verzí, kterou zákazník na stránce viděl.
+ *
+ * Verze se čte až při zápisu: odešle-li se verze 2 v milisekundovém okně mezi vykreslením stránky a zápisem, událost
+ * řekne „viděl 2“, ačkoli stránka ukázala 1 (vědomě přijatá nepřesnost, předat verzi ze stránky by změnilo jádro).
+ * `LogicException` (nabídka bez odeslané verze) nastat nemůže, `shown()` vrací jen odeslané nabídky.
  */
 final readonly class QuoteOpening implements PortalOpening
 {

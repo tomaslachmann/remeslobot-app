@@ -236,7 +236,7 @@ it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná kar
     $before = FollowUpTurns::outbound($this->company, $room);
 
     ownWordsAnswered($this, $card, OWN_WORDS_SILENT);
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(SkipCustomerReplyTool::NAME, ['reason' => SkipCustomerReplyTool::DECLINED], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
     $turn = FollowUpTurns::turns($this->company)[0];
 
     expect($model->remaining())->toBe(1)
@@ -249,7 +249,7 @@ it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná kar
 
 it('10: mimo navazující tah nástroj neprojde: zákazník bez odpovědi dostane šablonu předání a řemeslník předání', function () {
     $room = FollowUpTurns::room($this->company);
-    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Nic mu nepíšu.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, ['reason' => SkipCustomerReplyTool::DECLINED], id: 'call_skip'), Reply::withText('Nic mu nepíšu.'), ReplyTurns::forcedFails()]);
 
     Turns::run($this->company, $room);
 

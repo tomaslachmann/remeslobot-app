@@ -278,6 +278,9 @@ function approvedActionClasses(): array
         'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
+        // Záznam renderu PDF odeslané verze a jeho selhání (#2008, vzor #1952): zapisuje jen systém (`system_required`).
+        'App\Domain\Quotes\Actions\RecordQuoteRender' => $untilGranted,
+        'App\Domain\Quotes\Actions\RecordQuoteRenderFailure' => $untilGranted,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],

@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -112,6 +113,20 @@ final readonly class TurnFollowUps
     {
         return CompanyContext::run($companyId, fn () => array_values(TurnRecord::query()
             ->where(['mode' => $mode, 'trigger' => self::TRIGGER])->whereIn('last_input_id', $inputIds)
+            ->orderBy('id')->get()->map(fn (TurnRecord $record) => $record->turn())->all()));
+    }
+
+    /**
+     * Navazující tahy režimu `$mode` nad místnostmi `$subjectIds`, které skončily (jakkoli) v `$since` nebo později.
+     *
+     * @param  list<string>  $subjectIds
+     * @return list<AssistantTurn>
+     */
+    public function endedSince(string $companyId, AssistantMode $mode, array $subjectIds, CarbonInterface $since): array
+    {
+        return CompanyContext::run($companyId, fn () => array_values(TurnRecord::query()
+            ->where(['mode' => $mode, 'trigger' => self::TRIGGER])->whereIn('subject_id', $subjectIds)
+            ->where('state', '!=', TurnState::Running)->where('updated_at', '>=', $since->toImmutable()->utc()->format('Y-m-d H:i:s.uP'))
             ->orderBy('id')->get()->map(fn (TurnRecord $record) => $record->turn())->all()));
     }
 }

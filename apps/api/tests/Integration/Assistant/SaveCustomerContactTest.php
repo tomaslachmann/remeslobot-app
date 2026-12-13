@@ -9,9 +9,12 @@ use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Person;
+use App\Domain\People\Roles\PersonRole;
+use App\Domain\Rooms\Channels\Sms\SmsNumbers;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomCustomer;
@@ -32,8 +35,11 @@ use Tests\Support\Rooms;
  * neověřený“): Bára si od zákazníka z výlohy vezme jméno a telefon nebo e-mail. Kontakt je neověřený,
  * nespojí se s existujícím člověkem a nic se na něj automaticky neposílá.
  *
- * Známý zákazník ze svého čísla (#1996, „Ano, u známého“): kontakt platí hned a nahradí starý téhož druhu, jméno se
- * opraví, řemeslník dostane zprávu, co se změnilo. Kontakt jiného člověka i jemu zůstane neověřený.
+ * Známý zákazník ze svého čísla (#1996, „Ano, u známého“; rozhodnutí orchestrátora k review #2021): kontakt se přidá,
+ * platí hned a zprávy, které zahajujeme, jdou přednostně na něj; nic se nemaže a odpověď v rozhovoru jde dál tam, odkud
+ * píše. Jméno přepíše jen výslovná oprava (`corrects_name`). Řemeslník dostane zprávu i s dosavadními hodnotami.
+ * Kontakt jiného člověka i jemu zůstane neověřený. Kdo píše bez ověřeného identifikátoru zákazníka (výloha, portál,
+ * kontaktní osoba, e-mail), zůstává neznámý (#804).
  */
 
 uses(CleanDatabase::class);
@@ -273,13 +279,13 @@ it('7: text s pokynem je jen hodnota, nic jiného se neprovede', function () {
         ->and($counts)->toBe([0, 0, 0]);
 });
 
-it('známý zákazník ze svého čísla: e-mail platí hned, jméno se opraví a řemeslník se to dozví (#1996)', function () {
+it('známý zákazník ze svého čísla: e-mail se přidá a platí hned, jméno opraví jen výslovně a řemeslník ví, co bylo předtím', function () {
     $a = Companies::create('Hájek instalatérství');
     $jana = People::create($a, 'Jana Novákova', '+420777123456');
     People::run($a, new RecordPersonNameForms($jana, ['short_name' => 'Novákova', 'initial' => 'N', 'genitive' => 'Novákovy', 'dative' => 'Novákově', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou']));
     $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, pište mi na jana@example.cz, a jsem Nováková, ne Novákova.')->roomId;
 
-    $model = contactTurn($a, $room, ['name' => 'Jana Nováková', 'email' => 'Jana@Example.cz']);
+    $model = contactTurn($a, $room, ['name' => 'Jana Nováková', 'email' => 'Jana@Example.cz', 'corrects_name' => true]);
     $person = roomPersonRecord($a, $room);
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
@@ -287,25 +293,42 @@ it('známý zákazník ze svého čísla: e-mail platí hned, jméno se opraví 
         ->and([$person->short_name, $person->initial, $person->name_forms])->toBe([null, null, null])
         ->and(People::load($a, $jana)['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777123456'])
         ->and($person->unverified_contacts)->toBeNull()
-        ->and(contactNotices($a))->toBe(['Zákazník sám uvedl nový kontakt, který místo dosavadního téhož druhu platí hned: jana@example.cz. Zákazník opravil své jméno na Jana Nováková.']);
+        ->and(contactNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: jana@example.cz. Zákazník opravil své jméno z Jana Novákova na Jana Nováková.']);
 });
 
-it('známý zákazník: nové číslo nahradí staré, neověřený kontakt téhož druhu zmizí a kontrola ví, že platí (#1996)', function () {
+it('známý zákazník: jméno bez výslovné opravy (podpis) existující jméno nezkrátí', function (array $input, string $said) {
+    $a = Companies::create('Hájek instalatérství');
+    People::create($a, 'Jana Nováková', '+420777123456');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Díky, Jana')->roomId;
+
+    $model = contactTurn($a, $room, $input);
+
+    expect(contactResult($model))->toBe($said)
+        ->and(roomPersonRecord($a, $room)->display_name)->toBe('Jana Nováková')
+        ->and(contactNotices($a))->toBe([]);
+})->with([
+    'samotné jméno' => [['name' => 'Jana'], SaveCustomerContactTool::NAME_KEPT_KNOWN],
+    'jméno a vlastní číslo' => [['name' => 'Jana', 'phone' => '777 123 456'], SaveCustomerContactTool::OWN_KNOWN],
+]);
+
+it('známý zákazník: nové číslo se přidá, nic se nesmaže, odpověď jde dál na číslo, odkud píše, zahajovaná zpráva na nové', function () {
     $a = Companies::create('Hájek instalatérství');
     $jana = People::create($a, 'Jana Nováková', '+420777123456');
     People::run($a, new RecordUnverifiedContact($jana, null, ['phone' => '605000111']));
-    $room = (string) Rooms::sms($a, '+420777123456', 'Mám nové číslo 603 222 333, to staré už neplatí.')->roomId;
+    $room = (string) Rooms::sms($a, '+420777123456', 'Mám nové číslo 603 222 333.')->roomId;
+    $from = CompanyContext::run($a->id, fn () => (string) DB::table('person_identifiers')->where('value_normalized', '+420777123456')->value('id'));
 
     $model = contactTurn($a, $room, ['phone' => '603 222 333']);
     $person = roomPersonRecord($a, $room);
     $evidence = app(SaveCustomerContactTool::class)->checkEvidence([[new ToolCall('call_contact', SaveCustomerContactTool::NAME, '{"phone":"603 222 333"}'), new ToolResult('call_contact', contactResult($model))]]);
+    $numbers = app(SmsNumbers::class);
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
-        ->and(People::load($a, $jana)['identifiers'])->toBe(['phone:+420603222333'])
-        ->and($person->unverified_contacts)->toBeNull()
-        ->and($person->display_name)->toBe('Jana Nováková')
+        ->and(People::load($a, $jana)['identifiers'])->toBe(['phone:+420603222333', 'phone:+420777123456'])
+        ->and($person->unverified_contacts)->toBe(['phone' => '+420605000111'])
+        ->and([$numbers->of($a->id, $jana, $from), $numbers->of($a->id, $jana, null)])->toBe(['+420777123456', '+420603222333'])
         ->and($evidence[0]['content'])->toBe(['tool' => SaveCustomerContactTool::NAME, 'saved' => ['phone'], 'verified' => true])
-        ->and(contactNotices($a))->toBe(['Zákazník sám uvedl nový kontakt, který místo dosavadního téhož druhu platí hned: +420 603 222 333.']);
+        ->and(contactNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: +420 603 222 333 (dosavadní +420 777 123 456 zůstává).']);
 });
 
 it('známý zákazník: kontakt, který už má, nic nezmění a řemeslník nedostane zprávu', function () {
@@ -316,12 +339,12 @@ it('známý zákazník: kontakt, který už má, nic nezmění a řemeslník ned
 
     $model = contactTurn($a, $room, ['name' => 'Jana Nováková', 'phone' => '777 123 456']);
 
-    expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_KNOWN)
         ->and(roomPersonRecord($a, $room)->version)->toBe($version)
         ->and(contactNotices($a))->toBe([]);
 });
 
-it('známý zákazník: kontakt jiného člověka se nepřipojí ani nenahradí jeho vlastní, zůstane neověřený', function () {
+it('známý zákazník: kontakt jiného člověka se nepřipojí, zůstane neověřený', function () {
     $a = Companies::create('Hájek instalatérství');
     $owner = People::create($a, 'Petr Dvořák', '+420602111222');
     $jana = People::create($a, 'Jana Nováková', '+420777123456');
@@ -344,13 +367,47 @@ it('návštěvník výlohy zůstává neznámý: kontakt neověřený, jméno ne
     $foreign = CompanyContext::run($a->id, fn () => (string) DB::table('person_identifiers')->where('person_id', $stranger)->value('id'));
     $visitor = roomPersonRecord($a, $room)->id;
 
-    $result = People::run($a, new RecordUnverifiedContact($visitor, 'Karel Novák', ['phone' => '603222333'], $foreign));
+    $result = People::run($a, new RecordUnverifiedContact($visitor, 'Karel Novák', ['phone' => '603222333'], $foreign, correctsName: true));
 
-    expect($result->data)->toMatchArray(['known' => false, 'verified' => []])
+    expect($result->data)->toMatchArray(['known' => false, 'added' => []])
         ->and(roomPersonRecord($a, $room)->unverified_contacts)->toBe(['phone' => '+420603222333'])
         ->and(roomPersonRecord($a, $room)->identifiers)->toHaveCount(0)
         ->and(People::load($a, $stranger)['identifiers'])->toBe(['phone:+420777123456']);
 });
+
+it('neznámý zákazník: jméno s kontaktem existující jméno nepřepíše ani s výslovnou opravou a kontakt zůstane neověřený (#804)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = storefrontRoom($a);
+    contactTurn($a, $room, ['name' => 'Karel Novák'], 'call_1');
+    Rooms::receive($a, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'Jsem Petr Malý, 777 123 456.', senderPersonId: roomPersonRecord($a, $room)->id));
+
+    $model = contactTurn($a, $room, ['name' => 'Petr Malý', 'phone' => '777123456', 'corrects_name' => true], 'call_2');
+    $person = roomPersonRecord($a, $room);
+
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
+        ->and($person->display_name)->toBe('Karel Novák')
+        ->and($person->unverified_contacts)->toBe(['phone' => '+420777123456'])
+        ->and($person->identifiers)->toHaveCount(0);
+});
+
+it('bez ověřeného identifikátoru zákazníka v poslední zprávě tahu zůstává zákazník neznámý (#804)', function (Closure $write) {
+    $a = Companies::create('Hájek instalatérství');
+    $jana = (string) People::run($a, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: [['type' => 'phone', 'value' => '+420777123456'], ['type' => 'email', 'value' => 'jana@example.cz']]))->data['person_id'];
+    $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, kape mi baterie.')->roomId;
+    $write($a, $jana);
+
+    $model = contactTurn($a, $room, ['name' => 'Petr Malý', 'phone' => '603 222 333', 'corrects_name' => true]);
+
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
+        ->and(People::load($a, $jana)['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777123456'])
+        ->and(People::load($a, $jana)['person']->unverified_contacts)->toBe(['phone' => '+420603222333'])
+        ->and(People::load($a, $jana)['person']->display_name)->toBe('Jana Nováková')
+        ->and(contactNotices($a))->toBe([]);
+})->with([
+    'kontaktní osoba v místnosti zákazníka po zprávě zákazníka' => [fn (Company $a, string $jana) => Rooms::sms($a, '+420602111222', 'Tady manžel, volejte mi.', roomPersonId: $jana)],
+    'portál' => [fn (Company $a, string $jana) => Rooms::receive($a, new IncomingMessage('portal', 'portal', (string) Str::uuid7(), 'A kdy přijedete?', senderPersonId: $jana))],
+    'e-mail ze zapsané adresy (odesílatel neověřený, TODO #242)' => [fn (Company $a, string $jana) => Rooms::receive($a, new IncomingMessage('email', 'ses', (string) Str::uuid7(), 'Píšu i mailem.', senderAddress: 'jana@example.cz'))],
+]);
 
 it('8: na uložený kontakt se nic automaticky neodešle a SMS z toho čísla se se zákazníkem nespojí', function () {
     $a = Companies::create('Hájek instalatérství');

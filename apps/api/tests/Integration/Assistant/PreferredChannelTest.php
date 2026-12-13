@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Context\Contact\ContactFact;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -48,7 +49,8 @@ use Tests\Support\Rooms;
  * | odpověď na zprávu zákazníka | kanálem jeho zprávy (SMS) |
  * | Jana ze svého čísla: „posílejte mi to e-mailem, jana@…“ | e-mail platí hned, přání zapsané, řemeslník to ví |
  * | řemeslník: „Nováková chce faktury e-mailem“ | `record_person` `prefer_channel` zapíše rovnou |
- * | kanál, kterým se jen mluví | nezapíše se, Bára to ví |
+ * | odpověď tahu bez vstupu (předání) | kanálem rozhovoru, přání ji nemění |
+ * | kanál, kterým se jen mluví, nebo bez kontaktu (výloha, portál) | nezapíše se, Bára to ví |
  */
 
 uses(CleanDatabase::class);
@@ -98,10 +100,10 @@ function preferOffer(Company $company, string $personId): array
     ]);
 }
 
-/** Pošle šablonu do místnosti jako zprávu, kterou zahajujeme, nebo jako odpověď na vstup `$replyTo`; vrátí její kanál. */
-function preferSend(Company $company, string $room, string $key, ?string $replyTo = null): ?string
+/** Pošle šablonu `$name` do místnosti jako zprávu, kterou zahajujeme, nebo jako odpověď na vstup `$replyTo`; vrátí její kanál. */
+function preferSend(Company $company, string $room, string $key, ?string $replyTo = null, string $name = PrincipalWillReplyTemplate::NAME): ?string
 {
-    $template = CompanyContext::run($company->id, fn () => app(MessageTemplates::class)->render(PrincipalWillReplyTemplate::NAME));
+    $template = CompanyContext::run($company->id, fn () => app(MessageTemplates::class)->render($name));
     $content = $replyTo === null ? $template->initiated() : $template;
     $origin = $replyTo === null ? InitiatedBy::Assistant : InitiatedBy::Reply;
     $result = app(CustomerOutbox::class)->send(Actor::assistant($company->id), $room, $content, $origin, $key, $replyTo);
@@ -122,7 +124,9 @@ it('přání e-mailem: výchozí kanál člověka i zahajovaná zpráva jdou e-m
         ->and([$offer, $portal])->toBe(['email', 'email'])
         ->and($fact['preferred_channel'])->toBe('email')
         ->and(preferSend($a, $room, 'prefer:initiated'))->toBe('email')
-        ->and(preferSend($a, $room, 'prefer:reply', $inbound))->toBe('sms');
+        ->and(preferSend($a, $room, 'prefer:reply', $inbound))->toBe('sms')
+        // Odpověď tahu v rozhovoru bez `$replyTo` (předání) jde kanálem rozhovoru, ne podle přání.
+        ->and(preferSend($a, $room, 'prefer:handoff', name: HandoffTemplate::NAME))->toBe('sms');
 });
 
 it('přání kanálu, kterým psát nejde: zůstane SMS a fakt ukáže přání mimo dosažitelné kanály', function () {
@@ -146,7 +150,7 @@ it('Jana ze svého čísla: e-mail platí hned, přání se zapíše bez karty a
         ->and(People::load($a, $jana)['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777123456'])
         ->and(People::load($a, $jana)['person']->preferred_channel)->toBe('email')
         ->and(preferOffer($a, $jana)[0])->toBe('email')
-        ->and(preferNotices($a))->toBe(['Zákazník sám uvedl nový kontakt, který místo dosavadního téhož druhu platí hned: jana@example.cz. Zákazník chce zprávy dostávat e-mailem.']);
+        ->and(preferNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: jana@example.cz. Zákazník chce zprávy dostávat e-mailem.']);
 });
 
 it('samotné přání: kanálem, kterým psát nejde, Bára ví, že do té doby půjde jako dosud; nové přání přepíše staré', function () {
@@ -162,15 +166,15 @@ it('samotné přání: kanálem, kterým psát nejde, Bára ví, že do té doby
         ->and(preferNotices($a))->toBe(['Zákazník chce zprávy dostávat e-mailem.', 'Zákazník chce zprávy dostávat SMS.']);
 });
 
-it('kanál, kterým se jen mluví, se nezapíše a Bára dostane proč', function () {
+it('kanál, kterým se jen mluví nebo který nemá kontakt, se nezapíše a Bára dostane proč', function (string $channel) {
     [$a, $room, $jana] = preferJana();
 
-    $said = preferContactTurn($a, $room, ['preferred_channel' => 'phone']);
+    $said = preferContactTurn($a, $room, ['preferred_channel' => $channel]);
 
     expect($said)->toBe(sprintf(SaveCustomerContactTool::CHANNEL_REJECTED, 'Takovým kanálem psát nejde.'))
         ->and(People::load($a, $jana)['person']->preferred_channel)->toBeNull()
         ->and(preferNotices($a))->toBe([]);
-});
+})->with(['phone', 'storefront', 'portal']);
 
 it('řemeslník: record_person prefer_channel zapíše přání rovnou a řekne, jestli tudy jde psát', function () {
     TradesmanTurns::install();

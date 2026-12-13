@@ -225,7 +225,7 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\RecordIdentifierComplaint' => $untilGranted,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle. Známý zákazník ze svého čísla
-        // (#1996, zakladatel „Ano, u známého“): kontakt i jméno o sobě samém platí hned.
+        // (#1996, zakladatel „Ano, u známého“): kontakt se přidá a platí hned, jméno jen výslovnou opravou, nic se nemaže.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
         // Odebrání kontaktu a role (#1566, #1562): stejné jako přidání, zápis bez dopadu ven, zákazník nikdy.
         'App\Domain\People\Actions\RemovePersonIdentifier' => $people,

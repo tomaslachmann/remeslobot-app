@@ -7,6 +7,7 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -151,9 +152,9 @@ it('uložení, které skončilo chybou, podklad nedá', function () {
         ->and(savedFacts($model))->toBe([]);
 });
 
-it('uložený kontakt doloží jen jeho druh a že platí hned (známý zákazník ze svého čísla, #1996), bez hodnoty a jména', function () {
+it('uložený kontakt doloží jen jeho druh a jestli platí hned, bez hodnoty a jména', function (Closure $room, bool $verified) {
     $a = Companies::create('Hájek instalatérství');
-    $room = addressRoom($a);
+    $room = $room($a);
     $model = FakeModel::swap([
         Reply::withToolCall(SaveCustomerContactTool::NAME, ['name' => 'Petr Novák', 'email' => 'petr@example.cz'], id: 'call_contact'),
         ReplyTurns::call('E-mail jsem si uložila.'), ReplyTurns::checkPasses(),
@@ -162,9 +163,12 @@ it('uložený kontakt doloží jen jeho druh a že platí hned (známý zákazn�
     Turns::run($a, $room);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email'], 'verified' => true]]])
+        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email'], 'verified' => $verified]]])
         ->and(json_encode(savedFacts($model)))->not->toContain('petr@example.cz', 'Novák');
-});
+})->with([
+    'známý zákazník ze svého čísla (#1996): platí hned' => [fn (Company $a) => addressRoom($a), true],
+    'návštěvník výlohy (#804): neověřený' => [fn (Company $a) => (string) app(StorefrontMessages::class)->receive($a->id, 'relace-1', 'Dobrý den, kape mi kohoutek.')->roomId, false],
+]);
 
 /** Tah, ve kterém Bára uloží adresu `$address` i telefon zákazníka a pošle odpověď, kterou kontrola pustí. */
 function saveAddressAndPhone(Company $company, string $room, string $address, string $phone): void

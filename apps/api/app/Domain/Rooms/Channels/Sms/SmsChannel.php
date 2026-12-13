@@ -3,11 +3,12 @@
 namespace App\Domain\Rooms\Channels\Sms;
 
 use App\Domain\Rooms\Channels\QuarantinedChannel;
+use App\Domain\Rooms\Channels\SenderVerifiedChannel;
 
 /**
- * SMS: odesílatele označí telefonní číslo od poskytovatele.
+ * SMS: odesílatele označí telefonní číslo od poskytovatele; bereme ho jako ověřené ({@see SenderVerifiedChannel}, #1996).
  */
-final class SmsChannel implements QuarantinedChannel
+final class SmsChannel implements QuarantinedChannel, SenderVerifiedChannel
 {
     public function name(): string
     {

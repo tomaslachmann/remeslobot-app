@@ -232,7 +232,7 @@ final readonly class CustomerOutbox
             }
             $roomId = $room->id;
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
-            // Zahajovaná zpráva bez volby kanálu jde kanálem, který si člověk přeje, když jím jde psát (#1996).
+            // Zahajovaná zpráva bez volby kanálu jde kanálem přání (#1996). TODO(#1997): kontrola zprávy Hlídače (`write_customer`) bere pokyny kanálu poslední zprávy zákazníka, ne tohoto.
             $preferred = $via === null && $replyTo === null && ! $content->partOfConversation()
                 ? $this->reachable->preferred(Addressee::recipient($companyId, $roomId, $inbound?->id)) : null;
             [$via, $reachableOnly] = $preferred === null ? [$via, $reachableOnly] : [$preferred, true];

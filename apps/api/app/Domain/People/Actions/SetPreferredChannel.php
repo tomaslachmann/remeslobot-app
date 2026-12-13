@@ -14,9 +14,10 @@ use App\Domain\Rooms\Outbound\ReachableChannels;
 /**
  * Přání kanálu (#1996, zakladatel 13. 12. 2026: „Zapíše rovnou (Doporučeno)“, rozsah „Vše, co zahajujeme“): člověk
  * chce dostávat doklady, nabídky a zprávy, které mu zahajujeme, kanálem `$channel`. Nové přání přepíše staré. Že si
- * o kanál řekl, pozná model, kód jen ověří jméno proti registru kanálů: kanál, kterým se jen mluví (hovor), psaným
- * přáním být nemůže (`unknown_channel`). Kanál, kterým mu zatím psát nejde (chybí kontakt, kanál ještě neodesílá), se
- * uloží také; použije se, až jím psát půjde ({@see ReachableChannels::preferred()}).
+ * o kanál řekl, pozná model, kód jen ověří jméno proti registru kanálů. Přáním může být jen kanál, kterým se píše na
+ * zapsaný kontakt (kanál s druhem identifikátoru odesílatele, review #2021 L2): kanál, kterým se jen mluví (hovor), i
+ * kanál bez kontaktu (výloha, portál, sdílení) je `unknown_channel`. Kanál, kterým mu zatím psát nejde (chybí kontakt,
+ * kanál ještě neodesílá), se uloží také; použije se, až jím psát půjde ({@see ReachableChannels::preferred()}).
  *
  * Třída rizika je volná, stejně jako zákaz kontaktu: je to přání člověka o něm samém, nic ven nepošle a kanál vybírá
  * jen mezi jeho zapsanými kontakty. Stejné přání znovu nic nezapíše (`changed` je `false`). Rozsah zákazníka stropu
@@ -31,12 +32,12 @@ final readonly class SetPreferredChannel implements Action, Free
     public function __construct(public string $personId, public string $channel) {}
 
     /**
-     * @throws Rejection neznámý nebo mluvený kanál (`unknown_channel`), sloučený člověk (`person_merged`)
+     * @throws Rejection neznámý, mluvený nebo kanál bez kontaktu (`unknown_channel`), sloučený člověk (`person_merged`)
      */
     public function handle(ActionContext $context): array
     {
         $channel = app(Channels::class)->find($this->channel);
-        if ($channel === null || $channel->spokenReplies()) {
+        if ($channel === null || $channel->spokenReplies() || $channel->senderIdentifierType() === null) {
             throw new Rejection(self::UNKNOWN, 'Takovým kanálem psát nejde.', ['channel' => $this->channel]);
         }
         $person = UnmergedPerson::lock($this->personId);

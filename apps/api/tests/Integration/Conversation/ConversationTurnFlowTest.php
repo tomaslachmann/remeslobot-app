@@ -90,7 +90,7 @@ it('po schválení karty z tahu pro zákazníka Bára v dalším tahu ví, co a 
     $reply = CustomerReplyCards::decided($this->company, $scene->workerId, $asked, 'Čísla jiných zákazníků neposíláme. Podlaha vyjde na 30 tisíc.');
 
     $prompt = TradesmanTurns::ask($scene, 'Ukaž mi místnost s tou odpovědí, co jsi poslala.', [Reply::withText('Tady je.')])->prompts()[0];
-    $history = json_decode(explode("\n", explode("\n\n", $prompt->system, 2)[0], 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $history = TradesmanTurns::subject($prompt->system)['conversation']['history'];
     $outcome = collect($history)->first(fn (array $said) => ($said['proposal_id'] ?? null) === $reply['card'] && isset($said['outcome']))['outcome'] ?? [];
 
     expect($outcome)->toMatchArray(['result' => 'approved', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'channel' => 'storefront'])

@@ -31,7 +31,7 @@ function summaryConversation(FakeModel $model): array
 {
     $system = $model->prompts()[0]->system;
 
-    return json_decode(substr(explode("\n\n", $system, 2)[0], (int) strpos($system, '{')), true, flags: JSON_THROW_ON_ERROR)['conversation'];
+    return TradesmanTurns::subject($system)['conversation'];
 }
 
 /** Texty historie v pořadí. */

@@ -15,6 +15,7 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
@@ -103,21 +104,8 @@ final class InvoiceCardInput
             'channel' => $channel,
             'preview' => [
                 'buyer' => $facts->buyer,
-                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => [
-                    'name' => $line['name'],
-                    'quantity' => $line['quantity'],
-                    'unit' => $line['unit'],
-                    'unit_price' => $line['unit_price'],
-                    'vat_code' => $line['vat_code'],
-                    'vat_rate_bp' => $line['vat_rate_bp'],
-                    'vat_estimated' => $draftLine->vatEstimated,
-                    'total' => $computed['total'],
-                ], $lines, $totals['lines'], $draftLines),
-                'recap' => $totals['recap'],
-                'base' => $totals['base'],
-                'vat' => $totals['vat'],
-                'total' => $totals['total'],
-                'cash_rounding' => $totals['cash_rounding'],
+                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => DocumentCardPreview::line($line, $computed, $draftLine->vatEstimated), $lines, $totals['lines'], $draftLines),
+                ...DocumentCardPreview::figures($totals),
                 'bank_account' => $terms?->bankAccount,
                 // Snímek z okamžiku vzniku karty: vystavení rozhoduje podle skutečného stavu. TODO(#1506): po doplnění
                 // údaje Bára kartu založí znovu, aby vyřešený důvod nevypínal schválení.

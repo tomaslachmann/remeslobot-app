@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Subjects\Room;
 
+use App\Domain\Assistant\Context\Contact\ContactFact;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -27,7 +28,7 @@ use App\Support\Time\IsoTimeRange;
  */
 final readonly class RoomDossier implements DossierSubject
 {
-    public function __construct(private CustomerJobs $jobs, private JobsUnderReview $reviews) {}
+    public function __construct(private CustomerJobs $jobs, private JobsUnderReview $reviews, private ContactFact $contact) {}
 
     public function name(): string
     {
@@ -48,11 +49,12 @@ final readonly class RoomDossier implements DossierSubject
                     'roles' => array_map(fn ($role) => $role->value, $target->roles),
                     'groups' => array_map(fn ($group) => $group->value, $target->groups),
                     'reply_mode' => $person->reply_mode->value,
-                    'has_contact' => $person->hasContact(),
+                    // Co o něm Bára ví a kudy mu jde psát (#1995): z toho pozná, na co se ho doptat (write_customer).
+                    'contact' => $this->contact->of($person),
                     // Zákaz kontaktu (#1038): zákazník nechce zprávy od Báry, Hlídač mu zprávu nenavrhuje.
                     'contact_refused' => $person->contact_refused,
                     // Stížnost u poskytovatele (#1594): člověk označil zprávu od nás na tomto kontaktu jako spam, tam už
-                    // nic neodejde a `has_contact` ho nepočítá. Čas stížnosti, ať Bára nehlásí starou znovu. Bez stížnosti klíč chybí.
+                    // nic neodejde a `contact` ho nepočítá. Čas stížnosti, ať Bára nehlásí starou znovu. Bez stížnosti klíč chybí.
                     ...(($complaints = $this->complaints($person)) === [] ? [] : ['spam_complaints' => $complaints]),
                 ],
                 'open_jobs' => $this->openJobs($person?->id),

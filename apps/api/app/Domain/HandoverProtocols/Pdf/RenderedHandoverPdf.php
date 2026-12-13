@@ -22,6 +22,21 @@ final readonly class RenderedHandoverPdf
 {
     public function __construct(private Files $files) {}
 
+    /**
+     * Které z protokolů `$protocolIds` mají hotové PDF (vzor `RenderedPdf::ready()` dokladu). Čte ve firmě z kontextu
+     * volajícího.
+     *
+     * @param  list<string>  $protocolIds
+     * @return list<string>
+     */
+    public static function ready(array $protocolIds): array
+    {
+        return $protocolIds === [] ? [] : array_values(array_filter(
+            DB::table('handover_protocol_renders')->whereIn('protocol_id', $protocolIds)->pluck('protocol_id')->all(),
+            is_string(...),
+        ));
+    }
+
     /** `null`, když PDF není (zatím) k přečtení. */
     public function read(Actor $reader, string $protocolId): ?RenderedPdfFile
     {

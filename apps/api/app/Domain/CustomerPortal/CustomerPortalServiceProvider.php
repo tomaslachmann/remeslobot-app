@@ -6,13 +6,16 @@ use App\Domain\CustomerPortal\Appointments\Steps\Cancel\CancelStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Confirm\ConfirmStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Move\MoveStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Pick\PickStep;
+use App\Domain\CustomerPortal\Documents\PortalDocuments;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
+use App\Domain\CustomerPortal\Handovers\PortalHandovers;
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
+use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
@@ -28,7 +31,8 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události, krok sloučení lidí, kroky
- * ze stránky portálu, druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278), a odkaz do portálu ve zprávě (#277).
+ * ze stránky portálu, druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278), druhy záznamů s PDF ke stažení
+ * (doklad #278, předávací protokol #1579) a odkaz do portálu ve zprávě (#277).
  */
 final class CustomerPortalServiceProvider extends ServiceProvider
 {
@@ -38,12 +42,16 @@ final class CustomerPortalServiceProvider extends ServiceProvider
     /** Druhy předmětů s událostí „otevřel“ ({@see PortalOpenings}). */
     public const string OPENINGS = 'customer_portal.openings';
 
+    /** Druhy záznamů s PDF ke stažení ze stránky portálu ({@see PortalPdf}). */
+    public const string PDFS = 'customer_portal.pdfs';
+
     public function register(): void
     {
         $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class], self::STEPS);
         PortalSteps::bind($this->app, self::STEPS);
         $this->app->tag([DocumentOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
+        $this->app->tag([PortalDocuments::class, PortalHandovers::class], self::PDFS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
         $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);

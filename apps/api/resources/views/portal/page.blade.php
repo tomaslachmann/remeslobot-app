@@ -85,6 +85,23 @@
                 @endif
             </section>
         @endforeach
+        {{-- Podepsané předávací protokoly zakázky (#1579): den podpisu, práce a výhrady, jak je zákazník podepsal; fotky
+             a podpis jsou v PDF. PDF je dotaz na tutéž adresu jako u dokladu, token v HTML není (ADR 0047). --}}
+        @foreach ($page->handovers as $handover)
+            <section>
+                <h2>{{ __('portal.handover.title') }}</h2>
+                <p>{{ __('portal.handover.signed', ['date' => $handover->signedOn]) }}</p>
+                <p>{{ $handover->work }}</p>
+                @if ($handover->reservations !== null)
+                    <p>{{ __('portal.handover.reservations', ['text' => $handover->reservations]) }}</p>
+                @endif
+                @if ($handover->pdfReady)
+                    <p><a href="?pdf={{ $handover->protocolId }}" download>{{ __('portal.document.pdf') }}</a></p>
+                @else
+                    <p>{{ __('portal.document.pdf_pending') }}</p>
+                @endif
+            </section>
+        @endforeach
         <p>{{ $page->assistantSignature }}</p>
     </main>
     <footer>Remeslobot</footer>

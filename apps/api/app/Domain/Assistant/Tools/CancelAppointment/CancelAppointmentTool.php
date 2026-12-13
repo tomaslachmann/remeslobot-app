@@ -187,10 +187,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signedCard($room, $run->actor()->id, $draft, $appointment->startsAt(), $timezone, $violation);
-        if ($signed === null) {
-            return CancellableAppointment::NOT_CANCELLED.$violation;
-        }
+        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
         // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
         $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), $signed[1]);

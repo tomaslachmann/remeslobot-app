@@ -1,18 +1,25 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\UpdateUserName;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -140,13 +147,13 @@ it('nabídka termínu člověku, který nikdy nepsal: karta nese podpis, kontrol
     $card = signCardLast($this);
     $text = 'Dobrý den, hodilo by se vám zaměření '.signCardSpoken('2026-11-11 09:00').'?';
     $sent = signCardApproveAndSend($this, '2026-11-09 10:02');
-    $check = print_r(array_map(fn ($prompt) => $prompt->messages, $model->prompts()), true);
+    $checked = signCardChecked($model);
 
     expect($error)->toBeFalse()
         ->and($card->payload['text'])->toContain('„'.$text.CARD_SIGN_OFF.'“')
         ->and(signCardStepText($card, 'text'))->toBe($text.CARD_SIGN_OFF)
         ->and(signCardStepText($card, 'draft'))->toBe(CARD_SIGNED_OFFER.CARD_SIGN_OFF)
-        ->and($check)->toContain($text)->not->toContain('Jan Hájek, Hájek podlahy')
+        ->and($checked)->toBe([$text])
         ->and($sent->body)->toBe($text.CARD_SIGN_OFF)
         ->and(array_column(Outbound::sms(), 'text', 'phone')['+420777555444'] ?? null)->toBe($text.CARD_SIGN_OFF);
 });
@@ -195,3 +202,85 @@ function signCardOfferedId(mixed $test): string
 {
     return CompanyContext::run($test->scene->company->id, fn () => Appointment::query()->where('job_id', $test->scene->jobId)->firstOrFail()->id);
 }
+
+/**
+ * Zprávy, které dostala kontrola proti diktátu, v pořadí volání.
+ *
+ * @return list<string>
+ */
+function signCardChecked(FakeModel $model): array
+{
+    $checks = array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME);
+
+    return array_values(array_map(fn ($prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR)['message'], $checks));
+}
+
+/** Místnost, do které odešla poslední zpráva firmy scény. */
+function signCardRoomId(mixed $test): string
+{
+    return CompanyContext::run($test->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->latest('created_at')->firstOrFail()->room_id);
+}
+
+it('kontrola před odesláním: podepsaný návrh a text vyjdou, změněný text je odmítnutý', function () {
+    signCardTurn($this, OfferAppointmentTool::NAME, signCardOfferInput());
+    $card = signCardLast($this);
+    [$draft, $text] = [signCardStepText($card, 'draft'), signCardStepText($card, 'text')];
+    signCardApproveAndSend($this, '2026-11-09 10:02');
+    $refusal = fn (string $draft, string $text) => (new OfferedTimeText(app(ClaimKinds::class)))
+        ->refusal($this->scene->company->id, signCardRoomId($this), $this->scene->jobId, Appointments::at('2026-11-11 09:00'), $draft, $text);
+
+    expect($refusal($draft, $text))->toBeNull()
+        ->and($refusal($draft, $text.' Zavolám.'))->toBe(ReplyClaims::CHANGED)
+        // Podpis jen v textu, ne v návrhu: návrh vyjde bez něj, text s ním se liší.
+        ->and($refusal(CARD_SIGNED_OFFER, $text))->toBe(ReplyClaims::CHANGED);
+});
+
+it('jméno uživatele se složenými závorkami je v podpisu doslovné a zástupná místa neruší', function (string $name) {
+    app(Actions::class)->run(Actor::user($this->scene->workerId), new UpdateUserName($this->scene->workerId, $name));
+    signCardTurn($this, OfferAppointmentTool::NAME, signCardOfferInput(), $error);
+    $text = 'Dobrý den, hodilo by se vám zaměření '.signCardSpoken('2026-11-11 09:00').'?';
+    $card = signCardLast($this);
+
+    expect($error)->toBeFalse()
+        ->and(signCardStepText($card, 'text'))->toBe($text."\n\n".$name.', Hájek podlahy')
+        ->and(signCardStepText($card, 'draft'))->toBe(CARD_SIGNED_OFFER."\n\n".str_replace('{', '{{', $name).', Hájek podlahy')
+        ->and(signCardApproveAndSend($this, '2026-11-09 10:02')->body)->toBe($text."\n\n".$name.', Hájek podlahy');
+})->with(['Novák {s.r.o.}', 'Novák {time:1}']);
+
+it('návrh, který už končí podpisem, ho nezdvojí', function () {
+    $input = signCardOfferInput();
+    $input['text'] = CARD_SIGNED_OFFER.CARD_SIGN_OFF;
+    signCardTurn($this, OfferAppointmentTool::NAME, $input, $error);
+    $text = 'Dobrý den, hodilo by se vám zaměření '.signCardSpoken('2026-11-11 09:00').'?'.CARD_SIGN_OFF;
+
+    expect($error)->toBeFalse()
+        ->and(signCardStepText(signCardLast($this), 'text'))->toBe($text)
+        ->and(signCardStepText(signCardLast($this), 'draft'))->toBe(CARD_SIGNED_OFFER.CARD_SIGN_OFF);
+});
+
+it('dvě karty před odesláním první: podepsané jsou obě', function () {
+    signCardTurn($this, OfferAppointmentTool::NAME, signCardOfferInput());
+    $first = signCardLast($this);
+    $other = ['parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]]] + signCardOfferInput();
+    signCardTurn($this, OfferAppointmentTool::NAME, $other, $error);
+    $second = signCardLast($this);
+
+    expect($error)->toBeFalse()
+        ->and($second->id)->not->toBe($first->id)
+        ->and(signCardStepText($first, 'text'))->toEndWith(CARD_SIGN_OFF)
+        ->and(signCardStepText($second, 'text'))->toEndWith(CARD_SIGN_OFF);
+});
+
+it('přesun a zrušení člověku, který už psal: bez podpisu', function () {
+    $this->scene = $this->writer;
+    BlindFake::knows($this->writer->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+    $agreed = signCardAgreed($this);
+    signCardTurn($this, RescheduleAppointmentTool::NAME, ['appointment_id' => $agreed, 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Termín bych potřeboval přesunout. Hodilo by se vám {time:1}?'], $moved);
+    $reschedule = signCardStepText(signCardLast($this), 'text');
+    signCardTurn($this, CancelAppointmentTool::NAME, ['appointment_id' => $agreed, 'text' => CARD_SIGNED_CANCEL], $cancelled);
+
+    expect($moved)->toBeFalse()
+        ->and($reschedule)->toBe('Termín bych potřeboval přesunout. Hodilo by se vám '.signCardSpoken('2026-11-12 10:00').'?')
+        ->and($cancelled)->toBeFalse()
+        ->and(signCardStepText(signCardLast($this), 'text'))->toBe('Dobrý den, '.signCardSpoken('2026-11-11 09:00').' to bohužel nestihnu, termín ruším.');
+});

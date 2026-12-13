@@ -215,10 +215,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signedCard($room, $run->actor()->id, $draft, $during[0]->start, $timezone, $violation);
-        if ($signed === null) {
-            return (string) $violation;
-        }
+        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
         $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
 
         return [new Deferral(

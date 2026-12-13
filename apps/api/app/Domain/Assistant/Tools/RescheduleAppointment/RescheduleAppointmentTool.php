@@ -192,10 +192,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signedCard($room, $run->actor()->id, $draft, $during[0]->start, $timezone, $violation);
-        if ($signed === null) {
-            return (string) $violation;
-        }
+        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
         $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
         // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.

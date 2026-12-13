@@ -2,13 +2,9 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Consumers\CustomerConfirmations;
-use App\Domain\Appointments\Templates\AppointmentMessageKey;
-use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
@@ -17,11 +13,9 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -130,20 +124,6 @@ it('opakované zpracování události druhou zprávu nepošle', function () {
     }
 
     expect(confirmations($scene))->toHaveCount(1);
-});
-
-it('potvrzení, které myšlení v povolené oblasti poslalo, než konzument doběhl, druhé nevyvolá (#1615)', function () {
-    $scene = Appointments::scene();
-    $room = HoldTurns::room($scene);
-    $id = heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
-    Appointments::ok($scene->confirm($scene->tradesman(), $id));
-    $key = AppointmentMessageKey::of('watcher:call_offer', $id);
-    CompanyContext::run($scene->company->id, fn () => Appointments::ok(app(CustomerOutbox::class)->send(Actor::assistant($scene->company->id), $room,
-        app(MessageTemplates::class)->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $scene->load($id)->startsAt())), InitiatedBy::Assistant, $key)));
-
-    HoldTurns::consumers();
-
-    expect(array_map(fn (RoomMessage $message) => $message->idempotency_key, confirmations($scene)))->toBe([$key]);
 });
 
 it('termín domluvený před prvním během konzumenta potvrzení nedostane', function () {

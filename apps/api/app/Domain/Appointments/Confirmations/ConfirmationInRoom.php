@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Confirmations;
 
+use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -24,10 +25,21 @@ final class ConfirmationInRoom
     /** Je v místnosti `$roomId` (i spojené) potvrzení termínu `$appointmentId` v jakémkoli stavu? */
     public static function exists(string $roomId, string $appointmentId): bool
     {
-        $keys = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($roomId))->where('direction', MessageDirection::Outbound)
-            ->where('template', AppointmentConfirmedTemplate::NAME)->pluck('idempotency_key');
+        $messages = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($roomId))->where('direction', MessageDirection::Outbound)
+            ->where('template', AppointmentConfirmedTemplate::NAME)->get(['template', 'idempotency_key']);
         $id = Str::lower($appointmentId);
 
-        return $keys->contains(fn (?string $key): bool => Str::lower((string) AppointmentMessageKey::appointmentOf((string) $key)) === $id);
+        return $messages->contains(fn (RoomMessage $message): bool => Str::lower((string) self::appointmentOf($message)) === $id);
+    }
+
+    /**
+     * Termín, který zpráva `$message` potvrzuje, když je to potvrzení termínu (od kódu i z myšlení); jinak `null`. Podle toho
+     * i nedoručené potvrzení z myšlení řemeslník pozná ({@see UndeliveredConfirmations}, review #1969 S2).
+     */
+    public static function appointmentOf(RoomMessage $message): ?string
+    {
+        return $message->template === AppointmentConfirmedTemplate::NAME && is_string($message->idempotency_key)
+            ? AppointmentMessageKey::appointmentOf($message->idempotency_key)
+            : null;
     }
 }

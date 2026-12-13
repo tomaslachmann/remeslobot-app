@@ -12,6 +12,7 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
@@ -87,7 +88,7 @@ final readonly class QuoteSentMessage
 
         $revision = $quote->latestRevision();
 
-        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null, ...DocumentCardPreview::of($revision->lines(), $revision->totals)]];
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null, ...DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote))]];
     }
 
     /**

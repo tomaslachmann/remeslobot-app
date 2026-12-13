@@ -113,7 +113,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
         if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($document))) {
             throw new Rejection(self::CODE, 'Doklad nepatří zákazníkovi, u kterého karta vzniká.');
         }
-        if (! is_array($input['preview']) || ! DocumentCardPreview::matches($input['preview'], self::previewOf($document))) {
+        if (! is_array($input['preview']) || ! DocumentCardPreview::matches($input['preview'], $this->previewOf($document))) {
             throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s dokladem.');
         }
     }
@@ -181,9 +181,9 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
      *
      * @return array<string, mixed>
      */
-    public static function previewOf(Document $document): array
+    public function previewOf(Document $document): array
     {
-        return DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? []);
+        return DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document));
     }
 
     /**
@@ -196,6 +196,12 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
         $buyer = $document->buyer_snapshot['name'] ?? null;
 
         return [$this->message->typeOf($document)->sentReference(), IssuedPayment::of($document)->documentNumber, is_string($buyer) ? $buyer : self::NAMELESS];
+    }
+
+    /** Odběratel dokladu tak, jak ho říká text karty. */
+    private function recipientName(Document $document): string
+    {
+        return $this->named($document)[2];
     }
 
     /** Vystavený doklad firmy z kontextu, nebo `null` (neplatné ID, koncept, cizí firma). */

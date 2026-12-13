@@ -162,7 +162,7 @@ final readonly class ResendDocumentTool implements TurnTool
             return new ToolOutcome(self::NO_CONTACT);
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $input = ['document_id' => $document->id, ChannelWish::FIELD => $channel, 'preview' => ResendDocumentCommand::previewOf($document)];
+        $input = ['document_id' => $document->id, ChannelWish::FIELD => $channel, 'preview' => $this->command->previewOf($document)];
         try {
             $this->command->validate($input, $subject);
         } catch (Rejection $rejection) {

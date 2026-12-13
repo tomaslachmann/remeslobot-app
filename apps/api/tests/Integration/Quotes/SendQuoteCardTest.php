@@ -4,6 +4,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
+use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
@@ -70,7 +71,7 @@ beforeEach(function () {
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do '.SpokenTime::date($this->until);
     $this->room = Proposals::room($this->company);
     // Položky a součty poslední verze, jak je karta nese (#1532); počítá se při volání, takže sedí i po úpravě v testu.
-    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => DocumentCardPreview::of(Quote::query()->findOrFail($this->quote)->latestRevision()->lines(), Quote::query()->findOrFail($this->quote)->latestRevision()->totals));
+    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => DocumentCardPreview::of(Quote::query()->findOrFail($this->quote)->latestRevision()->lines(), Quote::query()->findOrFail($this->quote)->latestRevision()->totals, QuoteCardTarget::customer(Quote::query()->findOrFail($this->quote))));
     $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...($this->preview)()], ...$input]];
     $this->card = fn (): string => Proposals::approval($this->company, $this->room, ($this->input)(), text: null);
     $this->approve = function (string $proposal, ?string $signature = Quotes::SIGNED): void {
@@ -160,7 +161,7 @@ it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) 
     'neznámý kanál' => [fn () => ['channel' => 'pigeon'], 'invalid_payload'],
     'kanál i důvod neodeslání' => [fn () => ['preview' => ['unsent' => 'no_contact']], 'invalid_payload'],
     'preview navíc' => [fn () => ['preview' => ['unsent' => null, 'note' => 'x']], 'invalid_payload'],
-    'položky, které nesedí s nabídkou' => [fn () => ['preview' => ['unsent' => null, 'lines' => [], 'payable' => 1]], 'invalid_payload'],
+    'položky, které nesedí s nabídkou' => [fn () => ['preview' => ['unsent' => null, 'lines' => [], 'payable' => 1, 'recipient' => 'x']], 'invalid_payload'],
     'verze textem' => [fn () => ['expected_version' => '1'], 'invalid_payload'],
     'cizí nabídka' => [fn () => ['quote_id' => Quotes::create(Companies::create('Svoboda'))], 'invalid_payload'],
     'jiná verze' => [fn () => ['expected_version' => 2], 'stale_version'],
@@ -196,6 +197,7 @@ it('karta nese položky a součty verze ze snímku nabídky', function () {
 
     expect($preview['unsent'])->toBeNull()
         ->and($preview['payable'])->toBe($totals['payable'])
+        ->and($preview['recipient'])->toBe('Jan Novák, +420 777 123 456')
         ->and($preview['total'])->toBe($totals['total'])
         ->and($preview['lines'])->toHaveCount(1)
         ->and($preview['lines'][0])->toMatchArray(['name' => 'Pokládka vinylu', 'vat_estimated' => false, 'total' => $totals['lines'][0]['total']]);

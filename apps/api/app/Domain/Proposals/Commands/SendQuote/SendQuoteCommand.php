@@ -114,7 +114,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     {
         PayloadFields::only($input, self::FIELDS, [], self::CODE);
         if (! is_array($input['preview']) || ! array_key_exists('unsent', $input['preview'])) {
-            throw new Rejection(self::CODE, 'Pole preview nese unsent a položky nabídky.');
+            throw new Rejection(self::CODE, 'Karta musí nést preview s údajem unsent a s položkami a součty nabídky.');
         }
         if ($this->message->ending($input) === null) {
             throw new Rejection(self::CODE, 'Neznámý kanál odeslání nebo důvod, proč odkaz neodejde.');
@@ -124,7 +124,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
         $revision = $quote->latestRevision();
-        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), DocumentCardPreview::of($revision->lines(), $revision->totals))) {
+        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote)))) {
             throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s nabídkou.');
         }
         SendQuote::assertSendable($revision);

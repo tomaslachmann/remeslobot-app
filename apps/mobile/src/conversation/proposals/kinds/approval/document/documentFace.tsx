@@ -8,7 +8,7 @@ import { amountOf } from '@/text/figures';
 
 /** Texty karty jednoho příkazu: co čte čtečka, jak se jmenuje součet a (volitelně) proč nejde schválit s odhadem sazby. */
 export type DocumentFaceTexts = {
-  readonly spoken: (items: string, payable: string) => string;
+  readonly spoken: (recipient: string, items: string, payable: string) => string;
   readonly payable: string;
   readonly estimatedRate?: string;
 };
@@ -25,11 +25,12 @@ export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts): C
   const payable = preview?.payable;
   const figures = preview && isAmount(payable) ? documentFigures(preview, payable) : undefined;
   if (figures === undefined || !isAmount(payable)) return { unavailable: proposalTexts.document.unreadable, card: { text: { body: proposalTexts.document.unreadable } } };
+  const recipient = typeof preview?.recipient === 'string' && preview.recipient !== '' ? preview.recipient : proposalTexts.document.nameless;
   const value = amountOf(payable);
 
   return {
     card: {
-      spoken: texts.spoken(countForm(figures.lines.length, proposalTexts.document.items), value),
+      spoken: texts.spoken(recipient, countForm(figures.lines.length, proposalTexts.document.items), value),
       rows: [<DocumentLines key="lines" figures={figures} sections={[]} />],
       total: { label: texts.payable, value },
     },

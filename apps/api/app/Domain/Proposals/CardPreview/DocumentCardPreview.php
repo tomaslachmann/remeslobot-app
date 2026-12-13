@@ -15,29 +15,51 @@ final class DocumentCardPreview
     /**
      * @param  list<array<string, mixed>|object>  $lines  položky v pořadí (řádky `quote_lines` nebo `document_lines`)
      * @param  array<string, mixed>  $totals  snímek součtů
+     * @param  string  $recipient  komu doklad patří, tak jak to říká věta karty (čte ho čtečka)
      * @return array<string, mixed>
      */
-    public static function of(array $lines, array $totals): array
+    public static function of(array $lines, array $totals, string $recipient): array
     {
         $computed = is_array($totals['lines'] ?? null) ? array_values($totals['lines']) : [];
         $items = [];
         foreach ($lines as $index => $line) {
             $row = (array) $line;
-            $items[] = [
-                'name' => $row['name'] ?? null,
-                'quantity' => is_scalar($row['quantity'] ?? null) ? (string) $row['quantity'] : null,
-                'unit' => $row['unit'] ?? null,
-                'unit_price' => $row['unit_price'] ?? null,
-                'vat_code' => $row['vat_code'] ?? null,
-                'vat_rate_bp' => $row['vat_rate_bp'] ?? null,
-                'vat_estimated' => ($row['vat_estimated'] ?? false) === true,
-                'total' => is_array($computed[$index] ?? null) ? ($computed[$index]['total'] ?? null) : null,
-            ];
+            $items[] = self::line($row, is_array($computed[$index] ?? null) ? $computed[$index] : null, ($row['vat_estimated'] ?? false) === true);
         }
 
+        return ['payable' => $totals['payable'] ?? null, 'recipient' => $recipient, 'lines' => $items, ...self::figures($totals)];
+    }
+
+    /**
+     * Položka náhledu: jediné místo, kde se skládá (karta faktury i karty nabídky a opětovného poslání).
+     *
+     * @param  array<string, mixed>  $row  položka dokladu
+     * @param  array<string, mixed>|null  $computed  položka ze snímku součtů na stejném indexu
+     * @return array<string, mixed>
+     */
+    public static function line(array $row, ?array $computed, bool $estimated): array
+    {
         return [
-            'payable' => $totals['payable'] ?? null,
-            'lines' => $items,
+            'name' => $row['name'] ?? null,
+            'quantity' => is_scalar($row['quantity'] ?? null) ? (string) $row['quantity'] : null,
+            'unit' => $row['unit'] ?? null,
+            'unit_price' => $row['unit_price'] ?? null,
+            'vat_code' => $row['vat_code'] ?? null,
+            'vat_rate_bp' => $row['vat_rate_bp'] ?? null,
+            'vat_estimated' => $estimated,
+            'total' => $computed['total'] ?? null,
+        ];
+    }
+
+    /**
+     * Rekapitulace a součty ze snímku.
+     *
+     * @param  array<string, mixed>  $totals
+     * @return array<string, mixed>
+     */
+    public static function figures(array $totals): array
+    {
+        return [
             'recap' => $totals['recap'] ?? [],
             'base' => $totals['base'] ?? null,
             'vat' => $totals['vat'] ?? null,

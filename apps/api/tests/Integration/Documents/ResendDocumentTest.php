@@ -89,7 +89,7 @@ function resendInvoice(Company $company): string
 /** Položky a součty vystaveného dokladu, jak je nese karta (#1532). */
 function resendPreview(Company $company, string $document): array
 {
-    return CompanyContext::run($company->id, fn (): array => ResendDocumentCommand::previewOf(Document::query()->findOrFail($document)));
+    return CompanyContext::run($company->id, fn (): array => app(ResendDocumentCommand::class)->previewOf(Document::query()->findOrFail($document)));
 }
 
 /** Zákazník dokladu `$document` (zákazník jeho zakázky). */

@@ -103,8 +103,9 @@ export const invoiceProposal = ({ estimated = false, channel = 'sms' as string |
 });
 
 /** Položky a součty z náhledu karty nabídky a opětovného poslání (`DocumentCardPreview` na serveru): plátce, 21 %, 9 075 Kč. */
-const documentPreview = (estimated: boolean) => ({
+const documentPreview = (estimated: boolean, recipient: string) => ({
   payable: 907500,
+  recipient,
   lines: [
     { name: 'Pokládka vinylu', quantity: '20.0000', unit: 'square_metre', unit_price: 35000, vat_code: 'standard', vat_rate_bp: 2100, vat_estimated: estimated, total: 847000 },
     { name: 'Doprava', quantity: '1.0000', unit: 'lump_sum', unit_price: 50000, vat_code: 'standard', vat_rate_bp: 2100, vat_estimated: false, total: 60500 },
@@ -124,7 +125,7 @@ export const quoteProposal = ({ estimated = false } = {}): ProposalOf<'approval'
   requires_signature: true,
   payload: {
     text: 'Poslat nabídku na 9 075 Kč s DPH (Jana Nováková, +420 777 000 111) s platností do 27. prosince zákazníkovi SMS?',
-    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated) } } },
+    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111') } } },
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });
@@ -136,7 +137,7 @@ export const resendDocumentProposal = (): ProposalOf<'approval'> => ({
   type: 'approval',
   payload: {
     text: 'Poslat zákazníkovi znovu fakturu 2026000012 (Jan Novák) SMS?',
-    command: { type: 'resend_document', input: { document_id: '0193a3c4-0000-7000-8000-0000000000b1', channel: 'sms', preview: documentPreview(false) } },
+    command: { type: 'resend_document', input: { document_id: '0193a3c4-0000-7000-8000-0000000000b1', channel: 'sms', preview: documentPreview(false, 'Jan Novák') } },
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });

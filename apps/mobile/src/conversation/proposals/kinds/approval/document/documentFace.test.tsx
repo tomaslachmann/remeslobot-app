@@ -43,7 +43,7 @@ it('karta nabídky ukáže položky s množstvím, cenou a sazbou, rekapitulaci 
   }
   expect(shown.indexOf('Pokládka vinylu')).toBeLessThan(shown.indexOf('Cena nabídky'));
   const labels = labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel)));
-  expect(labels).toContain('Ke schválení: Nabídka, 2 položky, cena 9 075 Kč');
+  expect(labels).toContain('Ke schválení: Nabídka pro Jana Nováková, +420 777 000 111, 2 položky, cena 9 075 Kč');
 });
 
 it('karta nabídky se schvaluje podpisem zařízení; karta s odhadem sazby je označená a schválení vypnuté s důvodem', async () => {
@@ -69,12 +69,13 @@ it('karta opětovného poslání ukáže položky a částku dokladu a schvaluje
 it.each([
   ['bez položek', (preview: ProposalAnswer) => ({ ...preview, lines: [] })],
   ['položka bez částky', (preview: ProposalAnswer) => ({ ...preview, lines: [{ name: 'Práce', quantity: '1', unit: 'piece', unit_price: 100, vat_rate_bp: 2100 }] })],
+  ['karta starého tvaru bez náhledu', (preview: ProposalAnswer) => ({ unsent: preview.unsent })],
   ['bez částky k úhradě', (preview: ProposalAnswer) => ({ ...preview, payable: null })],
 ])('náhled, který aplikace nepřečte (%s), nic neukáže napůl a schválit nejde', async (_, change) => {
   const card = await showCard(withPreview(quoteProposal(), change));
 
   expect(shownOf(card)).not.toContain('Cena nabídky');
-  expect(shownOf(card)).toContain('Položky tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.');
+  expect(shownOf(card)).toContain('Položky na kartě nejdou přečíst, proto ji teď nejde schválit. Dej mi vědět.');
   expect(approveOf(card)?.props.accessibilityState).toMatchObject({ disabled: true });
 });
 

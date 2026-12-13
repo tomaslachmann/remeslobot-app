@@ -75,3 +75,12 @@ it('schválení a odmítnutí odešle volby z výpisu bez podpisu', async () => 
   expect(chosen[0]?.label).toBe('Schválit');
   expect(buttonNamed(card, 'Ještě ne.')).toBeDefined();
 });
+
+it('zpráva z mezer se neukáže jako prázdný blok a předloha `draft` se neukáže nikdy', async () => {
+  const blank = textsOf(await showCard(withSteps(offerCard(), [{ type: 'offered_time_message', input: { text: '  \n ' } }])));
+  const shown = textsOf(await showCard(offerCard()));
+
+  expect(blank.some((text) => text.trim() === '')).toBe(false);
+  expect(blank).not.toContain('  \n ');
+  expect(shown.some((text) => text.includes('{time:1}'))).toBe(false);
+});

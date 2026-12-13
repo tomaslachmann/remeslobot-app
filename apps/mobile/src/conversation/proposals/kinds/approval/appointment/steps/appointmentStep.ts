@@ -27,5 +27,5 @@ export function timesOf(value: unknown): readonly StepTime[] | undefined {
 export const textIn = (input: ProposalAnswer, field: string): string | undefined => {
   const value = input[field];
 
-  return typeof value === 'string' && value !== '' ? value : undefined;
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 };

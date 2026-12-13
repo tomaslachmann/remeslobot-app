@@ -105,10 +105,10 @@ export const invoiceProposal = ({ estimated = false, channel = 'sms' as string |
 const SIGNATURE = '\n\nJan Hájek, Hájek podlahy';
 const SERVER_CUSTOMER = { id: '0192f0c1-7a3e-7000-8000-000000000003', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' }, identifier: '+420603118427' };
 
-/** Karta termínu od řemeslníka (#1600): řetěz kroků `chain`, jak ho posílají nástroje nabídky, přesunu a zrušení (#1599, #1601, #1602). */
 /** Karta termínu s jinými kroky řetězu; zbytek zůstává jako ze serveru. */
 export const withSteps = (proposal: ProposalOf<'approval'>, steps: ProposalAnswer[]): ProposalOf<'approval'> => ({ ...proposal, payload: { ...proposal.payload, command: { type: 'chain', input: { steps } } } });
 
+/** Karta termínu od řemeslníka (#1600): řetěz kroků `chain`, jak ho posílají nástroje nabídky, přesunu a zrušení (#1599, #1601, #1602). */
 const appointmentCard = (id: string, text: string, steps: ProposalAnswer[]): ProposalOf<'approval'> => ({
   ...base,
   id,

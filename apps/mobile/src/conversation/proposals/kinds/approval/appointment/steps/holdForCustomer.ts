@@ -11,6 +11,6 @@ export const holdForCustomer: StepReader = (input) => {
 
   return {
     ...(kind === undefined ? {} : { kind }),
-    ...(parts === undefined ? {} : { time: { parts, role: (of) => (of !== undefined && of in blockTexts.kinds ? `${offered} · ${blockTexts.kinds[of]}` : offered) } }),
+    ...(parts === undefined ? {} : { time: { parts, role: (of) => (of !== undefined && Object.hasOwn(blockTexts.kinds, of) ? `${offered} · ${blockTexts.kinds[of]}` : offered) } }),
   };
 };

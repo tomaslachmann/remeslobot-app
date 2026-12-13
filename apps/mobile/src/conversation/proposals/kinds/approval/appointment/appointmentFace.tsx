@@ -26,7 +26,8 @@ function piecesOf(input: ProposalAnswer): AppointmentPieces {
  * Karta termínu od řemeslníka (#1600): nabídka (#1599), přesun (#1601) a zrušení či stažení nabídky (#1602) jsou řetěz
  * kroků. Karta ukáže komu zpráva odejde, čas (u nabídky nabízený, u přesunu nový) a znění zprávy tak, jak odejde,
  * i s podpisem řemeslníka na konci. Věta návrhu zůstává ze serveru. Starý čas přesunu ani čas zrušeného termínu kontrakt
- * v kartě neposílá, proto je jen ve větě. Řetěz, jehož kroky karta nezná, zůstane jen větou.
+ * v kartě neposílá, proto je jen ve větě.
+ * TODO(#1978): starý čas přesunu a čas zrušeného termínu, až je server pošle; věta pak může zkrátit znění zprávy. Řetěz, jehož kroky karta nezná, zůstane jen větou.
  */
 export function appointmentFace(input: ProposalAnswer, person: ProposalPerson | null): CommandFace {
   const { kind, time, message } = piecesOf(input);

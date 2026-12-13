@@ -86,6 +86,7 @@ it('„ta cesta byla za 2 500, ne 2 000“ s cost_id z paměti opraví tentýž 
     ToolMemories::say($this->scene, 'Zapiš cestu k Novákovi 2 000 Kč.', Reply::withToolCall(RecordCostTool::NAME, [
         'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 200000, 'currency' => 'CZK', 'description' => 'cesta k Novákovi', 'purchased_on' => null,
     ]));
+    TimeTravel::to($this, '2026-11-23 10:03');
 
     $model = ToolMemories::say($this->scene, 'Ta cesta byla za 2 500, ne 2 000.', function (Prompt $prompt): Reply {
         preg_match('~cost_id ([0-9a-f-]{36})~', ToolMemories::remembered($prompt, RecordCostTool::NAME)['result'], $cost);
@@ -109,7 +110,7 @@ it('popis a den nákupu opraví a karta předání řekne, že je náklad oprave
 
     $outcome = ($this->correct)($cost, ['description' => ' cesta do Brna ', 'purchased_on' => '2026-11-20', 'job_id' => $this->scene->jobId]);
     $result = CompanyActions::run($this->scene->company, new CorrectCost($cost, 2, 210000), actor: $this->scene->tradesman());
-    $sentence = CompanyContext::run($this->scene->company->id, fn () => (new ClarifyCostSummary)->sentence($result, RecordTools::run($this->scene, AssistantMode::Tradesman)->turn));
+    $sentence = CompanyContext::run($this->scene->company->id, fn () => (new ClarifyCostSummary)->sentence($result, RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner)->turn));
 
     expect($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Náklad je opravený.')->toContain('"description":"cesta do Brna"', '"purchased_on":"2026-11-20"')
@@ -203,7 +204,7 @@ it('obnovené upřesnění vezme hotové upřesnění, i když náklad už nejas
 it('náklad z věty s doloženou fotkou jde opravit; od účtenky se pak liší', function () {
     $cost = $this->turns->spoken(200000);
     $file = $this->turns->png('doklad-k-ceste');
-    CompanyActions::run($this->scene->company, new AttachCostReceipt($cost, $file, 210000, 'CZK'), actor: $this->scene->tradesman());
+    CompanyActions::run($this->scene->company, new AttachCostReceipt($cost, $file, 210000, 'CZK', 200000, 'CZK'), actor: $this->scene->tradesman());
 
     $outcome = ($this->correct)($cost, ['total' => 250000]);
 

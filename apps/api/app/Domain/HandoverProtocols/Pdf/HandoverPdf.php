@@ -11,6 +11,7 @@ use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
+use App\Domain\Files\StoredFiles;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
@@ -26,9 +27,13 @@ use Illuminate\Support\Facades\DB;
  * strany dokladu, zakázka, den podpisu, práce, výhrady) a fotky s podpisem jako přílohy, které šablona vloží jako
  * obrázky. Čas vzniku PDF je čas podpisu, takže tentýž protokol dá vždy tytéž bajty.
  *
- * Fotku, kterou PDF vložit neumí (HEIC z iPhonu, soubor jiného typu, obsah skrytý kontrolou virů), PDF vynechá
- * s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
- * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů (job to zkusí znovu).
+ * Nahraný obrázek po převodu na JPEG (#1961) vede přímo na JPEG (HEIC z iPhonu tak projde), render jen počká, než
+ * převod doběhne; převod, který nedoběhl do {@see StoredFiles::CONVERSION_WAIT_MINUTES} minut od kontroly virů, už
+ * nečeká a soubor vloží, jak je, nebo fotku vynechá s poznámkou.
+ * Fotku, kterou PDF vložit neumí (převod selhal a typ PDF nezná, soubor jiného typu, obsah skrytý kontrolou virů),
+ * PDF vynechá s viditelnou poznámkou; podepsaný protokol je neměnný, takže by jinak PDF nevzniklo nikdy. Selže jen podpis,
+ * který vložit nejde (bez něj PDF nemá smysl), a soubor, který ještě čeká na kontrolu virů nebo převod (job to zkusí
+ * znovu).
  */
 final readonly class HandoverPdf
 {
@@ -88,6 +93,12 @@ final readonly class HandoverPdf
             $named[$index + 1] = $id;
         }
         $named[self::SIGNATURE] = $protocol->signature_file_id;
+        // Před čtením typů obsahu: převod, který doběhne mezi nimi, tak nevede na JPEG s typem originálu.
+        foreach ($named as $id) {
+            if (StoredFiles::awaitsConversion($id)) {
+                throw new RenderFailed('Fotka nebo podpis předávacího protokolu se ještě převádí do formátu pro PDF.');
+            }
+        }
         $stored = DB::table('files')->join('file_objects', function (JoinClause $join) {
             $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
         })->whereIn('files.id', array_values($named))

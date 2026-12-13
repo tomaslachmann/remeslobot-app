@@ -58,7 +58,8 @@ final class Outbound
 
     public static function registerTestModules(): void
     {
-        // Místo odeslání e-mailu přes falešný ovladač testovací poskytovatel, kterým test řídí výsledek.
+        // Místo odeslání e-mailu přes falešný ovladač testovací poskytovatel, kterým test řídí výsledek (jméno v registru je
+        // jedinečné, proto náhrada, ne druhý modul). Skutečný EmailTransport pokrývá jen tests/Integration/Email/EmailTransportTest.
         app()->bind(EmailTransport::class, fn () => new TestTransport('email'));
         app()->tag([PaidRecheck::class], RoomsServiceProvider::RECHECKS);
         app()->tag([ReminderTemplate::class, VisitTemplate::class], RoomsServiceProvider::TEMPLATES);

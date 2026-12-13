@@ -5,10 +5,14 @@ use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
+use App\Domain\Email\EmailServiceProvider;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -17,6 +21,8 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
@@ -38,7 +44,10 @@ use Tests\Support\Rooms;
  * | člověk bez adresy | e-mail se nenabídne, `no_email_address` |
  * | zpráva bez člověka | `no_address` |
  * | adresa člověka je adresa parťáka | e-mail se nenabídne, `own_address` |
- * | ovladač nedoručuje, firma bez adresy parťáka | e-mail se nenabídne, `no_sender_address`, nic neodejde |
+ * | ovladač nedoručuje (falešný mimo `local`/`testing`) | e-mail se nenabídne, zpráva `failed` `not_delivering`, i přes dispečer |
+ * | firma bez adresy parťáka | e-mail se nenabídne, `no_sender_address`, nic neodejde |
+ * | adresa parťáka jinou velikostí písmen | pořád vlastní adresa, `own_address` |
+ * | neznámý `EMAIL_DRIVER` | start spadne s hláškou |
  * | text zprávy | odejde beze změny, s referencí pokusu |
  */
 
@@ -180,6 +189,10 @@ it('adresa člověka je adresa parťáka: e-mail se nenabídne a neodejde (own_a
     expect(emailOffer($a, $customer['room']))->not->toContain('email')
         ->and(emailTransport($a, $customer['room'], $customer['input']))->status->toBe(OutboundStatus::Failed)->reason->toBe('own_address')
         ->and(app(FakeEmailSender::class)->sent())->toBe([]);
+
+    app()->instance(EmailDriver::class, emailStubDriver(true, 'Asistent@Remeslobot.INVALID'));
+
+    expect(emailTransport($a, $customer['room'], $customer['input']))->status->toBe(OutboundStatus::Failed)->reason->toBe('own_address');
 });
 
 /** Ovladač, který doručuje podle `$delivers` a posílá z `$address`; `send` se nesmí zavolat. */
@@ -211,12 +224,39 @@ function emailStubDriver(bool $delivers, ?string $address): EmailDriver
     };
 }
 
-it('ovladač, který nedoručuje: e-mail se nenabídne', function () {
+it('ovladač, který nedoručuje: e-mail se nenabídne a zpráva neskončí odeslaná (not_delivering), ani přes dispečer', function () {
     $a = Companies::create('Hájek podlahy');
     $customer = emailReceive($a, EMAIL_FIRST);
     app()->instance(EmailDriver::class, emailStubDriver(false, FakeEmailSender::ADDRESS));
 
-    expect(emailOffer($a, $customer['room']))->not->toContain('email');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Handoff, $customer['input']));
+    Outbound::dispatch('2026-11-03 10:30');
+
+    expect(emailOffer($a, $customer['room']))->not->toContain('email')
+        ->and(emailTransport($a, $customer['room'], $customer['input']))->status->toBe(OutboundStatus::Failed)->reason->toBe('not_delivering')
+        ->and($message->channel)->toBe('email')
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('not_delivering');
+});
+
+it('falešný ovladač doručuje jen v local a testing; dohledání se nikdy nedozví víc než „neví se“', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = emailReceive($a, EMAIL_FIRST);
+    $fake = app(FakeEmailSender::class);
+    $outgoing = Addressee::of(new RoomMessage(['company_id' => $a->id, 'id' => (string) Str::uuid7(), 'room_id' => $customer['room'], 'reply_to_id' => $customer['input'], 'body' => 'Dobrý den', 'attempt' => 1]));
+    $testing = $fake->delivers();
+    app()->instance('env', 'production');
+    $production = $fake->delivers();
+    app()->instance('env', 'testing');
+
+    expect([$testing, $production])->toBe([true, false])
+        ->and(app(EmailTransport::class)->lookup($outgoing)->status)->toBe(OutboundStatus::Unknown)
+        ->and(app(Transports::class)->get('email'))->toBeInstanceOf(EmailTransport::class);
+});
+
+it('neznámý EMAIL_DRIVER shodí start srozumitelnou hláškou', function () {
+    Config::set('email.driver', 'sess');
+
+    expect(fn () => new EmailServiceProvider(app())->boot())->toThrow(LogicException::class, 'EMAIL_DRIVER „sess“ není ovladač e-mailu; známé: fake.');
 });
 
 it('firma bez adresy parťáka: e-mail se nenabídne a nic neodejde (no_sender_address)', function () {
@@ -226,4 +266,15 @@ it('firma bez adresy parťáka: e-mail se nenabídne a nic neodejde (no_sender_a
 
     expect(emailOffer($a, $customer['room']))->not->toContain('email')
         ->and(emailTransport($a, $customer['room'], $customer['input']))->status->toBe(OutboundStatus::Failed)->reason->toBe('no_sender_address');
+});
+
+it('výběr identifikátoru: přednost má ten, ze kterého psal; jinak nejstarší, při stejném čase menší ID', function () {
+    $at = CarbonImmutable::parse('2026-11-03 10:00');
+    $identifier = fn (string $id, CarbonImmutable $created) => tap(new PersonIdentifier(['id' => $id, 'value_normalized' => "{$id}@example.cz"]), fn (PersonIdentifier $row) => $row->created_at = $created);
+    $candidates = collect([$identifier('c', $at->addMinute()), $identifier('b', $at), $identifier('a', $at)]);
+
+    expect(PreferredIdentifier::of($candidates, null)?->id)->toBe('a')
+        ->and(PreferredIdentifier::of($candidates, 'c')?->id)->toBe('c')
+        ->and(PreferredIdentifier::of($candidates, 'jiny')?->id)->toBe('a')
+        ->and(PreferredIdentifier::of(collect(), null))->toBeNull();
 });

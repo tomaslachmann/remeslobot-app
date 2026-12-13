@@ -7,6 +7,7 @@ use App\Domain\Email\Drivers\EmailDrivers;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
+use LogicException;
 
 /** Port e-mailu (#244): ovladač z registru podle `email.driver` (zatím jen `fake`). */
 final class EmailServiceProvider extends ServiceProvider
@@ -20,10 +21,27 @@ final class EmailServiceProvider extends ServiceProvider
         $this->app->singleton(FakeEmailSender::class);
         $this->app->tag([FakeEmailSender::class], self::DRIVERS);
         EmailDrivers::bind($this->app, self::DRIVERS);
-        $this->app->singleton(EmailDriver::class, function (Application $app): EmailDriver {
-            $driver = config('email.driver');
+        $this->app->singleton(EmailDriver::class, fn (Application $app): EmailDriver => $app->make(EmailDrivers::class)->get(self::driverName()));
+    }
 
-            return $app->make(EmailDrivers::class)->get(is_string($driver) ? $driver : '');
-        });
+    /**
+     * Neznámý `EMAIL_DRIVER` shodí start aplikace srozumitelnou hláškou (i příkazy při nasazení), ne až první sestavení
+     * registru odeslání: ten skládá odeslání všech kanálů, takže by překlep tiše zastavil i SMS a výlohu.
+     *
+     * @throws LogicException
+     */
+    public function boot(): void
+    {
+        $drivers = $this->app->make(EmailDrivers::class);
+        if ($drivers->find(self::driverName()) === null) {
+            throw new LogicException(sprintf('EMAIL_DRIVER „%s“ není ovladač e-mailu; známé: %s.', self::driverName(), implode(', ', $drivers->names())));
+        }
+    }
+
+    private static function driverName(): string
+    {
+        $driver = config('email.driver');
+
+        return is_string($driver) ? $driver : '';
     }
 }

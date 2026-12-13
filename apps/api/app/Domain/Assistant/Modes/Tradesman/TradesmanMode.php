@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Subjects\Company\KnownSoFar;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -15,6 +16,7 @@ use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
 use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
+use App\Domain\Assistant\Modes\Tradesman\Answer\SilentAnswer;
 use App\Domain\Assistant\Modes\Tradesman\ContactQuestions\ContactQuestionBrief;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
@@ -29,6 +31,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\UnfinishedReply;
+use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
@@ -68,8 +71,8 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private ConversationStream $stream,
         private TurnThinking $thinking,
         private TotalsCheck $totals,
-        private TurnJournal $journal,
         private ContactQuestionBrief $contactQuestions,
+        private KnownSoFar $knownSoFar,
     ) {}
 
     public function name(): string
@@ -82,10 +85,15 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         return AssistantMode::Tradesman;
     }
 
-    /** Za subjektem otázka „soukromý i zákazník“, kterou se Bára zeptá jednou ({@see ContactQuestionBrief}, #1571). */
+    /**
+     * Za subjektem jako data otázka „soukromý i zákazník“ ({@see ContactQuestionBrief}, #1571) a co Bára o firmě ví a co ne
+     * (`known_so_far`, stejně jako porada ve složce firmy, #1499): na chybějící údaj se doptá sama, když ho potřebuje.
+     */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        return new ModeContext(afterSubject: $this->contactQuestions->for($turn));
+        $known = json_encode(['known_so_far' => $this->knownSoFar->of(Company::current())], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);
     }
 
     /** Parťák jedná za vlastníka rozhovoru, ověřeného členstvím (z #212). */
@@ -222,7 +230,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 
     /**
      * Celá odpověď parťáka s přemýšlením a otázkou z tahu ({@see AnswerBody}, #1816) jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
-     * Odpověď, která neskončila řádně, nebo ticho bez bloku jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
+     * Odpověď, která neskončila řádně, nebo ticho bez bloku ({@see SilentAnswer}) jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
      *
      * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
      * ve výsledku nástroje z tohoto tahu nebo ve slovech řemeslníka. Při nálezu vrátí odpověď Báře s výtkou; když ani
@@ -235,7 +243,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         $turn = $end->turn;
         $answer = app(AnswerBody::class);
         $text = $answer->text($end);
-        $unfinished = UnfinishedReply::of($end->reply) ?? ($this->silent($end, $text) ? UnfinishedReply::silent() : null);
+        $unfinished = UnfinishedReply::of($end->reply) ?? (app(SilentAnswer::class)->is($end, $text) ? UnfinishedReply::silent() : null);
 
         if ($unfinished !== null) {
             return $unfinished;
@@ -254,16 +262,6 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         $this->contactQuestions->raise($turn);
 
         return TurnFinish::done();
-    }
-
-    /**
-     * Odpověď bez textu i bez volání, po které řemeslník z tahu nemá nic, ani blok z nástroje, ani kartu (#1712): ticho,
-     * ne konec. Když blok nebo kartu dostal, stačí mu jako dnes.
-     */
-    private function silent(TurnEnd $end, string $text): bool
-    {
-        return $text === '' && $end->reply->toolCalls() === [] && ! $this->delivery->delivered($end->turn, BlockKind::NAME)
-            && $this->journal->steps($end->turn)->proposalActedOn() === null;
     }
 
     /** Tah, který skončil zálohou (třeba na pojistce kol), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */

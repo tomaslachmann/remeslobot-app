@@ -32,6 +32,7 @@ use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
 use App\Http\Controllers\Webhooks\SesEventController;
@@ -126,6 +127,9 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.rooms.assignment');
         Route::delete('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'unassign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment.delete');
+        // Napsat člověku (#1992): místnost člověka s kontaktem, která se při prvním otevření založí.
+        Route::post('/companies/{company}/people/{person}/room', [PersonRoomController::class, 'open'])->whereUuid(['company', 'person'])
+            ->middleware('idempotent')->name('companies.people.room.open');
         // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
         Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);

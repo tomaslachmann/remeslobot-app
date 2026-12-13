@@ -3513,6 +3513,90 @@
                 "security": []
             }
         },
+        "/companies/{company}/people/{person}/room": {
+            "post": {
+                "operationId": "companies.people.room.open",
+                "description": "Pravidlo je {@see ReachableRoom::forPerson()}: m\u00e1-li \u010dlov\u011bk m\u00edstnost, vr\u00e1t\u00ed ji, jinak ji zalo\u017e\u00ed, kdy\u017e mu jde\nnapsat na zapsan\u00fd kontakt. Zpr\u00e1va se nikam nepos\u00edl\u00e1, tu za\u0159ad\u00ed a\u017e \u201eP\u00ed\u0161u s\u00e1m\u201c v m\u00edstnosti. \u010clov\u011bk bez kontaktu\nje odm\u00edtnut\u00ed `person_no_contact`, \u010dlov\u011bk s kontaktem, na kter\u00fd te\u010f nejde ps\u00e1t, `person_unreachable`; slou\u010den\u00fd\nnebo ciz\u00ed \u010dlov\u011bk 404. Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tut\u00e9\u017e m\u00edstnost.",
+                "summary": "M\u00edstnost \u010dlov\u011bka, kam mu ps\u00e1t (\u201eNapsat\u201c v profilu, #1992)",
+                "tags": [
+                    "PersonRoom"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "room_id": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "room_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/auth/phone/code": {
             "post": {
                 "operationId": "auth.phone.code",
@@ -9768,6 +9852,8 @@
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
+                    "person_no_contact",
+                    "person_unreachable",
                     "not_queued",
                     "already_dispatched"
                 ],

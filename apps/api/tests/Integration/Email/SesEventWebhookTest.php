@@ -9,7 +9,6 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Events\PersonIdentifierComplained;
-use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -99,8 +98,7 @@ function sesDispatched(Company $company): RoomMessage
  */
 function sesEvent(string $type, RoomMessage $message, array $extra = [], ?string $company = null): array
 {
-    $outgoing = new OutgoingMessage($company ?? $message->company_id, $message->id, $message->room_id, null, '', Addressee::reference($message->id, $message->attempt));
-    $tags = array_map(fn (string $value) => [$value], SesEvent::tags($outgoing));
+    $tags = array_map(fn (string $value) => [$value], SesEvent::tags($company ?? $message->company_id, Addressee::reference($message->id, $message->attempt)));
 
     return [
         'eventType' => $type,
@@ -436,14 +434,15 @@ it('po stížnosti má složka místnosti fakt o stížnosti a zablokovaná adre
     // Zbývá jen zablokovaný e-mail: telefon odebraný mimo aplikaci.
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $person)->where('type', 'phone')->delete();
 
-    expect($before)->not->toHaveKey('spam_complaints')->and($before['has_contact'])->toBeTrue()
-        ->and($after['spam_complaints'] ?? null)->toBe([['type' => 'email', 'at' => '2026-12-13T10:30:00+01:00']])->and($after['has_contact'])->toBeTrue()
-        ->and($who()['has_contact'])->toBeFalse();
+    expect($before)->not->toHaveKey('spam_complaints')->and($before['contact']['recorded'])->toBe(['email', 'phone'])
+        ->and($after['spam_complaints'] ?? null)->toBe([['type' => 'email', 'at' => '2026-12-13T10:30:00+01:00']])->and($after['contact']['recorded'])->toBe(['phone'])
+        ->and($who()['contact']['recorded'])->toBe([]);
 });
 
 it('štítky zprávy nesou firmu, zprávu a pokus bez dvojtečky, kterou SES ve štítku nepřipustí', function () {
-    $message = new OutgoingMessage((string) Str::uuid(), (string) Str::uuid(), (string) Str::uuid(), null, '', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:3');
+    $company = (string) Str::uuid();
+    $tags = SesEvent::tags($company, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:3');
 
-    expect(SesEvent::tags($message))->toBe([SesEvent::TAG_COMPANY => $message->companyId, SesEvent::TAG_MESSAGE => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', SesEvent::TAG_ATTEMPT => '3'])
-        ->and(implode('', SesEvent::tags($message)))->not->toContain(':');
+    expect($tags)->toBe([SesEvent::TAG_COMPANY => $company, SesEvent::TAG_MESSAGE => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', SesEvent::TAG_ATTEMPT => '3'])
+        ->and(implode('', $tags))->not->toContain(':');
 });

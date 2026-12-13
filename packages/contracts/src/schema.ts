@@ -1101,6 +1101,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/people/{person}/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Místnost člověka, kam mu psát („Napsat“ v profilu, #1992)
+         * @description Pravidlo je {@see ReachableRoom::forPerson()}: má-li člověk místnost, vrátí ji, jinak ji založí, když mu jde
+         *     napsat na zapsaný kontakt. Zpráva se nikam neposílá, tu zařadí až „Píšu sám“ v místnosti. Člověk bez kontaktu
+         *     je odmítnutí `person_no_contact`, člověk s kontaktem, na který teď nejde psát, `person_unreachable`; sloučený
+         *     nebo cizí člověk 404. Opakovaný požadavek se stejným `Idempotency-Key` vrátí tutéž místnost.
+         */
+        post: operations["companies.people.room.open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/phone/code": {
         parameters: {
             query?: never;
@@ -2820,7 +2843,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "not_queued" | "already_dispatched";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -5093,6 +5116,44 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.people.room.open": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        room_id: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "auth.phone.code": {

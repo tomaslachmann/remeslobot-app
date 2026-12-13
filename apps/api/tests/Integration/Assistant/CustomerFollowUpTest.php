@@ -8,6 +8,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\GateCall;
@@ -113,7 +114,7 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
         ->and($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([
             ['kind' => 'relayed_discount', 'rests_on' => 'tradesman_words'],
-            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT, 'message' => FollowUpTurns::DISCOUNT]],
+            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT, 'message' => FollowUpTurns::DISCOUNT, 'answered' => CompanyContext::run($company->id, fn () => TradesmanWords::answered(Proposals::load($company, $handoff), $company->timezone))]],
         ]);
 });
 

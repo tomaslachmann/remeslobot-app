@@ -121,7 +121,7 @@ final readonly class QuoteSentMessage
         if ($prepared !== null) {
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::of($revision->validUntil(), Company::current()->timezone)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::ofRevision($revision, Company::current()->timezone)], followUp: true);
         }
 
         return $sent;

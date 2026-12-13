@@ -13,7 +13,7 @@ use App\Domain\Files\Events\LinksJobFromPayload;
  */
 final class PaymentReversed implements Cueing, LinksAggregates
 {
-    use LinksJobFromPayload, CuesDocumentJob;
+    use CuesDocumentJob, LinksJobFromPayload;
 
     public function name(): string
     {

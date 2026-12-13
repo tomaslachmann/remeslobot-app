@@ -54,6 +54,8 @@ beforeEach(function () {
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
     $this->job = DocumentDrafts::job($this->company);
+    // Konzument čte od okamžiku, kdy se poprvé spustí (`StartFrom::Now`); dřívější události už nevidí.
+    app(EventConsumers::class)->run();
 });
 
 /** Vystavená faktura na `$payable` haléřů; vrátí její ID. */
@@ -78,7 +80,7 @@ function documentCues(Company $company): array
 
 it('vystavená faktura, zapsaná platba a storno platby budí myšlení nad zakázkou dokladu', function () {
     $invoice = documentCueInvoice($this->company, $this->job);
-    $tradesman = Actor::tradesman($this->company->id, $this->owner);
+    $tradesman = Actor::tradesman($this->company->id, $this->owner->id);
     $paid = CompanyActions::run($this->company, new RecordManualPayment($invoice, 500000), actor: $tradesman);
     CompanyActions::run($this->company, new ReversePayment($paid->data['payment_id']), actor: $tradesman);
 
@@ -91,11 +93,11 @@ it('vystavená faktura, zapsaná platba a storno platby budí myšlení nad zak�
 
 it('vystavený dobropis budí myšlení nad zakázkou opravované faktury', function () {
     $invoice = CreditNotes::invoice($this->company);
-    CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
     $job = (string) DocumentDrafts::load($this->company, $invoice)->job_id;
 
-    expect(array_column(documentCues($this->company), 1))->toBe([$job, $job])
-        ->and(array_column(documentCues($this->company), 3))->toBe(['document.issued', 'document.issued']);
+    // První podnět je z vystavení faktury, druhý z dobropisu; oba míří na tutéž zakázku.
+    expect(documentCues($this->company))->toBe([['job', $job, CueKind::Event, 'document.issued'], ['job', $job, CueKind::Event, 'document.issued']]);
 });
 
 it('doklad bez zakázky (jen na člověka) podnět nezaloží', function () {
@@ -103,7 +105,8 @@ it('doklad bez zakázky (jen na člověka) podnět nezaloží', function () {
     $person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $this->job)->customer_person_id);
     PersonDocuments::move($this->company, $invoice, $person);
     $before = count(documentCues($this->company));
-    CompanyActions::run($this->company, new RecordManualPayment($invoice, 500000), actor: Actor::tradesman($this->company->id, $this->owner));
+    expect($before)->toBe(1);
+    CompanyActions::run($this->company, new RecordManualPayment($invoice, 500000), actor: Actor::tradesman($this->company->id, $this->owner->id));
 
     expect(documentCues($this->company))->toHaveCount($before);
 });

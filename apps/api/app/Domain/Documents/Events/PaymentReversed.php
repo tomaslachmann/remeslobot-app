@@ -2,7 +2,7 @@
 
 namespace App\Domain\Documents\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Files\Events\LinksJobFromPayload;
@@ -11,9 +11,9 @@ use App\Domain\Files\Events\LinksJobFromPayload;
  * Platba je stornovaná (CONTEXT: Platba; #52 část C): stopa v historii zakázky, že řemeslník platbu vzal zpět
  * a doklad je znovu k úhradě. Jako u {@see PaymentRecorded} bez částky; kdo storno potvrdil, nese aktér události.
  */
-final class PaymentReversed implements EventType, LinksAggregates
+final class PaymentReversed implements Cueing, LinksAggregates
 {
-    use LinksJobFromPayload;
+    use LinksJobFromPayload, CuesDocumentJob;
 
     public function name(): string
     {

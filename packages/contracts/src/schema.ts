@@ -2734,13 +2734,19 @@ export interface components {
         };
         /** Rejection */
         Rejection: {
-            /** @description Stálý strojový kód důvodu. */
+            /** @description Stálý strojový kód důvodu. Kódy, podle kterých aplikace jedná, vypisuje `RejectionCode`; jiný kód aplikace snese a ukáže `message`. */
             code: string;
             /** @description Text pro člověka. */
             message: string;
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /**
+         * RejectionCode
+         * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
+         * @enum {string}
+         */
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "not_queued" | "already_dispatched";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).

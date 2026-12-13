@@ -19,7 +19,6 @@ use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -27,8 +26,9 @@ use Throwable;
  * (#1452) a předávací protokoly (#1952). Po odeslání ho pošle konzument události `quote.sent`
  * ({@see RenderSentQuotes}) jedním voláním {@see self::request()}; odeslání nabídky na něj nečeká.
  *
- * PDF se renderuje jednou, ze zdroje {@see QuotePdf} (snímek verze, čas vzniku = čas odeslání); uložené se z živých
- * dat neobnovuje, takže pozdější změna firmy nebo zákazníka v něm nic nemění. Render, uložení a záznam jsou
+ * PDF se renderuje jednou, ze zdroje {@see QuotePdf} (položky a součty ze snímku verze, čas vzniku = čas odeslání);
+ * uložené se z živých dat neobnovuje, takže neměnné je až od uložení renderu. Strany a název zakázky se čtou živě
+ * při běhu jobu: zpoždění fronty (okno údržby, backoff, `queue:retry`) může dát jiné strany než v okamžiku odeslání. Render, uložení a záznam jsou
  * {@see StoreRenderedPdf}: soubor se uloží přes modul Files mimo transakci jako soubor zakázky nabídky, pak akce
  * zapíše řádek `quote_renders` a událost. Opakování nic nezdvojí: verze s PDF i neodeslaná se přeskočí. V nočním
  * okně údržby kontroly virů počká; selhání renderu zopakuje. Když pokusy dojdou, {@see self::failed()} zapíše chybu
@@ -85,7 +85,7 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
                 return null;
             }
 
-            return DB::table('quote_renders')->where('revision_id', $revision->id)->exists() ? null : QuotePdf::source($revision);
+            return QuoteRenders::exists($revision->id) ? null : QuotePdf::source($revision);
         });
     }
 
@@ -113,7 +113,11 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
         return new RecordQuoteRenderFailure($this->revisionId, $attempts, $kind);
     }
 
-    /** Řemeslníkovi se nic nehlásí: selhání je jen v logu aplikace a v události pro administraci. */
+    /**
+     * Řemeslníkovi se nic nehlásí: selhání je jen v logu aplikace a v události pro administraci.
+     *
+     * TODO(#2009): díl 3 musí počítat se stavem „PDF není“ (skrýt tlačítko, žádná 500) a ideálně nabídnout znovupuštění.
+     */
     public function failureNotice(array $failure): ?RaiseProposal
     {
         return null;

@@ -26,7 +26,8 @@ use LogicException;
  * firmy z kontextu) a zákazník zakázky a čtou se živě jako u předávacího protokolu; nabídka není daňový doklad, nemá číslo účtu, variabilní symbol ani QR Platbu.
  *
  * Volá se v kontextu firmy nabídky. Ukládá ho {@see RenderQuotePdf} jednou po odeslání verze (#2008) a uložený soubor
- * se z živých dat neobnovuje, takže pozdější změna firmy nebo zákazníka v něm nic nemění.
+ * se z živých dat neobnovuje. Neměnné je to až od uložení renderu: strany a název zakázky se čtou živě při běhu
+ * jobu, takže zpoždění fronty může dát jiné strany než v okamžiku odeslání.
  */
 final class PrintedQuote
 {

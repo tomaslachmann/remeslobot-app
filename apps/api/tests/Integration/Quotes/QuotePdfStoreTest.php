@@ -39,6 +39,7 @@ use Tests\Support\Quotes;
  * | opakovaný job | nic se nezdvojí |
  * | firma po renderu změní údaje | druhý job nic nerenderuje, uložené PDF zůstává |
  * | nabídka se upraví a odešle jako verze 2 | verze 1 si PDF drží, verze 2 má vlastní |
+ * | název zakázky se změní po odeslání, před renderem | PDF nese stav při renderu; po renderu se už nemění |
  * | koncept | PDF nevzniká; akce i databáze zápis renderu odmítnou |
  * | render zapíše | jen systém a jen soubor zakázky nabídky se sedícím otiskem |
  * | render selže, pokusy došly | log a jedna událost na verzi; nabídka zůstává odeslaná, nic se neoznamuje; hotový render nedostane nic |
@@ -109,6 +110,17 @@ it('opakovaný job nic nezdvojí a po změně firmy se uložené PDF neobnovuje 
     ($this->render)($revision);
 
     expect(($this->state)())->toBe($first)->and($this->fake->rendered)->toHaveCount(1);
+});
+
+it('strany a název zakázky se čtou při renderu: změna před renderem je v PDF, po renderu se už nic nemění', function () {
+    $revision = ($this->send)();
+    CompanyActions::run($this->company, new RunStatement("update jobs set title = 'Přejmenovaná zakázka' where id = ?", [($this->jobId)()]));
+
+    ($this->render)($revision);
+    CompanyActions::run($this->company, new RunStatement("update jobs set title = 'Podruhé přejmenovaná' where id = ?", [($this->jobId)()]));
+    ($this->render)($revision);
+
+    expect($this->fake->rendered)->toHaveCount(1)->and($this->fake->rendered[0]->data['job'])->toBe('Přejmenovaná zakázka');
 });
 
 it('nová verze nabídky má vlastní PDF a verze 1 si své drží', function () {

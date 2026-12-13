@@ -11,7 +11,8 @@ use App\Domain\Quotes\Events\QuoteSent;
  * Každá odeslaná verze nabídky pošle k renderu PDF (#2008, vzor `RenderSignedHandoverProtocols` z #1952). Render
  * jde mimo odeslání: akce `SendQuote` na něj nečeká a jeho selhání odeslání nezmění. Job jde do fronty v transakci
  * konzumenta (fronta `database` je na stejném spojení), takže pád mezi nimi render neztratí. Znovu přehraná událost
- * pošle job znovu; ten hotový render přeskočí. Koncept událost `quote.sent` nemá, takže se nerenderuje.
+ * pošle job znovu; ten hotový render přeskočí. Přehrání od začátku vyrenderuje i dřívější odeslané verze (před pilotem
+ * bez dat, jinak by šlo o backfill). Koncept událost `quote.sent` nemá, takže se nerenderuje.
  */
 final readonly class RenderSentQuotes implements Consumer
 {

@@ -13,9 +13,9 @@ use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Rendering\RenderFailures;
 use App\Domain\Events\EventLog;
 use App\Domain\Quotes\Events\QuotePdfRenderFailed;
+use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Záznam, že PDF odeslané verze nabídky nevzniklo ani po všech pokusech (#2008, vzor `RecordHandoverRenderFailure`
@@ -37,7 +37,7 @@ final readonly class RecordQuoteRenderFailure implements Action, ConcernsNoCusto
         $revision = QuoteRevision::query()->findOrFail($this->revisionId);
         // Zámek nabídky seřadí souběžná selhání (`queue:retry`): událost je na verzi nejvýš jedna.
         $quote = LockedAggregate::find(Quote::class, $revision->quote_id);
-        if (DB::table('quote_renders')->where('revision_id', $revision->id)->exists()) {
+        if (QuoteRenders::exists($revision->id)) {
             return ['quote_id' => $quote->id, 'revision_id' => $revision->id, 'job_id' => null];
         }
         if (app(EventLog::class)->matching(QuotePdfRenderFailed::class, ['revision_id' => $revision->id], $quote->id, 1) === []) {

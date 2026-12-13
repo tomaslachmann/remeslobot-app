@@ -95,7 +95,7 @@ final readonly class HandoverPdf
         $named[self::SIGNATURE] = $protocol->signature_file_id;
         // Před čtením typů obsahu: převod, který doběhne mezi nimi, tak nevede na JPEG s typem originálu.
         foreach ($named as $id) {
-            if (is_string($id) && StoredFiles::awaitsConversion($id)) {
+            if (StoredFiles::awaitsConversion($id)) {
                 throw new RenderFailed('Fotka nebo podpis předávacího protokolu se ještě převádí do formátu pro PDF.');
             }
         }

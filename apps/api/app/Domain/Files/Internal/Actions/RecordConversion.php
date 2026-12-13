@@ -39,16 +39,21 @@ final readonly class RecordConversion implements Action, ConcernsNoCustomer, Con
             || [$jpeg->subject_type, $jpeg->subject_id, $jpeg->retention_class] !== [$file->subject_type, $file->subject_id, $file->retention_class])) {
             throw new LogicException('Převedený obsah musí být systémový soubor téhož předmětu a třídy uchování.');
         }
+        $jpegObject = $jpeg?->object_id;
+        if (! is_string($file->object_id) || ($jpeg !== null && ! is_string($jpegObject))) {
+            throw new LogicException('Záznam souboru nemá platný obsah.');
+        }
+        $original = $file->object_id;
         if ($jpeg !== null) {
             DB::table('files')->where('id', $this->jpegFileId)->delete();
         }
         if ($file->converted_at !== null || $file->conversion_failed_at !== null) {
-            return $jpeg === null ? [] : self::release((string) $jpeg->object_id, (string) $jpeg->id);
+            return is_string($jpegObject) ? self::release($jpegObject, $this->jpegFileId) : [];
         }
-        if ($jpeg !== null) {
-            DB::table('files')->where('id', $this->fileId)->update(['object_id' => $jpeg->object_id, 'converted_at' => now(), 'updated_at' => now()]);
+        if (is_string($jpegObject)) {
+            DB::table('files')->where('id', $this->fileId)->update(['object_id' => $jpegObject, 'converted_at' => now(), 'updated_at' => now()]);
 
-            return self::release((string) $file->object_id, (string) $jpeg->id);
+            return self::release($original, $this->jpegFileId);
         }
         DB::table('files')->where('id', $this->fileId)->update(['conversion_failed_at' => now(), 'updated_at' => now()]);
         if (! is_string($file->subject_type) || ! is_string($file->subject_id)) {

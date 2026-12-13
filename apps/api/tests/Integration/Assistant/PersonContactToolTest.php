@@ -80,8 +80,8 @@ it('na dotaz podle jména vrátí telefon a e-mail, nic dalšího', function () 
         ->and(contactBody($result))->toBe(['name' => 'Jana Nováková', 'identifiers' => [
             ['type' => 'phone', 'value' => '+420 777 555 444'],
             ['type' => 'email', 'value' => 'jana@example.cz'],
-        // E-mail je mezi kanály, protože falešný ovladač v testech doručuje (#244); v produkci nedoručuje a kanál
-        // se nenabídne (EmailTransportTest, not_delivering). Fakt bere kanály z téže nabídky jako odeslání.
+            // E-mail je mezi kanály, protože falešný ovladač v testech doručuje (#244); v produkci nedoručuje a kanál
+            // se nenabídne (EmailTransportTest, not_delivering). Fakt bere kanály z téže nabídky jako odeslání.
         ], 'contact' => contactFact(['reachable_channels' => ['sms', 'email'], 'recorded' => ['email', 'phone']])]);
 });
 

@@ -12,8 +12,10 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Quotes\Events\QuoteSent;
+use App\Domain\Quotes\JobStatus\QuoteJobStatus;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Json\CanonicalJson;
@@ -26,6 +28,7 @@ use App\Support\Json\CanonicalJson;
  * Třída rizika (na potvrzení, dokud řemeslník oblast nepovolí) plyne z podpisu, značku nepotřebuje.
  * Verzi s odhadnutou sazbou DPH neodešle (`quote_incomplete`, #1528), obdobně jako vystavení faktury
  * (`document_incomplete`, #1488): zákazník by dostal cenu se sazbou, kterou nikdo neřekl.
+ * Odeslání posune zakázku na „nabídnuto“, jen dopředu ({@see QuoteJobStatus}, #1534).
  *
  * Ke schválení s podpisem ji nabízí karta `send_quote` ({@see self::fromApproved()}, #1531): podepsaná je pak zpráva
  * souhlasu s kartou, jinak obsah akce.
@@ -78,6 +81,7 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        $job = QuoteJobStatus::lockJob($this->quoteId);
         $quote = Quote::forChange($this->quoteId, $this->expectedVersion);
         $revision = $quote->latestRevision();
         self::assertSendable($revision);
@@ -86,8 +90,10 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
         $quote->state = Quote::SENT;
         // Důvod odmítnutí patří odmítnuté verzi; nová odeslaná verze čeká na novou odpověď.
         $quote->decline_reason = null;
+        $sent = $quote->recordChange($context, $revision, QuoteSent::class);
+        QuoteJobStatus::advance($context, $job, JobStatus::Quoted);
 
-        return $quote->recordChange($context, $revision, QuoteSent::class);
+        return $sent;
     }
 
     /**

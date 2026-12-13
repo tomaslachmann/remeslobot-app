@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domain\Proposals\CardPreview;
+
+use App\Support\Json\CanonicalJson;
+
+/**
+ * Položky a součty dokladu pro kartu schválení („Poslat nabídku?“ #1532, „Poslat znovu?“): tentýž tvar, jaký nese
+ * náhled karty faktury (`InvoiceCardInput`), takže jedna komponenta v mobilu ukáže všechny. Nic se nepočítá: částky
+ * jsou ze snímku součtů dokladu nebo verze nabídky (`DocumentTotals`), tentýž zdroj jako portál a PDF (ADR 0039).
+ * Položky jsou v pořadí výpočtu, částka položky je na stejném indexu v `totals.lines`.
+ */
+final class DocumentCardPreview
+{
+    /**
+     * @param  list<array<string, mixed>|object>  $lines  položky v pořadí (řádky `quote_lines` nebo `document_lines`)
+     * @param  array<string, mixed>  $totals  snímek součtů
+     * @return array<string, mixed>
+     */
+    public static function of(array $lines, array $totals): array
+    {
+        $computed = is_array($totals['lines'] ?? null) ? array_values($totals['lines']) : [];
+        $items = [];
+        foreach ($lines as $index => $line) {
+            $row = (array) $line;
+            $items[] = [
+                'name' => $row['name'] ?? null,
+                'quantity' => is_scalar($row['quantity'] ?? null) ? (string) $row['quantity'] : null,
+                'unit' => $row['unit'] ?? null,
+                'unit_price' => $row['unit_price'] ?? null,
+                'vat_code' => $row['vat_code'] ?? null,
+                'vat_rate_bp' => $row['vat_rate_bp'] ?? null,
+                'vat_estimated' => ($row['vat_estimated'] ?? false) === true,
+                'total' => is_array($computed[$index] ?? null) ? ($computed[$index]['total'] ?? null) : null,
+            ];
+        }
+
+        return [
+            'payable' => $totals['payable'] ?? null,
+            'lines' => $items,
+            'recap' => $totals['recap'] ?? [],
+            'base' => $totals['base'] ?? null,
+            'vat' => $totals['vat'] ?? null,
+            'total' => $totals['total'] ?? null,
+            'cash_rounding' => $totals['cash_rounding'] ?? null,
+        ];
+    }
+
+    /**
+     * Souhlasí `$stored` (z karty) s `$current` ze stejných zdrojů? Porovnává se kanonicky, ať na pořadí klíčů po
+     * uložení do JSON nezáleží.
+     *
+     * @param  array<array-key, mixed>  $stored
+     * @param  array<array-key, mixed>  $current
+     */
+    public static function matches(array $stored, array $current): bool
+    {
+        return CanonicalJson::encode($stored) === CanonicalJson::encode($current);
+    }
+}

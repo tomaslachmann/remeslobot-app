@@ -82,6 +82,7 @@ export const proposalTexts = {
     preview: 'Celý náhled',
     hidePreview: 'Skrýt náhled',
     previewHint: 'Ukáže v kartě celý náhled dokladu. Jde i podržením položky.',
+    unreadable: 'Položky tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.',
     items: { zero: 'bez položek', one: 'položka', few: 'položky', many: 'položek' },
     units: {
       metre: 'm',
@@ -99,6 +100,17 @@ export const proposalTexts = {
       set: 'kpl',
       roll: 'role',
     } as Readonly<Record<string, string>>,
+  },
+  /** Karta „Poslat nabídku?“ (#1532): volby agenta, ke kontrole zakladatelem. */
+  quote: {
+    spoken: (items: string, payable: string) => `Nabídka, ${items}, cena ${payable}`,
+    payable: 'Cena nabídky',
+    estimatedRate: 'U položky je sazba DPH jen odhad. Než nabídku pošleš, potvrď sazbu.',
+  },
+  /** Karta „Poslat znovu?“ (#1532): volby agenta, ke kontrole zakladatelem. */
+  resendDocument: {
+    spoken: (items: string, payable: string) => `Doklad znovu, ${items}, částka ${payable}`,
+    payable: 'Částka dokladu',
   },
   /** Karta „Vystavit a poslat“ (#1507): volby agenta, ke kontrole zakladatelem. */
   invoice: {

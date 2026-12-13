@@ -9,6 +9,7 @@ use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
@@ -43,7 +44,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
 {
     public const string NAME = 'send_quote';
 
-    /** Pole vstupu karty; `preview` nese jen `unsent`, proč zpráva s odkazem bez kanálu neodejde. */
+    /** Pole vstupu karty; `preview` nese `unsent` (proč zpráva s odkazem bez kanálu neodejde) a položky se součty verze ({@see DocumentCardPreview}, #1532). */
     public const array FIELDS = ['quote_id', 'expected_version', 'channel', 'preview'];
 
     /** Text karty bez konce: částka k úhradě s větou o dani, komu a platnost; konec s kanálem dodá {@see QuoteSentMessage}. */
@@ -112,8 +113,8 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     public function validate(array $input, SubjectRef $subject): void
     {
         PayloadFields::only($input, self::FIELDS, [], self::CODE);
-        if (! is_array($input['preview']) || array_keys($input['preview']) !== ['unsent']) {
-            throw new Rejection(self::CODE, 'Pole preview nese jen unsent.');
+        if (! is_array($input['preview']) || ! array_key_exists('unsent', $input['preview'])) {
+            throw new Rejection(self::CODE, 'Pole preview nese unsent a položky nabídky.');
         }
         if ($this->message->ending($input) === null) {
             throw new Rejection(self::CODE, 'Neznámý kanál odeslání nebo důvod, proč odkaz neodejde.');
@@ -123,6 +124,9 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
         $revision = $quote->latestRevision();
+        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), DocumentCardPreview::of($revision->lines(), $revision->totals))) {
+            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s nabídkou.');
+        }
         SendQuote::assertSendable($revision);
         $lapsed = self::lapsed($revision);
         if ($lapsed !== null) {

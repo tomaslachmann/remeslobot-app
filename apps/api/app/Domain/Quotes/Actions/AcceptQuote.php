@@ -11,8 +11,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteAccepted;
+use App\Domain\Quotes\JobStatus\QuoteJobStatus;
 use App\Domain\Quotes\Quote;
 
 /**
@@ -26,7 +28,8 @@ use App\Domain\Quotes\Quote;
  * #274), takže jiný aktér dostane odmítnutí. Bránu (aktér, verze, stav, platnost) sdílí s odmítnutím
  * ({@see CustomerAnswer}); staženou nabídku (#1541) odmítne s vlastním kódem {@see CustomerAnswer::WITHDRAWN}.
  * Třída rizika je „závazek“: zákazník přes odkaz akci provede rovnou a co smí, hlídá akce sama. Jednorázový kód
- * před přijetím není (rozhodnutí zakladatele 4. 12. 2026, ADR 0005).
+ * před přijetím není (rozhodnutí zakladatele 4. 12. 2026, ADR 0005). Přijetí posune zakázku na „domluveno“, jen dopředu
+ * ({@see QuoteJobStatus}, #1534).
  */
 final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
@@ -55,11 +58,15 @@ final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, Confi
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        $job = QuoteJobStatus::lockJob($this->quoteId);
         [$quote, $seen] = CustomerAnswer::open($context, $this->quoteId, $this->revisionId, $this->expectedVersion);
         $quote->state = Quote::ACCEPTED;
         $quote->accepted_revision_id = $seen->id;
         $quote->accepted_at = now()->toImmutable();
 
-        return $quote->recordChange($context, $seen, QuoteAccepted::class);
+        $accepted = $quote->recordChange($context, $seen, QuoteAccepted::class);
+        QuoteJobStatus::advance($context, $job, JobStatus::Agreed);
+
+        return $accepted;
     }
 }

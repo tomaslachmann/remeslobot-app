@@ -22,14 +22,8 @@ final readonly class InvoiceTerms
     /** Podmínky ze vstupu uložené karty ({@see InvoiceCardInput}); `null`, když je vstup nenese. */
     public static function ofCard(mixed $input): ?self
     {
-        $method = data_get($input, 'payment_method');
-        $method = is_string($method) ? PaymentMethod::tryFrom($method) : null;
-        $days = data_get($input, 'due_days');
-        $account = data_get($input, 'bank_account_id');
-        if ($method === null || ! is_int($days) || ($account !== null && ! is_string($account))) {
-            return null;
-        }
+        $terms = InvoiceCardInput::termsOf($input);
 
-        return new self($method, $days, $account);
+        return $terms === null ? null : new self(...$terms);
     }
 }

@@ -1,4 +1,5 @@
 import type { components } from '@remeslobot/contracts';
+import type { RejectionCode } from '@/api/rejection';
 import { gendered as yours, ungendered as anyone, type ByGender } from '@/text/byGender';
 import { countForm } from '@/text/countForm';
 
@@ -120,5 +121,5 @@ export const stepLogTexts = {
   undoRefused: {
     already_dispatched: 'Už je na cestě k zákazníkovi, vrátit ji nejde.',
     not_queued: 'Tahle zpráva už nečeká na odeslání, vrátit ji nejde.',
-  } as Readonly<Record<string, string>>,
+  } satisfies Readonly<Partial<Record<RejectionCode, string>>>,
 } as const;

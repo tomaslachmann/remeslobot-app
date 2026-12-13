@@ -18,8 +18,10 @@ use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\Jobs\StatusFollowers\JobStatusFollower;
 use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
@@ -107,6 +109,7 @@ final class JobRecords
             'overridden' => $overridden,
             'close_reason' => $reason?->value,
         ]);
+        self::notifyFollowers($context, $job);
 
         return [
             'job_id' => $job->id,
@@ -263,5 +266,15 @@ final class JobRecords
         }
 
         return [$closeReason, $note === '' ? null : $note];
+    }
+
+    /** Moduly, které stav zakázky promítnou do svých dat (#1534), v téže transakci a pod zámkem zakázky. */
+    private static function notifyFollowers(ActionContext $context, Job $job): void
+    {
+        foreach (app()->tagged(JobsServiceProvider::STATUS_FOLLOWERS) as $follower) {
+            if ($follower instanceof JobStatusFollower) {
+                $follower->follow($context, $job);
+            }
+        }
     }
 }

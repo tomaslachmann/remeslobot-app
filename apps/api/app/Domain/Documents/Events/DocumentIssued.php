@@ -2,7 +2,7 @@
 
 namespace App\Domain\Documents\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -10,9 +10,9 @@ use App\Domain\Events\Schema\Field;
  * Doklad dostal číslo z řady a pečeť a od té chvíle se nemění. Log nese vazby, typ ({@see BelongsToDocument})
  * a pořadí v řadě roku; obsah dokladu, částky ani strany v něm nejsou.
  */
-final class DocumentIssued implements EventType, LinksAggregates
+final class DocumentIssued implements Cueing, LinksAggregates
 {
-    use BelongsToDocument;
+    use BelongsToDocument, CuesDocumentJob;
 
     public function name(): string
     {

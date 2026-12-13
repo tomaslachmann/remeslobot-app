@@ -122,7 +122,7 @@ it('v dalším tahu Bára ví, co ukázala: ten třetí termín a větu před n�
         Reply::withToolCall(DayScheduleTool::NAME, ['date' => '2026-11-10']),
         Reply::withText('Pořád ve 13 hodin.'),
     ]);
-    [, $block, $answer] = json_decode(explode("\n", $model->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    [, $block, $answer] = TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'];
 
     expect($block['block']['type'])->toBe('schedule_day')
         ->and($block['block']['slots']['date'])->toBe('2026-11-10')

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
+import { isCode, isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
 import { hasText } from '@/ui/bar/field/hasText';
 import type { AssignedRoom } from './assignmentReport';
 import { assignableName, type AssignablePerson, type AssignmentSource } from './assignmentSource';
@@ -111,7 +111,7 @@ export function useRoomAssignment(source: AssignmentSource, newKey: () => string
         assigningTo.current = null;
         creating.current = null;
       }
-      if (rejection.code === 'room_already_assigned') {
+      if (isCode(rejection.code, 'room_already_assigned')) {
         // Po načtení má místnost člověka a list zmizí: větu ukáže panel i bez něj.
         setConflict(rejection.message);
         setOpen(false);

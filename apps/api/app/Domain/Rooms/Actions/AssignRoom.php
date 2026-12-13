@@ -24,7 +24,16 @@ use App\Domain\Rooms\RoomTimeline;
  */
 final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
+    /** Kód, podle kterého aplikace jedná; kontrakt ho vypíše ve výčtu `RejectionCode` (#1979). */
+    public const string ALREADY_ASSIGNED = 'room_already_assigned';
+
     public function __construct(public string $roomId, public string $personId) {}
+
+    /** Místnost už člověka má: odmítne přiřazení i založení člověka pro místnost. */
+    public static function alreadyAssigned(): Rejection
+    {
+        return new Rejection(self::ALREADY_ASSIGNED, 'Tato místnost už má přiřazeného člověka.');
+    }
 
     public function customerId(): string
     {
@@ -42,7 +51,7 @@ final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustom
         RoomRecords::lock($context, $source);
         $source->refresh();
         if ($source->person_id !== null || $source->assigned_room_id !== null) {
-            throw new Rejection('room_already_assigned', 'Tato místnost už má přiřazeného člověka.');
+            throw self::alreadyAssigned();
         }
 
         $target = RoomRecords::forPerson($context, $person->id);

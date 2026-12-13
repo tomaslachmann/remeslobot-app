@@ -18,8 +18,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * „Posílám nabídku“ s odkazem do portálu (#1530, story Nabídka #47): platnost z tvrzení {@see QuoteMessageClaim}
- * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s tlačítkem „Přijímám“. Částka je v textu, aby šly
- * dvě nabídky od sebe poznat, stejně jako u faktury (#1994, zakladatel 13. 12. 2026). Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
+ * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s tlačítkem „Přijímám“.
+ * Částka je v textu stejně jako u faktury, aby šly dvě nabídky od sebe poznat (#1994, rozhodnutí zakladatele 13. 12. 2026). Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
  * souhlas s kartou „Poslat nabídku?“ ({@see QuoteSentMessage} přes {@see PortalMessages}, tutéž cestu jako faktura).
  * Platí do konce posledního dne platnosti nabídky: zpráva podržená přes noc po něm neodejde ({@see self::validUntil()}).
  * Text schvaluje zakladatel před sloučením.

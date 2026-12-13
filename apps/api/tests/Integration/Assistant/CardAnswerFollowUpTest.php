@@ -70,7 +70,7 @@ it('1: ťuknutí na možnost pošle zákazníkovi odpověď, vstupem je text mo�
         ->and(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray([
             'body' => CardAnswers::OPTION, 'from' => 'tradesman_answer', 'in_reply_to' => ['question' => CardAnswers::QUESTION, 'asked_at' => null],
         ])
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => CardAnswers::OPTION, 'question' => CardAnswers::QUESTION]]])
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => CardAnswers::OPTION, 'question' => CardAnswers::QUESTION, 'answered' => CompanyContext::run($this->company->id, fn () => TradesmanWords::answered(Proposals::load($this->company, $card), $this->company->timezone))]]])
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, CardAnswers::REPLY])
         ->and(FollowUpTurns::cards($this->company))->toBe([]);
 });

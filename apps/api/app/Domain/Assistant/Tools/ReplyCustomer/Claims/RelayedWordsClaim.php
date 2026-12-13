@@ -13,6 +13,13 @@ use App\Domain\Assistant\Script\ScriptContent;
  */
 abstract readonly class RelayedWordsClaim implements ClaimKind
 {
+    /**
+     * Odkud slova řemeslníka jsou, společné popisům obou druhů (#1989): podklad dostane kontrola z každé odpovězené karty
+     * subjektu, nejen v navazujícím tahu. Zakladatel 13. 12. 2026: cenu, kterou řemeslník pro toho zákazníka sám řekl
+     * v odpovědi na kartu, Bára „zopakuje sama (Doporučeno)“; platí jeho pozdější slovo, když ji změnil.
+     */
+    protected const string WHENCE = 'z odpovědi ve vstupu from tradesman_answer, nebo z jeho dřívější odpovědi na tvou kartu, kterou znáš (třeba z tvé dřívější zprávy zákazníkovi). Když to později změnil, platí pozdější.';
+
     /** Kdy Bára tvrzení dá; dostane to model v popisu druhu. */
     abstract protected function description(): string;
 

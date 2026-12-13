@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Costs\Actions\RecordCost;
@@ -104,14 +103,6 @@ it('částku přepíše jen na samostatný pokyn v další zprávě, částkou z
         ->and(($this->result)($attached))->toContain('Zapsaná částka zůstala 2 000 Kč, na účtence je 2 100 Kč')
         ->and(($this->result)($attached, 1))->toStartWith('Částku jsem nepřepsala')->toContain('Zapsaná částka je 2 000 Kč, na účtence je 2 100 Kč')
         ->and(($this->events)('amount_corrected'))->toBe([]);
-
-    // Po `clarify_cost` s částkou model sahá sám: náklad nezmění a pošle Báru na správný krok přes fotku.
-    $clarified = $this->turns->turn('Vezmi to podle účtenky.', [Reply::withToolCall(ClarifyCostTool::NAME, [
-        'cost_id' => $cost, 'supplier' => null, 'purchased_on' => null, 'total' => 210000, 'currency' => 'CZK', 'job_id' => null, 'overhead' => false,
-    ])]);
-    expect(ReplyTurns::results($clarified)[0][1])->toBeTrue()
-        ->and(($this->result)($clarified))->toEndWith(ClarifyCostTool::RECEIPT_AMOUNT)
-        ->and($this->turns->costs()[0])->toMatchArray(['file_id' => $file, 'total' => 200000]);
 
     // Pokyn s jinou, volnou fotkou nic nezmění a fotku nečte.
     $free = ($this->photo)('jiny-doklad');

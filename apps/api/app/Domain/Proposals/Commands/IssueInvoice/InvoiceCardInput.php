@@ -130,6 +130,23 @@ final class InvoiceCardInput
     }
 
     /**
+     * Platební podmínky ze vstupu uložené karty (způsob platby, lhůta ve dnech, účet firmy nebo `null`), jak je ověřilo
+     * její založení; `null`, když je vstup nenese. Jedno čtení pro nástroje v rozhovoru (`InvoiceTerms::ofCard()`)
+     * i pro úpravu položek z karty (`InvoiceCardLines`).
+     *
+     * @return array{PaymentMethod, int, string|null}|null
+     */
+    public static function termsOf(mixed $input): ?array
+    {
+        $method = data_get($input, 'payment_method');
+        $method = is_string($method) ? PaymentMethod::tryFrom($method) : null;
+        $days = data_get($input, 'due_days');
+        $account = data_get($input, 'bank_account_id');
+
+        return $method === null || ! is_int($days) || ($account !== null && ! is_string($account)) ? null : [$method, $days, $account];
+    }
+
+    /**
      * Kanál, kterým faktura z konceptu po vystavení odejde ({@see IssueInvoiceCommand}); `null`, když zákazník nemá
      * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}). Koncept zakázky i koncept na člověka
      * bez zakázky (#1907) stejně.

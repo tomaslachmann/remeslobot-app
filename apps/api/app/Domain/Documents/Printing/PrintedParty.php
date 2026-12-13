@@ -4,6 +4,8 @@ namespace App\Domain\Documents\Printing;
 
 use App\Domain\Documents\Snapshot\CountryName;
 use App\Domain\Documents\Snapshot\Parties;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 
 /**
  * Strana tištěného dokladu ze snímku vystavení: dodavatel i odběratel mají ve snímku stejný tvar ({@see Parties}).
@@ -33,6 +35,33 @@ final class PrintedParty
             'ico' => self::text($snapshot['ico'] ?? null),
             'dic' => self::text($snapshot['dic'] ?? null),
         ];
+    }
+
+    /**
+     * Člověk jako strana tištěného dokumentu ({@see Parties::person()}); bez fakturačního názvu i jména ho ukáže kontakt.
+     * Společné pro předávací protokol (#1952) a nabídku (#1457).
+     *
+     * @return array{name: string, street: string, city: string, country: string|null, ico: string|null, dic: string|null}
+     */
+    public static function ofPerson(Person $person): array
+    {
+        $party = self::of(Parties::person($person));
+        $party['name'] = $party['name'] !== '' ? $party['name'] : ($person->shownName() ?? '');
+
+        return $party;
+    }
+
+    /**
+     * Zákazník zakázky `$job` jako strana tištěného dokumentu ({@see self::ofPerson()}), nebo `null`, když ho
+     * zakázka nemá k přečtení. Společné pro předávací protokol a nabídku; volá se v kontextu firmy.
+     *
+     * @return array{name: string, street: string, city: string, country: string|null, ico: string|null, dic: string|null}|null
+     */
+    public static function ofJobCustomer(Job $job): ?array
+    {
+        $customer = Person::query()->with('identifiers')->find($job->customer_person_id);
+
+        return $customer instanceof Person ? self::ofPerson($customer) : null;
     }
 
     /** České PSČ se píše „110 00“ s nezlomitelnou mezerou (strukturovaný identifikátor); zahraniční zůstane, jak je. */

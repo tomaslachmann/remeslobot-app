@@ -4,6 +4,8 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
+use App\Domain\Proposals\CardLines\CardLineEditors;
+use App\Domain\Proposals\CardLines\Invoice\InvoiceCardLines;
 use App\Domain\Proposals\Commands\AddBankAccount\AddBankAccountCommand;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
@@ -127,12 +129,16 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 
+        // Úprava položek z karty (#1490); modul nabídky přibude s #1536.
+        $this->app->tag([InvoiceCardLines::class], CardLineEditors::TAG);
+
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
         DeferredCommands::bind($this->app, self::COMMANDS);
         ProposalSubjects::bind($this->app, self::SUBJECTS);
         QuestionContents::bind($this->app, self::QUESTION_CONTENTS);
         ReplyContents::bind($this->app, self::REPLY_CONTENTS);
+        CardLineEditors::bind($this->app, CardLineEditors::TAG);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 

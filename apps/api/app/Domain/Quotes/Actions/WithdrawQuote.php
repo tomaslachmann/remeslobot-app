@@ -13,14 +13,11 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\JobCustomer;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteWithdrawn;
+use App\Domain\Quotes\Messages\QueuedLinks\QueuedQuoteLinks;
 use App\Domain\Quotes\Quote;
-use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
-use App\Domain\Rooms\Outbound\StatusChange;
-use App\Domain\Rooms\RoomMessage;
 use LogicException;
 
 /**
@@ -78,20 +75,8 @@ final readonly class WithdrawQuote implements ConcernsCustomer, ConfirmUntilGran
         $sent = SentQuotes::latest($quote->id) ?? throw new LogicException("Odeslaná nabídka {$quote->id} nemá odeslanou verzi.");
 
         $changed = $quote->recordChange($context, $sent, QuoteWithdrawn::class);
-        self::withdrawQueuedLinks($context, $quote);
+        QueuedQuoteLinks::withdraw($context, $quote, self::MESSAGE_WITHDRAWN);
 
         return $changed;
-    }
-
-    /**
-     * Stáhne zařazené zprávy s odkazem na odeslané verze nabídky ({@see QuoteSentMessage::key()}) stejně jako
-     * stažení odpovědí tahu ({@see StatusChange::withdrawQueued()}); co už se předává nebo odešlo, nechá být.
-     */
-    private static function withdrawQueuedLinks(ActionContext $context, Quote $quote): void
-    {
-        /** @var list<string> $revisions */
-        $revisions = QuoteRevision::query()->where('quote_id', $quote->id)->whereNotNull('sent_at')->pluck('id')->all();
-        $keys = array_map(QuoteSentMessage::key(...), $revisions);
-        StatusChange::withdrawQueued($context, RoomMessage::query()->whereIn('idempotency_key', $keys), self::MESSAGE_WITHDRAWN);
     }
 }

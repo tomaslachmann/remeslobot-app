@@ -28,7 +28,7 @@ use App\Domain\Quotes\SentQuotes;
  * Zákazníkovi nic samo neodchází (hranice #1541): zprávu o stažení pošle Bára jen na jeho pokyn běžnou cestou zprávy.
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), nabídka musí být jeho zakázky.
  *
- * Stažení jako podnět pro myšlení nese událost `quote.withdrawn` (TODO(#1533)); stav zakázky podle nabídky řeší TODO(#1534).
+ * Stažení jako podnět pro myšlení nese událost `quote.withdrawn` (TODO(#1533)); stav zakázky stažení nemění (#1534, `QuoteJobStatus`).
  */
 final readonly class WithdrawQuoteCommand implements ComposesText, LabelsKind, ReportsOutcome
 {

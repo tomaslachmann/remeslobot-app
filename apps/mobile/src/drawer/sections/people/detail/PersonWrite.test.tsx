@@ -1,4 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
 import { createQueryClient } from '@/query/createQueryClient';
@@ -19,7 +20,10 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(resetNativeSystem);
-afterEach(unmountAll);
+afterEach(async () => {
+  await act(async () => onlineManager.setOnline(true));
+  await unmountAll();
+});
 
 const PERSON = '0192f0c1-7a3e-7000-8000-00000000000b';
 const PERSON_PATH = `/companies/${COMPANY}/drawer/records/people/${PERSON}`;
@@ -43,7 +47,7 @@ const withoutRoom: Person = {
   room_id: null,
 };
 
-type Reply = { status: number; body?: unknown } | Promise<{ status: number; body?: unknown }>;
+type Reply = { status: number; body?: unknown } | Promise<{ status: number; body?: unknown }> | 'network';
 
 /** Detail člověka bez místnosti nad falešným serverem; `write` odpovídá na „Napsat“. */
 async function open(person: Person, write: (request: Recorded) => Reply) {
@@ -119,32 +123,51 @@ it('dokud otevření běží, tlačítko nejde ťuknout a druhé ťuknutí nic n
 });
 
 it('po výpadku sítě je další ťuknutí tatáž akce se stejným klíčem', async () => {
-  let reply: Reply | 'network' = 'network';
-  const { server, services } = fakeServices((request) => {
-    if (request.path === PERSON_PATH) return { status: 200, body: withoutRoom };
-    if (request.path === WRITE_PATH) return reply as Reply;
+  let reply: Reply = 'network';
+  const shown = await open(withoutRoom, () => reply);
 
-    return { status: 200, body: { items: [], count: 0, next_cursor: null } };
-  });
-  provideServices(services);
-  const screen = await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
-      <PersonDetailScreen companyId={COMPANY} personId={PERSON} />
-    </QueryClientProvider>,
-  );
+  await tap(buttonNamed(shown.screen, WRITE));
   await settle();
-
-  await tap(buttonNamed(screen, WRITE));
-  await settle();
-  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
 
   reply = { status: 200, body: { room_id: 'r-9' } };
-  await tap(buttonNamed(screen, WRITE));
+  await tap(buttonNamed(shown.screen, WRITE));
   await settle();
 
-  const [first, second] = writes(server);
+  const [first, second] = writes(shown.server);
   expect(first?.headers.get('Idempotency-Key')).toBe(second?.headers.get('Idempotency-Key'));
   expect(nativeSystem.navigations).toHaveLength(1);
+});
+
+it('odpověď bez místnosti jen obnoví detail a nikam nepřejde', async () => {
+  const shown = await open(withoutRoom, () => ({ status: 200, body: { room_id: null } }));
+
+  await tap(buttonNamed(shown.screen, WRITE));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(shown.server.requests.filter(({ path }) => path === PERSON_PATH)).toHaveLength(2);
+});
+
+it('kontakt, na který teď nejde psát, řekne větu ze serveru', async () => {
+  const sentence = 'Tomuhle člověku teď není kudy napsat, zapsaný kontakt teď nejde použít.';
+  const shown = await open(withoutRoom, () => ({ status: 422, body: { code: 'person_unreachable', message: sentence } }));
+
+  await tap(buttonNamed(shown.screen, WRITE));
+  await settle();
+
+  expect(textsOf(shown.screen)).toContain(sentence);
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('bez signálu tlačítko nejde ťuknout a nic se neposílá', async () => {
+  const shown = await open(withoutRoom, () => ({ status: 200, body: { room_id: 'r-9' } }));
+
+  await act(async () => onlineManager.setOnline(false));
+  await tap(buttonNamed(shown.screen, WRITE));
+
+  expect(buttonNamed(shown.screen, WRITE)?.props.disabled).toBe(true);
+  expect(writes(shown.server)).toHaveLength(0);
 });
 
 it('člověk, který už místnost má, „Napsat“ nemá, ale „Do místnosti“', async () => {

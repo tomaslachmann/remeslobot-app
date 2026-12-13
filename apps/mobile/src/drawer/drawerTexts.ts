@@ -198,7 +198,7 @@ export const drawerTexts = {
       back: 'Zpět na lidi',
       loading: 'Načítám člověka',
       openRoom: 'Do místnosti',
-      write: { label: 'Napsat', hint: 'Otevře místnost, kde mu napíšeš sám' },
+      write: { label: 'Napsat', hint: 'Otevře místnost, kde napíšeš sám' },
       since: (year: number) => `od ${year}`,
       chapters: 'Kapitoly',
       olderJobs: older,

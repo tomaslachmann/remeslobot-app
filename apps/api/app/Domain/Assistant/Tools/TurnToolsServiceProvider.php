@@ -85,6 +85,7 @@ use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
@@ -270,7 +271,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
         CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
         $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
-        $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
+        $this->app->tag([RecordOperation::class, RemoveContactOperation::class, PreferChannelOperation::class], PersonOperations::TAG);
         PersonOperations::bind($this->app, PersonOperations::TAG);
         $this->app->tag([AddContactOperation::class, RemoveJobContactOperation::class], JobContactOperations::TAG);
         JobContactOperations::bind($this->app, JobContactOperations::TAG);

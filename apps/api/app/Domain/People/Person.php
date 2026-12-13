@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
+ * @property string|null $preferred_channel přání kanálu (#1996): jméno kanálu z registru, kterým chce dostávat, co mu zahajujeme; `null` = bez přání
  * @property bool $contact_refused zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a Bára mu sama nepíše žádným kanálem
  * @property string|null $billing_name fakturační údaje (#48) čte a zapisuje jen {@see BillingDetails}
  * @property string|null $billing_street

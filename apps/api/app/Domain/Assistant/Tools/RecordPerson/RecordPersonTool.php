@@ -7,6 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
@@ -22,20 +23,23 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Nástroj na člověka `record_person` (#1563, #1566): řemeslník větou zapíše člověka nebo firmu, přidá jim kontakt,
- * nebo špatný kontakt odebere. Co se stane, určuje povinný argument `operation`: operace jsou moduly v registru
+ * špatný kontakt odebere, nebo zapíše přání kanálu (#1996). Co se stane, určuje povinný argument `operation`: operace jsou moduly v registru
  * {@see PersonOperations}, nástroj jen najde tu pravou. Jen v rozhovoru s řemeslníkem, zákazník data lidí
- * nemění (`CustomerNever`). Všechny akce lidí, které operace volají, mají stejnou třídu rizika; nástroj deklaruje
- * {@see CreatePerson}.
+ * nemění (`CustomerNever`). Akce lidí, které operace volají, mají stejnou třídu rizika, jen přání kanálu je volné
+ * (přání člověka o něm samém, `SetPreferredChannel`); nástroj deklaruje {@see CreatePerson}.
  */
 final readonly class RecordPersonTool implements TurnTool
 {
     public const string NAME = 'record_person';
 
+    /** Pole s kanálem přání (operace `prefer_channel`, #1996). */
+    public const string CHANNEL_FIELD = 'preferred_channel';
+
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Zapíše člověka nebo firmu, které řekl řemeslník, existujícímu přidá telefon či e-mail, nebo mu špatný odebere. '
+    private const string DESCRIPTION = 'Zapíše člověka nebo firmu, které řekl řemeslník, existujícímu přidá telefon či e-mail, špatný mu odebere, nebo zapíše, kudy chce zprávy dostávat. '
         .'operation: %s. Přejmenování je name_person, ne tento nástroj.';
 
-    public function __construct(private PersonOperations $operations) {}
+    public function __construct(private PersonOperations $operations, private ChannelWish $wish) {}
 
     public function name(): string
     {
@@ -56,6 +60,7 @@ final readonly class RecordPersonTool implements TurnTool
                 'role' => ['type' => 'string', 'enum' => array_column(PersonRole::cases(), 'value'), 'description' => 'Jen u nového a jen když plyne z věty: customer, shop (prodejna), colleague, accountant, helper.'],
                 'phone' => ['type' => 'string', 'maxLength' => 32, 'description' => 'Telefon, jak ho řemeslník řekl; u odebrání ten, který se odebere.'],
                 'email' => ['type' => 'string', 'maxLength' => 254, 'description' => 'E-mail, jak ho řemeslník řekl; u odebrání ten, který se odebere.'],
+                self::CHANNEL_FIELD => $this->wish->schema('Jen u přání kanálu: kanál, kterým chce člověk zprávy od firmy dostávat (SMS je sms, e-mail email).'),
                 'new_person' => ['type' => 'boolean', 'description' => 'True jen po výsledku s kandidáty, když jde podle řemeslníka jistě o jiného, nového člověka.'],
                 ...NameForms::schemaProperties(),
             ],

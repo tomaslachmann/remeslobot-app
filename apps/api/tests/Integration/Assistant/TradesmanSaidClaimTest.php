@@ -237,7 +237,7 @@ it('o starší zprávu z historie se opřít smí: historie nese id jen u zpráv
     $model = TradesmanTurns::ask($this->scene, 'V devět.', [saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
     saidDrain();
     $system = $model->prompts()[0]->system;
-    $history = json_decode(substr($system, (int) strpos($system, '{')), true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $history = json_decode(substr(explode("\n\n", $system, 2)[0], (int) strpos($system, '{')), true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
 
     expect(array_map(fn (array $entry) => [$entry['author'], $entry['id'] ?? null], $history))->toBe([['tradesman', $older], ['assistant', null]])
         ->and(array_column(saidChecks($model)[0]['dictation'], 'said'))->toBe(['Novákové napiš, že přijdu v úterý.', 'V devět.'])
@@ -357,7 +357,7 @@ it('výsledek karty, kterou vyřídil kolega, v rozhovoru někoho jiného není 
 
     $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $outcome]];
     $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall($claims), Reply::withText('Nejde to.')]);
-    $history = json_decode(explode("\n", $model->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $history = json_decode(explode("\n", explode("\n\n", $model->prompts()[0]->system, 2)[0], 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
     $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
 
     expect($outcomes)->toHaveCount(1)

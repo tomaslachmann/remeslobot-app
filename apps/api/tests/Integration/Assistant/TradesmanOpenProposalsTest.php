@@ -49,7 +49,7 @@ function openProposalsAsk(Appointments $scene, string $text = 'Co na mě čeká?
 {
     $model = TradesmanTurns::ask($scene, $text, [Reply::withText('Jedna věc od Horákové.')]);
     // Vrstva 5 je proměnná část systému: úvodní řádek a JSON.
-    [, $data] = explode("\n", $model->prompts()[0]->system, 2);
+    [, $data] = explode("\n", explode("\n\n", $model->prompts()[0]->system, 2)[0], 2);
 
     return json_decode($data, true, flags: JSON_THROW_ON_ERROR)['conversation'];
 }

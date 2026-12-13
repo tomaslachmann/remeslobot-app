@@ -300,7 +300,7 @@ function sentenceApproval(mixed $test, bool $requiresSignature = false, string $
 /** @return list<array<string, mixed>> `open_proposals`, jak je dostal model v prvním promptu tahu */
 function sentenceOpenCards(FakeModel $model): array
 {
-    [, $data] = explode("\n", $model->prompts()[0]->system, 2);
+    [, $data] = explode("\n", explode("\n\n", $model->prompts()[0]->system, 2)[0], 2);
 
     return json_decode($data, true, flags: JSON_THROW_ON_ERROR)['conversation']['open_proposals'] ?? [];
 }

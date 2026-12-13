@@ -9,7 +9,6 @@ use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
-use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardLines\CardLineEditor;
 use App\Domain\Proposals\CardLines\RevisedCard;
@@ -18,7 +17,9 @@ use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
@@ -48,7 +49,10 @@ final readonly class InvoiceCardLines implements CardLineEditor
         $input = data_get($card->payload, 'command.input');
         $draft = InvoiceCardInput::draft(data_get($input, 'document_id'));
         $stored = DraftLines::of($draft);
-        $edited = EditedInvoiceLines::of($stored, $lines);
+        // Zastaralá verze je konflikt dřív než ostatní pravidla: jiný počet položek nad změněným konceptem (Bára mezitím
+        // položku přidala) pošle akci uložené položky a ta vrátí konflikt, ať aplikace načte aktuální kartu (review #1986 S2).
+        $stale = $expectedVersion !== $draft->version && count($lines) !== count($stored);
+        $edited = $stale ? $stored : EditedInvoiceLines::of($stored, $lines);
         $action = new ReviseInvoiceDraft($draft->id, $expectedVersion, $edited);
         // Vyřízená karta jde dál: odmítne ji až stažení a zápis se vrátí.
         if ($expectedVersion === $draft->version && $card->status === ProposalStatus::Pending && ! EditedInvoiceLines::changes($stored, $edited)) {
@@ -67,41 +71,24 @@ final readonly class InvoiceCardLines implements CardLineEditor
         if (! $revised->ok()) {
             return RevisedCard::failed($action, $revised);
         }
+        // Verze z výsledku zápisu, ne z konceptu: opakování po zásahu mezi pokusy vrátí verzi i kartu téhož pokusu.
+        $version = is_int($revised->data['version'] ?? null) ? $revised->data['version'] : throw new LogicException('Úprava konceptu nevrátila verzi.');
         $assistant = Actor::assistantFor((string) $tradesman->companyId, (string) $tradesman->id);
         self::assertOk($this->proposals->withdraw($assistant, $card->id, "{$idempotencyKey}:withdraws:{$card->id}"));
         $draft->refresh();
-        [$method, $dueDays, $account] = self::terms(data_get($card->payload, 'command.input'));
+        [$method, $dueDays, $account] = InvoiceCardInput::termsOf(data_get($card->payload, 'command.input')) ?? throw new LogicException('Uložená karta faktury nemá platební podmínky.');
         $next = InvoiceCardInput::of($draft, $method, $dueDays, $account, InvoiceCardInput::defaultChannel($draft));
         /** @var list<array{code: string, reason: string}> $blockers */
         $blockers = $next['preview']['blockers'] ?? [];
         if ($blockers !== []) {
-            return RevisedCard::revised($action, $draft->version, null, $blockers);
+            return RevisedCard::revised($action, $version, null, $blockers);
         }
-        $payload = ['text' => $this->command->text($next), 'command' => ['type' => IssueInvoiceCommand::NAME, 'input' => $next]];
+        $payload = ApprovalPayload::of((string) $this->command->text($next), new CommandCall(IssueInvoiceCommand::NAME, $next));
         $raised = $this->proposals->raise($assistant, new RaiseProposal(ApprovalType::NAME, $card->subject_type, $card->subject_id, $payload, "{$idempotencyKey}:card"));
         self::assertOk($raised);
         $proposalId = $raised->data['proposal_id'] ?? null;
 
-        return RevisedCard::revised($action, $draft->version, is_string($proposalId) ? $proposalId : throw new LogicException('Založení karty nevrátilo její ID.'));
-    }
-
-    /**
-     * Platební podmínky uložené karty (způsob platby, lhůta, účet), jak je ověřilo její založení. Totéž čte
-     * `InvoiceTerms::ofCard()` v rozhovoru; tady bez objektu podmínek nástrojů, ať návrhy nezávisí na parťákovi.
-     *
-     * @return array{0: PaymentMethod, 1: int, 2: string|null}
-     */
-    private static function terms(mixed $input): array
-    {
-        $method = data_get($input, 'payment_method');
-        $method = is_string($method) ? PaymentMethod::tryFrom($method) : null;
-        $days = data_get($input, 'due_days');
-        $account = data_get($input, 'bank_account_id');
-        if ($method === null || ! is_int($days) || ($account !== null && ! is_string($account))) {
-            throw new LogicException('Uložená karta faktury nemá platební podmínky.');
-        }
-
-        return [$method, $days, $account];
+        return RevisedCard::revised($action, $version, is_string($proposalId) ? $proposalId : throw new LogicException('Založení karty nevrátilo její ID.'));
     }
 
     /** @throws Rejection neúspěch kroku po zápisu položek, ať se zápis vrátí */

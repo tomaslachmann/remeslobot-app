@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -14,6 +15,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Http\IdempotencyKey;
@@ -30,13 +32,21 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | stejný požadavek znovu (stejný klíč) | tentýž výsledek, žádná třetí karta |
  * | položky beze změny | 200 s toutéž kartou a verzí, nic se nezapíše |
  * | mezitím položky změnila Bára (zastaralá verze) | 409 `conflict`, karta i položky Báry zůstanou |
+ * | Bára mezitím položku přidala (zastaralá verze, jiný počet položek) | 409 `conflict`, ne `lines_count_changed` |
+ * | dvě úpravy nad stejnou verzí s různými klíči | druhá 409, druhá nová karta nevznikne |
+ * | stejný klíč, jiné položky | 422 `idempotency_key_reused`, platí první úprava |
+ * | plátce DPH: přepsaná cena a sazba u položky s odhadem sazby | 200; částka s DPH, odhad sazby odpadne |
+ * | podpis staré karty na nové kartě | 422 `payload_changed`; odpověď na starou kartu `already_decided` |
+ * | založení nové karty selže | odmítnutí, zápis položek i stažení staré karty se vrátí |
  * | sazba, kterou firma nesmí použít (neplátce se sazbou) | 422 `vat_code_not_applicable`, nic se nezmění |
  * | vystavená faktura | 422 `document_already_issued` |
  * | přidaná položka | 422 `lines_count_changed` |
- * | karta mezitím odmítnutá | 422 `already_decided`, zápis položek se vrátí |
+ * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
  * | karta bez položek (otázka) | 422 `lines_not_editable` |
  * | koncept teď vystavit nejde (převodem bez účtu) | 200 bez nové karty s důvodem v `blockers`, stará karta stažená |
- * | karta cizí firmy | 404, nic se nezmění |
+ * | karta cizí firmy (přes cizí firmu i přes vlastní firmu) | 404, nic se nezmění |
+ *
+ * Další tah Báry vidí čekající kartu s aktuálními položkami a částkou (`open_proposals`).
  */
 
 const CARD_LINES_PATH = '/companies/{company}/proposals/{proposal}/lines';
@@ -84,6 +94,9 @@ it('přepsaná cena: položka upravená, verze posunutá, nová karta s přepoč
         ->and([$card->payload['command']['input']['payable'], $card->payload['command']['input']['expected_version']])->toBe([300000, $version + 1])
         ->and($card->payload['text'])->toBe('Vystavit fakturu na 3 000 Kč (Jan Novák) a poslat ji zákazníkovi SMS?')
         ->and(cardLinesStored($this))->toBe([[150000, 'said']]);
+    $open = CompanyContext::run($this->company->id, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'))['open_proposals'] ?? [];
+    expect(array_column($open, 'id'))->toBe([$new])
+        ->and([$open[0]['payload']['command']['input']['payable'], $open[0]['payload']['command']['input']['preview']['lines'][0]['unit_price']])->toBe([300000, 150000]);
 });
 
 it('opakovaný požadavek se stejným klíčem vrátí tentýž výsledek a třetí kartu nezaloží', function () {
@@ -133,6 +146,7 @@ it('odmítnutí nechá položky i kartu beze změny', function (Closure $arrange
     'sazba, kterou neplátce nesmí použít' => [fn () => null, fn ($test) => ($test->lines)(150000, 'standard'), 'vat_code_not_applicable'],
     'přidaná položka' => [fn () => null, fn ($test) => [...($test->lines)(), ...($test->lines)()], 'lines_count_changed'],
     'karta mezitím odmítnutá' => [fn ($test, string $card) => Proposals::answer($test->company, $test->userId, $card, ['decision' => 'decline']), fn ($test) => ($test->lines)(), 'already_decided'],
+    'karta mezitím odmítnutá, položky beze změny' => [fn ($test, string $card) => Proposals::answer($test->company, $test->userId, $card, ['decision' => 'decline']), fn ($test) => ($test->lines)(140000), 'already_decided'],
 ]);
 
 it('vystavená faktura: 422 document_already_issued', function () {
@@ -171,4 +185,90 @@ it('karta cizí firmy: 404 a nic se nezmění', function () {
 
     expect(cardLinesStored($this))->toBe([[140000, 'said']])
         ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('Bára mezitím položku přidala: zastaralá verze je 409, ne lines_count_changed', function () {
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+    Issuing::draft($this->company, [Issuing::freeRow(), Issuing::freeRow(120000)], $this->draft);
+
+    cardLinesRequest($this, $old, $version, ($this->lines)())->assertStatus(409)->assertJsonPath('code', 'conflict');
+
+    expect(cardLinesStored($this))->toBe([[140000, 'said'], [120000, 'said']])
+        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('dvě úpravy nad stejnou verzí: druhá je 409 a druhá nová karta nevznikne', function () {
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+
+    cardLinesRequest($this, $old, $version, ($this->lines)())->assertOk();
+    cardLinesRequest($this, $old, $version, ($this->lines)(160000))->assertStatus(409)->assertJsonPath('code', 'conflict');
+
+    expect(cardLinesStored($this))->toBe([[150000, 'said']])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(2);
+});
+
+it('stejný klíč s jinými položkami: 422 idempotency_key_reused a platí první úprava', function () {
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+    $key = (string) Str::uuid7();
+    $first = (string) cardLinesRequest($this, $old, $version, ($this->lines)(), $key)->assertOk()->json('proposal_id');
+
+    cardLinesRequest($this, $old, $version, ($this->lines)(160000), $key)->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+
+    expect(cardLinesStored($this))->toBe([[150000, 'said']])
+        ->and(Proposals::load($this->company, $first)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('plátce DPH: částka nové karty s DPH a odhad sazby po přepsání sazby odpadne', function () {
+    DraftRevisions::payer($this->company);
+    Issuing::draft($this->company, [Issuing::freeRow(vatCode: 'standard', estimated: true)], $this->draft);
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+
+    $response = cardLinesRequest($this, $old, $version, ($this->lines)(150000, 'reduced'))->assertOk();
+    $input = Proposals::load($this->company, (string) $response->json('proposal_id'))->payload['command']['input'];
+    $line = $input['preview']['lines'][0];
+
+    expect($response->json('blockers'))->toBe([])
+        ->and([$input['payable'], $line['vat_code'], $line['vat_rate_bp'], $line['vat_estimated']])->toBe([336000, 'reduced', 1200, false]);
+});
+
+it('podpis staré karty na nové kartě neprojde a odpověď na starou kartu je already_decided', function () {
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+    $oldHash = Proposals::load($this->company, $old)->payload_hash;
+    $new = (string) cardLinesRequest($this, $old, $version, ($this->lines)())->assertOk()->json('proposal_id');
+    $answer = fn (string $card) => $this->withToken($this->token)->postJson("/api/companies/{$this->company->id}/proposals/{$card}/answer", ['answer' => ['decision' => 'approve'], 'payload_hash' => $oldHash, 'signature' => 'valid'], IdempotencyKey::header((string) Str::uuid7()));
+
+    $answer($new)->assertUnprocessable()->assertJsonPath('code', 'payload_changed');
+    $answer($old)->assertUnprocessable()->assertJsonPath('code', 'already_decided');
+
+    expect(Proposals::load($this->company, $new)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('založení nové karty selže: zápis položek i stažení staré karty se vrátí', function () {
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+    $key = (string) Str::uuid7();
+    // Klíč založení karty už patří jinému návrhu, takže založení po zápisu a stažení selže.
+    Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], $this->room, "{$key}:card");
+
+    cardLinesRequest($this, $old, $version, ($this->lines)(), $key)->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+
+    expect(cardLinesStored($this))->toBe([[140000, 'said']])
+        ->and(DocumentDrafts::load($this->company, $this->draft)->version)->toBe($version)
+        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('karta cizí firmy přes vlastní firmu: 404 a nic se nezmění', function () {
+    ['company' => $otherId] = CompanyDetailsApi::owner($this);
+    $other = Companies::find($otherId);
+    $draft = Issuing::draft($other, [Issuing::freeRow()]);
+    $card = Proposals::approval($other, CreditNotes::room($other, $draft), ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($other, $draft)], text: null);
+
+    cardLinesRequest($this, $card, DocumentDrafts::load($other, $draft)->version, ($this->lines)())->assertNotFound();
+
+    expect(Proposals::load($other, $card)->status)->toBe(ProposalStatus::Pending);
 });

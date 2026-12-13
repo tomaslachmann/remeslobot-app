@@ -10,8 +10,10 @@ use App\Domain\Actions\Result;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -31,7 +33,7 @@ use Illuminate\Support\Str;
  * Karta „Poslat znovu?“ (#1512, UC-8 story #51): vystavenou fakturu nebo dobropis pošle zákazníkovi znovu, třeba jiným
  * kanálem („pošli Novákovi fakturu znovu na e-mail“). Souhlas pošle touž šablonu s odkazem do portálu jako vystavení
  * ({@see IssuedDocumentMessage::resend()}, #277); doklad se nemění, posílá se jen zpráva. Vstup je doklad a kanál,
- * který karta říká (`document_id`, `channel`); kanál vybírá nástroj, karta bez kanálu nevznikne.
+ * který karta říká (`document_id`, `channel`) a položky se součty dokladu pro náhled (`preview`, #1532); kanál vybírá nástroj, karta bez kanálu nevznikne.
  *
  * Bez podpisu: zpráva nemění částku ani doklad a jde jen zákazníkovi dokladu, kterému už jednou odejít měla. Klíč zprávy
  * je z karty ({@see IssuedMessageKey::resend()}): opakované provedení téhož souhlasu nic nového nepošle, nová karta je
@@ -48,7 +50,7 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     public const string NAME = 'resend_document';
 
     /** Pole vstupu karty. */
-    public const array FIELDS = ['document_id', 'channel'];
+    public const array FIELDS = ['document_id', 'channel', 'preview'];
 
     /** Text karty: druh a číslo dokladu, odběratel a kanál. */
     private const string TEXT = 'Poslat zákazníkovi znovu %s %s (%s) %s?';
@@ -111,6 +113,9 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
         if ($customer !== null && strtolower($customer) !== strtolower(DocumentCustomer::of($document))) {
             throw new Rejection(self::CODE, 'Doklad nepatří zákazníkovi, u kterého karta vzniká.');
         }
+        if (! is_array($input['preview']) || ! DocumentCardPreview::matches($input['preview'], $this->previewOf($document))) {
+            throw new Rejection(self::CODE, 'Položky a součty na kartě nesedí s dokladem.');
+        }
     }
 
     public function requiresSignature(): bool
@@ -171,6 +176,17 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     }
 
     /**
+     * Položky a součty vystaveného dokladu pro kartu, ať je vidět, co odejde (#1532); doklad se nemění, takže karta
+     * nemá verzi.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewOf(Document $document): array
+    {
+        return DocumentCardPreview::of(DocumentLines::of($document), $document->totals ?? [], $this->recipientName($document));
+    }
+
+    /**
      * Druh dokladu ve 4. pádě („fakturu“, „dobropis“) z jeho typu, číslo a odběratel.
      *
      * @return list<string>
@@ -180,6 +196,12 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
         $buyer = $document->buyer_snapshot['name'] ?? null;
 
         return [$this->message->typeOf($document)->sentReference(), IssuedPayment::of($document)->documentNumber, is_string($buyer) ? $buyer : self::NAMELESS];
+    }
+
+    /** Odběratel dokladu tak, jak ho říká text karty. */
+    private function recipientName(Document $document): string
+    {
+        return $this->named($document)[2];
     }
 
     /** Vystavený doklad firmy z kontextu, nebo `null` (neplatné ID, koncept, cizí firma). */

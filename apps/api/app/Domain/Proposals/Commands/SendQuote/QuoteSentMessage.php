@@ -10,9 +10,11 @@ use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
+use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
@@ -75,14 +77,17 @@ final readonly class QuoteSentMessage
      * Kanál a důvod, proč zpráva bez kanálu neodejde, do vstupu karty nabídky `$quote` (týž tvar jako karta faktury
      * a dobropisu). Čte ve firmě z kontextu volajícího.
      *
-     * @return array{channel: string|null, preview: array{unsent: string|null}}
+     * Náhled nese i položky a součty poslední verze ({@see DocumentCardPreview}), ať je vidět, co se podepisuje (#1532).
+     *
+     * @return array{channel: string|null, preview: array<string, mixed>}
      */
     public function input(Quote $quote): array
     {
         $recipient = self::recipient($quote);
         $channel = $this->messages->defaultChannel($recipient);
+        $revision = $quote->latestRevision();
 
-        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null]];
+        return ['channel' => $channel, 'preview' => ['unsent' => $channel === null ? $this->messages->unsentReason($recipient) : null, ...DocumentCardPreview::of($revision->lines(), $revision->totals, QuoteCardTarget::customer($quote))]];
     }
 
     /**
@@ -116,7 +121,7 @@ final readonly class QuoteSentMessage
         if ($prepared !== null) {
             [$recipient, $revision] = $prepared;
             $channel = $command->input['channel'] ?? null;
-            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::of($revision->validUntil(), Company::current()->timezone)], followUp: true);
+            $this->messages->send($actor, $recipient, QuoteSentTemplate::NAME, self::key($revision->id), is_string($channel) ? $channel : null, fn (): array => [QuoteMessageClaim::ofRevision($revision, Company::current()->timezone)], followUp: true);
         }
 
         return $sent;

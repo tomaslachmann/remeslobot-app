@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { submitSignIn } from '@/signIn/submitSignIn';
 import { signInDeps } from '@/testSupport/signInDeps';
 import { requestKey } from './idempotency/RequestKey';
-import { rejectionOf, SERVER_FAILURE_MESSAGE } from './rejection';
+import { byCode, isCode, rejectionOf, SERVER_FAILURE_MESSAGE } from './rejection';
 
 const signIn = (reply: Parameters<typeof signInDeps>[0]) => {
   const { deps } = signInDeps(reply);
@@ -29,5 +29,21 @@ describe('odmítnutí bez vysvětlení od serveru', () => {
 
   it('text serveru má přednost', () => {
     expect(rejectionOf({ message: 'Kód vypršel.', code: 'invalid_code', retry_after: 30 })).toEqual({ code: 'invalid_code', message: 'Kód vypršel.', retryAfter: 30 });
+  });
+});
+
+describe('kód odmítnutí z kontraktu', () => {
+  const texts = { not_queued: 'Nečeká.' };
+
+  it('známý kód najde svou hodnotu a porovnání sedí', () => {
+    expect(byCode(texts, 'not_queued')).toBe('Nečeká.');
+    expect(isCode('device_taken', 'device_taken')).toBe(true);
+  });
+
+  it('neznámý kód od novějšího serveru nic nerozbije', () => {
+    expect(byCode(texts, 'brand_new_code')).toBeUndefined();
+    expect(byCode(texts, null)).toBeUndefined();
+    expect(isCode('brand_new_code', 'device_taken')).toBe(false);
+    expect(isCode(null, 'device_taken')).toBe(false);
   });
 });

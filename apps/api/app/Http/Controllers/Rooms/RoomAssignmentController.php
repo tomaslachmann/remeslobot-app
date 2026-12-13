@@ -73,7 +73,7 @@ final class RoomAssignmentController extends Controller
         $result = $actions->completedWith($actor, CreatePerson::class, $key, $input);
         if ($result === null) {
             if ($source->person_id !== null || $source->assigned_room_id !== null) {
-                throw new Rejection('room_already_assigned', 'Tato místnost už má přiřazeného člověka.');
+                throw AssignRoom::alreadyAssigned();
             }
             $result = $actions->run($actor, $action, $key);
         }

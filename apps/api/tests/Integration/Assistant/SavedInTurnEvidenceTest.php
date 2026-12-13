@@ -151,7 +151,7 @@ it('uložení, které skončilo chybou, podklad nedá', function () {
         ->and(savedFacts($model))->toBe([]);
 });
 
-it('uložený kontakt doloží jen jeho druh a že je neověřený, bez hodnoty a jména', function () {
+it('uložený kontakt doloží jen jeho druh a že platí hned (známý zákazník ze svého čísla, #1996), bez hodnoty a jména', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = addressRoom($a);
     $model = FakeModel::swap([
@@ -162,7 +162,7 @@ it('uložený kontakt doloží jen jeho druh a že je neověřený, bez hodnoty 
     Turns::run($a, $room);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email'], 'verified' => false]]])
+        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email'], 'verified' => true]]])
         ->and(json_encode(savedFacts($model)))->not->toContain('petr@example.cz', 'Novák');
 });
 

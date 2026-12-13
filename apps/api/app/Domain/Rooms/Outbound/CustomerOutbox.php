@@ -210,6 +210,9 @@ final readonly class CustomerOutbox
      * - řemeslník, který píše sám, vybere kanál taky jako `$via` (#180: „řemeslník vybere kanál,
      *   výchozí je kanál, kterým zákazník psal naposledy“). S `$reachableOnly` jde zpráva jen
      *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`;
+     * - zpráva, kterou zahajujeme (neodpovídá na vstup `$replyTo` a není odpovědí v rozhovoru), jde bez volby kanálu
+     *   kanálem, který si člověk přeje, když jím jde psát ({@see ReachableChannels::preferred()}, #1996, zakladatel
+     *   13. 12. 2026: „Vše, co zahajujeme“); odpověď v rozhovoru jde dál tam, odkud zákazník napsal;
      * - místnost bez příchozí zprávy (člověk ještě nenapsal) má jen první zprávu na zapsaný kontakt člověka
      *   (#1921, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl jinak.“): kanálem `$via`
      *   s `$reachableOnly`, ne na vstup (`$replyTo`) a ne kanálem, který by vybralo pravidlo výše.
@@ -229,6 +232,10 @@ final readonly class CustomerOutbox
             }
             $roomId = $room->id;
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
+            // Zahajovaná zpráva bez volby kanálu jde kanálem, který si člověk přeje, když jím jde psát (#1996).
+            $preferred = $via === null && $replyTo === null && ! $content->partOfConversation()
+                ? $this->reachable->preferred(Addressee::recipient($companyId, $roomId, $inbound?->id)) : null;
+            [$via, $reachableOnly] = $preferred === null ? [$via, $reachableOnly] : [$preferred, true];
             if ($inbound === null && ($replyTo !== null || $via === null || ! $reachableOnly)) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
             }

@@ -11,11 +11,15 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonUnverifiedContactRecorded;
 use App\Domain\People\Identifiers\AcceptsUnverified;
+use App\Domain\People\Identifiers\Identifier;
+use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Names\NameForms;
+use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
 
@@ -33,16 +37,25 @@ use App\Domain\People\PersonLookup;
  * `name_not_storable` (bez kontaktu, jméno nejde uložit), `invalid_identifier` (nic se neuloží ani částečně, ani jméno).
  * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
  * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
+ *
+ * Známý zákazník (#1996, zakladatel 13. 12. 2026: „Ano, u známého (Doporučeno)“): píše ze svého zapsaného identifikátoru
+ * (`$senderIdentifierId` je identifikátor tohoto člověka, ze kterého přišla zpráva tahu). Jeho kontakt platí hned: jde
+ * mezi identifikátory, nahradí jeho dosavadní kontakty téhož druhu (i ten, ze kterého píše) a neověřený téhož druhu
+ * zmizí; jméno opraví i existující (tvary jména se doplní znovu). Kontakt, který má jiný člověk, i jemu zůstane
+ * neověřený a nepřipojí se. Odebrat kontakt bez náhrady smí jen řemeslník ({@see RemovePersonIdentifier}). Identifikátor,
+ * který tomuto člověku nepatří (návštěvník výlohy píše bez identifikátoru), z něj známého neudělá: platí #804 výše.
  */
 final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer, Free
 {
     /**
      * @param  array<string, string>  $contacts  hodnota podle druhu identifikátoru (`phone`, `email`)
+     * @param  string|null  $senderIdentifierId  identifikátor, ze kterého přišla zpráva tahu; jen ten tohoto člověka dělá zákazníka známým
      */
     public function __construct(
         public string $personId,
         public ?string $name,
         public array $contacts,
+        public ?string $senderIdentifierId = null,
     ) {}
 
     public function customerId(): string
@@ -53,6 +66,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
     /**
      * @throws Rejection
      * @throws InvalidIdentifier
+     * @throws IdentifierTaken
      */
     public function handle(ActionContext $context): array
     {
@@ -63,24 +77,29 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
                 : new Rejection('name_not_storable', 'Jméno v téhle podobě uložit nejde (moc dlouhé nebo s nečitelnými znaky) a telefon ani e-mail nepřišel.');
         }
         $types = app(IdentifierTypes::class);
-        $identifiers = PersonRecords::lockIdentifiers($context, array_map(
-            fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]),
-            array_keys($this->contacts),
-        ));
+        $given = array_map(fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]), array_keys($this->contacts));
+        PersonRecords::lockIdentifiers($context, [...$given, ...$this->replaceable($types)]);
         $person = UnmergedPerson::lock($this->personId);
+        $known = $this->senderIdentifierId !== null && $person->identifiers()->whereKey($this->senderIdentifierId)->exists();
         $lookup = app(PersonLookup::class);
         $stored = $person->unverified_contacts ?? [];
-        $matched = [];
+        $matched = $verified = [];
         $changed = false;
-        $named = false;
 
-        foreach ($identifiers as $identifier) {
+        foreach ($given as $identifier) {
             $owner = $lookup->find($identifier);
-            if ($owner?->id === $person->id || ($stored[$identifier->type] ?? null) === $identifier->value) {
+            if ($owner?->id === $person->id || (! $known && ($stored[$identifier->type] ?? null) === $identifier->value)) {
+                continue;
+            }
+            $changed = true;
+            if ($known && $owner === null) {
+                $this->replace($context, $person, $identifier);
+                unset($stored[$identifier->type]);
+                $verified[] = $identifier->type;
+
                 continue;
             }
             $stored[$identifier->type] = $identifier->value;
-            $changed = true;
             $context->record(PersonUnverifiedContactRecorded::class, $person->id, ['type' => $identifier->type]);
             if ($owner !== null) {
                 $matched[] = $owner->id;
@@ -88,10 +107,13 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         $person->unverified_contacts = $stored === [] ? null : $stored;
-        // Nepoužitelné jméno (moc dlouhé, nečitelné) kontakt neshodí: jen se vynechá.
-        if ($person->display_name === null && NameForms::storable($name)) {
+        // Nepoužitelné jméno (moc dlouhé, nečitelné) kontakt neshodí: jen se vynechá. Známý zákazník jméno i opraví.
+        $named = NameForms::storable($name) && ($person->display_name === null || ($known && $person->display_name !== $name));
+        $renamed = $named && $person->display_name !== null;
+        if ($named) {
             $person->display_name = $name;
-            $changed = $named = true;
+            $person->short_name = $person->initial = $person->name_forms = null;
+            $changed = true;
             $context->record(PersonNamed::class, $person->id);
         }
         if ($changed) {
@@ -100,6 +122,37 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         // TODO(#296): vstup příkazu nese jméno a kontakt zákazníka; výmaz člověka je musí smazat i tady.
-        return ['changed' => $changed, 'named' => $named, 'matched_person_ids' => array_values(array_unique($matched))];
+        return ['changed' => $changed, 'named' => $named, 'renamed' => $renamed, 'known' => $known, 'verified' => $verified, 'matched_person_ids' => array_values(array_unique($matched))];
+    }
+
+    /**
+     * Dosavadní identifikátory člověka těch druhů, které kontakt nese: známému zákazníkovi je nový kontakt nahradí, proto
+     * se zamykají spolu s ním (pořadí zámků {@see PersonRecords}). Bez identifikátoru odesílatele nic.
+     *
+     * @return list<Identifier>
+     *
+     * @throws InvalidIdentifier
+     */
+    private function replaceable(IdentifierTypes $types): array
+    {
+        $old = [];
+        $stored = $this->senderIdentifierId === null ? [] : PersonIdentifier::query()->where('person_id', $this->personId)->whereIn('type', array_keys($this->contacts))->get();
+        foreach ($stored as $identifier) {
+            $old[] = $types->identify($identifier->type, $identifier->value_normalized);
+        }
+
+        return $old;
+    }
+
+    /**
+     * Kontakt známého zákazníka platí hned: přibude mezi identifikátory a dosavadní téhož druhu odeberou.
+     *
+     * @throws IdentifierTaken
+     */
+    private function replace(ActionContext $context, Person $person, Identifier $identifier): void
+    {
+        PersonRecords::addIdentifier($context, $person, $identifier);
+        $person->identifiers()->where('type', $identifier->type)->where('value_normalized', '<>', $identifier->value)->get()
+            ->each(fn (PersonIdentifier $old) => PersonRecords::removeIdentifier($context, $person, $old));
     }
 }

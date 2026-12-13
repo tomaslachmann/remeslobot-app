@@ -26,6 +26,9 @@ final class JobsServiceProvider extends ServiceProvider
     /** Tag blokátorů změny zákazníka zakázky ({@see CustomerChange\CustomerChangeBlocker}). */
     public const string CUSTOMER_CHANGE_BLOCKERS = 'jobs.customer_change_blockers';
 
+    /** Tag modulů, které po změně stavu zakázky promítnou svá data ({@see StatusFollowers\JobStatusFollower}). */
+    public const string STATUS_FOLLOWERS = 'jobs.status_followers';
+
     public function register(): void
     {
         $this->app->tag([

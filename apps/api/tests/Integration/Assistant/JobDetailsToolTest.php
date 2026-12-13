@@ -71,7 +71,7 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
             'body' => [
                 'id' => $scene->jobId,
                 'title' => 'Koupelna Nováková',
-                'status' => 'enquiry',
+                'status' => 'quoted',
                 'has_address' => false,
                 'appointments' => [],
                 'quotes' => [['id' => $quote, 'number' => 1, 'state' => 'sent']],

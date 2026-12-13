@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
+import { isCode, isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
 import { roomTexts } from '@/room/roomTexts';
 import type { RoomHistory } from '@/room/history/useRoomHistory';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
@@ -121,7 +121,7 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
         void history.load();
       } else {
         tried.current = null;
-        if (rejection.code === 'unreachable_channel') void history.refreshRoom();
+        if (isCode(rejection.code, 'unreachable_channel')) void history.refreshRoom();
       }
     } finally {
       sendRunning.current = false;

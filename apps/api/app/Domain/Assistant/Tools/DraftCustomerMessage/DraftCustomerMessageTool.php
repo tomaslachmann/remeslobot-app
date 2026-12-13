@@ -30,6 +30,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\RoomCustomer;
@@ -234,14 +235,13 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         if ($wish !== null) {
             return (new ToolOutcome($wish))->touching(...PersonTargets::addresses([$person]));
         }
-        // Kdo ještě nenapsal, dostane zprávu na zapsaný kontakt a místnost (předmět karty) se mu založí tady (#1926). Neprojde-li
-        // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
+        // Kdo ještě nenapsal, dostane zprávu na zapsaný kontakt a místnost (předmět karty) se mu založí tady (#1926); neprojde-li pak kontrola diktátu nebo karta, další pokus použije tutéž. První zpráva nese na kartě podpis (#1591).
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($run, $person, $call),
-            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null, channel: ChannelWish::of($call)),
+            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => app(FirstContact::class)->signed($room, $run->actor()->id, $text)], null, channel: ChannelWish::of($call)),
         );
     }
 

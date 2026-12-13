@@ -1181,7 +1181,10 @@ export interface paths {
          *     null, když jím teď doručit nejde. Když člověk místnosti ještě nenapsal, nabízí místnost kanály jeho zapsaného
          *     kontaktu a výchozí je první z nich (#1926). `morning_at` je okamžik, kdy by
          *     zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
-         *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
+         *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465). `sign_off` je podpis čtoucího člena
+         *     („Jan Hájek, Hájek podlahy“, u účtu bez jména jen firma, firma stejná jako jméno se vynechá), který „Píšu sám“ ukáže
+         *     na konci textu, dokud je zpráva v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591).
+         *     Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí.
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -2846,6 +2849,7 @@ export interface components {
             /** @enum {string|null} */
             reply_mode: "normal" | "silent" | null;
             morning_at?: string;
+            sign_off?: string;
         };
         /** RoomUnassignmentResource */
         RoomUnassignmentResource: {

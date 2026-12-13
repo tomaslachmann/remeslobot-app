@@ -20,9 +20,13 @@ final class AiDisclosure
     /** Pozdrav zákazníkovi; představení ho nese a zpráva bez představení, která zahajuje téma, ho dostane při převzetí. */
     public const string GREETING = 'Dobrý den';
 
-    public static function text(AssistantPersona $persona): string
+    /**
+     * Představení parťáka; s `$company` i firmou, za kterou píše („pana Hájka z firmy …“), pro člověka, který ještě
+     * nenapsal (`FirstContact`, #1591). Jméno firmy se neskloňuje, pád nese slovo „firmy“.
+     */
+    public static function text(AssistantPersona $persona, ?string $company = null): string
     {
-        $of = $persona->principal()->in(NameCase::Genitive);
+        $of = $persona->principal()->in(NameCase::Genitive).($company === null ? '' : " z firmy {$company}");
 
         return $persona->gender->pick(
             self::GREETING.", jsem {$persona->name}, AI asistentka {$of}.",

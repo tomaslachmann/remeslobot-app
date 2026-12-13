@@ -3,6 +3,8 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Actor;
+use App\Domain\People\Person;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Jediná definice „zákazníkovi teď je kudy napsat“ (#1599, #1602) pro karty se zprávou za řemeslníka: nabídku termínu
@@ -30,6 +32,25 @@ final readonly class ReachableRoom
     public function open(Actor $actor, ?string $personId, string $idempotencyKey): ?string
     {
         return $personId !== null && $this->reaches($personId) ? $this->contact->room($actor, $personId, $idempotencyKey) : null;
+    }
+
+    /**
+     * Místnost člověka `$person`, kam mu psát (tlačítko „Napsat“ v profilu a nástroj `open_person_room`, #1992): jediné
+     * pravidlo „má místnost, ta; jinak ji založ, když mu jde napsat“. Člověk s místností ji dostane vždy, i kdyby mu
+     * teď nešlo psát (to řeší až odeslání). Bez místnosti: bez kontaktu `NO_CONTACT`, s kontaktem, na který teď nejde
+     * doručit, `UNREACHABLE`; místnost v obou případech nevznikne. Hromadně načti `identifiers` předem.
+     */
+    public function forPerson(Actor $actor, Person $person, string $idempotencyKey): PersonRoom
+    {
+        $room = RoomCustomer::roomIdOfPerson($person->id);
+        if ($room === null) {
+            if (! $person->hasContact()) {
+                return PersonRoom::refused(PersonRoom::NO_CONTACT);
+            }
+            $room = $this->open($actor, $person->id, $idempotencyKey);
+        }
+
+        return $room === null ? PersonRoom::refused(PersonRoom::UNREACHABLE) : PersonRoom::room($room);
     }
 
     /**

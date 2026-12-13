@@ -73,7 +73,7 @@ it('dvě kandidátky, pak „Jana“: get_person_contact s person_id z paměti, 
     $last = array_last(ToolMemories::records($this->scene->company));
     expect(ReplyTurns::results($model))->toHaveCount(1)
         ->and($error)->toBeFalse()
-        ->and(($this->body)($text))->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]])
+        ->and(($this->body)($text))->toMatchArray(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]])
         ->and($last->input)->toBe(['person_id' => $jana]);
 });
 

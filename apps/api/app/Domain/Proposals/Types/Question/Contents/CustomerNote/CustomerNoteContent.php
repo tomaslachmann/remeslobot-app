@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\CustomerNote;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
+use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -21,8 +22,10 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * paměť o penězích, kterou slyší jen vlastník firmy. Nástroj `relay_customer_note` pole posílá
  * vždy. V kontraktu je nepovinné kvůli poznámkám položeným před #989; ty jsou fail-closed jako
  * `remember` (manažer 11. 11. 2026): běžná paměť vznikne jen s výslovným `false`.
+ *
+ * Slova zákazníka Hlídač vidí ve složce u čekající karty ({@see self::customerWords()}, #1995).
  */
-final readonly class CustomerNoteContent extends QuestionContentModule
+final readonly class CustomerNoteContent extends QuestionContentModule implements CarriesCustomerWords
 {
     public const string NAME = 'customer_note';
 
@@ -52,6 +55,14 @@ final readonly class CustomerNoteContent extends QuestionContentModule
     public function options(array $payload): array
     {
         return [self::REMEMBER, self::DISCARD];
+    }
+
+    /** Text poznámky; vymazaná stopou paměti (prázdný text, {@see CustomerNoteTrace}) nic. */
+    public function customerWords(array $payload): ?string
+    {
+        $text = $payload['text'] ?? null;
+
+        return is_string($text) && $text !== '' ? $text : null;
     }
 
     /**

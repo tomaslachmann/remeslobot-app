@@ -5,7 +5,7 @@ import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { colors, detailHeaderSizes, spacing, typography } from '@/ui/theme';
 
 /** Akce v hlavičce detailu („Zavolat“, „Do místnosti“). */
-export type DetailAction = { label: string; icon: IconName; onPress: () => void };
+export type DetailAction = { label: string; icon: IconName; onPress: () => void; disabled?: boolean; busy?: boolean; hint?: string };
 
 type Props = {
   /** Člověk s ID z API (barva avataru), celým jménem a iniciálami. */
@@ -37,7 +37,7 @@ export function DetailHeader({ person, context, actions }: Props) {
         <View style={styles.actions}>
           {actions.map((action, index) => (
             <View key={action.label} style={[styles.action, { flexGrow: detailHeaderSizes.actionShares[index] ?? 1 }]}>
-              <Button variant="secondary" label={action.label} icon={action.icon} onPress={action.onPress} />
+              <Button variant="secondary" label={action.label} icon={action.icon} onPress={action.onPress} disabled={action.disabled ?? false} busy={action.busy ?? false} accessibilityHint={action.hint} />
             </View>
           ))}
         </View>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -8,23 +9,28 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Nástroj `get_person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
  * ho. Jen čtení v rámci firmy tahu a jen v rozhovoru s řemeslníkem; víc shod vede k doptání, celý
- * seznam lidí nástroj nevydá.
+ * seznam lidí nástroj nevydá. Od #1995 nese i fakt `contact` (co o člověku Bára ví a neví, bez hodnot) a otevřené
+ * zakázky s adresou místa realizace (`open_jobs`).
  */
 
 uses(CleanDatabase::class);
@@ -46,6 +52,17 @@ function contactCall(Appointments $scene, array $input): array
     return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
 }
 
+/**
+ * Fakt `contact` (#1995) s výchozími hodnotami: bez kanálů, kontaktů a fakturačních údajů.
+ *
+ * @param  array<string, mixed>  $changes
+ * @return array<string, mixed>
+ */
+function contactFact(array $changes = []): array
+{
+    return [...['reachable_channels' => [], 'recorded' => [], 'unverified' => [], 'billing' => ['name' => false, 'address' => false, 'ico' => false, 'dic' => false]], ...$changes];
+}
+
 function contactBody(array $result): array
 {
     return json_decode(explode("\n\n", $result['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
@@ -63,14 +80,16 @@ it('na dotaz podle jména vrátí telefon a e-mail, nic dalšího', function () 
         ->and(contactBody($result))->toBe(['name' => 'Jana Nováková', 'identifiers' => [
             ['type' => 'phone', 'value' => '+420 777 555 444'],
             ['type' => 'email', 'value' => 'jana@example.cz'],
-        ]]);
+            // E-mail je mezi kanály, protože falešný ovladač v testech doručuje (#244); v produkci nedoručuje a kanál
+            // se nenabídne (EmailTransportTest, not_delivering). Fakt bere kanály z téže nabídky jako odeslání.
+        ], 'contact' => contactFact(['reachable_channels' => ['sms', 'email'], 'recorded' => ['email', 'phone']])]);
 });
 
 it('člověk bez telefonu i e-mailu vrátí prázdný seznam, ne vymyšlené číslo', function () {
     $scene = Appointments::scene();
     People::run($scene->company, new CreatePerson('Karel Dvořák', roles: [PersonRole::Customer]));
 
-    expect(contactBody(contactCall($scene, ['name' => 'Karel Dvořák'])))->toBe(['name' => 'Karel Dvořák', 'identifiers' => []]);
+    expect(contactBody(contactCall($scene, ['name' => 'Karel Dvořák'])))->toBe(['name' => 'Karel Dvořák', 'identifiers' => [], 'contact' => contactFact()]);
 });
 
 it('kontakt, který člověk uvedl sám, řekne odděleně jako neověřený', function () {
@@ -78,7 +97,7 @@ it('kontakt, který člověk uvedl sám, řekne odděleně jako neověřený', f
     $karel = People::run($scene->company, new CreatePerson('Karel Novák', roles: [PersonRole::Customer]))->data['person_id'];
     People::run($scene->company, new RecordUnverifiedContact($karel, null, ['phone' => '602111222']));
 
-    expect(contactBody(contactCall($scene, ['name' => 'Karel Novák'])))->toBe(['name' => 'Karel Novák', 'identifiers' => [], 'unverified_contacts' => [['type' => 'phone', 'value' => '+420 602 111 222']]]);
+    expect(contactBody(contactCall($scene, ['name' => 'Karel Novák'])))->toBe(['name' => 'Karel Novák', 'identifiers' => [], 'unverified_contacts' => [['type' => 'phone', 'value' => '+420 602 111 222']], 'contact' => contactFact(['unverified' => ['phone']])]);
 });
 
 it('víc shod dá kandidáty k doptání a person_id pak vybere jednoho', function () {
@@ -106,7 +125,7 @@ it('po doptání: znovu jméno s person_id z kandidátů vrátí jen vybraného 
     $result = contactCall($scene, ['name' => 'Nováková', 'person_id' => $eva]);
 
     expect($result['error'])->toBeFalse()
-        ->and(contactBody($result))->toBe(['name' => 'Eva Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 333']]]);
+        ->and(contactBody($result))->toBe(['name' => 'Eva Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 333']], 'contact' => contactFact(['reachable_channels' => ['sms'], 'recorded' => ['phone']])]);
 });
 
 it('shod nad limit: model dostane jen limit a pokyn doptat se; přesně limit bez pokynu', function () {
@@ -163,7 +182,7 @@ it('prázdné jméno s platným person_id vrátí kontakt', function () {
     BlindFake::knows($jana, 'člověk z přípravy testu; Bára by ho v předchozí zprávě dohledala přes search_records, test ten krok vynechává');
 
     expect(contactBody(contactCall($scene, ['name' => '', 'person_id' => $jana])))
-        ->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]]);
+        ->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']], 'contact' => contactFact(['reachable_channels' => ['sms'], 'recorded' => ['phone']])]);
 });
 
 it('prázdné jméno i prázdné person_id: Bára se zeptá, koho hledá', function () {
@@ -216,7 +235,7 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
             'received_at' => $at->setTimezone('Europe/Prague')->format('c'),
             'body' => 'Ještě jednou děkuji.',
         ])
-        ->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);
+        ->and(array_keys($body))->toBe(['name', 'identifiers', 'contact', 'last_message', 'last_message_age']);
 });
 
 it('člověk bez místnosti nemá last_message', function () {
@@ -239,3 +258,59 @@ it('poslední zpráva, která k zákazníkovi nedošla (stažená, nedoručená)
 
     expect($body['last_message']['body'])->toBe('Dobrý den, kape mi kohoutek.');
 })->with(['withdrawn', 'failed', 'undone']);
+
+it('vrátí otevřené zakázky s adresou místa realizace: adresu uloženou u zakázky Bára vidí (#1995)', function () {
+    $scene = Appointments::scene();
+    $addressed = Jobs::create($scene->company, $scene->customerId, 'Podlaha Vinohradská', 'Vinohradská 112, Praha 3, třetí patro bez výtahu');
+    BlindFake::knows($scene->customerId, 'zákazník z přípravy testu; Bára by ho dohledala přes search_records');
+
+    $body = contactBody(contactCall($scene, ['person_id' => $scene->customerId]));
+
+    $jobs = array_map(fn (array $job): array => array_intersect_key($job, array_flip(['id', 'title', 'has_address', 'job_site_address'])), $body['open_jobs']);
+
+    expect($jobs)->toBe([
+        ['id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'has_address' => false, 'job_site_address' => null],
+        ['id' => $addressed, 'title' => 'Podlaha Vinohradská', 'has_address' => true, 'job_site_address' => 'Vinohradská 112, Praha 3, třetí patro bez výtahu'],
+    ])->and(array_keys($body['open_jobs'][0]))->toBe(['id', 'title', 'status', 'has_address', 'job_site_address']);
+});
+
+it('člověk bez otevřené zakázky nemá open_jobs', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    expect(contactBody(contactCall($scene, ['name' => 'Jana Nováková'])))->not->toHaveKey('open_jobs');
+});
+
+it('fakt contact ukáže rozpor (ověřený i neověřený telefon) a které fakturační údaje má, bez hodnot (#1995)', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    People::run($scene->company, new RecordUnverifiedContact($jana, null, ['phone' => '602111222', 'email' => 'jana@example.cz']));
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $jana)->update(['billing_city' => 'Praha', 'ico' => '27074358']);
+
+    $result = contactCall($scene, ['name' => 'Jana Nováková']);
+
+    expect(contactBody($result)['contact'])->toBe(contactFact([
+        'reachable_channels' => ['sms'], 'recorded' => ['phone'], 'unverified' => ['email', 'phone'],
+        'billing' => ['name' => false, 'address' => true, 'ico' => true, 'dic' => false],
+    ]))->and(json_encode(contactBody($result)['contact']))->not->toContain('Praha')->not->toContain('27074358');
+});
+
+it('open_jobs nese i zakázku, která čeká na kontrolu řemeslníka: řemeslník ji zná (#1995, okraj 5)', function () {
+    $scene = Appointments::scene();
+    $held = Jobs::create($scene->company, $scene->customerId, 'Schody');
+    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    BlindFake::knows($scene->customerId, 'zákazník z přípravy testu; Bára by ho dohledala přes search_records');
+
+    expect(array_column(contactBody(contactCall($scene, ['person_id' => $scene->customerId]))['open_jobs'], 'id'))->toBe([$scene->jobId, $held]);
+});
+
+it('fakt contact ukáže fakturační jméno a DIČ, bez hodnot (#1995)', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $jana)->update(['billing_name' => 'Nováková Interiéry', 'dic' => 'CZ27074358']);
+
+    $result = contactCall($scene, ['name' => 'Jana Nováková']);
+
+    expect(contactBody($result)['contact']['billing'])->toBe(['name' => true, 'address' => false, 'ico' => false, 'dic' => true])
+        ->and(json_encode(contactBody($result)['contact']))->not->toContain('Interi')->not->toContain('27074358');
+});

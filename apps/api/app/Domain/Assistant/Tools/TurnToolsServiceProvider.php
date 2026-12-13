@@ -64,6 +64,7 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
@@ -198,6 +199,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             RecordPersonTool::class,
             PersonContactTool::class,
+            OpenPersonRoomTool::class,
             AnswerContactQuestionTool::class,
             CloseHandoffTool::class,
             AnswerCardTool::class,

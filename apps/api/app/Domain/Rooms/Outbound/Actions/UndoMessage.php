@@ -29,6 +29,11 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
 {
+    /** Kódy, podle kterých aplikace jedná; kontrakt je vypíše ve výčtu `RejectionCode` (#1979). */
+    public const string NOT_QUEUED = 'not_queued';
+
+    public const string ALREADY_DISPATCHED = 'already_dispatched';
+
     public function __construct(public string $messageId) {}
 
     public function customerId(): ?string
@@ -48,10 +53,10 @@ final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUnt
             return ['message_id' => $message->id, 'status' => OutboundStatus::Undone->value];
         }
         if ($message->status === null || in_array($message->status, OutboundStatus::dropped(), true)) {
-            throw new Rejection('not_queued', 'Zpráva nečeká na odeslání a neodejde, není co vracet.', ['status' => $message->status?->value]);
+            throw new Rejection(self::NOT_QUEUED, 'Zpráva nečeká na odeslání a neodejde, není co vracet.', ['status' => $message->status?->value]);
         }
         if ($message->status !== OutboundStatus::Queued) {
-            throw new Rejection('already_dispatched', 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status->value]);
+            throw new Rejection(self::ALREADY_DISPATCHED, 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status->value]);
         }
         if ($message->retries_unknown) {
             StatusChange::apply($context, $message, OutboundStatus::Unknown, ['retries_unknown' => false, 'lookups' => Dispatcher::LOOKUPS]);

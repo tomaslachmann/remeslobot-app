@@ -230,7 +230,7 @@ final readonly class ToolCalls
             return $outcome;
         }
 
-        return $outcome->notified($this->notice->tell($call, $run, $pending->text, PendingNotice::WHAT, $pending->subject));
+        return $outcome->notified($this->notice->tell($call, $run, $pending->text, PendingNotice::WHAT, $pending->subject, $pending->customerInputId));
     }
 
     private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, ?string $memory): ToolResult

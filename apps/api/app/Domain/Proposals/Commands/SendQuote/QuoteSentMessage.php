@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
@@ -17,9 +18,12 @@ use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -65,7 +69,7 @@ final readonly class QuoteSentMessage
 
     private const string FAILED = ' Odkaz na ni zákazníkovi neodešel, poslat ho nešlo.';
 
-    public function __construct(private PortalMessages $messages, private Channels $channels, private IssuedDocumentMessage $note) {}
+    public function __construct(private PortalMessages $messages, private Channels $channels, private IssuedDocumentMessage $note, private PortalLinks $links) {}
 
     /**
      * Kanál a důvod, proč zpráva bez kanálu neodejde, do vstupu karty nabídky `$quote` (týž tvar jako karta faktury
@@ -124,6 +128,25 @@ final readonly class QuoteSentMessage
         $id = $sent->data['revision_id'] ?? null;
 
         return is_string($id) ? $this->note->noteOf($companyId, self::key($id), new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD)) : '';
+    }
+
+    /**
+     * Odkaz do portálu, který zákazník místnosti `$roomId` dostal se zprávou o nabídce `$quoteId` (kterékoli její
+     * odeslané verze, od nejnovější zprávy), jen dokud platí a patří zákazníkovi té místnosti
+     * ({@see PortalLinks::messageUrl()}); `null`, když taková zpráva neodešla nebo odkaz už neplatí. Pro odpověď
+     * zákazníkovi, že nabídku bere (#1962): parťák na straně zákazníka nový odkaz vydat nesmí (vydání je „zákazník
+     * nikdy“), pošle tentýž. Čte ve firmě z kontextu volajícího.
+     */
+    public function sentLink(string $quoteId, string $roomId): ?MessageLinkRef
+    {
+        /** @var list<string> $revisions */
+        $revisions = QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->pluck('id')->all();
+        $keys = array_map(self::key(...), $revisions);
+        $messages = RoomMessage::query()->whereIn('idempotency_key', $keys)->where('direction', MessageDirection::Outbound)
+            ->whereNotNull('link_ref')->whereNotIn('status', OutboundStatus::dropped())->orderByDesc('created_at')->get(['company_id', 'link_kind', 'link_ref']);
+        $live = $messages->first(fn (RoomMessage $message): bool => $this->links->messageUrl($message->company_id, (string) $message->link_ref, $roomId) !== null);
+
+        return $live === null ? null : new MessageLinkRef((string) $live->link_kind, (string) $live->link_ref);
     }
 
     /** Klíč zprávy s odkazem na odeslanou verzi `$revisionId`: jedna zpráva na odeslání. */

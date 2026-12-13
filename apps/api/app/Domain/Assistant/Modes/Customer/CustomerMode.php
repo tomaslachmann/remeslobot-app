@@ -15,6 +15,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
+use App\Domain\Assistant\Modes\Customer\InFlight\CustomerInFlight;
 use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -157,8 +158,7 @@ final readonly class CustomerMode implements RemembersToolResults
      * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041). Za ní pokyny kanálu odpovědi
      * ({@see ChannelInstructionsRegistry}, #1036), mimo cachovaný prefix sdílený všemi kanály.
      *
-     * Před scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
-     * ({@see CustomerAgreements}, #1220); Hlídač je má ve složce, proto nejsou v popisu místnosti.
+     * Před scénářem dohody pro všechny zákazníky, před subjektem jen pro tohoto ({@see CustomerAgreements}, #1220), za ním co mu právě odchází ({@see CustomerInFlight}, #1993).
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
@@ -171,6 +171,7 @@ final readonly class CustomerMode implements RemembersToolResults
             // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
             company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
             beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $channel, $customer], 'is_string')),
+            afterSubject: array_filter([app(CustomerInFlight::class)->of($turn, $inputs)], 'is_string'),
         );
     }
 
@@ -245,8 +246,7 @@ final readonly class CustomerMode implements RemembersToolResults
     }
 
     /**
-     * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá
-     * model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
+     * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
      * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see ForcedAnswer::forcesAnswer()}).
      */
     public function finish(TurnEnd $end): TurnFinish

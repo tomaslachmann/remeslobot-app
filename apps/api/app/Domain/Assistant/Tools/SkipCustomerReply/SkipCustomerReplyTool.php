@@ -19,7 +19,7 @@ use App\Domain\Assistant\Tools\TurnTool;
  * Řemeslník Báře řekl, ať zákazníkovi nic nepíše (#827 B1, rozhodnutí manažera k review #829, precedens
  * zakladatele 8. 11. 2026 u `close_handoff`: „Respektovat (Recommended)“): `skip_customer_reply()` ukončí
  * navazující tah bez zprávy zákazníkovi a bez předání. Jestli to řemeslník chce, posoudí Bára z jeho slov,
- * kód je nečte (ADR 0041).
+ * kód je nečte (ADR 0041). Stejně skončí navazující tah, jehož odpověď už zákazníkovi odešla s jinou zprávou (#1993, `in_flight`).
  *
  * Projde jen v navazujícím tahu ({@see TurnSource::followsUp()}); v tahu nad
  * zprávou zákazníka by zákazník zůstal bez odpovědi, tam ho nástroj odmítne. Tah, který ho použil, je
@@ -34,9 +34,9 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
     public const string NAME = 'skip_customer_reply';
 
     private const string DESCRIPTION = 'Jen u vstupu from tradesman_answer: zavolej, když řemeslník nechce, aby se to zákazník od tebe dozvěděl '
-        .'(třeba ozve se mu sám). Zákazníkovi nic nepošleš a tím končíš. Jinak odpověz přes reply_customer.';
+        .'(třeba ozve se mu sám), nebo když už mu to odešlo v dřívější zprávě. Zákazníkovi nic nepošleš a tím končíš. Jinak odpověz přes reply_customer.';
 
-    public const string SKIPPED = 'Zákazníkovi nic nepíšeš, řemeslník se mu ozve sám.';
+    public const string SKIPPED = 'Zákazníkovi nic nepíšeš.';
 
     public const string NOT_HERE = 'Tohle jde jen, když předáváš, co řekl řemeslník. Zákazník čeká na odpověď: odpověz mu, nebo se zeptej řemeslníka.';
 

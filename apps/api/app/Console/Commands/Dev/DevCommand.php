@@ -13,8 +13,8 @@ use Illuminate\Support\Str;
  * jako místní ukázku ({@see DemoGuard::allows()}): `APP_ENV=local` a falešné SMS, aby odpověď
  * Báry na simulovanou zprávu nikam neodešla. Odmítnutí se hlásí jako u `demo:seed`.
  *
- * TODO(#244): pojistka hlídá jen ovladač SMS. Až bude registrované odeslání e-mailu, musí hlídat
- * i ten, jinak odpověď na `--channel=email` odejde na skutečnou adresu z `--from`.
+ * TODO(#244): pojistka hlídá jen ovladač SMS. Odeslání e-mailu má zatím jen falešný ovladač (nikam neposílá); až přibude
+ * ovladač Amazon SES, musí hlídat i `email.driver`, jinak odpověď na `--channel=email` odejde na skutečnou adresu z `--from`.
  */
 abstract class DevCommand extends Command
 {

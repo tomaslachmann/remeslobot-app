@@ -125,9 +125,9 @@ final class QuoteRevision extends Model
     public function spokenPayable(): ?string
     {
         $payable = $this->totals['payable'] ?? null;
-        $taxNote = TaxNote::of($this->totals);
+        $taxNote = TaxNote::kind($this->totals);
 
-        return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $this->currency).$taxNote : null;
+        return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $this->currency).$taxNote->value : null;
     }
 
     /** @return list<array<string, mixed>> */

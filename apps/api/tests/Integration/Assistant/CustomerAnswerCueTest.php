@@ -46,7 +46,7 @@ use Tests\Support\Rooms;
  * | poznámka od zákazníka z jeho tahu („Zahodit“) | podnět ne, myšlení ne (odpověď se nepředává) |
  * | oznámení z tahu zákazníka | podnět ne, myšlení ne |
  * | žádost o termín z tahu zákazníka: prosté potvrzení / jiný čas (`propose`) | potvrzení podnět z vyřízení karty nezaloží (odpověď se nepředává), jiný čas ano |
- * | myšlení probuzené odpovědí z tahu zákazníka | podklad `tradesman_words` kontrola nedostane, odpověď předá navazující tah |
+ * | myšlení probuzené odpovědí z tahu zákazníka | podklad `tradesman_words` dostane taky: slova řemeslníka smí Bára zopakovat kdykoli (#1989) |
  * | myšlení probuzené odpovědí na otázku myšlení | podklad `tradesman_words` dostane (#1281 A3, beze změny) |
  * | navazující tah ještě neběžel (stráž `follow_up_pending`) | podnět čeká: žádný job myšlení, myslící tah ho nevezme ani po minutě |
  * | navazující tah skončil (odpovědí i selháním) | plánovač podnět pustí a myšlení ho vezme |
@@ -129,7 +129,7 @@ it('žádost o termín z tahu zákazníka: prosté potvrzení myšlení nebudí,
     'jiný čas' => ['propose', true],
 ]);
 
-it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myšlení, ne po předané otázce od zákazníka', function (AssistantMode $mode, bool $words) {
+it('podklad slov řemeslníka dostane myšlení po odpovědi na otázku myšlení i po předané otázce od zákazníka (#1989)', function (AssistantMode $mode, bool $words) {
     $card = customerAnswered($this->company, $this->room, $this->tradesman, $mode, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], ['option' => 'v pátek']);
     $asking = Proposals::load($this->company, $card)->turn_id;
     // Navazující tah tu nevznikne (tah bez zprávy zákazníka): stráž `follow_up_pending` podnět pustí až po svém stropu.
@@ -147,7 +147,8 @@ it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myš
         ->and(array_column($facts, 'kind'))->toBe($words ? ['tradesman_words'] : []);
 })->with([
     'otázka myšlení' => [AssistantMode::Watcher, true],
-    'předaná otázka od zákazníka' => [AssistantMode::Customer, false],
+    // Zakladatel 13. 12. 2026: „Ano, vždy (Doporučeno)“; dřív podklad nedostala, aby zprávu neposlala podruhé.
+    'předaná otázka od zákazníka' => [AssistantMode::Customer, true],
 ]);
 
 /** Scéna s řemeslníkem a zákazníkem, odchozí zprávy do fronty, tah řemeslníka nainstalovaný (navazující tah). */

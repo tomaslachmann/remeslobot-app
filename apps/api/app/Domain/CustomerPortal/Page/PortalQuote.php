@@ -34,6 +34,8 @@ final readonly class PortalQuote
      * @param  string|null  $total  částka k úhradě s větou o dani; `null`, když o ní nejde říct pravdu
      * @param  string|null  $state  `accepted`, `lapsed` nebo `closed`; `null` = čeká na zákazníka
      * @param  string|null  $acceptKey  klíč formuláře přijetí; `null` = přijetí se nenabízí
+     * @param  bool  $pdfReady  PDF zobrazené verze je hotové; jinak (render čeká nebo selhal) stránka nic nenabízí a o PDF
+     *                          mlčí (rozhodnutí zakladatele 13. 12. 2026, #2009)
      */
     public function __construct(
         public string $quoteId,
@@ -44,12 +46,13 @@ final readonly class PortalQuote
         public ?string $state,
         public string $questionKey,
         public ?string $acceptKey,
+        public bool $pdfReady = false,
     ) {}
 
     /**
      * @param  list<array<string, mixed>>  $lines  položky verze ({@see QuoteRevision::linesOf()})
      */
-    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today): self
+    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today, bool $pdfReady = false): self
     {
         $until = $revision->validUntil();
         $state = match (QuoteRevision::customerState($quote->state, $until, $today)) {
@@ -73,6 +76,7 @@ final readonly class PortalQuote
             $state,
             (string) Str::uuid7(),
             $acceptable ? (string) Str::uuid7() : null,
+            $pdfReady,
         );
     }
 

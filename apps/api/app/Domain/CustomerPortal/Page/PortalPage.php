@@ -12,6 +12,7 @@ use App\Domain\CustomerPortal\Documents\PortalDocuments;
 use App\Domain\CustomerPortal\Handovers\PortalHandovers;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Jobs\Job;
+use App\Domain\Quotes\Pdf\RenderedQuotePdf;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -88,14 +89,15 @@ final readonly class PortalPage
         $quotes = Quote::query()->whereKey($ids)->get()->keyBy('id');
         $revisions = SentQuotes::latestOf($ids);
         $lines = QuoteRevision::linesOf(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
+        $rendered = RenderedQuotePdf::ready(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
         $today = $company->today();
 
-        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $today): ?PortalQuote {
+        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $rendered, $today): ?PortalQuote {
             $quote = $quotes->get($id);
             $revision = $revisions[$id] ?? null;
 
             return $quote instanceof Quote && $revision !== null
-                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today)
+                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, in_array($revision->id, $rendered, true))
                 : null;
         }, $ids)));
     }

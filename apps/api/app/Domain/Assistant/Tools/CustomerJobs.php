@@ -43,6 +43,17 @@ final readonly class CustomerJobs
     }
 
     /**
+     * Otevřené zakázky jako {@see self::open()} i s adresou místa realizace (`job_site_address`, doslovný text, i neověřená).
+     * Jen pro rozhovor s řemeslníkem (`get_person_contact`, #1995); zákazník adresu v kontextu nedostane, jen `has_address`.
+     *
+     * @return list<array{id: string, title: string, status: string, has_address: bool, job_site_address: string|null}>
+     */
+    public function openWithAddress(string $personId): array
+    {
+        return array_map(fn (Job $job): array => [...self::facts($job), 'job_site_address' => $job->site()?->address], $this->openJobs($personId));
+    }
+
+    /**
      * Otevřené zakázky člověka, kvůli kterým jeho nová práce nevzniká (#1188): žádné, když `$separate` (model řekl, že
      * jde o jinou práci, nebo volání práci pod svým klíčem už založilo), jinak všechny otevřené. Jestli jde o jinou
      * práci, pozná model; kód chce jen, aby to řekl strukturovaně (ADR 0041). Jedno pravidlo pro novou poptávku

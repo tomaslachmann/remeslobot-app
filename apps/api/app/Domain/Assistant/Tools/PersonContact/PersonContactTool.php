@@ -16,7 +16,6 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
@@ -30,6 +29,9 @@ use Carbon\CarbonImmutable;
  * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
  * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
  * konkrétně neptal. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
+ *
+ * TODO(#1997): doptání zákazníka z tahu řemeslníka (`write_customer`); do té doby Bára řemeslníkovi řekne, co chybí
+ * (věta v `Modes/Tradesman/instructions.md`).
  */
 final readonly class PersonContactTool implements Free, TurnTool
 {
@@ -114,7 +116,8 @@ final readonly class PersonContactTool implements Free, TurnTool
     private function contact(Person $person, CarbonImmutable $now): array
     {
         $unverified = $person->shownUnverifiedContacts();
-        $jobs = $this->openJobs($person);
+        // Zakázky, jak je zná řemeslník, i ty čekající na jeho kontrolu (#1995, okraj 5).
+        $jobs = $this->jobs->forTradesman()->openWithAddress($person->id);
 
         return [
             'name' => $person->display_name,
@@ -125,19 +128,6 @@ final readonly class PersonContactTool implements Free, TurnTool
             // Poslední zpráva se zákazníkem a její stáří (#795): podle nich Bára posoudí, jestli je ticho delší.
             ...$this->lastMessage->of($person, $now),
         ];
-    }
-
-    /**
-     * Otevřené zakázky člověka, jak je zná řemeslník ({@see CustomerJobs::forTradesman()}), s adresou místa realizace.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function openJobs(Person $person): array
-    {
-        $jobs = $this->jobs->forTradesman()->open($person->id);
-        $sites = Job::query()->whereIn('id', array_column($jobs, 'id'))->get()->mapWithKeys(fn (Job $job): array => [$job->id => $job->site()?->address])->all();
-
-        return array_map(fn (array $job): array => [...$job, 'job_site_address' => $sites[$job['id']] ?? null], $jobs);
     }
 
     /** Volání, které neříká, koho hledá (řemeslník chtěl všechny, ne jednoho). */

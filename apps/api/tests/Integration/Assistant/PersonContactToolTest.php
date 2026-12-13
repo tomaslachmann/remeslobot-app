@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -8,17 +9,20 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -287,4 +291,24 @@ it('fakt contact ukáže rozpor (ověřený i neověřený telefon) a které fak
         'reachable_channels' => ['sms'], 'recorded' => ['phone'], 'unverified' => ['email', 'phone'],
         'billing' => ['name' => false, 'address' => true, 'ico' => true, 'dic' => false],
     ]))->and(json_encode(contactBody($result)['contact']))->not->toContain('Praha')->not->toContain('27074358');
+});
+
+it('open_jobs nese i zakázku, která čeká na kontrolu řemeslníka: řemeslník ji zná (#1995, okraj 5)', function () {
+    $scene = Appointments::scene();
+    $held = Jobs::create($scene->company, $scene->customerId, 'Schody');
+    Proposals::send($scene->company, new RaiseProposal('notice', 'room', HoldTurns::room($scene), ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    BlindFake::knows($scene->customerId, 'zákazník z přípravy testu; Bára by ho dohledala přes search_records');
+
+    expect(array_column(contactBody(contactCall($scene, ['person_id' => $scene->customerId]))['open_jobs'], 'id'))->toBe([$scene->jobId, $held]);
+});
+
+it('fakt contact ukáže fakturační jméno a DIČ, bez hodnot (#1995)', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $jana)->update(['billing_name' => 'Nováková Interiéry', 'dic' => 'CZ27074358']);
+
+    $result = contactCall($scene, ['name' => 'Jana Nováková']);
+
+    expect(contactBody($result)['contact']['billing'])->toBe(['name' => true, 'address' => false, 'ico' => false, 'dic' => true])
+        ->and(json_encode(contactBody($result)['contact']))->not->toContain('Interi')->not->toContain('27074358');
 });

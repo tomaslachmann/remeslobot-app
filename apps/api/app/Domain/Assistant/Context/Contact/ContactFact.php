@@ -21,7 +21,9 @@ use App\Domain\Rooms\Outbound\PersonContact;
  *   i v `unverified` je rozpor (dvě různé hodnoty).
  * - `billing`: které fakturační údaje u člověka jsou ({@see BillingDetails::of()}).
  *
- * Kontakt nemá, když `recorded` i `unverified` jsou prázdné (dřív `has_contact`, {@see Person::hasContact()}).
+ * Kontakt nemá, když `recorded` i `unverified` jsou prázdné (dřív `has_contact`, {@see Person::hasContact()}). Totéž
+ * pravidlo: `unverified_contacts` je bez kontaktu vždy `null`, prázdné pole nikdo neukládá (RecordUnverifiedContact,
+ * AddPersonIdentifier, PeopleMergeStep).
  * Čte ve firmě z kontextu volajícího; `identifiers` načti předem.
  */
 final readonly class ContactFact

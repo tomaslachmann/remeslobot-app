@@ -5,6 +5,8 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Support\Json\JsonObjects;
@@ -17,7 +19,8 @@ use Carbon\CarbonImmutable;
  * Text je pole `text` beze změny: u odpovědi s tvrzeními (karta z `reply_customer`, #630) je to text
  * s doplněnými frázemi, u zprávy ze šablony z myšlení (#227) vykreslená šablona, vždy jak ji řemeslník na kartě
  * viděl; tvrzení ověří odložený příkaz při schválení znovu proti aktuálnímu scénáři dřív, než odpověď předá
- * (`CustomerReplyCommand`). Prázdný text odmítne (`unrenderable_reply`).
+ * (`CustomerReplyCommand`). Prázdný text odmítne (`unrenderable_reply`), stejně jako zástupné místo odkazu bez odkazu,
+ * který karta nese (`link`, odkaz na přijetí nabídky z tvrzení, #1965), nebo víc než jednou ({@see MessageLinks::checked()}).
  */
 final readonly class ApprovedReply implements OutboundContent
 {
@@ -45,7 +48,7 @@ final readonly class ApprovedReply implements OutboundContent
             throw new Rejection('unrenderable_reply', 'Odpověď nemá text.');
         }
 
-        return $text;
+        return app(MessageLinks::class)->checked($text, $this->link());
     }
 
     /** Odpověď schválil řemeslník sám, takže smí odejít i v režimu „mluvím jen já“. */
@@ -85,7 +88,16 @@ final readonly class ApprovedReply implements OutboundContent
             ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : []),
             ...$this->claims(),
             ...$this->template(),
+            ...($this->link() === null ? [] : ['link' => $this->link()]),
         ];
+    }
+
+    /** Odkaz, který karta s odpovědí nese (`link`, #1965); bez něj `null`. */
+    private function link(): ?MessageLinkRef
+    {
+        $link = $this->reply['link'] ?? null;
+
+        return is_array($link) && is_string($link['kind'] ?? null) && is_string($link['ref'] ?? null) ? new MessageLinkRef($link['kind'], $link['ref']) : null;
     }
 
     /**

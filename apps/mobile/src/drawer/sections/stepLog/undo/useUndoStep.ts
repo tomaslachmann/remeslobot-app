@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { isRejection, isTemporaryFailure } from '@/api/rejection';
+import { byCode, isRejection, isTemporaryFailure } from '@/api/rejection';
 import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { useServices } from '@/services/ServicesContext';
 import { announce } from '@/ui/accessibility/useAnnouncement';
@@ -49,6 +49,6 @@ export function useUndoStep(companyId: string): StepUndo {
       }),
     running: isPending,
     refresh,
-    failure: refused === null ? null : (stepLogTexts.undoRefused[refused.code ?? ''] ?? refused.message),
+    failure: refused === null ? null : (byCode(stepLogTexts.undoRefused, refused.code) ?? refused.message),
   };
 }

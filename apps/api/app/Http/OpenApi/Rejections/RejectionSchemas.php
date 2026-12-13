@@ -2,6 +2,7 @@
 
 namespace App\Http\OpenApi\Rejections;
 
+use App\Http\OpenApi\Names\Registries\RejectionCodeName;
 use Dedoc\Scramble\Support\Generator\Components;
 use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Schema;
@@ -21,6 +22,8 @@ final readonly class RejectionSchemas
 
     public const string VALIDATION_ERROR = 'ValidationError';
 
+    public const string REJECTION_CODE = 'RejectionCode';
+
     private const array REJECTION_FIELDS = ['code', 'message', 'retry_after'];
 
     public function __construct(public Components $components) {}
@@ -30,13 +33,18 @@ final readonly class RejectionSchemas
     {
         if (! $this->components->hasSchema(self::REJECTION)) {
             $body = new ObjectType;
-            $body->addProperty('code', (new StringType)->setDescription('Stálý strojový kód důvodu.'));
+            $body->addProperty('code', (new StringType)->setDescription(
+                'Stálý strojový kód důvodu. Kódy, podle kterých aplikace jedná, vypisuje `RejectionCode`; jiný kód aplikace snese a ukáže `message`.',
+            ));
             $body->addProperty('message', (new StringType)->setDescription('Text pro člověka.'));
             $body->addProperty('retry_after', (new IntegerType)->nullable(true)->setDescription(
                 'Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`.',
             ));
             $body->setRequired(['code', 'message']);
             $this->add(self::REJECTION, $body);
+            $this->add(self::REJECTION_CODE, (new StringType)->enum(RejectionCodeName::names())->setDescription(
+                'Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.',
+            ));
         }
 
         return new Reference('schemas', self::REJECTION, $this->components);

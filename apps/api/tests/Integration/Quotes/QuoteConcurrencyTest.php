@@ -1,13 +1,21 @@
 <?php
 
+use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Quotes;
+use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
@@ -77,4 +85,48 @@ it('zápis položky rozběhnutý během odesílání po commitu odeslání nepro
     expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
         ->and($process->getOutput())->toBe('immutable')
         ->and(Quotes::lines($company, $id)[0]['name'])->toBe('Pokládka vinylu');
+});
+
+// Pořadí zámků zakázka → nabídka (#1534): ztráta zakázky zamkne zakázku a pak její nabídky, přijetí taky napřed zakázku.
+// Ztráta čeká na zámek zakázky dřív než přijetí: kdyby přijetí zamklo napřed nabídku, obě by na sebe čekaly (deadlock).
+it('ztráta zakázky souběžně s přijetím nabídky: ztráta proběhne, přijetí dostane důvod, žádný deadlock', function () {
+    // Podprocesy běží ve skutečném čase: nabídka musí platit i po něm.
+    $company = Companies::create('Hájek');
+    $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
+    $line = Quotes::content()->lines[0];
+    $id = CompanyActions::run($company, new CreateQuote($job, new QuoteContent([$line], 'net', '2026-11-05', '2099-12-31')))->data['quote_id'];
+    Quotes::run($company, SendQuote::direct($id, 1));
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, Jobs::load($company, $job)->customer_person_id);
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+    try {
+        $owner->select('select id from jobs where id = ? for no key update', [$job]);
+        $processes[] = AppProcess::start(<<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'quote_lost_race'");
+            echo app(App\Domain\Actions\Actions::class)->run(
+                App\Domain\Actions\Actor::system($argv[1]),
+                new App\Domain\Jobs\Actions\AdvanceJobStatus($argv[2], App\Domain\Jobs\JobStatus::Lost, App\Domain\Jobs\CloseReason::Price),
+            )->outcome->value;
+            PHP, [$company->id, $job]);
+        AppProcess::waitUntilBlocked('quote_lost_race', 1, $processes);
+        $processes[] = AppProcess::start(<<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'quote_accept_race'");
+            $links = app(App\Domain\CustomerPortal\PortalLinks::class);
+            $actor = App\Support\Tenancy\CompanyContext::run($argv[1], fn () => $links->actor($links->open($argv[4]) ?? throw new LogicException('Odkaz neplatí.')));
+            echo app(App\Domain\Actions\Actions::class)->run($actor, new App\Domain\Quotes\Actions\AcceptQuote($argv[2], $argv[3]))->outcome->value;
+            PHP, [$company->id, $id, Quotes::revision($company, $id)->id, $token]);
+        AppProcess::waitUntilBlocked('quote_accept_race', 1, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+    $outcomes = [];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        $outcomes[] = $process->getOutput();
+    }
+    expect($outcomes)->toBe(['ok', 'rejected'])
+        ->and(Jobs::load($company, $job)->status)->toBe(JobStatus::Lost)
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::DECLINED);
 });

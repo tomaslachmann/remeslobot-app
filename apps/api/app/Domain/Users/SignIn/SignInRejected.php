@@ -11,6 +11,13 @@ use App\Domain\Actions\Result;
  */
 final class SignInRejected extends Rejection
 {
+    /** Kódy, podle kterých aplikace jedná; kontrakt je vypíše ve výčtu `RejectionCode` (#1979). */
+    public const string CONSENTS_REQUIRED = 'consents_required';
+
+    public const string CONSENTS_OUTDATED = 'consents_outdated';
+
+    public const string DEVICE_TAKEN = 'device_taken';
+
     private function __construct(string $reasonCode, string $reason, public readonly ?int $retryAfter = null)
     {
         parent::__construct($reasonCode, $reason, $retryAfter === null ? [] : ['retry_after' => $retryAfter]);
@@ -72,7 +79,7 @@ final class SignInRejected extends Rejection
 
     public static function consentsRequired(): self
     {
-        return new self('consents_required', 'K registraci jsou potřeba všechny povinné souhlasy.');
+        return new self(self::CONSENTS_REQUIRED, 'K registraci jsou potřeba všechny povinné souhlasy.');
     }
 
     /**
@@ -84,7 +91,7 @@ final class SignInRejected extends Rejection
      */
     public static function consentsOutdated(): self
     {
-        return new self('consents_outdated', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
+        return new self(self::CONSENTS_OUTDATED, 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     }
 
     /** Registrace bez rodu (#1062): rod říká člověk v registraci, ze jména se neodvozuje. */
@@ -110,7 +117,7 @@ final class SignInRejected extends Rejection
 
     public static function deviceTaken(): self
     {
-        return new self('device_taken', 'Zařízení patří jinému uživateli.');
+        return new self(self::DEVICE_TAKEN, 'Zařízení patří jinému uživateli.');
     }
 
     public static function invalidDevice(): self

@@ -33,8 +33,8 @@ final class DocumentCardPreview
     /**
      * Položka náhledu: jediné místo, kde se skládá (karta faktury i karty nabídky a opětovného poslání).
      *
-     * @param  array<string, mixed>  $row  položka dokladu
-     * @param  array<string, mixed>|null  $computed  položka ze snímku součtů na stejném indexu
+     * @param  array<array-key, mixed>  $row  položka dokladu
+     * @param  array<array-key, mixed>|null  $computed  položka ze snímku součtů na stejném indexu
      * @return array<string, mixed>
      */
     public static function line(array $row, ?array $computed, bool $estimated): array

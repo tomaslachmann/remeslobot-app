@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\CustomerPortal\Messages\PortalMessageText;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Types\DocumentTypes;
@@ -34,7 +35,7 @@ use LogicException;
  */
 final readonly class IssuedDocumentMessage
 {
-    public function __construct(private PortalMessages $messages, private Channels $channels, private DocumentTypes $types, private MessageTemplates $templates) {}
+    public function __construct(private PortalMessages $messages, private Channels $channels, private DocumentTypes $types, private MessageTemplates $templates, private PortalMessageText $text) {}
 
     /**
      * Vystavený doklad z výsledku `$issued` pošle zákazníkovi kanálem z karty (`$command->input['channel']`) šablonou
@@ -64,6 +65,14 @@ final readonly class IssuedDocumentMessage
     public function resend(Actor $actor, Document $document, string $channel, string $messageKey, bool $morning): PortalMessageOutcome
     {
         return $this->deliver($actor, $document, $messageKey, $channel, followUp: $morning);
+    }
+
+    /** Znění zprávy s dokladem `$document`, jak odejde ({@see PortalMessageText}); touž šablonou a tvrzeními jako {@see self::deliver()}. Pro kartu (#2011). */
+    public function wording(Document $document): string
+    {
+        $type = $this->typeOf($document);
+
+        return $this->text->of($document->company_id, $type->issuedTemplate(), ...$type->issuedClaims($document));
     }
 
     /** Okno zpráv šablony, kterou se doklad `$document` posílá zákazníkovi ({@see MorningSend}). */

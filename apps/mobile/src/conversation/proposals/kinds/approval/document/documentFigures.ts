@@ -22,7 +22,7 @@ export type DocumentFigure = { readonly label: string; readonly value?: string }
 export type DocumentFigures = {
   readonly lines: readonly DocumentLine[];
   readonly recap: readonly DocumentRecap[];
-  /** Základ a DPH celkem (jen u plátce), celkem (neplátci jen když se liší od k úhradě) a zaokrouhlení (jen když není nulové). */
+  /** Základ a DPH celkem (jen u plátce), celkem (jen když se liší od částky k úhradě, ta je v patičce karty jednou) a zaokrouhlení (jen když není nulové). */
   readonly sums: readonly DocumentFigure[];
 };
 
@@ -89,7 +89,7 @@ export function documentFigures(preview: Json, payable: number): DocumentFigures
   if (lines === undefined || lines.length === 0 || recap === undefined || !isAmount(base) || !isAmount(vat) || !isAmount(total)) return undefined;
   const sums = [
     ...(untaxed ? [] : [{ label: texts.base, value: amountOf(base) }, { label: texts.vatTotal, value: amountOf(vat) }]),
-    ...(untaxed && total === payable ? [] : [{ label: texts.total, value: amountOf(total) }]),
+    ...(total === payable ? [] : [{ label: texts.total, value: amountOf(total) }]),
     ...(isAmount(rounding) && rounding !== 0 ? [{ label: texts.cashRounding, value: amountOf(rounding) }] : []),
   ];
 

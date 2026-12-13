@@ -185,6 +185,9 @@ export const DvaKanaly: Story = { name: 'Psaní · dva kanály', args: { source:
 /** Nabídka bez předvolby: odeslat jde, až když řemeslník kanál zvolí. */
 export const BezPredvolby: Story = { name: 'Psaní · kanál nezvolený', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: null }) } };
 
+/** První zpráva člověku, který nikdy nepsal: podpis pod polem je součást zprávy a při odeslání se připojí (#1591). */
+export const PodpisPrvniZpravy: Story = { name: 'Psaní · podpis první zprávy', args: { source: memory([], { ...room, sign_off: 'Jan Hájek, Hájek podlahy' }) } };
+
 /** Není kudy napsat: místo pole věta proč. */
 export const NeniKudy: Story = { name: 'Psaní · není kudy', args: { source: memory(messages, { ...room, channels: [], reply_channel: null }) } };
 

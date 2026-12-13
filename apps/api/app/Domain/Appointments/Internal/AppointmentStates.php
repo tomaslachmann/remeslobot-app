@@ -63,8 +63,8 @@ final class AppointmentStates
      *
      * Parťák jedná jen pod stropem brány s rozsahem zákazníka ({@see self::boundToCustomer()}).
      *
-     * TODO(#58): s povolením oblasti zapíše parťák za uživatele (`Actor::assistantFor`) čas, který vybral sám, jako
-     * `Proposer::Tradesman`; až povolení přijdou, rozlišit, kdo čas vybral, ať ho tudy nejde potvrdit.
+     * Čas, který parťák za uživatele vybral sám s povolením oblasti, se zapíše jako vybraný parťákem
+     * ({@see Proposer::chosenBy()}, #1615), takže ho tudy potvrdit nejde: řemeslník ho sám neschválil.
      *
      * @return array{appointment_id: string, state: string, version: int}
      *

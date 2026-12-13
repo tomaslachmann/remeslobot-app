@@ -171,7 +171,7 @@ it('kanál vybírá řemeslník z nabídky, bez volby jde kanálem, kterým zák
         ->and(writeMyselfOffer($this, $room))->toBe(['channels' => ['storefront', 'sms'], 'reply_channel' => 'storefront']);
 });
 
-it('sdílení ani e-mail bez odeslání v nabídce nejsou a zpráva jimi neprojde', function (string $channel) {
+it('sdílení ani e-mail bez zapsané adresy v nabídce nejsou a zpráva jimi neprojde', function (string $channel) {
     $room = writeMyselfRoom($this);
 
     $refused = writeMyself($this, $room, ['text' => 'Nedojde.', 'channel' => $channel])->assertUnprocessable();
@@ -190,7 +190,7 @@ it('hovor v nabídce není, ani když by pro něj odeslání bylo', function () 
     expect(writeMyselfOffer($this, $room))->toBe(['channels' => ['sms'], 'reply_channel' => 'sms']);
 });
 
-it('zákaznice psala e-mailem, který odejít nejde: nic se nepředvybere a bez volby zpráva neprojde', function () {
+it('zákaznice psala e-mailem bez zapsané adresy: nic se nepředvybere a bez volby zpráva neprojde', function () {
     $room = writeMyselfRoom($this, 'email');
 
     $refused = writeMyself($this, $room, ['text' => 'Bez volby.'])->assertUnprocessable();

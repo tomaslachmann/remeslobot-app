@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Domain\Email;
+
+use App\Domain\Rooms\Channels\OutgoingMessage;
+
+/**
+ * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, text zprávy
+ * a reference pokusu, podle které se páruje událost poskytovatele (#1594).
+ *
+ * TODO(#244): předmět, podpis parťáka u jeho zpráv a vlákno přibudou s podobou e-mailu (další díl #244).
+ */
+final readonly class EmailMessage
+{
+    public function __construct(
+        public string $companyId,
+        public string $from,
+        public string $to,
+        public string $text,
+        /** Reference pokusu odchozí zprávy ({@see OutgoingMessage::$reference}). */
+        public string $reference,
+    ) {}
+}

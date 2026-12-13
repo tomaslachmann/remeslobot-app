@@ -49,11 +49,7 @@ final readonly class DossierSettledCards
         if ($subject === null) {
             return [];
         }
-        $shown = $this->cards->decided(SettledCards::ofSubject($subject, $subjectIds, $since), self::LIMIT, function (Collection $batch): Collection {
-            $messaged = $this->messages->ofProposals(array_values($batch->map(fn (Proposal $card) => $card->id)->all()));
-
-            return $batch->filter(fn (Proposal $card) => ! isset($messaged[$card->id]));
-        })->reverse();
+        $shown = $this->cards($subject, $subjectIds, $since)->reverse();
 
         return array_values($shown->map(fn (Proposal $card): array => array_filter([
             'id' => $card->id,
@@ -66,5 +62,21 @@ final readonly class DossierSettledCards
             'answered' => $card->answerWords() === null ? null : TradesmanWords::answered($card, $timezone),
             'result' => $card->outcome?->value,
         ], fn (mixed $value) => $value !== null))->all());
+    }
+
+    /**
+     * Výběr karet pro {@see self::of()}, nejnovější první: vyřídil je člověk, nedaly do místnosti zprávu, nejvýš
+     * {@see self::LIMIT}. Stejný výběr dává kontrole slova řemeslníka z odpovědí na karty subjektu (#1989).
+     *
+     * @param  list<string>  $subjectIds
+     * @return Collection<int, Proposal>
+     */
+    public function cards(SubjectRef $subject, array $subjectIds, CarbonImmutable $since): Collection
+    {
+        return $this->cards->decided(SettledCards::ofSubject($subject, $subjectIds, $since), self::LIMIT, function (Collection $batch): Collection {
+            $messaged = $this->messages->ofProposals(array_values($batch->map(fn (Proposal $card) => $card->id)->all()));
+
+            return $batch->filter(fn (Proposal $card) => ! isset($messaged[$card->id]));
+        });
     }
 }

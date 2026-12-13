@@ -30,6 +30,7 @@ use App\Http\Controllers\Me\NameFormsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
+use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
@@ -140,6 +141,9 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.proposals.answer');
         Route::post('/companies/{company}/proposals/{proposal}/confirm-cancel', [ProposalController::class, 'confirmCancel'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.confirm-cancel');
+        // Úprava položek konceptu přímo na kartě (#1490): modul podle příkazu karty, karta se nahradí novou.
+        Route::put('/companies/{company}/proposals/{proposal}/lines', [CardLinesController::class, 'update'])->whereUuid(['company', 'proposal'])
+            ->middleware('idempotent')->name('companies.proposals.lines.update');
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');

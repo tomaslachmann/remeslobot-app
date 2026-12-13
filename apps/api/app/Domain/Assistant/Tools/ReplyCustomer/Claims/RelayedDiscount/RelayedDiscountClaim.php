@@ -22,6 +22,6 @@ final readonly class RelayedDiscountClaim extends RelayedWordsClaim implements A
 
     protected function description(): string
     {
-        return 'Sleva, kterou řekl řemeslník a máš ji předat zákazníkovi. Odpověď počká na jeho souhlas. Jen když vstup má from tradesman_answer. Řekni to jeho slovy a nic nepřidávej.';
+        return 'Sleva, kterou ti k tomuhle zákazníkovi řekl řemeslník a máš ji předat nebo zopakovat: '.self::WHENCE.' Odpověď počká na jeho souhlas. Řekni to jeho slovy a nic nepřidávej.';
     }
 }

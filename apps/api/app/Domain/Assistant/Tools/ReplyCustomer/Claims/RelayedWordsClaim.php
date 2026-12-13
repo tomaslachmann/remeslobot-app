@@ -8,11 +8,18 @@ use App\Domain\Assistant\Script\ScriptContent;
 
 /**
  * Společný základ tvrzení o tom, co řekl řemeslník a tenhle tah to má předat (#731, #830). Co v jeho slovech
- * je, posoudí kontrolní volání proti faktu {@see ClaimCheck::TRADESMAN_WORDS}; mimo navazující tah opora
- * neplatí (hlídá `CheckedText`). Modul říká jen jméno, popis pro model a třídu rizika, kterou nese.
+ * je, posoudí kontrolní volání proti faktu {@see ClaimCheck::TRADESMAN_WORDS}; tah, který ten podklad nedostal (žádná
+ * odpovězená karta subjektu, #1989), oporu nemá (hlídá `CheckedText`). Modul říká jen jméno, popis pro model a třídu rizika, kterou nese.
  */
 abstract readonly class RelayedWordsClaim implements ClaimKind
 {
+    /**
+     * Odkud slova řemeslníka jsou, společné popisům obou druhů (#1989): podklad dostane kontrola z každé odpovězené karty
+     * subjektu, nejen v navazujícím tahu. Zakladatel 13. 12. 2026: cenu, kterou řemeslník pro toho zákazníka sám řekl
+     * v odpovědi na kartu, Bára „zopakuje sama (Doporučeno)“; platí jeho pozdější slovo, když ji změnil.
+     */
+    protected const string WHENCE = 'z odpovědi ve vstupu from tradesman_answer, nebo z jeho dřívější odpovědi na tvou kartu, kterou znáš (třeba z tvé dřívější zprávy zákazníkovi). Když to později změnil, platí pozdější.';
+
     /** Kdy Bára tvrzení dá; dostane to model v popisu druhu. */
     abstract protected function description(): string;
 
@@ -39,7 +46,7 @@ abstract readonly class RelayedWordsClaim implements ClaimKind
         return static::class;
     }
 
-    /** Mimo navazující tah je to omyl modelu: dostane další pokus a odpoví bez tvrzení. */
+    /** Bez slov řemeslníka v podkladech je to omyl modelu: dostane další pokus a odpoví bez tvrzení. */
     public function endsTurnWithoutSupport(): bool
     {
         return false;

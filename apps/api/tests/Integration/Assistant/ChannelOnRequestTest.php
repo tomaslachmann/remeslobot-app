@@ -32,8 +32,8 @@ use Tests\Support\Rooms;
 /*
  * Kanál na přání zákazníka nebo řemeslníka (#1593, story #37 UC-5): model určí kanál z věty a pošle ho v poli `channel`,
  * kód ho ověří proti nabídce kanálů, kterými jde člověku teď napsat, a zpráva odejde jím. Nedosažitelný kanál je
- * odmítnutí s důvodem, ne tiché přepnutí. E-mail doručí jen testovací odeslání (`Outbound::registerTestModules()`);
- * bez něj e-mail, stejně jako telefon, nedojde.
+ * odmítnutí s důvodem, ne tiché přepnutí. E-mail dojde jen člověku se zapsanou adresou (#244); výsledek odeslání řídí
+ * testovací odeslání (`Outbound::registerTestModules()`). Telefon zprávu psaně nedoručí.
  */
 
 uses(CleanDatabase::class);
@@ -120,7 +120,7 @@ it('zákazník chce kanál, kudy teď zpráva nedojde: model dostane důvod, nic
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => 'Na jakou adresu vám to mám poslat?']]);
 })->with([
-    'e-mail bez odeslání' => ['email', 'E-mailem', fn () => null],
+    'e-mail bez zapsané adresy' => ['email', 'E-mailem', fn () => null],
     'e-mail nezapsaný: odeslání je, kontakt ne' => ['email', 'E-mailem', function () {
         Outbound::registerTestModules();
         TestTransport::$reaches = false;

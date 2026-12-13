@@ -27,10 +27,10 @@ final readonly class PortalQuotePdfs implements PortalPdf
     {
         $id = strtolower($id);
         $shown = Str::isUuid($id) && CompanyContext::run($link->company_id, fn (): bool => $link->withJob(
-            fn (string $jobId): bool => array_key_exists($id, array_flip(array_map(
+            fn (string $jobId): bool => in_array($id, array_map(
                 fn (QuoteRevision $revision): string => $revision->id,
                 SentQuotes::latestOf(SentQuotes::ofJob($jobId)),
-            ))),
+            ), true),
             fn (): bool => false,
         ));
 

@@ -5,6 +5,7 @@ use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\RenderFailed;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -96,8 +97,7 @@ it('PDF není, protože render čeká nebo selhal: stránka bez tlačítka, žá
     expect(portalQuotePdfLinks($page))->toBe([]);
     ($this->noPdf)($token, $revision);
 
-    $this->fake = app(FakeRenderer::class);
-    $this->fake->fails = true;
+    app(FakeRenderer::class)->fails = true;
     $job = new RenderQuotePdf($this->company->id, $revision);
     Log::spy();
     expect(fn () => app()->call([$job, 'handle']))->toThrow(RenderFailed::class);
@@ -131,7 +131,11 @@ it('nabídka jiné zakázky téhož zákazníka, jiné firmy, koncept ani neexis
     $otherQuote = CompanyActions::run($this->company, new CreateQuote($other, Quotes::content('Kuchyňská linka')))->data['quote_id'];
     $sameCustomer = ($this->send)($otherQuote);
     ($this->render)($sameCustomer);
-    $draft = Quotes::revision($this->company, ($this->quote))->id;
+    $firstRevision = ($this->send)($this->quote);
+    ($this->render)($firstRevision);
+    expect(CompanyActions::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+    $draft = Quotes::revision($this->company, $this->quote)->id;
+    expect($draft)->not->toBe($firstRevision);
     $token = ($this->link)();
 
     $stranger = Companies::create('Cizí podlahy');
@@ -140,7 +144,8 @@ it('nabídka jiné zakázky téhož zákazníka, jiné firmy, koncept ani neexis
     $foreign = Quotes::revision($stranger, $foreignQuote)->id;
     app()->call([new RenderQuotePdf($stranger->id, $foreign), 'handle']);
 
-    expect(portalQuotePdfLinks($this->get("/p/{$token}")->assertOk()->assertDontSee('Kuchyňská linka')))->toBe([]);
+    expect(portalQuotePdfLinks($this->get("/p/{$token}")->assertOk()->assertDontSee('Kuchyňská linka')))->toBe(["?pdf={$firstRevision}"]);
+    // Jen PDF verze, kterou stránka ukazuje (1), se dá; rozpracovaný koncept nad ní ne.
     foreach ([$sameCustomer, $foreign, $draft, '0193a0b4-0000-7000-8000-000000000000', 'ne-uuid'] as $id) {
         ($this->noPdf)($token, $id);
     }
@@ -156,7 +161,7 @@ it('odkaz na člověka bez zakázky PDF nabídky neukáže ani nedá', function 
     ($this->noPdf)($token, $revision);
 });
 
-it('výmaz dat zakázky smí smazat soubor třídy quote bez zvláštní lhůty', function () {
+it('výmaz dat zakázky: soubor třídy quote bez renderu jde smazat, soubor s renderem Files::delete srozumitelně odmítne', function () {
     $company = $this->company->id;
     $files = app(Files::class);
     $file = $files->storeTrusted(Actor::system($company), FileFixtures::stream('%PDF-nabídka'), 'job', $this->job, QuotePdfRetention::NAME);
@@ -164,4 +169,11 @@ it('výmaz dat zakázky smí smazat soubor třídy quote bez zvláštní lhůty'
     $files->delete(Actor::system($company), $file);
 
     expect(CompanyContext::run($company, fn () => DB::table('files')->where('id', $file)->exists()))->toBeFalse();
+
+    // Skutečný render: řádek `quote_renders` je neměnný a drží soubor, výmaz zakázky ho bude muset řešit (TODO(#296)).
+    ($this->render)(($this->send)($this->quote));
+    $rendered = CompanyContext::run($company, fn () => DB::table('quote_renders')->value('file_id'));
+
+    expect(fn () => $files->delete(Actor::system($company), $rendered))->toThrow(FileRejected::class)
+        ->and(CompanyContext::run($company, fn () => DB::table('files')->where('id', $rendered)->exists()))->toBeTrue();
 });

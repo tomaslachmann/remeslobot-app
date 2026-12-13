@@ -23,6 +23,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
+use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -190,11 +191,12 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-
+        // Odkaz z tvrzení (#1965) odpověď nese a řemeslník o ní dostane zprávu i bez „proveď a oznam“ ({@see ReplyLink}).
+        $linked = app(ReplyLink::class)->of($call, $turn);
         // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá. Zprávu řemeslníkovi
         // u „proveď a oznam“ jádro tahu založí, jen když ještě není (`TurnNotice`): tah mohl spadnout mezi zařazením a jí.
         if ($this->holds($turn, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true, noticeAfterHandOver: true);
+            return new ToolOutcome(self::SENT, notice: ReplyLink::notice($this->notice($turn, null), $linked), endsTurn: true, noticeAfterHandOver: true, pendingNotice: ReplyLink::pending($turn, $linked));
         }
         $handedOff = app(ReplyHandoff::class)->handedOff($call, $run);
         if ($handedOff !== null) {
@@ -203,7 +205,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         $draft = $this->draft($call, $run, sends: true);
 
         return is_array($draft)
-            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call)), endsTurn: true, noticeAfterHandOver: true)
+            ? new ToolOutcome(self::SENT, notice: ReplyLink::notice($this->notice($turn, $draft['text']), $linked), reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call), link: $linked['link'] ?? null), endsTurn: true, noticeAfterHandOver: true, pendingNotice: ReplyLink::pending($turn, $linked))
             : $draft;
     }
 
@@ -253,7 +255,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /**
      * Karta s odpovědí: věta pro řemeslníka v rodě persony, odpověď (text, který řemeslník vidí a
      * zákazník dostane, text modelu se zástupnými místy a tvrzení) a vstup, na který odpovídá.
-     * Původ `reply` je z režimu tahu, ne z modelu; kanál na přání z volání `$call` karta nese i ukáže.
+     * Původ `reply` je z režimu tahu, ne z modelu; kanál na přání z volání `$call` karta nese i ukáže, odkaz z tvrzení (#1965) nese.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $draft
      */
@@ -265,7 +267,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         return new Deferral(
             app(TurnSubjects::class)->proposalSubjectOf($turn),
             $via === null ? $gender->pick(...self::CARD) : sprintf($gender->pick(...self::CARD_VIA), $via),
-            CustomerReplyCommand::call(InitiatedBy::Reply, $draft, $turn->lastInputId, channel: ChannelWish::of($call)),
+            CustomerReplyCommand::call(InitiatedBy::Reply, [...$draft, ...app(ReplyLink::class)->card($call, $turn)], $turn->lastInputId, channel: ChannelWish::of($call)),
         );
     }
 

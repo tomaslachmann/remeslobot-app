@@ -4,15 +4,18 @@ namespace App\Domain\Assistant\Tools\QuoteAcceptanceLink;
 
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 
 /**
  * Kterou nabídku zákazník bere (#1962): mezi otevřenými zakázkami zákazníka místnosti ({@see CustomerJobs}) zakázka,
  * jejíž odeslaná nabídka čeká na přijetí (`SentQuotes::factsOfJob()`, stav pro zákazníka `sent`: ne přijatá, odmítnutá,
  * stažená ani po dni platnosti). Že zákazník nabídku bere, pozná model (ADR 0041); kód jen najde, ke které zakázce to
  * jde pravdivě vztáhnout, a jinak řekne proč ne. Odkaz do portálu je odkaz zakázky, proto rozhoduje zakázka, ne nabídka:
- * víc čekajících nabídek téže zakázky je jedna zakázka. Čte ve firmě z kontextu volajícího.
+ * víc čekajících nabídek téže zakázky je jedna zakázka. Odkaz najde {@see link()} pro nástroj `send_quote_acceptance_link`
+ * i pro tvrzení odpovědi `quote_acceptance_link` (#1965). Čte ve firmě z kontextu volajícího.
  */
 final readonly class QuoteToAccept
 {
@@ -28,6 +31,9 @@ final readonly class QuoteToAccept
 
     public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Nic neodešlo. Zavolej znovu s job_id z open_jobs, nebo bez něj.';
 
+    public const string NO_LINK = 'Odkaz na nabídku zákazník se zprávou o ní nedostal nebo už neplatí, takže ho poslat nejde. Nic neodešlo a nabídka přijatá není. '
+        .'Předej řemeslníkovi přes ask_tradesman, že ji zákazník chce přijmout, a zákazníkovi řekni, že se ptáš.';
+
     /** Jak se stav nabídky, která na přijetí nečeká, řekne modelu. */
     private const array STATES = [
         Quote::ACCEPTED => 'už přijatá',
@@ -40,7 +46,29 @@ final readonly class QuoteToAccept
     /** Stav, který {@see self::STATES} nezná (nově přidaný): modelu ne surově, jen že nečeká (review #1964 L3). */
     private const string OTHER_STATE = 'nečeká na přijetí';
 
-    public function __construct(private CustomerJobs $jobs) {}
+    public function __construct(private CustomerJobs $jobs, private QuoteSentMessage $sent) {}
+
+    /**
+     * Zakázka ({@see of()}) a platný odkaz, který zákazník místnosti `$roomId` dostal se zprávou o některé z jejích čekajících
+     * nabídek, od nejnovější ({@see QuoteSentMessage::sentLink()}); jinak text pro model, proč odkaz poslat nejde.
+     *
+     * @return array{job: array{id: string, title: string}, link: MessageLinkRef}|string
+     */
+    public function link(string $personId, string $roomId, ?string $jobId): array|string
+    {
+        $quote = $this->of($personId, $jobId);
+        if (is_string($quote)) {
+            return $quote;
+        }
+        foreach ($quote['quote_ids'] as $quoteId) {
+            $link = $this->sent->sentLink($quoteId, $roomId);
+            if ($link !== null) {
+                return ['job' => $quote['job'], 'link' => $link];
+            }
+        }
+
+        return self::NO_LINK;
+    }
 
     /**
      * Zakázka zákazníka `$personId` (jen `$jobId`, když ho model poslal) s nabídkami, které čekají na přijetí, od

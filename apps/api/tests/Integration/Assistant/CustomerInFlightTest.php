@@ -328,3 +328,16 @@ it('předání po nedoručení nevznikne, když řemeslník psát nechtěl nebo 
     'řemeslník psát nechtěl' => [SkipCustomerReplyTool::DECLINED, false],
     'odpověď nese jiná platná zpráva' => [SkipCustomerReplyTool::ALREADY_SENT, true],
 ]);
+
+it('spojená zpráva odešla: předání nevznikne', function () {
+    $room = FollowUpTurns::room($this->company);
+    inFlightMerged($this, $room);
+    [, $turnB] = FollowUpTurns::turns($this->company);
+    $message = inFlightMergedMessage($this, $room);
+
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['status' => OutboundStatus::Dispatching->value]);
+    expect(CompanyActions::run($this->company, new RecordDispatch($message->id, $message->attempt, OutboundStatus::Sent), "test:{$message->id}:sent")->data['applied'] ?? null)->toBeTrue();
+    Turns::drainEvents();
+
+    expect(inFlightHandoffs($this, $turnB->id))->toBe([]);
+});

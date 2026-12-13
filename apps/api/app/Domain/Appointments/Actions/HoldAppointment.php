@@ -84,7 +84,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         }
         [$times, $deadline] = app(OfferedTimes::class)->check($party, $this->workerUserId, $this->kind, $this->during);
 
-        [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
+        // Stav podle strany, za kterou aktér navrhuje; zapsaný původ podle toho, kdo čas vybral (#1615).
+        [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer->chosenBy($context->actor), $proposer->side()->other()->awaiting(), $times, $deadline);
         if ($this->clearOfPending) {
             app(CollisionGuard::class)->refuse($appointment);
         }

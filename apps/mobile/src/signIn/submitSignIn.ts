@@ -1,6 +1,6 @@
 import type { ApiClient } from '@remeslobot/contracts';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
-import { rejected, rejectionOf, type Rejected } from '@/api/rejection';
+import { isCode, rejected, rejectionOf, type Rejected, type RejectionCode } from '@/api/rejection';
 import type { Registration } from '@/consents/RegistrationTexts';
 import type { DeviceIdentity, DeviceInfo } from '@/device/DeviceIdentity';
 import type { Session } from '@/session/Session';
@@ -17,7 +17,7 @@ export type SignInDependencies = {
 };
 
 /** Kódy, po kterých nový uživatel potřebuje (znovu) obrazovku souhlasů. */
-const CONSENTS_NEEDED = new Set(['consents_required', 'consents_outdated']);
+const CONSENTS_NEEDED: readonly RejectionCode[] = ['consents_required', 'consents_outdated'];
 
 /**
  * Přihlášení či registrace libovolným způsobem (`POST /auth/{method}`) s klíčem ťuknutí.
@@ -40,7 +40,7 @@ export async function submitSignIn(
     });
 
   let result = await attempt(await deps.device.current(), key.headers());
-  if (rejectionOf(result.error).code === 'device_taken') result = await attempt(await deps.device.renew(), key.renew());
+  if (isCode(rejectionOf(result.error).code, 'device_taken')) result = await attempt(await deps.device.renew(), key.renew());
 
   if (result.data !== undefined) {
     deps.pending.clear();
@@ -49,7 +49,7 @@ export async function submitSignIn(
     return { status: 'signedIn' };
   }
   const rejection = rejectionOf(result.error);
-  if (rejection.code !== null && CONSENTS_NEEDED.has(rejection.code)) {
+  if (CONSENTS_NEEDED.some((code) => isCode(rejection.code, code))) {
     deps.pending.set({ method, credentials });
 
     return { status: 'consentsRequired', message: rejection.message };

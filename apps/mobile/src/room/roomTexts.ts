@@ -29,6 +29,8 @@ export const roomTexts = {
     channel: (label: string) => `Kanál: ${label}`,
     channelsTitle: 'Kudy to poslat',
     chooseHint: 'Vyber, kudy to má odejít.',
+    /** Podpis pod polem je součást zprávy: čtečka ho tak i řekne. */
+    signOffLabel: (signOff: string) => `Podpis zprávy: ${signOff}`,
     stillSending: 'Ještě to odesílám, chvilku počkej.',
     /** Mail a SMS odcházejí po minutě na vrácení, výloha hned (rozhodnutí manažera k #180). */
     channelHints: {

@@ -61,9 +61,25 @@ final class EntryKinds extends NamedRegistry
      */
     public function asides(): array
     {
+        return $this->asideNames(null);
+    }
+
+    /**
+     * Jména druhů stranou řeči jedné skupiny ({@see AsideGroup}), každá skupina má v okně vlastní strop.
+     *
+     * @return list<string>
+     */
+    public function asidesOf(AsideGroup $group): array
+    {
+        return $this->asideNames($group);
+    }
+
+    /** @return list<string> */
+    private function asideNames(?AsideGroup $group): array
+    {
         return array_values(array_map(
             fn (EntryKind $kind) => $kind->name(),
-            array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof Aside),
+            array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof Aside && ($group === null || $kind->group() === $group)),
         ));
     }
 

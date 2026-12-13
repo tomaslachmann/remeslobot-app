@@ -131,6 +131,10 @@ final readonly class ResendDocumentCommand implements ComposesText, LabelsKind, 
     /**
      * Pošle doklad znovu pod klíčem karty. Zpráva běží v uloženém bodě ({@see IssuedDocumentMessage::resend()}); když
      * neodejde, vrátí odmítnutí s kódem a důvodem z výsledku zprávy (opakované provedení vrátí týž).
+     *
+     * Znění zprávy z karty (`preview.message`) se při souhlasu nesrovnává: ověřilo se při vzniku karty a tady se zpráva
+     * vykreslí znovu z aktuální šablony, persony a časového pásma firmy. Změna některé z nich mezi kartou a souhlasem
+     * pošle aktuální znění (rozhodnutý okraj, zakladatel 13. 12. 2026); částku a platnost hlídá neměnnost dokladu.
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {

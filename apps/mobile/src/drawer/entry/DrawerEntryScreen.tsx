@@ -79,7 +79,7 @@ export function DrawerEntryView({ state, question, offline = false, onClose, onO
   return (
     <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
       <SheetSurface title={drawerTexts.title} onClose={onClose}>
-        {offline && state.failure === null ? <InfoStrip kind="warning" message={offlineMessage} /> : null}
+        {offline && state.failure === null ? <InfoStrip kind="offline" message={offlineMessage} /> : null}
         <DrawerStatus state={state} />
         {drawer ? (
           <View style={styles.days}>

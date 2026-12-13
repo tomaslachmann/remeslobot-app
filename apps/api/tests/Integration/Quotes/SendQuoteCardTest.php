@@ -3,6 +3,8 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
@@ -49,6 +51,7 @@ use Tests\Support\Quotes;
  * | karta nese položky a součty verze (jméno, množství, cena, částka položky, k úhradě) ze snímku nabídky, nic se nepočítá (#1532) | ano |
  * | položky na kartě, které nesedí se snímkem nabídky | karta nevznikne s `invalid_payload` |
  * | karta nese znění zprávy, která zákazníkovi odejde (#2011) | po souhlasu je text odeslané zprávy týž; znění, které nesedí, karta nevznikne |
+ * | karta bez kanálu (zákazník si nepřeje psát), nic neodejde | `preview.message` je `null`, karta vznikne a důvod je v `preview.unsent` |
  */
 
 uses(CleanDatabase::class);
@@ -215,6 +218,18 @@ it('karta nese znění zprávy, které po souhlasu odejde, a znění, které nes
     expect($shown)->toContain('Posílám vám nabídku na 7 000 Kč')->toContain('[odkaz do portálu]')
         ->and($message->body)->toBe($shown)
         ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+});
+
+it('karta bez kanálu nese message null a vznikne s důvodem neodeslání', function () {
+    CompanyActions::run($this->company, new SetContactRefusal(CompanyContext::run($this->company->id, fn () => JobCustomer::of(Quotes::load($this->company, $this->quote)->job_id)), true));
+    $input = CompanyContext::run($this->company->id, fn () => app(QuoteSentMessage::class)->input(Quote::query()->findOrFail($this->quote)));
+    $card = Proposals::approval($this->company, $this->room, ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, ...$input]], text: null);
+    $preview = Proposals::load($this->company, $card)->payload['command']['input']['preview'];
+
+    expect($input['channel'])->toBeNull()
+        ->and($preview['unsent'])->toBe('customer_refused')
+        ->and($preview)->toHaveKey('message')
+        ->and($preview['message'])->toBeNull();
 });
 
 it('karta s textem, který neodpovídá vstupu, nevznikne', function () {

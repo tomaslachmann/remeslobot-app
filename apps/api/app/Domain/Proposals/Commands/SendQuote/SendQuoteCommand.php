@@ -151,6 +151,10 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      * Po odeslání pošle zprávu s odkazem do portálu ({@see QuoteSentMessage::send()}): běží v uloženém bodě a odeslání
      * verze nikdy nevrací. Zpráva, která neodejde (zákaz kontaktu, kanál nejde doručit), nechá verzi odeslanou a věta
      * souhlasu řekne proč (rozhodnutí 12. 12. 2026 v review #1950).
+     *
+     * Znění zprávy z karty (`preview.message`) se při souhlasu nesrovnává: ověřilo se při vzniku karty a tady se zpráva
+     * vykreslí znovu z aktuální šablony, persony a časového pásma firmy. Změna některé z nich mezi kartou a souhlasem
+     * pošle aktuální znění (rozhodnutý okraj, zakladatel 13. 12. 2026); částku a platnost hlídá `expected_version`.
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {

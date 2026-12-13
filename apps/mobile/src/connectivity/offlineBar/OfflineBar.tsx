@@ -16,7 +16,7 @@ export function OfflineNotice() {
 
   return (
     <View style={[styles.bar, { paddingTop: top }]}>
-      <InfoStrip kind="warning" message={offlineMessage} />
+      <InfoStrip kind="offline" message={offlineMessage} />
     </View>
   );
 }

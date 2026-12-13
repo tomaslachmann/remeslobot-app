@@ -9,12 +9,19 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-it('upozornění ukáže větu s ikonou a čtečka ho ohlásí, jakmile se objeví', async () => {
-  const strip = await renderNative(<InfoStrip kind="warning" message="Nejsi online. Ukazuju poslední stav." />);
+it('stav bez signálu ukáže větu s ikonou cloud-slash a čtečka ho ohlásí, jakmile se objeví', async () => {
+  const strip = await renderNative(<InfoStrip kind="offline" message="Nejsi online. Ukazuju poslední stav." />);
 
   expect(textsOf(strip)).toEqual(['Nejsi online. Ukazuju poslední stav.']);
   expect(byType(strip, 'Icon').map((icon) => icon.props.name)).toEqual(['cloudSlash']);
   expect(nativeSystem.announcements).toEqual(['Nejsi online. Ukazuju poslední stav.']);
+});
+
+it('obecné upozornění má obecnou ikonu výstrahy, ne offline, a čtečka ho ohlásí', async () => {
+  const strip = await renderNative(<InfoStrip kind="warning" message="Nejde to." />);
+
+  expect(byType(strip, 'Icon').map((icon) => icon.props.name)).toEqual(['warningTriangle']);
+  expect(nativeSystem.announcements).toEqual(['Nejde to.']);
 });
 
 it('změněné upozornění čtečka ohlásí znovu', async () => {

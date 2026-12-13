@@ -57,14 +57,12 @@ final class AppointmentStates
      * v rozhovoru (Recommended)“): zákazník v rozhovoru jasně řekl ano času, který řemeslník sám schválil, a parťák
      * termín potvrdí za stranu zákazníka. Jestli zákazník souhlasil, posoudil model (ADR 0041); kód hlídá hranici:
      * jen aktér na straně zákazníka ({@see Actor::actsForCustomer()}), jen termín čekající na zákazníka a jen čas,
-     * který navrhl řemeslník (`proposed_by`). Podržení čekající na řemeslníka ani čas, který navrhl parťák v rozhovoru (i za
-     * řemeslníka s povolením oblasti), takhle domluvit nejde. Jediná cesta do domluveného, kde stranu neurčuje
-     * modul aktéra; volá ji jen {@see AcceptOfferedTime}.
+     * jehož původ to dovolí ({@see Proposer::confirmableForCustomerBy()}): čas, který navrhl řemeslník, a čas, který
+     * vybral parťák, jen s povolením oblasti (#1615, samostatnost jako dohoda, zakladatel 5. 12. 2026). Podržení čekající
+     * na řemeslníka takhle domluvit nejde. Jediná cesta do domluveného, kde stranu neurčuje modul aktéra; volá ji jen
+     * {@see AcceptOfferedTime}.
      *
      * Parťák jedná jen pod stropem brány s rozsahem zákazníka ({@see self::boundToCustomer()}).
-     *
-     * TODO(#58): s povolením oblasti zapíše parťák za uživatele (`Actor::assistantFor`) čas, který vybral sám, jako
-     * `Proposer::Tradesman`; až povolení přijdou, rozlišit, kdo čas vybral, ať ho tudy nejde potvrdit.
      *
      * @return array{appointment_id: string, state: string, version: int}
      *
@@ -73,8 +71,8 @@ final class AppointmentStates
     public static function acceptOffer(ActionContext $context, Appointment $appointment): array
     {
         $transition = Lifecycle::transition(Command::Confirm, $appointment->state, Side::Customer);
-        if (! self::boundToCustomer($context->actor) || $appointment->proposed_by !== Proposer::Tradesman) {
-            throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka jde potvrdit jen čas, který řemeslník sám schválil.');
+        if (! self::boundToCustomer($context->actor) || ! $appointment->proposed_by->confirmableForCustomerBy($context->actor)) {
+            throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka jde potvrdit jen čas, který řemeslník sám schválil, nebo čas, který Bára vybrala s povolením oblasti.');
         }
 
         return self::enter($context, $appointment, $transition);

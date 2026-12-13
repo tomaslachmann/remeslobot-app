@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Confirmations\AgreedOutsideApp;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
+use App\Domain\Appointments\Confirmations\ConfirmationInRoom;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Confirmations\UndeliveredConfirmation;
 use App\Domain\Appointments\Confirmations\UnheardConfirmations;
@@ -37,7 +38,8 @@ use Carbon\CarbonImmutable;
  * ({@see AppointmentConfirmedTemplate}), ne tahem: čas je z termínu a zpráva nezávisí na modelu.
  *
  * Nic se nepošle, když termín podržel někdo jiný než Bára, když je domluvený mimo aplikaci ({@see AgreedOutsideApp},
- * #1598), když ho nepotvrdil řemeslník (s povolením
+ * #1598), když potvrzení k němu už v místnosti je, třeba ho mezitím poslalo myšlení v povolené oblasti
+ * ({@see ConfirmationInRoom}, totéž čte nabídka `appointment_confirmed`, #1615), když ho nepotvrdil řemeslník (s povolením
  * oblasti ho Bára domluví sama a řekne to v tahu tvrzením `appointment`, zákazník přes odkaz to ví
  * sám), nebo když už mezitím skončil. Zahajuje ji parťák (`initiated_by = assistant`): zákazník teď
  * nepsal, takže platí tiché hodiny, strop i přeověření před odesláním (termín zrušený dřív, než
@@ -97,6 +99,10 @@ final readonly class CustomerConfirmations implements Consumer
         if ($roomId === null) {
             $this->undelivered->tell($event->companyId, $appointment->id);
 
+            return;
+        }
+
+        if (ConfirmationInRoom::exists($roomId, $appointment->id)) {
             return;
         }
 

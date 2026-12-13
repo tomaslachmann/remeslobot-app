@@ -11,6 +11,7 @@
         "ext-fileinfo": "*",
         "ext-intl": "*",
         "ext-xmlreader": "*",
+        "async-aws/ses": "^1.17",
         "chillerlan/php-qrcode": "^6.0.1",
         "firebase/php-jwt": "^7.0",
         "giggsey/libphonenumber-for-php-lite": "^9.0",

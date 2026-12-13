@@ -15,7 +15,7 @@ use LogicException;
  * `eventType`, `mail.messageId`, `mail.tags` (jméno → seznam hodnot), u vrácení `bounce.bounceType`
  * a u stížnosti `complaint.complainedRecipients[].emailAddress`.
  *
- * Firmu a pokus zprávy nese štítek zprávy ({@see self::tags()}), který odeslání e-mailu (#244) dá každé zprávě:
+ * Firmu a pokus zprávy nese štítek zprávy ({@see self::tags()}), který ovladač SES (#2005) dá každé zprávě:
  * hodnota štítku SES nepřipustí dvojtečku, proto reference pokusu ({@see Addressee::reference()}) jde ve dvou
  * štítcích. Štítky zapisuje jen náš kód do našeho účtu SES; že událost je z něj, ověří téma SNS.
  *
@@ -56,17 +56,18 @@ final readonly class SesEvent
     ) {}
 
     /**
-     * Štítky, které odeslání e-mailu dá zprávě u SES (`EmailTags`), ať k ní jde spárovat událost.
+     * Štítky, které ovladač SES dá zprávě (`EmailTags`), ať k ní jde spárovat událost: firma a reference pokusu
+     * odchozí zprávy ({@see OutgoingMessage::$reference}).
      *
      * @return array<string, string>
      *
      * @throws LogicException reference pokusu nemá tvar z {@see Addressee::reference()}
      */
-    public static function tags(OutgoingMessage $message): array
+    public static function tags(string $companyId, string $reference): array
     {
-        $attempt = Addressee::attemptOf($message->reference) ?? throw new LogicException('Reference pokusu nemá tvar {message_id}:{attempt}.');
+        $attempt = Addressee::attemptOf($reference) ?? throw new LogicException('Reference pokusu nemá tvar {message_id}:{attempt}.');
 
-        return [self::TAG_COMPANY => $message->companyId, self::TAG_MESSAGE => $attempt[0], self::TAG_ATTEMPT => (string) $attempt[1]];
+        return [self::TAG_COMPANY => $companyId, self::TAG_MESSAGE => $attempt[0], self::TAG_ATTEMPT => (string) $attempt[1]];
     }
 
     /**

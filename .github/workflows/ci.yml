@@ -163,7 +163,7 @@ jobs:
       # se přeskočí. V lokálním CI je PHP v image runneru.
       - name: PHP 8.5 z balíčků
         run: |
-          php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          php -r 'foreach (["bcmath", "gd", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
           # 1. 12. 2026 trval krok i 10 minut: archive.ubuntu.com dávalo ~100 kB/s, security.ubuntu.com se na 3 minuty zasekl a apt stahoval
           # i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto bez překladů
           # a s opakováním. Regionální zrcadlo v AWS odešlo s runnery RunsOn (1. 12. 2026); image
@@ -180,15 +180,15 @@ jobs:
             sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
               && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
-                php8.5-bcmath php8.5-intl php8.5-pgsql php8.5-zip && exit 0
+                php8.5-bcmath php8.5-gd php8.5-intl php8.5-pgsql php8.5-zip && exit 0
             sleep 20
           done
           exit 1
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          # pcntl: timeout jobů a SIGTERM ve workerech (stejně jako v Dockerfile).
-          extensions: pdo_pgsql, intl, zip, bcmath, pcntl
+          # pcntl: timeout jobů a SIGTERM ve workerech; gd: převod obrázků na JPEG (#1961); stejně jako v Dockerfile.
+          extensions: pdo_pgsql, intl, zip, bcmath, pcntl, gd
           coverage: none
           # Limity nahrávání stejně jako v Dockerfile (#504, hlídá PostTooLargeTest).
           ini-values: upload_max_filesize=25M, post_max_size=26M
@@ -213,6 +213,9 @@ jobs:
           sudo install -m 0755 "/tmp/typst-$target/typst" /usr/local/bin/typst
           typst --version | grep -qx "typst $version.*"
           command -v pdfinfo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
+      # Převod HEIC na JPEG (#1961): `heif-dec` z libheif jako v obrazu API. V lokálním CI je v image runneru.
+      - name: libheif (heif-dec)
+        run: command -v heif-dec > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265; }
       - run: composer install --no-interaction --no-progress --prefer-dist
       # Node 24 potřebuje už přehled chyb (scripts/ci/write-failure-summary.ts), ne až kontrakt.
       - uses: pnpm/action-setup@v4

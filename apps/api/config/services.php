@@ -26,6 +26,10 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        // ARN tématu SNS, kam konfigurační sada SES publikuje události e-mailů (#1594; doručení, vrácení,
+        // stížnost, odmítnutí). Webhook přijme jen podepsanou zprávu tohoto tématu; bez něj nepřijme nic.
+        // Téma a konfigurační sadu zakládá zakladatel s účtem SES (#490).
+        'events_topic_arn' => env('SES_EVENTS_TOPIC_ARN'),
     ],
 
     'slack' => [

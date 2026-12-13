@@ -224,7 +224,8 @@ function approvedActionClasses(): array
         // jako doručenku (`RecordDispatch`); jiného aktéra akce odmítne (`system_required`).
         'App\Domain\People\Actions\RecordIdentifierComplaint' => $untilGranted,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
-        // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
+        // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle. Známý zákazník ze svého čísla
+        // (#1996, zakladatel „Ano, u známého“): kontakt se přidá a platí hned, jméno jen výslovnou opravou, nic se nemaže.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
         // Odebrání kontaktu a role (#1566, #1562): stejné jako přidání, zápis bez dopadu ven, zákazník nikdy.
         'App\Domain\People\Actions\RemovePersonIdentifier' => $people,
@@ -234,6 +235,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\SetContactRefusal' => $free,
         // Fakturační údaje člověka (#48, koordinátor 23. 11. 2026): zapisuje řemeslník, Bára jen s potvrzením, zákazník nikdy.
         'App\Domain\People\Actions\SetPersonBillingDetails' => $settings,
+        // Přání kanálu (#1996, zakladatel „Zapíše rovnou“): přání člověka o něm samém, vybírá jen mezi jeho kontakty.
+        'App\Domain\People\Actions\SetPreferredChannel' => $free,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.

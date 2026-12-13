@@ -14,7 +14,8 @@ use App\Support\Tenancy\CompanyContext;
  * třeba VoIP číslo); ostatní (volal z něj, nebo přišlo odjinud) jen podle typu čísla ({@see PhoneType::textable()}).
  *
  * Přednost má identifikátor, ze kterého přišla zpráva, na kterou se odpovídá, když je člověka a jde na něj SMS.
- * Jinak nejstarší číslo člověka, na které SMS jde ({@see PreferredIdentifier}).
+ * Jinak číslo, které člověk o sobě naposledy uvedl sám (známý zákazník, #1996), a bez něj nejstarší číslo, na které
+ * SMS jde; pravidlo je jedno ({@see PreferredIdentifier}).
  */
 final readonly class SmsNumbers
 {

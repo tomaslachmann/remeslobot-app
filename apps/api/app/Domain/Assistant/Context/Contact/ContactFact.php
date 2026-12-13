@@ -20,6 +20,8 @@ use App\Domain\Rooms\Outbound\PersonContact;
  * - `unverified`: druhy kontaktů, které člověk uvedl sám a nikdo je neověřil (#804); tentýž druh v `recorded`
  *   i v `unverified` je rozpor (dvě různé hodnoty).
  * - `billing`: které fakturační údaje u člověka jsou ({@see BillingDetails::of()}).
+ * - `preferred_channel`: kanál, kterým chce dostávat, co mu zahajujeme (#1996); klíč chybí, když žádné přání nemá. Kanál
+ *   mimo `reachable_channels` je přání, kterým mu zatím psát nejde.
  *
  * Kontakt nemá, když `recorded` i `unverified` jsou prázdné (dřív `has_contact`, {@see Person::hasContact()}). Totéž
  * pravidlo: `unverified_contacts` je bez kontaktu vždy `null`, prázdné pole nikdo neukládá (RecordUnverifiedContact,
@@ -31,7 +33,7 @@ final readonly class ContactFact
     public function __construct(private PersonContact $contact) {}
 
     /**
-     * @return array{reachable_channels: list<string>, recorded: list<string>, unverified: list<string>, billing: array{name: bool, address: bool, ico: bool, dic: bool}}
+     * @return array{reachable_channels: list<string>, recorded: list<string>, unverified: list<string>, billing: array{name: bool, address: bool, ico: bool, dic: bool}, preferred_channel?: string}
      */
     public function of(Person $person): array
     {
@@ -42,6 +44,7 @@ final readonly class ContactFact
             'recorded' => self::kinds($person->reachableIdentifiers()->map(fn (PersonIdentifier $identifier): string => $identifier->type)->all()),
             'unverified' => self::kinds(array_keys($person->unverified_contacts ?? [])),
             'billing' => ['name' => $billing->name !== null, 'address' => $billing->address !== null, 'ico' => $billing->ico !== null, 'dic' => $billing->dic !== null],
+            ...($person->preferred_channel === null ? [] : ['preferred_channel' => $person->preferred_channel]),
         ];
     }
 

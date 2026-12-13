@@ -47,6 +47,8 @@ final readonly class PeopleMergeStep implements MergeStep
             $into->reply_mode = ReplyMode::Silent;
         }
         $into->contact_refused = $into->contact_refused || $from->contact_refused;
+        // Přání kanálu (#1996): výsledný člověk si nechá svoje, bez přání převezme přání sloučeného (review #2021 L1).
+        $into->preferred_channel ??= $from->preferred_channel;
         $into->save();
     }
 

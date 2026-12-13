@@ -27,16 +27,25 @@ final readonly class PersonContact
 {
     public function __construct(private CustomerOutbox $outbox, private ReachableChannels $reachable, private RoomTimeline $timeline, private Actions $actions) {}
 
-    /** Kanály, kterými jde člověku `$personId` teď napsat, a výchozí z nich. */
+    /**
+     * Kanály, kterými jde člověku `$personId` teď napsat, a výchozí z nich. Výchozí je kanál, který si člověk přeje
+     * ({@see ReachableChannels::preferred()}, #1996, zakladatel 13. 12. 2026: „Vše, co zahajujeme“), když je v nabídce;
+     * jinak výchozí kanál místnosti, kde psal, nebo první kanál jeho zapsaného kontaktu. Podle výchozího jdou doklady,
+     * nabídky i první zpráva a předvybere se u „Píšu sám“.
+     */
     public function offer(string $personId): ChannelOffer
     {
         $room = RoomCustomer::roomIdOfPerson($personId);
+        $recipient = new Recipient(CompanyContext::active(), $room, $personId);
         if ($room !== null && $this->timeline->replyInput($room, null) !== null) {
-            return $this->outbox->offer($room);
+            $offer = $this->outbox->offer($room);
+        } else {
+            $channels = $this->reachable->of($recipient);
+            $offer = new ChannelOffer($channels, $channels[0] ?? null);
         }
-        $channels = $this->reachable->of(new Recipient(CompanyContext::active(), $room, $personId));
+        $preferred = $this->reachable->preferred($recipient);
 
-        return new ChannelOffer($channels, $channels[0] ?? null);
+        return $preferred !== null && in_array($preferred, $offer->channels, true) ? new ChannelOffer($offer->channels, $preferred) : $offer;
     }
 
     /**

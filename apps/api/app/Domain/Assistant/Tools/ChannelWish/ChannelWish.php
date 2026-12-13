@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools\ChannelWish;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
@@ -31,7 +33,7 @@ final readonly class ChannelWish
     /** Jméno mimo registr (nullable schéma nemá výčet, jména rozlišují velikost písmen): co poslal model, pak jména z registru. */
     private const string UNKNOWN = 'Kanál „%s“ neexistuje, nic neodešlo. Pošli jméno kanálu přesně, jedno z: %s.';
 
-    public function __construct(private Channels $channels) {}
+    public function __construct(private Channels $channels, private IdentifierTypes $types) {}
 
     /**
      * Schéma pole `channel`: jméno kanálu z registru, u striktního nástroje i `null` (bez přání). Striktní nástroj má jména
@@ -64,8 +66,9 @@ final readonly class ChannelWish
     }
 
     /**
-     * Kontakt člověka `$person`, kam zpráva z volání odejde, v zápisu pro čtení: bez přání první zapsaný, s přáním ten,
-     * kterým kanál člověka označuje (u e-mailu adresa, ne telefon); `null`, když takový nemá nebo kanál žádný nepoužívá.
+     * Kontakt člověka `$person`, kam zpráva z volání odejde, v zápisu pro čtení: bez přání první zapsaný, s přáním ten
+     * z kontaktů druhu, kterým kanál člověka označuje (u e-mailu adresa, ne telefon), na který zpráva opravdu odejde
+     * (stejná definice jako odeslání, {@see PreferredIdentifier}, #1996); `null`, když takový nemá nebo kanál žádný nepoužívá.
      */
     public function contact(ToolCall $call, Person $person): ?string
     {
@@ -74,9 +77,9 @@ final readonly class ChannelWish
             return $person->shownIdentifier();
         }
         $type = $this->channels->find($channel)?->senderIdentifierType();
-        $matching = array_filter($person->shownIdentifiers(), fn (array $identifier): bool => $identifier['type'] === $type);
+        $target = $type === null ? null : PreferredIdentifier::of($person->reachableIdentifiers()->where('type', $type)->values(), null);
 
-        return $type === null ? null : (array_values($matching)[0]['value'] ?? null);
+        return $target === null ? null : $this->types->get($target->type)->shown($target->value_normalized);
     }
 
     /**

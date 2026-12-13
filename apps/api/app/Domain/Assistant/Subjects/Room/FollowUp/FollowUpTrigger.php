@@ -17,7 +17,6 @@ use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RelayedAnswers;
-use App\Domain\Proposals\SettlementOutcome;
 
 /**
  * Zákazník dostane navazující tah, když má Bára předat, co řemeslník řekl: buď předání zavřela podle jeho
@@ -34,7 +33,7 @@ use App\Domain\Proposals\SettlementOutcome;
  */
 final readonly class FollowUpTrigger implements Consumer
 {
-    public function __construct(private CustomerFollowUp $followUps, private UnrelayedAnswer $unrelayed, private RelayedAnswers $relayed) {}
+    public function __construct(private CustomerFollowUp $followUps, private UnrelayedAnswer $unrelayed) {}
 
     public function name(): string
     {
@@ -73,7 +72,7 @@ final readonly class FollowUpTrigger implements Consumer
     private function answered(StoredEvent $event, bool $settled): void
     {
         $proposal = Proposal::query()->find($event->aggregateId);
-        if ($proposal === null || ! $this->relayedNow($proposal, $settled)) {
+        if ($proposal === null || ! $this->followUps->relaysNow($proposal, $settled)) {
             return;
         }
         $room = $this->followUps->room($proposal);
@@ -88,13 +87,6 @@ final readonly class FollowUpTrigger implements Consumer
         } else {
             $this->unrelayed->tell($event->companyId, $proposal, $room, $obstacle);
         }
-    }
-
-    /** Předává karta odpověď a je na to teď ta správná chvíle (po odpovědi, nebo po provedení příkazu)? */
-    private function relayedNow(Proposal $proposal, bool $settled): bool
-    {
-        return $this->relayed->toCustomer($proposal) && $this->followUps->waitsForCommand($proposal) === $settled
-            && (! $settled || $proposal->outcome === SettlementOutcome::Answered);
     }
 
     private function followUp(StoredEvent $event, string $room, Proposal $proposal): void

@@ -13,8 +13,11 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -52,7 +55,30 @@ final readonly class CustomerFollowUp
         private ProposalSubjects $subjects,
         private TurnModes $modes,
         private ProposalTypes $types,
+        private RelayedAnswers $relayed,
     ) {}
+
+    /**
+     * Předává karta odpověď zákazníkovi a je na to teď ta správná chvíle: karta bez příkazu hned po odpovědi (`$settled`
+     * false), karta s příkazem až po vyřízení, a jen když příkaz prošel (#1073). Jedna definice pro spouštěč navazujícího
+     * tahu i pro odpovědi, které tah zákazníka vidí v `in_flight` (#1993).
+     */
+    public function relaysNow(Proposal $proposal, bool $settled): bool
+    {
+        return $this->relayed->toCustomer($proposal) && $this->waitsForCommand($proposal) === $settled
+            && (! $settled || $proposal->outcome === SettlementOutcome::Answered);
+    }
+
+    /**
+     * Na co se Bára řemeslníka zeptala, jak to říká obsah karty ({@see RelayedAnswerType::relayedQuestion()}); předání ani
+     * jiný druh návrhu svou otázku nemá.
+     */
+    public function question(?Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type ?? '');
+
+        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
+    }
 
     /**
      * Provede odpověď na kartě příkaz (potvrzený jiný čas podržení, #1073)? Pak tah smí vzniknout až po jeho

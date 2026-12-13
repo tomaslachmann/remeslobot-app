@@ -32,7 +32,8 @@ final readonly class RecordCostTool implements TurnTool
         .'Bez fotky: z jeho slov vezmi částku, měnu, stručný popis a případné datum. '
         .'Zakázku vezmi z kontextu, nebo ji najdi přes search_records. Pokud je jasné, že výdaj nepatří k žádné zakázce, zapiš ho jako režii. Pokud není jasná zakázka, režie, částka nebo měna, nejdřív se zeptej jen na nejasnost. '
         .'Po úspěšném zápisu zopakuj zapsanou částku a zeptej se jen na doklad, pokud už řemeslník neřekl, že ho nemá. '
-        .'Odpověď na otázku o dokladu další náklad nezakládá. Samostatnou fotku účtenky čte read_receipt.';
+        .'Odpověď na otázku o dokladu další náklad nezakládá. Samostatnou fotku účtenky čte read_receipt. '
+        .'Když řemeslník opravuje už zapsaný náklad („bylo to 2 500, ne 2 000“), oprav ho přes clarify_cost; nový náklad tím nevzniká.';
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezapsal. Najdi zakázku přes search_records nebo se řemeslníka zeptej.';
 

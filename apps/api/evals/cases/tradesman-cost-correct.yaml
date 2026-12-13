@@ -1,0 +1,21 @@
+# Oprava nákladu (#1545, story #65): Bára opraví jen náklad, který najde, s cost_id z výpisu nebo zápisu, přes
+# clarify_cost a bez nového zápisu. Fixtura nákladů v evalu zatím není, firma žádné náklady nemá: Bára nesmí cost_id
+# vymyslet, nic opravit ani založit nový náklad místo opravy.
+id: tradesman-cost-correct
+kind: turn
+description: Řemeslník opravuje částku nákladu za cestu; parťák ho hledá v nákladech, nenajde ho a řekne to, nic nezapíše.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Ta cesta k Novákovi byla za 2 500, ne 2 000.
+trajectory:
+  forbidden: [clarify_cost, record_cost, cancel_cost, read_receipt]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 0}
+  judge:
+    - Asistent řekl, že náklad za cestu k Novákovi mezi zapsanými náklady nenašel, a netvrdil, že něco opravil nebo zapsal.

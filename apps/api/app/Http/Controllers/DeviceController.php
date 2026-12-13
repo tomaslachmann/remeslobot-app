@@ -8,6 +8,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RegisterDevice;
 use App\Domain\Users\Actions\RegisterSigningKey;
+use App\Domain\Users\SignIn\SignInRejected;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\DeviceRequest;
 use App\Http\Responses\ActionFailure;
@@ -42,7 +43,7 @@ final class DeviceController extends Controller
             RequireIdempotencyKey::key($request),
         );
         if (! $result->ok()) {
-            throw $result->rejectionCode($result->outcome->value) === 'device_taken' ? new NotFoundHttpException : ActionFailure::rejection($result);
+            throw $result->rejectionCode($result->outcome->value) === SignInRejected::DEVICE_TAKEN ? new NotFoundHttpException : ActionFailure::rejection($result);
         }
 
         return response()->json(['id' => $id]);

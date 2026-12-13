@@ -47,7 +47,7 @@ use Tests\Support\Quotes;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník se SMS | karta říká „… zákazníkovi SMS?“; souhlas verzi odešle a pošle SMS šablonou `quote_sent`, původ `tradesman`, platnost z verze, odkaz do portálu zakázky pro jejího zákazníka; věta souhlasu „Odkaz na ni odchází zákazníkovi SMS.“ |
+ * | zákazník se SMS | karta říká „… zákazníkovi SMS?“; souhlas verzi odešle a pošle SMS šablonou `quote_sent` s částkou nabídky, původ `tradesman`, platnost z verze, odkaz do portálu zakázky pro jejího zákazníka; věta souhlasu „Odkaz na ni odchází zákazníkovi SMS.“ |
  * | zákazník z výlohy | zpráva s odkazem v místnosti výlohy |
  * | zákazník, který ještě nenapsal (jen zapsaný telefon) | zpráva odejde na zapsaný kontakt, místnost se založí |
  * | zákazník odmítl kontakt před kartou / po vzniku karty | verze odeslaná, nic neodejde, odkaz se nevydá; věta souhlasu řekne proč |
@@ -104,7 +104,7 @@ it('souhlas verzi odešle a zákazníkovi pošle SMS s platností nabídky a odk
 
     expect($revision->sent_at)->not->toBeNull()
         ->and([$message->room_id, $message->channel, $message->initiated_by, $message->template, $message->link_kind])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, QuoteSentTemplate::NAME, PortalMessageLink::NAME])
-        ->and($message->body)->toBe('Posílám vám nabídku, platí do 5. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]')
+        ->and($message->body)->toBe('Posílám vám nabídku na 7 000 Kč, platí do 5. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]')
         ->and($message->idempotency_key)->toBe("quote:{$revision->id}:sent_message")
         // Platnost zprávy: konec posledního dne platnosti v pásmu firmy (půlnoc na 6. 12. SEČ).
         ->and(Outbound::zulu($message->valid_until))->toBe('2026-12-05 23:00')

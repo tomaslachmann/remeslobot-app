@@ -5,6 +5,7 @@ namespace App\Domain\Quotes\Messages\Sent;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
@@ -17,8 +18,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * „Posílám nabídku“ s odkazem do portálu (#1530, story Nabídka #47): platnost z tvrzení {@see QuoteMessageClaim}
- * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s částkou a tlačítkem „Přijímám“. Částka v textu
- * není. Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
+ * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s tlačítkem „Přijímám“. Částka je v textu, aby šly
+ * dvě nabídky od sebe poznat, stejně jako u faktury (#1994, zakladatel 13. 12. 2026). Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
  * souhlas s kartou „Poslat nabídku?“ ({@see QuoteSentMessage} přes {@see PortalMessages}, tutéž cestu jako faktura).
  * Platí do konce posledního dne platnosti nabídky: zpráva podržená přes noc po něm neodejde ({@see self::validUntil()}).
  * Text schvaluje zakladatel před sloučením.
@@ -76,9 +77,11 @@ final readonly class QuoteSentTemplate extends MessageTemplate
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
-        $until = $claims->get(QuoteMessageClaim::class)->validUntil;
+        $claim = $claims->get(QuoteMessageClaim::class);
+        $until = $claim->validUntil;
         $url = PortalMessageLink::PLACEHOLDER;
-        $sent = $until === null ? 'Posílám vám nabídku.' : 'Posílám vám nabídku, platí do '.SpokenTime::date(LocalDate::fromString($until->format('Y-m-d'))).'.';
+        $quote = $claim->payable === null || $claim->tax === null ? 'nabídku' : 'nabídku na '.SpokenAmount::of($claim->payable).$claim->tax->value;
+        $sent = $until === null ? "Posílám vám {$quote}." : "Posílám vám {$quote}, platí do ".SpokenTime::date(LocalDate::fromString($until->format('Y-m-d'))).'.';
 
         return "{$sent} Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
     }

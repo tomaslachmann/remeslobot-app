@@ -4,6 +4,7 @@ import { memoryRecords as records, memoryRow as memory } from '../../../records/
 import { OpenChapterCard, type OpenChapterProps } from './PersonChapters';
 import { PersonDetailView } from './PersonDetailScreen';
 import type { Person, PersonState } from './usePerson';
+import type { WriteToPerson } from './useWriteToPerson';
 
 /**
  * Detail člověka (#288, návrh 11b) nad daty v paměti, bez serveru a navigace: hlavička s avatarem,
@@ -55,6 +56,8 @@ const toldByWomen = [
   memory(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: 'female' } }),
 ];
 
+const idle: WriteToPerson = { run: noop, disabled: false, busy: false, failure: null };
+
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<PersonState>;
 
 const meta = {
@@ -66,6 +69,7 @@ const meta = {
     now: new Date(2026, 10, 10),
     back: { label: 'Zpět na lidi', title: 'Lidé', onPress: noop },
     onOpenRoom: noop,
+    write: idle,
     OpenChapter: StoryOpenChapter,
     state: { ...settled, data: horakova },
     memories: records(remembered),
@@ -80,7 +84,15 @@ export const Customer: Story = { name: 'Zákaznice s kapitolami a pamětí' };
 export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, data: { ...horakova, jobs_count: 12 } } } };
 export const MoreMemories: Story = { name: 'Paměť na víc stránek', args: { memories: records(remembered, { hasMore: true }) } };
 export const ToldByWomen: Story = { name: 'Paměť od kolegyně a řemeslnice', args: { memories: records(toldByWomen) } };
-export const NoRoom: Story = { name: 'Ještě nenapsal', args: { state: { ...settled, data: { ...horakova, room_id: null } } } };
+export const NoRoom: Story = { name: 'Ještě nenapsal: „Napsat“', args: { state: { ...settled, data: { ...horakova, room_id: null } } } };
+export const Writing: Story = { name: '„Napsat“ běží', args: { state: { ...settled, data: { ...horakova, room_id: null } }, write: { ...idle, disabled: true, busy: true } } };
+export const CannotWrite: Story = {
+  name: '„Napsat“ bez kontaktu: věta ze serveru',
+  args: {
+    state: { ...settled, data: { ...horakova, room_id: null, identifier: null, identifiers: [] } },
+    write: { ...idle, failure: 'Tomuhle člověku není kudy napsat, nemá zapsaný kontakt. Doplň mu telefon nebo e-mail.' },
+  },
+};
 export const Nameless: Story = {
   name: 'Bez jména, bez zakázek a bez paměti',
   args: { state: { ...settled, data: { ...horakova, name: null, short_name: null, initial: null, name_forms: null, jobs_count: 0, jobs: [], created_at: '2026-11-01T10:00:00+01:00' } }, memories: records([]) },

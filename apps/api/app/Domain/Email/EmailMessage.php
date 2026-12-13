@@ -5,10 +5,10 @@ namespace App\Domain\Email;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 
 /**
- * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, text zprávy
- * a reference pokusu, podle které se páruje událost poskytovatele (#1594).
+ * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, předmět,
+ * text zprávy a reference pokusu, podle které se páruje událost poskytovatele (#1594).
  *
- * TODO(#244): předmět, podpis parťáka u jeho zpráv a vlákno přibudou s podobou e-mailu (další díl #244).
+ * TODO(#2006): podoba e-mailu (předmět podle zprávy, podpis parťáka u jeho zpráv); vlákno přijde s #242.
  */
 final readonly class EmailMessage
 {
@@ -16,6 +16,8 @@ final readonly class EmailMessage
         public string $companyId,
         public string $from,
         public string $to,
+        /** Předmět e-mailu; zatím jeden neutrální z `email.subject`. */
+        public string $subject,
         public string $text,
         /** Reference pokusu odchozí zprávy ({@see OutgoingMessage::$reference}). */
         public string $reference,

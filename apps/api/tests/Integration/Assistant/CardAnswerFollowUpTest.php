@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnFollowUps;
@@ -244,11 +245,13 @@ it('6: zákazník mezitím napsal: tah odpoví jen na to, co řekl řemeslník, 
     expect(array_column(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true), 'body'))->toBe([CardAnswers::OPTION])
         ->and($cursor())->toBe($before);
 
-    // Tvrzení bez opory: model dostane chybu a skončí textem, vynucená odpověď (#1070) mimo schéma vede k záloze.
-    FakeModel::swap([ReplyTurns::call('Přijede ve čtvrtek.', [['kind' => 'relayed_terms']]), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
+    // Slova z odpovězené karty dokládají i v běžném tahu (#1989): tvrzení jde ke kontrole, ta najde, co řemeslník neřekl,
+    // model skončí textem a vynucená odpověď (#1070) mimo schéma vede k záloze.
+    $model = FakeModel::swap([ReplyTurns::call('Přijede ve čtvrtek.', [['kind' => 'relayed_terms']]), ReplyTurns::checkFinds('Přijede ve čtvrtek.'), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
     Turns::run($this->company, $room);
 
-    expect(Turns::all($this->company))->toHaveCount(3);
+    expect(Turns::all($this->company))->toHaveCount(3)
+        ->and(array_column(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], 'content'))->toContain(['said' => CardAnswers::OPTION, 'question' => CardAnswers::QUESTION, 'answered' => CompanyContext::run($this->company->id, fn () => TradesmanWords::answered(Proposals::load($this->company, $card), $this->company->timezone))]);
 });
 
 it('7: v místnosti běží jiný tah: dokončí se a navazující tah proběhne po něm', function () {

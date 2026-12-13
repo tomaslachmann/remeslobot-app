@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Sources\FollowUp;
 
 use App\Domain\Actions\Action;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Sources\TurnSource;
@@ -30,7 +31,7 @@ final readonly class FollowUpSource implements TurnSource
 {
     public const string NOT_HERE = 'Tady jen předáváš, co řekl řemeslník, nic nedrž ani nezakládej. Odpověz zákazníkovi, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types, private TradesmanWords $words) {}
+    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types, private TradesmanWords $words, private SubjectTradesmanWords $subjectWords) {}
 
     public function name(): string
     {
@@ -55,11 +56,16 @@ final readonly class FollowUpSource implements TurnSource
         return new TurnInputs([], null);
     }
 
+    /**
+     * Slova z karty, kterou tah předává, a před nimi slova z ostatních karet subjektu, na které řemeslník odpověděl
+     * (#1989); předávaná karta je v podkladech jednou.
+     */
     public function checkFacts(AssistantTurn $turn): array
     {
-        $words = $this->words->of($this->proposal($turn));
+        $proposal = $this->proposal($turn);
+        $words = $this->words->of($proposal);
 
-        return $words === null ? [] : [$words];
+        return [...$this->subjectWords->of($turn, $proposal === null ? [] : [$proposal->id]), ...($words === null ? [] : [$words])];
     }
 
     public function templateOnFallback(): bool

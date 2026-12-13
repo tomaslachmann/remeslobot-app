@@ -47,8 +47,11 @@ final readonly class UndeliveredFollowUps
         }
     }
 
-    /** Předání z tahu samého už řemeslníkovi říká, že se zákazník nic nedozvěděl. */
-    private function handOver(AssistantTurn $turn, string $roomId): void
+    /**
+     * Řemeslník dostane předání tahu `$turn` do `$roomId`; předání z tahu samého už mu říká, že se zákazník nic nedozvěděl.
+     * Volá ho i zpráva, která nesla odpověď za navazující tah a nedošla (`UndeliveredSkips`, #1993).
+     */
+    public function handOver(AssistantTurn $turn, string $roomId): void
     {
         if (! $this->handoff->exists($turn)) {
             $this->handoff->lastResort($turn->movedTo($roomId), FallbackReason::NoCustomerReply);

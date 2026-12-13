@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Sources\FollowUp;
 use App\Domain\Actions\Action;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -13,8 +14,6 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
@@ -30,7 +29,7 @@ final readonly class FollowUpSource implements TurnSource
 {
     public const string NOT_HERE = 'Tady jen předáváš, co řekl řemeslník, nic nedrž ani nezakládej. Odpověz zákazníkovi, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types, private SubjectTradesmanWords $words) {}
+    public function __construct(private TurnFollowUps $followUps, private CustomerFollowUp $followUp, private SubjectTradesmanWords $words) {}
 
     public function name(): string
     {
@@ -42,7 +41,7 @@ final readonly class FollowUpSource implements TurnSource
         $proposal = $this->proposal($turn);
         $said = $proposal?->answerWords();
         $channel = RoomMessage::query()->whereKey($turn->lastInput())->value('channel');
-        $question = $this->question($proposal);
+        $question = $this->followUp->question($proposal);
 
         return $said !== null && is_string($channel)
             ? new TurnInputs([new TurnInput($turn->lastInput(), $channel, $said, $proposal->answered_at ?? CarbonImmutable::now(), $question === null ? null : ['question' => $question, 'asked_at' => null], TurnInput::FROM_TRADESMAN)], RoomCustomer::of($turn->subjectId), historyToEnd: true)
@@ -91,17 +90,5 @@ final readonly class FollowUpSource implements TurnSource
         $id = $this->followUps->of($turn);
 
         return $id === null ? null : Proposal::query()->find($id);
-    }
-
-    /**
-     * Na co se Bára řemeslníka zeptala, jak to říká obsah karty ({@see RelayedAnswerType::relayedQuestion()});
-     * předání svou otázku nemá. Navazující tah vzniká jen z karty, která odpověď předává, nebo ze zavřeného
-     * předání; obojí je takový druh návrhu.
-     */
-    private function question(?Proposal $proposal): ?string
-    {
-        $type = $this->types->find($proposal->type ?? '');
-
-        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
     }
 }

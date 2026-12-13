@@ -40,10 +40,19 @@ final readonly class SubjectTradesmanWords
         $subject = app(TurnSubjects::class)->proposalSubjectOf($turn);
         $ids = array_map(fn (Proposal $card) => $card->id, $relayed);
         $cards = $this->cards->cards($subject, $this->proposals->mergedIds($subject), $turn->startedAt->utc()->subDays(Dossier::DAYS))
-            ->filter(fn (Proposal $card) => $card->outcome === SettlementOutcome::Answered && ! in_array($card->id, $ids, true))
+            ->filter(fn (Proposal $card) => self::evidences($card) && ! in_array($card->id, $ids, true))
             ->concat($relayed)
             ->sortBy(fn (Proposal $card) => $card->answered_at?->utc()->format('Y-m-d H:i:s.u') ?? '9999');
 
         return array_values(array_filter(array_map(fn (Proposal $card) => $this->words->dated($card), $cards->values()->all())));
+    }
+
+    /**
+     * Dokládají slova řemeslníka z karty něco? Jen s výsledkem `answered` (viz výše). Stejný výběr používá i blok `in_flight`
+     * tahu zákazníka (`AnswersToRelay`, #1993): Bára tam vidí jen odpovědi, které jí kontrola tvrzení pak uzná.
+     */
+    public static function evidences(Proposal $card): bool
+    {
+        return $card->outcome === SettlementOutcome::Answered;
     }
 }

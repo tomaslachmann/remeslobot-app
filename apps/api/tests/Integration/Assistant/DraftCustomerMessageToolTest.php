@@ -301,7 +301,9 @@ it('člověk, který nikdy nepsal, se zapsaným číslem: karta mu založí mís
     expect($room)->not->toBeNull()
         ->and(draftCards($this->scene)[0]['subject_id'])->toBe($room)
         ->and(draftOutbound($this->scene))->toHaveCount(1)
-        ->and(draftOutbound($this->scene)[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->body->toBe(DRAFT_TEXT);
+        ->and(draftOutbound($this->scene)[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()
+        // První zpráva nese podpis už na kartě (#1591, `DraftSignOffTest`) a odejde přesně text karty.
+        ->body->toStartWith(DRAFT_TEXT."\n\n")->toBe(json_decode(draftCards($this->scene)[0]['payload'], true)['command']['input']['reply']['text']);
 });
 
 it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_id ji model založí', function () {

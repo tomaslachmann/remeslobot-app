@@ -11,6 +11,7 @@ use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Room;
@@ -61,14 +62,17 @@ final class RoomController extends Controller
      * null, když jím teď doručit nejde. Když člověk místnosti ještě nenapsal, nabízí místnost kanály jeho zapsaného
      * kontaktu a výchozí je první z nich (#1926). `morning_at` je okamžik, kdy by
      * zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
-     * a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
+     * a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465). `sign_off` je podpis čtoucího člena
+     * („Jan Hájek, Hájek podlahy“, u účtu bez jména jen firma, firma stejná jako jméno se vynechá), který „Píšu sám“ ukáže
+     * na konci textu, dokud je zpráva v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591).
+     * Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí.
      */
     public function show(string $company, string $room): RoomResource
     {
         $found = RoomRedirect::resolve(strtolower($room));
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofRoom($found->id), $this->messages->morning(Company::current()));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofRoom($found->id), $this->messages->morning(Company::current()), app(FirstContact::class)->signOff($found->id, UserContext::active()));
     }
 
     /**

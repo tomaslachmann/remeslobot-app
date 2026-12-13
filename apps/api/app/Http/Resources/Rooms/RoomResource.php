@@ -26,6 +26,9 @@ use Illuminate\Http\Resources\MissingValue;
  * výchozí z nich, nebo `null`. `reply_mode` je režim člověka místnosti (`silent` = „mluvím jen já“,
  * #182), `null` u místnosti bez člověka. `morning_at` je okamžik, kdy by zpráva s volbou „Ráno v …“
  * odešla (#465); chybí přes den nebo když firma okno zpráv vypnula, mobil pak volbu neukáže.
+ * `sign_off` je podpis čtoucího člena („Jan Hájek, Hájek podlahy“), který „Píšu sám“ ukáže na konci textu, dokud je zpráva
+ * v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591). Server ho k textu nepřidává, odejde,
+ * co aplikace pošle; jinak chybí.
  *
  * @property Room $resource
  */
@@ -34,12 +37,12 @@ final class RoomResource extends JsonResource
     public static $wrap = null;
 
     /** @param  list<Job>  $jobs */
-    public function __construct(Room $room, private readonly ?Person $person, private readonly array $jobs, private readonly ChannelOffer $offer, private readonly ?CarbonImmutable $morningAt)
+    public function __construct(Room $room, private readonly ?Person $person, private readonly array $jobs, private readonly ChannelOffer $offer, private readonly ?CarbonImmutable $morningAt, private readonly ?string $signOff = null)
     {
         parent::__construct($room);
     }
 
-    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, contact_refused: bool|MissingValue, unverified_contacts: list<array{type: string, value: string}>|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null, reply_mode: 'normal'|'silent'|null, morning_at: string|MissingValue} */
+    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, contact_refused: bool|MissingValue, unverified_contacts: list<array{type: string, value: string}>|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null, reply_mode: 'normal'|'silent'|null, morning_at: string|MissingValue, sign_off: string|MissingValue} */
     public function toArray(Request $request): array
     {
         return [
@@ -55,6 +58,12 @@ final class RoomResource extends JsonResource
              * @optional
              */
             'morning_at' => $this->morningAt?->toIso8601ZuluString('microsecond') ?? new MissingValue,
+            /**
+             * @var string
+             *
+             * @optional
+             */
+            'sign_off' => $this->signOff ?? new MissingValue,
         ];
     }
 

@@ -4,13 +4,13 @@ namespace App\Domain\Assistant\Modes\Customer\InFlight;
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
@@ -20,13 +20,11 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * za každou kartu. Bára je vidí, takže je smí říct v této zprávě; navazující tah té karty pak v historii uvidí, že už odešly.
  *
  * Výběr: karta, jejíž odpověď spouští navazující tah ({@see CustomerFollowUp::relaysNow()}, stejná definice jako spouštěč),
- * vyřízená s výsledkem `answered` jako podklad kontroly tvrzení (#1989), bez překážky a jen dokud její navazující tah
+ * jejíž slova dokládají jako podklad kontroly tvrzení ({@see SubjectTradesmanWords::evidences()}, #1989; kontrola je pak
+ * v tomto tahu uzná i u cizí karty), bez překážky a jen dokud její navazující tah
  * neskončil. Karta, kterou předává tento tah sám, tu není: má ji jako vstup. Okno {@see self::MINUTES} minut od začátku
  * tahu: co je starší a pořád nepředané, předat nešlo a řeší to předání řemeslníkovi. Řemeslníkova slova jen jako `said`
  * a otázka, jak je dostane navazující tah; celá jeho zpráva z rozhovoru (může mluvit i o jiných lidech) ne.
- *
- * TODO(#1989): kontrola tvrzení v tomto tahu dostane slova z ostatních karet až se `SubjectTradesmanWords` (#1998); do té
- * doby předaná cena nebo termín z cizí karty neprojde kontrolou. PR #2003 se proto slučuje až po #1998.
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího.
  */
@@ -60,7 +58,7 @@ final readonly class AnswersToRelay
     /** Předá kartu navazující tah, a ještě se to nestalo? */
     private function waiting(AssistantTurn $turn, Proposal $card): bool
     {
-        return $card->outcome === SettlementOutcome::Answered
+        return SubjectTradesmanWords::evidences($card)
             && $this->followUp->relaysNow($card, settled: $this->followUp->waitsForCommand($card))
             && $this->followUp->obstacle($card, AssistantMode::Customer) === null
             && ! $this->followUps->ended($turn->companyId, $card->id);

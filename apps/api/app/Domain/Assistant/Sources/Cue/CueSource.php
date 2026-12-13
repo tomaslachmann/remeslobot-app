@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Sources\Cue;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Facts\AskedByThinking;
-use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
+use App\Domain\Assistant\ClaimChecks\Facts\SubjectTradesmanWords;
 use App\Domain\Assistant\Modes\Watcher\Cues\AnsweredCards;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Sources\TurnSource;
@@ -15,7 +15,6 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\TurnOrigins;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 
@@ -36,7 +35,7 @@ final readonly class CueSource implements TurnSource
 {
     public const string SOURCE = 'cue';
 
-    public function __construct(private AnsweredCards $answered, private TradesmanWords $words) {}
+    public function __construct(private AnsweredCards $answered, private SubjectTradesmanWords $words) {}
 
     public function name(): string
     {
@@ -116,39 +115,24 @@ final readonly class CueSource implements TurnSource
 
     /**
      * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3, {@see AnsweredCards}): podněty tahu, jejichž zdrojem je
-     * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178) na otázku myšlení, dají podklad `tradesman_words`
-     * i s časem odpovědi, o který se opře zpráva zákazníkovi. Bára tak předá, co řemeslník odpověděl na otázku Hlídače,
-     * bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“). Jen výsledek `answered`: otázka
-     * s příkazem, který po odpovědi neprošel (`failed`, třeba termín, který se kvůli kolizi nepodržel), slova na kartě
-     * má dál, ale systém je právě odmítl provést, takže oporou nejsou (review #1350 S1); stejné pravidlo má navazující
-     * tah v rozhovoru (`FollowUpTrigger::relayedNow()`). Podněty slité do porady se nepočítají, porada zákazníkovi nepíše.
+     * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178), dají podklad `tradesman_words`
+     * i s časem odpovědi, o který se opře zpráva zákazníkovi. Bára tak předá, co řemeslník odpověděl, bez další karty
+     * (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“). Jen výsledek `answered`: otázka s příkazem, který po
+     * odpovědi neprošel (`failed`, třeba termín, který se kvůli kolizi nepodržel), slova na kartě má dál, ale systém je
+     * právě odmítl provést, takže oporou nejsou (review #1350 S1). Podněty slité do porady se nepočítají, porada zákazníkovi nepíše.
+     * K nim slova z ostatních karet subjektu, na které řemeslník odpověděl, i z dřívějších tahů (#1989; zakladatel
+     * 13. 12. 2026: „Ano, vždy (Doporučeno)“), každá karta jednou a všechny od nejstarší odpovědi ({@see SubjectTradesmanWords}).
      * Před nimi jdou otázky myšlení, které u řemeslníka pořád čekají a tah je kontrole nedává sám ({@see AskedByThinking}).
      *
-     * TODO(#1281): podklad platí jen v zamyšlení, které odpověď probudila. Když v něm zpráva neodejde (záloha tahu,
-     * došly pokusy, přeověření ji stáhne), další zamyšlení odpověď vidí jen ve složce, kontrola ji zamítne a Hlídač se
-     * řemeslníka zeptá podruhé. Jestli mají slova platit, dokud je myšlení nepředalo, je otázka pro zakladatele (#1281).
+     * TODO(#746): proti druhé zprávě s týmiž slovy chrání jen pořadí tahů (Hlídač běží po navazujícím tahu, stráž
+     * `follow_up_pending`) a to, že model svou dřívější zprávu vidí; případ bez evalu: Hlídač po navazujícím tahu,
+     * který slova už předal, zákazníkovi znovu nepíše.
      */
     public function checkFacts(AssistantTurn $turn): array
     {
         // Otázky myšlení, které u řemeslníka čekají a tah je kontrole nedává sám; z kontejneru až tady (původ tahu
         // závisí na registru režimů).
-        $facts = app(AskedByThinking::class)->waiting($turn);
-        foreach ($this->answered->of($turn->id) as $card) {
-            $words = $this->askedByThinking($card) ? $this->words->dated($card) : null;
-            $facts = $words === null ? $facts : [...$facts, $words];
-        }
-
-        return $facts;
-    }
-
-    /**
-     * Položil kartu myslící tah? Odpověď na předanou otázku od zákazníka myšlení taky budí (#1218), ale zákazníkovi ji
-     * předá navazující tah zákazníka; s podkladem jeho slov by mu ji Hlídač mohl poslat podruhé. Port z kontejneru až
-     * tady, stejně jako {@see AskedByThinking}: původ tahu závisí na registru režimů.
-     */
-    private function askedByThinking(Proposal $card): bool
-    {
-        return $card->turn_id !== null && app(TurnOrigins::class)->fromThinking($card->turn_id);
+        return [...app(AskedByThinking::class)->waiting($turn), ...$this->words->of($turn, $this->answered->of($turn->id))];
     }
 
     public function templateOnFallback(): bool

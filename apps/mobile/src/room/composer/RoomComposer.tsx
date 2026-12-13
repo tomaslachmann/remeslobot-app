@@ -22,7 +22,7 @@ const look = askFieldLooks.typing;
  * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181) a „mluvím jen já“ (#182).
  */
 export function RoomComposer({ room, composer }: Props) {
-  const { text, offered, channel, sending, canSend, failure, changeText, chooseChannel, send } = composer;
+  const { text, signOff, offered, channel, sending, canSend, failure, changeText, chooseChannel, send } = composer;
 
   return (
     <View style={styles.composer}>
@@ -59,6 +59,9 @@ export function RoomComposer({ room, composer }: Props) {
             </View>
             <IconButton kind="send" onPress={send} disabled={!canSend} />
           </View>
+          {signOff === null ? null : (
+            <Text accessible accessibilityLabel={texts.signOffLabel(signOff)} style={styles.signOff}>{signOff}</Text>
+          )}
           <Text style={styles.hint}>{channel === null ? texts.chooseHint : channelHint(channel)}</Text>
         </>
       )}
@@ -85,5 +88,6 @@ const styles = StyleSheet.create({
   inputColor: { color: colors.text.ink },
   sizer: { opacity: 0 },
   returned: { ...typography.callout, color: colors.text.ink },
+  signOff: { ...typography.callout, color: colors.text.inkSoft, paddingHorizontal: spacing.xs },
   hint: { ...typography.footnote, color: colors.text.inkSoft, paddingHorizontal: spacing.xs },
 });

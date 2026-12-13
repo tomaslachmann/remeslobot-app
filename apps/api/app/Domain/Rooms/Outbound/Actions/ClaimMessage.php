@@ -11,12 +11,12 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
-use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -66,6 +66,7 @@ use LogicException;
  *   řadí převzetí zpráv jedné místnosti za sebou. Dokud se jiná zpráva parťáka kanálu odesílá,
  *   zpráva počká ve frontě ({@see AiDisclosure::awaits()}, `skipped` s důvodem
  *   {@see self::AWAITS_DISCLOSURE}).
+ *   Člověku, který ještě nenapsal, oznámení AI řekne i firmu ({@see FirstContact}, #1591).
  *
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
@@ -188,17 +189,15 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
         $greet = ! $disclose && $origin->greets() && $message->dispatched_room_id === null;
+        // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
+        $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::GREETING.'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'limit_waiver' => null,
             // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
             'dispatched_room_id' => $message->room_id,
-            ...($disclose ? [
-                // Za koho Bára mluví, stejně jako v textu zprávy (#1061).
-                'body' => AiDisclosure::text(app(CustomerPersonas::class)->of($message->company_id))." {$message->body}",
-                'ai_disclosure' => true,
-            ] : []),
-            ...($greet ? ['body' => AiDisclosure::GREETING.". {$message->body}"] : []),
+            ...($opening === '' ? [] : ['body' => $opening.$message->body]),
+            ...($disclose ? ['ai_disclosure' => true] : []),
         ]);
 
         return ['outcome' => 'dispatching', 'attempt' => $message->attempt];

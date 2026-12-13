@@ -5,8 +5,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
+use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Proposer;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -19,7 +21,7 @@ use Tests\Support\Risk\GrantedAreas;
 /*
  * Hranice „zákazník přijme nabídnutý čas odpovědí v rozhovoru“ (#1083, zakladatel 15. 11. 2026: „Odpovědí
  * v rozhovoru (Recommended)“): Bára potvrdí za zákazníka jen termín, který čeká na zákazníka a jehož čas
- * řemeslník sám schválil, ve verzi, kterou ověřila. Přes `Actions::run` (šev `Appointments`).
+ * řemeslník sám schválil, nebo s povolením oblasti i čas, který vybrala sama (#1615), ve verzi, kterou ověřila. Přes `Actions::run` (šev `Appointments`).
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 uses(CleanDatabase::class);
@@ -85,11 +87,40 @@ it('podržení čekající na řemeslníka Bára za zákazníka nepotvrdí', fun
     'podržení zákazníka přes odkaz' => [fn (Appointments $s) => $s->customer()],
 ]);
 
-it('čas, který řemeslník neschválil, Bára za zákazníka nepotvrdí, i když čeká na zákazníka', function () {
-    // Bára s povolením oblasti navrhla jiný čas za řemeslníka; řemeslník ho sám neschválil.
+/** Čas, který Bára vybrala sama s povolením oblasti a čeká na zákazníka: podržení za řemeslníka, nebo jiný čas. */
+function baraChosenTimes(): array
+{
+    return [
+        'jiný čas Báry v rozhovoru se zákazníkem' => [function (Appointments $s) {
+            $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00'));
+            Appointments::ok($s->propose(GateCeiling::under($s->assistant(), ProposeAppointmentTime::class, $s->customerId), $id, Appointments::slot('2026-11-12 09:00')));
+
+            return $id;
+        }],
+        'podržení Bárou za řemeslníka' => [fn (Appointments $s) => $s->held(GateCeiling::under($s->assistantFor(), HoldAppointment::class, $s->customerId), Appointments::slot('2026-11-12 09:00'))],
+        'jiný čas Bárou za řemeslníka' => [function (Appointments $s) {
+            $id = $s->held($s->customer(), Appointments::slot('2026-11-11 09:00'));
+            Appointments::ok($s->propose(GateCeiling::under($s->assistantFor(), ProposeAppointmentTime::class, $s->customerId), $id, Appointments::slot('2026-11-12 09:00')));
+
+            return $id;
+        }],
+    ];
+}
+
+it('čas, který Bára vybrala sama, s platným povolením oblasti na „ano“ zákazníka potvrdí: domluvený, původ „vybrala Bára“ (#1615)', function (Closure $choose) {
     GrantedAreas::install(true, onlyFor: $this->scene->customerId);
-    $id = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
-    Appointments::ok($this->scene->propose(GateCeiling::under($this->scene->assistant(), ProposeAppointmentTime::class, $this->scene->customerId), $id, Appointments::slot('2026-11-12 09:00')));
+    $id = $choose($this->scene);
+    expect([$this->scene->load($id)->proposed_by, $this->scene->load($id)->state])->toBe([Proposer::Assistant, AppointmentState::AwaitingCustomer]);
+
+    Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $id));
+
+    expect([$this->scene->load($id)->proposed_by, $this->scene->load($id)->state])->toBe([Proposer::Assistant, AppointmentState::Agreed])
+        ->and(array_column($this->scene->events('appointment.agreed'), 'aggregate_id'))->toBe([$id]);
+})->with(baraChosenTimes());
+
+it('po odvolání povolení čas, který Bára vybrala sama, za zákazníka nepotvrdí (#1083); zákazník přes odkaz ano', function (Closure $choose) {
+    GrantedAreas::install(true, onlyFor: $this->scene->customerId);
+    $id = $choose($this->scene);
     GrantedAreas::install(false);
 
     $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $id);
@@ -97,6 +128,22 @@ it('čas, který řemeslník neschválil, Bára za zákazníka nepotvrdí, i kdy
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED])
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($this->scene->events('appointment.agreed'))->toBe([]);
+
+    // Zákazník přes odkaz čas potvrdí sám: termín je domluvený a původ zůstává „vybrala Bára“.
+    Appointments::ok($this->scene->confirm($this->scene->customer(), $id));
+
+    expect([$this->scene->load($id)->proposed_by, $this->scene->load($id)->state])->toBe([Proposer::Assistant, AppointmentState::Agreed]);
+})->with(baraChosenTimes());
+
+it('čas, který po Báře schválil řemeslník (schválený příkaz bez povolení), zůstane zapsaný jako jeho a Bára ho za zákazníka potvrdí', function () {
+    $id = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($this->scene->propose($this->scene->assistantFor()->under(VerdictCeiling::explicit()), $id, Appointments::slot('2026-11-12 09:00')));
+
+    expect($this->scene->load($id)->proposed_by)->toBe(Proposer::Tradesman);
+
+    Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $id));
+
+    expect($this->scene->load($id)->state)->toBe(AppointmentState::Agreed);
 });
 
 it('za zákazníka nepotvrdí nikdo, kdo nestojí na jeho straně', function (Closure $actor) {

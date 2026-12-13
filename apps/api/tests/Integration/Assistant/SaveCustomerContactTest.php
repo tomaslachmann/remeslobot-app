@@ -296,7 +296,7 @@ it('9: nástroj je jen v režimu zákazník', function () {
     expect(array_values($modes))->toBe([AssistantMode::Customer]);
 });
 
-it('v kontextu je, jestli se dá zákazníkovi ozvat, ale ne samotný kontakt', function () {
+it('v kontextu je fakt contact (jaké kontakty má, bez hodnot), ne samotný kontakt (#1995)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
@@ -306,8 +306,8 @@ it('v kontextu je, jestli se dá zákazníkovi ozvat, ale ne samotný kontakt', 
     Turns::run($a, $room);
     $after = $model->prompts()[0]->system;
 
-    expect($before)->toContain('"has_contact": false')
-        ->and($after)->toContain('"has_contact": true')->not->toContain('+420777123456');
+    expect($before)->toMatch('/"recorded": \[\],\s*"unverified": \[\]/')
+        ->and($after)->toMatch('/"recorded": \[\],\s*"unverified": \[\s*"phone"\s*\]/')->not->toContain('+420777123456');
 });
 
 it('uložení kontaktu řemeslníkovi nic nedoručuje: krok tahu nemá událost pro kontrolu odpovědi', function () {

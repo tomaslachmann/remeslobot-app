@@ -4,6 +4,7 @@ import { fullName } from '@/people/names/personNames';
 import { calendarDay, dateOf } from '@/time/calendar/calendarDates';
 import { DetailHeader, type DetailAction } from '@/ui/headers/detail/DetailHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { drawerTexts } from '../../../drawerTexts';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { recordId } from '../../../records/recordSource';
@@ -15,6 +16,7 @@ import { ReadStatus } from '../../../status/DrawerStatus';
 import { peopleSection } from '../peopleSection';
 import { OpenJobChapter, PersonChapters, type OpenChapterProps } from './PersonChapters';
 import { usePerson, type Person, type PersonState } from './usePerson';
+import { useWriteToPerson, type WriteToPerson } from './useWriteToPerson';
 
 const texts = drawerTexts.people.detail;
 
@@ -32,6 +34,8 @@ export function PersonDetailScreen({ companyId, personId, origin }: { companyId:
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, peopleSection, texts.back);
 
+  const write = useWriteToPerson(companyId, personId, openRoom);
+
   return (
     <PersonDetailView
       companyId={companyId}
@@ -41,6 +45,7 @@ export function PersonDetailScreen({ companyId, personId, origin }: { companyId:
       now={now}
       back={back}
       onOpenRoom={openRoom}
+      write={write}
     />
   );
 }
@@ -58,15 +63,17 @@ type ViewProps = {
   back: RecordBack;
   /** Otevře místnost `roomId`, zúženou na zakázku `jobId`, když ji krok nese. */
   onOpenRoom: (roomId: string, jobId?: string) => void;
+  /** „Napsat“ u člověka bez místnosti (#2013). */
+  write: WriteToPerson;
 };
 
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět, hlavička s avatarem,
  * jménem, místem a odkdy se znají, „Do místnosti“, kapitoly zakázek a „Co si pamatuju“. Jméno
  * a iniciála jsou od modelu (#458); bez jména se člověk ukáže identifikátorem, bez iniciály je
- * avatar jen barva. „Do místnosti“ je jen u člověka, který místnost má (`room_id`).
+ * avatar jen barva. „Do místnosti“ je jen u člověka, který místnost má (`room_id`), ostatní mají „Napsat“, které ji otevře.
  */
-export function PersonDetailView({ companyId, state, memories, OpenChapter, now, back, onOpenRoom }: ViewProps) {
+export function PersonDetailView({ companyId, state, memories, OpenChapter, now, back, onOpenRoom, write }: ViewProps) {
   const { data: person, loading, failure, retry } = state;
   const roomId = person?.room_id ?? null;
 
@@ -75,7 +82,8 @@ export function PersonDetailView({ companyId, state, memories, OpenChapter, now,
       <View style={styles.pill}>
         <HeaderPill kind="back" {...back} />
       </View>
-      {person === null ? null : <DetailHeader person={identityOf(person)} context={contextOf(person)} actions={actionsOf(person, onOpenRoom)} />}
+      {person === null ? null : <DetailHeader person={identityOf(person)} context={contextOf(person)} actions={actionsOf(person, onOpenRoom, write)} />}
+      {write.failure === null ? null : <InfoStrip kind="warning" message={write.failure} />}
       <ReadStatus loaded={person !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {person === null ? null : (
         <>
@@ -104,9 +112,11 @@ function contextOf({ jobs, created_at }: Person): string | undefined {
   return parts.length === 0 ? undefined : parts.join(' · ');
 }
 
-/** „Do místnosti“, když člověk místnost má. */
-function actionsOf({ room_id }: Person, onOpenRoom: ViewProps['onOpenRoom']): readonly DetailAction[] {
-  return room_id === null ? [] : [{ label: texts.openRoom, icon: 'usersThree', onPress: () => onOpenRoom(room_id) }];
+/** „Do místnosti“, když člověk místnost má, jinak „Napsat“, které ji otevře (server řekne, když mu napsat nejde). */
+function actionsOf({ room_id }: Person, onOpenRoom: ViewProps['onOpenRoom'], write: WriteToPerson): readonly DetailAction[] {
+  return room_id === null
+    ? [{ label: texts.write.label, icon: 'chatText', onPress: write.run, disabled: write.disabled, busy: write.busy, hint: texts.write.hint }]
+    : [{ label: texts.openRoom, icon: 'usersThree', onPress: () => onOpenRoom(room_id) }];
 }
 
 const styles = StyleSheet.create({

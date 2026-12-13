@@ -41,7 +41,6 @@ use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallba
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\OriginalStands\OriginalStandsTemplate;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
-use App\Domain\Assistant\FollowUp\UndeliveredFollowUps;
 use App\Domain\Assistant\Gate\Charset\CharsetStep;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
@@ -143,6 +142,7 @@ use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
+use App\Domain\Assistant\Tools\SkipCustomerReply\Undelivered\UndeliveredSkips;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnToolsServiceProvider;
 use App\Domain\Conversation\Changes\ChangeSentence;
@@ -272,7 +272,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
         $this->app->tag([ChangeSentenceModel::class], StartupCheck::TAG);
 
-        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, UnsentReplyNotice::class, UndeliveredFollowUps::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, UnsentReplyNotice::class, UndeliveredSkips::class], EventsServiceProvider::CONSUMERS);
     }
 
     public function boot(): void

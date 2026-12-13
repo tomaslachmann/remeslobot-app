@@ -8,13 +8,13 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FollowUp\UndeliveredFollowUps;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\SkipCustomerReply\Undelivered\UndeliveredSkips;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -37,7 +37,7 @@ use InvalidArgumentException;
  * modelu (rozhodnutí orchestrátora k review #2003 S1): projde, jen když od odpovědi řemeslníka zákazníkovi v místnosti
  * odešla nebo odchází zpráva, která neskončila jako stažená, nedoručená ani vzatá zpět ({@see CustomerOutbox::sentSince()});
  * jinak nástroj odmítne ({@see self::NOT_SENT}) a Bára odpoví přes `reply_customer`. Když ta zpráva později nedojde,
- * řemeslník dostane předání ({@see UndeliveredFollowUps}).
+ * řemeslník dostane předání ({@see UndeliveredSkips}).
  *
  * Projde jen v navazujícím tahu ({@see TurnSource::followsUp()}); v tahu nad
  * zprávou zákazníka by zákazník zůstal bez odpovědi, tam ho nástroj odmítne. Tah, který ho použil, je
@@ -120,7 +120,7 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     /**
      * Odešla zákazníkovi od odpovědi řemeslníka na kartu tahu `$turn` zpráva, která pořád platí? Tah bez karty nebo odpovědi
-     * nic nedokládá. Jedna definice pro nástroj i pro předání po pozdějším nedoručení ({@see UndeliveredFollowUps}).
+     * nic nedokládá. Jedna definice pro nástroj i pro předání po pozdějším nedoručení ({@see UndeliveredSkips}).
      */
     public function sent(AssistantTurn $turn): bool
     {

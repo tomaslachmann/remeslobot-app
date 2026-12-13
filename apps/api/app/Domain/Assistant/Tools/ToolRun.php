@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 
 /**
@@ -61,9 +62,6 @@ final readonly class ToolRun
      */
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
-        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, [
-            'text' => $deferral->summary,
-            'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input],
-        ], groupKey: $groupKey);
+        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), groupKey: $groupKey);
     }
 }

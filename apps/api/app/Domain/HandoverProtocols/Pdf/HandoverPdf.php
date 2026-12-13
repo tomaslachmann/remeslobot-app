@@ -14,7 +14,6 @@ use App\Domain\Files\ScanStatus;
 use App\Domain\Files\StoredFiles;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -127,12 +126,11 @@ final readonly class HandoverPdf
             }
             $files[is_int($name) ? sprintf('photo-%02d', $name) : $name] = [$id, $row->subject_type, $row->subject_id, $extension];
         }
-        $customer = Person::query()->with('identifiers')->find($job->customer_person_id);
         $data = [
             'title' => 'Předávací protokol',
             'company' => PrintedParty::of(Parties::supplier($company, null)),
             'job' => $job->title,
-            'customer' => $customer instanceof Person ? PrintedParty::ofPerson($customer) : null,
+            'customer' => PrintedParty::ofJobCustomer($job),
             'signed' => Typeset::number($protocol->signed_at->setTimezone($company->timezone->name)->format('j. n. Y')),
             'work' => $protocol->work,
             'reservations' => $protocol->reservations,

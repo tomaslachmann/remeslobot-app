@@ -54,16 +54,15 @@
     text(size: 11pt, fill: muted, data.total_label)
     v(8pt, weak: true)
     text(font: display-font, weight: 800, size: 34pt, tracking: -0.02em, data.sums.payable)
-    // Věty dodává kód (konstanty), ne uživatel, takže bez `as-written`; tečka nesmí viset za pravý okraj (`overhang`).
     for notice in data.notices {
       v(6pt, weak: true)
-      text(size: 10pt, fill: muted, overhang: false, notice)
+      notice-text(notice)
     }
   })
 }
 
 #show: document-page.with(
-  title: data.title + " " + data.number,
+  title: data.title + " – " + data.job,
   author: data.supplier.name,
   running: [#data.title · #as-written(data.job)],
 )

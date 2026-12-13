@@ -2,6 +2,7 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Documents\Pdf\PdfRenderers;
+use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -12,6 +13,7 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
@@ -28,6 +30,8 @@ use Tests\Support\Quotes;
  * |---|---|
  * | nabídka neplátce | titul „Nabídka“, verze, zakázka, dodavatel a zákazník, datum odeslání, „Platí do“, položky, „Cena nabídky“ a věta o neplátci; bez QR, účtu, VS a příloh |
  * | nabídka plátce (golden „payer-net-split“) | cena bez DPH, sazba a základ v položkách, součty „Základ daně“ a „DPH“; bez věty o neplátci |
+ * | firma po odeslání změní plátcovství | PDF drží snímek verze: neplátce dál „Dodavatel není plátcem DPH.“ bez DPH, plátce dál s DPH a „Cena nabídky vč. DPH“ |
+ * | zakázka bez zákazníka, firma se zápisem v rejstříku | sloupec zákazníka chybí, údaj o zápisu je vytištěný |
  * | nabídka bez platnosti | řádek „Platí do“ chybí |
  * | tatáž verze podruhé | tytéž bajty |
  * | koncept, který neodešel | zdroj PDF nevznikne |
@@ -41,10 +45,16 @@ function quotePdfSent(bool $vatPayer, ?QuoteContent $content = null): array
 {
     $company = GoldenDocuments::company($vatPayer);
     $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
-    $id = CompanyActions::run($company, new CreateQuote($job, $content ?? Quotes::content('Pokládka vinylu')))->data['quote_id'];
+    $id = CompanyActions::run($company, new CreateQuote($job, $content ?? quotePdfContent()))->data['quote_id'];
     Quotes::run($company, SendQuote::direct($id, 1));
 
     return [$company, $id];
+}
+
+/** Nabídka na 20 m² po 350 Kč, platná 30 dní po odeslání (platnost je po dni odeslání). */
+function quotePdfContent(): QuoteContent
+{
+    return new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', now()->addDays(30)->format('Y-m-d'));
 }
 
 function quotePdfOf(Company $company, string $quoteId): string
@@ -65,7 +75,8 @@ it('nabídka neplátce: titul, strany, platnost, položky a cena nabídky; bez Q
     $text = quotePdfText($pdf);
 
     expect($text)->toContain('Nabídka', 'VERZE', 'Koupelna Nováková', 'DODAVATEL', 'Hájek podlahy', 'ZÁKAZNÍK', 'Jan Novák', 'Datum odeslání', 'Pokládka vinylu', 'Cena nabídky', 'Dodavatel není plátcem DPH.', 'Strana 1 z 1')
-        ->toContain('Platí do', Poppler::flat(Typeset::number('5. 12. 2026')), Poppler::flat(Typeset::number('7 000 Kč')))
+        ->not->toContain('vč. DPH')
+        ->toContain('Platí do', Poppler::flat(Typeset::number(now()->addDays(30)->format('j. n. Y'))), Poppler::flat(Typeset::number('7 000 Kč')))
         ->not->toContain('QR Platba', 'Variabilní symbol', 'Číslo účtu', 'Základ daně', 'Rekapitulace')
         ->and(Poppler::pages($pdf))->toBe(1)
         ->and(Poppler::run($pdf, 'pdfdetach', '-list'))->toContain('0 embedded files')
@@ -77,7 +88,7 @@ it('nabídka plátce: cena bez DPH, sazba, základ a součty; bez věty o neplá
     [$company, $id] = quotePdfSent(true, $content);
     $text = quotePdfText(quotePdfOf($company, $id));
 
-    expect($text)->toContain('Nabídka', 'CENA BEZ DPH', 'SAZBA', 'ZÁKLAD', 'Základ daně', 'DPH', 'Cena nabídky', 'DIČ CZ12345678')
+    expect($text)->toContain('Nabídka', 'CENA BEZ DPH', 'SAZBA', 'ZÁKLAD', 'Základ daně', 'DPH', 'Cena nabídky vč. DPH', 'DIČ CZ12345678')
         ->not->toContain('Dodavatel není plátcem DPH.', 'Není plátce DPH', 'Variabilní symbol');
 });
 
@@ -86,6 +97,27 @@ it('nabídka bez platnosti nemá řádek „Platí do“', function () {
     [$company, $id] = quotePdfSent(false, $content);
 
     expect(quotePdfText(quotePdfOf($company, $id)))->toContain('Datum odeslání')->not->toContain('Platí do');
+});
+
+it('firma po odeslání změní plátcovství: PDF drží snímek verze, ne živý údaj firmy', function (bool $payerAtSend) {
+    $content = $payerAtSend ? Quotes::fixture(GoldenTotals::all()['payer-net-split']['input']) : null;
+    [$company, $id] = quotePdfSent($payerAtSend, $content);
+    CompanyActions::run($company, new RunStatement('update companies set vat_payer = ? where id = ?', [! $payerAtSend, $company->id]));
+    $text = quotePdfText(quotePdfOf($company, $id));
+
+    expect($text)->when($payerAtSend, fn ($t) => $t->toContain('Základ daně', 'Cena nabídky vč. DPH')->not->toContain('Dodavatel není plátcem DPH.', 'Není plátce DPH'))
+        ->when(! $payerAtSend, fn ($t) => $t->toContain('Dodavatel není plátcem DPH.')->not->toContain('Základ daně', 'vč. DPH'));
+})->with(['plátce se stane neplátcem' => [true], 'neplátce se stane plátcem' => [false]]);
+
+it('zákazník chybí: sloupec zákazníka se nevytiskne; údaj o zápisu v rejstříku dodavatele je na PDF', function () {
+    [$company, $id] = quotePdfSent(false);
+    $entry = 'Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6';
+    CompanyActions::run($company, new RunStatement('update companies set registry_entry = ? where id = ?', [$entry, $company->id]));
+    $source = CompanyContext::run($company->id, fn () => QuotePdf::source(Quote::query()->findOrFail($id)->latestRevision()));
+    $withoutCustomer = new PdfSource($source->template, [...$source->data, 'customer' => null], $source->attachments, $source->createdAt);
+    $text = quotePdfText(app(PdfRenderers::class)->get('typst')->render($withoutCustomer));
+
+    expect($text)->toContain(Poppler::flat($entry), 'DODAVATEL')->not->toContain('ZÁKAZNÍK', 'Jan Novák');
 });
 
 it('tatáž verze dá podruhé tytéž bajty a koncept PDF nemá', function () {
@@ -99,7 +131,7 @@ it('tatáž verze dá podruhé tytéž bajty a koncept PDF nemá', function () {
 
 it('nabídka o 60 položkách se stránkuje jako faktura a cena nabídky je na poslední straně', function () {
     $lines = array_map(fn (int $i) => new QuoteLine("Položka ({$i}) pokládka podlahy", '1.000', Unit::Hour, 10000, 'non_payer', null, 'said'), range(1, 60));
-    [$company, $id] = quotePdfSent(false, new QuoteContent($lines, 'net', '2026-11-05', '2026-12-05'));
+    [$company, $id] = quotePdfSent(false, new QuoteContent($lines, 'net', '2026-11-05', now()->addDays(30)->format('Y-m-d')));
     $pdf = quotePdfOf($company, $id);
     $pages = array_map(fn (int $page) => quotePdfText($pdf, $page), range(1, Poppler::pages($pdf)));
     $text = implode(' ', $pages);
@@ -112,7 +144,7 @@ it('nabídka o 60 položkách se stránkuje jako faktura a cena nabídky je na p
 
 it('žádný text nepřesáhne boční okraje 50 pt', function () {
     $name = str_repeat('nanášení', 12).'konec';
-    $content = new QuoteContent([new QuoteLine("Viz https://www.example.cz/{$name} a fotky", '2.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+    $content = new QuoteContent([new QuoteLine("Viz https://www.example.cz/{$name} a fotky", '2.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', now()->addDays(30)->format('Y-m-d'));
     [$company, $id] = quotePdfSent(false, $content);
     $pdf = quotePdfOf($company, $id);
     $words = array_merge(...array_map(fn (int $page) => Poppler::words($pdf, $page), range(1, Poppler::pages($pdf))));
@@ -127,7 +159,7 @@ it('vzorky PDF nabídek do storage/app/pdf-samples', function () {
     $samples = [
         'nabidka-neplatce' => quotePdfSent(false),
         'nabidka-platce' => quotePdfSent(true, Quotes::fixture(GoldenTotals::all()['payer-net-split']['input'])),
-        'nabidka-40-polozek' => quotePdfSent(false, new QuoteContent($lines, 'net', '2026-11-05', '2026-12-05')),
+        'nabidka-40-polozek' => quotePdfSent(false, new QuoteContent($lines, 'net', '2026-11-05', now()->addDays(30)->format('Y-m-d'))),
     ];
     File::ensureDirectoryExists(storage_path('app/pdf-samples'));
     foreach ($samples as $name => [$company, $id]) {

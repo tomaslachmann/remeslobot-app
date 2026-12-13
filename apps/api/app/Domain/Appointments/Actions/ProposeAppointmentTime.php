@@ -103,6 +103,8 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
     public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false, bool $alreadyAgreed = false, ?Party $chooser = null): array
     {
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
+        // Zapsaný původ podle toho, kdo čas vybral (#1615); stav je z přechodu.
+        $proposer = $proposer->chosenBy($context->actor);
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
         $offered = app(OfferedTimes::class);

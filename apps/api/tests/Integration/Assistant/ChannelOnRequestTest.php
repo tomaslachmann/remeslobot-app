@@ -14,6 +14,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -226,7 +227,8 @@ it('řemeslník píše e-mailem člověku, který ještě nenapsal (#1926): kart
     $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($jana));
 
     expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(Turns::outbound($scene->company, $room))->toBe([['channel' => 'email', 'body' => 'Přijdu později.']]);
+        // První zpráva nese podpis už na kartě (#1591, `DraftSignOffTest`).
+        ->and(Turns::outbound($scene->company, $room))->toBe([['channel' => 'email', 'body' => "Přijdu později.\n\n".DB::connection(Connections::OWNER)->table('users')->where('id', $scene->workerId)->value('name').', Hájek podlahy']]);
 });
 
 it('kanál z karty při schválení přestal jít: zpráva jím neodejde ani jinudy a karta skončí nezdarem', function () {

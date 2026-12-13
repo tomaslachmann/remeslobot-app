@@ -220,6 +220,9 @@ function approvedActionClasses(): array
         // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,
+        // Stížnost příjemce u poskytovatele (#1594, review): signál poskytovatele, zapisuje jen systém z ověřeného webhooku
+        // jako doručenku (`RecordDispatch`); jiného aktéra akce odmítne (`system_required`).
+        'App\Domain\People\Actions\RecordIdentifierComplaint' => $untilGranted,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,

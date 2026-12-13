@@ -23,7 +23,7 @@
         @endforeach
         {{-- Nabídky (#274): obsah poslední odeslané verze, dotaz a přijetí. Formuláře jdou POST bez `action`
              na tutéž adresu, token v HTML není (ADR 0047). Přijetí nese verzi, kterou stránka ukázala, a je jeden
-             krok bez kódu (ADR 0005). --}}
+             krok bez kódu (ADR 0005). PDF zobrazené verze (#2009) je dotaz na tutéž adresu jako u dokladu; bez hotového PDF se neukáže nic. --}}
         @foreach ($page->quotes as $quote)
             <section>
                 <h2>{{ __('portal.quote.title') }}</h2>
@@ -38,6 +38,9 @@
                 @endif
                 @if ($quote->state !== null)
                     <p>{{ __('portal.quote.state.'.$quote->state) }}</p>
+                @endif
+                @if ($quote->pdfReady)
+                    <p><a href="?pdf={{ $quote->revisionId }}" download>{{ __('portal.document.pdf') }}</a></p>
                 @endif
                 @if ($quote->acceptKey !== null)
                     <form method="post">

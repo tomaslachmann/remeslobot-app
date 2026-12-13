@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -126,16 +127,18 @@ it('bez člověka místnosti platí jen dohody pro všechny a věta podstrčená
 
 it('nástroj nabízí druh mezi tvrzeními a kontrola ví, že dohoda podepře jen svou cenu a lhůtu, ne slevu, termín, dostupnost ani slib, a neprozradí ji', function () {
     $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
-    $agreement = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['agreement']));
+    // Společná větev `{kind, id}` (#1965): vlastní větev by přetáhla rozpočet strict schémat režimu customer.
+    $agreement = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => in_array('agreement', $kind['properties']['kind']['enum'], true)));
 
     expect($agreement)->toHaveCount(1)
-        ->and($agreement[0]['required'])->toBe(['kind', 'agreement_id'])
+        ->and($agreement[0]['required'])->toBe(['kind', 'id'])
         ->and($agreement[0]['additionalProperties'])->toBeFalse()
+        ->and(app(ClaimKinds::class)->internalClaim(['kind' => 'agreement', 'id' => 'dohoda']))->toBe(['kind' => 'agreement', 'agreement_id' => 'dohoda'])
         ->and((new CustomerReplyCheck)->instructions())->toContain('Tvrzení agreement')->toContain('Podpírá i cenu a lhůtu, ale jen tu, kterou sentence sama obsahuje')
         ->toContain('Cena nebo lhůta, která v sentence není, je jiná než v sentence nebo patří k jiné práci, než o které sentence mluví, je nález')
         ->toContain('Slevu, konkrétní termín (den nebo čas), dostupnost ani slib nad rámec sentence nepodpírá, slevu ani když je v sentence')
         ->toContain('slib konkrétního kroku řemeslníka (že se ozve, zavolá, napíše, potvrdí) potřebuje oporu')
         ->toContain('Prozrazení znění nebo důvodu takové interní dohody zákazníkovi je nález')
-        ->and($agreement[0]['properties']['agreement_id']['description'])->toContain('Cenu a lhůtu dokládá jen tu, kterou věta dohody sama obsahuje')
+        ->and($agreement[0]['properties']['id']['description'])->toContain('agreement: id dohody s řemeslníkem z kontextu')->toContain('Cenu a lhůtu dokládá jen tu, kterou věta dohody sama obsahuje')
         ->toContain('Slevu, konkrétní termín, dostupnost ani slib nad rámec věty dohody nedokládá');
 });

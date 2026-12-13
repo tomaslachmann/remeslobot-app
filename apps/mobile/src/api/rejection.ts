@@ -3,6 +3,25 @@ import type { components } from '@remeslobot/contracts';
 /** Tělo odmítnutí podle kontraktu (409, 422, 429): `code`, `message`, u 429 `retry_after`. */
 type ServerRejection = components['schemas']['Rejection'];
 
+/**
+ * Kód odmítnutí, podle kterého aplikace jedná, z výčtu kontraktu (#1979). S `code` se porovnává
+ * jen přes {@link isCode} a mapy podle kódu mají tenhle klíč, takže překlep nebo přejmenování
+ * na serveru shodí kontrolu typů. Server může poslat i jiný kód: `code` zůstává řetězec.
+ */
+export type RejectionCode = components['schemas']['RejectionCode'];
+
+/** Je kód odmítnutí ten očekávaný? Neznámý kód od novějšího serveru je prostě `false`. */
+export function isCode<Code extends RejectionCode>(code: string | null | undefined, expected: Code): code is Code {
+  return code === expected;
+}
+
+/** Hodnota z mapy podle kódu odmítnutí; kód, který mapa nezná (i neznámý ze serveru), dá `undefined`. */
+export function byCode<Value>(values: Readonly<Partial<Record<RejectionCode, Value>>>, code: string | null | undefined): Value | undefined {
+  const byAnyCode: Readonly<Partial<Record<string, Value>>> = values;
+
+  return code == null ? undefined : byAnyCode[code];
+}
+
 /** Odmítnutí z API: stálý strojový `code` a text pro člověka od serveru. */
 export type Rejection = {
   code: ServerRejection['code'] | null;

@@ -9573,7 +9573,7 @@
                 "properties": {
                     "code": {
                         "type": "string",
-                        "description": "St\u00e1l\u00fd strojov\u00fd k\u00f3d d\u016fvodu."
+                        "description": "St\u00e1l\u00fd strojov\u00fd k\u00f3d d\u016fvodu. K\u00f3dy, podle kter\u00fdch aplikace jedn\u00e1, vypisuje `RejectionCode`; jin\u00fd k\u00f3d aplikace snese a uk\u00e1\u017ee `message`."
                     },
                     "message": {
                         "type": "string",
@@ -9592,6 +9592,21 @@
                     "message"
                 ],
                 "title": "Rejection"
+            },
+            "RejectionCode": {
+                "type": "string",
+                "description": "K\u00f3dy odm\u00edtnut\u00ed, podle kter\u00fdch aplikace jedn\u00e1 (`Rejection.code`). V\u00fd\u010det je otev\u0159en\u00fd: server m\u016f\u017ee poslat i jin\u00fd k\u00f3d.",
+                "enum": [
+                    "consents_required",
+                    "consents_outdated",
+                    "device_taken",
+                    "signing_key_exists",
+                    "room_already_assigned",
+                    "unreachable_channel",
+                    "not_queued",
+                    "already_dispatched"
+                ],
+                "title": "RejectionCode"
             },
             "ReplyMode": {
                 "type": "string",

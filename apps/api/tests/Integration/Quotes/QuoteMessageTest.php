@@ -5,7 +5,10 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
@@ -18,6 +21,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
+use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
@@ -57,6 +61,7 @@ use Tests\Support\Quotes;
  * | podpis v noci | verze odeslaná hned, zpráva počká na ráno; věta řekne kdy |
  * | podpis v noci posledního dne platnosti | zpráva platí do konce dne, ráno se stáhne (`past_valid_until`), věta řekne, že odkaz neodešel |
  * | podpis v noci, pak řemeslník nabídku stáhne (#1541) | zpráva čekající na ráno se stáhne (`quote_withdrawn`), ráno zákazníkovi nic neodejde |
+ * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
  */
 
 uses(CleanDatabase::class);
@@ -230,4 +235,18 @@ it('podpis v noci a pak stažení nabídky: zpráva čekající na ráno se stá
 
     expect(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::WITHDRAWN)
         ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(WithdrawQuote::MESSAGE_WITHDRAWN);
+});
+
+it('podpis v noci a pak ztracená zakázka: nabídka je odmítnutá a zpráva čekající na ráno se stáhne', function () {
+    Outbound::at('2026-11-23 22:30');
+    ($this->approve)(($this->card)());
+    [$queued] = InvoiceMessages::sent($this->company);
+    $job = Quotes::load($this->company, $this->quote)->job_id;
+    Outbound::at('2026-11-23 23:00');
+
+    expect(Jobs::run($this->company, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($this->company, $job)->version, CloseReason::CustomerRejected))->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::DECLINED)
+        ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(DeclineQuotesOfLostJob::MESSAGE_WITHDRAWN);
 });

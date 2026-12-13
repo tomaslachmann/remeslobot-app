@@ -31,9 +31,9 @@ use LogicException;
  * „Odpovědí v rozhovoru (Recommended)“: „Na jasné ‚ano‘ zákazníka Bára termín potvrdí. Smí to jen u času, který
  * řemeslník sám schválil. Řemeslník dostane zprávu, že je domluveno.“). Jestli zákazník souhlasí, posoudí model
  * (ADR 0041). Kód hlídá hranici: termín zákazníka místnosti tahu ve firmě tahu, který čeká na zákazníka, začíná
- * v `starts_at` (čas, ke kterému zákazník řekl ano) a jehož čas navrhl řemeslník; potvrdí ho akce
- * {@see AcceptOfferedTime} ve verzi, kterou nástroj ověřil. Podržení čekající na řemeslníka ani čas, který řemeslník
- * neschválil, nepotvrdí. Zákazníka ani místnost argument neurčuje.
+ * v `starts_at` (čas, ke kterému zákazník řekl ano) a jehož čas navrhl řemeslník, nebo s platnou dohodou o termínech
+ * vybrala Bára (#1615); potvrdí ho akce {@see AcceptOfferedTime} ve verzi, kterou nástroj ověřil. Podržení čekající na
+ * řemeslníka ani čas, který řemeslník neschválil, bez dohody nepotvrdí. Zákazníka ani místnost argument neurčuje.
  *
  * Řemeslník dostane zprávu {@see TurnNotice} se stejným textem jako po potvrzení zákazníkem přes odkaz
  * ({@see AppointmentAgreed::noticeText()}); s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem, druhá nevznikne.
@@ -50,7 +50,7 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 {
     public const string NAME = 'confirm_offered_time';
 
-    private const string DESCRIPTION = 'Zavolej, když zákazník jasně řekl ano času, který mu řemeslník nabídl a který teď čeká na zákazníka (třeba čas, který jsi mu nabídla po potvrzení řemeslníka). '
+    private const string DESCRIPTION = 'Zavolej, když zákazník jasně řekl ano času, který teď čeká na zákazníka: času, který mu nabídl řemeslník (třeba čas, který jsi mu nabídla po potvrzení řemeslníka), nebo času, který jsi mu sama nabídla, když ti to dohoda o termínech dovoluje. '
         .'Termín za zákazníka potvrdíš, je pak domluvený a řemeslník dostane zprávu. '
         .'Když zákazník váhá, ptá se, chce jiný čas, nebo souhlas není jasný, nevolej ho. Podržení, které čeká na řemeslníka, tím nepotvrdíš.';
 

@@ -19,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -191,6 +192,19 @@ it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
 
     expect(FollowUpTurns::cards($company))->toHaveCount(1)
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Slevu dostanete.')
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('5: sleva vedle domluveného termínu jde na kartu: známý údaj slevu nepřebije (#1990)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $company = $this->scene->company;
+    $room = relayAnswered($this->scene, FollowUpTurns::DISCOUNT);
+    $agreed = $this->scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 14:00'));
+    BlindFake::knows($agreed, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details');
+
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Slevu dostanete, přijedeme {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $agreed], RELAY_DISCOUNT]), ReplyTurns::checkPasses()]);
+
+    expect(FollowUpTurns::cards($company))->toHaveCount(1)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 

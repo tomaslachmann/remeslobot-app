@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -30,7 +32,7 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | domluvený termín bez dohody | odejde hned, bez karty a bez oznámení; na třídu termínu se brána neptá |
  * | čas, který čeká na odpověď zákazníka | dál karta (`SlotAppointmentClaimTest`, práce o víc částech) |
- * | domluvený termín vedle nové ceny | cena rozhodne: karta |
+ * | domluvený termín vedle nové ceny nebo volného času | rozhodne nový údaj (povolení v rozsahu zákazníka): karta |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -82,16 +84,20 @@ it('domluvený termín zopakuje Bára sama: bez dohody odejde hned, bez karty a 
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Pan Novák přijede '.KFR_AGREED_PHRASE.'.']);
 });
 
-it('domluvený termín vedle nové ceny: o odpovědi rozhodne cena a jde na kartu', function () {
+it('domluvený termín vedle nového údaje: o odpovědi rozhodne nový údaj v rozsahu zákazníka a jde na kartu', function (Closure $claim, string $type) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = kfrAgreed($scene);
-    FakeModel::swap([ReplyTurns::call('Přijedeme {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'appointment', 'appointment_id' => $id], PriceList::replyClaim($scene->company, $scene->tradesman())]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Přijedeme {claim:1}, a navíc {claim:2}.', [['kind' => 'appointment', 'appointment_id' => $id], $claim($scene)]), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:propose')
-        ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)->not->toContain(AppointmentClaim::class)
+        ->and(array_values(array_unique(GrantedAreas::$asked)))->toBe([$type])
+        ->and(GrantedAreas::$scopes)->each->toBe($scene->customerId)
         ->and(kfrReplyCards($scene->company))->toBe([[$room, ProposalStatus::Pending->value]])
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
-});
+})->with([
+    'cena z ceníku' => [fn () => fn (Appointments $scene): array => PriceList::replyClaim($scene->company, $scene->tradesman()), PriceClaim::class],
+    'volný čas' => [fn () => fn (Appointments $scene): array => ['kind' => 'slot', 'slot_id' => app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots[1]->id], SlotClaim::class],
+]);

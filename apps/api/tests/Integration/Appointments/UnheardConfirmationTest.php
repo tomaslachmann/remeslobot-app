@@ -322,7 +322,7 @@ it('tah bez vstupů fakt nedostane, tah se vstupem ano', function () {
 it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se počítá a další tah fakt nedostane', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id, PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id, $price = PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'approve']);
@@ -332,7 +332,7 @@ it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se
     $after = customerTurn($this->scene, 'Díky.', [ReplyTurns::call('Rádo se stalo.'), ReplyTurns::checkPasses()]);
 
     expect(toldReply($this->scene)->proposal_id)->toBe($card->id)
-        ->and(toldReply($this->scene)->claims)->toContain(['kind' => 'appointment', 'appointment_id' => $id])
+        ->and(toldReply($this->scene)->claims)->toBe([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 
@@ -381,12 +381,12 @@ it('čekající karta s tvrzením: fakt se nenabízí a pojistka nejde; po zamí
 it('karta s id termínu velkými písmeny se uloží malými a počítá se jako čekající', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     GrantedAreas::install();
-    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies(Str::upper($id), PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies(Str::upper($id), $price = PriceList::replyClaim($this->scene->company, $this->scene->tradesman())));
     $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
 
     $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
 
-    expect($card->payload['command']['input']['reply']['claims'])->toContain(['kind' => 'appointment', 'appointment_id' => $id])
+    expect($card->payload['command']['input']['reply']['claims'])->toBe([['kind' => 'appointment', 'appointment_id' => $id], $price])
         ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
 });
 

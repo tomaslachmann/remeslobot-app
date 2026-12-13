@@ -157,9 +157,8 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu). Zadržené předání ({@see withheld()}) rozhoduje samo. Údaj, který zákazník zná
-     * ({@see KnownToCustomer}, #1990), nerozhoduje: odpověď jen se známými údaji odejde sama. Podle druhu se nevětví.
+     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
+     * jen údaje, které zákazník zná ({@see KnownToCustomer}, #1990: odejde sama). Zadržené předání rozhoduje samo.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */

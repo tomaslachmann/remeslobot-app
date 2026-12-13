@@ -139,7 +139,7 @@ it('zákazník „mluvím jen já“: částka nabídky jde na kartu, složená 
     expect(Turns::steps($company))->toContain('gate_decision:propose')
         ->and($model->remaining())->toBe(1)
         ->and($payload['command']['input']['reply']['text'])->toBe('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.')
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->not->toContain('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.');
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('s povolením odejde částka a platnost sama a kontrola vidí oporu z odeslané verze', function () {

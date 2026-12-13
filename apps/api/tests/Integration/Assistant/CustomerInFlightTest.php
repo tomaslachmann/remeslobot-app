@@ -9,11 +9,20 @@ use App\Domain\Assistant\Modes\Customer\InFlight\AnswersToRelay;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
+use App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -21,6 +30,8 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -70,6 +81,42 @@ function inFlightSecondCard(mixed $test, string $room, string $first): string
     return Proposals::id(Proposals::send($test->company, Proposals::make('question', ['kind' => 'text', 'text' => IN_FLIGHT_SECOND, 'options' => ['Ano', 'Ne']], $room, key: 'in-flight-second', turnId: $turnId)));
 }
 
+/** Volání `skip_customer_reply` s důvodem `$reason`. */
+function inFlightSkip(string $reason = SkipCustomerReplyTool::ALREADY_SENT): Reply
+{
+    return Reply::withToolCall(SkipCustomerReplyTool::NAME, ['reason' => $reason], id: 'call_skip');
+}
+
+/**
+ * Dvě karty z jednoho tahu zákazníka, odpovědi na obě a navazující tah první, který obě pošle jednou zprávou; druhý tah
+ * skončí `skip_customer_reply` s důvodem `$reason`. Vrátí joby obou tahů a model druhého.
+ *
+ * @return array{RunFollowUpTurn, RunFollowUpTurn, FakeModel}
+ */
+function inFlightMerged(mixed $test, string $room, string $reason = SkipCustomerReplyTool::ALREADY_SENT): array
+{
+    $first = CardAnswers::ask($test->company, $room);
+    $second = inFlightSecondCard($test, $room, $first);
+    CardAnswers::answer($test->scene, $first, ['text' => IN_FLIGHT_WORDS_A]);
+    CardAnswers::answer($test->scene, $second, ['text' => IN_FLIGHT_WORDS_B]);
+    [$jobA, $jobB] = inFlightJobs();
+    FollowUpTurns::run($jobA, [ReplyTurns::call(IN_FLIGHT_MERGED), ReplyTurns::checkPasses()]);
+
+    return [$jobA, $jobB, FollowUpTurns::run($jobB, [inFlightSkip($reason), Reply::withText('Tohle se už nezavolá.')])];
+}
+
+/** Spojená zpráva v místnosti `$room`. */
+function inFlightMergedMessage(mixed $test, string $room): RoomMessage
+{
+    return CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('body', IN_FLIGHT_MERGED)->sole());
+}
+
+/** @return list<array<string, mixed>> předání řemeslníkovi z tahu `$turnId` */
+function inFlightHandoffs(mixed $test, string $turnId): array
+{
+    return array_values(array_filter(Turns::handoffs($test->company), fn (array $handoff) => $handoff['turn_id'] === $turnId));
+}
+
 /** @return list<RunFollowUpTurn> */
 function inFlightJobs(): array
 {
@@ -81,12 +128,13 @@ it('navazující tah vidí odpověď z druhé karty, pošle obě jednou zprávou
     $first = CardAnswers::ask($this->company, $room);
     $second = inFlightSecondCard($this, $room, $first);
     $before = FollowUpTurns::outbound($this->company, $room);
+    $handoffs = Turns::handoffs($this->company);
 
     CardAnswers::answer($this->scene, $first, ['text' => IN_FLIGHT_WORDS_A]);
     CardAnswers::answer($this->scene, $second, ['text' => IN_FLIGHT_WORDS_B]);
     [$jobA, $jobB] = inFlightJobs();
     $modelA = FollowUpTurns::run($jobA, [ReplyTurns::call(IN_FLIGHT_MERGED), ReplyTurns::checkPasses()]);
-    $modelB = FollowUpTurns::run($jobB, [Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
+    $modelB = FollowUpTurns::run($jobB, [inFlightSkip(), Reply::withText('Tohle se už nezavolá.')]);
 
     $relay = inFlightOf(FollowUpTurns::turnPrompt($modelA))['answers_to_relay'];
     expect([$jobA->proposalId, $jobB->proposalId])->toBe([$first, $second])
@@ -96,7 +144,9 @@ it('navazující tah vidí odpověď z druhé karty, pošle obě jednou zprávou
         // Druhý tah: první už skončil a svou kartu má jako vstup, takže nic nečeká; spojenou zprávu má v historii.
         ->and(inFlightOf(FollowUpTurns::turnPrompt($modelB)))->toBeNull()
         ->and(array_column(Turns::roomHistoryOf(FollowUpTurns::turnPrompt($modelB)), 'body'))->toContain(IN_FLIGHT_MERGED)
-        ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, IN_FLIGHT_MERGED]);
+        ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, IN_FLIGHT_MERGED])
+        ->and(ReplyTurns::results($modelB))->toBe([[SkipCustomerReplyTool::SKIPPED, false]])
+        ->and(Turns::handoffs($this->company))->toHaveCount(count($handoffs));
 });
 
 it('běžný tah vidí, co zákazníkovi odešlo po jeho zprávě, i odpověď, kterou ještě nikdo nepředal', function () {
@@ -107,12 +157,14 @@ it('běžný tah vidí, co zákazníkovi odešlo po jeho zprávě, i odpověď, 
 
     CardAnswers::answer($this->scene, $first, ['text' => IN_FLIGHT_WORDS_A]);
     FollowUpTurns::run(inFlightJobs()[0], [ReplyTurns::call(CardAnswers::REPLY), ReplyTurns::checkPasses()]);
+    Rooms::sms($this->company, '+420602111222', 'A ještě: kolik to bude stát?');
     CardAnswers::answer($this->scene, $second, ['text' => IN_FLIGHT_WORDS_B]);
     $model = FakeModel::swap([ReplyTurns::call('Termín ověřím.'), ReplyTurns::checkPasses()]);
     Turns::run($this->company, $room);
     $prompt = FollowUpTurns::turnPrompt($model);
     $inFlight = inFlightOf($prompt);
 
+    // Za prvním vstupem tahu jen odchozí zprávy; druhá zpráva zákazníka je vstup, ne „mezitím odešlo“.
     expect(array_column($inFlight['sent_meanwhile'], 'body'))->toBe([CardAnswers::REPLY])
         ->and(array_column(Turns::roomHistoryOf($prompt), 'body'))->not->toContain(CardAnswers::REPLY)
         ->and(array_column($inFlight['answers_to_relay'], 'id'))->toBe([$second]);
@@ -142,6 +194,36 @@ it('nepředá kartu, kterou zákazníkovi nepředává ani její navazující ta
 
         return $id;
     }],
+    'karta jiného zákazníka' => [function (mixed $test, string $room): string {
+        $id = CardAnswers::ask($test->company, FollowUpTurns::room($test->company, '+420602333444'));
+        CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
+
+        return $id;
+    }],
+    // Zákazníkovi nepíše nikdo, takže se mu nic nepředá ani spolu s jinou zprávou.
+    'tichý zákazník' => [function (mixed $test, string $room): string {
+        $id = CardAnswers::ask($test->company, $room);
+        Outbound::silent($test->company, (string) CompanyContext::run($test->company->id, fn () => RoomCustomer::of($room)));
+        CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
+
+        return $id;
+    }],
+    // Karta s příkazem se předá až po jeho provedení; do té doby výsledek nemá (#1073).
+    'vyřízení ještě neproběhlo' => [function (mixed $test, string $room): string {
+        $id = CardAnswers::ask($test->company, $room);
+        CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $id)->update(['outcome' => null, 'settled_at' => null]);
+
+        return $id;
+    }],
+    // Příkaz neprošel: slova řemeslníka nic nedokládají, stejně jako v podkladech kontroly (#1989).
+    'příkaz neprošel' => [function (mixed $test, string $room): string {
+        $id = CardAnswers::ask($test->company, $room);
+        CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $id)->update(['outcome' => 'failed']);
+
+        return $id;
+    }],
     'navazující tah už skončil' => [function (mixed $test, string $room): string {
         $id = CardAnswers::ask($test->company, $room);
         CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
@@ -159,3 +241,72 @@ it('bez ničeho na cestě kontext tahu nic nepřidá', function () {
 
     expect(FollowUpTurns::turnPrompt($model)->system)->not->toContain(IN_FLIGHT_HEADING);
 });
+
+it('vidí odpověď z karty místnosti, která se k zákazníkovi přiřadila', function () {
+    $room = FollowUpTurns::room($this->company);
+    $other = (string) Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'first', 'Dobrý den, píšu z jiného čísla.', conversationKey: 'other'))->roomId;
+    $card = CardAnswers::ask($this->company, $other);
+    $person = (string) CompanyContext::run($this->company->id, fn () => RoomCustomer::of($room));
+    expect(CompanyActions::run($this->company, new AssignRoom($other, $person))->ok())->toBeTrue();
+    CardAnswers::answer($this->scene, $card, ['text' => IN_FLIGHT_WORDS_A]);
+    Rooms::sms($this->company, '+420602111222', 'A kdy přijedete?');
+
+    $model = FakeModel::swap([ReplyTurns::call('Termín ověřím.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $room);
+
+    expect(array_column(inFlightOf(FollowUpTurns::turnPrompt($model))['answers_to_relay'] ?? [], 'id'))->toBe([$card]);
+});
+
+it('„už odešlo“ bez zprávy od odpovědi řemeslníka neprojde a Bára mu odpoví', function () {
+    $room = FollowUpTurns::room($this->company);
+    $card = CardAnswers::ask($this->company, $room);
+    CardAnswers::answer($this->scene, $card, ['text' => IN_FLIGHT_WORDS_A]);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [inFlightSkip(), ReplyTurns::call(CardAnswers::REPLY), ReplyTurns::checkPasses()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([SkipCustomerReplyTool::NOT_SENT, true])
+        ->and(FollowUpTurns::outbound($this->company, $room))->toContain(CardAnswers::REPLY)
+        ->and(inFlightHandoffs($this, FollowUpTurns::turns($this->company)[0]->id))->toBe([]);
+});
+
+it('spojená zpráva nedošla: řemeslník dostane předání i ke kartě, jejíž tah skončil „už odešlo“', function (Closure $drop) {
+    $room = FollowUpTurns::room($this->company);
+    inFlightMerged($this, $room);
+    [$turnA, $turnB] = FollowUpTurns::turns($this->company);
+
+    $drop($this, inFlightMergedMessage($this, $room), $turnA->id);
+    Turns::drainEvents();
+
+    expect(inFlightHandoffs($this, $turnB->id))->toHaveCount(1)
+        ->and(inFlightHandoffs($this, $turnB->id)[0]['payload'])->toMatchArray(['customer_notified' => false]);
+})->with([
+    'řemeslník ji vzal zpět' => [fn (mixed $test, RoomMessage $message) => expect(Outbound::undo($test->company, $message->id)->ok())->toBeTrue()],
+    'dispečer ji stáhl' => [fn (mixed $test, RoomMessage $message, string $turnA) => expect(CompanyActions::run($test->company, new WithdrawTurnReplies($message->room_id, $turnA))->data['withdrawn_count'] ?? null)->toBe(1)],
+    'nedoručila se' => [function (mixed $test, RoomMessage $message) {
+        DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['status' => OutboundStatus::Sent->value]);
+        expect(CompanyActions::run($test->company, new RecordDispatch($message->id, $message->attempt, OutboundStatus::Failed, reason: 'rejected'), "test:{$message->id}:failed")->data['applied'] ?? null)->toBeTrue();
+    }],
+]);
+
+it('předání po nedoručení nevznikne, když řemeslník psát nechtěl nebo odpověď nese jiná platná zpráva', function (string $reason, bool $another) {
+    $room = FollowUpTurns::room($this->company);
+    inFlightMerged($this, $room, $reason);
+    [, $turnB] = FollowUpTurns::turns($this->company);
+    if ($another) {
+        // Zákazníkovi od odpovědi došla ještě jiná zpráva.
+        DB::connection(Connections::OWNER)->table('room_messages')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'room_id' => $room, 'direction' => 'outbound',
+            'author_kind' => 'assistant', 'channel' => 'sms', 'body' => 'Ještě jedna zpráva.', 'status' => OutboundStatus::Delivered->value,
+            'initiated_by' => 'reply', 'dispatch_after' => now()->subMinute(), 'local_date' => now()->toDateString(), 'send_window' => 'company',
+            'dispatched_room_id' => $room,
+        ]);
+    }
+
+    expect(Outbound::undo($this->company, inFlightMergedMessage($this, $room)->id)->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(inFlightHandoffs($this, $turnB->id))->toBe([]);
+})->with([
+    'řemeslník psát nechtěl' => [SkipCustomerReplyTool::DECLINED, false],
+    'odpověď nese jiná platná zpráva' => [SkipCustomerReplyTool::ALREADY_SENT, true],
+]);

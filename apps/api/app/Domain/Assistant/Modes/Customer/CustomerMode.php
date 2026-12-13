@@ -7,22 +7,18 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
+use App\Domain\Assistant\Modes\Customer\Context\CustomerContext;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
-use App\Domain\Assistant\Modes\Customer\InFlight\CustomerInFlight;
 use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
-use App\Domain\Assistant\Script\Script;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
@@ -35,7 +31,6 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -58,10 +53,7 @@ use Closure;
  */
 final readonly class CustomerMode implements RemembersToolResults
 {
-    private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
-
     public function __construct(
-        private CustomerOutbox $outbox,
         private CustomerDelivery $delivery,
         private ReplyCustomerTool $reply,
         private SkipCustomerReplyTool $skip,
@@ -151,28 +143,10 @@ final readonly class CustomerMode implements RemembersToolResults
         return (string) file_get_contents(__DIR__.'/instructions.md');
     }
 
-    /**
-     * Za firmou scénář (návrh §1.2, §2.2); bere se z kontejneru až tady, registr režimů je singleton.
-     * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
-     * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
-     * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041). Za ní pokyny kanálu odpovědi
-     * ({@see ChannelInstructionsRegistry}, #1036), mimo cachovaný prefix sdílený všemi kanály.
-     *
-     * Před scénářem dohody pro všechny zákazníky, před subjektem jen pro tohoto ({@see CustomerAgreements}, #1220), za ním co mu právě odchází ({@see CustomerInFlight}, #1993).
-     */
+    /** Kontext režimu skládá {@see CustomerContext}; bere se z kontejneru až tady, registr režimů je singleton. */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
-        $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
-        $channel = app(ChannelInstructionsRegistry::class)->for($this->outbox->writtenReplyChannel($turn->subjectId, $inputs->last()->id));
-        [$everyone, $customer] = app(CustomerAgreements::class)->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());
-
-        return new ModeContext(
-            // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
-            company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
-            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $channel, $customer], 'is_string')),
-            afterSubject: array_filter([app(CustomerInFlight::class)->of($turn, $inputs)], 'is_string'),
-        );
+        return app(CustomerContext::class)->of($turn, $inputs);
     }
 
     /**
@@ -246,7 +220,8 @@ final readonly class CustomerMode implements RemembersToolResults
     }
 
     /**
-     * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
+     * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá
+     * model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
      * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see ForcedAnswer::forcesAnswer()}).
      */
     public function finish(TurnEnd $end): TurnFinish

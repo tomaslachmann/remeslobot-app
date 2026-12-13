@@ -19,6 +19,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
 use LogicException;
@@ -125,6 +126,18 @@ final readonly class CustomerOutbox
     {
         return RoomMessage::query()->where('reply_to_id', $inputId)->where('direction', MessageDirection::Outbound)
             ->where('status', OutboundStatus::Withdrawn)->where('id', '>', $afterId)->exists();
+    }
+
+    /**
+     * Odešla nebo odchází zákazníkovi v místnosti `$roomId` od `$since` nějaká zpráva, která neskončila jako stažená,
+     * nedoručená ani vzatá zpět ({@see OutboundStatus::dropped()})? Navazující tah podle ní smí mlčet, protože odpověď
+     * řemeslníka už nesla jiná zpráva (#1993). Čte ve firmě z `CompanyContext::run()` volajícího.
+     */
+    public function sentSince(string $roomId, CarbonInterface $since): bool
+    {
+        return RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)
+            ->whereNotIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::dropped()))
+            ->where('created_at', '>=', $since->toImmutable()->utc()->format('Y-m-d H:i:s.uP'))->exists();
     }
 
     /**

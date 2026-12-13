@@ -20,6 +20,7 @@ use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -28,7 +29,7 @@ use Tests\Support\CleanDatabase;
 
 /*
  * Proveď a oznam skládá výsledek nástroje znovu, s oznámením řemeslníkovi jako návrhem: nic dalšího se cestou
- * neztratí, ani šablona zákazníkovi s tvrzeními a klíčem (#227), ani věta do rozhovoru (#1171).
+ * neztratí, ani šablona zákazníkovi s tvrzeními, klíčem (#227) a odkazem (#1962), ani věta do rozhovoru (#1171).
  */
 
 uses(CleanDatabase::class);
@@ -43,6 +44,7 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
         touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona',
         templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))],
         templateKey: 'klíč', conversationNote: 'Věta do rozhovoru.', replaysInputOnly: true,
+        templateLink: new MessageLinkRef('portal', 'odkaz'),
     );
     app()->instance('test.notified_tool', new class($outcome) implements Free, TurnTool
     {

@@ -71,6 +71,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             template: $outcome->template,
             templateClaims: $outcome->templateClaims,
             templateKey: $outcome->templateKey,
+            templateLink: $outcome->templateLink,
             pendingNotice: $pending,
             conversationNote: $outcome->conversationNote,
             replaysInputOnly: $outcome->replaysInputOnly,

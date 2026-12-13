@@ -7,6 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Company\Company;
 use App\Domain\Documents\VatModes\VatMode;
@@ -37,9 +38,10 @@ use Illuminate\Support\Str;
  * Bára dostane radu zjistit stav přes `get_job_details` (#1668, pravidlo průchodu nástroji z #1492). Rada je pro
  * neznámou, cizí i neplatnou nabídku stejná, o cizí nabídce nic neprozradí.
  *
- * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
+ * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“. Oporu ale dá jen
+ * nabídka, kterou zákazník dostal, takže je to vždy známý údaj ({@see known()}, #1990) a o odpovědi třída nerozhoduje.
  */
-final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
+final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'quote';
 
@@ -95,6 +97,12 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Sin
         $until = $quote->state === Quote::SENT ? $revision->validUntil() : null;
 
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
+    }
+
+    /** Oporu dá jen odeslaná nebo schválená nabídka: zákazník ji dostal (zakladatel 13. 12. 2026: „Zopakuje sama“). */
+    public function known(array $claim, array $support): bool
+    {
+        return true;
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

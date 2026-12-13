@@ -35,6 +35,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
@@ -43,8 +44,9 @@ use Tests\Support\Rooms;
 
 /*
  * Tvrzení `quote` a `handoff.quote_id` přes šev tahu s fake modelem (#634, návrh §2.2). Částku a platnost
- * do věty skládá kód z poslední odeslané verze nabídky zákazníka místnosti. Zakladatel 7. 11. 2026: „Bez
- * ceny a termínu sama (Recommended)“: cena jde na kartu, s povolením oblasti odejde sama. „Dnes“ je
+ * do věty skládá kód z poslední odeslané verze nabídky zákazníka místnosti. Oporu dá jen nabídka, kterou zákazník dostal,
+ * takže ji Bára zopakuje sama i bez povolení oblasti (#1990, zakladatel 13. 12. 2026 ke známým údajům: „Zopakuje sama
+ * (Doporučeno)“); na kartu ji pošle jen „mluvím jen já“ nebo nový údaj vedle ní. „Dnes“ je
  * pondělí 23. 11. 2026, nabídka z `Quotes::content()` je na 7 000 Kč a platí do 5. 12. 2026.
  */
 
@@ -111,10 +113,24 @@ function quoteClaimCards(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->all());
 }
 
-it('bez povolení jde částka nabídky na kartu, složená kódem, a zákazník dostane jen „ověřím a ozvu se“', function () {
+it('bez povolení odejde částka odeslané nabídky hned: zákazník ji dostal, karta ani oznámení nevznikne (#1990)', function () {
     [$company, $room, $person] = quoteClaimRoom();
     $id = quoteClaimQuote($company, $person);
     GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->not->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify')
+        ->and(quoteClaimCards($company))->toBe([])
+        ->and(GrantedAreas::$asked)->not->toContain(QuoteClaim::class)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
+});
+
+it('zákazník „mluvím jen já“: částka nabídky jde na kartu, složená kódem, a sama neodejde', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    Outbound::silent($company, $person);
     $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
@@ -123,9 +139,7 @@ it('bez povolení jde částka nabídky na kartu, složená kódem, a zákazník
     expect(Turns::steps($company))->toContain('gate_decision:propose')
         ->and($model->remaining())->toBe(1)
         ->and($payload['command']['input']['reply']['text'])->toBe('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.')
-        ->and(GrantedAreas::$asked)->toContain(QuoteClaim::class)
-        ->and(GrantedAreas::$scopes)->each->toBe($person)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->not->toContain('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.');
 });
 
 it('s povolením odejde částka a platnost sama a kontrola vidí oporu z odeslané verze', function () {
@@ -248,7 +262,8 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit 
 it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', function (Closure $change) {
     [$company, $room, $person] = quoteClaimRoom();
     $id = quoteClaimQuote($company, $person);
-    GrantedAreas::install(false);
+    Outbound::silent($company, $person);
+    $before = array_column(Turns::outbound($company, $room), 'body');
     FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     $card = quoteClaimCards($company)[0]->id;
@@ -260,7 +275,7 @@ it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', functi
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([...$before, ReplyTurns::HANDOFF_TEXT]);
 })->with([
     'odešla nová verze s jinou cenou' => [function (Company $company, string $id) {
         expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue()
@@ -273,14 +288,15 @@ it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', functi
 it('po schválení karty odejde částka beze změny', function () {
     [$company, $room, $person] = quoteClaimRoom();
     $id = quoteClaimQuote($company, $person);
-    GrantedAreas::install(false);
+    Outbound::silent($company, $person);
+    $before = array_column(Turns::outbound($company, $room), 'body');
     FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
 
     Proposals::answer($company, Proposals::tradesman($company), quoteClaimCards($company)[0]->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([...$before, ReplyTurns::HANDOFF_TEXT, 'Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
 });
 
 it('předání nese nabídku zákazníka, které se sleva týká', function () {

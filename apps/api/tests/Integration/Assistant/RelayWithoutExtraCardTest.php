@@ -9,6 +9,7 @@ use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
@@ -206,9 +207,26 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[0][0])->toContain('relayed_discount')
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
-        ->and($check->stablePrefix[0]->text)->toContain('slevu jen spolu s tvrzením relayed_discount')
+        ->and($check->stablePrefix[0]->text)->toContain('slevu, kterou dává, jen spolu s tvrzením relayed_discount')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
+});
+
+// #1990, zakladatel 13. 12. 2026 k „Slevu jí nedávej“: „Rovnou napsat (Doporučeno)“; karta jen tam, kde se sleva dává.
+it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevznikne', function () {
+    $company = $this->scene->company;
+    $room = relayAnswered($this->scene, 'Slevu jí nedávej.');
+    $text = 'Pan Novák vzkazuje, že slevu bohužel dát nemůže.';
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [RELAY_TERMS]), ReplyTurns::checkPasses()]);
+    $prefix = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
+    $describe = fn (string $name) => array_find(json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true)['properties']['claims']['items']['anyOf'], fn (array $branch) => $branch['properties']['kind']['enum'] === [$name])['properties']['kind']['description'];
+
+    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, $text])
+        ->and(FollowUpTurns::cards($company))->toBe([])
+        ->and($prefix)->toContain('Že slevu nedá (třeba „slevu jí nedávej“), je jeho rozhodnutí, ne sleva: podpírá ho tvrzení relayed_terms')
+        ->and($describe('relayed_terms'))->toContain('nebo to, že slevu nedá')
+        ->and($describe('relayed_discount'))->toContain('Že slevu nedá, sem nepatří, to je tvrzení relayed_terms.');
 });
 
 it('7: tvrzení z jeho slov mimo navazující tah oporu nemá, neodejde a karta nevznikne', function (array $claim) {

@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
@@ -157,7 +158,8 @@ final readonly class ReplyClaims implements ApprovedClaims
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
      * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu). Zadržené předání ({@see withheld()}) rozhoduje samo. Podle druhu se nevětví.
+     * pak rozhodne nástroj podle druhu). Zadržené předání ({@see withheld()}) rozhoduje samo. Údaj, který zákazník zná
+     * ({@see KnownToCustomer}, #1990), nerozhoduje: odpověď jen se známými údaji odejde sama. Podle druhu se nevětví.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
@@ -165,15 +167,30 @@ final readonly class ReplyClaims implements ApprovedClaims
     {
         $strictest = null;
 
-        foreach ($this->withheld($resolved) ?: $resolved as ['kind' => $kind, 'support' => $support]) {
+        foreach ($this->withheld($resolved) ?: $resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind === null || $support === null) {
                 return null;
+            }
+            if ($this->known($kind, $claim, $support, $actor)) {
+                continue;
             }
             $decision = $this->risk->decide($actor, $kind->riskType(), $personId);
             $strictest = $strictest === null || $decision->stricterThan($strictest) ? $decision : $strictest;
         }
 
         return $strictest;
+    }
+
+    /**
+     * Zná zákazník údaj tvrzení ({@see KnownToCustomer})? Modul druhu čte data firmy aktéra; aktér bez firmy nic nezná.
+     *
+     * @param  array<string, mixed>  $claim
+     * @param  array<string, mixed>  $support
+     */
+    private function known(ClaimKind $kind, array $claim, array $support, Actor $actor): bool
+    {
+        return $kind instanceof KnownToCustomer && $actor->companyId !== null
+            && CompanyContext::run($actor->companyId, fn (): bool => $kind->known($claim, $support));
     }
 
     /**
@@ -214,6 +231,7 @@ final readonly class ReplyClaims implements ApprovedClaims
      * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm: témata tvrzení
      * {@see HandsOff} s oporou. Předání nepřebíjí ostatní tvrzení: cena jde dál na kartu a otázka
      * vzniká vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
+     * TODO(#1990): „Jedna karta na zprávu (Doporučeno)“ (zakladatel 13. 12. 2026) to ruší, druhý díl ticketu.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      * @return list<array<string, mixed>>

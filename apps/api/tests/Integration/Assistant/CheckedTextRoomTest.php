@@ -66,7 +66,8 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $this->a = Appointments::scene();
     $this->b = $this->a->otherCustomer(CHECKED_TEXT_B_PHONE);
-    $this->appointment = $this->b->agreed(Appointments::slot('2026-11-11 09:00'));
+    // Čas, který čeká na odpověď zákazníka: domluvený termín zákazník zná a brána by se na něj neptala (#1990).
+    $this->appointment = $this->b->held($this->b->tradesman(), Appointments::slot('2026-11-11 09:00'));
     Rooms::sms($this->b->company, CHECKED_TEXT_B_PHONE, 'Tady zákazník B.');
     $this->roomA = HoldTurns::room($this->a);
     $this->roomB = HoldTurns::room($this->b);
@@ -77,7 +78,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Volání s tvrzením domluveného termínu zákazníka B. */
+/** Volání s tvrzením termínu zákazníka B. */
 function checkedTextCall(string $appointment): ToolCall
 {
     return new ToolCall('call_reply', ReplyCustomerTool::NAME, json_encode([

@@ -100,6 +100,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Kartu „Poslat znovu?“ k vystavenému dokladu založí `resend_document` (#1512) jen v režimu řemeslník; zákazník se ptá přes `ask_tradesman`.
  * Kartu ke stažení odeslané nabídky založí `withdraw_quote` (#1541) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
+ * Místnost člověka, kde řemeslník píše sám, otevře `open_person_room` (#1992) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
  * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
@@ -155,6 +156,7 @@ const MODE_TOOLS = [
         'list_visits',
         'name_person',
         'offer_appointment',
+        'open_person_room',
         'propose_bank_account',
         'propose_billing_details',
         'propose_company_details',

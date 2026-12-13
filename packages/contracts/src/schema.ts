@@ -1101,6 +1101,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/people/{person}/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Místnost člověka, kam mu psát („Napsat“ v profilu, #1992)
+         * @description Má-li člověk místnost, vrátí ji. Jinak ji založí, když mu jde napsat na zapsaný kontakt (stejná definice jako
+         *     u karet se zprávou za řemeslníka); zpráva se nikam neposílá, tu zařadí až „Píšu sám“ v místnosti. Člověk bez
+         *     kontaktu je odmítnutí `no_contact`, sloučený nebo cizí člověk 404. Opakovaný požadavek se stejným
+         *     `Idempotency-Key` vrátí tutéž místnost.
+         */
+        post: operations["companies.people.room.open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/phone/code": {
         parameters: {
             query?: never;
@@ -5093,6 +5116,44 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.people.room.open": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        room_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "auth.phone.code": {

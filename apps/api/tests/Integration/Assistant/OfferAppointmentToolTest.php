@@ -231,7 +231,7 @@ it('zákazník jen se zapsaným číslem, bez rozhovoru: karta mu založí míst
         ->and(askedAppointments($this, $job))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)
-        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?');
+        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime()."?\n\nHájek podlahy");
 });
 
 it('zákazník bez kontaktu: karta nevznikne, místnost taky ne, a Bára nabídne zápis jako domluvený', function () {

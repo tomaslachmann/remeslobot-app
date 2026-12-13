@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
@@ -50,6 +51,22 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
         $violation = $text->violation();
 
         return $violation === null ? $text->rendered() : null;
+    }
+
+    /**
+     * Návrh a text karty první zprávy člena `$userId` člověku v místnosti `$roomId` s podpisem na konci (#1973,
+     * {@see FirstContact::signed()}): podpis je součást návrhu, takže ho kontrola před odesláním ({@see self::refusal()})
+     * vyrenderuje stejně, a řemeslník ho vidí na kartě. Text další zprávy se nemění. `null` s porušením v `$violation`,
+     * kdyby podpis rozbil kontrakt zástupných míst.
+     *
+     * @return array{string, string}|null návrh a text s podpisem
+     */
+    public static function signedCard(string $roomId, ?string $userId, string $draft, CarbonImmutable $startsAt, Timezone $timezone, ?string &$violation = null): ?array
+    {
+        $signed = app(FirstContact::class)->signed($roomId, $userId, $draft);
+        $text = self::card($signed, $startsAt, $timezone, $violation);
+
+        return $text === null ? null : [$signed, $text];
     }
 
     public function refusal(string $companyId, string $roomId, string $jobId, CarbonImmutable $startsAt, string $draft, string $text): ?string

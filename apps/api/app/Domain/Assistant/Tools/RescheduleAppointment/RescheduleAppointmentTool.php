@@ -184,17 +184,22 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             return (string) $violation;
         }
         $propose = ['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during)];
-        $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
-        // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
-        // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
-        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone), $text);
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
         if ($room === null) {
             return self::UNREACHABLE;
         }
+        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
+        $signed = OfferedTimeText::signedCard($room, $run->actor()->id, $draft, $during[0]->start, $timezone, $violation);
+        if ($signed === null) {
+            return (string) $violation;
+        }
+        $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
+        // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
+        // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone), $signed[1]);
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => ProposeAppointmentTimeCommand::NAME, 'input' => $propose],

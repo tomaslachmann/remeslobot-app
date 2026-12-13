@@ -180,19 +180,21 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
             return CancellableAppointment::NOT_CANCELLED.$violation;
         }
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
-        // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
-        // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
-        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), $text);
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
         if ($room === null) {
             return self::UNREACHABLE;
         }
+        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
+        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
+        // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
+        // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), $signed[1]);
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment->id, $appointment->version)],
-            ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $text)],
+            ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $signed[1])],
         ]])), $text];
     }
 }

@@ -11,6 +11,7 @@ use AsyncAws\Core\Credentials\ConfigurationProvider;
 use AsyncAws\Core\Exception\Http\ClientException;
 use AsyncAws\Core\Exception\Http\HttpException;
 use AsyncAws\Core\Exception\Http\NetworkException;
+use AsyncAws\Core\Exception\UnparsableResponse;
 use AsyncAws\Ses\Input\SendEmailRequest;
 use AsyncAws\Ses\SesClient;
 use AsyncAws\Ses\ValueObject\Body;
@@ -23,6 +24,7 @@ use Closure;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -30,7 +32,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * s konfigurační sadou `email.ses.configuration_set` a štítky {@see SesEvent::tags()}. Konfigurační sada publikuje
  * události (doručeno, vrácení, stížnost) do tématu SNS, které páruje webhook událostí SES ({@see SesStatusReceipts}).
  *
- * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení, časový strop, 429 a 5xx se neví (nikdy nové odeslání,
+ * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení (i během těla odpovědi), časový strop, nečitelná odpověď, 429 a 5xx se neví (nikdy nové odeslání,
  * klient SES je bez opakování, {@see self::client()}); ostatní 4xx je odmítnuto s kódem důvodu podle kódu chyby AWS,
  * jinak podle stavu HTTP. Do logu jde jen stav, kód chyby AWS a reference pokusu: adresa, text ani klíč ne.
  */
@@ -93,7 +95,8 @@ final readonly class SesEmailSender implements EmailDriver
         $trace = ['reference' => $message->reference];
         try {
             $messageId = ($this->client)()->sendEmail($this->request($message))->getMessageId();
-        } catch (NetworkException $e) {
+        } catch (NetworkException|TransportExceptionInterface|UnparsableResponse $e) {
+            // i spojení, které spadne až při stahování těla odpovědi 200, a tělo, které není JSON: rozhraní slibuje bez výjimky
             Log::warning('SES neodpověděl, výsledek odeslání e-mailu se neví.', [...$trace, 'exception' => $e::class]);
 
             return DispatchResult::unknown();

@@ -18,6 +18,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpClient\RetryableHttpClient;
@@ -35,7 +36,7 @@ use Tests\Support\Rooms;
  * | SES přijme (200 s MessageId) | `sent`, poskytovatel `ses`, ID zprávy SES; tělo s konfigurační sadou, štítky `SesEvent::tags()` a předmětem |
  * | odmítnutí 4xx | `failed` s kódem důvodu podle kódu chyby SES, jinak podle stavu |
  * | 429, 5xx, 200 bez MessageId | `unknown`, jeden požadavek, nic znovu |
- * | výpadek spojení, časový strop | `unknown`, bez výjimky |
+ * | výpadek spojení nebo časový strop (i během těla odpovědi 200), tělo 200 není JSON | `unknown`, bez výjimky |
  * | log | stav a kód chyby, ne adresa, text ani klíč |
  * | chybí klíč, tajemství, konfigurační sada nebo odesílatel | nedoručuje, e-mail se nenabídne |
  * | zpráva místnosti přes dispečer | `sent` s ID zprávy SES, z adresy odesílatele z konfigurace, s neutrálním předmětem |
@@ -152,19 +153,36 @@ it('odmítnutí 4xx: nedoručeno s kódem důvodu; v logu stav a kód chyby, ne 
     'jiná 4xx bez kódu' => [409, null, 'provider_rejected'],
 ]);
 
-it('429, 5xx a odpověď bez MessageId: neví se a nic se neposílá znovu', function (MockResponse $response) {
+it('429, 5xx a odpověď bez MessageId: neví se, nic se neposílá znovu a v logu není adresa ani text', function (MockResponse $response) {
     $requests = new ArrayObject;
     sesSenderConfigure(sesSenderHttp([$response, new JsonMockResponse(['MessageId' => 'druhy-pokus'])], $requests));
+    $logged = sesSenderLogged();
 
-    $result = sesSenderSend();
+    $result = sesSenderSend('Tajný text zprávy');
 
     expect($result)->status->toBe(OutboundStatus::Unknown)->providerMessageId->toBeNull()->reason->toBeNull()
-        ->and($requests)->toHaveCount(1);
+        ->and($requests)->toHaveCount(1)
+        ->and(implode("\n", $logged->getArrayCopy()))->not->toContain(SES_SENDER_TO)->not->toContain('Tajný text')->not->toContain('smysleny-tajny-klic');
 })->with([
     'přetížení' => fn () => sesSenderError(429, 'TooManyRequestsException'),
     'chyba serveru' => fn () => sesSenderError(500, 'InternalFailure'),
     'nedostupný' => fn () => sesSenderError(503, null),
     'bez ID' => fn () => new JsonMockResponse([]),
+]);
+
+it('odpověď 200, jejíž tělo se nedočte nebo není JSON: neví se, bez výjimky, nic znovu a v logu není adresa ani text', function (MockResponse $response) {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([$response, new JsonMockResponse(['MessageId' => 'druhy-pokus'])], $requests));
+    $logged = sesSenderLogged();
+
+    $result = sesSenderSend('Tajný text zprávy');
+
+    expect($result)->status->toBe(OutboundStatus::Unknown)->providerMessageId->toBeNull()
+        ->and($requests)->toHaveCount(1)
+        ->and(implode("\n", $logged->getArrayCopy()))->not->toContain(SES_SENDER_TO)->not->toContain('Tajný text');
+})->with([
+    'spojení spadne během těla' => fn () => new MockResponse(['{"MessageId": "0107', new TransportException('Connection reset by peer')], ['http_code' => 200]),
+    'tělo není JSON' => fn () => new MockResponse('<html>Gateway</html>', ['http_code' => 200]),
 ]);
 
 it('výpadek spojení nebo časový strop: neví se, bez výjimky a bez adresy či textu v logu', function () {
@@ -196,6 +214,14 @@ it('klient SES bere adresu API a přístupové údaje jen z konfigurace, proměn
         ->and($requests[0]['url'])->toBe('https://email.eu-central-1.amazonaws.com/v2/email/outbound-emails')
         ->and(Closure::bind(fn () => $this->credentialProvider, $client, AbstractApi::class)())->toBeInstanceOf(ConfigurationProvider::class)
         ->and(Closure::bind(fn () => $this->httpClient, $client, AbstractApi::class)())->not->toBeInstanceOf(RetryableHttpClient::class);
+});
+
+it('produkční klient SES má časové stropy z konfigurace (nečeká donekonečna)', function () {
+    config(['email.ses.timeout' => 5.0, 'email.ses.max_duration' => 15.0]);
+    $http = Closure::bind(fn () => $this->httpClient, SesEmailSender::client(), AbstractApi::class)();
+    $options = (new ReflectionProperty($http, 'defaultOptions'))->getValue($http);
+
+    expect($options)->toHaveKey('timeout', 5.0)->toHaveKey('max_duration', 15.0);
 });
 
 it('bez kteréhokoli údaje SES nedoručuje a e-mail v místnosti nenabídne', function (string $setting) {

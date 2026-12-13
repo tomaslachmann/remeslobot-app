@@ -35,6 +35,14 @@ final class TurnKey
         return "{$callKey}:notice";
     }
 
+    /** Klíč volání, ze kterého je zpráva řemeslníkovi pod klíčem `$noticeKey` ({@see self::notice()}); `null`, když z volání není. */
+    public static function noticedCall(string $noticeKey): ?string
+    {
+        $suffix = self::notice('');
+
+        return str_ends_with($noticeKey, $suffix) && $noticeKey !== $suffix ? substr($noticeKey, 0, -strlen($suffix)) : null;
+    }
+
     /** Otázka řemeslníkovi z volání, které provedlo i jinou akci (podržení termínu, #345). */
     public static function question(string $callKey): string
     {

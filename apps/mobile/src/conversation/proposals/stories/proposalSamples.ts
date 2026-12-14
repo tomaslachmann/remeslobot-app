@@ -123,22 +123,22 @@ const VIEW_TIME = { starts_at: '2026-11-25T09:00:00+01:00', ends_at: '2026-11-25
 
 /** Nabídka termínu: podržení času a zpráva s podpisem řemeslníka. */
 export const offerCard = (): ProposalOf<'approval'> =>
-  appointmentCard('p-offer', 'Komu: Jana Horáková. Podržím termín ve středu 25. listopadu od 9:00 do 10:00 a napsala bych takhle: „Dobrý den, mohl bych přijet ve středu 25. listopadu v 9:00 na zaměření. Hodí se vám to?“ Můžu to poslat?', [
+  appointmentCard('p-offer', 'Komu: Jana Horáková. Podržím termín ve středu 25. listopadu od 9:00 do 10:00. Můžu to poslat?', [
     { type: 'hold_for_customer', input: { job_id: 'j-1', worker_user_id: 'u-1', kind: 'survey', parts: [VIEW_TIME] } },
     { type: 'offered_time_message', input: { job_id: 'j-1', starts_at: VIEW_TIME.starts_at, draft: 'Dobrý den, mohl bych přijet {time:1} na zaměření. Hodí se vám to?', text: `Dobrý den, mohl bych přijet ve středu 25. listopadu v 9:00 na zaměření. Hodí se vám to?${SIGNATURE}` } },
   ]);
 
-/** Přesun termínu: nový čas a zpráva; starý čas je jen ve větě. */
+/** Přesun termínu: původní čas, nový čas a zpráva. */
 export const rescheduleCard = (): ProposalOf<'approval'> =>
-  appointmentCard('p-reschedule', 'Komu: Jana Horáková. Domluvený termín v pondělí 23. listopadu v 9:00 platí, dokud zákazník nový nepotvrdí. Nabídnu termín ve čtvrtek 26. listopadu v 13:00 a napsala bych takhle: „Dobrý den, mohl bych přijet ve čtvrtek 26. listopadu ve 13:00. Hodí se vám to?“ Můžu to poslat?', [
-    { type: 'propose_appointment_time', input: { appointment_id: 'a-1', version: 2, parts: [{ starts_at: '2026-11-26T13:00:00+01:00', ends_at: '2026-11-26T14:00:00+01:00' }] } },
+  appointmentCard('p-reschedule', 'Komu: Jana Horáková. Domluvený termín v pondělí 23. listopadu v 9:00 platí, dokud zákazník nový nepotvrdí. Nabídnu termín ve čtvrtek 26. listopadu v 13:00. Můžu to poslat?', [
+    { type: 'propose_appointment_time', input: { appointment_id: 'a-1', version: 2, parts: [{ starts_at: '2026-11-26T13:00:00+01:00', ends_at: '2026-11-26T14:00:00+01:00' }], previous_parts: [{ starts_at: '2026-11-23T09:00:00+01:00', ends_at: '2026-11-23T10:00:00+01:00' }] } },
     { type: 'offered_time_message', input: { job_id: 'j-1', starts_at: '2026-11-26T13:00:00+01:00', draft: 'Dobrý den, mohl bych přijet {time:1}. Hodí se vám to?', text: `Dobrý den, mohl bych přijet ve čtvrtek 26. listopadu ve 13:00. Hodí se vám to?${SIGNATURE}` } },
   ]);
 
-/** Zrušení termínu: krok zrušení nic neukazuje, karta nese jen zprávu. */
+/** Zrušení termínu: čas rušeného termínu a zpráva. */
 export const cancelCard = (): ProposalOf<'approval'> =>
-  appointmentCard('p-cancel', 'Komu: Jana Horáková. Zruším domluvený termín v pondělí 23. listopadu v 9:00 a napsala bych takhle: „Dobrý den, termín v pondělí musím zrušit, omlouvám se.“ Můžu to poslat?', [
-    { type: 'cancel_for_tradesman', input: { appointment_id: 'a-1', version: 2 } },
+  appointmentCard('p-cancel', 'Komu: Jana Horáková. Zruším domluvený termín v pondělí 23. listopadu v 9:00. Můžu to poslat?', [
+    { type: 'cancel_for_tradesman', input: { appointment_id: 'a-1', version: 2, previous_parts: [{ starts_at: '2026-11-23T09:00:00+01:00', ends_at: '2026-11-23T10:00:00+01:00' }] } },
     { type: 'ended_time_message', input: { appointment_id: 'a-1', text: `Dobrý den, termín v pondělí musím zrušit, omlouvám se.${SIGNATURE}` } },
   ]);
 

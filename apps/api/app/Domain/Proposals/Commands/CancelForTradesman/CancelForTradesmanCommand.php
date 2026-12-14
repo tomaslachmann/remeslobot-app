@@ -3,11 +3,16 @@
 namespace App\Domain\Proposals\Commands\CancelForTradesman;
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Appointments\Actions\CancelForTradesman;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Proposals\Commands\Appointment\AppointmentCommand;
+use App\Domain\Proposals\Commands\Appointment\PreviousTime;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\EndedTimeMessage\EndedTimeMessageCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Support\Time\Timezone;
 
 /**
  * Zrušení termínu za řemeslníka (#1602): první krok řetězu karty `cancel_appointment`, po něm odejde zpráva zákazníkovi
@@ -25,13 +30,25 @@ final readonly class CancelForTradesmanCommand extends AppointmentCommand implem
     }
 
     /**
-     * Vstup kroku: jediné místo, kde se skládá.
+     * Vstup kroku: jediné místo, kde se skládá. Čas rušeného termínu nese krok jen pro kartu ({@see PreviousTime}, #1978).
      *
-     * @return array{appointment_id: string, version: int}
+     * @return array{appointment_id: string, version: int, previous_parts: list<array{starts_at: string, ends_at: string}>}
      */
-    public static function input(string $appointmentId, int $version): array
+    public static function input(Appointment $appointment, Timezone $timezone): array
     {
-        return ['appointment_id' => $appointmentId, 'version' => $version];
+        return [
+            'appointment_id' => $appointment->id,
+            'version' => $appointment->version,
+            PreviousTime::FIELD => PreviousTime::of($appointment, $timezone),
+        ];
+    }
+
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        PayloadFields::only($input, ['appointment_id', 'version'], [PreviousTime::FIELD], 'invalid_payload');
+        PayloadFields::id($input, 'appointment_id', 'invalid_payload');
+        PayloadFields::count($input, 'version', 'invalid_payload');
+        PreviousTime::validate($input);
     }
 
     public function grantedActions(array $input): array

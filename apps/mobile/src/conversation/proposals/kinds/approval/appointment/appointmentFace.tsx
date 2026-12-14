@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
 import { objectOf, objectsOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 import { alternativeRows } from '@/conversation/proposals/kinds/question/contents/appointmentRows/appointmentRows';
@@ -24,20 +25,23 @@ function piecesOf(input: ProposalAnswer): AppointmentPieces {
 
 /**
  * Karta termínu od řemeslníka (#1600): nabídka (#1599), přesun (#1601) a zrušení či stažení nabídky (#1602) jsou řetěz
- * kroků. Karta ukáže komu zpráva odejde, čas (u nabídky nabízený, u přesunu nový) a znění zprávy tak, jak odejde,
- * i s podpisem řemeslníka na konci. Věta návrhu zůstává ze serveru. Starý čas přesunu ani čas zrušeného termínu kontrakt
- * v kartě neposílá, proto je jen ve větě.
- * TODO(#1978): starý čas přesunu a čas zrušeného termínu, až je server pošle; věta pak může zkrátit znění zprávy. Řetěz, jehož kroky karta nezná, zůstane jen větou.
+ * kroků. Karta ukáže komu zpráva odejde, čas (u nabídky nabízený, u přesunu původní a nový, u zrušení rušený termín,
+ * #1978) a znění zprávy tak, jak odejde, i s podpisem řemeslníka na konci. Věta návrhu ze serveru říká jen, co se
+ * navrhuje. Řetěz, jehož kroky karta nezná, zůstane jen větou.
  */
 export function appointmentFace(input: ProposalAnswer, person: ProposalPerson | null): CommandFace {
-  const { kind, time, message } = piecesOf(input);
-  if (time === undefined && message === undefined) return {};
+  const { kind, time, previous, message } = piecesOf(input);
+  if (time === undefined && previous === undefined && message === undefined) return {};
+  const rows = [
+    ...(previous === undefined ? [] : [<Fragment key="previous">{alternativeRows(previous.parts, previous.role)}</Fragment>]),
+    ...(time === undefined ? [] : [<Fragment key="time">{alternativeRows(time.parts, time.role(kind))}</Fragment>]),
+  ];
 
   return {
     card: {
       ...(person === null ? {} : { lead: [recipientRow(person)] }),
       ...(message === undefined ? {} : { text: person === null ? { title: forCustomer, body: message } : { body: message } }),
-      ...(time === undefined ? {} : { rows: alternativeRows(time.parts, time.role(kind)) }),
+      ...(rows.length === 0 ? {} : { rows }),
     },
   };
 }

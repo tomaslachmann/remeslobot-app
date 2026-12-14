@@ -25,7 +25,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -58,7 +57,7 @@ use App\Support\Time\TimeRange;
  * zápis jako domluvený; kdo ještě nenapsal, dostane zprávu na zapsaný kontakt (#1926). Text píše Bára se zástupným místem času ({@see OfferedTimeText}) a před kartou se porovná
  * s jeho slovy jako zpráva na jeho pokyn ({@see DictationCheck}).
  *
- * TODO(#1600): mobil zatím kartu ukáže jen větou karty, proto nese celé znění zprávy; čas termínu na kartě doplní #1600.
+ * Věta nad kartou říká jen komu a kdy; znění zprávy ukáže karta (#1600, #1978).
  */
 final readonly class OfferAppointmentTool implements OwnAttemptLimit
 {
@@ -92,8 +91,8 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
-    /** Věta karty: komu, jaký čas se podrží a znění zprávy; ženský, mužský tvar. */
-    public const array CARD = ['Komu: %1$s. Podržím termín %2$s a napsala bych takhle: „%3$s“ Můžu to poslat?', 'Komu: %1$s. Podržím termín %2$s a napsal bych takhle: „%3$s“ Můžu to poslat?'];
+    /** Věta karty: komu a jaký čas se podrží; znění zprávy ukáže karta. */
+    public const string CARD = 'Komu: %1$s. Podržím termín %2$s. Můžu to poslat?';
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
@@ -220,7 +219,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
         return [new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($run, $customer, SpokenTime::on($during[0]->start, $timezone), $signed[1]),
+            $this->sentence($customer, SpokenTime::on($during[0]->start, $timezone)),
             new CommandCall(ChainCommand::NAME, ['steps' => [
                 ['type' => HoldForCustomerCommand::NAME, 'input' => $hold],
                 ['type' => OfferedTimeMessageCommand::NAME, 'input' => $message],
@@ -247,14 +246,12 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     }
 
     /**
-     * Věta karty s celým jménem, časem a zněním zprávy: mobil zatím ukáže jen ji (TODO(#1600)).
+     * Věta karty s celým jménem a časem; znění zprávy v ní není, ukáže ho karta.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    private function sentence(ToolRun $run, Person $customer, string $time, string $text): string
+    private function sentence(Person $customer, string $time): string
     {
-        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
-
-        return sprintf($gender->pick(...self::CARD), $customer->shownName() ?? self::UNNAMED, $time, $text);
+        return sprintf(self::CARD, $customer->shownName() ?? self::UNNAMED, $time);
     }
 }

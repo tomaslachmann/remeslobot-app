@@ -212,7 +212,9 @@ it('„Nováka ve středu zruš, nestihnu to“: karta se zněním a časem, ter
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
         ->and($cards[0]->payload['text'])->toContain('Zruším domluvený termín '.cancelledTime())
-        ->and($cards[0]->payload['text'])->toContain('„Dobrý den, '.cancelledTime().' to bohužel nestihnu, termín ruším. Omlouvám se.“')
+        ->and($cards[0]->payload['text'])->not->toContain('Dobrý den')
+        ->and($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'])->toHaveCount(1)
+        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, '.cancelledTime().' to bohužel nestihnu, termín ruším. Omlouvám se.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['cancel_for_tradesman', 'ended_time_message'])
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(cancelOutbound($this))->toHaveCount($before);

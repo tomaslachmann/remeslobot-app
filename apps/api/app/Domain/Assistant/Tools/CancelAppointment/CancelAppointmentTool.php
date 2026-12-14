@@ -20,7 +20,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -50,7 +49,7 @@ use App\Support\Time\SpokenTime;
  * ({@see CancellableAppointment}), dosažitelnost zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText})
  * a zprávu proti jeho slovům ({@see DictationCheck}). Jen režim řemeslníka.
  *
- * TODO(#1600): mobil zatím kartu ukáže jen větou karty, proto nese celé znění zprávy.
+ * Věta nad kartou říká jen komu a který termín; znění zprávy a čas rušeného termínu ukáže karta (#1600, #1978).
  */
 final readonly class CancelAppointmentTool implements OwnAttemptLimit
 {
@@ -71,10 +70,10 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
-    /** Věta karty podle stavu termínu: komu, jaký termín a znění zprávy; ženský, mužský tvar. */
+    /** Věta karty podle stavu termínu: komu a jaký termín; znění zprávy ukáže karta. */
     public const array CARD = [
-        'agreed' => ['Komu: %1$s. Zruším domluvený termín %2$s a napsala bych takhle: „%3$s“ Můžu to poslat?', 'Komu: %1$s. Zruším domluvený termín %2$s a napsal bych takhle: „%3$s“ Můžu to poslat?'],
-        'awaiting_customer' => ['Komu: %1$s. Stáhnu nabídku termínu %2$s a napsala bych takhle: „%3$s“ Můžu to poslat?', 'Komu: %1$s. Stáhnu nabídku termínu %2$s a napsal bych takhle: „%3$s“ Můžu to poslat?'],
+        'agreed' => 'Komu: %1$s. Zruším domluvený termín %2$s. Můžu to poslat?',
+        'awaiting_customer' => 'Komu: %1$s. Stáhnu nabídku termínu %2$s. Můžu to poslat?',
     ];
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
@@ -179,7 +178,6 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         if ($text === null) {
             return CancellableAppointment::NOT_CANCELLED.$violation;
         }
-        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
@@ -190,10 +188,10 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
         // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
-        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), $signed[1]);
+        $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone));
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
-            ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment->id, $appointment->version)],
+            ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment, $timezone)],
             ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $signed[1])],
         ]])), $text];
     }

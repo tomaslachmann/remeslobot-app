@@ -6999,6 +6999,86 @@
                             ]
                         }
                     },
+                    "contact_refused": {
+                        "type": "boolean"
+                    },
+                    "billing": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "address": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "street": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "building_number": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "city": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "postal_code": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "country": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "street",
+                                    "building_number",
+                                    "city",
+                                    "postal_code",
+                                    "country"
+                                ]
+                            },
+                            "ico": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "dic": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "address",
+                            "ico",
+                            "dic"
+                        ]
+                    },
                     "created_at": {
                         "type": [
                             "string",
@@ -7063,6 +7143,8 @@
                     "roles",
                     "identifiers",
                     "unverified_contacts",
+                    "contact_refused",
+                    "billing",
                     "created_at",
                     "jobs_count",
                     "jobs",

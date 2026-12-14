@@ -2023,6 +2023,19 @@ export interface components {
                 type: string;
                 value: string;
             }[];
+            contact_refused: boolean;
+            billing: {
+                name: string | null;
+                address: {
+                    street: string | null;
+                    building_number: string | null;
+                    city: string | null;
+                    postal_code: string | null;
+                    country: string | null;
+                } | null;
+                ico: string | null;
+                dic: string | null;
+            } | null;
             created_at: string | null;
             jobs_count: number;
             jobs: {

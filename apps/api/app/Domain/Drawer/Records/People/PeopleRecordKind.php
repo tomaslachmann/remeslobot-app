@@ -16,6 +16,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
@@ -146,6 +147,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
             'roles' => array_values($person->roles->map(fn (RoleAssignment $role) => $role->role->value)->all()),
             'identifiers' => $person->shownIdentifiers(),
             'unverified_contacts' => $person->shownUnverifiedContacts(),
+            'contact_refused' => $person->contact_refused,
+            'billing' => BillingDetails::of($person)->shown(),
             'created_at' => $person->created_at === null ? null : IsoTimeRange::instantIn($person->created_at, $timezone),
             'jobs_count' => (clone $jobs)->count(),
             'jobs' => array_values($jobs->orderByDesc('created_at')->orderByDesc('id')->limit(self::JOBS)->get()->map(fn (Job $job) => [

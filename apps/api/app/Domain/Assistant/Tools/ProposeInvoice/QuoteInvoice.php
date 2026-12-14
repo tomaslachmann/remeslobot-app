@@ -7,8 +7,11 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\DraftQuote\QuoteJob;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
 
@@ -35,6 +38,9 @@ final readonly class QuoteInvoice
     /** Za odmítnutím z {@see AcceptedQuoteLines}. TODO(#746): změna textu pro model bez evalu. */
     public const string USE_LINES = ' Když chce řemeslník fakturu i tak, pošli položky v lines, jak je řekne.';
 
+    /** Za odmítnutím položek nabídky kontrolou konceptu (review #2032 L3). TODO(#746): změna textu pro model bez evalu. */
+    public const string NOT_TRANSFERABLE = ' Položky přijaté nabídky se do faktury převzít nedají, s tímhle quote_id to znovu nezkoušej.'.self::USE_LINES;
+
     /** Věta do výsledku: odkud jsou položky. TODO(#746): změna textu pro model bez evalu. */
     public const string SENTENCE = ' Položky jsou z verze nabídky, kterou zákazník přijal, i s jejími cenami.';
 
@@ -58,14 +64,27 @@ final readonly class QuoteInvoice
             return ToolOutcome::error(self::NOT_FOUND);
         }
         $job = Job::query()->findOrFail($quote->job_id);
-        if (! InvoiceDraftTarget::named($call, $turn, $job->id, $job->customer_person_id, self::MISMATCH)) {
-            return ToolOutcome::error(self::MISMATCH);
+        $mismatch = InvoiceDraftTarget::named($call, $turn, $job->id, $job->customer_person_id, self::MISMATCH);
+        if ($mismatch !== null) {
+            return $mismatch;
         }
         try {
-            return new self($job, AcceptedQuoteLines::of($quote));
+            $lines = AcceptedQuoteLines::of($quote);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage().self::USE_LINES);
         }
+        try {
+            // Tatáž kontrola jako úprava konceptu (`SaidInvoiceLines`), ať koncept nevznikne z položek, které neprojdou:
+            // třeba firma od nabídky začala nebo přestala být plátcem (review #2032 L3).
+            $prices = CompanyPrices::current([]);
+            DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        } catch (Rejection $rejection) {
+            $line = $rejection->data['line'] ?? null;
+
+            return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').$rejection->getMessage().self::NOT_TRANSFERABLE);
+        }
+
+        return new self($job, $lines);
     }
 
     /** Zákazník zakázky nabídky z `quote_id` pro bránu (`TurnTool::person()`), nebo `null` bez nabídky. */

@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
+use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\QuoteInvoice;
 use App\Domain\Documents\Document;
@@ -32,6 +33,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Quotes;
 
@@ -51,6 +54,12 @@ use Tests\Support\Quotes;
  * | `quote_id` spolu s `lines` / `invoice_id` / `without_job` | nic se nezaloží; Bára dostane, ať pošle jen `quote_id` |
  * | `quote_id` se zakázkou jiného zákazníka v `job_id` | nic se nezaloží; nesoulad |
  * | firma od nabídky změnila základ ceny (bez DPH → s DPH) | nic se nezaloží; ceny se nepřevezmou ani nepřepočítají |
+ * | plátce, dvě sazby (21 % a 12 %), desetinné množství, základ bez DPH i s DPH | částka karty haléřově = `payable` přijaté verze (review #2032 S1) |
+ * | po vystavení faktury z nabídky totéž `quote_id` znovu | druhý koncept a karta; Bára dostane, co už je na zakázce vyfakturováno (ADR 0002) |
+ * | jméno nebo `person_id` jiného zákazníka | nic se nezaloží; nesoulad |
+ * | jméno, kterému odpovídá víc lidí | nic se nezaloží; Bára dostane kandidáty a radu, ne nesoulad (review #2032 L4) |
+ * | zákazník sloučený do jiného člověka, staré `person_id` | vede na výsledného, koncept vznikne |
+ * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  */
 
@@ -70,7 +79,7 @@ beforeEach(function () {
     $this->vinyl = PriceList::confirmedItem($company);
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má ze složky hotové zakázky nebo z hledání');
     // Nabídka z dřívější ceny vinylu; přijetí zákazníkem testuje `QuoteAcceptanceTest`, tady stav přímo.
-    $this->quote = fn (string $job, bool $accepted = true): string => tap(CompanyActions::run($company, new CreateQuote($job, new QuoteContent([
+    $this->quote = fn (string $job, bool $accepted = true, ?QuoteContent $content = null): string => tap(CompanyActions::run($company, new CreateQuote($job, $content ?? new QuoteContent([
         new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 30000, 'non_payer', null, QuoteLine::FROM_PRICE_LIST, $this->vinyl),
         new QuoteLine('Práce', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said'),
     ], 'net', '2026-11-05', null)))->data['quote_id'], function (string $quote) use ($company, $accepted) {
@@ -174,4 +183,79 @@ it('nabídka cizí firmy: nic nevidí, nic nezaloží', function () {
     BlindFake::knows($quote, 'nabídka cizí firmy: zkouška izolace');
 
     ($this->nothing)(($this->call)(['quote_id' => $quote]), QuoteInvoice::NOT_FOUND);
+});
+
+it('plátce, dvě sazby a desetinné množství: částka karty je haléřově částka přijaté verze', function (string $basis) {
+    $company = $this->scene->company;
+    PriceList::vatPayer($company, true);
+    CompanyActions::run($company, new RunStatement('update companies set price_basis = ? where id = ?', [$basis, $company->id]));
+    $quote = ($this->quote)($this->job, content: new QuoteContent([
+        new QuoteLine('Lepidlo', '2.375', Unit::Kilogram, 12345, 'standard', 'reduced', 'said'),
+        new QuoteLine('Práce', '7.250', Unit::Hour, 45679, 'standard', 'standard', 'said'),
+        new QuoteLine('Spárovačka', '0.333', Unit::Kilogram, 9999, 'standard', 'reduced', 'said'),
+    ], $basis, '2026-11-05', null));
+    $payable = Quotes::revision($company, $quote)->totals['payable'];
+
+    [, $error] = ($this->call)(['quote_id' => $quote]);
+
+    expect($error)->toBeFalse()->and(($this->cards)())->toBe([['pending', $payable]]);
+})->with(['bez DPH' => ['net'], 's DPH' => ['gross']]);
+
+it('po vystavení faktury z nabídky totéž quote_id znovu: druhý koncept a Bára dostane, co už je vyfakturováno', function () {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job);
+    ($this->call)(['quote_id' => $quote]);
+    $first = CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->value('id'));
+    expect(Issuing::run($company, Issuing::action($company, $first))->ok())->toBeTrue();
+
+    [$text, $error] = ($this->call)(['quote_id' => $quote]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith(ProposeDecision::PENDING)
+        ->and($text)->toContain(sprintf(JobInvoiced::SAID, 'Koupelna Nováková', SpokenAmount::of(1800000), 1))
+        ->and($text)->toContain(QuoteInvoice::SENTENCE)
+        ->and(($this->drafts)())->toBe([[$this->job, ($this->quoteLines)()]]);
+});
+
+it('jméno nebo person_id jiného zákazníka: nic se nezaloží', function (string $field) {
+    $quote = ($this->quote)($this->job);
+    $eva = People::create($this->scene->company, 'Eva Malá', '777555111');
+    BlindFake::knows($eva, 'jiný zákazník z přípravy testu');
+
+    ($this->nothing)(($this->call)(['quote_id' => $quote, $field => $field === 'name' ? 'Eva Malá' : $eva]), QuoteInvoice::MISMATCH);
+})->with(['name', 'person_id']);
+
+it('jméno, kterému odpovídá víc lidí: Bára dostane kandidáty a radu, ne nesoulad', function () {
+    $quote = ($this->quote)($this->job);
+    People::create($this->scene->company, 'Jan Novák', '777555222');
+
+    [$text] = ($this->call)(['quote_id' => $quote, 'name' => 'Jan Novák']);
+
+    expect($text)->toContain(InvoiceJob::AFTER_CANDIDATES)->not->toContain(QuoteInvoice::MISMATCH)
+        ->and(($this->drafts)())->toBe([])->and(($this->cards)())->toBe([]);
+});
+
+it('zákazník sloučený do jiného člověka: staré person_id vede na výsledného a koncept vznikne', function () {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job);
+    $old = Jobs::load($company, $this->job)->customer_person_id;
+    $into = People::create($company, 'Jan Novák ml.', '777555333');
+    People::merge($company, $old, $into);
+    BlindFake::knows($old, 'zákazník z dřívějšího výsledku, mezitím sloučený');
+
+    [, $error] = ($this->call)(['quote_id' => $quote, 'person_id' => $old]);
+
+    expect($error)->toBeFalse()->and(($this->drafts)())->toBe([[$this->job, ($this->quoteLines)()]]);
+});
+
+it('firma od nabídky začala být plátcem: nic se nezaloží a Bára dostane důvod a radu bez opakování', function () {
+    $quote = ($this->quote)($this->job);
+    PriceList::vatPayer($this->scene->company, true);
+
+    [$text, $error] = ($this->call)(['quote_id' => $quote]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(InvoiceJob::NOT_PROPOSED.'položka 1: ')
+        ->and($text)->toEndWith(QuoteInvoice::NOT_TRANSFERABLE)
+        ->and(($this->drafts)())->toBe([])->and(($this->cards)())->toBe([]);
 });

@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -167,7 +168,7 @@ it('bez použitelného předmětu od modelu: název jediné zakázky zákaznice,
     'model selže, bez zakázky' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), false, 'Hájek podlahy'],
     'číslo, které v textu není' => [fn () => FakeModel::swap([shapeSubjectReply('Cena 45 000 Kč')]), false, 'Hájek podlahy'],
     'delší než strop' => [fn () => FakeModel::swap([shapeSubjectReply(str_repeat('podlaha ', 20))]), false, 'Hájek podlahy'],
-    'úsporný režim' => [fn (Company $a) => [FakeModel::swap(), DB::table('companies')->where('id', $a->id)->update(['mode' => 'reduced'])], false, 'Hájek podlahy'],
+    'úsporný režim' => [fn (Company $a) => [FakeModel::swap(), DB::connection(Connections::OWNER)->table('companies')->where('id', $a->id)->update(['mode' => 'reduced', 'mode_reason' => 'hard_cap', 'previous_mode' => 'trial', 'mode_reason_at' => now()])], false, 'Hájek podlahy'],
     'předmět od modelu vypnutý' => [fn () => [FakeModel::swap(), Config::set('email.subject.write', false)], false, 'Hájek podlahy'],
 ]);
 

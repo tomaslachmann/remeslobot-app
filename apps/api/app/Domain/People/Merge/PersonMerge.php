@@ -2,6 +2,7 @@
 
 namespace App\Domain\People\Merge;
 
+use App\Domain\HandoverProtocols\Signing\HandoverSignatures;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
@@ -81,6 +82,16 @@ final class PersonMerge extends Model
         return $persons->whereNotExists(fn (QueryBuilder $merges) => $merges->from('person_merges')
             ->whereColumn('person_merges.company_id', 'persons.company_id')
             ->whereColumn('person_merges.from_person_id', 'persons.id'));
+    }
+
+    /**
+     * Člověk `$id` s kontakty, ve firmě volajícího a nesloučený. Cizí, sloučený nebo neexistující vyhodí
+     * ModelNotFoundException (404). Bez `@throws`: Scramble by ho jinak zapsal do kontraktu routy místo 404 z middleware
+     * `company`, které mají všechny routy za `company` stejné (jako u {@see HandoverSignatures}).
+     */
+    public static function findWithIdentifiers(string $id): Person
+    {
+        return self::withoutMerged(Person::query()->with('identifiers'))->findOrFail(strtolower($id));
     }
 
     /** Jestli je některý z lidí už sloučený do jiného. */

@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
@@ -44,7 +45,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
 {
     public const string NAME = 'send_quote';
 
-    /** Pole vstupu karty; `preview` nese `unsent` (proč zpráva s odkazem bez kanálu neodejde), položky se součty verze ({@see DocumentCardPreview}, #1532), název zakázky a znění zprávy ({@see QuoteSentMessage::card()}). */
+    /** Pole vstupu karty; `preview` nese `unsent` (proč zpráva s odkazem bez kanálu neodejde), položky se součty verze ({@see DocumentCardPreview}, #1532), název zakázky a znění zprávy ({@see QuoteSentCardPreview}). */
     public const array FIELDS = ['quote_id', 'expected_version', 'channel', 'preview'];
 
     /** Text karty bez konce: částka k úhradě s větou o dani, komu a platnost; konec s kanálem dodá {@see QuoteSentMessage}. */
@@ -64,7 +65,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
     private const string QUOTE_GONE = QuoteCardTarget::GONE;
 
-    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message) {}
+    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message, private QuoteSentCardPreview $preview) {}
 
     public function name(): string
     {
@@ -124,7 +125,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
             throw new Rejection('quote_closed', 'Přijatou nabídku už poslat znovu nejde. Vícepráce patří do nové nabídky.');
         }
         $revision = $quote->latestRevision();
-        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), $this->message->card($quote, is_string($input['channel'] ?? null) ? $input['channel'] : null))) {
+        if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), $this->preview->of($quote, is_string($input['channel'] ?? null) ? $input['channel'] : null))) {
             throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s nabídkou.');
         }
         SendQuote::assertSendable($revision);

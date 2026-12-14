@@ -5,6 +5,7 @@ use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
@@ -74,7 +75,7 @@ beforeEach(function () {
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do '.SpokenTime::date($this->until);
     $this->room = Proposals::room($this->company);
     // Položky a součty poslední verze, jak je karta nese (#1532); počítá se při volání, takže sedí i po úpravě v testu.
-    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => app(QuoteSentMessage::class)->card(Quote::query()->findOrFail($this->quote), 'sms'));
+    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => app(QuoteSentCardPreview::class)->of(Quote::query()->findOrFail($this->quote), 'sms'));
     $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...($this->preview)()], ...$input]];
     $this->card = fn (): string => Proposals::approval($this->company, $this->room, ($this->input)(), text: null);
     $this->approve = function (string $proposal, ?string $signature = Quotes::SIGNED): void {

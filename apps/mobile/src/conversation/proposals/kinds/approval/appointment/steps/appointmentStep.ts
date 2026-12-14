@@ -11,7 +11,7 @@ export type AppointmentPieces = {
   /** Čas, který karta ukáže, a jak ho nazve (`role` dostane druh termínu). */
   readonly time?: { readonly parts: readonly StepTime[]; readonly role: (kind: string | undefined) => string };
   /** Čas, kterého se krok týká a který se mění nebo ruší (původní čas přesunu, rušený termín), a jak ho karta nazve; ukáže se nad časem `time`. */
-  readonly previous?: { readonly parts: readonly StepTime[]; readonly role: string };
+  readonly previous?: { readonly parts: readonly StepTime[]; readonly role: (kind: string | undefined) => string };
   /** Znění zprávy zákazníkovi, jak odejde. */
   readonly message?: string;
 };
@@ -30,7 +30,7 @@ export function timesOf(value: unknown): readonly StepTime[] | undefined {
 export function previousTime(input: ProposalAnswer, role: string): Pick<AppointmentPieces, 'previous'> {
   const parts = timesOf(input.previous_parts);
 
-  return parts === undefined ? {} : { previous: { parts, role } };
+  return parts === undefined ? {} : { previous: { parts, role: () => role } };
 }
 
 export const textIn = (input: ProposalAnswer, field: string): string | undefined => {

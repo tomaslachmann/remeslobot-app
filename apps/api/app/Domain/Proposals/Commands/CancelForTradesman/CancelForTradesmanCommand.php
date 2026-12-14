@@ -3,7 +3,6 @@
 namespace App\Domain\Proposals\Commands\CancelForTradesman;
 
 use App\Domain\Actions\Action;
-use App\Domain\Actions\PayloadFields;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Proposals\Commands\Appointment\AppointmentCommand;
@@ -45,10 +44,13 @@ final readonly class CancelForTradesmanCommand extends AppointmentCommand implem
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['appointment_id', 'version'], [PreviousTime::FIELD], 'invalid_payload');
-        PayloadFields::id($input, 'appointment_id', 'invalid_payload');
-        PayloadFields::count($input, 'version', 'invalid_payload');
+        parent::validate($input, $subject);
         PreviousTime::validate($input);
+    }
+
+    protected function optionalFields(): array
+    {
+        return [PreviousTime::FIELD];
     }
 
     public function grantedActions(array $input): array

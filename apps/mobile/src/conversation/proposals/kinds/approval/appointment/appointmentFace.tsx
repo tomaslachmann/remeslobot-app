@@ -33,7 +33,7 @@ export function appointmentFace(input: ProposalAnswer, person: ProposalPerson | 
   const { kind, time, previous, message } = piecesOf(input);
   if (time === undefined && previous === undefined && message === undefined) return {};
   const rows = [
-    ...(previous === undefined ? [] : [<Fragment key="previous">{alternativeRows(previous.parts, previous.role)}</Fragment>]),
+    ...(previous === undefined ? [] : [<Fragment key="previous">{alternativeRows(previous.parts, previous.role(kind))}</Fragment>]),
     ...(time === undefined ? [] : [<Fragment key="time">{alternativeRows(time.parts, time.role(kind))}</Fragment>]),
   ];
 

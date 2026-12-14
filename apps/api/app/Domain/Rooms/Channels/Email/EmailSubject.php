@@ -15,15 +15,24 @@ final class EmailSubject
     /** Předmět, když firma nemá jméno. */
     public const string FALLBACK = 'Nová zpráva';
 
+    /** Nejvyšší délka předmětu ve znacích: delší je v poštovním klientu useknutý. */
+    public const int MAX_LENGTH = 120;
+
     private const string TEMPLATE = 'Zpráva od firmy %s';
 
     /** Předmět e-mailu firmy `$companyId`. */
     public static function of(string $companyId): string
     {
         $name = CompanyContext::run($companyId, fn (): string => Company::current()->name);
-        // Hlavička e-mailu je jeden řádek: řídicí znaky a zalomení z názvu firmy se změní na mezeru.
-        $name = trim((string) preg_replace('/[\p{Cc}\s]+/u', ' ', $name));
+        // Hlavička e-mailu je jeden řádek: řídicí a formátovací znaky (zalomení, obrácení směru, nulová šířka) z názvu firmy
+        // se změní na mezeru.
+        $name = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $name));
+        if ($name === '') {
+            return self::FALLBACK;
+        }
+        $subject = sprintf(self::TEMPLATE, $name);
 
-        return $name === '' ? self::FALLBACK : sprintf(self::TEMPLATE, $name);
+        // Zkrácení na hranici znaku, ne bajtu.
+        return mb_strlen($subject) <= self::MAX_LENGTH ? $subject : rtrim(mb_substr($subject, 0, self::MAX_LENGTH - 1)).'…';
     }
 }

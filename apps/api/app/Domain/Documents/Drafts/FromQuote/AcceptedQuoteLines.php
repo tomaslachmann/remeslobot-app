@@ -36,8 +36,9 @@ final class AcceptedQuoteLines
      */
     public static function of(Quote $quote): array
     {
-        $revision = $quote->state === Quote::ACCEPTED && $quote->accepted_revision_id !== null
-            ? QuoteRevision::query()->find($quote->accepted_revision_id) : null;
+        // Přijatou verzi má jen nabídka ve stavu `accepted` (CHECK `quotes_acceptance_check`); druhá kontrola stavu by
+        // byla nadbytečná (review #2032, mutace 1).
+        $revision = $quote->accepted_revision_id === null ? null : QuoteRevision::query()->find($quote->accepted_revision_id);
         if ($revision === null) {
             throw new Rejection(self::NOT_ACCEPTED, 'Nabídku zákazník nepřijal, položky z ní se do faktury nepřevezmou.');
         }

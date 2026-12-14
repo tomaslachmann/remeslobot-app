@@ -44,7 +44,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
 {
     public const string NAME = 'send_quote';
 
-    /** Pole vstupu karty; `preview` nese `unsent` (proč zpráva s odkazem bez kanálu neodejde) a položky se součty verze ({@see DocumentCardPreview}, #1532). */
+    /** Pole vstupu karty; `preview` nese `unsent` (proč zpráva s odkazem bez kanálu neodejde), položky se součty verze ({@see DocumentCardPreview}, #1532), název zakázky a znění zprávy ({@see QuoteSentMessage::card()}). */
     public const array FIELDS = ['quote_id', 'expected_version', 'channel', 'preview'];
 
     /** Text karty bez konce: částka k úhradě s větou o dani, komu a platnost; konec s kanálem dodá {@see QuoteSentMessage}. */
@@ -155,6 +155,7 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
      * Znění zprávy z karty (`preview.message`) se při souhlasu nesrovnává: ověřilo se při vzniku karty a tady se zpráva
      * vykreslí znovu z aktuální šablony, persony a časového pásma firmy. Změna některé z nich mezi kartou a souhlasem
      * pošle aktuální znění (rozhodnutý okraj, zakladatel 13. 12. 2026); částku a platnost hlídá `expected_version`.
+     * Název zakázky se znovu nečte: zpráva řekne ten z karty (`preview.job_title`), který řemeslník schválil (#2004).
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {

@@ -50,7 +50,7 @@ use Tests\Support\Quotes;
  * | text, který neříká vstup | karta nevznikne |
  * | karta nese položky a součty verze (jméno, množství, cena, částka položky, k úhradě) ze snímku nabídky, nic se nepočítá (#1532) | ano |
  * | položky na kartě, které nesedí se snímkem nabídky | karta nevznikne s `invalid_payload` |
- * | karta nese znění zprávy, která zákazníkovi odejde (#2011) | po souhlasu je text odeslané zprávy týž; znění, které nesedí, karta nevznikne |
+ * | karta nese znění zprávy, která zákazníkovi odejde (#2011), a název zakázky (#2004) | po souhlasu je text odeslané zprávy týž; znění nebo název, které nesedí, karta nevznikne |
  * | karta bez kanálu (zákazník si nepřeje psát), nic neodejde | `preview.message` je `null`, karta vznikne a důvod je v `preview.unsent` |
  */
 
@@ -201,23 +201,28 @@ it('karta nese položky a součty verze ze snímku nabídky', function () {
     expect($preview['unsent'])->toBeNull()
         ->and($preview['payable'])->toBe($totals['payable'])
         ->and($preview['recipient'])->toBe('Jan Novák, +420 777 123 456')
+        ->and($preview['job_title'])->toBe('Koupelna Nováková')
         ->and($preview['total'])->toBe($totals['total'])
         ->and($preview['lines'])->toHaveCount(1)
         ->and($preview['lines'][0])->toMatchArray(['name' => 'Pokládka vinylu', 'vat_estimated' => false, 'total' => $totals['lines'][0]['total']]);
 });
 
-it('karta nese znění zprávy, které po souhlasu odejde, a znění, které nesedí, karta nevznikne', function () {
+it('karta nese znění zprávy, které po souhlasu odejde, a znění nebo název zakázky, které nesedí, karta nevznikne', function () {
     $input = ($this->input)();
     $input['input']['preview']['message'] = 'Posílám vám nabídku na 1 Kč.';
     $wrong = Proposals::raise($this->company, 'approval', ['command' => $input], $this->room);
+    $title = ($this->input)();
+    $title['input']['preview']['job_title'] = 'Jiná zakázka';
+    $wrongTitle = Proposals::raise($this->company, 'approval', ['command' => $title], $this->room);
     $proposal = ($this->card)();
     $shown = Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['message'];
     ($this->approve)($proposal);
     [$message] = InvoiceMessages::sent($this->company);
 
-    expect($shown)->toContain('Posílám vám nabídku na 7 000 Kč')->toContain('[odkaz do portálu]')
+    expect($shown)->toContain('Posílám vám nabídku k zakázce „Koupelna Nováková“ na 7 000 Kč')->toContain('[odkaz do portálu]')
         ->and($message->body)->toBe($shown)
-        ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+        ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload'])
+        ->and([$wrongTitle->ok(), $wrongTitle->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });
 
 it('karta bez kanálu nese message null a vznikne s důvodem neodeslání', function () {

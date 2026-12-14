@@ -19,7 +19,9 @@ use Carbon\CarbonImmutable;
 /**
  * „Posílám nabídku“ s odkazem do portálu (#1530, story Nabídka #47): platnost z tvrzení {@see QuoteMessageClaim}
  * a odkaz do portálu ({@see PortalMessageLink}), kde je nabídka s tlačítkem „Přijímám“.
- * Částka je v textu stejně jako u faktury, aby šly dvě nabídky od sebe poznat (#1994, rozhodnutí zakladatele 13. 12. 2026). Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
+ * Částka je v textu stejně jako u faktury, aby šly dvě nabídky od sebe poznat (#1994, rozhodnutí zakladatele 13. 12. 2026).
+ * Název zakázky jen schválený řemeslníkem ({@see ApprovedJobTitle}, #2004), v uvozovkách, ať se nemusí skloňovat.
+ * Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen
  * souhlas s kartou „Poslat nabídku?“ ({@see QuoteSentMessage} přes {@see PortalMessages}, tutéž cestu jako faktura).
  * Platí do konce posledního dne platnosti nabídky: zpráva podržená přes noc po něm neodejde ({@see self::validUntil()}).
  * Text schvaluje zakladatel před sloučením.
@@ -80,7 +82,8 @@ final readonly class QuoteSentTemplate extends MessageTemplate
         $claim = $claims->get(QuoteMessageClaim::class);
         $until = $claim->validUntil;
         $url = PortalMessageLink::PLACEHOLDER;
-        $quote = $claim->payable === null || $claim->tax === null ? 'nabídku' : 'nabídku na '.SpokenAmount::of($claim->payable).$claim->tax->value;
+        $job = $claim->jobTitle === null ? '' : " k zakázce „{$claim->jobTitle->text}“";
+        $quote = 'nabídku'.$job.($claim->payable === null || $claim->tax === null ? '' : ' na '.SpokenAmount::of($claim->payable).$claim->tax->value);
         $sent = $until === null ? "Posílám vám {$quote}." : "Posílám vám {$quote}, platí do ".SpokenTime::date(LocalDate::fromString($until->format('Y-m-d'))).'.';
 
         return "{$sent} Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";

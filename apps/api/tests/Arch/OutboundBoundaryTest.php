@@ -5,6 +5,10 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\ApprovedJobTitle;
+use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -66,10 +70,14 @@ function moduleViolations(ReflectionClass $class): array
     return $violations;
 }
 
-/** Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text. */
+/**
+ * Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text.
+ * Jediná výjimka je typ, ne text: název zakázky schválený řemeslníkem ({@see ApprovedJobTitle}, #2004, dodatek ADR 0041),
+ * vyrobitelný jen ze schváleného příkazu a hlídaný pravidlem `toOnlyBeUsedIn` níž.
+ */
 function claimValueAllowed(string $type): bool
 {
-    return in_array($type, ['int', 'float', 'bool', 'null'], true)
+    return in_array($type, ['int', 'float', 'bool', 'null', ApprovedJobTitle::class], true)
         || enum_exists($type)
         || is_a($type, DateTimeInterface::class, true)
         || is_a($type, TemplateClaim::class, true);
@@ -183,6 +191,12 @@ arch('text po kontrole skládají jen nástroje reply_customer a write_customer'
 arch('schválenou odpověď skládá jen příkaz customer_reply')
     ->expect(ApprovedReply::class)
     ->toOnlyBeUsedIn([CustomerReplyCommand::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+
+// Název zakázky ve zprávě o nabídce je text schválený řemeslníkem (#2004): bere ho jen zpráva o nabídce ze schválené
+// karty, nese ho jen její tvrzení a říká jen její šablona. Jinde by šel do tvrzení text bez schválení.
+arch('název zakázky schválený řemeslníkem používá jen zpráva o nabídce')
+    ->expect(ApprovedJobTitle::class)
+    ->toOnlyBeUsedIn([QuoteSentMessage::class, QuoteMessageClaim::class, QuoteSentTemplate::class, 'Tests']);
 
 // Volný text jde zákazníkovi jen od řemeslníka, který píše sám (#180); parťák ho složit nemůže.
 arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')

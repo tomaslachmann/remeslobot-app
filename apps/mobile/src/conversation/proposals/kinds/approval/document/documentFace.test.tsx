@@ -87,7 +87,7 @@ it('potvrzovací list před podpisem ukáže totéž co karta: větu, položky a
   expect(buttonNamed(sheet, 'Podepsat a schválit')).toBeDefined();
 });
 
-const quoteMessage = 'Posílám vám nabídku na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]';
+const quoteMessage = 'Posílám vám nabídku k zakázce „Pokládka vinylu v obýváku“ na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]';
 const invoiceMessage = 'Posílám vám fakturu na 9 075 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: [odkaz do portálu]';
 
 it('karta nabídky i opětovného poslání ukáže znění zprávy, která zákazníkovi odejde, přesně jak ho dal server', async () => {

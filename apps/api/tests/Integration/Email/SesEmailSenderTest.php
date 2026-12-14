@@ -249,7 +249,7 @@ it('zpráva místnosti přes dispečer: odejde přes SES z adresy z konfigurace 
         ->and($requests)->toHaveCount(1)
         ->and($requests[0]['body'])->FromEmailAddress->toBe(SES_SENDER_FROM)
         ->and($requests[0]['body']['Destination'])->toBe(['ToAddresses' => [SES_SENDER_TO]])
-        ->and($requests[0]['body']['Content']['Simple']['Subject']['Data'])->toBe('Nová zpráva')
+        ->and($requests[0]['body']['Content']['Simple']['Subject']['Data'])->toBe('Zpráva od firmy Hájek podlahy')
         ->and($requests[0]['body']['EmailTags'])->toBe([
             ['Name' => SesEvent::TAG_COMPANY, 'Value' => $a->id],
             ['Name' => SesEvent::TAG_MESSAGE, 'Value' => $message->id],

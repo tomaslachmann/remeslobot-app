@@ -5,9 +5,6 @@ return [
     // píše do logu) nebo `ses` (Amazon SES, SESv2 SendEmail, #2005).
     'driver' => env('EMAIL_DRIVER', 'fake'),
 
-    // Předmět každého e-mailu, zatím jeden neutrální; podoba e-mailu (předmět podle zprávy, podpis) je #2006.
-    'subject' => 'Nová zpráva',
-
     // Amazon SES (#2005): oblast (rozhodnutí zakladatele 5. 11. 2026 „Amazon SES ve Frankfurtu“), přístupové údaje
     // uživatele IAM jen s ses:SendEmail, konfigurační sada, která publikuje události do SES_EVENTS_TOPIC_ARN (#1594),
     // a adresa odesílatele z ověřené domény (#490). Bez kteréhokoli z nich ovladač nedoručuje a kanál se nenabídne.

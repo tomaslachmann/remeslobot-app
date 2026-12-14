@@ -48,7 +48,8 @@ function timezoneRoomTurn(Company $company, string $text): array
 function timezoneRoom(FakeModel $model): array
 {
     $system = $model->prompts()[0]->system;
-    $json = explode("\n", substr($system, (int) strpos($system, 'Místnost, ve které')), 2)[1];
+    // Za místností může následovat další oddíl pokynu (co zákazníkovi mezitím odešlo); JSON místnosti končí prázdným řádkem.
+    $json = explode("\n\n", explode("\n", substr($system, (int) strpos($system, 'Místnost, ve které')), 2)[1], 2)[0];
 
     return json_decode($json, true, flags: JSON_THROW_ON_ERROR)['room'];
 }

@@ -29,7 +29,8 @@ use LogicException;
  * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
  * ptá podle zákazníka, ne podle zakázky.
  *
- * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy.
+ * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy. Rozlišuje je vlastní
+ * text zákazníkovi (#2023): při `do_and_tell` dostane řemeslník oznámení, při `alone` ne.
  */
 final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence, ProvidesDefaults
 {
@@ -98,7 +99,7 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     public function sentence(array $params): string
     {
         $topic = AreaAgreements::topicOf($params);
-        $where = $topic === null ? 'Ve všem' : 'Ve věcech '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
+        $where = $topic === null ? 'Ve všem' : 'Ve věcech '.($this->areas->autonomyAbout($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
 
         return sprintf(self::SENTENCES[self::levelOf($params)], $where);
     }
@@ -117,7 +118,7 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     public function guide(): string
     {
         return 'Kolik smíš udělat sama bez ptaní (level) v jedné oblasti (area: '
-            .implode(', ', array_map(fn (string $area) => "{$area} = věci {$this->areas->about($area)}", $this->areas->names()))
+            .implode(', ', array_map(fn (string $area) => "{$area} = věci {$this->areas->autonomyAbout($area)}", $this->areas->names()))
             .') nebo ve všem. Patří sem i „na tohle se mě vždycky zeptej“.';
     }
 
@@ -126,8 +127,9 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
      * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
      * (Doporučeno)“). Stejně v úzké oblasti částky a splatnosti vystavené faktury v odpovědi zákazníkovi (#1930;
      * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“) a ve zprávách, které Bára zákazníkovi
-     * zahajuje sama (#2023; zakladatel 5. 12. 2026 „kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“,
-     * úroveň rozhodl orchestrátor 14. 12. 2026). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
+     * zahajuje sama vlastními slovy (#2023; zakladatel 5. 12. 2026 „kazda akce je i autoriazce dohoda. tzn muze to
+     * uziovatel zakazat“, úroveň rozhodl orchestrátor 14. 12. 2026; šablony zpráv dohoda nepouští, zakladatel 14. 12. 2026
+     * „Jen vlastní zprávy Báry (Doporučeno)“). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
      */
     public function defaults(): array
     {

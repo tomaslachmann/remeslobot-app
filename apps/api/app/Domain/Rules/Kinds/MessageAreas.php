@@ -15,4 +15,10 @@ interface MessageAreas
 
     /** O čem jsou zprávy oblasti `$name` („o penězích“), nebo `null`, když oblast není. */
     public function about(string $name): ?string;
+
+    /**
+     * O čem je dohoda o samostatnosti v oblasti `$name` (věta dohody a její popis pro model), nebo `null`, když oblast
+     * není. Většinou totéž co {@see about()}; oblast, jejíž samostatnost pokrývá užší okruh zpráv, ho řekne sama (#2023).
+     */
+    public function autonomyAbout(string $name): ?string;
 }

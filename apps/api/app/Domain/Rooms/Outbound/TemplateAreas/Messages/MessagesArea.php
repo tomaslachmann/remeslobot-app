@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Messages;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
@@ -11,7 +12,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
  * výslovně ({@see MessageTemplate::area()}, #1613).
  */
-final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
+final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, TemplateArea
 {
     public const string NAME = 'messages';
 
@@ -23,6 +24,15 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
     public function about(): string
     {
         return 'o ostatním';
+    }
+
+    /**
+     * Dohoda o samostatnosti ve zprávách pustí jen zprávy vlastními slovy ({@see InMessagesArea}), ne upomínky a další
+     * šablony (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“). TODO(#746): text bez evalu.
+     */
+    public function autonomyAbout(): string
+    {
+        return 'o zprávách zákazníkům vlastními slovy';
     }
 
     /**

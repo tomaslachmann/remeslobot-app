@@ -21,8 +21,10 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -62,7 +64,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty a oznámení, rozhodnutí `acted`; po odeslání oznámení AI a krok v deníku |
+ * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty, rozhodnutí `acted`; řemeslník dostane oznámení s textem (výchozí dohoda „udělá a dá vědět“, #2023); po odeslání oznámení AI a krok v deníku |
  * | kontrola najde slib bez opory, druhý pokus taky | nic neodejde, pokusy došly a tah pokračuje: otázka řemeslníkovi projde, třetí volání už ke kontrole nejde |
  * | nález a opravený druhý pokus | odejde jen opravená zpráva |
  * | formální chyba (prázdný text), nález a opravený pokus | odejde: formální chyba pokus na nález nespotřebuje (#1716) |
@@ -138,13 +140,19 @@ function ownTextMessages(Company $company, string $room): array
     return array_values(array_filter(Outbound::outgoing($company, $room), fn (RoomMessage $message) => $message->template === null));
 }
 
+/** @return list<string> texty karet druhu oznámení (`notice`) ve firmě */
+function ownTextNotices(Company $company): array
+{
+    return array_values(array_map(fn ($card) => $card->payload['text'] ?? null, array_filter(Outbound::proposals($company), fn ($card) => $card->type === 'notice')));
+}
+
 /** @return list<DecisionKind> */
 function ownTextDecisions(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => AssistantDecision::query()->get()->map(fn (AssistantDecision $decision) => $decision->kind)->all());
 }
 
-it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant, bez karty, oznámení AI a krok v deníku', function () {
+it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant, bez karty, řemeslník oznámení, oznámení AI a krok v deníku', function () {
     $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
 
     [$queued] = ownTextMessages($this->company, $this->customer['room']);
@@ -156,7 +164,7 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($queued->topic)->toBe('messages')
         ->and($checks)->toHaveCount(1)
         ->and(ReplyTurns::checkInput($checks[0]))->toMatchArray(['reply' => OWN_TEXT, 'claims' => [], 'topic' => 'messages'])
-        ->and(Outbound::proposals($this->company))->toBe([])
+        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::NOTICE), OWN_TEXT)])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 
     Outbound::dispatch('2026-11-09 10:05');
@@ -169,7 +177,7 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($sent->body)->toEndWith(OWN_TEXT)
         ->and($steps)->toHaveCount(1)
         ->and($steps[0]->result)->toMatchArray(['initiated_by' => 'assistant', 'status' => 'sent'])
-        ->and(Outbound::proposals($this->company))->toBe([]);
+        ->and(array_map(fn ($card) => $card->type, Outbound::proposals($this->company)))->toBe(['notice']);
 });
 
 it('slib bez opory neodejde: po druhém nálezu pokusy došly, tah pokračuje otázkou řemeslníkovi a třetí volání už ke kontrole nejde', function () {
@@ -356,7 +364,7 @@ it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní 
 
     $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::silent()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toBe(WriteCustomerTool::ASK_FIRST)
+    expect(ReplyTurns::results($model)[0][0])->toBe(OwnTextAgreement::ASK_FIRST)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ownTextChecks($model))->toBe([])
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])

@@ -421,6 +421,8 @@ it('celý člověk nese tvary jména, zakázky se stavem a místnost, jakmile na
             'roles' => ['customer'],
             'identifiers' => [['type' => 'phone', 'value' => '+420 777 000 701']],
             'unverified_contacts' => [],
+            'contact_refused' => false,
+            'billing' => null,
             'created_at' => '2026-11-02T10:00:00+01:00',
             'jobs_count' => 2,
             'jobs' => [

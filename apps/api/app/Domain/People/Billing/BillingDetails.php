@@ -63,6 +63,31 @@ final readonly class BillingDetails
         );
     }
 
+    /**
+     * Údaje v zápisu pro čtení; `null`, když člověk žádné nemá. Adresa po částech, chybějící část je `null`.
+     *
+     * @return array{name: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}|null, ico: string|null, dic: string|null}|null
+     */
+    public function shown(): ?array
+    {
+        if ($this->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'name' => $this->name,
+            'address' => $this->address === null ? null : [
+                'street' => $this->address->street,
+                'building_number' => $this->address->buildingNumber,
+                'city' => $this->address->city,
+                'postal_code' => $this->address->postalCode,
+                'country' => $this->address->country,
+            ],
+            'ico' => $this->ico,
+            'dic' => $this->dic,
+        ];
+    }
+
     public function isEmpty(): bool
     {
         return $this->name === null && $this->address === null && $this->ico === null && $this->dic === null;

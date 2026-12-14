@@ -51,6 +51,8 @@ const horakova: Person = {
   roles: ['customer'],
   identifiers: [{ type: 'phone', value: '+420 777 123 456' }],
   unverified_contacts: [],
+  contact_refused: false,
+  billing: null,
   created_at: '2024-03-12T10:00:00+01:00',
   jobs_count: 2,
   jobs: [
@@ -119,13 +121,17 @@ const headers = ({ screen }: Shown) =>
 it('ukáže jméno s místem a odkdy se znají, kapitoly zakázek s kroky a co si o člověku Bára pamatuje', async () => {
   const shown = await open(serving(horakova));
 
-  expect(headers(shown)).toEqual(['Jana Horáková', 'Kapitoly', 'Podlaha 2026', 'Co si pamatuju']);
+  expect(headers(shown)).toEqual(['Jana Horáková', 'Kontakty', 'Kapitoly', 'Podlaha 2026', 'Co si pamatuju']);
   expect(textsOf(shown.screen)).toEqual([
     'Lidé',
     'H',
     'Jana Horáková',
-    'Na Ořechovce 14 · od 2024',
+    'Zákazník · Na Ořechovce 14 · od 2024',
     ROOM,
+    'Kontakty',
+    '+420 777 123 456',
+    'Telefon',
+    'SMS',
     'Kapitoly',
     'Podlaha 2026',
     'Rozdělaná',
@@ -142,6 +148,7 @@ it('ukáže jméno s místem a odkdy se znají, kapitoly zakázek s kroky a co s
   ]);
   expect(spoken(shown)).toEqual([
     'Jana Horáková',
+    '+420 777 123 456, Telefon',
     'Návštěva, hotovo 29. 10.',
     'Koupelna 2024, Na Ořechovce 14, Dokončeno',
     'Zvonit dvakrát, mají psa. z hovoru 12. 3. 2024',
@@ -188,8 +195,8 @@ it('člověk bez jména se ukáže identifikátorem; bez zakázek kapitoly nemá
   const nameless: Person = { ...horakova, name: null, short_name: null, initial: null, name_forms: null, jobs_count: 0, jobs: [], created_at: '2026-11-01T10:00:00+01:00' };
   const shown = await open(serving(nameless, memories([])));
 
-  expect(headers(shown)).toEqual(['+420 777 123 456', 'Co si pamatuju']);
-  expect(textsOf(shown.screen)).toContain('od 2026');
+  expect(headers(shown)).toEqual(['+420 777 123 456', 'Kontakty', 'Co si pamatuju']);
+  expect(textsOf(shown.screen)).toContain('Zákazník · od 2026');
   expect(spoken(shown)).toContain('Zatím si nic nepamatuju. Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.');
 });
 
@@ -212,8 +219,14 @@ it('když se kroky rozdělané zakázky nenačtou, řekne to věta pod kartou a 
 it('člověk, o kterém se neví místo ani odkdy, nemá v hlavičce prázdnou řádku', async () => {
   const shown = await open(serving({ ...horakova, created_at: null, jobs_count: 0, jobs: [] }));
 
-  expect(textsOf(shown.screen).slice(0, 5)).toEqual(['Lidé', 'H', 'Jana Horáková', ROOM, 'Co si pamatuju']);
+  expect(textsOf(shown.screen).slice(0, 5)).toEqual(['Lidé', 'H', 'Jana Horáková', 'Zákazník', ROOM]);
   expect(byType(shown.screen, 'Text').filter((node) => node.children.length === 0)).toEqual([]);
+});
+
+it('víc rolí jde v hlavičce čárkou jako jedna část, role, kterou aplikace nezná, tam není', async () => {
+  const shown = await open(serving({ ...horakova, roles: ['customer', 'shop', 'unknown_role'] as unknown as Person['roles'] }));
+
+  expect(textsOf(shown.screen)).toContain('Zákazník, Obchod · Na Ořechovce 14 · od 2024');
 });
 
 it('starší zakázky, které server neposlal, řekne řádek pod kapitolami', async () => {

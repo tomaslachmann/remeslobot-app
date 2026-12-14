@@ -55,7 +55,7 @@ final class ConversationDayResource extends JsonResource
              */
             'decided_proposals' => array_map(self::decision(...), $page->decided),
             /**
-             * Nepřítomnost, která dnes (v pásmu firmy) trvá u toho, kdo rozhovor čte: `first_day` je první den, `return_date` den návratu (první den po nepřítomnosti), `id` její ID. `null`, když dnes nic takového nemá: žádná, začíná až zítra, je ukončená, nebo je cizí (kolegova se sem nedostane). Bez důvodu. Platí k dnešku firmy, i když se čte starší den s `date`.
+             * Nepřítomnost, která dnes (v pásmu firmy) trvá u toho, kdo rozhovor čte: `first_day` je první den, `return_date` den návratu (první den po nepřítomnosti; při překrývajících se a navazujících nepřítomnostech ten nejpozdější), `id` její ID. `null`, když dnes nic takového nemá: žádná, začíná až zítra, je ukončená, nebo je cizí (kolegova se sem nedostane). Bez důvodu. Platí k dnešku firmy, i když se čte starší den s `date`.
              *
              * @var array{id: string, first_day: string, return_date: string}|null
              */

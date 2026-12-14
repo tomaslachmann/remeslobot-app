@@ -5840,7 +5840,7 @@
                             "object",
                             "null"
                         ],
-                        "description": "Nep\u0159\u00edtomnost, kter\u00e1 dnes (v p\u00e1smu firmy) trv\u00e1 u toho, kdo rozhovor \u010dte: `first_day` je prvn\u00ed den, `return_date` den n\u00e1vratu (prvn\u00ed den po nep\u0159\u00edtomnosti), `id` jej\u00ed ID. `null`, kdy\u017e dnes nic takov\u00e9ho nem\u00e1: \u017e\u00e1dn\u00e1, za\u010d\u00edn\u00e1 a\u017e z\u00edtra, je ukon\u010den\u00e1, nebo je ciz\u00ed (kolegova se sem nedostane). Bez d\u016fvodu. Plat\u00ed k dne\u0161ku firmy, i kdy\u017e se \u010dte star\u0161\u00ed den s `date`.",
+                        "description": "Nep\u0159\u00edtomnost, kter\u00e1 dnes (v p\u00e1smu firmy) trv\u00e1 u toho, kdo rozhovor \u010dte: `first_day` je prvn\u00ed den, `return_date` den n\u00e1vratu (prvn\u00ed den po nep\u0159\u00edtomnosti; p\u0159i p\u0159ekr\u00fdvaj\u00edc\u00edch se a navazuj\u00edc\u00edch nep\u0159\u00edtomnostech ten nejpozd\u011bj\u0161\u00ed), `id` jej\u00ed ID. `null`, kdy\u017e dnes nic takov\u00e9ho nem\u00e1: \u017e\u00e1dn\u00e1, za\u010d\u00edn\u00e1 a\u017e z\u00edtra, je ukon\u010den\u00e1, nebo je ciz\u00ed (kolegova se sem nedostane). Bez d\u016fvodu. Plat\u00ed k dne\u0161ku firmy, i kdy\u017e se \u010dte star\u0161\u00ed den s `date`.",
                         "properties": {
                             "id": {
                                 "type": "string"

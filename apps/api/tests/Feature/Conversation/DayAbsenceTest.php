@@ -60,3 +60,40 @@ it('nepřítomnost jiného člena je null', function () {
 
     expect(($this->absence)())->toBeNull();
 });
+
+it('první den nepřítomnosti je dnes: už trvá', function () {
+    ($this->absenceFor)($this->user, '[2026-11-16,2026-11-18)');
+
+    expect(($this->absence)())->toMatchArray(['first_day' => '2026-11-16', 'return_date' => '2026-11-18']);
+});
+
+it('při překrývajících se nepřítomnostech je návrat nejpozdější', function () {
+    ($this->absenceFor)($this->user, '[2026-11-14,2026-11-17)');
+    ($this->absenceFor)($this->user, '[2026-11-15,2026-11-25)');
+
+    expect(($this->absence)())->toMatchArray(['first_day' => '2026-11-14', 'return_date' => '2026-11-25']);
+});
+
+it('navazující nepřítomnosti se spojí do jednoho návratu', function () {
+    ($this->absenceFor)($this->user, '[2026-11-14,2026-11-17)');
+    ($this->absenceFor)($this->user, '[2026-11-17,2026-11-20)');
+    $this->travelTo('2026-11-15 09:00:00');
+
+    expect(($this->absence)())->toMatchArray(['first_day' => '2026-11-14', 'return_date' => '2026-11-20']);
+});
+
+it('dnešek určuje pásmo firmy, ne UTC', function () {
+    ($this->absenceFor)($this->user, '[2026-11-17,2026-11-18)');
+    $this->travelTo('2026-11-16 23:30:00'); // v Praze už 17. 11.
+
+    expect(($this->absence)())->toMatchArray(['first_day' => '2026-11-17']);
+});
+
+it('při čtení staršího dne s date platí nepřítomnost k dnešku', function () {
+    ($this->absenceFor)($this->user, '[2026-11-14,2026-11-18)');
+
+    $response = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day?date=2026-11-10")->assertOk();
+
+    expect($response->json('date'))->toBe('2026-11-10')
+        ->and($response->json('absence'))->toMatchArray(['return_date' => '2026-11-18']);
+});

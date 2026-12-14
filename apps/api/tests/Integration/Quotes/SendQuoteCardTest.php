@@ -253,3 +253,19 @@ it('příkaz karty je v registru pod svým jménem a vždy žádá podpis', func
     expect(app(SendQuoteCommand::class)->name())->toBe('send_quote')
         ->and(app(SendQuoteCommand::class)->requiresSignature())->toBeTrue();
 });
+
+it('čekající karta schválení, jejíž příkaz znění zprávy nenese: složka se sestaví a klíč message_if_approved nemá', function () {
+    $proposal = Proposals::approval($this->company, $this->room);
+
+    $waiting = Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'];
+    $card = array_values(array_filter($waiting, fn (array $item) => $item['id'] === $proposal));
+
+    expect($card)->toHaveCount(1)
+        ->and($card[0])->not->toHaveKey('message_if_approved');
+});
+
+it('příkaz v obsahu schválení s klíčem navíc karta nevznikne (invalid_payload)', function () {
+    $extra = Proposals::raise($this->company, 'approval', ['command' => ['type' => 'test_command', 'input' => [], 'unknown_field' => 1]], $this->room);
+
+    expect([$extra->ok(), $extra->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+});

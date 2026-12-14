@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -139,6 +141,22 @@ it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem,
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['hold_for_customer', 'offered_time_message'])
         ->and(askedAppointments($this))->toBe([])
         ->and(askedOutbound($this))->toBe([]);
+});
+
+it('čekající karta nese ve složce místnosti znění zprávy jako data (message), věta nad kartou ho neopakuje; oznámení ani cizí firma ho nemají (#1978)', function () {
+    askedTurn($this);
+    $card = askedCards($this)[0];
+    $room = HoldTurns::room($this->scene);
+    $notice = Proposals::id(Proposals::raise($this->scene->company, 'notice', ['text' => 'Ptá se na cenu.'], $room));
+    $foreign = Appointments::scene(phone: '777999888');
+    Proposals::raise($foreign->company, 'notice', ['text' => 'Jiná firma.'], $foreignRoom = Dossiers::room($foreign->company, $foreign->customerId));
+    $waiting = array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $room)['open_items']['waiting_for_tradesman'], null, 'id');
+    $message = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+
+    expect($waiting[$card->id]['message'])->toBe($message)
+        ->and($waiting[$card->id]['text'])->toBe($card->payload['text'])->not->toContain('Dobrý den')
+        ->and($waiting[$notice])->not->toHaveKey('message')
+        ->and(json_encode(Dossiers::of($foreign->company, CueSubject::ROOM, $foreignRoom), JSON_THROW_ON_ERROR))->not->toContain('Dobrý den');
 });
 
 it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a odejde zpráva s tím časem jako jeho zpráva', function () {

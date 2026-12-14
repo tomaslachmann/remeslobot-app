@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointme
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\EndedTimeMessage\EndedTimeMessageCommand;
 use App\Domain\Proposals\Proposal;
@@ -31,6 +32,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -216,6 +218,7 @@ it('„Nováka ve středu zruš, nestihnu to“: karta se zněním a časem, ter
         ->and($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'])->toHaveCount(1)
         ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, '.cancelledTime().' to bohužel nestihnu, termín ruším. Omlouvám se.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['cancel_for_tradesman', 'ended_time_message'])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(cancelOutbound($this))->toHaveCount($before);
 });

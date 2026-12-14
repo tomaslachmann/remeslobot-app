@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -41,7 +42,7 @@ use App\Domain\Proposals\WithdrawnBy;
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  */
-final readonly class ApprovalType implements ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 
@@ -61,7 +62,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
         PayloadSchema::only($payload, self::shape(['type' => 'object']), 'invalid_payload');
 
         $text = array_key_exists('text', $payload) ? PayloadFields::text($payload, 'text', 'invalid_payload') : null;
-        $call = $this->call($payload);
+        $call = ApprovalCall::of($payload);
         $command = $this->command($call);
         $command->validate($call->input, $subject);
         ComposedText::check($text, $command, $call->input);
@@ -70,7 +71,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     public function complete(array $payload): array
     {
         try {
-            return ComposedText::complete($payload, $this->call($payload), $this->commands);
+            return ComposedText::complete($payload, ApprovalCall::of($payload), $this->commands);
         } catch (Rejection) {
             return $payload; // obsah bez příkazu odmítne až validate
         }
@@ -88,21 +89,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
      */
     private static function shape(mixed $object): array
     {
-        return PayloadSchema::object(['command' => self::commandShape($object)], ['text' => PayloadSchema::TEXT]);
-    }
-
-    /**
-     * Odložený příkaz v obsahu; vstup je objekt, Eloquent ale čte prázdný vstup jako pole a API ho
-     * serializuje jako [].
-     *
-     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
-     */
-    private static function commandShape(mixed $object): array
-    {
-        return PayloadSchema::object([
-            'type' => PayloadSchema::TEXT,
-            'input' => ['anyOf' => [$object, ['type' => 'array', 'const' => []]]],
-        ]);
+        return PayloadSchema::object(['command' => ApprovalCall::shape($object)], ['text' => PayloadSchema::TEXT]);
     }
 
     public function closesInConversation(array $payload): bool
@@ -123,7 +110,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     /** @throws Rejection */
     public function requiresSignature(array $payload): bool
     {
-        $call = $this->call($payload);
+        $call = ApprovalCall::of($payload);
 
         return CommandSignature::required($this->command($call), $call->input);
     }
@@ -138,7 +125,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     {
         PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
-        $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $this->stored($proposal));
+        $morning = MorningChoice::answer($answer, $decision === self::APPROVE, $proposal, $this->stored($proposal->payload));
 
         return new Answer(['decision' => $decision, ...$morning], binding: $decision === self::APPROVE);
     }
@@ -149,7 +136,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
      */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
-        $morning = MorningChoice::at($proposal, $this->stored($proposal));
+        $morning = MorningChoice::at($proposal, $this->stored($proposal->payload));
         $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];
 
         return new AnswerOptions([['decision' => self::APPROVE], ...$later, ['decision' => self::DECLINE]], morningAt: $morning);
@@ -168,7 +155,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
      */
     public function customerInputId(Proposal $proposal): ?string
     {
-        $stored = $this->stored($proposal);
+        $stored = $this->stored($proposal->payload);
 
         return $stored !== null && $stored[0] instanceof AnswersCustomerMessage ? $stored[0]->customerInputId($stored[1]->input) : null;
     }
@@ -177,7 +164,7 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     public function settle(Proposal $proposal): Settlement
     {
         return ($proposal->answer['decision'] ?? null) === self::APPROVE
-            ? new Settlement(SettlementOutcome::Approved, $this->call($proposal->payload))
+            ? new Settlement(SettlementOutcome::Approved, ApprovalCall::of($proposal->payload))
             : new Settlement(SettlementOutcome::Declined);
     }
 
@@ -199,15 +186,16 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     }
 
     /**
-     * Příkaz uloženého návrhu a jeho volání; `null`, když obsah dnešní tvar nepřečte nebo příkaz už neexistuje.
+     * Příkaz uloženého obsahu návrhu a jeho volání; `null`, když obsah dnešní tvar nepřečte nebo příkaz už neexistuje.
      * Karta ani výpis kvůli tomu nespadnou.
      *
+     * @param  array<string, mixed>  $payload
      * @return array{DeferredCommand, CommandCall}|null
      */
-    private function stored(Proposal $proposal): ?array
+    private function stored(array $payload): ?array
     {
         try {
-            $call = $this->call($proposal->payload);
+            $call = ApprovalCall::of($payload);
         } catch (Rejection) {
             return null;
         }
@@ -223,28 +211,15 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
             ?? throw new Rejection('invalid_payload', "Odložený příkaz {$call->name} neexistuje.");
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     *
-     * @throws Rejection
-     */
-    private function call(array $payload): CommandCall
-    {
-        $command = PayloadFields::object($payload, 'command', 'invalid_payload');
-        PayloadSchema::only($command, self::commandShape(['type' => 'object']), 'invalid_payload');
-
-        return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
-    }
-
     /** Druh schválení je jméno odloženého příkazu (#228). */
     public function kind(Proposal $proposal): ?string
     {
-        return $this->stored($proposal)[1]->name ?? null;
+        return $this->stored($proposal->payload)[1]->name ?? null;
     }
 
     public function kindLabel(Proposal $proposal): ?string
     {
-        $command = $this->stored($proposal)[0] ?? null;
+        $command = $this->stored($proposal->payload)[0] ?? null;
 
         return $command instanceof LabelsKind ? $command->kindLabel() : null;
     }
@@ -254,9 +229,15 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
         return $this->words->spokenQuestion($proposal);
     }
 
+    /** Znění zprávy zákazníkovi z příkazu karty ({@see ApprovalWords::messageText()}). */
+    public function messageText(array $input): ?string
+    {
+        return $this->words->messageText($this->stored($input));
+    }
+
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        $stored = $this->stored($proposal);
+        $stored = $this->stored($proposal->payload);
 
         return $this->words->spokenAnswer($proposal, MorningChoice::waitingUntil($proposal, $stored), $stored[0] ?? null);
     }
@@ -264,14 +245,14 @@ final readonly class ApprovalType implements ClosableInConversationType, Complet
     /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */
     public function colleagueNotice(Proposal $proposal, string $colleague): ?string
     {
-        return $this->words->colleagueNotice($proposal, $colleague, $this->stored($proposal)[1] ?? null);
+        return $this->words->colleagueNotice($proposal, $colleague, $this->stored($proposal->payload)[1] ?? null);
     }
 
     public function failureFacts(array $proposals): array
     {
         $groups = [];
         foreach ($proposals as $id => $proposal) {
-            $call = $this->stored($proposal)[1] ?? null;
+            $call = $this->stored($proposal->payload)[1] ?? null;
             if ($call === null) {
                 continue;
             }

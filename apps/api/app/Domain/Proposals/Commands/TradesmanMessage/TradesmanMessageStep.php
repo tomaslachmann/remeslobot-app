@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -27,7 +28,7 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: v noci proto počká na ráno
  * ({@see MorningSend::holdsFollowUp()}), ať kartu ťukl řemeslník, nebo ji schválila dohoda; úkon karty proběhne hned.
  */
-abstract readonly class TradesmanMessageStep implements ChainableCommand
+abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand
 {
     protected const string CODE = 'invalid_payload';
 
@@ -58,6 +59,12 @@ abstract readonly class TradesmanMessageStep implements ChainableCommand
         PayloadFields::text($input, 'text', self::CODE);
         $this->validateFields($input, $subject);
         $this->reply->validate(self::reply($input), $subject);
+    }
+
+    /** Schválený text zprávy (`text`), jak odejde zákazníkovi. */
+    final public function messageText(array $input): ?string
+    {
+        return is_string($input['text'] ?? null) ? $input['text'] : null;
     }
 
     final public function requiresSignature(): bool

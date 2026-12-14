@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnOrigins;
@@ -21,7 +22,9 @@ use Carbon\CarbonImmutable;
  * první, i ze spojených míst ({@see PendingProposals::ofMerged()}). Nese i jejich znění, jak ho Bára napsala
  * ({@see ProposalWording}); slova zákazníka bez obalu ne (#1158, review #1177 S1-2): karta, jejíž obsah jsou slova
  * zákazníka (poznámka od zákazníka), je nese zvlášť jako `customer_words` ({@see CarriesCustomerWords}, #1995), ať
- * Hlídač ví, o co jde, a nečeká naslepo na řemeslníka.
+ * Hlídač ví, o co jde, a nečeká naslepo na řemeslníka. Karta, která po souhlasu pošle zákazníkovi zprávu, nese její
+ * znění zvlášť jako `message` ({@see CarriesMessageText}, #1978): věta nad kartou ho neopakuje, a Bára přesto ví, co
+ * zákazníkovi píše, když se na to řemeslník ptá nebo ho chce změnit.
  *
  * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u zakázky jako subjektu ta zakázka) a téma
  * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
@@ -63,6 +66,7 @@ final readonly class ProposalItems implements OpenItemSource
             'yours' => $proposal->turn_id !== null && in_array(strtolower($proposal->turn_id), $yours, true),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
             ...(($words = $this->customerWords($proposal)) !== null ? ['customer_words' => $words] : []),
+            ...(($message = $this->messageText($proposal)) !== null ? ['message' => $message] : []),
             ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),
         ], $shown);
@@ -74,6 +78,14 @@ final readonly class ProposalItems implements OpenItemSource
         $type = $this->types->find($proposal->type);
 
         return $type instanceof CarriesCustomerWords ? $type->customerWords($proposal->payload) : null;
+    }
+
+    /** Znění zprávy zákazníkovi, když ho druh karty nese ({@see CarriesMessageText}); jinak nic. */
+    private function messageText(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof CarriesMessageText ? $type->messageText($proposal->payload) : null;
     }
 
     /**

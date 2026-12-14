@@ -114,7 +114,7 @@ it('firma s výchozími dohodami jako po registraci: Hlídač napíše zákazní
 
     agreedOwnTextThought($this->company, $this->customer['room']);
 
-    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::NOTICE), AGREED_OWN_TEXT);
+    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), AGREED_OWN_TEXT);
     expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
         ->and(agreedOwnTextCards($this->company))->toBe([['notice', $notice]])
         ->and(Outbound::proposals($this->company)[0]->subject_id)->toBe($this->customer['room']);

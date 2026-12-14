@@ -73,7 +73,7 @@ use Tests\Support\Rules;
  * | „mluvím jen já“ | odmítnuto bez kontroly, zákazníkovi nic |
  * | „mluvím jen já“ zapnuté až po zařazení | zpráva se stáhne (`silent_mode`) |
  * | čtvrtá zahájená zpráva dne | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
- * | zpráva ve 20:00 | čeká ve frontě na okno firmy |
+ * | zpráva ve 20:00 | čeká ve frontě na okno firmy; oznámení řemeslníkovi říká, že odejde s oknem zpráv (přes den, že napsala) |
  * | zákaz kontaktu | odmítnuto bez kontroly (`REFUSED`), tah pokračuje |
  * | u zákazníka platí dohoda o zprávách „zeptej se“ (vedle výchozí pro firmu) | odmítnuto bez kontroly (`ASK_FIRST`), tah pokračuje, zákazníkovi nic (#2023) |
  * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
@@ -164,7 +164,7 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($queued->topic)->toBe('messages')
         ->and($checks)->toHaveCount(1)
         ->and(ReplyTurns::checkInput($checks[0]))->toMatchArray(['reply' => OWN_TEXT, 'claims' => [], 'topic' => 'messages'])
-        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::NOTICE), OWN_TEXT)])
+        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), OWN_TEXT)])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 
     Outbound::dispatch('2026-11-09 10:05');
@@ -290,14 +290,15 @@ it('čtvrtá zahájená zpráva dne: vlastní text se stáhne a řemeslník dost
         ->and($limit[0]->payload['withdrawal']['message_id'])->toBe($queued->id);
 });
 
-it('vlastní text ve 20:00: zpráva čeká ve frontě na okno firmy', function () {
+it('vlastní text ve 20:00: zpráva čeká ve frontě na okno firmy a oznámení řemeslníkovi říká, že odejde s oknem zpráv', function () {
     $evening = Outbound::at('2026-11-09 20:00');
 
     ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
     [$queued] = ownTextMessages($this->company, $this->customer['room']);
 
     expect($queued->status)->toBe(OutboundStatus::Queued)
-        ->and($queued->held_until?->greaterThan($evening))->toBeTrue();
+        ->and($queued->held_until?->greaterThan($evening))->toBeTrue()
+        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::NOTICE), OWN_TEXT)]);
 });
 
 it('zákazník se zákazem kontaktu: vlastní text odmítnutý bez kontroly, tah pokračuje a zákazník nic nedostane', function () {

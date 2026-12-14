@@ -37,7 +37,6 @@ use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
-use Closure;
 
 /**
  * Vlastní text zákazníkovi z myšlení `write_customer(text)` (#1281 A2, ADR 0044): když se nehodí žádná šablona
@@ -166,7 +165,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $turn = $run->turn;
         // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::QUEUED, endsTurn: true, pendingNotice: $this->notice($call, $run, fn (): string => $this->notices->resumed($turn, $run->idempotencyKey)));
+            return new ToolOutcome(self::QUEUED, endsTurn: true, pendingNotice: $this->notice($call, $run));
         }
         $already = $this->guards->already($turn);
         if ($already !== null) {
@@ -176,7 +175,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
         return $verdict->draft === null
             ? $verdict->outcome()
-            : new ToolOutcome(self::QUEUED, reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: true, pendingNotice: $this->notice($call, $run, fn (): string => $this->notices->told($turn, $verdict->draft->text)));
+            : new ToolOutcome(self::QUEUED, reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: true, pendingNotice: $this->notice($call, $run));
     }
 
     /**
@@ -212,17 +211,19 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     /**
      * Oznámení řemeslníkovi o zprávě, které jádro tahu založí po předání ({@see PendingNotice}), když ho dohoda chce
-     * ({@see OwnTextAgreement::tells()}); text složí `$text` až pak. Obnovený tah ho dostane znovu: založení drží klíč volání.
-     *
-     * @param  Closure(): string  $text
+     * ({@see OwnTextAgreement::tells()}). Text složí až po předání ze zprávy pod klíčem volání a podle jejího stavu
+     * ({@see TemplateNotice::queued()}): zpráva zdržená na okno zpráv „odejde“, jinak „napsala jsem“. Obnovený tah ho dostane
+     * stejně; založení drží klíč volání.
      */
-    private function notice(ToolCall $call, ToolRun $run, Closure $text): ?PendingNotice
+    private function notice(ToolCall $call, ToolRun $run): ?PendingNotice
     {
-        return CompanyContext::run($run->turn->companyId, function () use ($call, $run, $text): ?PendingNotice {
+        return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ?PendingNotice {
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
 
-            return $room !== null && $this->agreement()->tells($run, $room, $focus['person_id'] ?? null, $this->topic($call)) ? new PendingNotice($text(), null) : null;
+            return $room !== null && $this->agreement()->tells($run, $room, $focus['person_id'] ?? null, $this->topic($call))
+                ? new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null)
+                : null;
         });
     }
 

@@ -11,10 +11,9 @@ use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
-use App\Support\Tenancy\Connections;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -439,7 +438,7 @@ it('celý člověk nese tvary jména, zakázky se stavem a místnost, jakmile na
 
 it('celý člověk nese zákaz kontaktu a fakturační údaje (#1565), bez nich je zákaz false a údaje null', function () {
     $person = People::create($this->firm, 'Jana Nováková', '+420777000902');
-    DB::connection(Connections::OWNER)->table('persons')->where('id', $person)->update(['contact_refused' => true, 'billing_name' => 'Nováková Interiéry', 'billing_city' => 'Praha', 'ico' => '27074358']);
+    CompanyActions::run($this->firm, new RunStatement("update persons set contact_refused = true, billing_name = 'Nováková Interiéry', billing_city = 'Praha', ico = '27074358' where id = ?", [$person]));
 
     $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/people/{$person}")->assertOk();
 

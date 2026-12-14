@@ -16,6 +16,7 @@ use App\Domain\Proposals\Proposal;
 final readonly class ConversationPage
 {
     /**
+     * @param  array{id: string, first_day: string, return_date: string}|null  $absence  dnes trvající nepřítomnost čtenáře (#1607)
      * @param  list<Proposal>  $replacements
      * @param  list<Proposal>  $decided
      */
@@ -26,5 +27,6 @@ final readonly class ConversationPage
         public ?string $changeSentence,
         public array $replacements,
         public array $decided = [],
+        public ?array $absence = null,
     ) {}
 }

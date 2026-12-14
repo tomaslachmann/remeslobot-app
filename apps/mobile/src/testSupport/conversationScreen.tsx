@@ -37,7 +37,7 @@ export const page = (entries: ConversationEntry[], overrides: Partial<Conversati
   previous_day: null,
   changes: { seen_seq: null, seen_on: null, things: 0, waiting: 0, sentence: 'Od včera se nic nezměnilo.' },
   superseded_proposals: [],
-  decided_proposals: [],
+  decided_proposals: [], absence: null,
   ...overrides,
 });
 

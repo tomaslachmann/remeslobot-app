@@ -48,6 +48,7 @@ it('karta poptávky nese svou zakázku i s adresou ze záznamů, zápis zatím �
         'title' => 'Oprava podlahy',
         'site' => ['address' => 'Dlouhá 12, Kolín', 'verified' => false],
         'brief' => null,
+        'company_brief' => null,
     ]);
 });
 

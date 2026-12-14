@@ -70,5 +70,6 @@ it('termín bez adresy: čas se podrží, zakázka adresu nemá a věta o tom je
             'title' => 'Koupelna Nováková',
             'site' => null,
             'brief' => ['about' => 'Oprava kohoutku.', 'open' => NO_ADDRESS_SENTENCE],
+            'company_brief' => null,
         ]);
 });

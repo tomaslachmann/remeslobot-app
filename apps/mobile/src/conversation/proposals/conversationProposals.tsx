@@ -8,8 +8,8 @@ import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedRepl
 import { Widget } from '@/ui/conversation/widget/Widget';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
-import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import { contactRouteOf } from '@/links/external/contactRoutes';
 import { openExternal } from '@/links/external/openExternal';
 import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { mapHint, openMap } from '@/places/map/openMap';
@@ -50,26 +50,10 @@ const statusFaces = new Map<string, (face: ProposalFace) => ProposalFace>([
   ],
 ]);
 
-/**
- * E-mail píše zákazník a server ověří jen jeho tvar, ten ale pustí i `?bcc=…` před zavináčem. Zakódovaná
- * část před posledním `@` nemůže do konceptu přidat příjemce, předmět ani přílohu.
- */
-function mailtoHref(value: string): string {
-  const at = value.lastIndexOf('@');
-
-  return `mailto:${encodeURIComponent(value.slice(0, at))}${value.slice(at)}`;
-}
-
-/** Jak se ozvat na kontakt podle druhu; druh, který aplikace nezná, tlačítko nedostane. */
-const contactRoutes: Readonly<Record<string, { readonly href: (value: string) => string; readonly icon: IconName }>> = {
-  phone: { href: (value) => `tel:${value.replaceAll(' ', '')}`, icon: 'phone' },
-  email: { href: mailtoHref, icon: 'email' },
-};
-
 /** Tlačítka na neověřené kontakty zákazníka (#804): ťuknutí otevře volání nebo mail, ozývá se řemeslník sám. */
 function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNullable<OpenProposal['customer']>['unverified_contacts']> }) {
   return contacts.flatMap(({ type, value }) => {
-    const route = Object.hasOwn(contactRoutes, type) ? contactRoutes[type] : undefined;
+    const route = contactRouteOf(type);
     if (route === undefined) return [];
     const open = () => void openExternal(route.href(value));
 

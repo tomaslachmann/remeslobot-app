@@ -756,7 +756,9 @@ export interface paths {
          *     nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
          *     `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
          *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
-         *     přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho.
+         *     přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho. `contact_refused` je zákaz
+         *     kontaktu (zákazník nechce zprávy od Báry) a `billing` jsou fakturační údaje (název, adresa po částech,
+         *     IČO, DIČ); `null`, když člověk žádné nemá.
          */
         get: operations["companies.drawer.records.people.show"];
         put?: never;
@@ -2020,7 +2022,7 @@ export interface components {
             } | null;
             identifier: string | null;
             kind: string;
-            roles: string[];
+            roles: components["schemas"]["PersonRole"][];
             identifiers: {
                 type: string;
                 value: string;
@@ -2029,6 +2031,19 @@ export interface components {
                 type: string;
                 value: string;
             }[];
+            contact_refused: boolean;
+            billing: {
+                name: string | null;
+                address: {
+                    street: string | null;
+                    building_number: string | null;
+                    city: string | null;
+                    postal_code: string | null;
+                    country: string | null;
+                } | null;
+                ico: string | null;
+                dic: string | null;
+            } | null;
             created_at: string | null;
             jobs_count: number;
             jobs: {
@@ -2753,6 +2768,12 @@ export interface components {
          * @enum {string}
          */
         Outcome: "pending" | "ok" | "rejected_hard_limit" | "rejected_signature" | "conflict" | "rejected";
+        /**
+         * PersonRole
+         * @description V jakém vztahu je člověk k řemeslníkovi (CONTEXT: Role). Člověk může mít víc rolí najednou. Stejné hodnoty hlídá CHECK `person_roles_role_check`. Role je zatím jen hodnota bez chování, proto enum (schválil zakladatel). Až role dostanou chování, ve kterém by se jádro větvilo podle role, převedou se na moduly za rozhraním v registru: issue #132.
+         * @enum {string}
+         */
+        PersonRole: "customer" | "shop" | "colleague" | "accountant" | "helper";
         /** PhoneRequest */
         PhoneRequest: {
             phone: string;

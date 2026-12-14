@@ -38,8 +38,8 @@ use Illuminate\Support\Str;
  * zakladatel 11. 12. 2026 (#1930) k částce a splatnosti faktury: „Rovnou sama, jako dohoda (Doporučeno)“ a „Vlastní
  * úzká dohoda o fakturách (Doporučeno)“. Odpověď s fakturou odejde sama, když dohoda o samostatnosti povolí tuhle
  * oblast (nová firma ji má výchozí), jinak jde na kartu. Oporu dá každá vystavená faktura zákazníka, i ta, o které mu
- * zpráva zatím neodešla: je to jeho doklad (okraj rozhodl orchestrátor, #1930). Faktura, kterou zákazník už dostal, je
- * známý údaj ({@see known()}, #1990): o odpovědi pak dohoda ani třída nerozhoduje.
+ * zpráva zatím neodešla: je to jeho doklad (okraj rozhodl orchestrátor, #1930). Faktura, kterou zákazník už dostal a na
+ * které se zbytek k úhradě nezměnil, je známý údaj ({@see known()}, #1990): o odpovědi pak dohoda ani třída nerozhoduje.
  */
 final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
@@ -102,14 +102,19 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
     /**
      * Zákazník fakturu dostal: zpráva s ní mu odešla, stejný krok „odesláno“ jako v příběhu dokladu ({@see SentMessageSource}).
      * Vystavená faktura, o které mu zpráva zatím neodešla, známá není (zakladatel 13. 12. 2026: „Zopakuje sama“ jen pro to,
-     * co zákazník už dostal).
+     * co zákazník už dostal). Známý je doklad, ne stav úhrad: faktura je neměnná, doklad a platby jsou dvě odpovědnosti
+     * (zakladatel). Jakmile se zbytek k úhradě liší od částky dokladu (úhrada, dobropis), fráze nese údaj, který
+     * zákazník nedostal, a odpověď jde cestou dohod jako dřív (review #2030 S1, rozhodl orchestrátor).
      */
     public function known(array $claim, array $support): bool
     {
         $id = $support['id'] ?? null;
         $document = is_string($id) ? Document::query()->whereKey($id)->first() : null;
+        if ($document === null || app(SentMessageSource::class)->steps($document) === []) {
+            return false;
+        }
 
-        return $document !== null && app(SentMessageSource::class)->steps($document) !== [];
+        return DocumentBilling::balances([$document], Company::current()->today())[$document->id]['outstanding'] === IssuedPayment::of($document)->payable;
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

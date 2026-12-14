@@ -72,9 +72,10 @@ use Tests\Support\Rules;
  * | výchozí dohoda o faktuře ukončená, změněná na „zeptej se“, nebo „zeptej se“ jen u tohoto zákazníka | karta |
  * | výchozí dohoda o faktuře ukončená a „ve věcech o penězích jednej sama“ | karta: peníze tvrzení nepovolí |
  * | řemeslník větou: „o faktuře sama a dej vědět“ bez dohody, „zeptej se“ místo výchozí | karta dohody `autonomy`, po schválení odejde rovnou / karta |
- * | zákazník „mluvím jen já“, i s výchozími dohodami | karta |
+ * | zákazník „mluvím jen já“, i s výchozími dohodami a se známou fakturou | karta |
  * | „kolik mám zaplatit za tu fakturu?“ bez dohod (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
  * | totéž, ale zpráva s fakturou zákazníkovi už odešla (#1990: „Zopakuje sama“) | odejde rovnou, bez karty a bez oznámení; zpráva, která ještě čeká, ne: karta |
+ * | známá faktura, ale s úhradou (část, celá) nebo dobropisem, o kterém zpráva neodešla | karta: známý je doklad, ne stav úhrad (#2030 S1) |
  * | totéž u faktury zakázky | stejně |
  * | část zaplacená nebo dobropisovaná | k částce a splatnosti „k úhradě zbývá X“ |
  * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „k úhradě už nic nezbývá“ |
@@ -129,6 +130,11 @@ beforeEach(function () {
         app(EventConsumers::class)->run();
 
         return $card;
+    };
+    // Zákazník dostane SMS s vystaveným dokladem `$id`; zpráva čeká v okně na vrácení, dokud ji nepošle dispečer.
+    $this->sendDocument = function (string $id): void {
+        $document = DocumentDrafts::load($this->scene->company, $id);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
     };
     // Zprávy zákazníkovi v místnosti; první do nové místnosti začíná představením Báry.
     $this->bodies = fn (string $room): array => array_column(Turns::outbound($this->scene->company, $room), 'body');
@@ -222,38 +228,55 @@ it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schv�
 ]);
 
 // Zpráva s fakturou jde skutečnou odchozí frontou: odejde až po okně na vrácení, proto hodiny PHP i databáze (#756 A5).
-it('faktura, o které zákazníkovi zpráva odešla, je známý údaj: bez dohody odejde rovnou; zpráva, která ještě čeká, ne (#1990)', function (string $dispatchAt, bool $known) {
+// Známý je doklad, ne stav úhrad (review #2030 S1): s úhradou nebo dobropisem jde odpověď cestou dohod, tady na kartu.
+it('faktura, o které zákazníkovi zpráva odešla, je známý údaj: bez dohody odejde rovnou; zpráva, která ještě čeká, ani změněný zbytek ne (#1990)', function (string $dispatchAt, ?Closure $settle, bool $known) {
     Outbound::at('2026-11-09 10:00');
-    $id = ($this->invoice)(moved: true);
-    $document = DocumentDrafts::load($this->scene->company, $id);
-    app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+    // Faktura u zakázky: dobropis jde jen k dokladu u téže zakázky nebo téhož člověka.
+    $id = ($this->invoice)();
+    ($this->sendDocument)($id);
     Outbound::dispatch($dispatchAt);
+    $settle?->__invoke($id);
 
     [, $room] = ($this->ask)($id);
-    $answered = array_filter(($this->bodies)($room), fn (string $body): bool => str_ends_with($body, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'));
+    $answered = array_filter(($this->bodies)($room), fn (string $body): bool => str_contains($body, 'Faktura je na '.INVOICE_CLAIM_PHRASE));
 
     expect(in_array('gate_decision:propose', Turns::steps($this->scene->company), true))->toBe(! $known)
         ->and(Turns::steps($this->scene->company))->not->toContain('gate_decision:execute_and_notify')
         ->and($answered)->toHaveCount($known ? 1 : 0)
         ->and(array_column(HoldTurns::otherProposals($this->scene), 0))->toBe($known ? [] : ['approval']);
 })->with([
-    'zpráva odešla' => ['2026-11-09 10:05', true],
-    'zpráva čeká v okně na vrácení' => ['2026-11-09 10:00', false],
+    'zpráva odešla' => ['2026-11-09 10:05', null, true],
+    'zpráva čeká v okně na vrácení' => ['2026-11-09 10:00', null, false],
+    'zpráva odešla, část zaplacená' => ['2026-11-09 10:05', fn (string $id) => invoiceClaimPay($id, 500000), false],
+    'zpráva odešla, uhrazená' => ['2026-11-09 10:05', fn (string $id) => invoiceClaimPay($id, null), false],
+    'zpráva odešla, dobropis, o kterém zpráva ještě neodešla' => ['2026-11-09 10:05', function (string $id) {
+        $credit = CreditNotes::issue(test()->scene->company, $id, [CreditNotes::quantity(2, '1')], -65000);
+        expect($credit->ok())->toBeTrue((string) $credit->reason);
+        (test()->sendDocument)($credit->data['document_id']);
+    }, false],
 ]);
 
-// Review #1933 L1: „mluvím jen já“ drží obecně `AutonomyRules::customer()`, tabulka ticketu ho jmenuje.
-it('zákazník „mluvím jen já“: i s výchozími dohodami jde odpověď s fakturou na kartu a částka neodejde', function () {
+// Review #1933 L1: „mluvím jen já“ drží obecně `AutonomyRules::customer()`, tabulka ticketu ho jmenuje; platí i pro známou
+// fakturu (review #2030 L2).
+it('zákazník „mluvím jen já“: i s výchozími dohodami a se známou fakturou jde odpověď s fakturou na kartu a částka neodejde', function (bool $sent) {
+    Outbound::at('2026-11-09 10:00');
     $id = ($this->invoice)(moved: true);
+    if ($sent) {
+        ($this->sendDocument)($id);
+        Outbound::dispatch('2026-11-09 10:05');
+    }
     invoiceClaimDefaults($this->scene);
     expect(CompanyActions::run($this->scene->company, new SetReplyMode($this->scene->customerId, ReplyMode::Silent))->ok())->toBeTrue();
 
     [, $room] = ($this->ask)($id);
+    // Zpráva s vystavenou fakturou (u známé první v místnosti) nese částku sama; z tahu nesmí odejít nic s částkou.
+    $replies = array_slice(($this->bodies)($room), $sent ? 1 : 0);
 
     // Tah v režimu „mluvím jen já“ jde na kartu sám; brána tvrzení nepovolí ani sama o sobě (mutace AutonomyRules::customer()).
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify')
-        ->and(implode("\n", ($this->bodies)($room)))->not->toContain(INVOICE_CLAIM_PHRASE)
+        ->and(implode("\n", $replies))->not->toContain(INVOICE_CLAIM_PHRASE)
         ->and(app(RiskPolicy::class)->decide(Actor::assistant($this->scene->company->id), InvoiceClaim::class, $this->scene->customerId)->verdict->value)->toBe('propose');
-});
+})->with(['faktura bez zprávy' => false, 'známá faktura' => true]);
 
 it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že už nic', function (Closure $settle, string $rest) {
     // Faktura u zakázky: dobropis jde jen k dokladu u téže zakázky nebo téhož člověka.

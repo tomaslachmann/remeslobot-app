@@ -5,6 +5,18 @@ return [
     // píše do logu) nebo `ses` (Amazon SES, SESv2 SendEmail, #2005).
     'driver' => env('EMAIL_DRIVER', 'fake'),
 
+    // Předmět volné zprávy (#2006, zakladatel 14. 12. 2026: „predmet ma byt predmet emailu“): krátké shrnutí těla od modelu
+    // přes port App\Domain\Ai, samostatné volání bez nástrojů. Vypnuté = předmět bez modelu (testy ho vypínají, ať odeslání
+    // nespotřebuje odpovědi připravené pro tah; testy předmětu ho zapnou). Prázdný model = `ai.model` (Haiku), přemýšlení
+    // a úsilí jako čtení účtenky: shrnutí, ne úvaha. Kombinaci, kterou model neumí, odmítne start aplikace. Volání (nejvýš
+    // `ai.<ovladač>.timeout`) a SES dohromady musí být kratší než Dispatcher::STALE_MINUTES.
+    'subject' => [
+        'write' => (bool) env('EMAIL_SUBJECT_WRITE', true),
+        'model' => env('EMAIL_SUBJECT_MODEL') ?: null,
+        'thinking' => env('EMAIL_SUBJECT_THINKING') ?: 'minimal',
+        'effort' => env('EMAIL_SUBJECT_EFFORT') ?: 'low',
+    ],
+
     // Amazon SES (#2005): oblast (rozhodnutí zakladatele 5. 11. 2026 „Amazon SES ve Frankfurtu“), přístupové údaje
     // uživatele IAM jen s ses:SendEmail, konfigurační sada, která publikuje události do SES_EVENTS_TOPIC_ARN (#1594),
     // a adresa odesílatele z ověřené domény (#490). Bez kteréhokoli z nich ovladač nedoručuje a kanál se nenabídne.

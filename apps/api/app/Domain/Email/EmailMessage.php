@@ -17,7 +17,7 @@ final readonly class EmailMessage
         public string $companyId,
         public string $from,
         public string $to,
-        /** Předmět e-mailu; pevný s názvem firmy ({@see EmailSubject}). */
+        /** Předmět e-mailu: o čem zpráva je ({@see EmailSubject}). */
         public string $subject,
         public string $text,
         /** Reference pokusu odchozí zprávy ({@see OutgoingMessage::$reference}). */

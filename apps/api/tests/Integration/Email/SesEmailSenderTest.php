@@ -234,7 +234,7 @@ it('bez kteréhokoli údaje SES nedoručuje a e-mail v místnosti nenabídne', f
         ->and(CompanyContext::run($a->id, fn () => app(CustomerOutbox::class)->offer((string) $received->roomId))->channels)->not->toContain('email');
 })->with(['region', 'key', 'secret', 'configuration_set', 'from']);
 
-it('zpráva místnosti přes dispečer: odejde přes SES z adresy z konfigurace s neutrálním předmětem a ID zprávy SES', function () {
+it('zpráva místnosti přes dispečer: odejde přes SES z adresy z konfigurace s předmětem bez modelu (název firmy) a ID zprávy SES', function () {
     Outbound::at('2026-11-03 10:00');
     $a = Companies::create('Hájek podlahy');
     $requests = new ArrayObject;
@@ -249,7 +249,7 @@ it('zpráva místnosti přes dispečer: odejde přes SES z adresy z konfigurace 
         ->and($requests)->toHaveCount(1)
         ->and($requests[0]['body'])->FromEmailAddress->toBe(SES_SENDER_FROM)
         ->and($requests[0]['body']['Destination'])->toBe(['ToAddresses' => [SES_SENDER_TO]])
-        ->and($requests[0]['body']['Content']['Simple']['Subject']['Data'])->toBe('Zpráva od firmy Hájek podlahy')
+        ->and($requests[0]['body']['Content']['Simple']['Subject']['Data'])->toBe('Hájek podlahy')
         ->and($requests[0]['body']['EmailTags'])->toBe([
             ['Name' => SesEvent::TAG_COMPANY, 'Value' => $a->id],
             ['Name' => SesEvent::TAG_MESSAGE, 'Value' => $message->id],

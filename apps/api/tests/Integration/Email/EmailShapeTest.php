@@ -1,105 +1,210 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
+use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\Channels\Email\EmailSubject;
+use App\Domain\Rooms\Channels\Email\Subject\Writer\SubjectWriter;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
+use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubject;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * Podoba e-mailu (#2006): pevný předmět s názvem firmy, tělo je text zprávy; oznámení AI nese jen zpráva parťáka,
- * „Píšu sám“ odejde beze změny a bez čehokoli od parťáka. Totéž tělo jde SMS (podpis se skládá jednou, ne podle kanálu).
+ * Podoba e-mailu (#2006): předmět říká, o čem zpráva je (zakladatel 14. 12. 2026: „predmet ma byt predmet emailu“),
+ * tělo je text zprávy; oznámení AI nese jen zpráva parťáka, „Píšu sám“ odejde beze změny. Model je jen falešný.
  *
- * | Situace | Výsledek |
+ * | Situace | Předmět |
  * |---|---|
- * | zpráva parťáka | předmět „Zpráva od firmy …“, tělo začíná oznámením AI |
- * | „Píšu sám“ | stejný předmět, tělo přesně jako napsal, bez oznámení AI |
- * | název firmy se zalomením | předmět zůstane na jednom řádku |
- * | firma bez jména | předmět „Nová zpráva“ |
- * | dlouhý název firmy | předmět nejvýš 120 znaků, zkrácený na hranici znaku |
- * | první zpráva řemeslníka do e-mailové místnosti | tělo s podpisem „jméno, firma“, bez oznámení AI |
+ * | první zpráva parťáka do místnosti | shrnutí od modelu, uložené u zprávy |
+ * | „Píšu sám“ | shrnutí od modelu (Bára ho doplní), tělo beze změny |
+ * | další zpráva v téže místnosti | „Re: {poslední předmět}“ bez modelu, ne „Re: Re:“ |
+ * | šablona s vlastním předmětem | předmět šablony bez modelu |
+ * | model selže / číslo, které v textu není / úsporný režim / vypnuto | bez modelu: jediná zakázka, jinak firma |
+ * | řídicí znaky, dlouhý text | jeden řádek, nejvýš 120 znaků na hranici znaku |
+ * | první zpráva řemeslníka | tělo s podpisem „jméno, firma“, bez oznámení AI |
  */
 
 uses(CleanDatabase::class);
 
-beforeEach(fn () => Outbound::at('2026-11-03 10:00'));
+beforeEach(function () {
+    Outbound::at('2026-11-03 10:00');
+    Config::set('email.subject.write', true);
+});
 
 afterEach(fn () => Outbound::resetClock());
 
-/** Zákaznice napsala e-mailem; vrátí místnost a ID její zprávy. */
+/** Zákaznice napsala e-mailem; vrátí místnost, ID její zprávy a ID zákaznice. */
 function shapeCustomer(Company $company): array
 {
     $received = Rooms::receive($company, new IncomingMessage('email', 'ses', (string) Str::uuid7(), 'Kolik stojí podlaha?', senderAddress: 'jana.novakova@example.cz'));
 
-    return ['room' => (string) $received->roomId, 'input' => (string) $received->messageId];
+    return ['room' => (string) $received->roomId, 'input' => (string) $received->messageId, 'person' => (string) $received->senderPersonId];
 }
 
-it('zpráva parťáka: pevný předmět s firmou a tělo s oznámením AI', function () {
+/** Řemeslník napíše sám do místnosti e-mailem a zpráva odejde; vrátí odeslané e-maily. */
+function shapeWriteMyself(Company $company, string $room, string $text, string $at = '2026-11-03 10:30'): array
+{
+    CompanyContext::run($company->id, fn () => app(TradesmanMessages::class)->write(Outbound::tradesman($company), $room, $text, 'email', 'key-'.Str::uuid7()));
+    Outbound::dispatch($at);
+
+    return app(FakeEmailSender::class)->sent();
+}
+
+function shapeSubjectReply(string $subject): Reply
+{
+    return Reply::withText(json_encode(['subject' => $subject], JSON_UNESCAPED_UNICODE));
+}
+
+it('zpráva parťáka: předmět je shrnutí od modelu a uloží se u zprávy, tělo začíná oznámením AI', function () {
+    $model = FakeModel::swap([shapeSubjectReply('Cena pokládky podlahy')]);
+    $a = Companies::create('Hájek podlahy');
+    $customer = shapeCustomer($a);
+
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Handoff, $customer['input']));
+    Outbound::dispatch('2026-11-03 10:30');
+    $sent = app(FakeEmailSender::class)->sent();
+    $prompt = $model->prompts()[0];
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]->subject)->toBe('Cena pokládky podlahy')
+        ->and($sent[0]->text)->toStartWith('Dobrý den, jsem ')->toContain('AI asistent')
+        ->and(CompanyContext::run($a->id, fn () => RoomMessage::query()->find($message->id)->subject))->toBe('Cena pokládky podlahy')
+        ->and($prompt->purpose)->toBe(SubjectWriter::PURPOSE)
+        ->and($prompt->tools)->toBe([])
+        ->and($prompt->messages[0]->content[0]->text)->toContain($sent[0]->text);
+});
+
+it('Píšu sám: předmět doplní model, tělo odejde přesně jako napsal', function () {
+    FakeModel::swap([shapeSubjectReply('Zítřejší příjezd v 8')]);
+    $a = Companies::create('Hájek podlahy');
+    $customer = shapeCustomer($a);
+    $text = "Dobrý den,\nzítra v 8 jsem u vás. Jan";
+
+    $sent = shapeWriteMyself($a, $customer['room'], $text);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->toBeInstanceOf(EmailMessage::class)
+        ->and($sent[0]->subject)->toBe('Zítřejší příjezd v 8')
+        ->and($sent[0]->text)->toBe($text);
+});
+
+it('další zpráva v téže místnosti navazuje „Re:“ posledního předmětu bez nového volání modelu', function () {
+    $model = FakeModel::swap([shapeSubjectReply('Termín pokládky')]);
+    $a = Companies::create('Hájek podlahy');
+    $customer = shapeCustomer($a);
+
+    shapeWriteMyself($a, $customer['room'], 'Můžu přijet ve čtvrtek.');
+    shapeWriteMyself($a, $customer['room'], 'Nebo radši v pátek?', '2026-11-03 10:40');
+    $sent = shapeWriteMyself($a, $customer['room'], 'Tak v pátek.', '2026-11-03 10:50');
+
+    expect(array_map(fn (EmailMessage $email) => $email->subject, $sent))->toBe(['Termín pokládky', 'Re: Termín pokládky', 'Re: Termín pokládky'])
+        ->and($model->prompts())->toHaveCount(1);
+});
+
+it('šablona s vlastním předmětem ho dostane bez modelu', function () {
+    $model = FakeModel::swap();
+    app()->instance('test.handoff_subject', new class implements TemplateSubject
+    {
+        public function name(): string
+        {
+            return HandoffTemplate::NAME;
+        }
+
+        public function of(RoomMessage $message): string
+        {
+            return "Předání\nřemeslníkovi";
+        }
+    });
+    app()->tag(['test.handoff_subject'], RoomsServiceProvider::TEMPLATE_SUBJECTS);
     $a = Companies::create('Hájek podlahy');
     $customer = shapeCustomer($a);
 
     Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Handoff, $customer['input']));
     Outbound::dispatch('2026-11-03 10:30');
-    $sent = app(FakeEmailSender::class)->sent();
 
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]->subject)->toBe('Zpráva od firmy Hájek podlahy')
-        ->and($sent[0]->text)->toStartWith('Dobrý den, jsem ')->toContain('AI asistent');
+    expect(app(FakeEmailSender::class)->sent()[0]->subject)->toBe('Předání řemeslníkovi')
+        ->and($model->prompts())->toBe([]);
 });
 
-it('Píšu sám: stejný předmět, tělo přesně jako napsal, bez oznámení AI', function () {
+it('bez použitelného předmětu od modelu: název jediné zakázky zákaznice, jinak název firmy', function (Closure $situation, bool $withJob, string $expected) {
     $a = Companies::create('Hájek podlahy');
     $customer = shapeCustomer($a);
-    $text = "Dobrý den,\nzítra v 8 jsem u vás. Jan";
+    if ($withJob) {
+        Jobs::asTradesman($a, new CreateJob($customer['person'], 'Pokládka podlahy v obýváku'));
+    }
+    $situation($a);
 
-    CompanyContext::run($a->id, fn () => app(TradesmanMessages::class)->write(Outbound::tradesman($a), $customer['room'], $text, 'email', 'key-'.Str::uuid7()));
-    Outbound::dispatch('2026-11-03 10:30');
-    $sent = app(FakeEmailSender::class)->sent();
+    expect(shapeWriteMyself($a, $customer['room'], 'Dobrý den, posílám cenu.')[0]->subject)->toBe($expected);
+})->with([
+    'model selže, zakázka' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), true, 'Pokládka podlahy v obýváku'],
+    'model selže, bez zakázky' => [fn () => FakeModel::swap([fn (): Reply => throw ModelFailed::because('výpadek')]), false, 'Hájek podlahy'],
+    'číslo, které v textu není' => [fn () => FakeModel::swap([shapeSubjectReply('Cena 45 000 Kč')]), false, 'Hájek podlahy'],
+    'delší než strop' => [fn () => FakeModel::swap([shapeSubjectReply(str_repeat('podlaha ', 20))]), false, 'Hájek podlahy'],
+    'úsporný režim' => [fn (Company $a) => [FakeModel::swap(), DB::table('companies')->where('id', $a->id)->update(['mode' => 'reduced'])], false, 'Hájek podlahy'],
+    'předmět od modelu vypnutý' => [fn () => [FakeModel::swap(), Config::set('email.subject.write', false)], false, 'Hájek podlahy'],
+]);
 
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0])->toBeInstanceOf(EmailMessage::class)
-        ->and($sent[0]->subject)->toBe('Zpráva od firmy Hájek podlahy')
-        ->and($sent[0]->text)->toBe($text);
+it('předmět od modelu s řídicími znaky zůstane na jednom řádku a číslo z textu projde', function () {
+    FakeModel::swap([shapeSubjectReply("Termín\u{202E} 12.\u{200B} 11.\nv\t8")]);
+    $a = Companies::create('Hájek podlahy');
+    $customer = shapeCustomer($a);
+
+    expect(shapeWriteMyself($a, $customer['room'], 'Přijedu 12. 11. v 8.')[0]->subject)->toBe('Termín 12. 11. v 8');
 });
 
-it('název firmy se zalomením nebo prázdný nerozbije hlavičku', function () {
-    $a = Companies::create("Hájek\r\npodlahy\t s.r.o. ");
-    $b = Companies::create('   ');
-    $c = Companies::create("Hájek\u{202E}podlahy\u{200B}s.r.o.");
+it('řádek předmětu: firma se zalomením nebo prázdná nerozbije hlavičku, dlouhý text se zkrátí na hranici znaku', function () {
+    $long = EmailSubject::line(str_repeat('Žlutý kůň ', 25));
 
-    expect(EmailSubject::of($a->id))->toBe('Zpráva od firmy Hájek podlahy s.r.o.')
-        ->and(EmailSubject::of($b->id))->toBe('Nová zpráva')
-        ->and(EmailSubject::of($c->id))->toBe('Zpráva od firmy Hájek podlahy s.r.o.');
+    expect(EmailSubject::line("Hájek\r\npodlahy\t s.r.o. "))->toBe('Hájek podlahy s.r.o.')
+        ->and(EmailSubject::line("Hájek\u{202E}podlahy\u{200B}s.r.o."))->toBe('Hájek podlahy s.r.o.')
+        ->and(EmailSubject::line('   '))->toBe(EmailSubject::FALLBACK)
+        ->and(mb_strlen($long))->toBe(EmailSubject::MAX_LENGTH)
+        ->and($long)->toStartWith('Žlutý kůň')->toEndWith('…')
+        ->and(mb_check_encoding($long, 'UTF-8'))->toBeTrue();
 });
 
-it('dlouhý název firmy: předmět se zkrátí na hranici znaku, ne bajtu', function () {
-    $a = Companies::create(str_repeat('Žlutý kůň ', 25));
-    $subject = EmailSubject::of($a->id);
+it('opakovaný pokus odejde s uloženým předmětem, model se znovu neptá', function () {
+    $model = FakeModel::swap([shapeSubjectReply('Termín pokládky')]);
+    $a = Companies::create('Hájek podlahy');
+    $customer = shapeCustomer($a);
+    shapeWriteMyself($a, $customer['room'], 'Můžu přijet ve čtvrtek.');
+    $message = CompanyContext::run($a->id, fn () => RoomMessage::query()->whereNotNull('subject')->sole());
 
-    expect(mb_strlen($subject))->toBe(EmailSubject::MAX_LENGTH)
-        ->and($subject)->toStartWith('Zpráva od firmy Žlutý kůň')->toEndWith('…')
-        ->and(mb_check_encoding($subject, 'UTF-8'))->toBeTrue();
+    $again = app(EmailSubject::class)->of(Addressee::of($message));
+
+    expect($again)->toBe('Termín pokládky')
+        ->and($model->prompts())->toHaveCount(1);
 });
 
 it('první zpráva řemeslníka do e-mailové místnosti: tělo nese podpis „jméno, firma“ a žádné oznámení AI', function () {
+    FakeModel::swap([shapeSubjectReply('Ozvání k zakázce')]);
     $a = Companies::create('Hájek podlahy');
     $userId = Proposals::namedTradesman($a, 'Jan Hájek');
     $personId = (string) People::run($a, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer]))->data['person_id'];

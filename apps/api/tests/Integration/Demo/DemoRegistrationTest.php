@@ -71,6 +71,7 @@ function demoAgreements(string $company): array
 const DEMO_DEFAULT_AGREEMENTS = [
     ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'appointments'], 'default'],
     ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'invoice_facts'], 'default'],
+    ['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'messages'], 'default'],
 ];
 
 function demoUserName(string $user): ?string

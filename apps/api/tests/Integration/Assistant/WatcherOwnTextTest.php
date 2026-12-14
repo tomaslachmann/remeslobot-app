@@ -53,6 +53,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 /*
  * Vlastní text zákazníkovi z myšlení po kontrole tvrzení (#1281 A2, ADR 0044; zakladatel 21. 11. 2026: „Odejde sama,
@@ -72,6 +73,7 @@ use Tests\Support\Proposals;
  * | čtvrtá zahájená zpráva dne | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
  * | zpráva ve 20:00 | čeká ve frontě na okno firmy |
  * | zákaz kontaktu | odmítnuto bez kontroly (`REFUSED`), tah pokračuje |
+ * | u zákazníka platí dohoda o zprávách „zeptej se“ (vedle výchozí pro firmu) | odmítnuto bez kontroly (`ASK_FIRST`), tah pokračuje, zákazníkovi nic (#2023) |
  * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
  * | obnovený tah přehraje volání, které kontrola zamítla | kontrola se neplatí podruhé, model dostane výzvu k přepsání |
  * | subjekt bez zákazníka (firma) | odmítnuto bez kontroly (`NO_CUSTOMER`) |
@@ -95,6 +97,8 @@ beforeEach(function () {
     Outbound::at('2026-11-09 10:00');
     $this->company = Companies::create('Hájek podlahy');
     $this->customer = Outbound::customer($this->company, 'sms');
+    // Výchozí dohoda nové firmy: zprávy, které Bára zahajuje sama, smí (#2023).
+    Rules::messagesDefault($this->company);
 });
 
 afterEach(function () {
@@ -345,6 +349,19 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
     expect(ownTextMessages($this->company, $this->customer['room']))->toHaveCount(1)
         ->and($resumed->prompts())->toBe([])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
+});
+
+it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text odmítnutý bez kontroly a zákazník nic nedostane (#2023)', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->customer['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toBe(WriteCustomerTool::ASK_FIRST)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ownTextChecks($model))->toBe([])
+        ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
+        ->and(Outbound::proposals($this->company))->toBe([])
+        ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Silent]);
 });
 
 it('zákaz kontaktu zapsaný až mezi kontrolou a předáním: odchozí zprávy text odmítnou a tah pokračuje', function () {

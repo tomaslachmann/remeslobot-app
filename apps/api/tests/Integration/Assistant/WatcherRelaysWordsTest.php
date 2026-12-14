@@ -34,6 +34,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Rules;
 
 /*
  * Slova řemeslníka z vyřízené karty jako podklad kontroly vlastního textu z myšlení (#1281 A3; zakladatel
@@ -76,6 +77,8 @@ beforeEach(function () {
     Queue::fake([RunAssistantTurn::class]);
     RecordingOutbound::reset();
     $this->company = Companies::create('Hájek podlahy');
+    // Výchozí dohoda nové firmy: zprávy, které Bára zahajuje sama, smí (#2023).
+    Rules::messagesDefault($this->company);
     $this->room = ReplyTurns::room($this->company);
     $this->tradesman = Proposals::tradesman($this->company);
     // Otázka z myšlení nad místností: jen její odpověď myšlení probudí (#1178).

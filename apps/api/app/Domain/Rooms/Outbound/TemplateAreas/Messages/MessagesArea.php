@@ -26,11 +26,11 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
     }
 
     /**
-     * Žádná akce do oblasti zpráv nepatří (#1613): zprávy zákazníkovi jsou šablony, akce odchozích zpráv (zařazení,
-     * odeslání, stažení) jsou výslovně bez oblasti. Povolení zpráv proto nepustí žádnou akci.
+     * Do oblasti zpráv patří jen vlastní text, který Bára zákazníkovi zahajuje sama ({@see InMessagesArea}, #2023).
+     * Šablony ani akce odchozích zpráv (zařazení, odeslání, stažení) značku nenesou: šablona zpráv jde dál kartou.
      */
     public function markers(): array
     {
-        return [];
+        return [InMessagesArea::class];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\WriteCustomer;
 
+use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -52,6 +53,10 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see AssistantOrigin::greets()}), proto ho model nepíše. Třída rizika je `Free` jako u `reply_customer`: sama
  * odejde zpráva, která nic nového neslibuje.
  *
+ * Zahájit zprávu smí Bára, dokud jí to dovoluje dohoda o samostatnosti v oblasti zpráv ({@see InitiatedText}, #2023):
+ * nová firma ji dostane jako výchozí a uživatel ji může změnit na „zeptej se“; pak nástroj odmítne s důvodem
+ * ({@see self::ASK_FIRST}) a nic nezaloží. Třída rizika zůstává `Free`: s povolením zpráva odejde sama, bez karty.
+ *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
  * zákazníkovi se zákazem kontaktu, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
  * nástroj nenabízí ({@see offered()}). Zákazníkovi, který ještě nenapsal, jde zpráva na zapsaný kontakt (#1936). Pokusy hlídá šev podle kanálu
@@ -87,6 +92,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public const string NO_CUSTOMER = 'Tady není zákazník, kterému psát, nic neodešlo.';
 
     public const string EMPTY = 'Zpráva nemá text, nic neodešlo.';
+
+    /** Dohoda o samostatnosti ve zprávách říká „zeptej se“ (#2023). TODO(#746): nový text pro model bez evalu. */
+    public const string ASK_FIRST = 'S řemeslníkem máš dohodu, že se ve zprávách zákazníkovi nejdřív zeptáš: vlastní zprávu mu sama nezahajuješ, nic neodešlo. Řemeslníkovi se ozvi otázkou (ask_for_decision) nebo oznámením, nebo mlč.';
 
     /** Jak šev odchozího textu říká zprávě, která neprošla ({@see WatcherMessageChannel::unsent()}). */
     public const string UNSENT = 'Zpráva neodešla';
@@ -184,7 +192,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null);
+            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null)
+                ?? (app(AreaPermissions::class)->granted($run->actor(), InitiatedText::class, $focus['person_id'] ?? null) ? null : self::ASK_FIRST);
 
             return $refusal === null ? new CheckedTextScope($room, true, $channel) : ToolOutcome::error($refusal);
         });

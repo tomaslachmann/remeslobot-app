@@ -125,14 +125,15 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
      * Nová firma: ve věcech o termínech jedná sama a dá vědět, pro celou firmu (#1791; zakladatel 5. 12. 2026
      * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
      * (Doporučeno)“). Stejně v úzké oblasti částky a splatnosti vystavené faktury v odpovědi zákazníkovi (#1930;
-     * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“). Peníze a zprávy výchozí dohodu nemají,
-     * Bára se v nich zeptá.
+     * zakladatel 11. 12. 2026: „Vlastní úzká dohoda o fakturách (Doporučeno)“) a ve zprávách, které Bára zákazníkovi
+     * zahajuje sama (#2023; zakladatel 5. 12. 2026 „kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“,
+     * úroveň rozhodl orchestrátor 14. 12. 2026). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
      */
     public function defaults(): array
     {
         return array_map(
             fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
-            ['appointments', 'invoice_facts'],
+            ['appointments', 'invoice_facts', 'messages'],
         );
     }
 

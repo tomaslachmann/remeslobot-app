@@ -9,6 +9,8 @@ use App\Domain\Company\Company;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * Nepřítomnost člena (`absences`, #314). Zrušení je ukončení: záznam zůstane se stavem `ended`, žádný den nezabírá
@@ -28,12 +30,7 @@ final readonly class AbsenceEntries implements CalendarEntryKind
     {
         [$first, $last] = $timezone->localDays($range);
 
-        return array_values(MemberAbsence::query()
-            ->where('membership_id', $membershipId)
-            ->where('state', MemberAbsence::ACTIVE)
-            ->whereRaw("during && daterange(?::date, ?::date, '[]')", [(string) $first, (string) $last])
-            ->orderByRaw('lower(during)')
-            ->get()
+        return array_values($this->overlapping($membershipId, $first, $last)
             ->map(fn (MemberAbsence $absence) => [
                 'id' => $absence->id,
                 'kind' => $this->name(),
@@ -43,6 +40,32 @@ final readonly class AbsenceEntries implements CalendarEntryKind
                 'cancellable' => true,
             ])
             ->all());
+    }
+
+    /**
+     * Trvající nepřítomnosti člena, které zasahují do místních dnů `$first`–`$last` (včetně), od nejdřívější.
+     *
+     * @return Collection<int, MemberAbsence>
+     */
+    public function overlapping(string $membershipId, LocalDate $first, LocalDate $last): Collection
+    {
+        return $this->active($membershipId)->whereRaw("during && daterange(?::date, ?::date, '[]')", [(string) $first, (string) $last])->get();
+    }
+
+    /**
+     * Trvající nepřítomnosti člena, které končí po dni `$day` nebo ho zahrnují (i budoucí), od nejdřívější.
+     *
+     * @return Collection<int, MemberAbsence>
+     */
+    public function notEndedBy(string $membershipId, LocalDate $day): Collection
+    {
+        return $this->active($membershipId)->whereRaw("during && daterange(?::date, null, '[)')", [(string) $day])->get();
+    }
+
+    /** @return Builder<MemberAbsence> */
+    private function active(string $membershipId): Builder
+    {
+        return MemberAbsence::query()->where('membership_id', $membershipId)->where('state', MemberAbsence::ACTIVE)->orderByRaw('lower(during)');
     }
 
     public function cancel(string $membershipId, string $id): ?array

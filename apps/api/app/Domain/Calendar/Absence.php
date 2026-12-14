@@ -19,4 +19,23 @@ final readonly class Absence
     {
         return $this->active && $day->compare($this->firstDay) >= 0 && $day->compare($this->returnDate) < 0;
     }
+
+    /**
+     * Den návratu z nepřítomnosti, která zahrnuje `$day`, i přes překrývající se a navazující nepřítomnosti
+     * (nejpozdější návrat řetězu); `null` = v ten den je člen tu. Jediná definice pro kalendář i hlavičku rozhovoru.
+     *
+     * @param  list<Absence>  $absences
+     */
+    public static function returnFrom(array $absences, LocalDate $day): ?LocalDate
+    {
+        usort($absences, fn (self $a, self $b) => $a->firstDay->compare($b->firstDay));
+        $return = null;
+        foreach ($absences as $absence) {
+            if ($absence->includes($return ?? $day)) {
+                $return = $absence->returnDate;
+            }
+        }
+
+        return $return;
+    }
 }

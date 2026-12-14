@@ -14,6 +14,7 @@ use App\Domain\Conversation\Actions\MarkSeen;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Days\FoldedDay;
+use App\Domain\Conversation\Header\ActiveAbsence;
 use App\Domain\Conversation\Things\Things;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Steps\AssistantStep;
@@ -37,6 +38,7 @@ final readonly class Conversation
         private ChangesSinceSeen $changes,
         private ChangeSentence $sentence,
         private Proposals $proposals,
+        private ActiveAbsence $absence,
     ) {}
 
     /**
@@ -117,7 +119,7 @@ final readonly class Conversation
         $date ??= $today;
         $changes = $date->compare($today) === 0 ? $this->changes->find($today) : null;
 
-        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today), $this->proposals->replacementsOn($date), $this->proposals->decidedOn($date, UserContext::active()));
+        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today), $this->proposals->replacementsOn($date), $this->proposals->decidedOn($date, UserContext::active()), $this->absence->current());
     }
 
     /**

@@ -115,6 +115,7 @@ it('odmítne nepovolený seed bez zápisů', function (string $scenario, string 
     }
     match ($scenario) {
         'sms' => Config::set('sms.driver', 'real'),
+        'email' => Config::set('email.driver', 'ses'),
         'unknown' => $phone = SignIns::freshPhone(),
         'no company' => DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->user)->delete(),
         'not owner' => DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->user)->update(['role' => 'member']),
@@ -127,6 +128,7 @@ it('odmítne nepovolený seed bez zápisů', function (string $scenario, string 
 })->with([
     ['environment', 'demo:seed je dostupné jen v APP_ENV=local.'],
     ['sms', 'Pro ukázková data nastav SMS_DRIVER=fake.'],
+    ['email', 'Pro ukázková data nastav EMAIL_DRIVER=fake.'],
     ['unknown', 'Tento telefon nemá ověřený účet. Nejdřív se přihlas v simulátoru.'],
     ['no company', 'Pro ukázková data potřebuješ právě jednu firmu, kterou vlastníš.'],
     ['not owner', 'Pro ukázková data potřebuješ právě jednu firmu, kterou vlastníš.'],

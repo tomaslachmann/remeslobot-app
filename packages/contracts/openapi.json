@@ -135,6 +135,99 @@
                 }
             }
         },
+        "/companies/{company}/proposals/{proposal}/lines": {
+            "put": {
+                "operationId": "companies.proposals.lines.update",
+                "description": "Polo\u017eky zap\u00ed\u0161e tat\u00e1\u017e \u00faprava konceptu jako \u00faprava v\u011btou a \u010dekaj\u00edc\u00ed karta se nahrad\u00ed novou nad novou verz\u00ed konceptu:\np\u016fvodn\u00ed souhlas propadne a aplikace na\u010dte novou kartu z v\u00fdpisu n\u00e1vrh\u016f. Polo\u017eky beze zm\u011bny nic nezap\u00ed\u0161ou a karta\nz\u016fstane. Zastaral\u00e1 verze (polo\u017eky mezit\u00edm zm\u011bnila B\u00e1ra nebo jin\u00fd telefon) je 409: aplikace na\u010dte aktu\u00e1ln\u00ed kartu.\nKarta, na kter\u00e9 polo\u017eky upravit nejde, je `lines_not_editable`; vy\u0159\u00edzen\u00e1 karta `already_decided`; p\u0159idan\u00e1 nebo\nodebran\u00e1 polo\u017eka `lines_count_changed`; vystaven\u00e1 faktura `document_already_issued`; sazba, kterou firma nesm\u00ed\npou\u017e\u00edt, `vat_code_not_applicable` nebo `vat_rate_not_found`; jin\u00e9 neplatn\u00e9 hodnoty polo\u017eky k\u00f3dem \u00fapravy konceptu.\nCiz\u00ed nebo nezn\u00e1m\u00e1 karta je 404. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tent\u00fd\u017e v\u00fdsledek.",
+                "summary": "Polo\u017eky konceptu upraven\u00e9 na kart\u011b",
+                "tags": [
+                    "CardLines"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "proposal",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CardLinesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`RevisedCardResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RevisedCardResource"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
@@ -2785,11 +2878,11 @@
                             }
                         }
                     },
-                    "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
-                    },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
                     }
                 }
             }
@@ -3418,6 +3511,90 @@
                     }
                 },
                 "security": []
+            }
+        },
+        "/companies/{company}/people/{person}/room": {
+            "post": {
+                "operationId": "companies.people.room.open",
+                "description": "Pravidlo je {@see ReachableRoom::forPerson()}: m\u00e1-li \u010dlov\u011bk m\u00edstnost, vr\u00e1t\u00ed ji, jinak ji zalo\u017e\u00ed, kdy\u017e mu jde\nnapsat na zapsan\u00fd kontakt. Zpr\u00e1va se nikam nepos\u00edl\u00e1, tu za\u0159ad\u00ed a\u017e \u201eP\u00ed\u0161u s\u00e1m\u201c v m\u00edstnosti. \u010clov\u011bk bez kontaktu\nje odm\u00edtnut\u00ed `person_no_contact`, \u010dlov\u011bk s kontaktem, na kter\u00fd te\u010f nejde ps\u00e1t, `person_unreachable`; slou\u010den\u00fd\nnebo ciz\u00ed \u010dlov\u011bk 404. Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tut\u00e9\u017e m\u00edstnost.",
+                "summary": "M\u00edstnost \u010dlov\u011bka, kam mu ps\u00e1t (\u201eNapsat\u201c v profilu, #1992)",
+                "tags": [
+                    "PersonRoom"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "room_id": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "room_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/auth/phone/code": {
@@ -4467,6 +4644,59 @@
                 }
             }
         },
+        "/webhooks/ses/events": {
+            "post": {
+                "operationId": "webhooks.ses.events",
+                "description": "Vol\u00e1 jen SNS s podepsanou zpr\u00e1vou t\u00e9matu ud\u00e1lost\u00ed SES, ne mobil. Potvrzen\u00ed odb\u011bru t\u00e9matu server potvrd\u00ed na adrese\nSNS. Zapsanou, opakovanou, opo\u017ed\u011bnou i ignorovanou ud\u00e1lost potvrd\u00ed 204; na jinou odpov\u011b\u010f SNS pos\u00edl\u00e1 znovu.\nUd\u00e1lost, kter\u00e1 p\u0159edb\u011bhla v\u00fdsledek odesl\u00e1n\u00ed, a nepotvrzen\u00fd odb\u011br vr\u00e1t\u00ed 503, a\u0165 je SNS zopakuje.",
+                "summary": "Ud\u00e1lost e-mailu z Amazon SES p\u0159es Amazon SNS",
+                "tags": [
+                    "SesEvent"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "503": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -5130,6 +5360,78 @@
                     "status"
                 ],
                 "title": "CancelledProposalResource"
+            },
+            "CardLinesRequest": {
+                "type": "object",
+                "description": "Polo\u017eky upraven\u00e9 p\u0159\u00edmo na kart\u011b (#1490): v\u0161echny polo\u017eky karty v po\u0159ad\u00ed, jak je karta ukazuje (`preview.lines`),\ns hodnotami, kter\u00e9 \u0159emesln\u00edk p\u0159epsal. Tvar a meze hodnot (kladn\u00e9 mno\u017estv\u00ed, cena v mez\u00edch, sazba, kterou firma sm\u00ed\npou\u017e\u00edt) ov\u011b\u0159\u00ed \u00faprava konceptu stejn\u011b jako u \u00fapravy v\u011btou, ne tenhle po\u017eadavek.",
+                "properties": {
+                    "expected_version": {
+                        "type": "integer",
+                        "description": "Verze konceptu z karty (`expected_version` ve vstupu karty).",
+                        "minimum": 1
+                    },
+                    "lines": {
+                        "type": "array",
+                        "description": "V\u0161echny polo\u017eky karty v po\u0159ad\u00ed karty; p\u0159idat nebo odebrat polo\u017eku tu nejde.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "description": "N\u00e1zev polo\u017eky."
+                                },
+                                "quantity": {
+                                    "type": "string",
+                                    "description": "Mno\u017estv\u00ed jako desetinn\u00e9 \u010d\u00edslo v textu s te\u010dkou, nejv\u00fd\u0161 t\u0159i desetinn\u00e1 m\u00edsta."
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "description": "Jednotka.",
+                                    "enum": [
+                                        "metre",
+                                        "square_metre",
+                                        "cubic_metre",
+                                        "piece",
+                                        "package",
+                                        "hour",
+                                        "day",
+                                        "kilogram",
+                                        "tonne",
+                                        "litre",
+                                        "lump_sum",
+                                        "kilometre",
+                                        "set",
+                                        "roll"
+                                    ]
+                                },
+                                "unit_price": {
+                                    "type": "integer",
+                                    "description": "Cena za jednotku v hal\u00e9\u0159\u00edch."
+                                },
+                                "vat_code": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "K\u00f3d sazby DPH; nepl\u00e1tce `null`."
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "quantity",
+                                "unit",
+                                "unit_price",
+                                "vat_code"
+                            ]
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "expected_version",
+                    "lines"
+                ],
+                "title": "CardLinesRequest"
             },
             "CompanyDetailsRequest": {
                 "type": "object",
@@ -9520,7 +9822,7 @@
                 "properties": {
                     "code": {
                         "type": "string",
-                        "description": "St\u00e1l\u00fd strojov\u00fd k\u00f3d d\u016fvodu."
+                        "description": "St\u00e1l\u00fd strojov\u00fd k\u00f3d d\u016fvodu. K\u00f3dy, podle kter\u00fdch aplikace jedn\u00e1, vypisuje `RejectionCode`; jin\u00fd k\u00f3d aplikace snese a uk\u00e1\u017ee `message`."
                     },
                     "message": {
                         "type": "string",
@@ -9540,6 +9842,23 @@
                 ],
                 "title": "Rejection"
             },
+            "RejectionCode": {
+                "type": "string",
+                "description": "K\u00f3dy odm\u00edtnut\u00ed, podle kter\u00fdch aplikace jedn\u00e1 (`Rejection.code`). V\u00fd\u010det je otev\u0159en\u00fd: server m\u016f\u017ee poslat i jin\u00fd k\u00f3d.",
+                "enum": [
+                    "consents_required",
+                    "consents_outdated",
+                    "device_taken",
+                    "signing_key_exists",
+                    "room_already_assigned",
+                    "unreachable_channel",
+                    "person_no_contact",
+                    "person_unreachable",
+                    "not_queued",
+                    "already_dispatched"
+                ],
+                "title": "RejectionCode"
+            },
             "ReplyMode": {
                 "type": "string",
                 "description": "Jak par\u0165\u00e1k jedn\u00e1 s \u010dlov\u011bkem (`persons.reply_mode`): b\u011b\u017en\u011b, nebo \u201emluv\u00edm jen j\u00e1\u201c (`silent`, #43): z\u00e1kazn\u00edk dostane jen \u0161ablonu p\u0159ed\u00e1n\u00ed a odpov\u011b\u010f jde \u0159emesln\u00edkovi jako n\u00e1vrh (n\u00e1vrh \u00a71.3). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `persons_reply_mode_check`. P\u0159ep\u00edn\u00e1 ho \u0159emesln\u00edk v m\u00edstnosti ({@see SetReplyMode}, #182); #36 jen hl\u00edd\u00e1, co v re\u017eimu sm\u00ed ven. Moje rozhodnut\u00ed (implementace, #36): re\u017eim je u \u010dlov\u011bka, ne u m\u00edstnosti, a jmenuje se `ReplyMode`, aby se nepletl s re\u017eimem tahu (`Assistant\\AssistantMode`).\n",
@@ -9548,6 +9867,48 @@
                     "silent"
                 ],
                 "title": "ReplyMode"
+            },
+            "RevisedCardResource": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "description": "Verze konceptu po \u00faprav\u011b."
+                    },
+                    "proposal_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid",
+                        "description": "Karta nad upraven\u00fdmi polo\u017ekami; p\u0159i \u00faprav\u011b beze zm\u011bny t\u00e1\u017e karta. `null`, kdy\u017e koncept te\u010f vystavit nejde:\nkarta nevznikla a d\u016fvody jsou v `blockers`."
+                    },
+                    "blockers": {
+                        "type": "array",
+                        "description": "Co vystaven\u00ed br\u00e1n\u00ed (`code`, v\u011bta `reason`); pr\u00e1zdn\u00e9, kdy\u017e karta vznikla.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "code": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "code",
+                                "reason"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "version",
+                    "proposal_id",
+                    "blockers"
+                ],
+                "title": "RevisedCardResource"
             },
             "RoomAssignmentRequest": {
                 "type": "object",

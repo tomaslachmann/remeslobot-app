@@ -64,6 +64,7 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
@@ -84,6 +85,7 @@ use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
+use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
@@ -113,6 +115,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\QuoteAcceptanceLink\QuoteAcceptanceLinkClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
@@ -197,6 +200,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             RecordPersonTool::class,
             PersonContactTool::class,
+            OpenPersonRoomTool::class,
             AnswerContactQuestionTool::class,
             CloseHandoffTool::class,
             AnswerCardTool::class,
@@ -261,13 +265,13 @@ final class TurnToolsServiceProvider extends ServiceProvider
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, InvoiceClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
         $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
         CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
         $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
         CalendarOperations::bind($this->app, CalendarOperations::TAG);
-        $this->app->tag([RecordOperation::class, RemoveContactOperation::class], PersonOperations::TAG);
+        $this->app->tag([RecordOperation::class, RemoveContactOperation::class, PreferChannelOperation::class], PersonOperations::TAG);
         PersonOperations::bind($this->app, PersonOperations::TAG);
         $this->app->tag([AddContactOperation::class, RemoveJobContactOperation::class], JobContactOperations::TAG);
         JobContactOperations::bind($this->app, JobContactOperations::TAG);

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Subjects\Room;
 
 use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Contact\ContactFact;
 use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
@@ -66,6 +67,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
         private OpenJobBriefs $jobs,
         private UnheardConfirmations $confirmations,
         private Inbox $inbox,
+        private ContactFact $contact,
     ) {}
 
     public function name(): string
@@ -157,8 +159,8 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
             'person' => $person === null ? null : [
                 'name' => $person->display_name,
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
-                // Jestli se zákazníkovi dá ozvat, aby se Bára neptala znovu (#804); samotný kontakt v kontextu není.
-                'has_contact' => $person->hasContact(),
+                // Co o něm Bára ví a kudy mu jde psát, ať se doptá jen na to, co chybí nebo nesedí (#1995); samotný kontakt v kontextu není (#804).
+                'contact' => $this->contact->of($person),
                 // Zákaz kontaktu (#1038): odpovídat smí, sama ho neoslovuje a neslibuje, že se ozve.
                 'contact_refused' => $person->contact_refused,
             ],

@@ -13,6 +13,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Subjects\Conversation\SpokenWindow;
 use App\Domain\Company\Company;
@@ -49,7 +50,11 @@ final readonly class ConversationSummaryComposer
     /** Účel volání v záznamu volání modelu. */
     public const string PURPOSE = 'conversation_summary';
 
-    /** Po tolika záznamech řeči za posledním shrnutím vzniká nové (zakladatel, #807). */
+    /**
+     * Po tolika záznamech řeči za posledním shrnutím vzniká nové (zakladatel, #807). Okno historie tahu
+     * ({@see ConversationTurnSubject::HISTORY_LIMIT}) tuto hodnotu nesmí překročit: co shrnutí ještě nepokrylo,
+     * musí být v okně doslova (pojišťuje test, #1991).
+     */
     public const int THRESHOLD = 30;
 
     /** Tolik nejnovějších záznamů řeči zůstává doslova mimo shrnutí (moje rozhodnutí, #807). */
@@ -59,8 +64,9 @@ final readonly class ConversationSummaryComposer
     public const int MAX_ENTRIES = 100;
 
     /**
-     * Nejvýš tolik kroků stranou mezi řečí do jednoho shrnutí, nejnovější (moje rozhodnutí, #291): dávka
-     * připomínek shrnutí nenafoukne a řeč z něj nevytlačí; co Bára poslala, je celé v deníku.
+     * Nejvýš tolik nejnovějších záznamů stranou mezi řečí do jednoho shrnutí, zvlášť kroky a zvlášť karty s výsledky
+     * (moje rozhodnutí, #291, #1991): dávka připomínek shrnutí nenafoukne, řeč z něj nevytlačí a karty nevytlačí kroky
+     * ani naopak; co Bára poslala, je celé v deníku.
      */
     public const int MAX_STEPS = 30;
 

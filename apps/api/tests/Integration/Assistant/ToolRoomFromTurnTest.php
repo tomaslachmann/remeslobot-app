@@ -65,7 +65,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
-    'clarify_cost' => ['cost_id', 'currency', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
+    'clarify_cost' => ['cost_id', 'currency', 'description', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
@@ -122,6 +122,8 @@ const TOOL_ARGUMENTS = [
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
     'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
+    'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1557): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
@@ -202,8 +204,9 @@ const TOOL_ARGUMENTS = [
     'send_quote' => ['quote_id'],
     // Jen režim zákazník (#1962): zakázku ověří kód proti otevřeným zakázkám zákazníka místnosti, zákazníka a místnost dává tah.
     'send_quote_acceptance_link' => ['job_id'],
-    // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
-    'skip_customer_reply' => [],
+    // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov; důvod jen z výčtu, „už odešlo“ ověří
+    // kód v místnosti tahu (#1993).
+    'skip_customer_reply' => ['reason'],
     'stay_silent' => ['reason'],
     'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.

@@ -5,6 +5,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -82,7 +83,7 @@ it('1: odpověď vlastními slovy: jeden navazující tah, vstupem jsou jeho slo
             'body' => OWN_WORDS, 'from' => 'tradesman_answer', 'in_reply_to' => ['question' => CardAnswers::QUESTION, 'asked_at' => null],
         ])
         ->and($prompt->system)->not->toContain(OWN_WORDS)
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => OWN_WORDS, 'question' => CardAnswers::QUESTION]]])
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([['kind' => 'tradesman_words', 'content' => ['said' => OWN_WORDS, 'question' => CardAnswers::QUESTION, 'answered' => CompanyContext::run($this->company->id, fn () => TradesmanWords::answered(Proposals::load($this->company, $card), $this->company->timezone))]]])
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, CardAnswers::REPLY])
         ->and(FollowUpTurns::cards($this->company))->toBe([]);
 });
@@ -235,7 +236,7 @@ it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná kar
     $before = FollowUpTurns::outbound($this->company, $room);
 
     ownWordsAnswered($this, $card, OWN_WORDS_SILENT);
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(SkipCustomerReplyTool::NAME, ['reason' => SkipCustomerReplyTool::DECLINED], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
     $turn = FollowUpTurns::turns($this->company)[0];
 
     expect($model->remaining())->toBe(1)
@@ -248,7 +249,7 @@ it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná kar
 
 it('10: mimo navazující tah nástroj neprojde: zákazník bez odpovědi dostane šablonu předání a řemeslník předání', function () {
     $room = FollowUpTurns::room($this->company);
-    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Nic mu nepíšu.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, ['reason' => SkipCustomerReplyTool::DECLINED], id: 'call_skip'), Reply::withText('Nic mu nepíšu.'), ReplyTurns::forcedFails()]);
 
     Turns::run($this->company, $room);
 

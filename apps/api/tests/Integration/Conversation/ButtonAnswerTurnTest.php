@@ -130,7 +130,7 @@ it('Bára dostane odpověď ve výsledku karty, ví, na co se ptala, a dokončí
     // Další tah: ťuknutí je v historii jeho odpověď s `id` a zněním otázky (#1828); výsledek karty je jednou u odkazu,
     // bez odpovědi, kterou už nese jeho odpověď, a bez obsahu návrhu.
     $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
-    $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $history = TradesmanTurns::subject($next->prompts()[0]->system)['conversation']['history'];
     $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
     $tapped = array_values(array_filter($history, fn (array $said) => ($said['text'] ?? null) === 'Jany Novákové'));
 
@@ -331,7 +331,7 @@ it('karta z místnosti s ťuknutou možností: historie nese jeho odpověď i v�
     answerDrain();
 
     $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
-    $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $history = TradesmanTurns::subject($next->prompts()[0]->system)['conversation']['history'];
     $outcomes = array_values(array_filter($history, fn (array $said) => isset($said['outcome'])));
 
     // Odkaz na kartu z místnosti v jeho rozhovoru není: výsledek nese výsledek od systému s jeho odpovědí, jednou a bez zdvojené odpovědi.

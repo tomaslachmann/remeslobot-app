@@ -173,12 +173,12 @@ jobs:
       - if: steps.key.outputs.skip != 'true'
         name: PHP 8.5 z balíčků
         run: |
-          php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          php -r 'exit(PHP_VERSION_ID >= 80500 && extension_loaded("gd") ? 0 : 1);' 2>/dev/null && exit 0
           for attempt in 1 2 3; do
             # Ne každý image runneru má add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
-              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml && exit 0
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml php8.5-gd && exit 0
             sleep 20
           done
           exit 1
@@ -186,8 +186,12 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: pdo_pgsql, intl, zip, bcmath
+          # gd a heif-dec: převod nahraných obrázků na JPEG (#1961) běží i v evalech, stejně jako v ci.yml.
+          extensions: pdo_pgsql, intl, zip, bcmath, gd
           coverage: none
+      - if: steps.key.outputs.skip != 'true'
+        name: libheif (heif-dec)
+        run: command -v heif-dec > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265; }
       - if: steps.key.outputs.skip != 'true'
         run: composer install --no-interaction --no-progress --prefer-dist
       - if: steps.key.outputs.skip != 'true'

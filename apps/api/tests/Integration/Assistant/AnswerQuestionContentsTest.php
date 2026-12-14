@@ -187,8 +187,8 @@ it('model má u všech pěti obsahů v open_proposals otázku s významem možno
     }
 
     $model = TradesmanTurns::ask($this->scene, 'Co na mě čeká?', [Reply::withText('Pět karet.')]);
-    [, $data] = explode("\n", $model->prompts()[0]->system, 2);
-    $listed = collect(json_decode($data, true, flags: JSON_THROW_ON_ERROR)['conversation']['open_proposals']);
+    $data = TradesmanTurns::subject($model->prompts()[0]->system);
+    $listed = collect($data['conversation']['open_proposals']);
     $answers = fn (string $card) => array_intersect_key($listed->firstWhere('id', $card) ?? [], array_flip(['answer_question', 'answer_choices', 'answer_own_words']));
 
     expect(array_map($answers, $cards))->toBe([

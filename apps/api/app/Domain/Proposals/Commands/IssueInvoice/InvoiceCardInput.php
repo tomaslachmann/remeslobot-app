@@ -15,6 +15,7 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
@@ -103,21 +104,8 @@ final class InvoiceCardInput
             'channel' => $channel,
             'preview' => [
                 'buyer' => $facts->buyer,
-                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => [
-                    'name' => $line['name'],
-                    'quantity' => $line['quantity'],
-                    'unit' => $line['unit'],
-                    'unit_price' => $line['unit_price'],
-                    'vat_code' => $line['vat_code'],
-                    'vat_rate_bp' => $line['vat_rate_bp'],
-                    'vat_estimated' => $draftLine->vatEstimated,
-                    'total' => $computed['total'],
-                ], $lines, $totals['lines'], $draftLines),
-                'recap' => $totals['recap'],
-                'base' => $totals['base'],
-                'vat' => $totals['vat'],
-                'total' => $totals['total'],
-                'cash_rounding' => $totals['cash_rounding'],
+                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => DocumentCardPreview::line($line, $computed, $draftLine->vatEstimated), $lines, $totals['lines'], $draftLines),
+                ...DocumentCardPreview::figures($totals),
                 'bank_account' => $terms?->bankAccount,
                 // Snímek z okamžiku vzniku karty: vystavení rozhoduje podle skutečného stavu. TODO(#1506): po doplnění
                 // údaje Bára kartu založí znovu, aby vyřešený důvod nevypínal schválení.
@@ -127,6 +115,23 @@ final class InvoiceCardInput
                 'unsent' => $channel === null ? self::unsentReason($draft) : null,
             ],
         ];
+    }
+
+    /**
+     * Platební podmínky ze vstupu uložené karty (způsob platby, lhůta ve dnech, účet firmy nebo `null`), jak je ověřilo
+     * její založení; `null`, když je vstup nenese. Jedno čtení pro nástroje v rozhovoru (`InvoiceTerms::ofCard()`)
+     * i pro úpravu položek z karty (`InvoiceCardLines`).
+     *
+     * @return array{PaymentMethod, int, string|null}|null
+     */
+    public static function termsOf(mixed $input): ?array
+    {
+        $method = data_get($input, 'payment_method');
+        $method = is_string($method) ? PaymentMethod::tryFrom($method) : null;
+        $days = data_get($input, 'due_days');
+        $account = data_get($input, 'bank_account_id');
+
+        return $method === null || ! is_int($days) || ($account !== null && ! is_string($account)) ? null : [$method, $days, $account];
     }
 
     /**

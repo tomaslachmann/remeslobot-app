@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
+use App\Domain\Conversation\Kinds\AsideGroup;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryView;
@@ -21,6 +22,11 @@ final readonly class StepRefKind implements Aside, EntryFacts
     public const string NAME = 'step_ref';
 
     public function __construct(private StepFacts $facts) {}
+
+    public function group(): AsideGroup
+    {
+        return AsideGroup::Steps;
+    }
 
     public function name(): string
     {

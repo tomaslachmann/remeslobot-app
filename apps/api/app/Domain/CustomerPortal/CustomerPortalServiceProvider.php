@@ -15,8 +15,11 @@ use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
+use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpened;
+use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
 use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
+use App\Domain\CustomerPortal\Quotes\PortalQuotePdfs;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
 use App\Domain\CustomerPortal\Steps\PortalSteps;
@@ -32,7 +35,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události, krok sloučení lidí, kroky
  * ze stránky portálu, druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278), druhy záznamů s PDF ke stažení
- * (doklad #278, předávací protokol #1579) a odkaz do portálu ve zprávě (#277).
+ * (doklad #278, předávací protokol #1579, nabídka #2009) a odkaz do portálu ve zprávě (#277).
  */
 final class CustomerPortalServiceProvider extends ServiceProvider
 {
@@ -49,15 +52,15 @@ final class CustomerPortalServiceProvider extends ServiceProvider
     {
         $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class], self::STEPS);
         PortalSteps::bind($this->app, self::STEPS);
-        $this->app->tag([DocumentOpening::class], self::OPENINGS);
+        $this->app->tag([DocumentOpening::class, QuoteOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
-        $this->app->tag([PortalDocuments::class, PortalHandovers::class], self::PDFS);
+        $this->app->tag([PortalDocuments::class, PortalHandovers::class, PortalQuotePdfs::class], self::PDFS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
         $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);
-        $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class, QuoteOpened::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

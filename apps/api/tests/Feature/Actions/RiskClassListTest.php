@@ -181,6 +181,8 @@ function approvedActionClasses(): array
         'App\Domain\Files\Internal\Actions\ExpirePending' => $untilGranted,
         'App\Domain\Files\Internal\Actions\FinishDeletion' => $untilGranted,
         'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
+        // Výsledek převodu obrázku na JPEG (#1961): zapisuje jen systém, stejně jako výsledek kontroly virů.
+        'App\Domain\Files\Internal\Actions\RecordConversion' => $untilGranted,
         'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
         'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
         // Předávací protokol (#1944): koncept, úprava a zahození bez dopadu ven, volné pro uživatele firmy; zákazník protokol nezakládá.
@@ -218,8 +220,12 @@ function approvedActionClasses(): array
         // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,
+        // Stížnost příjemce u poskytovatele (#1594, review): signál poskytovatele, zapisuje jen systém z ověřeného webhooku
+        // jako doručenku (`RecordDispatch`); jiného aktéra akce odmítne (`system_required`).
+        'App\Domain\People\Actions\RecordIdentifierComplaint' => $untilGranted,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
-        // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
+        // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle. Známý zákazník ze svého čísla
+        // (#1996, zakladatel „Ano, u známého“): kontakt se přidá a platí hned, jméno jen výslovnou opravou, nic se nemaže.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
         // Odebrání kontaktu a role (#1566, #1562): stejné jako přidání, zápis bez dopadu ven, zákazník nikdy.
         'App\Domain\People\Actions\RemovePersonIdentifier' => $people,
@@ -229,6 +235,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\SetContactRefusal' => $free,
         // Fakturační údaje člověka (#48, koordinátor 23. 11. 2026): zapisuje řemeslník, Bára jen s potvrzením, zákazník nikdy.
         'App\Domain\People\Actions\SetPersonBillingDetails' => $settings,
+        // Přání kanálu (#1996, zakladatel „Zapíše rovnou“): přání člověka o něm samém, vybírá jen mezi jeho kontakty.
+        'App\Domain\People\Actions\SetPreferredChannel' => $free,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
@@ -273,6 +281,9 @@ function approvedActionClasses(): array
         'App\Domain\Quotes\Actions\DeclineQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\DeleteQuoteDraft' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
+        // Záznam renderu PDF odeslané verze a jeho selhání (#2008, vzor #1952): zapisuje jen systém (`system_required`).
+        'App\Domain\Quotes\Actions\RecordQuoteRender' => $untilGranted,
+        'App\Domain\Quotes\Actions\RecordQuoteRenderFailure' => $untilGranted,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Quotes\Actions\WithdrawQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],

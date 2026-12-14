@@ -10,11 +10,9 @@ use Illuminate\Support\Str;
 
 /**
  * Vývojový příkaz simulátoru zákazníka (#545): mimo doménu, jen místně. Pustí ho táž pojistka
- * jako místní ukázku ({@see DemoGuard::allows()}): `APP_ENV=local` a falešné SMS, aby odpověď
- * Báry na simulovanou zprávu nikam neodešla. Odmítnutí se hlásí jako u `demo:seed`.
- *
- * TODO(#244): pojistka hlídá jen ovladač SMS. Až bude registrované odeslání e-mailu, musí hlídat
- * i ten, jinak odpověď na `--channel=email` odejde na skutečnou adresu z `--from`.
+ * jako místní ukázku ({@see DemoGuard::allows()}): `APP_ENV=local`, falešné SMS i falešný e-mail, aby odpověď
+ * Báry na simulovanou zprávu nikam neodešla (u `--channel=email` ne přes SES na adresu z `--from`). Odmítnutí se hlásí
+ * jako u `demo:seed`.
  */
 abstract class DevCommand extends Command
 {
@@ -24,7 +22,7 @@ abstract class DevCommand extends Command
         if (DemoGuard::allows()) {
             return false;
         }
-        $this->error("{$this->getName()} je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.");
+        $this->error("{$this->getName()} je dostupné jen v APP_ENV=local se SMS_DRIVER=fake a EMAIL_DRIVER=fake.");
 
         return true;
     }

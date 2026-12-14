@@ -11,11 +11,16 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonUnverifiedContactRecorded;
 use App\Domain\People\Identifiers\AcceptsUnverified;
+use App\Domain\People\Identifiers\Identifier;
+use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Names\NameForms;
+use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
 
@@ -33,16 +38,31 @@ use App\Domain\People\PersonLookup;
  * `name_not_storable` (bez kontaktu, jméno nejde uložit), `invalid_identifier` (nic se neuloží ani částečně, ani jméno).
  * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
  * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
+ *
+ * Známý zákazník (#1996, zakladatel 13. 12. 2026: „Ano, u známého (Doporučeno)“): píše ze svého zapsaného identifikátoru
+ * kanálem s ověřeným odesílatelem (`$senderIdentifierId` je identifikátor tohoto člověka, ze kterého přišla zpráva tahu;
+ * jestli kanál odesílatele ověřuje, rozhodne volající). Jeho kontakt platí hned: přidá se mezi identifikátory a označí
+ * jako uvedený jím samým (`stated_at`), takže zprávy, které zahajujeme, jdou přednostně na něj ({@see PreferredIdentifier}).
+ * Nic se nemaže (rozhodnutí orchestrátora k review #2021 B1): dosavadní kontakty i identifikátor, ze kterého píše,
+ * zůstanou a odpovědi v rozhovoru jdou dál tam, odkud píše; staré odebírá jen řemeslník ({@see RemovePersonIdentifier}).
+ * Výsledek nese dosavadní hodnoty téhož druhu (`added`) a dosavadní jméno, ať jde změna vrátit. Existující jméno
+ * přepíše jen výslovná oprava (`$correctsName`, rozhodne model, kód jména neporovnává, ADR 0041); tvary jména se pak
+ * doplní znovu. Kontakt, který má jiný člověk, i jemu zůstane neověřený a nepřipojí se. Identifikátor, který tomuto
+ * člověku nepatří (návštěvník výlohy, kontaktní osoba), z něj známého neudělá: platí #804 výše.
  */
 final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer, Free
 {
     /**
      * @param  array<string, string>  $contacts  hodnota podle druhu identifikátoru (`phone`, `email`)
+     * @param  string|null  $senderIdentifierId  ověřený identifikátor, ze kterého přišla zpráva tahu; jen ten tohoto člověka dělá zákazníka známým
+     * @param  bool  $correctsName  zákazník výslovně opravuje jméno, které už v záznamu má (platí jen u známého)
      */
     public function __construct(
         public string $personId,
         public ?string $name,
         public array $contacts,
+        public ?string $senderIdentifierId = null,
+        public bool $correctsName = false,
     ) {}
 
     public function customerId(): string
@@ -53,6 +73,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
     /**
      * @throws Rejection
      * @throws InvalidIdentifier
+     * @throws IdentifierTaken
      */
     public function handle(ActionContext $context): array
     {
@@ -63,24 +84,30 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
                 : new Rejection('name_not_storable', 'Jméno v téhle podobě uložit nejde (moc dlouhé nebo s nečitelnými znaky) a telefon ani e-mail nepřišel.');
         }
         $types = app(IdentifierTypes::class);
-        $identifiers = PersonRecords::lockIdentifiers($context, array_map(
-            fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]),
-            array_keys($this->contacts),
-        ));
+        $given = array_map(fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]), array_keys($this->contacts));
+        PersonRecords::lockIdentifiers($context, $given);
         $person = UnmergedPerson::lock($this->personId);
+        $known = $this->senderIdentifierId !== null && $person->identifiers()->whereKey($this->senderIdentifierId)->exists();
         $lookup = app(PersonLookup::class);
         $stored = $person->unverified_contacts ?? [];
-        $matched = [];
+        $matched = $added = [];
         $changed = false;
-        $named = false;
 
-        foreach ($identifiers as $identifier) {
+        foreach ($given as $identifier) {
             $owner = $lookup->find($identifier);
-            if ($owner?->id === $person->id || ($stored[$identifier->type] ?? null) === $identifier->value) {
+            if ($owner?->id === $person->id || (! $known && ($stored[$identifier->type] ?? null) === $identifier->value)) {
+                continue;
+            }
+            $changed = true;
+            if ($known && $owner === null) {
+                $added[] = $this->add($context, $person, $identifier);
+                if (($stored[$identifier->type] ?? null) === $identifier->value) {
+                    unset($stored[$identifier->type]);
+                }
+
                 continue;
             }
             $stored[$identifier->type] = $identifier->value;
-            $changed = true;
             $context->record(PersonUnverifiedContactRecorded::class, $person->id, ['type' => $identifier->type]);
             if ($owner !== null) {
                 $matched[] = $owner->id;
@@ -88,10 +115,13 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         $person->unverified_contacts = $stored === [] ? null : $stored;
-        // Nepoužitelné jméno (moc dlouhé, nečitelné) kontakt neshodí: jen se vynechá.
-        if ($person->display_name === null && NameForms::storable($name)) {
+        // Nepoužitelné jméno (moc dlouhé, nečitelné) kontakt neshodí: jen se vynechá. Známý zákazník jméno i výslovně opraví.
+        $previousName = $person->display_name;
+        $named = NameForms::storable($name) && ($previousName === null || ($known && $this->correctsName && $previousName !== $name));
+        if ($named) {
             $person->display_name = $name;
-            $changed = $named = true;
+            $person->short_name = $person->initial = $person->name_forms = null;
+            $changed = true;
             $context->record(PersonNamed::class, $person->id);
         }
         if ($changed) {
@@ -100,6 +130,27 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         // TODO(#296): vstup příkazu nese jméno a kontakt zákazníka; výmaz člověka je musí smazat i tady.
-        return ['changed' => $changed, 'named' => $named, 'matched_person_ids' => array_values(array_unique($matched))];
+        return [
+            'changed' => $changed, 'named' => $named, 'previous_name' => $named ? $previousName : null, 'known' => $known,
+            'added' => $added, 'matched_person_ids' => array_values(array_unique($matched)),
+        ];
+    }
+
+    /**
+     * Kontakt známého zákazníka platí hned: přibude mezi identifikátory jako uvedený jím samým. Vrátí jeho druh, hodnotu
+     * a dosavadní hodnoty téhož druhu, které zůstávají (normalizované).
+     *
+     * @return array{type: string, value: string, previous: list<string>}
+     *
+     * @throws IdentifierTaken
+     */
+    private function add(ActionContext $context, Person $person, Identifier $identifier): array
+    {
+        $previous = $person->identifiers()->where('type', $identifier->type)->orderBy('created_at')->orderBy('id')->get()
+            ->map(fn (PersonIdentifier $old): string => $old->value_normalized)->values()->all();
+        PersonRecords::addIdentifier($context, $person, $identifier);
+        $person->identifiers()->where('type', $identifier->type)->where('value_normalized', $identifier->value)->update(['stated_at' => now()]);
+
+        return ['type' => $identifier->type, 'value' => $identifier->value, 'previous' => array_values($previous)];
     }
 }

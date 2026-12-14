@@ -208,17 +208,19 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
             return (string) $violation;
         }
         $hold = HoldForCustomerCommand::input($jobId, $worker, $kind, array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during));
-        $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
         if ($room === null) {
             return self::UNREACHABLE;
         }
+        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
+        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
+        $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
 
         return [new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($run, $customer, SpokenTime::on($during[0]->start, $timezone), $text),
+            $this->sentence($run, $customer, SpokenTime::on($during[0]->start, $timezone), $signed[1]),
             new CommandCall(ChainCommand::NAME, ['steps' => [
                 ['type' => HoldForCustomerCommand::NAME, 'input' => $hold],
                 ['type' => OfferedTimeMessageCommand::NAME, 'input' => $message],

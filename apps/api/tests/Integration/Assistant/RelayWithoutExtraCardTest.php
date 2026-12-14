@@ -9,6 +9,7 @@ use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
@@ -18,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -147,7 +149,9 @@ it('12: kontrola dostane celou jeho zprávu, i když Bára předává jen její 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkFinds('ještě si to rozmýšlí, doptej se ho'), Reply::withText('Zeptám se ho.')]);
     $check = ReplyTurns::checkCalls($model)[0];
 
-    expect(ReplyTurns::checkedClaims($check)[1])->toBe(['kind' => 'tradesman_words', 'content' => ['said' => 'udělal za 500', 'message' => $whole]])
+    // Čas odpovědi nese podklad každého zdroje tahu (#1989); tady jde o obsah.
+    expect(ReplyTurns::checkedClaims($check)[1]['kind'])->toBe('tradesman_words')
+        ->and(array_diff_key(ReplyTurns::checkedClaims($check)[1]['content'], ['answered' => true]))->toBe(['said' => 'udělal za 500', 'message' => $whole])
         ->and($check->stablePrefix[0]->text)->toContain('že si to ještě rozmýšlí')
         ->and(Turns::inputsOf(FollowUpTurns::turnPrompt($model)))->toContain('udělal za 500')->not->toContain('promyslím')
         ->and(ReplyTurns::results($model)[0][0])->toContain('doptej se ho')
@@ -164,7 +168,7 @@ it('12: kontrola uvidí i výhradu z jeho další zprávy v tomtéž tahu', func
 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkFinds('ještě si to rozmýšlí, doptej se ho'), Reply::withText('Zeptám se ho.')]);
 
-    expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1]['content'])->toBe(['said' => 'Za 500.', 'message' => "Za 500.\nAle ještě si to promyslím."])
+    expect(array_diff_key(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1]['content'], ['answered' => true]))->toBe(['said' => 'Za 500.', 'message' => "Za 500.\nAle ještě si to promyslím."])
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
@@ -191,6 +195,19 @@ it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
+it('5: sleva vedle domluveného termínu jde na kartu: známý údaj slevu nepřebije (#1990)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $company = $this->scene->company;
+    $room = relayAnswered($this->scene, FollowUpTurns::DISCOUNT);
+    $agreed = $this->scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 14:00'));
+    BlindFake::knows($agreed, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details');
+
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Slevu dostanete, přijedeme {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $agreed], RELAY_DISCOUNT]), ReplyTurns::checkPasses()]);
+
+    expect(FollowUpTurns::cards($company))->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
 it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným tvrzením jde na kartu', function () {
     $company = $this->scene->company;
     $room = relayAnswered($this->scene, FollowUpTurns::DISCOUNT);
@@ -204,9 +221,26 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[0][0])->toContain('relayed_discount')
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
-        ->and($check->stablePrefix[0]->text)->toContain('slevu jen spolu s tvrzením relayed_discount')
+        ->and($check->stablePrefix[0]->text)->toContain('slevu, kterou dává, jen spolu s tvrzením relayed_discount')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
+});
+
+// #1990, zakladatel 13. 12. 2026 k „Slevu jí nedávej“: „Rovnou napsat (Doporučeno)“; karta jen tam, kde se sleva dává.
+it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevznikne', function () {
+    $company = $this->scene->company;
+    $room = relayAnswered($this->scene, 'Slevu jí nedávej.');
+    $text = 'Pan Novák vzkazuje, že slevu bohužel dát nemůže.';
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [RELAY_TERMS]), ReplyTurns::checkPasses()]);
+    $prefix = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
+    $describe = fn (string $name) => array_find(json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true)['properties']['claims']['items']['anyOf'], fn (array $branch) => $branch['properties']['kind']['enum'] === [$name])['properties']['kind']['description'];
+
+    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, $text])
+        ->and(FollowUpTurns::cards($company))->toBe([])
+        ->and($prefix)->toContain('Že slevu nedá (třeba „slevu jí nedávej“), je jeho rozhodnutí, ne sleva: podpírá ho tvrzení relayed_terms')
+        ->and($describe('relayed_terms'))->toContain('nebo to, že slevu nedá')
+        ->and($describe('relayed_discount'))->toContain('Že slevu nedá, sem nepatří, to je tvrzení relayed_terms.');
 });
 
 it('7: tvrzení z jeho slov mimo navazující tah oporu nemá, neodejde a karta nevznikne', function (array $claim) {

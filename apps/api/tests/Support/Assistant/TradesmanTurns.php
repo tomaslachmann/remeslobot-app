@@ -64,6 +64,21 @@ final class TradesmanTurns
         return $model;
     }
 
+    /**
+     * Data subjektu z vrstvy 5 tahu řemeslníka (`conversation`): JSON pod úvodním řádkem v prvním bloku. Za subjektem
+     * stojí další bloky dat režimu (`known_so_far` #1499, otázky kontaktů #1571), ty se nečtou. Subjekt je JSON bez
+     * prázdných řádků, takže první blok končí prvním prázdným řádkem.
+     *
+     * @return array<string, mixed>
+     */
+    public static function subject(string $system): array
+    {
+        [, $data] = explode("\n", explode("\n\n", $system, 2)[0], 2);
+
+        /** @var array<string, mixed> */
+        return json_decode($data, true, flags: JSON_THROW_ON_ERROR);
+    }
+
     /** Jeden běh tahu nad rozhovorem řemeslníka scény, jak ho pouští job. */
     public static function run(Appointments $scene): bool
     {

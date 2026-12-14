@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
+ * @property string|null $preferred_channel přání kanálu (#1996): jméno kanálu z registru, kterým chce dostávat, co mu zahajujeme; `null` = bez přání
  * @property bool $contact_refused zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a Bára mu sama nepíše žádným kanálem
  * @property string|null $billing_name fakturační údaje (#48) čte a zapisuje jen {@see BillingDetails}
  * @property string|null $billing_street
@@ -104,10 +105,35 @@ final class Person extends Model
         );
     }
 
-    /** Dá se člověku ozvat: má identifikátor, nebo sám uvedl kontakt. Hromadně načti `identifiers` předem. */
+    /**
+     * Dá se člověku ozvat: má identifikátor, na který jde psát ({@see self::reachableIdentifiers()}), nebo sám uvedl
+     * kontakt. Hromadně načti `identifiers` předem.
+     */
     public function hasContact(): bool
     {
-        return $this->identifiers->isNotEmpty() || $this->unverified_contacts !== null;
+        return $this->reachableIdentifiers()->isNotEmpty() || $this->unverified_contacts !== null;
+    }
+
+    /**
+     * Identifikátory, na které jde člověku psát: bez těch, na které si stěžoval u poskytovatele jako na spam (#1594,
+     * `complained_at`). Jediné místo pro „kam člověku psát“. Hromadně načti `identifiers` předem.
+     *
+     * @return Collection<int, PersonIdentifier>
+     */
+    public function reachableIdentifiers(): Collection
+    {
+        return $this->identifiers->filter(fn (PersonIdentifier $identifier) => $identifier->complained_at === null)->values();
+    }
+
+    /**
+     * Identifikátory, na které si člověk stěžoval u poskytovatele jako na spam (#1594), od nejstarší stížnosti.
+     * Hromadně načti `identifiers` předem.
+     *
+     * @return Collection<int, PersonIdentifier>
+     */
+    public function complainedIdentifiers(): Collection
+    {
+        return $this->identifiers->diff($this->reachableIdentifiers())->sortBy(fn (PersonIdentifier $identifier) => $identifier->complained_at?->getTimestamp())->values();
     }
 
     /**

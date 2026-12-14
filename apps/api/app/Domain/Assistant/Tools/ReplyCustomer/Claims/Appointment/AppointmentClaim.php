@@ -8,6 +8,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
@@ -30,9 +31,9 @@ use Illuminate\Support\Str;
  *
  * Do věty kód doplní začátek termínu tak, jak by ho řekl člověk, u práce o víc dnech začátek první
  * části (moje volba k #628). Třída rizika jako u volného času (`slot`): zakladatel 7. 11. 2026: „Bez ceny
- * a termínu sama (Recommended)“.
+ * a termínu sama (Recommended)“. Domluvený termín je známý údaj ({@see known()}, #1990): o odpovědi třída nerozhoduje.
  */
-final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
+final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'appointment';
 
@@ -74,6 +75,15 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
         $appointment = $this->standing($claim, $script);
 
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
+    }
+
+    /**
+     * Domluvený termín zákazník zná (zakladatel 13. 12. 2026: „Zopakuje sama“). Čas, který čeká na jeho odpověď, ne:
+     * může být právě potvrzený řemeslníkem a zákazníkovi ještě neřečený (`accepted_time`).
+     */
+    public function known(array $claim, array $support): bool
+    {
+        return ($support['state'] ?? null) === AppointmentState::Agreed->value;
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

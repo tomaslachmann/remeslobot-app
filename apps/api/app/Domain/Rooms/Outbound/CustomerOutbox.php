@@ -19,6 +19,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
 use LogicException;
@@ -128,6 +129,18 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Odešla nebo odchází zákazníkovi v místnosti `$roomId` od `$since` nějaká zpráva, která neskončila jako stažená,
+     * nedoručená ani vzatá zpět ({@see OutboundStatus::dropped()})? Navazující tah podle ní smí mlčet, protože odpověď
+     * řemeslníka už nesla jiná zpráva (#1993). Čte ve firmě z `CompanyContext::run()` volajícího.
+     */
+    public function sentSince(string $roomId, CarbonInterface $since): bool
+    {
+        return RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)
+            ->whereNotIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::dropped()))
+            ->where('created_at', '>=', $since->toImmutable()->utc()->format('Y-m-d H:i:s.uP'))->exists();
+    }
+
+    /**
      * Jde odchozí zprávu `$messageId` místnosti `$roomId` po souhlasu řemeslníka poslat znovu
      * ({@see RequeueMessage::resendable()}; `$reason` = důvod, proč ji dispečer stáhl)?
      */
@@ -197,6 +210,9 @@ final readonly class CustomerOutbox
      * - řemeslník, který píše sám, vybere kanál taky jako `$via` (#180: „řemeslník vybere kanál,
      *   výchozí je kanál, kterým zákazník psal naposledy“). S `$reachableOnly` jde zpráva jen
      *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`;
+     * - zpráva, kterou zahajujeme (neodpovídá na vstup `$replyTo` a není odpovědí v rozhovoru), jde bez volby kanálu
+     *   kanálem, který si člověk přeje, když jím jde psát ({@see ReachableChannels::preferred()}, #1996, zakladatel
+     *   13. 12. 2026: „Vše, co zahajujeme“); odpověď v rozhovoru jde dál tam, odkud zákazník napsal;
      * - místnost bez příchozí zprávy (člověk ještě nenapsal) má jen první zprávu na zapsaný kontakt člověka
      *   (#1921, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl jinak.“): kanálem `$via`
      *   s `$reachableOnly`, ne na vstup (`$replyTo`) a ne kanálem, který by vybralo pravidlo výše.
@@ -216,6 +232,10 @@ final readonly class CustomerOutbox
             }
             $roomId = $room->id;
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
+            // Zahajovaná zpráva bez volby kanálu jde kanálem přání (#1996). TODO(#1997): kontrola zprávy Hlídače (`write_customer`) bere pokyny kanálu poslední zprávy zákazníka, ne tohoto.
+            $preferred = $via === null && $replyTo === null && ! $content->partOfConversation()
+                ? $this->reachable->preferred(Addressee::recipient($companyId, $roomId, $inbound?->id)) : null;
+            [$via, $reachableOnly] = $preferred === null ? [$via, $reachableOnly] : [$preferred, true];
             if ($inbound === null && ($replyTo !== null || $via === null || ! $reachableOnly)) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
             }

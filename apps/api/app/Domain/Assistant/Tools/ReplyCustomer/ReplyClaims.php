@@ -13,10 +13,13 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
+use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -35,6 +38,9 @@ final readonly class ReplyClaims implements ApprovedClaims
 {
     /** Proč schválená odpověď neodešla: zápis do deníku, řemeslníkovi napíše Bára (`CustomerReplyCommand`). */
     public const string CHANGED = 'Údaj ve schválené odpovědi už neplatí.';
+
+    /** Totéž u odkazu z tvrzení (#1965): odkaz karty není ten, který tvrzení najde teď (review #1971 S1). */
+    public const string LINK_CHANGED = 'Odkaz ve schválené odpovědi už nesedí: nabídka nebo zpráva o ní se mezitím změnila.';
 
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk, private TurnSources $sources) {}
 
@@ -111,6 +117,9 @@ final readonly class ReplyClaims implements ApprovedClaims
                 if ($kind === null || $support === null) {
                     return self::CHANGED;
                 }
+                if (! self::sameLink($kind, $claim, $script, $reply)) {
+                    return self::LINK_CHANGED;
+                }
                 $phrases[] = $kind->phrase($claim, $script);
             }
             $draft = $reply['draft'] ?? null;
@@ -118,6 +127,24 @@ final readonly class ReplyClaims implements ApprovedClaims
 
             return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
         });
+    }
+
+    /**
+     * Nese karta (`link`, {@see ReplyLink::card()}) týž odkaz, který tvrzení s odkazem najde teď? Nová verze nabídky,
+     * odvolaný odkaz nebo nabídka jiné zakázky ne. Tvrzení bez odkazu se netýká; podle druhu se nevětví.
+     *
+     * @param  array<string, mixed>  $claim
+     * @param  array<string, mixed>  $reply
+     */
+    private static function sameLink(ClaimKind $kind, array $claim, ScriptContent $script, array $reply): bool
+    {
+        if (! $kind instanceof CarriesLink) {
+            return true;
+        }
+        $now = $kind->link($claim, $script);
+        $card = is_array($reply['link'] ?? null) ? $reply['link'] : [];
+
+        return $now !== null && $now->kind === ($card['kind'] ?? null) && $now->ref === ($card['ref'] ?? null);
     }
 
     /** Scénář schválení pro kanál zprávy `$inputId`; `null`, když zpráva zmizela. Čte v kontextu firmy volajícího. */
@@ -130,8 +157,8 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu). Zadržené předání ({@see withheld()}) rozhoduje samo. Podle druhu se nevětví.
+     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, některé bez opory (o odpovědi pak rozhodne nástroj), nebo
+     * jen údaje, které zákazník zná ({@see KnownToCustomer}, #1990: odejde sama). Zadržené předání rozhoduje samo.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
@@ -139,15 +166,30 @@ final readonly class ReplyClaims implements ApprovedClaims
     {
         $strictest = null;
 
-        foreach ($this->withheld($resolved) ?: $resolved as ['kind' => $kind, 'support' => $support]) {
+        foreach ($this->withheld($resolved) ?: $resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind === null || $support === null) {
                 return null;
+            }
+            if ($this->known($kind, $claim, $support, $actor)) {
+                continue;
             }
             $decision = $this->risk->decide($actor, $kind->riskType(), $personId);
             $strictest = $strictest === null || $decision->stricterThan($strictest) ? $decision : $strictest;
         }
 
         return $strictest;
+    }
+
+    /**
+     * Zná zákazník údaj tvrzení ({@see KnownToCustomer})? Modul druhu čte data firmy aktéra; aktér bez firmy nic nezná.
+     *
+     * @param  array<string, mixed>  $claim
+     * @param  array<string, mixed>  $support
+     */
+    private function known(ClaimKind $kind, array $claim, array $support, Actor $actor): bool
+    {
+        return $kind instanceof KnownToCustomer && $actor->companyId !== null
+            && CompanyContext::run($actor->companyId, fn (): bool => $kind->known($claim, $support));
     }
 
     /**
@@ -188,6 +230,7 @@ final readonly class ReplyClaims implements ApprovedClaims
      * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm: témata tvrzení
      * {@see HandsOff} s oporou. Předání nepřebíjí ostatní tvrzení: cena jde dál na kartu a otázka
      * vzniká vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
+     * TODO(#1990): „Jedna karta na zprávu (Doporučeno)“ (zakladatel 13. 12. 2026) to ruší, druhý díl ticketu.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      * @return list<array<string, mixed>>

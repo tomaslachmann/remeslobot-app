@@ -30,11 +30,15 @@ use App\Http\Controllers\Me\NameFormsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
+use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
+use App\Http\Controllers\Webhooks\SesEventController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\Controllers\Webhooks\VonageMessageStatusController;
+use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
@@ -123,6 +127,9 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.rooms.assignment');
         Route::delete('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'unassign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment.delete');
+        // Napsat člověku (#1992): místnost člověka s kontaktem, která se při prvním otevření založí.
+        Route::post('/companies/{company}/people/{person}/room', [PersonRoomController::class, 'open'])->whereUuid(['company', 'person'])
+            ->middleware('idempotent')->name('companies.people.room.open');
         // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
         Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);
@@ -138,6 +145,9 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.proposals.answer');
         Route::post('/companies/{company}/proposals/{proposal}/confirm-cancel', [ProposalController::class, 'confirmCancel'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.confirm-cancel');
+        // Úprava položek konceptu přímo na kartě (#1490): modul podle příkazu karty, karta se nahradí novou.
+        Route::put('/companies/{company}/proposals/{proposal}/lines', [CardLinesController::class, 'update'])->whereUuid(['company', 'proposal'])
+            ->middleware('idempotent')->name('companies.proposals.lines.update');
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');
@@ -190,3 +200,9 @@ Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEB
     // Doručenky (#1034): idempotentní a monotónní (starší stav nepřepíše novější), viz `DeliveryReceipts`.
     Route::post('/messages/status', VonageMessageStatusController::class)->name('webhooks.vonage.messages.status');
 });
+
+// Události e-mailu z Amazon SES přes SNS (#1594): veřejná adresa s limitem podle adresy, pak projde jen podepsaná
+// zpráva tématu událostí SES, jinak 401 bez zápisu (`VerifySnsSignature`). Opakování zastaví idempotenční klíče
+// `DeliveryReceipts` a stížnosti, starší stav nepřepíše novější.
+Route::post('/webhooks/ses/events', SesEventController::class)
+    ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifySnsSignature::class])->name('webhooks.ses.events');

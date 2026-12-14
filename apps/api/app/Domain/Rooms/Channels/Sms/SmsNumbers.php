@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Channels\Sms;
 
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -13,7 +14,8 @@ use App\Support\Tenancy\CompanyContext;
  * třeba VoIP číslo); ostatní (volal z něj, nebo přišlo odjinud) jen podle typu čísla ({@see PhoneType::textable()}).
  *
  * Přednost má identifikátor, ze kterého přišla zpráva, na kterou se odpovídá, když je člověka a jde na něj SMS.
- * Jinak nejstarší číslo člověka, na které SMS jde.
+ * Jinak číslo, které člověk o sobě naposledy uvedl sám (známý zákazník, #1996), a bez něj nejstarší číslo, na které
+ * SMS jde; pravidlo je jedno ({@see PreferredIdentifier}).
  */
 final readonly class SmsNumbers
 {
@@ -26,21 +28,15 @@ final readonly class SmsNumbers
             $phones = PersonIdentifier::query()
                 ->where('person_id', $personId)
                 ->where('type', $this->channel->senderIdentifierType())
-                ->orderBy('created_at')->orderBy('id')
-                ->pluck('value_normalized', 'id');
+                ->get();
             $texted = RoomMessage::query()
                 ->where('direction', MessageDirection::Inbound)
                 ->where('channel', $this->channel->name())
-                ->whereIn('sender_identifier_id', $phones->keys())
+                ->whereIn('sender_identifier_id', $phones->modelKeys())
                 ->distinct()->pluck('sender_identifier_id')->all();
-            $reachable = [];
-            foreach ($phones as $id => $phone) {
-                if (is_string($phone) && (in_array($id, $texted, true) || $this->phoneType->textable($phone))) {
-                    $reachable[(string) $id] = $phone;
-                }
-            }
+            $reachable = $phones->filter(fn (PersonIdentifier $phone) => in_array($phone->id, $texted, true) || $this->phoneType->textable($phone->value_normalized));
 
-            return $reachable[$preferredId ?? ''] ?? (array_values($reachable)[0] ?? null);
+            return PreferredIdentifier::of($reachable, $preferredId)?->value_normalized;
         });
     }
 }

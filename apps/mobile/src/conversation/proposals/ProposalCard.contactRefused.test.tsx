@@ -13,7 +13,7 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);
 
-const NOTICE = 'Novák nechce zprávy od Báry. Od tebe mu odejde.';
+const NOTICE = 'Novák nechce zprávy od Báry. Od tebe zpráva odejde.';
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const novak = { id: 'person-1', name: 'Karel Novák', short_name: 'Novák', initial: 'N', name_forms: null, identifier: null };
 const forCustomer = (proposal: OpenProposal, refused: boolean): OpenProposal => ({ ...proposal, customer: { ...novak, ...(refused ? { contact_refused: true } : {}) } });

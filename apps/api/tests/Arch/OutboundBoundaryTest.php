@@ -4,7 +4,13 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
+use App\Domain\Quotes\Messages\Sent\JobTitle\ProposedJobTitle;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -66,10 +72,15 @@ function moduleViolations(ReflectionClass $class): array
     return $violations;
 }
 
-/** Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text. */
+/**
+ * Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text.
+ * Jediné výjimky jsou typy, ne text (#2004, dodatek ADR 0041): název zakázky schválený řemeslníkem ({@see ApprovedJobTitle}),
+ * vyrobitelný jen ze schváleného příkazu, a název v náhledu karty ({@see ProposedJobTitle}); kdo je smí používat,
+ * hlídají pravidla `toOnlyBeUsedIn` níž.
+ */
 function claimValueAllowed(string $type): bool
 {
-    return in_array($type, ['int', 'float', 'bool', 'null'], true)
+    return in_array($type, ['int', 'float', 'bool', 'null', ApprovedJobTitle::class, ProposedJobTitle::class], true)
         || enum_exists($type)
         || is_a($type, DateTimeInterface::class, true)
         || is_a($type, TemplateClaim::class, true);
@@ -183,6 +194,25 @@ arch('text po kontrole skládají jen nástroje reply_customer a write_customer'
 arch('schválenou odpověď skládá jen příkaz customer_reply')
     ->expect(ApprovedReply::class)
     ->toOnlyBeUsedIn([CustomerReplyCommand::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+
+// Název zakázky ve zprávě o nabídce je text schválený řemeslníkem (#2004): bere ho jen zpráva o nabídce ze schválené
+// karty a nese ho jen její tvrzení. Jinde by šel do tvrzení text bez schválení.
+arch('název zakázky schválený řemeslníkem používá jen zpráva o nabídce')
+    ->expect(ApprovedJobTitle::class)
+    ->toOnlyBeUsedIn([QuoteSentMessage::class, QuoteMessageClaim::class, 'Tests']);
+
+// Název z náhledu karty (#2004) vzniká jen v náhledu, který nic neodesílá, a odeslání ho nepoužije.
+arch('název zakázky z náhledu karty používá jen náhled karty nabídky')
+    ->expect(ProposedJobTitle::class)
+    ->toOnlyBeUsedIn([QuoteSentCardPreview::class, QuoteMessageClaim::class, 'Tests']);
+
+arch('náhled karty nabídky nic neodesílá')
+    ->expect(QuoteSentCardPreview::class)
+    ->not->toUse([PortalMessages::class, OutboundMessages::class, CustomerOutbox::class]);
+
+arch('zpráva o nabídce nepošle název z náhledu karty')
+    ->expect(QuoteSentMessage::class)
+    ->not->toUse(ProposedJobTitle::class);
 
 // Volný text jde zákazníkovi jen od řemeslníka, který píše sám (#180); parťák ho složit nemůže.
 arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')

@@ -88,7 +88,9 @@ final class DrawerRecordsController extends Controller
      * nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
      * `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
      * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
-     * přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho.
+     * přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho. `contact_refused` je zákaz
+     * kontaktu (zákazník nechce zprávy od Báry) a `billing` jsou fakturační údaje (název, adresa po částech,
+     * IČO, DIČ); `null`, když člověk žádné nemá.
      */
     public function person(string $company, string $person): DrawerPersonResource
     {

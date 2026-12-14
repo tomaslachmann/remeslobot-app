@@ -12,16 +12,15 @@ const texts = personContactTexts;
 
 /** Řádek kontaktu: ťuknutí zavolá nebo otevře poštu, u čísla je vedle tlačítko SMS; neověřený kontakt to říká slovem vpravo. */
 function ContactListRow({ row }: { row: ContactRow }) {
-  const { route, value, kind, hint, verified } = row;
+  const { route, value, verified } = row;
   const alternative = route?.alternative;
 
   return (
     <ListRow
       title={value}
-      {...(kind === undefined ? {} : { subtitle: kind })}
+      {...(route === undefined ? {} : { subtitle: route.label, hint: route.hint })}
       {...(verified ? {} : { trailing: { kind: 'value', text: texts.unverified } as const })}
       {...(route === undefined ? {} : { onPress: () => void openExternal(route.href(value)) })}
-      {...(hint === undefined ? {} : { hint })}
       {...(alternative === undefined ? {} : { action: { label: texts.sms, onPress: () => void openExternal(alternative.href(value)) } })}
     />
   );

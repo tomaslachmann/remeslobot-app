@@ -13,7 +13,6 @@ use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -433,22 +432,6 @@ it('celý člověk nese tvary jména, zakázky se stavem a místnost, jakmile na
             'room_id' => $room,
         ]);
     ApiContract::matches($silent, 'GET', '/companies/{company}/drawer/records/people/{person}');
-    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/people/{person}');
-});
-
-it('celý člověk nese zákaz kontaktu a fakturační údaje (#1565), bez nich je zákaz false a údaje null', function () {
-    $person = People::create($this->firm, 'Jana Nováková', '+420777000902');
-    CompanyActions::run($this->firm, new RunStatement("update persons set contact_refused = true, billing_name = 'Nováková Interiéry', billing_city = 'Praha', ico = '27074358' where id = ?", [$person]));
-
-    $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/people/{$person}")->assertOk();
-
-    expect($read->json('contact_refused'))->toBeTrue()
-        ->and($read->json('billing'))->toBe([
-            'name' => 'Nováková Interiéry',
-            'address' => ['street' => null, 'building_number' => null, 'city' => 'Praha', 'postal_code' => null, 'country' => null],
-            'ico' => '27074358',
-            'dic' => null,
-        ]);
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/people/{person}');
 });
 

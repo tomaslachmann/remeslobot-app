@@ -16,14 +16,21 @@ export type ContactRoute = {
   /** Odkaz, který otevře volání nebo poštu. */
   readonly href: (value: string) => string;
   readonly icon: IconName;
+  /** Slovo druhu pod hodnotou („Telefon“). */
+  readonly label: string;
+  /** Co ťuknutí udělá, pro čtečku („Zavolá na číslo“). */
+  readonly hint: string;
   /** Druhá cesta na stejný kontakt (SMS k číslu); pošta ji nemá. */
   readonly alternative?: { readonly href: (value: string) => string };
 };
 
-/** Jak se ozvat na kontakt podle druhu; druh, který aplikace nezná, cestu nemá. */
+/**
+ * Registr druhů kontaktu: jak se na ně ozvat, jak se jmenují a co ťuknutí udělá, vše na jednom místě. Druh, který aplikace nezná, cestu nemá.
+ * TODO(#1979): klíče druhů z kontraktu, až `type` u kontaktu přestane být `string`.
+ */
 const contactRoutes: Readonly<Record<string, ContactRoute>> = {
-  phone: { href: (value) => `tel:${withoutSpaces(value)}`, icon: 'phone', alternative: { href: (value) => `sms:${withoutSpaces(value)}` } },
-  email: { href: mailtoHref, icon: 'email' },
+  phone: { href: (value) => `tel:${withoutSpaces(value)}`, icon: 'phone', label: 'Telefon', hint: 'Zavolá na číslo', alternative: { href: (value) => `sms:${withoutSpaces(value)}` } },
+  email: { href: mailtoHref, icon: 'email', label: 'E-mail', hint: 'Otevře poštu' },
 };
 
 /** Cesta, jak se ozvat na kontakt druhu `type`; `undefined`, když tenhle druh aplikace nezná. */

@@ -82,6 +82,14 @@ it('se zákazem je pod kontakty řádek „nechce zprávy od Báry“, i když k
   expect(textsOf(screen)).toEqual(['Kontakty', 'Horáková nechce zprávy od Báry. Od tebe mu odejde.']);
 });
 
+it('řádek zákazu čtečka přečte jako větu za kontakty, není skrytý', async () => {
+  const screen = await show({ ...person, contact_refused: true });
+  const read = visibleToReaderOf(screen).flatMap((node) => (node.type === 'Text' ? node.children.filter((child) => typeof child === 'string') : []));
+
+  expect(read.at(-1)).toBe('Horáková nechce zprávy od Báry. Od tebe mu odejde.');
+  expect(byLabel(screen, '+420 777 123 456, Telefon')).toBeDefined();
+});
+
 it('bez kontaktu a bez zákazu oddíl chybí', async () => {
   const screen = await show({ ...person, identifiers: [] });
 

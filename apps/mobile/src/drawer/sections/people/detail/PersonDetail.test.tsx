@@ -223,6 +223,12 @@ it('člověk, o kterém se neví místo ani odkdy, nemá v hlavičce prázdnou �
   expect(byType(shown.screen, 'Text').filter((node) => node.children.length === 0)).toEqual([]);
 });
 
+it('víc rolí jde v hlavičce čárkou jako jedna část, role, kterou aplikace nezná, tam není', async () => {
+  const shown = await open(serving({ ...horakova, roles: ['customer', 'shop', 'unknown_role'] as unknown as Person['roles'] }));
+
+  expect(textsOf(shown.screen)).toContain('Zákazník, Obchod · Na Ořechovce 14 · od 2024');
+});
+
 it('starší zakázky, které server neposlal, řekne řádek pod kapitolami', async () => {
   const shown = await open(serving({ ...horakova, jobs_count: 7 }));
 

@@ -111,7 +111,8 @@ const identityOf = (person: Person) => ({ personId: recordId(person.address), na
 /** Role, kde s ním řemeslník dělá (místo nejnovější zakázky) a odkdy ho zná („Zákazník · Na Ořechovce 14 · od 2024“); když neví ani jedno, nic. */
 function contextOf({ jobs, created_at, roles }: Person): string | undefined {
   const place = jobs.find(({ job_site_address }) => job_site_address !== null)?.job_site_address;
-  const parts = [...roleWords({ roles }), place, created_at === null ? undefined : texts.since(calendarDay(dateOf(created_at)).year)].filter((part) => part !== undefined && part !== null);
+  const roleLine = roleWords({ roles }).join(', ');
+  const parts = [roleLine === '' ? undefined : roleLine, place, created_at === null ? undefined : texts.since(calendarDay(dateOf(created_at)).year)].filter((part) => part !== undefined && part !== null);
 
   return parts.length === 0 ? undefined : parts.join(' · ');
 }

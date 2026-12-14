@@ -1,3 +1,8 @@
+import type { Person } from './usePerson';
+
+/** Role člověka, jak je pojmenovává kontrakt. */
+export type PersonRole = Person['roles'][number];
+
 /**
  * Texty kontaktů a fakturačních údajů v detailu člověka (#1565). „neověřený“, „nechce zprávy od Báry“ a názvy
  * údajů (název, IČO, adresa) jsou z tabulky chování ticketu, ostatní slova jsou volby agenta k #1565.
@@ -10,9 +15,6 @@ export const personContactTexts = {
   unverified: 'neověřený',
   /** Druhá cesta na číslo: tlačítko vedle řádku, které místo volání otevře SMS. */
   sms: 'SMS',
-  /** Co ťuknutí na řádek kontaktu udělá, podle druhu kontaktu. */
-  hint: { phone: 'Zavolá na číslo', email: 'Otevře poštu' },
-  kinds: { phone: 'Telefon', email: 'E-mail' },
   billingFields: { name: 'Fakturační název', address: 'Adresa', ico: 'IČO', dic: 'DIČ' },
-  roles: { customer: 'Zákazník', shop: 'Obchod', colleague: 'Kolega', accountant: 'Účetní', helper: 'Pomocník' },
+  roles: { customer: 'Zákazník', shop: 'Obchod', colleague: 'Kolega', accountant: 'Účetní', helper: 'Pomocník' } satisfies Record<PersonRole, string>,
 } as const;

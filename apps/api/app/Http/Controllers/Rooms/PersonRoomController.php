@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Rooms;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Merge\PersonMerge;
-use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\PersonRoom;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Http\Controllers\Controller;
@@ -37,7 +36,7 @@ final class PersonRoomController extends Controller
      */
     public function open(Request $request, string $company, string $person): array
     {
-        $found = PersonMerge::withoutMerged(Person::query()->with('identifiers'))->findOrFail(strtolower($person));
+        $found = PersonMerge::findWithIdentifiers($person);
         $result = $this->rooms->forPerson(Actor::tradesman(strtolower($company), UserContext::active()), $found, RequireIdempotencyKey::key($request));
 
         return match (true) {

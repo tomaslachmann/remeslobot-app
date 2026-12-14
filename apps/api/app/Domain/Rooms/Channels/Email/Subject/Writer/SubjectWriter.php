@@ -74,7 +74,12 @@ final readonly class SubjectWriter implements StartupCheck
             return null;
         }
         $subject = $reply->stopReason === StopReason::EndTurn ? $reply->outputText('subject', self::MAX_LENGTH) : null;
-        if ($subject !== null && ! self::numbersFrom($subject, $body)) {
+        if ($subject === null) {
+            Log::warning('Předmět e-mailu od modelu neprošel (prázdný, dlouhý, uříznutý nebo v jiném písmu než latince), platí předmět bez modelu.', ['company_id' => $companyId, 'stop_reason' => $reply->stopReason->value, 'foreign_script' => $reply->outputForeignWord('subject')]);
+
+            return null;
+        }
+        if (! self::numbersFrom($subject, $body)) {
             Log::warning('Předmět e-mailu od modelu má číslo, které v textu zprávy není, platí předmět bez modelu.', ['company_id' => $companyId]);
 
             return null;
@@ -84,13 +89,24 @@ final readonly class SubjectWriter implements StartupCheck
     }
 
     /**
-     * Je každé číslo předmětu (souvislá řada číslic) i v textu zprávy? Číslice jsou strukturovaný údaj, ne čeština.
+     * Je každé číslo předmětu i číslem v textu zprávy? Číslo je souvislá řada číslic; porovnávají se celé řady jako množiny,
+     * ne podřetězce („5“ z předmětu neprojde proti „15“ v těle). Číslice jsou strukturovaný údaj, ne čeština (ADR 0041).
+     *
+     * Mezery mezi číslicemi se nenormalizují: „9500“ proti „9 500“ neprojde a e-mail dostane předmět bez modelu. Spojovat
+     * skupiny číslic by znamenalo číst český zápis čísel (tisíce, data, časy vedle sebe), a to kód nedělá; chyba stojí jen
+     * předmět od modelu.
      */
     private static function numbersFrom(string $subject, string $body): bool
     {
-        preg_match_all('/\p{Nd}+/u', $subject, $numbers);
+        return array_diff(self::numbers($subject), self::numbers($body)) === [];
+    }
 
-        return array_all($numbers[0], fn (string $number): bool => str_contains($body, $number));
+    /** @return list<string> */
+    private static function numbers(string $text): array
+    {
+        preg_match_all('/\p{Nd}+/u', $text, $numbers);
+
+        return $numbers[0];
     }
 
     /** @throws InvalidArgumentException neplatné přemýšlení nebo úsilí v konfiguraci */

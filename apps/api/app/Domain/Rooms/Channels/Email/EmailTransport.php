@@ -23,7 +23,7 @@ use App\Support\Tenancy\CompanyContext;
  * (`failed`, `no_address`), bez adresy taky ne (`failed`, `no_email_address`). Na adresu parťáka samotného e-mail
  * neodejde: ochrana proti smyčce (`failed`, `own_address`).
  *
- * Předmět říká, o čem zpráva je ({@see EmailSubject}: šablona, „Re:“ v místnosti, shrnutí od modelu, jinak bez modelu);
+ * Předmět říká, o čem zpráva je ({@see EmailSubject}: šablona, shrnutí od modelu u každé zprávy, jinak bez modelu);
  * vzniká až tady, ať platí pro každou cestu do e-mailu, a jen když je kam poslat. Tělo je text zprávy beze změny: oznámení AI (u zprávy parťáka)
  * a podpis „jméno, firma“ (u první zprávy řemeslníka) už v textu jsou pro všechny kanály, e-mail nepřidává nic svého.
  * Zpráva řemeslníka („Píšu sám“) tak nenese nic od parťáka (#2006).

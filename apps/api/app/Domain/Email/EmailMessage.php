@@ -2,7 +2,6 @@
 
 namespace App\Domain\Email;
 
-use App\Domain\Rooms\Channels\Email\EmailSubject;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 
 /**
@@ -17,7 +16,7 @@ final readonly class EmailMessage
         public string $companyId,
         public string $from,
         public string $to,
-        /** Předmět e-mailu: o čem zpráva je ({@see EmailSubject}). */
+        /** Předmět e-mailu: o čem zpráva je (skládá ho `Rooms\Channels\Email\EmailSubject`). */
         public string $subject,
         public string $text,
         /** Reference pokusu odchozí zprávy ({@see OutgoingMessage::$reference}). */

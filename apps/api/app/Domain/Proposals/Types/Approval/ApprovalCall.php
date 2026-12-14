@@ -9,7 +9,8 @@ use App\Domain\Proposals\Types\PayloadSchema;
 
 /**
  * Odložený příkaz v obsahu schválení ({@see ApprovalType}, `{"command": {"type": …, "input": {…}}}`): jeho tvar pro
- * kontrakt i validaci a jeho čtení z uloženého obsahu. Jediné místo, kde se příkaz z obsahu karty čte.
+ * kontrakt i validaci a jeho přísné čtení z uloženého obsahu pro druh schválení. Vynucená odpověď zákazníkovi
+ * (`ForcedAnswer`) čte z obsahu jen jméno příkazu, záměrně volně: nečitelný příkaz je karta, na kterou zákazník čeká.
  */
 final class ApprovalCall
 {

@@ -11,6 +11,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -40,7 +41,7 @@ use App\Support\Time\SpokenTime;
  * z karty (`channel`, bez kanálu důvod `preview.unsent` jako u faktury). Text karty kanál říká, věta souhlasu řekne,
  * kudy odkaz odchází, kdy odejde, nebo proč neodešel. Zpráva, která neodejde, odeslání verze nevrací.
  */
-final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
+final readonly class SendQuoteCommand implements CarriesMessageText, ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'send_quote';
 
@@ -69,6 +70,12 @@ final readonly class SendQuoteCommand implements ComposesText, ExplainsMissingAg
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /** Znění zprávy s odkazem do portálu z náhledu karty ({@see DocumentCardPreview::message()}). */
+    public function messageText(array $input): ?string
+    {
+        return DocumentCardPreview::message($input);
     }
 
     public function kindLabel(): string

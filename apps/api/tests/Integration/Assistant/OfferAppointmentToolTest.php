@@ -115,6 +115,16 @@ function askedOutbound(mixed $test): array
     return CompanyContext::run($test->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->orderBy('created_at')->get()->all());
 }
 
+/**
+ * Karty čekající na řemeslníka ve složce místnosti, podle ID karty.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function askedWaiting(mixed $test, string $room): array
+{
+    return array_column(Dossiers::of($test->scene->company, CueSubject::ROOM, $room)['open_items']['waiting_for_tradesman'], null, 'id');
+}
+
 /** Řemeslník kartu schválí ťuknutím a exekutor ji provede. */
 function askedApprove(mixed $test): Proposal
 {
@@ -143,20 +153,32 @@ it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem,
         ->and(askedOutbound($this))->toBe([]);
 });
 
-it('čekající karta nese ve složce místnosti znění zprávy jako data (message), věta nad kartou ho neopakuje; oznámení ani cizí firma ho nemají (#1978)', function () {
+it('čekající karta nese ve složce místnosti znění zprávy jako data (message_if_approved), věta nad kartou ho neopakuje; oznámení ani cizí firma ho nemají (#1978)', function () {
     askedTurn($this);
     $card = askedCards($this)[0];
     $room = HoldTurns::room($this->scene);
     $notice = Proposals::id(Proposals::raise($this->scene->company, 'notice', ['text' => 'Ptá se na cenu.'], $room));
     $foreign = Appointments::scene(phone: '777999888');
     Proposals::raise($foreign->company, 'notice', ['text' => 'Jiná firma.'], $foreignRoom = Dossiers::room($foreign->company, $foreign->customerId));
-    $waiting = array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $room)['open_items']['waiting_for_tradesman'], null, 'id');
+    $waiting = askedWaiting($this, $room);
     $message = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+    $foreignDossier = json_encode(Dossiers::of($foreign->company, CueSubject::ROOM, $foreignRoom), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
-    expect($waiting[$card->id]['message'])->toBe($message)
+    expect($waiting[$card->id]['message_if_approved'])->toBe($message)
+        ->and($waiting[$card->id])->not->toHaveKey('message_if_approved_truncated')
         ->and($waiting[$card->id]['text'])->toBe($card->payload['text'])->not->toContain('Dobrý den')
-        ->and($waiting[$notice])->not->toHaveKey('message')
-        ->and(json_encode(Dossiers::of($foreign->company, CueSubject::ROOM, $foreignRoom), JSON_THROW_ON_ERROR))->not->toContain('Dobrý den');
+        ->and($waiting[$notice])->not->toHaveKey('message_if_approved')
+        ->and($foreignDossier)->toContain('Jiná firma.')->not->toContain($message)->not->toContain($card->id);
+});
+
+it('poškozený krok v uloženém řetězu složku neshodí: znění dá první čitelný krok se zprávou (#1978)', function () {
+    askedTurn($this);
+    $card = askedCards($this)[0];
+    $payload = $card->payload;
+    $payload['command']['input']['steps'][0] = 'poškozený krok';
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card->id)->update(['payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+
+    expect(askedWaiting($this, HoldTurns::room($this->scene))[$card->id]['message_if_approved'])->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?');
 });
 
 it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a odejde zpráva s tím časem jako jeho zpráva', function () {

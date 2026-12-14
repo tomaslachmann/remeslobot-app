@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -23,6 +24,7 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -212,11 +214,13 @@ it('karta nese znění zprávy, které po souhlasu odejde, a znění, které nes
     $wrong = Proposals::raise($this->company, 'approval', ['command' => $input], $this->room);
     $proposal = ($this->card)();
     $shown = Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['message'];
+    $waiting = array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id');
     ($this->approve)($proposal);
     [$message] = InvoiceMessages::sent($this->company);
 
     expect($shown)->toContain('Posílám vám nabídku na 7 000 Kč')->toContain('[odkaz do portálu]')
         ->and($message->body)->toBe($shown)
+        ->and($waiting[$proposal])->toBe($shown) // Bára má znění jako data čekající karty ve složce (#1978).
         ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });
 

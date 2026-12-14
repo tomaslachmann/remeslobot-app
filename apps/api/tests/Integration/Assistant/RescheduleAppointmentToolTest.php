@@ -152,7 +152,7 @@ it('„přesuň Nováka na čtvrtek 10:00“, volno: karta se zněním a oběma 
         ->and(CarbonImmutable::parse($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'][0]['starts_at'])->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue()
         ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, termín bych potřeboval přesunout.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['propose_appointment_time', 'offered_time_message'])
-        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(rescheduleOf($this, $this->agreedId))->toBeNull()
         ->and(rescheduleOutbound($this))->toHaveCount($before);

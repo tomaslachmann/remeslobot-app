@@ -69,6 +69,19 @@ final class DocumentCardPreview
     }
 
     /**
+     * Znění zprávy zákazníkovi z náhledu ve vstupu karty (`preview.message`, #2020, #1978); `null`, když zpráva neodejde
+     * (bez kanálu) nebo ho vstup nenese.
+     *
+     * @param  array<string, mixed>  $input  vstup karty s `preview`
+     */
+    public static function message(array $input): ?string
+    {
+        $message = is_array($input['preview'] ?? null) ? $input['preview']['message'] ?? null : null;
+
+        return is_string($message) ? $message : null;
+    }
+
+    /**
      * Souhlasí `$stored` (z karty) s `$current` ze stejných zdrojů? Porovnává se kanonicky, ať na pořadí klíčů po
      * uložení do JSON nezáleží.
      *

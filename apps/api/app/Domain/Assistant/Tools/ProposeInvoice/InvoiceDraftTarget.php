@@ -84,14 +84,23 @@ final class InvoiceDraftTarget
     public static function owner(Document $draft, ToolCall $call, AssistantTurn $turn): Job|Person|ToolOutcome
     {
         $owner = $draft->job_id !== null ? Job::query()->findOrFail($draft->job_id) : Person::query()->findOrFail($draft->person_id);
+
+        return self::named($call, $turn, $draft->job_id, DocumentCustomer::of($draft), self::MISMATCH) ? $owner : ToolOutcome::error(self::MISMATCH);
+    }
+
+    /**
+     * Určí neprázdné `job_id`, `name` nebo `person_id` ve volání zakázku `$jobId`, nebo zákazníka `$customerId`
+     * ({@see JobOrCustomer})? Bez nich ano. Sdílí úprava faktury z `invoice_id` a faktura z nabídky ({@see QuoteInvoice}).
+     */
+    public static function named(ToolCall $call, AssistantTurn $turn, ?string $jobId, string $customerId, string $mismatch): bool
+    {
         $named = array_filter([$call->input['job_id'] ?? null, $call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
         if ($named === []) {
-            return $owner;
+            return true;
         }
-        $given = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, self::MISMATCH, self::MISMATCH);
-        $same = ($given instanceof Job && $given->id === $draft->job_id) || ($given instanceof Person && $given->id === DocumentCustomer::of($draft));
+        $given = JobOrCustomer::of($call, $turn, ProposeInvoiceTool::NAME, $mismatch, $mismatch);
 
-        return $same ? $owner : ToolOutcome::error(self::MISMATCH);
+        return ($given instanceof Job && $given->id === $jobId) || ($given instanceof Person && $given->id === $customerId);
     }
 
     /** Aktuální položky a verze konceptu s {@see STALE}: koncept se mezitím změnil a nic se nezapsalo. */

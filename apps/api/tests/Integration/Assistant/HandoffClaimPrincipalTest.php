@@ -4,16 +4,13 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
-use App\Domain\Steps\AssistantStep;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -31,8 +28,7 @@ use Tests\Support\Users\NamedMembers;
 /*
  * Fráze tvrzení `handoff`, kterou kód vloží do odpovědi zákazníkovi, mluví za zastupovaného člena
  * (#1061, review PR #1078 B1: „na slevu se zeptám pana Hájka“). Tvar je z pádů účtu, bez nich zůstává
- * dosavadní „řemeslník“. Schválená karta skládá frázi znovu, takže změna tvarů mezi kartou
- * a schválením kartu zastaví. Kontrola odpovědi dostane, za koho Bára mluví. Šablona pod klíčem, pod kterým
+ * dosavadní „řemeslník“. Vedle ceny, která by šla na kartu, jde jen otázka (jedna karta na zprávu, #1990). Kontrola odpovědi dostane, za koho Bára mluví. Šablona pod klíčem, pod kterým
  * už zpráva je, se po pádu nepošle znovu, i když by ji tvary jména složily jinak (review PR #1078 L2).
  */
 
@@ -59,18 +55,16 @@ function principalHandoffRoom(): array
     return [$company, ReplyTurns::room($company), $owner];
 }
 
-/** Odpověď s cenou a předáním slevy skončí kartou (cena bez povolené oblasti); vrátí ID karty. */
-function principalDiscountCard(Company $company, string $room): string
+/** Odpověď s cenou a předáním slevy; s `$granted` cena odejde rovnou, bez ní by šla na kartu (#1990: jen otázka). */
+function principalDiscountReply(Company $company, string $room, bool $granted): void
 {
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    GrantedAreas::install(false);
+    GrantedAreas::install($granted, onlyType: $granted ? PriceClaim::class : null);
     FakeModel::swap([
         ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]]),
         ReplyTurns::checkPasses(),
     ]);
     Turns::run($company, $room);
-
-    return (string) CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->value('id'));
 }
 
 it('fráze předání mluví za zastupovaného v pádě fráze, bez tvarů jako dosud', function (?string $gender, ?array $forms, array $phrases) {
@@ -99,30 +93,24 @@ it('popis tvrzení handoff ukazuje přesně to, co {claim:n} doplní, ať text k
         ->and($handoff['properties']['topic_kind']['description'])->toContain(...$expected);
 });
 
-it('karta s cenou a slevou: řemeslník vidí i zákazník po schválení dostane „zeptám se pana Hájka“', function () {
-    [$company, $room, $owner] = principalHandoffRoom();
-    $card = principalDiscountCard($company, $room);
-    $cardText = json_decode((string) CompanyContext::run($company->id, fn () => DB::table('proposals')->where('id', $card)->value('payload')), true)['command']['input']['reply']['text'];
+it('cena s povolením a sleva: zákazník rovnou dostane „zeptám se pana Hájka“', function () {
+    [$company, $room] = principalHandoffRoom();
 
-    Proposals::answer($company, $owner->id, $card, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
+    principalDiscountReply($company, $room, granted: true);
 
-    expect($cardText)->toBe(PRINCIPAL_DISCOUNT_REPLY)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, PRINCIPAL_DISCOUNT_REPLY]);
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([PRINCIPAL_DISCOUNT_REPLY]);
 });
 
-it('tvary jména se mezi kartou a schválením změnily: karta neodejde (CHANGED)', function () {
-    [$company, $room, $owner] = principalHandoffRoom();
-    $card = principalDiscountCard($company, $room);
-    NamedMembers::correct($owner, [...NamedMembers::HAJEK, 'genitive' => 'Hájeka']);
+// Zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“ (#1990): karta s frází za pana Hájka nevznikne, takže
+// ani není co mezi kartou a schválením přeskládat; řemeslník dostane jen otázku a zákazník šablonu předání.
+it('cena bez povolení a sleva: karta s frází za pana Hájka nevznikne, jen otázka a šablona předání', function () {
+    [$company, $room] = principalHandoffRoom();
 
-    Proposals::answer($company, $owner->id, $card, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
-    $discarded = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+    principalDiscountReply($company, $room, granted: false);
 
-    expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and($discarded?->result['reason'])->toBe(ReplyClaims::CHANGED)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+    expect(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0)
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Tohle vám řekne pan Hájek sám, napíšu mu to.']);
 });
 
 it('kontrola odpovědi dostane, za koho Bára mluví, ve všech pádech', function () {

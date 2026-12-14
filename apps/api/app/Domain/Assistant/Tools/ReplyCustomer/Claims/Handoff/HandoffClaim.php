@@ -25,10 +25,10 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * „Slevy budou chtit vzdy potvrzeni uzivatele rekl bych“): tvrzení žádnou slevu neposkytuje ani
  * neslibuje, proto je třída rizika volná a na povolení oblasti se brána vůbec nezeptá.
  *
- * Samotné předání: text modelu k zákazníkovi nejde a kontrolu neprochází. Vedle jiných tvrzení (cena)
- * to Bára rozdělí jako člověk (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“):
- * odpověď jde dál svou cestou a kód do ní doplní větu, že se řemeslníka zeptá, takže na ni nemůže
- * zapomenout. Pro kontrolu je tvrzení otázkou řemeslníkovi: dokládá jen, že se ptá, slevu nepodpírá.
+ * Samotné předání: text modelu k zákazníkovi nejde a kontrolu neprochází. Vedle jiných tvrzení odpověď, která odejde
+ * hned, jde dál svou cestou a kód do ní doplní větu, že se řemeslníka zeptá, takže na ni nemůže zapomenout; odpověď,
+ * která by šla na kartu, se předá jen otázkou (zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“, #1990).
+ * Pro kontrolu je tvrzení otázkou řemeslníkovi: dokládá jen, že se ptá, slevu nepodpírá.
  *
  * Sleva mimo rozsah se bere jako neřečená částka a téma zůstává. Bez šablony tvrzení oporu nemá
  * a tah skončí obyčejným předáním.

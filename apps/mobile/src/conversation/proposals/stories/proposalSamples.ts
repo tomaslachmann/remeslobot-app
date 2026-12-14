@@ -166,7 +166,7 @@ export const quoteProposal = ({ estimated = false } = {}): ProposalOf<'approval'
   requires_signature: true,
   payload: {
     text: 'Poslat nabídku na 9 075 Kč s DPH (Jana Nováková, +420 777 000 111) s platností do 27. prosince zákazníkovi SMS?',
-    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111', 'Posílám vám nabídku na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]') } } },
+    command: { type: 'send_quote', input: { quote_id: '0193a3c4-0000-7000-8000-0000000000a1', expected_version: 1, channel: 'sms', preview: { unsent: null, job_title: 'Pokládka vinylu v obýváku', ...documentPreview(estimated, 'Jana Nováková, +420 777 000 111', 'Posílám vám nabídku k zakázce „Pokládka vinylu v obýváku“ na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]') } } },
   },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
 });

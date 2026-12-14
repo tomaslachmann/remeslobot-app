@@ -28,7 +28,9 @@ use App\Support\Tenancy\CompanyContext;
  * po obnově druhá nevznikne. Samotné předání tah vyřídí samo: výsledek volání nese šablonu předání
  * ({@see ToolOutcome::$template}) a pošle ji režim ({@see TurnMode::handOver()}) pod klíčem volání, záloha
  * tahu nevznikne (#1069). Vedle jiných tvrzení odpověď jde svou cestou ({@see ReplyDraft}) a otázka
- * vznikne vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
+ * vznikne vedle ní, jen když odpověď odejde hned. Odpověď, která by šla na kartu, se nepošle a předá se jen otázka:
+ * na jednu zprávu zákazníka jedna karta (zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“, ruší „Cena na
+ * kartu, sleva otazkou“); Bára odpoví vcelku, až to ví.
  *
  * Bere se z kontejneru až při volání jako {@see ReplyDraft}.
  */
@@ -47,15 +49,16 @@ final readonly class ReplyHandoff
      * text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. Tak dopadne samotné
      * předání i předání, u kterého modul druhu text Báry nepustí ani vedle jiných tvrzení
      * ({@see HandsOff::withholdsReply()}, #64): to se předá šablonou bez ohledu na počet předání, aby model
-     * nedostal radu jedno vybrat a reklamaci nezahodil; ostatní předání i tvrzení odpadnou s textem.
+     * nedostal radu jedno vybrat a reklamaci nezahodil; ostatní předání i tvrzení odpadnou s textem. `$deferred` = brána
+     * odpověď poslala na kartu: jedno předání pak vyřídí odpověď samo i vedle jiných tvrzení (jedna karta na zprávu).
      * `null` = odpověď pokračuje do {@see ReplyDraft::compose()}, tam se opraví i víc předání v jedné odpovědi.
      */
-    public function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
+    public function handedOff(ToolCall $call, ToolRun $run, bool $deferred = false): ?ToolOutcome
     {
         $resolved = $this->claims($call, $run->turn);
         $withheld = $this->replyClaims->withheld($resolved);
         $topics = $this->handoffs($withheld ?: $resolved, $run->turn);
-        $alone = $withheld !== [] || (count($resolved) === 1 && count($topics) === 1);
+        $alone = $withheld !== [] || (($deferred || count($resolved) === 1) && count($topics) === 1);
 
         return $alone ? $this->handOff($call, $run, $topics[0]) : null;
     }

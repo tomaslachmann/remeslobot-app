@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
+use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
@@ -228,9 +229,9 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm: témata tvrzení
-     * {@see HandsOff} s oporou. Předání nepřebíjí ostatní tvrzení: cena jde dál na kartu a otázka
-     * vzniká vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
-     * TODO(#1990): „Jedna karta na zprávu (Doporučeno)“ (zakladatel 13. 12. 2026) to ruší, druhý díl ticketu.
+     * {@see HandsOff} s oporou. Na jednu zprávu zákazníka jedna karta (zakladatel 13. 12. 2026: „Jedna karta na zprávu
+     * (Doporučeno)“, ruší „Cena na kartu, sleva otazkou“): odpověď, která by šla na kartu, se předá jen otázkou a Bára
+     * odpoví vcelku, až to ví ({@see ReplyHandoff::handedOff()}).
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      * @return list<array<string, mixed>>

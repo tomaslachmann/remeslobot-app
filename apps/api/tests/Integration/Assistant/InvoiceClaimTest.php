@@ -14,11 +14,13 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -49,6 +51,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -71,6 +74,7 @@ use Tests\Support\Rules;
  * | řemeslník větou: „o faktuře sama a dej vědět“ bez dohody, „zeptej se“ místo výchozí | karta dohody `autonomy`, po schválení odejde rovnou / karta |
  * | zákazník „mluvím jen já“, i s výchozími dohodami | karta |
  * | „kolik mám zaplatit za tu fakturu?“ bez dohod (faktura bez zakázky) | karta; po schválení Bára řekne částku a splatnost |
+ * | totéž, ale zpráva s fakturou zákazníkovi už odešla (#1990: „Zopakuje sama“) | odejde rovnou, bez karty a bez oznámení; zpráva, která ještě čeká, ne: karta |
  * | totéž u faktury zakázky | stejně |
  * | část zaplacená nebo dobropisovaná | k částce a splatnosti „k úhradě zbývá X“ |
  * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „k úhradě už nic nezbývá“ |
@@ -136,7 +140,10 @@ beforeEach(function () {
     };
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 it('faktura bez zakázky i u zakázky: odpověď jde na kartu, po schválení odejde částka a splatnost složená kódem', function (bool $moved) {
     $id = ($this->invoice)(moved: $moved);
@@ -212,6 +219,26 @@ it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schv�
 })->with([
     'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'],
     'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce a splatnosti vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
+]);
+
+// Zpráva s fakturou jde skutečnou odchozí frontou: odejde až po okně na vrácení, proto hodiny PHP i databáze (#756 A5).
+it('faktura, o které zákazníkovi zpráva odešla, je známý údaj: bez dohody odejde rovnou; zpráva, která ještě čeká, ne (#1990)', function (string $dispatchAt, bool $known) {
+    Outbound::at('2026-11-09 10:00');
+    $id = ($this->invoice)(moved: true);
+    $document = DocumentDrafts::load($this->scene->company, $id);
+    app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+    Outbound::dispatch($dispatchAt);
+
+    [, $room] = ($this->ask)($id);
+    $answered = array_filter(($this->bodies)($room), fn (string $body): bool => str_ends_with($body, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'));
+
+    expect(in_array('gate_decision:propose', Turns::steps($this->scene->company), true))->toBe(! $known)
+        ->and(Turns::steps($this->scene->company))->not->toContain('gate_decision:execute_and_notify')
+        ->and($answered)->toHaveCount($known ? 1 : 0)
+        ->and(array_column(HoldTurns::otherProposals($this->scene), 0))->toBe($known ? [] : ['approval']);
+})->with([
+    'zpráva odešla' => ['2026-11-09 10:05', true],
+    'zpráva čeká v okně na vrácení' => ['2026-11-09 10:00', false],
 ]);
 
 // Review #1933 L1: „mluvím jen já“ drží obecně `AutonomyRules::customer()`, tabulka ticketu ho jmenuje.

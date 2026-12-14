@@ -150,7 +150,7 @@ it('nabídka termínu člověku, který nikdy nepsal: karta nese podpis, kontrol
     $checked = signCardChecked($model);
 
     expect($error)->toBeFalse()
-        ->and($card->payload['text'])->toContain('„'.$text.CARD_SIGN_OFF.'“')
+        ->and($card->payload['text'])->not->toContain($text)
         ->and(signCardStepText($card, 'text'))->toBe($text.CARD_SIGN_OFF)
         ->and(signCardStepText($card, 'draft'))->toBe(CARD_SIGNED_OFFER.CARD_SIGN_OFF)
         ->and($checked)->toBe([$text])

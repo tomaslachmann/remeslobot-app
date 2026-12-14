@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\MovableAppointment;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -30,6 +31,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -145,8 +147,12 @@ it('„přesuň Nováka na čtvrtek 10:00“, volno: karta se zněním a oběma 
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
         ->and($cards[0]->payload['text'])->toContain('Domluvený termín '.rescheduleSpoken('2026-11-11 09:00').' platí, dokud zákazník nový nepotvrdí. Nabídnu termín '.rescheduleSpoken('2026-11-12 10:00'))
-        ->and($cards[0]->payload['text'])->toContain('„Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám '.rescheduleSpoken('2026-11-12 10:00').'?“')
+        ->and($cards[0]->payload['text'])->not->toContain('Dobrý den')
+        ->and($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'])->toHaveCount(1)
+        ->and(CarbonImmutable::parse($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'][0]['starts_at'])->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue()
+        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, termín bych potřeboval přesunout.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['propose_appointment_time', 'offered_time_message'])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(rescheduleOf($this, $this->agreedId))->toBeNull()
         ->and(rescheduleOutbound($this))->toHaveCount($before);

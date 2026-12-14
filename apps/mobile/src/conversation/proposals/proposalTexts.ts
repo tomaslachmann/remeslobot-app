@@ -70,6 +70,8 @@ export const proposalTexts = {
   appointment: {
     offered: 'Nabízený čas',
     newTime: 'Nový čas',
+    previousTime: 'Původní čas',
+    cancelledTime: 'Rušený termín',
   },
   /**
    * Položky dokladu v kartě (#1507, sdílí karta nabídky #1532) a celý náhled po podržení. Zkratky jednotek jsou

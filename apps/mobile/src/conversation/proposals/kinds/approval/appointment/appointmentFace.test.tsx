@@ -30,20 +30,46 @@ it('nabídka: komu, nabízený čas s druhem a zpráva s podpisem řemeslníka c
   expect(labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel))).some((label) => label.startsWith('Nabízený čas · zaměření'))).toBe(true);
 });
 
-it('přesun: ukáže nový čas, ne starý, který kontrakt neposílá', async () => {
-  const shown = textsOf(await showCard(rescheduleCard())).map(spaced);
+it('přesun: ukáže původní i nový čas a zprávu', async () => {
+  const card = await showCard(rescheduleCard());
+  const shown = textsOf(card).map(spaced);
+  const labels = labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel)));
 
-  expect(shown).toContain('čt 26. 11. · 13:00–14:00');
+  expect(shown).toEqual(expect.arrayContaining(['po 23. 11. · 9:00–10:00', 'čt 26. 11. · 13:00–14:00']));
+  expect(shown.indexOf('po 23. 11. · 9:00–10:00')).toBeLessThan(shown.indexOf('čt 26. 11. · 13:00–14:00'));
+  expect(labels.some((label) => label.startsWith('Původní čas'))).toBe(true);
+  expect(labels.some((label) => label.startsWith('Nový čas'))).toBe(true);
   expect(shown.some((text) => text.includes('Jan Hájek, Hájek podlahy'))).toBe(true);
 });
 
-it('zrušení: jen komu a zpráva, žádný řádek s časem', async () => {
+it('přesun bez původního času z kontraktu ukáže jen nový čas', async () => {
+  const steps: ProposalAnswer[] = [
+    { type: 'propose_appointment_time', input: { appointment_id: 'a-1', version: 2, parts: [{ starts_at: '2026-11-26T13:00:00+01:00', ends_at: '2026-11-26T14:00:00+01:00' }] } },
+  ];
+  const shown = textsOf(await showCard(withSteps(rescheduleCard(), steps))).map(spaced);
+
+  expect(shown).toContain('čt 26. 11. · 13:00–14:00');
+  expect(shown.some((text) => text.startsWith('po 23. 11.'))).toBe(false);
+});
+
+it('zrušení: komu, čas rušeného termínu a zpráva', async () => {
   const card = await showCard(cancelCard());
   const shown = textsOf(card).map(spaced);
 
-  expect(shown).toContain('Pro Horákovou');
+  expect(shown).toEqual(expect.arrayContaining(['Pro Horákovou', 'po 23. 11. · 9:00–10:00']));
   expect(shown.some((text) => text.startsWith('Dobrý den, termín v pondělí musím zrušit'))).toBe(true);
-  expect(shown.some((text) => text.includes('·') && text.includes(':'))).toBe(false);
+  expect(labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel))).some((label) => label.startsWith('Rušený termín'))).toBe(true);
+});
+
+it('nečitelný čas rušeného termínu se neukáže napůl, zpráva zůstane', async () => {
+  const steps: ProposalAnswer[] = [
+    { type: 'cancel_for_tradesman', input: { appointment_id: 'a-1', version: 2, previous_parts: [{ starts_at: 'x' }] } },
+    { type: 'ended_time_message', input: { appointment_id: 'a-1', text: 'Dobrý den' } },
+  ];
+  const shown = textsOf(await showCard(withSteps(cancelCard(), steps)));
+
+  expect(shown).toContain('Dobrý den');
+  expect(shown.some((text) => text.includes('·'))).toBe(false);
 });
 
 it('řetěz s kroky, kterým karta nerozumí, zůstane jen větou a lze schválit', async () => {

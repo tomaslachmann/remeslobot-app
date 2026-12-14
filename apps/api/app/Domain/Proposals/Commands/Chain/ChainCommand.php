@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -33,8 +34,9 @@ use LogicException;
  * selhání, vnitřní příkaz) ptá jen řetězu, takže krok s nimi by je ztratil. Krok s podpisem zařízení se nepřijme
  * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí. Akce, o kterých rozhoduje dohoda, když
  * kartu schvaluje místo řemeslníka ({@see GrantedByAgreement}, #1613 část C), jsou akce jeho kroků, které se k tomu hlásí.
+ * Znění zprávy zákazníkovi ({@see CarriesMessageText}, #1978) je znění prvního kroku, který zprávu nese.
  */
-final readonly class ChainCommand implements GrantedByAgreement, StepwiseCommand
+final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreement, StepwiseCommand
 {
     public const string NAME = 'chain';
 
@@ -44,7 +46,7 @@ final readonly class ChainCommand implements GrantedByAgreement, StepwiseCommand
      * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
      * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila.
      */
-    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class];
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class, CarriesMessageText::class];
 
     private const string CODE = 'invalid_payload';
 
@@ -97,6 +99,26 @@ final readonly class ChainCommand implements GrantedByAgreement, StepwiseCommand
         }
 
         return $actions;
+    }
+
+    /** Uložený obsah, který dnešní tvar nepřečte, složku neshodí: krok, který ověřením neprojde, znění nedá. */
+    public function messageText(array $input): ?string
+    {
+        // Registr se čte až tady: řetěz je sám v registru příkazů.
+        $commands = app(DeferredCommands::class);
+        foreach (is_array($input['steps'] ?? null) ? $input['steps'] : [] as $step) {
+            try {
+                $call = self::call($step);
+            } catch (Rejection) {
+                continue;
+            }
+            $command = $commands->find($call->name);
+            if ($command instanceof CarriesMessageText) {
+                return $command->messageText($call->input);
+            }
+        }
+
+        return null;
     }
 
     public function requiresSignature(): bool

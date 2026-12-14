@@ -40,9 +40,19 @@ abstract readonly class AppointmentCommand implements DeferredCommand
         return [];
     }
 
+    /**
+     * Nepovinná pole vstupu navíc; výchozí žádná.
+     *
+     * @return list<string>
+     */
+    protected function optionalFields(): array
+    {
+        return [];
+    }
+
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['appointment_id', 'version', ...$this->relatedIds()], [], 'invalid_payload');
+        PayloadFields::only($input, ['appointment_id', 'version', ...$this->relatedIds()], $this->optionalFields(), 'invalid_payload');
         PayloadFields::id($input, 'appointment_id', 'invalid_payload');
         PayloadFields::count($input, 'version', 'invalid_payload');
         foreach ($this->relatedIds() as $field) {

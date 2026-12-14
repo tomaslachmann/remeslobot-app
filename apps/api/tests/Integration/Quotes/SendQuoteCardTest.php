@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -24,6 +25,7 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -217,11 +219,13 @@ it('karta nese znění zprávy, které po souhlasu odejde, a znění nebo název
     $wrongTitle = Proposals::raise($this->company, 'approval', ['command' => $title], $this->room);
     $proposal = ($this->card)();
     $shown = Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['message'];
+    $waiting = array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id');
     ($this->approve)($proposal);
     [$message] = InvoiceMessages::sent($this->company);
 
     expect($shown)->toContain('Posílám vám nabídku k zakázce „Koupelna Nováková“ na 7 000 Kč')->toContain('[odkaz do portálu]')
         ->and($message->body)->toBe($shown)
+        ->and($waiting[$proposal])->toBe($shown) // Bára má znění jako data čekající karty ve složce (#1978).
         ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload'])
         ->and([$wrongTitle->ok(), $wrongTitle->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });
@@ -248,4 +252,20 @@ it('karta s textem, který neodpovídá vstupu, nevznikne', function () {
 it('příkaz karty je v registru pod svým jménem a vždy žádá podpis', function () {
     expect(app(SendQuoteCommand::class)->name())->toBe('send_quote')
         ->and(app(SendQuoteCommand::class)->requiresSignature())->toBeTrue();
+});
+
+it('čekající karta schválení, jejíž příkaz znění zprávy nenese: složka se sestaví a klíč message_if_approved nemá', function () {
+    $proposal = Proposals::approval($this->company, $this->room);
+
+    $waiting = Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'];
+    $card = array_values(array_filter($waiting, fn (array $item) => $item['id'] === $proposal));
+
+    expect($card)->toHaveCount(1)
+        ->and($card[0])->not->toHaveKey('message_if_approved');
+});
+
+it('příkaz v obsahu schválení s klíčem navíc karta nevznikne (invalid_payload)', function () {
+    $extra = Proposals::raise($this->company, 'approval', ['command' => ['type' => 'test_command', 'input' => [], 'unknown_field' => 1]], $this->room);
+
+    expect([$extra->ok(), $extra->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });

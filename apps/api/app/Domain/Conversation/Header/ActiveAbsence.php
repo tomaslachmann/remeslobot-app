@@ -25,8 +25,8 @@ final readonly class ActiveAbsence
         }
         $timezone = Company::current()->timezone;
         $today = $timezone->localDate(now());
-        $entry = $this->absences->entries($membership->id, $timezone->days($today, $today), $timezone)[0] ?? null;
+        $absence = $this->absences->overlapping($membership->id, $today, $today)->first();
 
-        return $entry === null ? null : ['id' => $entry['id'], 'first_day' => $entry['first_day'], 'return_date' => $entry['return_date']];
+        return $absence === null ? null : ['id' => $absence->id, 'first_day' => $absence->first_day, 'return_date' => $absence->return_date];
     }
 }

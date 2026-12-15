@@ -29,9 +29,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
-use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
-use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -165,9 +164,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, subjekt nemá zákazníka, kterému jde napsat,
      * nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu, stejná jako pro bránu ({@see person()});
      * kdo ještě nenapsal, dostane ji na zapsaný kontakt ({@see TemplateDraft::reachableFocus()}, #1936). Kanál scénáře je
-     * kanál poslední příchozí zprávy místnosti, stejně jako v rozhovoru kanál vstupu tahu (odchozí zprávy pak posílají
-     * jeho kanálem psané odpovědi); bez příchozí zprávy kanál první zprávy ({@see PersonContact::firstChannel()}). Časová osa se bere z kontejneru až při
-     * volání, nástroj žije celý běh workeru.
+     * kanál, kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}: první zpráva na zapsaný kontakt, kanál přání,
+     * jinak psaná odpověď na poslední zprávu zákazníka). Pravidlo se bere z kontejneru až při volání, nástroj žije celý běh workeru.
      */
     private function draft(ToolCall $call, ToolRun $run): Draft|Malformed|ToolOutcome
     {
@@ -179,7 +177,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $scope = CompanyContext::run($turn->companyId, function () use ($run, $turn, $call): CheckedTextScope|ToolOutcome {
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
-            $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null) ?? app(PersonContact::class)->firstChannel($room);
+            $channel = $room === null ? null : app(InitiatedChannel::class)->of($room);
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }

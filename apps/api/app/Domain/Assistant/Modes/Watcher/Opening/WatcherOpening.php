@@ -5,52 +5,52 @@ namespace App\Domain\Assistant\Modes\Watcher\Opening;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Rooms\Outbound\AiDisclosure;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
+use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\PersonContact;
-use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Představení, kterým začne zpráva Hlídače zákazníkovi subjektu ({@see WatcherMode::context()}, #2033): vlastní text
  * (`write_customer`) model píše celý i s pozdravem, takže musí vědět, kdy před něj kód přidá oznámení AI, stejnou větou
- * jako odpověď v rozhovoru ({@see OpeningBrief}). Kanál je ten, kterým zpráva Hlídače půjde: první zpráva na zapsaný
- * kontakt ({@see PersonContact::firstChannel()}), jinak psaná odpověď na poslední zprávu zákazníka
- * ({@see CustomerOutbox::writtenReplyChannel()}); o oznámení platí totéž pravidlo jako při převzetí
+ * jako odpověď v rozhovoru ({@see OpeningBrief}). Místnost je ta, kam zpráva půjde: místnost ze složky subjektu, jinak
+ * místnost zákazníka. Člověk, který místnost ještě nemá (vznikne až ve volání nástroje, `TemplateDraft::reachableFocus()`,
+ * #1936), nikdy nepsal ani nic nedostal: představení je dlužné vždy a s firmou, když mu jde napsat. Jinak je kanál ten,
+ * kterým zahajovaná zpráva odejde ({@see InitiatedChannel}), o oznámení platí totéž pravidlo jako při převzetí
  * ({@see AiDisclosure::owedIn()}) a jeho text je týž ({@see FirstContact::opening()}).
- *
- * TODO(#1997): zahajovaná zpráva jde kanálem přání zákazníka (#1996), věta i kontrola zprávy Hlídače berou kanál
- * poslední zprávy zákazníka.
  */
 final readonly class WatcherOpening
 {
     public function __construct(
-        private SendCustomerTemplateTool $tool,
+        private TemplateDraft $drafts,
         private PersonContact $contact,
-        private CustomerOutbox $outbox,
-        private RoomTimeline $timeline,
+        private InitiatedChannel $channel,
         private FirstContact $firstContact,
     ) {}
 
     /** Věta o představení pro tah `$turn`; `null`, když subjekt nemá zákazníka nebo zprávu představení nezačne. */
     public function of(AssistantTurn $turn): ?string
     {
-        $room = $this->tool->room($turn);
+        return CompanyContext::run($turn->companyId, function () use ($turn): ?string {
+            $focus = $this->drafts->focus($turn->companyId, $turn->subjectType, $turn->subjectId);
+            $person = $focus['person_id'] ?? null;
+            $room = $focus['room_id'] ?? ($person === null ? null : RoomCustomer::roomIdOfPerson($person));
 
-        return $room === null ? null : CompanyContext::run($turn->companyId, function () use ($turn, $room): ?string {
-            $channel = $this->contact->firstChannel($room) ?? $this->replyChannel($room);
-
-            return OpeningBrief::of($channel === null || ! AiDisclosure::owedIn($room, $channel) ? null : $this->firstContact->opening($turn->companyId, $room));
+            return OpeningBrief::of($this->owed($person, $room) ? $this->firstContact->opening($turn->companyId, $room) : null);
         });
     }
 
-    /** Kanál psané odpovědi na poslední zprávu zákazníka v místnosti `$room`; `null`, když žádná není. */
-    private function replyChannel(string $room): ?string
+    /** Začne zprávu člověku `$person` do místnosti `$room` představení? */
+    private function owed(?string $person, ?string $room): bool
     {
-        $input = $this->timeline->replyInput($room, null);
+        if ($room === null) {
+            return $person !== null && $this->contact->offer($person)->replyChannel !== null;
+        }
+        $channel = $this->channel->of($room);
 
-        return $input === null ? null : $this->outbox->writtenReplyChannel($room, $input->id);
+        return $channel !== null && AiDisclosure::owedIn($room, $channel);
     }
 }

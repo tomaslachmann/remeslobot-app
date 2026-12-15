@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Proposals\Commands\Appointment\PreviousTime;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
@@ -24,6 +25,8 @@ use App\Support\Time\IsoTimeRange;
  * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`. Nepovinné `chosen_by` je aktér
  * termínu ({@see Parties}), který čas vybral (Bára v řešení srážky od Hlídače i v kartě „Jiný čas“, #1709): akce čas
  * ověří za něj, Bářin čas tedy znovu z kalendáře, i když krok provádí řemeslník.
+ *
+ * Nepovinné `previous_parts` nese původní čas přesouvaného termínu jen pro kartu ({@see PreviousTime}, #1978); akce ho nečte.
  *
  * Smí být krokem příkazu v řetězu (řešení srážky, #352; přesun z věty řemeslníka před zprávou, #1601). Kartu smí schválit
  * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
@@ -42,7 +45,8 @@ final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, 
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['appointment_id', 'version', 'parts'], ['chosen_by'], 'invalid_payload');
+        PayloadFields::only($input, ['appointment_id', 'version', 'parts'], ['chosen_by', PreviousTime::FIELD], 'invalid_payload');
+        PreviousTime::validate($input);
         PayloadFields::id($input, 'appointment_id', 'invalid_payload');
         PayloadFields::count($input, 'version', 'invalid_payload');
         if (array_key_exists('chosen_by', $input)) {

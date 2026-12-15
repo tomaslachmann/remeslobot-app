@@ -14,7 +14,7 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 
 setUpRoomScreen();
 
-const NOTICE = 'Horáková nechce zprávy od Báry. Od tebe mu odejde.';
+const NOTICE = 'Horáková nechce zprávy od Báry. Od tebe zpráva odejde.';
 const refused = { ...room, person: room.person === null ? null : { ...room.person, contact_refused: true } };
 
 /** Řádky upozornění, ke kterým se čtečka dostane, v pořadí, v jakém je čte. */
@@ -35,7 +35,7 @@ it('se zákazem kontaktu je v místnosti jediný proužek pod hlavičkou a čte�
   expect(reading.indexOf(notices[0] as TestInstance)).toBeLessThan(reading.indexOf(sendButton(screen) as TestInstance));
 });
 
-it('když psát nejde, proužek řekne jen stav, bez „Od tebe mu odejde“', async () => {
+it('když psát nejde, proužek řekne jen stav, bez „Od tebe zpráva odejde“', async () => {
   serve({ shownRoom: { ...refused, channels: [] } });
   const screen = await open();
 
@@ -67,9 +67,9 @@ it('zákazník bez jména a bez krátkého jména: proužek ukáže identifikát
   const shownFor = async (identifier: string | null) => {
     serve({ shownRoom: unnamed(identifier) });
 
-    return visibleToReaderOf(await open()).filter((node) => node.type === 'Text' && node.children.some((child) => typeof child === 'string' && child.endsWith('nechce zprávy od Báry. Od tebe mu odejde.')));
+    return visibleToReaderOf(await open()).filter((node) => node.type === 'Text' && node.children.some((child) => typeof child === 'string' && child.endsWith('nechce zprávy od Báry. Od tebe zpráva odejde.')));
   };
 
-  expect((await shownFor('+420 777 123 456'))[0]?.children).toEqual(['+420 777 123 456 nechce zprávy od Báry. Od tebe mu odejde.']);
-  expect((await shownFor(null))[0]?.children).toEqual(['Bez jména nechce zprávy od Báry. Od tebe mu odejde.']);
+  expect((await shownFor('+420 777 123 456'))[0]?.children).toEqual(['+420 777 123 456 nechce zprávy od Báry. Od tebe zpráva odejde.']);
+  expect((await shownFor(null))[0]?.children).toEqual(['Bez jména nechce zprávy od Báry. Od tebe zpráva odejde.']);
 });

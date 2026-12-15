@@ -66,6 +66,13 @@ export const proposalTexts = {
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
   },
+  /** Karta termínu od řemeslníka (#1600): jak nazve čas; volby agenta, ke kontrole zakladatelem. */
+  appointment: {
+    offered: 'Nabízený čas',
+    newTime: 'Nový čas',
+    previousTime: 'Původní čas',
+    cancelledTime: 'Rušený termín',
+  },
   /**
    * Položky dokladu v kartě (#1507, sdílí karta nabídky #1532) a celý náhled po podržení. Zkratky jednotek jsou
    * z `Unit::label()` na serveru; ostatní znění jsou volby agenta, ke kontrole zakladatelem.

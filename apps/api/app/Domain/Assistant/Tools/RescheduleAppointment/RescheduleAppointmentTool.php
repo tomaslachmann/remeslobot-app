@@ -25,10 +25,10 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\Appointment\PreviousTime;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
@@ -58,7 +58,7 @@ use App\Support\Time\TimeRange;
  * Kód hlídá jeho slova ({@see HisWordsInTurn}), termín a stav ({@see MovableAppointment}), volný čas, dosažitelnost
  * zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText}) a zprávu proti jeho slovům ({@see DictationCheck}).
  *
- * TODO(#1600): mobil zatím kartu ukáže jen větou karty, proto nese celé znění zprávy.
+ * Věta nad kartou říká jen komu a kdy; znění zprávy a původní i nový čas ukáže karta (#1600, #1978).
  */
 final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 {
@@ -77,10 +77,10 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 
-    /** Věta karty podle stavu termínu: komu, původní čas, nový čas a znění zprávy; ženský, mužský tvar. */
+    /** Věta karty podle stavu termínu: komu, původní čas a nový čas; znění zprávy ukáže karta. */
     public const array CARD = [
-        'agreed' => ['Komu: %1$s. Domluvený termín %2$s platí, dokud zákazník nový nepotvrdí. Nabídnu termín %3$s a napsala bych takhle: „%4$s“ Můžu to poslat?', 'Komu: %1$s. Domluvený termín %2$s platí, dokud zákazník nový nepotvrdí. Nabídnu termín %3$s a napsal bych takhle: „%4$s“ Můžu to poslat?'],
-        'awaiting_customer' => ['Komu: %1$s. Nabídku termínu %2$s změním na termín %3$s a napsala bych takhle: „%4$s“ Můžu to poslat?', 'Komu: %1$s. Nabídku termínu %2$s změním na termín %3$s a napsal bych takhle: „%4$s“ Můžu to poslat?'],
+        'agreed' => 'Komu: %1$s. Domluvený termín %2$s platí, dokud zákazník nový nepotvrdí. Nabídnu termín %3$s. Můžu to poslat?',
+        'awaiting_customer' => 'Komu: %1$s. Nabídku termínu %2$s změním na termín %3$s. Můžu to poslat?',
     ];
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
@@ -183,8 +183,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         if ($text === null) {
             return (string) $violation;
         }
-        $propose = ['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during)];
-        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
+        $propose = PreviousTime::with(['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during)], $appointment, $timezone);
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
@@ -196,7 +195,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
         // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
-        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone), $signed[1]);
+        $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone));
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => ProposeAppointmentTimeCommand::NAME, 'input' => $propose],

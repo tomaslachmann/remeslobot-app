@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -41,6 +42,17 @@ final readonly class ApprovalWords
         $text = $proposal->payload['text'] ?? null;
 
         return is_string($text) ? $text : null;
+    }
+
+    /**
+     * Znění zprávy zákazníkovi, když ho příkaz karty nese ({@see CarriesMessageText}, #1978): Bára ho má jako data karty,
+     * i když věta nad kartou znění neopakuje. Obsah, který dnešní tvar nepřečte, nic.
+     *
+     * @param  array{DeferredCommand, CommandCall}|null  $stored  příkaz karty a jeho volání
+     */
+    public function messageText(?array $stored): ?string
+    {
+        return $stored !== null && $stored[0] instanceof CarriesMessageText ? $stored[0]->messageText($stored[1]->input) : null;
     }
 
     /**

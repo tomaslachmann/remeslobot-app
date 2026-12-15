@@ -12,7 +12,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -36,7 +35,8 @@ use Tests\Support\Rooms;
 /*
  * Tvrzení `handoff` přes šev tahu s fake modelem (#629, AC2 #214). Zakladatel 3. 11. 2026:
  * „Slevy budou chtit vzdy potvrzeni uzivatele rekl bych“: sleva jde vždy řemeslníkovi, i s povolením
- * oblasti. Zákazník dostane šablonu předání, řemeslník jednu otázku s tématem a slevou.
+ * oblasti. Zákazník dostane šablonu předání, řemeslník jednu otázku s tématem a slevou. Vedle odpovědi, která by šla
+ * na kartu, jen otázka (zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“, #1990).
  */
 
 uses(CleanDatabase::class);
@@ -116,39 +116,40 @@ it('bez povolení je to totéž a téma bez částky dojde taky', function (stri
         ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => $topic, 'requested_discount_bp' => null, 'quote_id' => null]);
 })->with(HandoffContent::TOPICS);
 
-it('cena na kartu, sleva otázkou: bez povolení karta s cenou a větou o slevě, vedle ní otázka', function (bool $priceFirst) {
+// Zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“, ruší „Cena na kartu, sleva otázkou“ (#1990).
+it('jedna karta na zprávu: bez povolení cena a sleva, karta s odpovědí nevznikne, řemeslník jen otázku, zákazník šablonu předání', function (bool $priceFirst) {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     [$claims, $text] = $priceFirst ? [[$price, handoffClaim()], 'Vyjde to orientačně {claim:1}, {claim:2}.'] : [[handoffClaim(), $price], 'Vyjde to orientačně {claim:2}, {claim:1}.'];
-    $model = FakeModel::swap([ReplyTurns::call($text, $claims), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call($text, $claims), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
-    $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->get()->all());
 
-    expect($card)->toHaveCount(1)
-        ->and(json_decode($card[0]->payload, true)['command']['input']['reply']['text'])->toBe('Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.')
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
+    expect(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::steps($company))->toContain('gate_decision:propose')
         ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)->not->toContain(HandoffClaim::class)
         ->and(Turns::handoffs($company))->toHaveCount(1)
-        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'customer_notified' => false])
-        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1);
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'customer_notified' => true])
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and($model->remaining())->toBe(1);
 })->with(['cena první' => true, 'cena druhá' => false]);
 
-it('po schválení karty zákazník uslyší cenu i to, že se na slevu zeptá', function () {
+// V režimu „mluvím jen já“ jde na kartu každá odpověď (#1071): ani tam vedle předání karta s odpovědí nevznikne (#1990).
+it('„mluvím jen já“: cena a sleva, karta s odpovědí nevznikne, řemeslník jen otázku, zákazník šablonu předání', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+    Outbound::silent($company, CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
+    $model = FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
+
     Turns::run($company, $room);
-    $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->value('id'));
 
-    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
-
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.'])
-        ->and(Turns::handoffs($company))->toHaveCount(1);
+    expect(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000])
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });
 
 it('věta pro zákazníka podle tématu nic nepřiznává ani neslibuje', function (string $topic, string $phrase) {
@@ -387,7 +388,7 @@ it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi
     expect(array_map(fn (array $handoff) => $handoff['payload']['requested_discount_bp'], Turns::handoffs($company)))->toBe([2000, 3000]);
 });
 
-it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', function () {
+it('čekající předání a cena, která by šla na kartu: řemeslník dostane zprávu, karta s cenou nevznikne (jedna karta na zprávu)', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
@@ -398,7 +399,7 @@ it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', 
 
     expect(Turns::handoffs($company))->toHaveCount(1)
         ->and(handoffClaimNotices($company))->toBe([TurnQuestion::CUSTOMER_BACK])
-        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1);
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0);
 });
 
 it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zprávy, klíče se nepotkají', function () {
@@ -414,25 +415,25 @@ it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zpr�
     expect(handoffClaimNotices($company))->toEqualCanonicalizing([TurnQuestion::CUSTOMER_BACK, "Zákazníkovi jsem rovnou odpověděla: „{$sent}“"]);
 });
 
-it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to opraví a sleva dojde', function () {
+it('dvě předání na cestě přes kartu: model je opraví na jedno, karta s odpovědí nevznikne a sleva dojde otázkou', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     $model = FakeModel::swap([
         ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('work_date', null), handoffClaim()]),
         ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()], 'call_second'),
-        ReplyTurns::checkPasses(),
+        Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($company, $room);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::ONE_HANDOFF)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(Turns::handoffs($company))->toHaveCount(1)
         ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000])
-        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('jiné téma v téže místnosti dostane vlastní kartu', function () {

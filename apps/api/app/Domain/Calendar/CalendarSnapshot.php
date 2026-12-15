@@ -41,16 +41,7 @@ final readonly class CalendarSnapshot
     /** Den návratu z nepřítomnosti, která zahrnuje `$day`, i přes navazující nepřítomnosti; `null` = člen je tu. */
     public function returnDate(LocalDate $day): ?LocalDate
     {
-        $absences = $this->absences;
-        usort($absences, fn (Absence $a, Absence $b) => $a->firstDay->compare($b->firstDay));
-        $return = null;
-        foreach ($absences as $absence) {
-            if ($absence->includes($return ?? $day)) {
-                $return = $absence->returnDate;
-            }
-        }
-
-        return $return;
+        return Absence::returnFrom($this->absences, $day);
     }
 
     /** @param array<mixed> $items @param class-string $type */

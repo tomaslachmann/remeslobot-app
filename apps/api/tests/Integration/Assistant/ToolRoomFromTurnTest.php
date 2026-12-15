@@ -142,8 +142,9 @@ const TOOL_ARGUMENTS = [
     // `name_person` a vezme jeho jedinou zakázku; osoba je zákazník zakázky z `job_id`, místnost žádná. Platební podmínky
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu. `without_job` (#1880) jen řekne, že faktura je
     // na zákazníka bez zakázky; zákazníka dál určí `name`/`person_id` ve firmě tahu. Upravovanou fakturu `invoice_id` (#1509)
-    // čte kód ve firmě tahu (RLS) a osoba je zákazník dokladu; `version` jen hlídá zastaralou úpravu.
-    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'version', 'without_job'],
+    // čte kód ve firmě tahu (RLS) a osoba je zákazník dokladu; `version` jen hlídá zastaralou úpravu. Přijatou nabídku
+    // `quote_id` (#1539) čte kód ve firmě tahu (RLS) a osoba je zákazník zakázky nabídky.
+    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'version', 'without_job'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.
@@ -171,7 +172,7 @@ const TOOL_ARGUMENTS = [
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id', 'person_id'],
     // Jen režim řemeslníka (#1563, #1566): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
     // jméno, druh, role, kontakt a tvary, `operation` je zápis nebo odebrání kontaktu; místnost ani zákazníka neurčují (`person()` vrací `null`).
-    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'role', 'short_name'],
+    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     // Jen režim zákazník (#1564): člověk je zákazník místnosti tahu, argumenty jsou jen fakturační údaje.
@@ -192,7 +193,7 @@ const TOOL_ARGUMENTS = [
     'reverse_payment' => ['document_number', 'job_id', 'payment_id', 'person_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
-    'save_customer_contact' => ['email', 'name', 'phone'],
+    'save_customer_contact' => ['corrects_name', 'email', 'name', 'phone', 'preferred_channel'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
     // Jen režim řemeslníka (#48): IČO nebo jméno firmy jde do registru firem, s firmou tahu ani místností nesouvisí.

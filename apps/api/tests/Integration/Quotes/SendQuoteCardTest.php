@@ -2,9 +2,11 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
@@ -23,6 +25,7 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -50,7 +53,7 @@ use Tests\Support\Quotes;
  * | text, který neříká vstup | karta nevznikne |
  * | karta nese položky a součty verze (jméno, množství, cena, částka položky, k úhradě) ze snímku nabídky, nic se nepočítá (#1532) | ano |
  * | položky na kartě, které nesedí se snímkem nabídky | karta nevznikne s `invalid_payload` |
- * | karta nese znění zprávy, která zákazníkovi odejde (#2011) | po souhlasu je text odeslané zprávy týž; znění, které nesedí, karta nevznikne |
+ * | karta nese znění zprávy, která zákazníkovi odejde (#2011), a název zakázky (#2004) | po souhlasu je text odeslané zprávy týž; znění nebo název, které nesedí, karta nevznikne |
  * | karta bez kanálu (zákazník si nepřeje psát), nic neodejde | `preview.message` je `null`, karta vznikne a důvod je v `preview.unsent` |
  */
 
@@ -74,7 +77,7 @@ beforeEach(function () {
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do '.SpokenTime::date($this->until);
     $this->room = Proposals::room($this->company);
     // Položky a součty poslední verze, jak je karta nese (#1532); počítá se při volání, takže sedí i po úpravě v testu.
-    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => app(QuoteSentMessage::class)->card(Quote::query()->findOrFail($this->quote), 'sms'));
+    $this->preview = fn (): array => CompanyContext::run($this->company->id, fn (): array => app(QuoteSentCardPreview::class)->of(Quote::query()->findOrFail($this->quote), 'sms'));
     $this->input = fn (array $input = []): array => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...($this->preview)()], ...$input]];
     $this->card = fn (): string => Proposals::approval($this->company, $this->room, ($this->input)(), text: null);
     $this->approve = function (string $proposal, ?string $signature = Quotes::SIGNED): void {
@@ -201,23 +204,30 @@ it('karta nese položky a součty verze ze snímku nabídky', function () {
     expect($preview['unsent'])->toBeNull()
         ->and($preview['payable'])->toBe($totals['payable'])
         ->and($preview['recipient'])->toBe('Jan Novák, +420 777 123 456')
+        ->and($preview['job_title'])->toBe('Koupelna Nováková')
         ->and($preview['total'])->toBe($totals['total'])
         ->and($preview['lines'])->toHaveCount(1)
         ->and($preview['lines'][0])->toMatchArray(['name' => 'Pokládka vinylu', 'vat_estimated' => false, 'total' => $totals['lines'][0]['total']]);
 });
 
-it('karta nese znění zprávy, které po souhlasu odejde, a znění, které nesedí, karta nevznikne', function () {
+it('karta nese znění zprávy, které po souhlasu odejde, a znění nebo název zakázky, které nesedí, karta nevznikne', function () {
     $input = ($this->input)();
     $input['input']['preview']['message'] = 'Posílám vám nabídku na 1 Kč.';
     $wrong = Proposals::raise($this->company, 'approval', ['command' => $input], $this->room);
+    $title = ($this->input)();
+    $title['input']['preview']['job_title'] = 'Jiná zakázka';
+    $wrongTitle = Proposals::raise($this->company, 'approval', ['command' => $title], $this->room);
     $proposal = ($this->card)();
     $shown = Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['message'];
+    $waiting = array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id');
     ($this->approve)($proposal);
     [$message] = InvoiceMessages::sent($this->company);
 
-    expect($shown)->toContain('Posílám vám nabídku na 7 000 Kč')->toContain('[odkaz do portálu]')
+    expect($shown)->toContain('Posílám vám nabídku k zakázce „Koupelna Nováková“ na 7 000 Kč')->toContain('[odkaz do portálu]')
         ->and($message->body)->toBe($shown)
-        ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload']);
+        ->and($waiting[$proposal])->toBe($shown) // Bára má znění jako data čekající karty ve složce (#1978).
+        ->and([$wrong->ok(), $wrong->data['code'] ?? null])->toBe([false, 'invalid_payload'])
+        ->and([$wrongTitle->ok(), $wrongTitle->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });
 
 it('karta bez kanálu nese message null a vznikne s důvodem neodeslání', function () {
@@ -242,4 +252,20 @@ it('karta s textem, který neodpovídá vstupu, nevznikne', function () {
 it('příkaz karty je v registru pod svým jménem a vždy žádá podpis', function () {
     expect(app(SendQuoteCommand::class)->name())->toBe('send_quote')
         ->and(app(SendQuoteCommand::class)->requiresSignature())->toBeTrue();
+});
+
+it('čekající karta schválení, jejíž příkaz znění zprávy nenese: složka se sestaví a klíč message_if_approved nemá', function () {
+    $proposal = Proposals::approval($this->company, $this->room);
+
+    $waiting = Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'];
+    $card = array_values(array_filter($waiting, fn (array $item) => $item['id'] === $proposal));
+
+    expect($card)->toHaveCount(1)
+        ->and($card[0])->not->toHaveKey('message_if_approved');
+});
+
+it('příkaz v obsahu schválení s klíčem navíc karta nevznikne (invalid_payload)', function () {
+    $extra = Proposals::raise($this->company, 'approval', ['command' => ['type' => 'test_command', 'input' => [], 'unknown_field' => 1]], $this->room);
+
+    expect([$extra->ok(), $extra->data['code'] ?? null])->toBe([false, 'invalid_payload']);
 });

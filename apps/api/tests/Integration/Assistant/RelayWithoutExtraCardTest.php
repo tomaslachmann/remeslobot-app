@@ -27,13 +27,16 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
  * Odpověď řemeslníka dojde zákazníkovi bez karty navíc (#830, tabulka testů v ticketu; zakladatel
  * 9. 11. 2026: „Bára to předá sama (Recommended)“, „Odpověď odejde rovnou (Recommended)“). Přes šev tahu
  * s fake modelem: navazující tah po ťuknutí a po zavření předání, první tah zákazníka. Čísla jsou řádky tabulky.
+ * Navazující tah po předání slevy vedle ceny pošle odpověď vcelku (#1990, „Jedna karta na zprávu“).
  */
 
 uses(CleanDatabase::class);
@@ -242,6 +245,28 @@ it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevz
         ->and($describe('relayed_terms'))->toContain('nebo to, že slevu nedá')
         ->and($describe('relayed_discount'))->toContain('Že slevu nedá, sem nepatří, to je tvrzení relayed_terms.');
 });
+
+// #1990, zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“: Bára se zeptá na to, co neví, a odpověď pošle
+// vcelku, až to ví (review #2030 L1). Ceny bez povolení: celá odpověď jednou kartou; s povolením odejde rovnou.
+it('jedna karta na zprávu: po odpovědi řemeslníka na slevu pošle Bára cenu i slevu vcelku, bez povolení cen jednou kartou', function (bool $granted) {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $price = PriceList::replyClaim($company, $this->scene->tradesman());
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}, {claim:2}.', [$price, relayHandoff('discount', 1000)]), Reply::withText('Tohle se už nezavolá.')]);
+    Turns::run($company, $room);
+    $handoff = CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->sole()->id);
+    FollowUpTurns::close($this->scene, $handoff, 'Slevu jí nedávej.');
+    GrantedAreas::install($granted);
+    $whole = 'Pokládka vyjde 4–5 tisíc, slevu vám bohužel dát nemůžu.';
+
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pokládka vyjde {claim:1}, slevu vám bohužel dát nemůžu.', [$price, RELAY_TERMS]), ReplyTurns::checkPasses()]);
+    $cards = array_map(fn (object $card) => json_decode($card->payload, true)['command']['input']['reply']['text'], FollowUpTurns::cards($company));
+
+    expect(relayQuestions($company))->toBe(1)
+        ->and($cards)->toBe($granted ? [] : [$whole])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe($granted ? [ReplyTurns::HANDOFF_TEXT, $whole] : [ReplyTurns::HANDOFF_TEXT]);
+})->with(['ceny bez povolení' => false, 'ceny povolené' => true]);
 
 it('7: tvrzení z jeho slov mimo navazující tah oporu nemá, neodejde a karta nevznikne', function (array $claim) {
     $company = $this->scene->company;

@@ -25,6 +25,8 @@ const horakova: Person = {
   roles: ['customer'],
   identifiers: [{ type: 'phone', value: '+420 777 123 456' }],
   unverified_contacts: [],
+  contact_refused: false,
+  billing: null,
   created_at: '2024-03-12T10:00:00+01:00',
   jobs_count: 3,
   jobs: [
@@ -91,6 +93,26 @@ export const CannotWrite: Story = {
   args: {
     state: { ...settled, data: { ...horakova, room_id: null, identifier: null, identifiers: [] } },
     write: { ...idle, failure: 'Tomuhle člověku není kudy napsat, nemá zapsaný kontakt. Doplň mu telefon nebo e-mail.' },
+  },
+};
+const twoNumbers = [
+  { type: 'phone', value: '+420 777 123 456' },
+  { type: 'phone', value: '+420 602 000 111' },
+  { type: 'email', value: 'jana@example.cz' },
+];
+export const Contacts: Story = { name: 'Dvě čísla a e-mail', args: { state: { ...settled, data: { ...horakova, identifiers: twoNumbers } } } };
+export const UnverifiedOnly: Story = {
+  name: 'Jen neověřený kontakt',
+  args: { state: { ...settled, data: { ...horakova, identifiers: [], unverified_contacts: [{ type: 'phone', value: '+420 777 123 456' }] } } },
+};
+export const Refused: Story = { name: 'Se zákazem: nechce zprávy od Báry', args: { state: { ...settled, data: { ...horakova, contact_refused: true } } } };
+export const Billing: Story = {
+  name: 'S fakturačními údaji',
+  args: {
+    state: {
+      ...settled,
+      data: { ...horakova, billing: { name: 'Horáková Interiéry s.r.o.', ico: '27074358', dic: 'CZ27074358', address: { street: 'Dlouhá', building_number: '12', city: 'Praha', postal_code: '110 00', country: null } } },
+    },
   },
 };
 export const Nameless: Story = {

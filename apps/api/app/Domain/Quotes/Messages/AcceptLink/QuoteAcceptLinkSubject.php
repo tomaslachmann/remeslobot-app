@@ -6,8 +6,8 @@ use App\Domain\CustomerPortal\Messages\Subject\PortalTemplateSubject;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Předmět e-mailu s odkazem na přijetí nabídky (#2007): `„Přijetí nabídky – Koupelna Nováková“`; zakázku přidá
- * {@see PortalTemplateSubject} z odkazu zprávy (tentýž odkaz jako u odeslané nabídky).
+ * Předmět e-mailu s odkazem na přijetí nabídky (#2007): `„Přijetí nabídky“`. Odkaz posílá Bára bez schválení názvu
+ * řemeslníkem, takže název zakázky nenese ({@see PortalTemplateSubject}).
  */
 final readonly class QuoteAcceptLinkSubject extends PortalTemplateSubject
 {

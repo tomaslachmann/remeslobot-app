@@ -54,9 +54,9 @@ final readonly class IssuedPayment
         if ($document->state !== Document::ISSUED || $document->number === null || $document->due_date === null || $document->payment_method === null || ! is_int($payable)) {
             throw new LogicException('Platební údaje má jen vystavený doklad.');
         }
-        $year = DB::table('number_series')->where('id', $document->series_id)->value('year');
+        $year = self::year($document);
         $currency = DB::table('document_lines')->where('document_id', $document->id)->value('currency');
-        if (! is_numeric($year) || ! is_string($currency)) {
+        if ($year === null || ! is_string($currency)) {
             throw new LogicException('Vystavený doklad nemá rok řady nebo položky.');
         }
         $type = app(DocumentTypes::class)->get($document->doc_type);
@@ -66,11 +66,33 @@ final readonly class IssuedPayment
             $payable,
             $currency,
             LocalDate::fromString($document->due_date),
-            $type->documentNumber((int) $year, $document->number),
-            $type->paymentReference((int) $year, $document->number),
+            $type->documentNumber($year, $document->number),
+            $type->paymentReference($year, $document->number),
             self::account($document->supplier_snapshot['bank_account'] ?? null),
             $type->printsPaymentDetails(),
         );
+    }
+
+    /**
+     * Tisknuté číslo vystaveného dokladu `$document` bez platebních údajů (předmět e-mailu, #2007): chybějící splatnost,
+     * způsob platby ani měna ho neshodí. `null`, když doklad není vystavený nebo nemá číslo či rok řady.
+     */
+    public static function numberOf(Document $document): ?string
+    {
+        if ($document->state !== Document::ISSUED || $document->number === null) {
+            return null;
+        }
+        $year = self::year($document);
+
+        return $year === null ? null : app(DocumentTypes::class)->get($document->doc_type)->documentNumber($year, $document->number);
+    }
+
+    /** Rok neměnné číselné řady dokladu `$document`; `null`, když ho řada nemá. */
+    private static function year(Document $document): ?int
+    {
+        $year = DB::table('number_series')->where('id', $document->series_id)->value('year');
+
+        return is_numeric($year) ? (int) $year : null;
     }
 
     /** Účet ze snímku dodavatele (`BankAccount::snapshot()`): české číslo a IBAN, který k němu patří. */

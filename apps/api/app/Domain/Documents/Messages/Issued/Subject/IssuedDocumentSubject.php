@@ -10,9 +10,10 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Předmět e-mailu se zprávou s vystaveným dokladem (#2007): druh dokladu ({@see self::word()}) a jeho číslo, jak je na
- * dokladu ({@see IssuedPayment}, ADR 0048), `„Faktura 2026000015“`; zakázku přidá {@see PortalTemplateSubject}. Doklad
- * je z klíče zprávy ({@see IssuedMessageKey::documentId()}), po vystavení i při opětovném poslání. Když doklad z klíče
- * nevyjde (cizí klíč, doklad není vystavený), předmět je jen druh dokladu.
+ * dokladu ({@see IssuedPayment::numberOf()}, ADR 0048), `„Faktura 2026000015“`. Doklad je z klíče zprávy
+ * ({@see IssuedMessageKey::documentId()}), po vystavení i při opětovném poslání. Když doklad z klíče nevyjde (cizí klíč,
+ * doklad jiné firmy, doklad není vystavený), předmět je jen druh dokladu. Název zakázky zpráva o dokladu nenese
+ * ({@see PortalTemplateSubject}).
  */
 abstract readonly class IssuedDocumentSubject extends PortalTemplateSubject
 {
@@ -32,6 +33,6 @@ abstract readonly class IssuedDocumentSubject extends PortalTemplateSubject
         $id = $key === null ? null : IssuedMessageKey::documentId($key);
         $document = $id === null ? null : Document::query()->find($id);
 
-        return $document !== null && $document->state === Document::ISSUED ? IssuedPayment::of($document)->documentNumber : null;
+        return $document === null ? null : IssuedPayment::numberOf($document);
     }
 }

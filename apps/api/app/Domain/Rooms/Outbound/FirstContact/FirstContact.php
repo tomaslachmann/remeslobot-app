@@ -42,10 +42,19 @@ final readonly class FirstContact
     /** Oznámení AI, kterým zpráva `$message` začne; člověku, který nikdy nepsal, i s firmou. */
     public function disclosure(RoomMessage $message): string
     {
-        $persona = $this->personas->of($message->company_id);
-        $roomId = $message->room_id;
+        return $this->opening($message->company_id, $message->room_id);
+    }
 
-        return AiDisclosure::text($persona, $this->messages($roomId)->where('direction', MessageDirection::Inbound)->exists() ? null : $this->principalCompany($persona));
+    /**
+     * Oznámení AI, kterým začne zpráva parťáka firmy `$companyId` do místnosti `$roomId` (i věta pro model, #2033).
+     * Bez místnosti (`null`: člověk ji ještě nemá, vznikne až se zprávou, #1936) nikdy nepsal, takže i s firmou.
+     */
+    public function opening(string $companyId, ?string $roomId): string
+    {
+        $persona = $this->personas->of($companyId);
+        $wrote = $roomId !== null && $this->messages($roomId)->where('direction', MessageDirection::Inbound)->exists();
+
+        return AiDisclosure::text($persona, $wrote ? null : $this->principalCompany($persona));
     }
 
     /**

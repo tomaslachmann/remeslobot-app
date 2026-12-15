@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Answers\AnsweringMember;
 use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
 use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
+use App\Domain\Assistant\Modes\Watcher\Opening\WatcherOpening;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ConditionalOffer;
@@ -151,13 +152,14 @@ final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
     }
 
     /**
-     * Za subjektem jeho složka (#1146): kdo to je, co je otevřené a co se dělo; myslící režim ji žádá sám za sebe
+     * Před subjektem věta o představení, které začne zprávu zákazníkovi ({@see WatcherOpening}, #2033). Za subjektem jeho složka
+     * (#1146): kdo to je, co je otevřené a co se dělo; myslící režim ji žádá sám za sebe
      * (#1158). Z kontejneru až tady: složka přes otevřené návrhy (`ProposalTypes` → `ApprovalType` →
      * `CustomerReplyCommand` → `TurnOrigins`) závisí na registru režimů, injekce do konstruktoru by byla kruh.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        return new ModeContext(afterSubject: [app(Dossier::class)->for($this, $turn)]);
+        return new ModeContext(beforeSubject: array_filter([app(WatcherOpening::class)->of($turn)], 'is_string'), afterSubject: [app(Dossier::class)->for($this, $turn)]);
     }
 
     public function thinking(): Thinking

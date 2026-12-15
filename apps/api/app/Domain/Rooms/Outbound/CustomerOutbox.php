@@ -13,6 +13,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
+use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Domain\Rooms\RoomMessage;
@@ -211,7 +212,7 @@ final readonly class CustomerOutbox
      *   výchozí je kanál, kterým zákazník psal naposledy“). S `$reachableOnly` jde zpráva jen
      *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`;
      * - zpráva, kterou zahajujeme (neodpovídá na vstup `$replyTo` a není odpovědí v rozhovoru), jde bez volby kanálu
-     *   kanálem, který si člověk přeje, když jím jde psát ({@see ReachableChannels::preferred()}, #1996, zakladatel
+     *   kanálem, který si člověk přeje, když jím jde psát ({@see InitiatedChannel}, #1996, zakladatel
      *   13. 12. 2026: „Vše, co zahajujeme“); odpověď v rozhovoru jde dál tam, odkud zákazník napsal;
      * - místnost bez příchozí zprávy (člověk ještě nenapsal) má jen první zprávu na zapsaný kontakt člověka
      *   (#1921, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl jinak.“): kanálem `$via`
@@ -232,9 +233,8 @@ final readonly class CustomerOutbox
             }
             $roomId = $room->id;
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
-            // Zahajovaná zpráva bez volby kanálu jde kanálem přání (#1996). TODO(#1997): kontrola zprávy Hlídače (`write_customer`) bere pokyny kanálu poslední zprávy zákazníka, ne tohoto.
-            $preferred = $via === null && $replyTo === null && ! $content->partOfConversation()
-                ? $this->reachable->preferred(Addressee::recipient($companyId, $roomId, $inbound?->id)) : null;
+            // Zahajovaná zpráva bez volby kanálu jde kanálem přání (#1996); jediné pravidlo kanálu zahajované zprávy je v InitiatedChannel.
+            $preferred = $via === null && $replyTo === null && ! $content->partOfConversation() ? $this->container->make(InitiatedChannel::class)->wish($companyId, $roomId, $inbound?->id) : null;
             [$via, $reachableOnly] = $preferred === null ? [$via, $reachableOnly] : [$preferred, true];
             if ($inbound === null && ($replyTo !== null || $via === null || ! $reachableOnly)) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);

@@ -45,6 +45,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
@@ -114,7 +115,7 @@ final class WatcherServiceProvider extends ServiceProvider
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

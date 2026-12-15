@@ -11,7 +11,6 @@ use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\Config;
 
 /**
  * Odeslání e-mailu (#244) přes port e-mailu ({@see EmailDriver}, ovladač podle `email.driver`). Ovladač, který nedoručuje,
@@ -24,14 +23,17 @@ use Illuminate\Support\Facades\Config;
  * (`failed`, `no_address`), bez adresy taky ne (`failed`, `no_email_address`). Na adresu parťáka samotného e-mail
  * neodejde: ochrana proti smyčce (`failed`, `own_address`).
  *
- * Předmět je zatím jeden neutrální z `email.subject` (podoba e-mailu je #2006).
+ * Předmět říká, o čem zpráva je ({@see EmailSubject}: šablona, shrnutí od modelu u každé zprávy, jinak bez modelu);
+ * vzniká až tady, ať platí pro každou cestu do e-mailu, a jen když je kam poslat. Tělo je text zprávy beze změny: oznámení AI (u zprávy parťáka)
+ * a podpis „jméno, firma“ (u první zprávy řemeslníka) už v textu jsou pro všechny kanály, e-mail nepřidává nic svého.
+ * Zpráva řemeslníka („Píšu sám“) tak nenese nic od parťáka (#2006).
  *
  * Výsledek ovladače se převezme beze změny. Dohledání vrací „pořád se neví“: SES stav zprávy dohledat neumí, rozhodne
  * událost od poskytovatele (`SesStatusReceipts`, #1594), nebo po třech dohledáních řemeslník (#36).
  */
 final readonly class EmailTransport implements Transport
 {
-    public function __construct(private EmailDriver $driver, private EmailChannel $channel) {}
+    public function __construct(private EmailDriver $driver, private EmailChannel $channel, private EmailSubject $subject) {}
 
     public function name(): string
     {
@@ -45,7 +47,7 @@ final readonly class EmailTransport implements Transport
             return DispatchResult::failed($route);
         }
 
-        return $this->driver->send(new EmailMessage($message->companyId, $route[0], $route[1], Config::string('email.subject'), $message->body, $message->reference));
+        return $this->driver->send(new EmailMessage($message->companyId, $route[0], $route[1], $this->subject->of($message), $message->body, $message->reference));
     }
 
     public function lookup(OutgoingMessage $message): DispatchResult

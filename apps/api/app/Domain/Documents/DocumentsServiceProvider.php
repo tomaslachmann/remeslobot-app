@@ -15,6 +15,8 @@ use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
+use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
+use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
@@ -69,6 +71,8 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         // Zpráva zákazníkovi s fakturou (#277) a s dobropisem (#1447) po vystavení jsou moduly registru šablon odchozích zpráv.
         $this->app->tag([InvoiceIssuedTemplate::class, CreditNoteIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
+        // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007).
+        $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 

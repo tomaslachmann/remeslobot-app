@@ -9,9 +9,8 @@ use App\Support\Registry\Named;
 /**
  * Věcný předmět e-mailu ze šablony zprávy (nabídka, faktura, termín…), bez modelu: modul v modulu šablony registrovaný
  * pod {@see RoomsServiceProvider::TEMPLATE_SUBJECTS}. Jméno je jméno šablony (`room_messages.template`); šablona bez
- * modulu dostane předmět jako volná zpráva. Předmět skládá kód z údajů zprávy (tvrzení, odkaz), ne model.
- *
- * TODO(#2007): předměty dokladů (nabídka, faktura, protokol) jako moduly tohoto rozhraní.
+ * modulu dostane předmět jako volná zpráva. Předmět skládá kód z údajů zprávy (klíč, odkaz), ne model. Doklady,
+ * nabídka a protokol mají společný základ `CustomerPortal\Messages\Subject\PortalTemplateSubject` (#2007).
  */
 interface TemplateSubject extends Named
 {

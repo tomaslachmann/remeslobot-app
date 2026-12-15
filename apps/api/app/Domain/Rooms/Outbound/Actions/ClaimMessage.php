@@ -27,6 +27,7 @@ use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
@@ -188,7 +189,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $disclose = AiDisclosure::opens($message);
         // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
-        $greet = ! $disclose && $origin->greets() && $message->dispatched_room_id === null;
+        // Lepí se jen před text z kódu: o tom rozhoduje obsah, který šablonu nese v řádku (`template`, {@see MessageTemplate::text()}
+        // je bez pozdravu). Text od modelu (`write_customer`, schválený text karty) pozdraví sám, jako `reply_customer` (#2033).
+        $greet = ! $disclose && $origin->greets() && $message->template !== null && $message->dispatched_room_id === null;
         // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
         $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::GREETING.'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [

@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Origins;
 
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
 
@@ -35,7 +36,10 @@ interface MessageOrigin extends Named
      */
     public function stoppedByAgreement(): bool;
 
-    /** Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720). */
+    /**
+     * Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720),
+     * a jen před šablonu: text od modelu pozdraví sám (#2033, {@see ClaimMessage}).
+     */
     public function greets(): bool;
 
     /**

@@ -73,7 +73,7 @@ function documentCues(Company $company): array
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();
 
-    return CompanyContext::run($company->id, fn () => AssistantCue::query()->orderBy('created_at')->get()
+    return CompanyContext::run($company->id, fn () => AssistantCue::query()->where('kind', CueKind::Event)->orderBy('created_at')->get()
         ->map(fn (AssistantCue $cue) => [$cue->subject_type, $cue->subject_id, $cue->kind, (string) DB::table('domain_events')->where('id', $cue->source_ref)->value('type')])
         ->filter(fn (array $cue) => str_starts_with($cue[3], 'document.') || str_starts_with($cue[3], 'payment.'))->values()->all());
 }

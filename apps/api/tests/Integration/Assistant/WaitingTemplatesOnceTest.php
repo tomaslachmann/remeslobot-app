@@ -144,13 +144,13 @@ it('tah z karty po odpovědi, kterou řemeslník vrátil: zákazník nic nemá, 
         ->and(Turns::handoffs($company))->toBe([]);
 });
 
-it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna podržovací šablona', function () {
+it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna podržovací šablona, novější karta nahradí starou (#1990)', function () {
     $company = Companies::create('Hájek podlahy');
 
     $room = waitingOnceCardTurn($company, waitingOncePriceCall(PriceList::confirmedItem($company), 12, 'call_price'));
 
     expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
-        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toBe(['pending', 'pending'])
+        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toBe(['withdrawn', 'pending'])
         ->and(Turns::handoffs($company))->toBe([])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });

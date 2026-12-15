@@ -115,6 +115,9 @@ final readonly class ApprovedReply implements OutboundContent
     /**
      * Šablona, ze které odpověď vznikla (karta se šablonou z myšlení, #227), zůstane u zprávy jako u každé šablony:
      * pojistky šablon (stejná šablona jednou za den, už poslaná šablona k téže zprávě) ji tak vidí. Bez ní nic.
+     * Karta se šablonou nese vždy text z kódu (vykreslenou šablonu, upravit jde jen řádky faktury): převzetí podle
+     * `template !== null` lepí pozdrav jen před text z kódu (`ClaimMessage`, #2033). Kdyby text karty se šablonou šel
+     * upravit, musí to rozlišení dostat vlastní znak, jinak vznikne dvojí pozdrav.
      *
      * @return array{template?: string}
      */

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Customer\Context;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
+use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Customer\InFlight\CustomerInFlight;
@@ -15,7 +16,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 
 /**
  * Kontext režimu zákazník ({@see CustomerMode::context()}). Za firmou scénář (návrh §1.2, §2.2). Před subjektem věta o začátku
- * odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení AI, nese větu
+ * odpovědi ({@see OpeningBrief}), rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení AI, nese větu
  * o něm; ostatní odpovědi nic takového nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
  * Za ní pokyny kanálu odpovědi ({@see ChannelInstructionsRegistry}, #1036), mimo cachovaný prefix sdílený všemi kanály.
  *
@@ -25,8 +26,6 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  */
 final readonly class CustomerContext
 {
-    private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
-
     public function __construct(
         private CustomerOutbox $outbox,
         private Script $script,
@@ -45,7 +44,7 @@ final readonly class CustomerContext
         return new ModeContext(
             // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
             company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
-            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $channel, $customer], 'is_string')),
+            beforeSubject: array_values(array_filter([OpeningBrief::of($disclosure), $channel, $customer], 'is_string')),
             // Jediný prvek: `array_filter` z něj nechá seznam, `array_values` netřeba (phpstan).
             afterSubject: array_filter([$this->inFlight->of($turn, $inputs)], 'is_string'),
         );

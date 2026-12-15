@@ -29,10 +29,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
-use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
-use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
-use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -48,8 +46,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Jiné jméno než `reply_customer`: myšlení nikomu neodpovídá, zahajuje. Nástroj zprávu jen ověří, pošle ji režim
  * ({@see TurnMode::handOver()}) s původem `assistant`; odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché
- * hodiny, zeď, zákaz kontaktu, přeověření před odesláním i oznámení AI (#36) beze změny. Pozdrav přidá původ
- * ({@see AssistantOrigin::greets()}), proto ho model nepíše. Třída rizika je `Free` jako u `reply_customer`: sama
+ * hodiny, zeď, zákaz kontaktu, přeověření před odesláním i oznámení AI (#36) beze změny. Pozdrav kód lepí jen před šablonu,
+ * před text modelu ne: model píše celou zprávu i s pozdravem a o představení ví z kontextu Hlídače (`WatcherOpening`, #2033). Třída rizika je `Free` jako u `reply_customer`: sama
  * odejde zpráva, která nic nového neslibuje.
  *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
@@ -96,7 +94,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Smí i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): předej to vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Zpráva nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
-        .'Nezdrav a nepředstavuj se: pozdrav i to, že jsi AI, se doplní samo. '
+        .'Zprávu napiš celou, i s pozdravem a oslovením; kód před ni přidá jen představení, a to jen když o něm máš v kontextu větu (pak se řiď jí). Sama se nepředstavuj. '
         .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
@@ -110,7 +108,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
-            'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka, bez pozdravu.'],
+            'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení.'],
             'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
         ]), StrictSchema::JSON_FLAGS));
     }
@@ -166,9 +164,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, subjekt nemá zákazníka, kterému jde napsat,
      * nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu, stejná jako pro bránu ({@see person()});
      * kdo ještě nenapsal, dostane ji na zapsaný kontakt ({@see TemplateDraft::reachableFocus()}, #1936). Kanál scénáře je
-     * kanál poslední příchozí zprávy místnosti, stejně jako v rozhovoru kanál vstupu tahu (odchozí zprávy pak posílají
-     * jeho kanálem psané odpovědi); bez příchozí zprávy kanál první zprávy ({@see PersonContact::firstChannel()}). Časová osa se bere z kontejneru až při
-     * volání, nástroj žije celý běh workeru.
+     * kanál, kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}: první zpráva na zapsaný kontakt, kanál přání,
+     * jinak psaná odpověď na poslední zprávu zákazníka). Pravidlo se bere z kontejneru až při volání, nástroj žije celý běh workeru.
      */
     private function draft(ToolCall $call, ToolRun $run): Draft|Malformed|ToolOutcome
     {
@@ -180,7 +177,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $scope = CompanyContext::run($turn->companyId, function () use ($run, $turn, $call): CheckedTextScope|ToolOutcome {
             $focus = $this->drafts->reachableFocus($run);
             $room = $focus['room_id'] ?? null;
-            $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null) ?? app(PersonContact::class)->firstChannel($room);
+            $channel = $room === null ? null : app(InitiatedChannel::class)->of($room);
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }

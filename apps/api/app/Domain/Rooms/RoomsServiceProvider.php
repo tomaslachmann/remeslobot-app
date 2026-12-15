@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Actions\ActionsServiceProvider;
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\PeopleServiceProvider;
@@ -10,6 +11,7 @@ use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
+use App\Domain\Rooms\Channels\Email\Subject\Writer\SubjectWriter;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\Channels\Portal\PortalChannel;
 use App\Domain\Rooms\Channels\Share\ShareChannel;
@@ -69,6 +71,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubject;
+use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubjects;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -128,6 +132,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Oblasti zpráv ({@see TemplateArea}): oblast šablony a oblast dohody „nikdy nezahajuj“ (#260). */
     public const string TEMPLATE_AREAS = 'rooms.template_areas';
 
+    /** Předměty e-mailu podle šablony zprávy ({@see TemplateSubject}, #2006), v modulu šablony. */
+    public const string TEMPLATE_SUBJECTS = 'rooms.email_template_subjects';
+
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class, PortalChannel::class], self::CHANNELS);
@@ -153,6 +160,10 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
         $this->app->bind(MessageLinks::class, fn (Application $app) => new MessageLinks($app->tagged(self::LINKS)));
+        // Ne singleton: testy přidávají moduly pod tag a registr se má sestavit znovu. TODO(#2007): předměty dokladů.
+        $this->app->bind(TemplateSubjects::class, fn (Application $app) => new TemplateSubjects($app->tagged(self::TEMPLATE_SUBJECTS)));
+        // Předmět e-mailu od modelu má vlastní nastavení modelu (`email.subject`): start ho ověří.
+        $this->app->tag([SubjectWriter::class], StartupCheck::TAG);
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
         $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         TemplateAreas::bind($this->app, self::TEMPLATE_AREAS);

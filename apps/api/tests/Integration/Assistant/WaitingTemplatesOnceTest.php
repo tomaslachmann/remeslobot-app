@@ -150,7 +150,9 @@ it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna p
     $room = waitingOnceCardTurn($company, waitingOncePriceCall(PriceList::confirmedItem($company), 12, 'call_price'));
 
     expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
-        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toBe(['withdrawn', 'pending'])
+        // Dvě karty z téže vteřiny: pořadí podle `created_at` dané není, rozhoduje stav a řetěz.
+        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toEqualCanonicalizing(['withdrawn', 'pending'])
+        ->and(collect(FollowUpTurns::cards($company))->sole(fn (object $card): bool => $card->status === 'pending')->supersedes_id)->not->toBeNull()
         ->and(Turns::handoffs($company))->toBe([])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
@@ -356,7 +358,7 @@ it('karta bez tahu pořád čeká: druhá šablona předání neodejde', functio
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
-it('„mluvím jen já“: zamítnutá druhá karta „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {
+it('„mluvím jen já“: zamítnutá druhá karta (nástupce první) „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($company);
     Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
@@ -366,7 +368,11 @@ it('„mluvím jen já“: zamítnutá druhá karta „ozve se vám sám“ nepo
     FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
 
-    Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[1]->id, ['decision' => 'decline']);
+    // Čekající je jen nástupce (#1990); `created_at` je po vteřinách, pořadí dvou karet z jedné vteřiny dané není.
+    $successor = collect(FollowUpTurns::cards($company))->sole(fn (object $card): bool => $card->status === 'pending');
+    expect($successor->supersedes_id)->not->toBeNull();
+
+    Proposals::answer($company, Proposals::tradesman($company), $successor->id, ['decision' => 'decline']);
     Turns::drainEvents();
 
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])

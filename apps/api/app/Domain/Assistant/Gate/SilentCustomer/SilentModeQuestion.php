@@ -7,7 +7,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnRestore;
@@ -15,6 +14,7 @@ use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -44,7 +44,7 @@ use InvalidArgumentException;
 final readonly class SilentModeQuestion implements WithdrawalQuestion
 {
     public function __construct(
-        private SupersedingApproval $cards,
+        private Proposals $proposals,
         private TurnOrigins $origins,
         private TurnRestore $restore,
         private ReplyCustomerTool $reply,
@@ -118,7 +118,6 @@ final readonly class SilentModeQuestion implements WithdrawalQuestion
         }
         $run = new ToolRun($turn, self::prefix($key).'card', $actor);
 
-        // Tatáž karta jako z brány, i s nahrazením starší čekající odpovědi (#1990); opakované zpracování vrátí uloženou.
-        return $this->cards->raised($actor, $run->idempotencyKey) ?? $this->cards->raise($actor, $run->approval($call, $this->reply->cardFor($turn, $call, $text)));
+        return $this->proposals->raise($actor, $run->approval($call, $this->reply->cardFor($turn, $call, $text)));
     }
 }

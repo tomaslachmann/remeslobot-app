@@ -7,14 +7,17 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -84,12 +87,27 @@ final readonly class CustomerDelivery
         $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
 
         if ($result->ok()) {
+            $this->withdrawStale($actor, $turn, $callKey);
+
             return $outcome;
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         // Zpráva řemeslníkovi „rovnou odpověděla“ po chybě nevznikne: jádro tahu ji zakládá až po předání (#1614).
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /**
+     * Odpověď odešla rovnou: starší odpověď téže místnosti, která čeká na kartě, by po schválení poslala zastaralý text
+     * (#1990), proto ji Bára stáhne ({@see SupersedingApproval::waiting()}, táž karta, kterou by nahradila nová karta).
+     * Stažení Bárou zákazníkovi „ozve se vám sám“ nepošle a model o něm nic nedostane. Klíč z klíče volání.
+     */
+    private function withdrawStale(Actor $actor, AssistantTurn $turn, string $callKey): void
+    {
+        $stale = CompanyContext::run($turn->companyId, fn (): ?Proposal => app(SupersedingApproval::class)->waiting(app(TurnSubjects::class)->proposalSubjectOf($turn), CustomerReplyCommand::NAME));
+        if ($stale !== null) {
+            app(Proposals::class)->withdraw($actor, $stale->id, "{$callKey}:stale:{$stale->id}");
+        }
     }
 
     /**

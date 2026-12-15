@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -29,7 +28,6 @@ use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
-use App\Domain\Proposals\WithdrawnBy;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
@@ -52,7 +50,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private WithdrawnBy $withdrawnBy, private ApprovalWords $words) {}
+    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words) {}
 
     public function name(): string
     {
@@ -157,7 +155,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
      */
     public function customerInputId(Proposal $proposal): ?string
     {
-        return $this->answeredInput($proposal->payload);
+        return $this->answered->inputOf($this->stored($proposal->payload));
     }
 
     /**
@@ -166,15 +164,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
      */
     public function canSupersede(array $payload): bool
     {
-        return $this->answeredInput($payload) !== null;
-    }
-
-    /** @param array<string, mixed> $payload */
-    private function answeredInput(array $payload): ?string
-    {
-        $stored = $this->stored($payload);
-
-        return $stored !== null && $stored[0] instanceof AnswersCustomerMessage ? $stored[0]->customerInputId($stored[1]->input) : null;
+        return $this->answered->inputOf($this->stored($payload)) !== null;
     }
 
     /** @throws Rejection */
@@ -185,21 +175,10 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
             : new Settlement(SettlementOutcome::Declined);
     }
 
-    /**
-     * Karta s odpovědí na zprávu zákazníka (#801), která neodešla: řemeslník ji zamítl nebo stáhl, nebo
-     * schválená neprošla (#1072, zakladatel 14. 11. 2026: „Ano, kromě stažení Bárou (Recommended)“). Kartu,
-     * kterou stáhla Bára (vrácení přiřazení, zastavený tah), zákazník nečeká: dostal šablonu předání. Obsah,
-     * který dnešní tvar nepřečte, šablonu nepošle.
-     */
+    /** Karta s odpovědí na zprávu zákazníka, která neodešla ({@see AnsweredCustomerMessage::leavesWaiting()}). */
     public function leavesCustomerWaiting(Proposal $proposal): bool
     {
-        $unsent = match ($proposal->outcome) {
-            SettlementOutcome::Declined, SettlementOutcome::Failed => true,
-            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) !== null,
-            SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
-        };
-
-        return $unsent && $this->customerInputId($proposal) !== null;
+        return $this->answered->leavesWaiting($proposal, $this->customerInputId($proposal));
     }
 
     /**

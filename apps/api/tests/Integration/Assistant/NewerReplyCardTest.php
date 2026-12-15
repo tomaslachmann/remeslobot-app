@@ -1,18 +1,22 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
+use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -71,6 +75,15 @@ function newerTemplates(Company $company, string $room): array
         ->orderBy('created_at')->orderBy('id')->pluck('template')->all());
 }
 
+/** @return array<string, mixed> místnost, jak ji model dostal v prvním volání tahu */
+function newerRoomContext(FakeModel $model): array
+{
+    $system = $model->prompts()[0]->system;
+    $json = explode("\n", substr($system, (int) strpos($system, 'Místnost, ve které')), 2)[1];
+
+    return json_decode(substr($json, 0, (int) strpos($json, "\n}") + 2), true, flags: JSON_THROW_ON_ERROR)['room'];
+}
+
 /** Místnost v režimu „mluvím jen já“ (každá odpověď jde na kartu) s první kartou odpovědi; vrátí místnost a model prvního tahu. */
 function newerSilentRoom(Company $company): array
 {
@@ -99,15 +112,18 @@ it('zákazník napíše znovu a nová odpověď jde na kartu: starší karta se 
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 
-it('Bára o nahrazení nic neví: výsledek nástroje je stejný jako u první karty', function () {
+it('dvě zprávy zákazníka po sobě: model před psaním vidí čekající odpověď celou, čeká jedna karta, nová ji nahradila', function () {
     $company = Companies::create('Hájek instalatérství');
     [$room, $first] = newerSilentRoom($company);
-    $second = FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    $second = FakeModel::swap([ReplyTurns::call('Pošlete mi fotku baterie a napište, kdy se vám hodí přijet.', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
-    expect(ReplyTurns::results($second))->toBe(ReplyTurns::results($first))
-        ->and(array_column(newerCards($company), 'status'))->toBe(['withdrawn', 'pending']);
+    $cards = newerCards($company);
+    expect(array_column($cards, 'status'))->toBe(['withdrawn', 'pending'])
+        ->and(newerRoomContext($first))->not->toHaveKey('waiting_reply')
+        ->and(newerRoomContext($second)['waiting_reply'])->toBe(['id' => $cards[0]['id'], 'message_if_approved' => 'Pošlete mi prosím fotku baterie.'])
+        ->and($cards[1]['supersedes_id'])->toBe($cards[0]['id']);
 });
 
 it('bez povolení cen: druhá cena na kartě nahradí první, čeká jediná', function () {
@@ -152,10 +168,12 @@ it('karta jiného zákazníka ani zpráva, kterou Bára nebo řemeslník zahajuj
 
     Turns::run($company, $room);
 
-    $cards = newerCards($company);
-    expect(array_column($cards, 'status'))->toBe(['pending', 'pending'])
-        ->and($cards[0]['id'])->toBe($foreign)
-        ->and($cards[1]['supersedes_id'])->toBeNull();
+    $cards = collect(newerCards($company))->keyBy('id');
+    $own = $cards->except($foreign)->sole();
+    expect($cards)->toHaveCount(2)
+        ->and($cards[$foreign]['status'])->toBe('pending')
+        ->and($own['status'])->toBe('pending')
+        ->and($own['supersedes_id'])->toBeNull();
 })->with(['odpověď jinému zákazníkovi' => 'reply', 'zahajuje Bára' => 'assistant', 'píše řemeslník' => 'tradesman']);
 
 it('obnovený tah po nahrazení: třetí karta nevznikne a řetěz zůstane', function () {
@@ -175,27 +193,76 @@ it('obnovený tah po nahrazení: třetí karta nevznikne a řetěz zůstane', fu
         ->and(newerTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
-it('„mluvím jen já“ zastaví odpověď ve frontě: karta z ní nahradí starší čekající kartu odpovědi, opakované zpracování nic nezdvojí', function () {
-    Outbound::at('2026-11-03 10:00');
+it('odpověď odeslaná rovnou stáhne starší čekající kartu odpovědi; Bára o tom nic nedostane', function () {
     $company = Companies::create('Hájek podlahy');
     $item = PriceList::confirmedItem($company);
     $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'Kolik stojí vinyl na 12 m²?')->roomId;
     FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]], 'call_first'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, NEWER_CARD_PHONE, 'A kdy byste mohli přijet?');
-    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+
+    Turns::run($company, $room);
+    Turns::drainEvents();
+
+    expect(array_column(newerCards($company), 'status'))->toBe(['withdrawn'])
+        ->and(implode("\n", array_column(Turns::outbound($company, $room), 'body')))->toContain('Pošlete mi prosím fotku podlahy.')
+        ->and(newerTemplates($company, $room))->not->toContain(PrincipalWillReplyTemplate::NAME)
+        ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
+});
+
+it('„mluvím jen já“ zastaví starší odpověď ve frontě: její karta novější čekající kartu nenahradí, čekají obě', function () {
+    Outbound::at('2026-11-03 10:00');
+    $company = Companies::create('Hájek podlahy');
+    $item = PriceList::confirmedItem($company);
+    $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'A kdy byste mohli přijet?')->roomId;
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_first'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, NEWER_CARD_PHONE, 'Kolik stojí vinyl na 12 m²?');
+    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]], 'call_second'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
 
     Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
     Outbound::dispatch('2026-11-03 10:02');
     Turns::drainEvents();
 
-    $stopped = CompanyContext::run($company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('status', 'withdrawn')->firstOrFail());
-    $again = CompanyContext::run($company->id, fn () => app(SilentModeQuestion::class)->ask($stopped, 1, null, null));
-
     $cards = newerCards($company);
-    expect(array_column($cards, 'status'))->toBe(['withdrawn', 'pending'])
-        ->and($cards[1]['supersedes_id'])->toBe($cards[0]['id'])
-        ->and($cards[1]['body'])->toBe('Pošlete mi prosím fotku podlahy.')
-        ->and($again?->ok())->toBeTrue();
+    expect(array_column($cards, 'status'))->toBe(['pending', 'pending'])
+        ->and(array_column($cards, 'supersedes_id'))->toBe([null, null])
+        ->and(array_column($cards, 'body'))->toContain('Pošlete mi prosím fotku podlahy.');
+});
+
+it('souběh: starou kartu řemeslník mezitím schválil, nahrazení založí novou bez předchůdce a klíč zůstane jednomu příkazu', function () {
+    $company = Companies::create('Hájek instalatérství');
+    newerSilentRoom($company);
+    $old = Proposals::load($company, newerCards($company)[0]['id']);
+    Proposals::answer($company, Proposals::tradesman($company), $old->id, ['decision' => 'approve']);
+    $actor = Actor::assistant($company->id);
+    $replacement = new RaiseProposal('approval', 'room', $old->subject_id, $old->payload, 'test:newer-race');
+    $supersede = fn (bool $raise) => app(Actions::class)->run($actor, new SupersedeProposal($old->id, $replacement, $raise), 'test:newer-race'.($raise ? '' : ':question'));
+
+    $raised = $supersede(true);
+    $again = $supersede(true);
+
+    $cards = collect(newerCards($company))->keyBy('id');
+    $new = $cards->except($old->id)->sole();
+    expect($raised->ok())->toBeTrue()
+        ->and($new['status'])->toBe('pending')
+        ->and($new['supersedes_id'])->toBeNull()
+        ->and($again->data['proposal_id'] ?? null)->toBe($new['id'])
+        ->and(app(SupersedingApproval::class)->raised($actor, 'test:newer-race')?->data['proposal_id'] ?? null)->toBe($new['id'])
+        ->and($supersede(false)->rejectionCode(''))->toBe('already_decided');
+});
+
+it('zpráva, kterou zahajuje řemeslník, čekající kartu odpovědi nenahradí: vznikne vedle ní', function () {
+    $company = Companies::create('Hájek instalatérství');
+    [$room] = newerSilentRoom($company);
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, ozývám se.'], null);
+    $card = new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat zákazníkovi zprávu?', 'command' => ['type' => $call->name, 'input' => $call->input]], 'test:newer-tradesman');
+
+    $raised = CompanyContext::run($company->id, fn () => app(SupersedingApproval::class)->raise(Actor::assistant($company->id), $card));
+
+    expect($raised->ok())->toBeTrue()
+        ->and(array_column(newerCards($company), 'status'))->toBe(['pending', 'pending'])
+        ->and(array_column(newerCards($company), 'supersedes_id'))->toBe([null, null]);
 });

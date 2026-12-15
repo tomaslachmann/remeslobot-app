@@ -8,7 +8,6 @@ use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
-use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -20,7 +19,8 @@ use App\Domain\Assistant\Tools\TurnTools;
  * znovu neskládá; podpis zařízení určí příkaz sám. Model dostane, že nic neprovedl a návrh čeká,
  * nebo od nástroje, proč návrh nevznikl ({@see TurnTool::defer()}). Nástroj s {@see ShowsCardInResult} dostane
  * k tomu text karty, kterou volání založilo, i v obnoveném tahu (#1685). Karta, jejíž druh to dovolí, nahradí starší
- * čekající kartu pro totéž ({@see SupersedingApproval}, #1990); model to nedostane jinak než čekající kartu.
+ * čekající kartu pro totéž ({@see SupersedingApproval}, #1990). Výsledek je stejný jako u první karty: karta odpovědi tah
+ * končí a model výsledek už nečte, čekající odpověď vidí před psaním v místnosti (`waiting_reply`).
  */
 final readonly class ProposeDecision implements GateDecision
 {
@@ -64,12 +64,8 @@ final readonly class ProposeDecision implements GateDecision
         if ($deferral instanceof ToolOutcome) {
             return $deferral;
         }
-        $result = $this->cards->raise($run->actor(), $run->approval($call, $deferral));
-        if ($result->rejectionCode('') === 'already_decided') {
-            return ToolOutcome::error(CommandCards::DECIDED_MEANWHILE);
-        }
 
-        return self::said($tool, self::raised($result, self::FAILED), $run);
+        return self::said($tool, self::raised($this->cards->raise($run->actor(), $run->approval($call, $deferral)), self::FAILED), $run);
     }
 
     /** Výsledek s textem karty u nástroje, který ho chce; ostatní beze změny. */

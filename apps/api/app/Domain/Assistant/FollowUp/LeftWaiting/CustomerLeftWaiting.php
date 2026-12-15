@@ -127,15 +127,22 @@ final readonly class CustomerLeftWaiting implements Consumer
      * ({@see WaitingForTradesman::withholds()}, #1182). Slibem je každá šablona, která se neopakuje: šablona předání
      * i potvrzení přijetí (#227). Zákazník s potvrzením přijetí, u kterého čeká jiná karta, proto po vyřízení karty
      * „ozve se vám sám“ nedostane, slib už má („Ticho je OK“). Tah, který mu poslal „ověřím a ozvu se“, slíbil
-     * odpověď, ta šablona přijde. Čte ve firmě z kontextu konzumenta.
+     * odpověď, ta šablona přijde. Karta, která nahradila starší ({@see Proposal::predecessor()}), počítá i tahy celého
+     * řetězu: slib z tahu předchůdce platí i pro ni (#1990). Čte ve firmě z kontextu konzumenta.
      */
     private function handedOver(Proposal $proposal, string $room): bool
     {
-        $turn = (string) $proposal->turn_id;
-        $ofTurn = TurnKey::ofTurn($turn).'%';
+        // Nástupce nese slib předchůdců (#1990, review #2041 B1): nahrazená karta odpovědi už zákazníkovi „ozve se“ slíbila.
+        for ($card = $proposal; $card !== null; $card = $card->predecessor()) {
+            $turn = (string) $card->turn_id;
+            $ofTurn = TurnKey::ofTurn($turn).'%';
+            if (RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', $ofTurn)->exists()
+                || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn))) {
+                return true;
+            }
+        }
 
-        return RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', $ofTurn)->exists()
-            || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn));
+        return false;
     }
 
     /**

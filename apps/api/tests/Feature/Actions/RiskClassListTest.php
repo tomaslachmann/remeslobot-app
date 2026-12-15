@@ -301,6 +301,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordLookup' => $untilGranted,
+        // Předmět e-mailu (#2006): zapisuje jen dispečer při odeslání, podoba zprávy v kanálu, nic dalšího neposílá.
+        'App\Domain\Rooms\Outbound\Actions\RecordSubject' => $untilGranted,
         // Úsudek nad „Poslat znovu?“ (#199): o novém pokusu rozhodl řemeslník souhlasem, stažení nic neposílá.
         'App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage' => ['request_until_granted'],
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,

@@ -67,6 +67,8 @@
         <env name="AI_CHANGE_SENTENCE" value="false" force="true"/>
         <!-- Shrnutí rozhovoru by v synchronní frontě volalo model uprostřed cizích testů; testy shrnutí ho zapnou samy. -->
         <env name="AI_CONVERSATION_SUMMARY" value="false" force="true"/>
+        <!-- Předmět e-mailu by při odeslání volal model uprostřed cizích testů; testy předmětu ho zapnou samy. -->
+        <env name="EMAIL_SUBJECT_WRITE" value="false" force="true"/>
         <env name="FILES_SCANNER" value="fake"/>
         <env name="DOCUMENTS_PDF_RENDERER" value="fake"/>
         <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>

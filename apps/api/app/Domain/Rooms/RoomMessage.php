@@ -53,6 +53,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $delivered_at kdy poskytovatel hlásil doručení
  * @property CarbonImmutable|null $read_at kdy poskytovatel hlásil přečtení
  * @property string|null $template šablona zprávy
+ * @property string|null $subject předmět, se kterým odchozí zpráva odešla e-mailem (#2006); jiné kanály a příchozí ho nemají
  * @property string|null $link_kind druh odkazu šablony (`MessageLink`, #277); text nese jen jeho zástupné místo
  * @property string|null $link_ref záznam odkazu, ze kterého modul druhu složí adresu (ID odkazu do portálu)
  * @property list<array<string, mixed>>|null $claims tvrzení odpovědi parťáka, jak prošla kontrolou (#793), nebo tvrzení šablony, která je chce v řádku (`MessageTemplate::recorded()`, #231); jiné zprávy je nemají

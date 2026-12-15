@@ -6,7 +6,9 @@ use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -62,6 +64,7 @@ use Tests\Support\Quotes;
  * | podpis v noci posledního dne platnosti | zpráva platí do konce dne, ráno se stáhne (`past_valid_until`), věta řekne, že odkaz neodešel |
  * | podpis v noci, pak řemeslník nabídku stáhne (#1541) | zpráva čekající na ráno se stáhne (`quote_withdrawn`), ráno zákazníkovi nic neodejde |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
+ * | zakázka přejmenovaná mezi kartou a souhlasem (#2004) | zpráva řekne název z karty, který řemeslník schválil, ne nový |
  */
 
 uses(CleanDatabase::class);
@@ -109,7 +112,7 @@ it('souhlas verzi odešle a zákazníkovi pošle SMS s platností nabídky a odk
 
     expect($revision->sent_at)->not->toBeNull()
         ->and([$message->room_id, $message->channel, $message->initiated_by, $message->template, $message->link_kind])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, QuoteSentTemplate::NAME, PortalMessageLink::NAME])
-        ->and($message->body)->toBe('Posílám vám nabídku na 7 000 Kč, platí do 5. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]')
+        ->and($message->body)->toBe('Posílám vám nabídku k zakázce „Koupelna Nováková“ na 7 000 Kč, platí do 5. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]')
         ->and($message->idempotency_key)->toBe("quote:{$revision->id}:sent_message")
         // Platnost zprávy: konec posledního dne platnosti v pásmu firmy (půlnoc na 6. 12. SEČ).
         ->and(Outbound::zulu($message->valid_until))->toBe('2026-12-05 23:00')
@@ -219,6 +222,18 @@ it('podpis v noci posledního dne platnosti: zpráva po konci platnosti neodejde
     expect(Outbound::zulu($queued->valid_until))->toBe('2026-12-05 23:00')
         ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::PAST_VALID_UNTIL)
         ->and(($this->spoken)($proposal))->toBe($this->sentAs.' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.');
+});
+
+it('zpráva řekne název zakázky z karty, i když se zakázka mezi kartou a souhlasem přejmenovala', function () {
+    $proposal = ($this->card)();
+    $job = CompanyContext::run($this->company->id, fn () => Job::query()->findOrFail(Quotes::load($this->company, $this->quote)->job_id));
+    CompanyActions::run($this->company, new RenameJob($job->id, 'Podlaha v obýváku', $job->version));
+
+    ($this->approve)($proposal);
+    [$message] = InvoiceMessages::sent($this->company);
+
+    expect(Proposals::load($this->company, $proposal)->payload['command']['input']['preview']['job_title'] ?? null)->toBe('Koupelna Nováková')
+        ->and($message->body)->toStartWith('Posílám vám nabídku k zakázce „Koupelna Nováková“ na 7 000 Kč, platí do 5. prosince.');
 });
 
 it('podpis v noci a pak stažení nabídky: zpráva čekající na ráno se stáhne a zákazníkovi nic neodejde', function () {

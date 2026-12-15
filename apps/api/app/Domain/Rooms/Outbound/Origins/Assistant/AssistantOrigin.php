@@ -43,7 +43,7 @@ final readonly class AssistantOrigin implements MessageOrigin
         return true;
     }
 
-    /** Bára se ozývá sama s novým tématem, proto pozdraví. Vlastní text z myšlení (`write_customer`, #1281) proto model píše bez pozdravu, říká mu to popis nástroje. */
+    /** Bára se ozývá sama s novým tématem, proto pozdraví. Převzetí lepí pozdrav jen před šablonu; vlastní text z myšlení (`write_customer`, #1281) pozdraví model sám (#2033). */
     public function greets(): bool
     {
         return true;

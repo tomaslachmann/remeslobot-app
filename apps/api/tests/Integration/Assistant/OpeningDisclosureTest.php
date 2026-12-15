@@ -4,7 +4,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -22,7 +26,9 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -182,6 +188,46 @@ describe('zákaznický tah', function () {
         $room = (string) Rooms::hiddenCall($company, 'call-1')->roomId;
 
         expect(openingPrompt($company, $room, AssistantMode::Tradesman)->system)->not->toContain(OPENING_MARK);
+    });
+});
+
+/** Prompt myslícího tahu (Hlídač) nad místností `$roomId`, probuzeného podnětem místnosti. */
+function openingWatcherPrompt(Company $company, string $roomId): Prompt
+{
+    CompanyActions::run($company, new RecordCue('room', $roomId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+
+    $model = FakeModel::swap([Reply::withToolCall(StaySilentTool::NAME, ['reason' => 'nothing_new'], id: 'call_silent')]);
+    Turns::run($company, $roomId, AssistantMode::Watcher);
+
+    return $model->prompts()[0];
+}
+
+/*
+ * Hlídač píše vlastní text (`write_customer`) celý i s pozdravem; o představení, které kód přidá před jeho zprávu, ví
+ * stejnou větou jako odpověď v rozhovoru (#2033).
+ */
+describe('myslící tah (Hlídač)', function () {
+    beforeEach(fn () => Turns::registerTestModules());
+
+    it('zákazník, kterému Bára ještě nepsala: věta o představení', function () {
+        $company = Companies::create('Hájek podlahy');
+
+        expect(openingWatcherPrompt($company, (string) openingSms($company)->roomId)->system)->toContain(OPENING_BRIEF);
+    });
+
+    it('zpráva parťáka, která zákazníkovi došla, větu vypne', function () {
+        $company = Companies::create('Hájek podlahy');
+        $room = (string) openingSms($company)->roomId;
+        RecordingOutbound::write($company, $room);
+
+        expect(openingWatcherPrompt($company, $room)->system)->not->toContain(OPENING_MARK);
+    });
+
+    it('člověk, který nikdy nepsal: věta s představením i s firmou, jak ho přidá převzetí', function () {
+        $company = Companies::create('Hájek podlahy');
+        $room = CompanyActions::string(CompanyActions::run($company, new OpenPersonRoom(People::create($company, 'Jan Novák', OPENING_PHONE)))->data['room_id'] ?? null, 'Místnost nevznikla.');
+
+        expect(openingWatcherPrompt($company, $room)->system)->toContain('Před tvoji odpověď se v této zprávě sama přidá věta „Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy.“');
     });
 });
 

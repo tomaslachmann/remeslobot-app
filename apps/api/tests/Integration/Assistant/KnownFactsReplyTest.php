@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
@@ -24,9 +25,11 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
- * Známé údaje (#1990) přes šev tahu s fake modelem. Zakladatel 13. 12. 2026: „Zopakuje sama (Doporučeno)“: co zákazník
- * dostal nebo co je domluvené, smí Bára zopakovat bez karty; dohody řídí jen nové věci. Nabídku testuje `QuoteClaimTest`,
- * odmítnutí slevy `RelayWithoutExtraCardTest`. Brána tu jede bez povolení oblastí.
+ * Známé údaje a jedna karta na zprávu (#1990) přes šev tahu s fake modelem. Zakladatel 13. 12. 2026: známé údaje
+ * „Zopakuje sama (Doporučeno)“ (co zákazník dostal nebo co je domluvené, smí Bára zopakovat bez karty; dohody řídí jen
+ * nové věci) a dvě karty na jednu SMS „Jedna karta na zprávu (Doporučeno)“ (Bára se zeptá na to, co neví, a odpoví
+ * vcelku, až to ví). Nabídku testuje `QuoteClaimTest`, fakturu `InvoiceClaimTest`, odmítnutí slevy
+ * `RelayWithoutExtraCardTest`. Brána tu jede bez povolení oblastí.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -34,6 +37,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | čas, který čeká na odpověď zákazníka | dál karta (`SlotAppointmentClaimTest`, práce o víc částech) |
  * | domluvený termín vedle nové ceny | cena rozhodne (povolení v rozsahu zákazníka): karta |
  * | domluvený termín vedle volného času | odejde hned jako samotný volný čas (#1789) |
+ * | předání slevy vedle ceny, která by šla na kartu | jen otázka řemeslníkovi, karta s odpovědí nevznikne, zákazník šablonu předání |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -116,4 +120,20 @@ it('domluvený termín vedle volného času: odejde hned jako samotný volný č
         ->and(kfrReplyCards($scene->company))->toBe([])
         ->and($bodies)->toHaveCount(1)
         ->and($bodies[0])->toStartWith('Přijedeme '.KFR_AGREED_PHRASE.', na lištu mám čas ');
+});
+
+it('jedna karta na zprávu: předání slevy vedle ceny, která by šla na kartu, je jen otázka a zákazník dostane šablonu předání', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    $handoff = ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => null];
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}, {claim:2}.', [PriceList::replyClaim($scene->company, $scene->tradesman()), $handoff]), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($scene->company, $room);
+
+    expect(kfrReplyCards($scene->company))->toBe([])
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(Turns::handoffs($scene->company))->toHaveCount(1)
+        ->and(Turns::handoffs($scene->company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 1000])
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and($model->remaining())->toBe(1);
 });

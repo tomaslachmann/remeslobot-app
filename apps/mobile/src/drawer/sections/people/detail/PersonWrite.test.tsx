@@ -41,6 +41,8 @@ const withoutRoom: Person = {
   roles: ['customer'],
   identifiers: [{ type: 'phone', value: '+420 777 123 456' }],
   unverified_contacts: [],
+  contact_refused: false,
+  billing: null,
   created_at: '2024-03-12T10:00:00+01:00',
   jobs_count: 0,
   jobs: [],

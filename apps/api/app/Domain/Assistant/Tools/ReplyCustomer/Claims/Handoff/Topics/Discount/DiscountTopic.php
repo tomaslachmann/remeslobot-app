@@ -46,7 +46,7 @@ final readonly class DiscountTopic implements HandoffTopic
         return ['na slevu se zeptám %s', NameCase::Genitive];
     }
 
-    /** Vedle jiné odpovědi jde text Báry dál (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“). */
+    /** Vedle jiné odpovědi, která odejde hned, jde text Báry dál; na kartu nejde (jedna karta na zprávu, #1990). */
     public function withholdsReply(): bool
     {
         return false;

@@ -180,6 +180,19 @@ it('vlastní text z myšlení v tichých hodinách se zákazníkovi jen se zapsa
         ->body->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy. '.WATCHER_FIRST_TEXT);
 });
 
+// Místnost vzniká až ve volání nástroje (#1936), při skládání kontextu ještě není; představení je dlužné i tak (#2033, review B1).
+it('první vlastní text člověku bez místnosti: Bára ví o představení s firmou a zákazník dostane jediný pozdrav', function () {
+    $opening = 'Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy.';
+    expect(WatcherThoughts::room($this->novak))->toBe('');
+
+    $model = watcherFirstThought($this, [watcherFirstText(), ReplyTurns::checkPasses()]);
+    [$queued] = watcherFirstOutbound($this);
+    Outbound::dispatch('2026-11-09 10:05');
+
+    expect($model->prompts()[0]->system)->toContain("Před tvoji odpověď se v této zprávě sama přidá věta „{$opening}“")
+        ->and(Outbound::message($this->novak->company, $queued->id))->status->toBe(OutboundStatus::Sent)->body->toBe("{$opening} ".WATCHER_FIRST_TEXT);
+});
+
 it('dohoda „nikdy nezahajuj“ u zákazníka jen se zapsaným číslem: z myšlení nic nedostane', function () {
     Rules::agree($this->novak->company, 'never_initiate', 'person', $this->novak->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
 

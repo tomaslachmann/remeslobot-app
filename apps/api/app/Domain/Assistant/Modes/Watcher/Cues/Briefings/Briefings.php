@@ -120,11 +120,22 @@ final readonly class Briefings
         return $this->rules->of(BriefingTimeKind::NAME, new RuleTarget, $now) ?? throw new LogicException('Druh briefing_time nemá výchozí větu.');
     }
 
-    private function record(Company $company, LocalDate $date, string $period, RuleInEffect $times): RecordCue
+    /** Čas porady `$period` dne `$date` v pásmu firmy z kontextu, podle dohody platné v `$now`; sdílí ho i podnět po splatnosti (#1519). */
+    public function at(LocalDate $date, string $period, CarbonImmutable $now): CarbonImmutable
+    {
+        return self::occurrence(Company::current(), $date, $period, $this->times($now));
+    }
+
+    private static function occurrence(Company $company, LocalDate $date, string $period, RuleInEffect $times): CarbonImmutable
     {
         [$dueAt] = $company->timezone->day($date)->occurrences(BriefingTimeKind::time($times, $period));
 
-        return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
+        return $dueAt;
+    }
+
+    private function record(Company $company, LocalDate $date, string $period, RuleInEffect $times): RecordCue
+    {
+        return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), self::occurrence($company, $date, $period, $times)->toIso8601ZuluString('microsecond'), (string) $date);
     }
 
     private static function isTimeFor(RecordCue $record, CarbonImmutable $now): bool

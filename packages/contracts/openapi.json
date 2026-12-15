@@ -2392,7 +2392,7 @@
         "/companies/{company}/drawer/records/people/{person}": {
             "get": {
                 "operationId": "companies.drawer.records.people.show",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho jm\u00e9na) jsou data od modelu a m\u016f\u017eou b\u00fdt\n`null`, dokud je nedodal. `identifier` je identifik\u00e1tor, kter\u00fdm se \u010dlov\u011bk ukazuje; `jobs` nese\nnejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch zak\u00e1zek (`jobs_count` je po\u010det v\u0161ech) s `state`: `open` rozd\u011blan\u00e1,\n`closed` hotov\u00e1 v\u010detn\u011b ztracen\u00fdch a zru\u0161en\u00fdch. `room_id` je m\u00edstnost \u010dlov\u011bka, kam vede\n\u201eDo m\u00edstnosti\u201c; `null`, dokud nenapsal. \u010clov\u011bk jin\u00e9 firmy je 404. P\u0159es ID slou\u010den\u00e9ho \u010dlov\u011bka\np\u0159ijde v\u00fdsledn\u00fd \u010dlov\u011bk, do kter\u00e9ho se slou\u010dil; `address` je pak jeho.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho jm\u00e9na) jsou data od modelu a m\u016f\u017eou b\u00fdt\n`null`, dokud je nedodal. `identifier` je identifik\u00e1tor, kter\u00fdm se \u010dlov\u011bk ukazuje; `jobs` nese\nnejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch zak\u00e1zek (`jobs_count` je po\u010det v\u0161ech) s `state`: `open` rozd\u011blan\u00e1,\n`closed` hotov\u00e1 v\u010detn\u011b ztracen\u00fdch a zru\u0161en\u00fdch. `room_id` je m\u00edstnost \u010dlov\u011bka, kam vede\n\u201eDo m\u00edstnosti\u201c; `null`, dokud nenapsal. \u010clov\u011bk jin\u00e9 firmy je 404. P\u0159es ID slou\u010den\u00e9ho \u010dlov\u011bka\np\u0159ijde v\u00fdsledn\u00fd \u010dlov\u011bk, do kter\u00e9ho se slou\u010dil; `address` je pak jeho. `contact_refused` je z\u00e1kaz\nkontaktu (z\u00e1kazn\u00edk nechce zpr\u00e1vy od B\u00e1ry) a `billing` jsou faktura\u010dn\u00ed \u00fadaje (n\u00e1zev, adresa po \u010d\u00e1stech,\nI\u010cO, DI\u010c); `null`, kdy\u017e \u010dlov\u011bk \u017e\u00e1dn\u00e9 nem\u00e1.",
                 "summary": "Cel\u00fd \u010dlov\u011bk: jm\u00e9na, kontakty, zak\u00e1zky a m\u00edstnost",
                 "tags": [
                     "DrawerRecords"
@@ -5834,6 +5834,29 @@
                                 "answered_via"
                             ]
                         }
+                    },
+                    "absence": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Nep\u0159\u00edtomnost, kter\u00e1 dnes (v p\u00e1smu firmy) trv\u00e1 u toho, kdo rozhovor \u010dte: `first_day` je prvn\u00ed den, `return_date` den n\u00e1vratu (prvn\u00ed den po nep\u0159\u00edtomnosti; p\u0159i p\u0159ekr\u00fdvaj\u00edc\u00edch se a navazuj\u00edc\u00edch nep\u0159\u00edtomnostech ten nejpozd\u011bj\u0161\u00ed), `id` jej\u00ed ID. `null`, kdy\u017e dnes nic takov\u00e9ho nem\u00e1: \u017e\u00e1dn\u00e1, za\u010d\u00edn\u00e1 a\u017e z\u00edtra, je ukon\u010den\u00e1, nebo je ciz\u00ed (kolegova se sem nedostane). Bez d\u016fvodu. Plat\u00ed k dne\u0161ku firmy, i kdy\u017e se \u010dte star\u0161\u00ed den s `date`.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "first_day": {
+                                "type": "string"
+                            },
+                            "return_date": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "first_day",
+                            "return_date"
+                        ]
                     }
                 },
                 "required": [
@@ -5842,7 +5865,8 @@
                     "previous_day",
                     "changes",
                     "superseded_proposals",
-                    "decided_proposals"
+                    "decided_proposals",
+                    "absence"
                 ],
                 "title": "ConversationDayResource"
             },
@@ -6960,7 +6984,7 @@
                     "roles": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "$ref": "#/components/schemas/PersonRole"
                         }
                     },
                     "identifiers": {
@@ -6998,6 +7022,86 @@
                                 "value"
                             ]
                         }
+                    },
+                    "contact_refused": {
+                        "type": "boolean"
+                    },
+                    "billing": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "address": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "street": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "building_number": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "city": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "postal_code": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "country": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "street",
+                                    "building_number",
+                                    "city",
+                                    "postal_code",
+                                    "country"
+                                ]
+                            },
+                            "ico": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "dic": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "address",
+                            "ico",
+                            "dic"
+                        ]
                     },
                     "created_at": {
                         "type": [
@@ -7063,6 +7167,8 @@
                     "roles",
                     "identifiers",
                     "unverified_contacts",
+                    "contact_refused",
+                    "billing",
                     "created_at",
                     "jobs_count",
                     "jobs",
@@ -9561,6 +9667,18 @@
                     "rejected"
                 ],
                 "title": "Outcome"
+            },
+            "PersonRole": {
+                "type": "string",
+                "description": "V jak\u00e9m vztahu je \u010dlov\u011bk k \u0159emesln\u00edkovi (CONTEXT: Role). \u010clov\u011bk m\u016f\u017ee m\u00edt v\u00edc rol\u00ed najednou. Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `person_roles_role_check`. Role je zat\u00edm jen hodnota bez chov\u00e1n\u00ed, proto enum (schv\u00e1lil zakladatel). A\u017e role dostanou chov\u00e1n\u00ed, ve kter\u00e9m by se j\u00e1dro v\u011btvilo podle role, p\u0159evedou se na moduly za rozhran\u00edm v registru: issue #132.\n",
+                "enum": [
+                    "customer",
+                    "shop",
+                    "colleague",
+                    "accountant",
+                    "helper"
+                ],
+                "title": "PersonRole"
             },
             "PhoneRequest": {
                 "type": "object",

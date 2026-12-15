@@ -10,6 +10,7 @@ use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Story\DocumentStory;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -27,6 +28,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -118,6 +120,7 @@ describe('karta Poslat znovu', function () {
     it('souhlas pošle fakturu znovu touž šablonou kanálem z karty, bez podpisu a pod klíčem karty', function () {
         $card = ($this->card)();
         $raised = Proposals::load($this->company, $card);
+        $waiting = array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id');
 
         ($this->approve)($card);
         [$message] = InvoiceMessages::sent($this->company);
@@ -128,6 +131,7 @@ describe('karta Poslat znovu', function () {
             ->and($message->body)->toBe(RESEND_BODY)
             // Karta ukáže totéž znění, které odešlo (#2011).
             ->and($raised->payload['command']['input']['preview']['message'])->toBe($message->body)
+            ->and($waiting[$card])->toBe($message->body) // znění jako data čekající karty ve složce (#1978)
             ->and(($this->spoken)($card))->toBe('Schváleno, je to hotové.');
     });
 

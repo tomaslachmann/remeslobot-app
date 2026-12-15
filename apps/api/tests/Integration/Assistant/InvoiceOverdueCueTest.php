@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
@@ -10,6 +11,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -24,6 +26,8 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
+use Tests\Support\Assistant\ReplyTurns;
 
 /*
  * Podnět „faktura přešla do splatnosti“ (#1519, story #1516): při vystavení faktury vznikne nad zakázkou odložený podnět
@@ -36,7 +40,12 @@ use Tests\Support\Proposals;
  * | platba zapsaná před probuzením | podnět je, složka bez dokladu (mlčení) |
  * | druhé zpracování téže události | jeden podnět |
  * | dobropis | žádný další podnět |
- * | doklad bez zakázky (jen na člověka) | žádný podnět |
+ * | doklad bez zakázky (jen na člověka) s místností | podnět nad jeho místností (ADR 0002) |
+ * | doklad bez zakázky bez místnosti člověka | žádný podnět |
+ * | čas ranní porady v dohodě `briefing_time` (6:00) | podnět na 6:00, ne na 7:00 |
+ * | zpracování po splatnosti, nulový zbytek, částečná úhrada | podnět v minulosti; bez zbytku žádný; se zbytkem dál platí |
+ * | probuzení 20. 11. v 7:00 (`assistant:cues`) | myslící tah nad zakázkou; složka ukáže doklad po splatnosti |
+ * | druhá firma | podnět jen ve své firmě |
  */
 
 uses(CleanDatabase::class);
@@ -110,11 +119,73 @@ it('dobropis další podnět nezaloží', function () {
         ->and(overdueCues($this->company)[0][2])->toBe(InvoiceOverdueCues::sourceRef($invoice));
 });
 
-it('doklad bez zakázky, jen na člověka, podnět nezaloží', function () {
+it('doklad bez zakázky, jen na člověka bez místnosti, podnět nezaloží', function () {
     $invoice = DocumentDrafts::create($this->company, job: $this->job);
     $person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $this->job)->customer_person_id);
     PersonDocuments::move($this->company, $invoice, $person);
     expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice, lumpSum: 1240000))->ok())->toBeTrue();
 
     expect(overdueCues($this->company))->toBe([]);
+});
+
+it('doklad bez zakázky, jen na člověka s místností, založí podnět nad jeho místností', function () {
+    $room = ReplyTurns::room($this->company);
+    $person = (string) CompanyContext::run($this->company->id, fn () => Room::query()->whereKey($room)->value('person_id'));
+    $invoice = DocumentDrafts::create($this->company, job: $this->job);
+    PersonDocuments::move($this->company, $invoice, $person);
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice, lumpSum: 1240000))->ok())->toBeTrue();
+
+    expect(overdueCues($this->company))->toBe([
+        ["room:{$room}", CueKind::Timer, InvoiceOverdueCues::sourceRef($invoice), '2026-11-20T06:00:00Z', '2026-11-20'],
+    ]);
+});
+
+it('čas podnětu je ráno z dohody briefing_time, ne napevno 7:00', function () {
+    expect(Rules::agree($this->company, 'briefing_time', 'company', $this->company->id, 'Poradu máme ráno v 6:00 a večer v 17:00.', ['morning' => '06:00', 'evening' => '17:00'])->ok())->toBeTrue();
+    overdueCueInvoice($this->company, $this->job);
+
+    expect(array_column(overdueCues($this->company), 3))->toBe(['2026-11-20T05:00:00Z']);
+});
+
+it('doklad zpracovaný až po splatnosti dostane podnět v minulosti, který plánovač vezme hned', function () {
+    overdueCueInvoice($this->company, $this->job);
+    test()->travelTo(Appointments::at('2026-11-25 10:00'));
+
+    expect(array_column(overdueCues($this->company), 3))->toBe(['2026-11-20T06:00:00Z']);
+});
+
+it('doklad bez zbytku k úhradě v době zpracování podnět nezaloží, s částečnou úhradou ano', function () {
+    $paid = overdueCueInvoice($this->company, $this->job);
+    $partial = overdueCueInvoice($this->company, DocumentDrafts::job($this->company));
+    $tradesman = Actor::tradesman($this->company->id, $this->owner->id);
+    expect(CompanyActions::run($this->company, new RecordManualPayment($paid), actor: $tradesman)->ok())->toBeTrue()
+        ->and(CompanyActions::run($this->company, new RecordManualPayment($partial, 500000), actor: $tradesman)->ok())->toBeTrue();
+
+    expect(array_column(overdueCues($this->company), 2))->toBe([InvoiceOverdueCues::sourceRef($partial)]);
+});
+
+it('podnět jedné firmy druhá firma nevidí', function () {
+    $other = Companies::create('Dvořák okna');
+    $otherInvoice = overdueCueInvoice($other, DocumentDrafts::job($other));
+    overdueCueInvoice($this->company, $this->job);
+
+    expect(array_column(overdueCues($other), 2))->toBe([InvoiceOverdueCues::sourceRef($otherInvoice)])
+        ->and(overdueCues($this->company))->toHaveCount(1);
+});
+
+it('plánovač 20. 11. v 7:00 probudí myšlení nad zakázkou a složka ukáže fakturu po splatnosti', function () {
+    $invoice = overdueCueInvoice($this->company, $this->job);
+    overdueCues($this->company);
+
+    test()->travelTo(Appointments::at('2026-11-20 06:59'));
+    test()->artisan('assistant:cues')->assertSuccessful();
+    Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $turn) => $turn->mode === AssistantMode::Watcher && $turn->subjectType === 'job');
+
+    test()->travelTo(Appointments::at('2026-11-20 07:00'));
+    test()->artisan('assistant:cues')->assertSuccessful();
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $turn) => $turn->mode === AssistantMode::Watcher && $turn->subjectType === 'job' && $turn->subjectId === $this->job);
+    $items = Dossiers::of($this->company, 'job', $this->job, Appointments::at('2026-11-20 07:00'))['open_items'][DocumentItems::NAME] ?? [];
+
+    expect(array_column($items, 'document_id'))->toBe([$invoice])
+        ->and($items[0]['billing_state'])->toBe('overdue');
 });

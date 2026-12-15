@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -11,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -173,7 +175,7 @@ it('obnovený tah po nahrazení: třetí karta nevznikne a řetěz zůstane', fu
         ->and(newerTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
-it('„mluvím jen já“ zastaví odpověď ve frontě: karta z ní nahradí starší čekající kartu odpovědi', function () {
+it('„mluvím jen já“ zastaví odpověď ve frontě: karta z ní nahradí starší čekající kartu odpovědi, opakované zpracování nic nezdvojí', function () {
     Outbound::at('2026-11-03 10:00');
     $company = Companies::create('Hájek podlahy');
     $item = PriceList::confirmedItem($company);
@@ -188,8 +190,12 @@ it('„mluvím jen já“ zastaví odpověď ve frontě: karta z ní nahradí st
     Outbound::dispatch('2026-11-03 10:02');
     Turns::drainEvents();
 
+    $stopped = CompanyContext::run($company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('status', 'withdrawn')->firstOrFail());
+    $again = CompanyContext::run($company->id, fn () => app(SilentModeQuestion::class)->ask($stopped, 1, null, null));
+
     $cards = newerCards($company);
     expect(array_column($cards, 'status'))->toBe(['withdrawn', 'pending'])
         ->and($cards[1]['supersedes_id'])->toBe($cards[0]['id'])
-        ->and($cards[1]['body'])->toBe('Pošlete mi prosím fotku podlahy.');
+        ->and($cards[1]['body'])->toBe('Pošlete mi prosím fotku podlahy.')
+        ->and($again?->ok())->toBeTrue();
 });

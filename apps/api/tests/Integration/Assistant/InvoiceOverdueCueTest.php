@@ -1,8 +1,8 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
@@ -11,13 +11,13 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
-use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -27,7 +27,6 @@ use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
-use Tests\Support\Assistant\ReplyTurns;
 
 /*
  * Podnět „faktura přešla do splatnosti“ (#1519, story #1516): při vystavení faktury vznikne nad zakázkou odložený podnět
@@ -129,9 +128,11 @@ it('doklad bez zakázky, jen na člověka bez místnosti, podnět nezaloží', f
 });
 
 it('doklad bez zakázky, jen na člověka s místností, založí podnět nad jeho místností', function () {
+    // Zákazník zakázky s číslem, ze kterého už napsal: jeho místnost vznikne z příchozí SMS.
+    $job = DocumentDrafts::job($this->company, '+420777123456');
     $room = ReplyTurns::room($this->company);
-    $person = (string) CompanyContext::run($this->company->id, fn () => Room::query()->whereKey($room)->value('person_id'));
-    $invoice = DocumentDrafts::create($this->company, job: $this->job);
+    $person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $job)->customer_person_id);
+    $invoice = DocumentDrafts::create($this->company, job: $job);
     PersonDocuments::move($this->company, $invoice, $person);
     expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice, lumpSum: 1240000))->ok())->toBeTrue();
 
@@ -176,13 +177,16 @@ it('podnět jedné firmy druhá firma nevidí', function () {
 it('plánovač 20. 11. v 7:00 probudí myšlení nad zakázkou a složka ukáže fakturu po splatnosti', function () {
     $invoice = overdueCueInvoice($this->company, $this->job);
     overdueCues($this->company);
+    Queue::fake([RunAssistantTurn::class]);
 
     test()->travelTo(Appointments::at('2026-11-20 06:59'));
     test()->artisan('assistant:cues')->assertSuccessful();
-    Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $turn) => $turn->mode === AssistantMode::Watcher && $turn->subjectType === 'job');
+    $wakeRequested = fn () => CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('source_ref', InvoiceOverdueCues::sourceRef($invoice))->value('wake_requested_at'));
+    expect($wakeRequested())->toBeNull();
 
     test()->travelTo(Appointments::at('2026-11-20 07:00'));
     test()->artisan('assistant:cues')->assertSuccessful();
+    expect($wakeRequested())->not->toBeNull();
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $turn) => $turn->mode === AssistantMode::Watcher && $turn->subjectType === 'job' && $turn->subjectId === $this->job);
     $items = Dossiers::of($this->company, 'job', $this->job, Appointments::at('2026-11-20 07:00'))['open_items'][DocumentItems::NAME] ?? [];
 

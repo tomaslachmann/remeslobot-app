@@ -54,9 +54,9 @@ final readonly class InvoiceOverdueCues implements Consumer
         if (! $event->is(DocumentIssued::class)) {
             return;
         }
-        $document = Document::query()->find($event->aggregateId);
-        $subject = $document === null ? null : self::subject($document);
-        if ($subject === null || $document === null || $document->due_date === null || $this->types->get($document->doc_type)->corrects() !== null) {
+        $document = Document::query()->findOrFail($event->aggregateId);
+        $subject = self::subject($document);
+        if ($subject === null || $document->due_date === null || $this->types->get($document->doc_type)->corrects() !== null) {
             return;
         }
         if (DocumentBilling::outstanding($document) <= 0) {

@@ -30,6 +30,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     dropped: () => socket.listener?.onClose(),
   };
   const signing = { current: noSigner };
+  /** Odkazy, které telefon nabídl ke sdílení; test selhání sdílení si podstrčí vlastní `share` do `links.share`. */
+  const links = { shared: [] as string[], share: async (url: string) => void links.shared.push(url) };
   /** PDF, která telefon otevřel; test selhání náhledu si podstrčí vlastní `show` do `pdfs.show`. */
   const pdfs = { shown: [] as { fileName: string; bytes: Uint8Array }[], show: async (fileName: string, bytes: Uint8Array) => void pdfs.shown.push({ fileName, bytes }) };
   const signer: DeviceSigner = {
@@ -49,6 +51,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     signer,
     signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, newUuid),
     pdfViewer: { show: (fileName, bytes) => pdfs.show(fileName, bytes) },
+    linkSharer: { share: (url) => links.share(url) },
     openConversationSocket: (companyId, listener) => {
       socket.companies.push(companyId);
       socket.listener = listener;
@@ -60,5 +63,5 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     },
   };
 
-  return { server, store, services, socket, signing, pdfs };
+  return { server, store, services, socket, signing, pdfs, links };
 }

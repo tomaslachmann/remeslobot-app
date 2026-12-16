@@ -54,6 +54,8 @@ use Tests\TestCase;
  * | firma, ve které uživatel není | 404 |
  * | zákazník bez místnosti i bez kontaktu | 200, nic se neposílá |
  * | zakázka skončila před víc než 90 dny | 422 `portal_link_expired`, odkaz nevznikne |
+ * | týž klíč pro doklad jiné zakázky | 422 `idempotency_key_reused`, odkaz nevznikne |
+ * | odkaz na člověka s otiskem z vyřazeného klíče | 422 `portal_link_unavailable`, ne text o zakázce |
  */
 
 uses(CleanDatabase::class);
@@ -218,4 +220,41 @@ it('nabídka jiné firmy je 404', function () {
     expect(Quotes::run($other, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
     sharedPortalLink($this, $quote)->assertNotFound();
+});
+
+it('týž klíč pro doklad jiné zakázky je 422 idempotency_key_reused a druhý odkaz nevznikne', function () {
+    $key = (string) Str::uuid7();
+    sharedPortalLink($this, CreditNotes::invoice($this->company), $key)->assertOk();
+
+    $response = sharedPortalLink($this, CreditNotes::invoice($this->company), $key)->assertUnprocessable();
+
+    expect($response->json('code'))->toBe('idempotency_key_reused')->and(sharedPortalLinkCount($this->company))->toBe(1);
+});
+
+it('podepsaný protokol jiné firmy je 404', function () {
+    $own = ['company' => $this->company, 'tradesman' => $this->tradesman];
+    ['company' => $otherId, 'user' => $otherUser] = CompanyDetailsApi::owner($this);
+    $this->company = Companies::find($otherId);
+    $this->tradesman = Actor::tradesman($otherId, (string) $otherUser->id);
+    $foreign = sharedPortalProtocol($this, DocumentDrafts::job($this->company));
+    ['company' => $this->company, 'tradesman' => $this->tradesman] = $own;
+
+    sharedPortalLink($this, $foreign)->assertNotFound();
+
+    expect(sharedPortalLinkCount($this->company))->toBe(0);
+});
+
+it('odkaz na člověka s otiskem z vyřazeného klíče je 422 portal_link_unavailable, ne text o zakázce', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $customer = (string) Jobs::load($this->company, (string) DocumentDrafts::load($this->company, $invoice)->job_id)->customer_person_id;
+    PersonDocuments::move($this->company, $invoice, $customer);
+    config(['portal.link_key' => str_repeat('a', 32), 'portal.previous_link_keys' => []]);
+    sharedPortalLink($this, $invoice)->assertOk();
+    config(['portal.link_key' => str_repeat('b', 32)]);
+
+    $response = sharedPortalLink($this, $invoice)->assertUnprocessable();
+
+    expect($response->json('code'))->toBe('portal_link_unavailable')
+        ->and($response->json('message'))->toBe('Odkaz do portálu teď vydat nejde.')
+        ->and(sharedPortalLinkCount($this->company))->toBe(1);
 });

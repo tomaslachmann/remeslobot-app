@@ -25,7 +25,7 @@ final class PortalLinkController extends Controller
      *
      * Opakování se stejným `Idempotency-Key` vrátí týž odkaz. Doklad jiné firmy, neexistující doklad, koncept,
      * neodeslaná nabídka i nepodepsaný protokol jsou stejné 404. Zakázka skončená před víc než 90 dny je 422
-     * `portal_link_expired`. Adresa nese přístup k dokladu: neukládá se a odpověď se necachuje.
+     * `portal_link_expired`; odkaz na člověka, který teď vydat nejde, je 422 `portal_link_unavailable`. Adresa nese přístup k dokladu: neukládá se a odpověď se necachuje.
      *
      * @throws Rejection|NotFoundHttpException
      */

@@ -6,10 +6,6 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
-use App\Domain\Rooms\Outbound\AiDisclosure;
-use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
-use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
-use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -18,18 +14,12 @@ use App\Support\Tenancy\CompanyContext;
  * (`write_customer`) model píše celý i s pozdravem, takže musí vědět, kdy před něj kód přidá oznámení AI, stejnou větou
  * jako odpověď v rozhovoru ({@see OpeningBrief}). Místnost je ta, kam zpráva půjde: místnost ze složky subjektu, jinak
  * místnost zákazníka. Člověk, který místnost ještě nemá (vznikne až ve volání nástroje, `TemplateDraft::reachableFocus()`,
- * #1936), nikdy nepsal ani nic nedostal: představení je dlužné vždy a s firmou, když mu jde napsat. Jinak je kanál ten,
- * kterým zahajovaná zpráva odejde ({@see InitiatedChannel}), o oznámení platí totéž pravidlo jako při převzetí
- * ({@see AiDisclosure::owedIn()}) a jeho text je týž ({@see FirstContact::opening()}).
+ * #1936), dostane větu pro člověka bez místnosti ({@see OpeningBrief::ofPerson()}); jinak rozhodne pravidlo pro místnost,
+ * sdílené s tahem řemeslníka ({@see OpeningBrief::ofRoom()}).
  */
 final readonly class WatcherOpening
 {
-    public function __construct(
-        private TemplateDraft $drafts,
-        private PersonContact $contact,
-        private InitiatedChannel $channel,
-        private FirstContact $firstContact,
-    ) {}
+    public function __construct(private TemplateDraft $drafts) {}
 
     /** Věta o představení pro tah `$turn`; `null`, když subjekt nemá zákazníka nebo zprávu představení nezačne. */
     public function of(AssistantTurn $turn): ?string
@@ -38,19 +28,11 @@ final readonly class WatcherOpening
             $focus = $this->drafts->focus($turn->companyId, $turn->subjectType, $turn->subjectId);
             $person = $focus['person_id'] ?? null;
             $room = $focus['room_id'] ?? ($person === null ? null : RoomCustomer::roomIdOfPerson($person));
+            if ($room !== null) {
+                return OpeningBrief::ofRoom($turn->companyId, $room);
+            }
 
-            return OpeningBrief::of($this->owed($person, $room) ? $this->firstContact->opening($turn->companyId, $room) : null);
+            return $person === null ? null : OpeningBrief::ofPerson($turn->companyId, $person);
         });
-    }
-
-    /** Začne zprávu člověku `$person` do místnosti `$room` představení? */
-    private function owed(?string $person, ?string $room): bool
-    {
-        if ($room === null) {
-            return $person !== null && $this->contact->offer($person)->replyChannel !== null;
-        }
-        $channel = $this->channel->of($room);
-
-        return $channel !== null && AiDisclosure::owedIn($room, $channel);
     }
 }

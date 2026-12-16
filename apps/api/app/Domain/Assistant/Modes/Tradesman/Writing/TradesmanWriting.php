@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Tradesman\Writing;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\PendingNotice;
+use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\ReachableRoom;
+use LogicException;
+
+/**
+ * Bára píše zákazníkovi z rozhovoru s řemeslníkem (#1997): doptání nebo vzkaz na jeho pokyn svými slovy, pod dohodou
+ * o zprávách (zakladatel 13. 12. 2026: „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“). Příjemce
+ * je z databáze jako u karty se zněním ({@see CustomerRecipient}: `room_id`, `person_id`, číslo nebo celé jméno); kdo
+ * ještě nenapsal, dostane místnost na zapsaný kontakt ({@see ReachableRoom::open()}).
+ *
+ * Původ podle pokynu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“; jak to model řekne, rozhodl
+ * orchestrátor 16. 12. 2026): s `on_instruction` (řemeslník to v rozhovoru výslovně řekl) jde zpráva s původem
+ * `tradesman`, odejde hned, bez tichých hodin a mimo strop zahajovaných zpráv; bez něj jde jako zpráva z vlastní iniciativy
+ * s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“
+ * platí vždy. Pojistky čte {@see TradesmanStops}.
+ *
+ * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
+ * navíc nevzniká. Každé odmítnutí vede na kartu se zněním ({@see DraftCustomerMessageTool}), kterou řemeslník schválí.
+ */
+final readonly class TradesmanWriting implements CustomerWriting
+{
+    /** Pole, kterým model řekne, že zprávu píše na výslovný pokyn řemeslníka v tomhle rozhovoru. */
+    public const string ON_INSTRUCTION = 'on_instruction';
+
+    /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš nebo se ho na něco zeptáš („ozvi se mu, ať pošle fotky“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message.';
+
+    public const string ON_INSTRUCTION_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když ti v tomhle rozhovoru výslovně řekl, ať zákazníkovi napíšeš nebo se ho zeptáš: zpráva odejde hned i večer. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
+
+    public const string SENT = 'Zpráva je zařazená a zákazníkovi odejde hned. Pokračuj a v odpovědi řemeslníkovi krátce řekni, co jsi zákazníkovi napsala nebo na co ses ho zeptala.';
+
+    public const string ASK_FIRST = 'Podle dohody s řemeslníkem se ho na zprávu zákazníkovi nejdřív ptáš: sama ji neposíláš, nic neodešlo. Připrav ji na kartu se zněním (draft_customer_message), ať ji schválí.';
+
+    public const string NO_AGREEMENT = 'Na vlastní zprávy zákazníkům s řemeslníkem nemáš dohodu: sama ji neposíláš, nic neodešlo. Připrav ji na kartu se zněním (draft_customer_message), ať ji schválí.';
+
+    public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“): sama mu nepíšeš, nic neodešlo. Co mu chce vzkázat, připrav na kartu se zněním (draft_customer_message).';
+
+    public const string REFUSED = 'Zákazník nechce, abys mu sama psala, nic neodešlo. Když mu řemeslník chce něco vzkázat, připrav to na kartu se zněním (draft_customer_message), ať to schválí.';
+
+    public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Když mu chce něco vzkázat, připrav to na kartu se zněním (draft_customer_message), ať to schválí.';
+
+    public const string QUIET = 'Teď je mimo okno zpráv a zpráva z tvé vlastní iniciativy by čekala do rána, nic neodešlo. Když ji řemeslník chce poslat hned, připrav ji na kartu se zněním (draft_customer_message), ať ji schválí; jinak počkej na ráno.';
+
+    public const string CAP = 'Tomuhle zákazníkovi dnes z tvé vlastní iniciativy odešel už denní strop zpráv, další dnes neodejde, nic neodešlo. Když mu ji řemeslník chce poslat, připrav ji na kartu se zněním (draft_customer_message), ať ji schválí; jinak počkej na zítřek.';
+
+    /** `%s` místnost a věta o představení ({@see TradesmanStops::opening()}). */
+    public const string OPENING = 'Nic neodešlo: zákazníkovi z místnosti %s píšeš poprvé. %s Pošli zprávu znovu takhle.';
+
+    public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
+
+    public const string AFTER_CANDIDATES = 'Nic neodešlo. Sedí-li jeho věta na jediného kandidáta, pošli to znovu s jeho person_id. Když je jich víc nebo věta nesedí, zeptej se řemeslníka, koho myslí.';
+
+    public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
+
+    public const string ROOM_NOBODY = 'Nic neodešlo: room_id neurčuje žádného zákazníka firmy. Urči ho jinak (person_id, číslo nebo celé jméno), nebo se zeptej řemeslníka, koho myslí.';
+
+    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat, nic neodešlo. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
+
+    /** `%s` je důvod odchozích zpráv. */
+    public const string NOT_SENT = 'Zpráva zákazníkovi neodešla: %s Řekni to řemeslníkovi; když to má zákazník dostat, připrav to na kartu se zněním (draft_customer_message).';
+
+    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `draft_customer_message`). */
+    private const int CANDIDATES = 5;
+
+    /** Text ke každému kódu odmítnutí pojistek a dohody o zprávách. */
+    private const array REFUSALS = [
+        TradesmanStops::REFUSED => self::REFUSED,
+        TradesmanStops::NEVER => self::NEVER,
+        TradesmanStops::QUIET => self::QUIET,
+        TradesmanStops::CAP => self::CAP,
+        OwnTextAgreement::ASKS => self::ASK_FIRST,
+        OwnTextAgreement::UNAGREED => self::NO_AGREEMENT,
+    ];
+
+    public function __construct(private TradesmanStops $stops) {}
+
+    public function name(): string
+    {
+        return AssistantMode::Tradesman->value;
+    }
+
+    public function brief(): string
+    {
+        return self::BRIEF;
+    }
+
+    public function fields(): array
+    {
+        return [...DraftCustomerMessageTool::recipientFields(), self::ON_INSTRUCTION => ['type' => 'boolean', 'description' => self::ON_INSTRUCTION_DESCRIPTION]];
+    }
+
+    public function channel(): string
+    {
+        return InstructedMessageChannel::NAME;
+    }
+
+    /** Zákazníka určí až volání ({@see target()}); tah řemeslníka zákazníka nemá. */
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    /** Strop je na zákazníka, ne na tah: hlídá ho {@see refusal()}, až je příjemce známý. */
+    public function already(ToolRun $run): ?ToolOutcome
+    {
+        return null;
+    }
+
+    public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
+    {
+        $found = CustomerRecipient::of($call, self::CANDIDATES, self::CONFLICT);
+        if ($found instanceof ToolOutcome) {
+            return $found;
+        }
+        [$person, $candidates] = $found;
+        if ($person === null) {
+            // Místnost bez člověka (cizí, neexistující, skryté číslo) nikoho neurčuje; jinak nikdo nebo kandidáti podle jména.
+            return isset($call->input['room_id'])
+                ? ToolOutcome::error(self::ROOM_NOBODY)
+                : PersonTargets::unresolved(WriteCustomerTool::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
+        }
+        $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
+
+        return $room === null
+            ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person]))
+            : ['room_id' => $room, 'person_id' => $person->id, 'job_id' => null];
+    }
+
+    public function noChannel(): string
+    {
+        return self::UNREACHABLE;
+    }
+
+    /**
+     * Druhá zpráva témuž zákazníkovi v tahu, „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“, bez pokynu tiché hodiny
+     * a strop, dohoda o zprávách a nakonec představení při prvním kontaktu. Každé odmítnutí má cestu na kartu se zněním
+     * místo otázky řemeslníkovi: s ním Bára právě mluví.
+     */
+    public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
+    {
+        $room = $target['room_id'];
+        if ($this->stops->handedTo($run, $room)) {
+            return self::ALREADY;
+        }
+        if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
+            return self::SILENT;
+        }
+        $code = $this->stops->forbidden($room, $topic)
+            ?? ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room))
+            ?? app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic);
+
+        return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+    }
+
+    public function origin(ToolCall $call): InitiatedBy
+    {
+        return ($call->input[self::ON_INSTRUCTION] ?? false) === true ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
+    }
+
+    public function notSent(): string
+    {
+        return self::NOT_SENT;
+    }
+
+    public function queued(): string
+    {
+        return self::SENT;
+    }
+
+    public function endsTurn(): bool
+    {
+        return false;
+    }
+
+    /** Co napsala, řekne Bára řemeslníkovi v odpovědi; oznámení navíc nevzniká. */
+    public function notice(ToolCall $call, ToolRun $run, ?string $topic): ?PendingNotice
+    {
+        return null;
+    }
+}

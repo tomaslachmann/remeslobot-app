@@ -47,6 +47,7 @@ use Tests\Support\Proposals;
  * | „poslal 15 000“ při zbytku 12 400 | karta nevznikne, rada zeptat se zpět |
  * | karta platby z rozhovoru už čeká | druhá nevznikne |
  * | totéž volání z téže odpovědi dvakrát | jedna karta, druhé volání dostane její text |
+ * | z téže odpovědi jiná částka, karta už čeká | druhá nevznikne, rada „už čeká“ s částkou čekající karty |
  * | otázka bez odpovědi | odmítnuto třídou rizika, karta nevznikne |
  * | provedení bez karty | nic se nezapíše |
  *
@@ -184,6 +185,16 @@ it('totéž volání z téže odpovědi dvakrát: jedna karta, druhé volání d
 
     expect($cards)->toHaveCount(1)
         ->and(paymentAnswerResult($model, 1))->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
+});
+
+it('z téže odpovědi jiná částka, když karta platby už čeká: druhá nevznikne a výsledek nenese text cizí karty', function () {
+    $question = paymentQuestion($this->company, $this->job);
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 500000), paymentOnAnswer($this->job, $question, 300000, 'call_pay_other'), ReplyTurns::silent()]);
+
+    expect(paymentAnswerCards($this->company))->toHaveCount(1)
+        ->and(paymentAnswerResult($model, 1))->toBe([sprintf(PendingPayments::WAITING_ON_ANSWER, $this->number, SpokenAmount::of(500000)), true]);
 });
 
 it('otázka bez odpovědi: karta platby nevznikne, odmítne to třída rizika', function () {

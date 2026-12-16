@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
@@ -68,9 +69,16 @@ final readonly class InvoiceCards
     /** Karta bez kanálu, zákazník řekl „nepište mi“ (#277): souhlas fakturu jen vystaví. TODO(#746): změna textu pro model bez evalu. */
     public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se faktura po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
+    /**
+     * Karta bez kanálu, zákazník kontakt má, ale teď na něj psát nejde (#2035): souhlas fakturu jen vystaví a odkaz pošle
+     * řemeslník sám ({@see PortalLinkSharing}). TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string UNREACHABLE = ' Zákazník kontakt má, ale teď na něj fakturu poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
+
     /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
+        PortalMessageOutcome::UNREACHABLE => self::UNREACHABLE,
     ];
 
     /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */

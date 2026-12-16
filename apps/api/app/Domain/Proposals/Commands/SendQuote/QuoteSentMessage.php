@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\SendQuote;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -27,6 +28,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 
 /**
  * Zpráva zákazníkovi s odkazem na nabídku, kterou karta „Poslat nabídku?“ právě odeslala (#1530, story Nabídka #47):
@@ -50,6 +52,7 @@ final readonly class QuoteSentMessage
     /** Konec textu karty bez kanálu podle kódu `preview.unsent`. */
     private const array TEXTS_UNSENT = [
         PortalMessageOutcome::NO_CONTACT => '? Odkaz na ni zákazníkovi nemám kudy poslat.',
+        PortalMessageOutcome::UNREACHABLE => '? Odkaz na ni zákazníkovi teď'.PortalLinkSharing::CANNOT_SEND,
         PortalMessageOutcome::CUSTOMER_REFUSED => '? Zákazník řekl, ať mu nepíšeme, takže mu odkaz na ni nepošlu.',
     ];
 
@@ -63,6 +66,7 @@ final readonly class QuoteSentMessage
     private const array UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Odkaz na ni zákazníkovi neodešel: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Odkaz na ni zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
+        PortalMessageOutcome::UNREACHABLE => ' Odkaz na ni zákazníkovi neodešel'.PortalLinkSharing::NOT_SENT,
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Odkaz na ni zákazníkovi neodešel: kanálem z karty mu ho teď doručit nejde.',
         PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Odkaz na ni zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.',
         OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
@@ -159,6 +163,17 @@ final readonly class QuoteSentMessage
     public static function key(string $revisionId): string
     {
         return "quote:{$revisionId}:sent_message";
+    }
+
+    /**
+     * ID odeslané verze z klíče zprávy `$key` ({@see self::key()}; tvar klíče zná jen tahle třída, jako
+     * `IssuedMessageKey::documentId()`); `null`, když klíč není klíčem zprávy o odeslané nabídce. Pro přílohu e-mailu (#2036).
+     */
+    public static function revisionId(string $key): ?string
+    {
+        $parts = explode(':', $key);
+
+        return count($parts) === 3 && Str::isUuid($parts[1]) && self::key($parts[1]) === $key ? $parts[1] : null;
     }
 
     /**

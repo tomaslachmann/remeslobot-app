@@ -2,6 +2,7 @@
 
 namespace App\Domain\HandoverProtocols\Messages;
 
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -28,6 +29,7 @@ final readonly class UnsentHandoverNotice
         PortalMessageOutcome::CUSTOMER_REFUSED => 'Podepsaný předávací protokol zákazníkovi neodešel: řekl, ať mu nepíšeme.',
         ClaimMessage::CONTACT_REFUSED => 'Podepsaný předávací protokol zákazníkovi neodešel: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => 'Podepsaný předávací protokol zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
+        PortalMessageOutcome::UNREACHABLE => 'Podepsaný předávací protokol zákazníkovi neodešel'.PortalLinkSharing::NOT_SENT,
         ClaimMessage::AGREEMENT_FORBIDS => 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu sama nepíšu.',
         ClaimMessage::SILENT_MODE => 'Podepsaný předávací protokol zákazníkovi neodešel: je v režimu „mluvím jen já“.',
         ClaimMessage::INITIATION_CLOSED => 'Podepsaný předávací protokol zákazníkovi neodešel: psát zákazníkům sama mám vypnuté.',

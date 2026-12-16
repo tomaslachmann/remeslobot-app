@@ -16,6 +16,8 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Customer\DocumentCustomer;
@@ -34,8 +36,9 @@ use App\Support\Tenancy\CompanyContext;
  * vystavenou fakturou nebo dobropisem. Zákazníkovi nic neodejde bez souhlasu; souhlas pošle touž šablonu s odkazem do
  * portálu jako vystavení. Kanál na přání ověří {@see ChannelWish} proti kanálům, kterými jde zákazníkovi dokladu teď
  * psát (`PersonContact::offer()`); bez přání jde výchozím kanálem zákazníka (`PortalMessages::defaultChannel()`),
- * i na zapsaný kontakt bez místnosti. Kanál, který nejde, zákazník bez kontaktu nebo se zákazem kontaktu: karta nevznikne
- * a Bára dostane, co dál (zeptat se na adresu, nabídnout kanál, který jde). Adresu model nedodává: nový kontakt jde jen
+ * i na zapsaný kontakt bez místnosti. Kanál, který nejde, zákazník bez kontaktu, s kontaktem, na který teď nejde psát
+ * (#2035), nebo se zákazem kontaktu: karta nevznikne a Bára dostane, co dál (zeptat se na adresu, nabídnout kanál,
+ * který jde, odkázat na Sdílet v aplikaci). Adresu model nedodává: nový kontakt jde jen
  * přes zápis člověka.
  *
  * Na jeden doklad čeká nejvýš jedna karta: nová s jiným kanálem nahradí čekající (`REPLACING document_id`,
@@ -75,6 +78,14 @@ final readonly class ResendDocumentTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_CONTACT = self::NOT_PROPOSED.'zákazník nemá kontakt, kudy mu doklad poslat. Zeptej se řemeslníka na jeho telefon nebo e-mail a zapiš ho přes record_person; pak zavolej resend_document znovu.';
+
+    /** Zákazník kontakt má, ale teď na něj psát nejde (#2035). TODO(#746): změna textu pro model bez evalu. */
+    public const string UNREACHABLE = self::NOT_PROPOSED.'zákazník kontakt má, ale teď na něj doklad poslat nejde. Řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
+
+    /** Proč karta bez kanálu nevznikla, podle kódu {@see PortalMessages::unsentReason()}; jiný kód je {@see self::NO_CONTACT}. */
+    private const array UNSENT = [
+        PortalMessageOutcome::UNREACHABLE => self::UNREACHABLE,
+    ];
 
     /** Co dál, když kanál na přání nejde ({@see ChannelWish::refusal()}). TODO(#746): změna textu pro model bez evalu. */
     public const string OTHER_CHANNEL = 'Karta nevznikla. Zeptej se řemeslníka na adresu a zapiš ji přes record_person, nebo mu nabídni kanál, který jde; pak zavolej resend_document znovu.';
@@ -157,9 +168,10 @@ final readonly class ResendDocumentTool implements TurnTool
         if ($refusal !== null) {
             return new ToolOutcome($refusal);
         }
-        $channel = ChannelWish::of($call) ?? app(PortalMessages::class)->defaultChannel($recipient);
+        $messages = app(PortalMessages::class);
+        $channel = ChannelWish::of($call) ?? $messages->defaultChannel($recipient);
         if ($channel === null) {
-            return new ToolOutcome(self::NO_CONTACT);
+            return new ToolOutcome(self::UNSENT[$messages->unsentReason($recipient)] ?? self::NO_CONTACT);
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $input = ['document_id' => $document->id, ChannelWish::FIELD => $channel, 'preview' => $this->command->previewOf($document)];

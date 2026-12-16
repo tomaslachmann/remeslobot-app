@@ -3,6 +3,7 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
+use App\Domain\Email\EmailAttachment;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Email\Ses\Status\SesEvent;
 use App\Domain\Rooms\Channels\DispatchResult;
@@ -34,6 +35,8 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | SES přijme (200 s MessageId) | `sent`, poskytovatel `ses`, ID zprávy SES; tělo s konfigurační sadou, štítky `SesEvent::tags()` a předmětem |
+ * | e-mail s přílohou (#2036) | `Simple.Attachments`: obsah v base64, jméno, typ, příloha (ne vložená); bez přílohy pole chybí |
+ * | e-mail s přílohou odmítnutý 4xx | táž zpráva jednou znovu bez přílohy, varování v logu; 5xx a 429 nic znovu |
  * | odmítnutí 4xx | `failed` s kódem důvodu podle kódu chyby SES, jinak podle stavu |
  * | 429, 5xx, 200 bez MessageId | `unknown`, jeden požadavek, nic znovu |
  * | výpadek spojení nebo časový strop (i během těla odpovědi 200), tělo 200 není JSON | `unknown`, bez výjimky |
@@ -126,6 +129,49 @@ it('SES přijme: odesláno s ID zprávy SES; SESv2 SendEmail s konfigurační sa
             'ConfigurationSetName' => 'remeslobot-events',
         ]);
 });
+
+it('příloha (#2036): v jednoduché zprávě jako `Attachments` s obsahem v base64, jménem a typem', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
+    $pdf = new EmailAttachment('Nabídka – Koupelna Nováková.pdf', 'application/pdf', "%PDF-1.7\n\x00\xFF");
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Nabídka', 'Text', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', [$pdf]));
+
+    expect($result)->status->toBe(OutboundStatus::Sent)
+        ->and($requests[0]['body']['Content']['Simple']['Attachments'])->toBe([[
+            'RawContent' => base64_encode("%PDF-1.7\n\x00\xFF"),
+            'ContentDisposition' => 'ATTACHMENT',
+            'FileName' => 'Nabídka – Koupelna Nováková.pdf',
+            'ContentTransferEncoding' => 'BASE64',
+            'ContentType' => 'application/pdf',
+        ]]);
+});
+
+it('SES odmítne e-mail s přílohou (4xx): táž zpráva odejde jednou znovu bez přílohy, v logu varování', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([sesSenderError(400, 'BadRequestException'), new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
+    $logged = sesSenderLogged();
+    $pdf = new EmailAttachment('Nabídka – Koupelna Nováková.pdf', 'application/pdf', '%PDF-1.7');
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Nabídka', 'Text s odkazem', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', [$pdf]));
+
+    expect($result)->status->toBe(OutboundStatus::Sent)->providerMessageId->toBe('0107019abc-ses')
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[0]['body']['Content']['Simple'])->toHaveKey('Attachments')
+        ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Attachments')
+        ->and($requests[1]['body']['Content']['Simple']['Body']['Text']['Data'])->toBe('Text s odkazem')
+        ->and(implode("\n", $logged->getArrayCopy()))->toContain('odchází znovu bez ní');
+});
+
+it('e-mail s přílohou, výsledek se neví (5xx, 429): znovu se nic neposílá', function (int $status) {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([sesSenderError($status, null)], $requests));
+    $pdf = new EmailAttachment('Nabídka.pdf', 'application/pdf', '%PDF-1.7');
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Nabídka', 'Text', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', [$pdf]));
+
+    expect($result)->status->toBe(OutboundStatus::Unknown)->and($requests)->toHaveCount(1);
+})->with([500, 429]);
 
 it('odmítnutí 4xx: nedoručeno s kódem důvodu; v logu stav a kód chyby, ne adresa, text ani klíč', function (int $status, ?string $code, string $reason) {
     $requests = new ArrayObject;

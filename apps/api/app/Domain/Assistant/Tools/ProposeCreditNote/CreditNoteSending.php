@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeCreditNote;
 
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -27,9 +28,13 @@ final class CreditNoteSending
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se dobropis po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
+    /** Zákazník kontakt má, ale teď na něj psát nejde (#2035, {@see PortalLinkSharing}). TODO(#746): změna textu pro model bez evalu. */
+    public const string UNREACHABLE = ' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
+
     /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
+        PortalMessageOutcome::UNREACHABLE => self::UNREACHABLE,
     ];
 
     /**

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\SendQuote;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -51,6 +52,7 @@ final readonly class QuoteSentMessage
     /** Konec textu karty bez kanálu podle kódu `preview.unsent`. */
     private const array TEXTS_UNSENT = [
         PortalMessageOutcome::NO_CONTACT => '? Odkaz na ni zákazníkovi nemám kudy poslat.',
+        PortalMessageOutcome::UNREACHABLE => '? Odkaz na ni zákazníkovi teď'.PortalLinkSharing::CANNOT_SEND,
         PortalMessageOutcome::CUSTOMER_REFUSED => '? Zákazník řekl, ať mu nepíšeme, takže mu odkaz na ni nepošlu.',
     ];
 
@@ -64,6 +66,7 @@ final readonly class QuoteSentMessage
     private const array UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Odkaz na ni zákazníkovi neodešel: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Odkaz na ni zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
+        PortalMessageOutcome::UNREACHABLE => ' Odkaz na ni zákazníkovi neodešel'.PortalLinkSharing::NOT_SENT,
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Odkaz na ni zákazníkovi neodešel: kanálem z karty mu ho teď doručit nejde.',
         PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Odkaz na ni zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.',
         OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',

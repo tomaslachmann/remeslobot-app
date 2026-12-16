@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\CustomerPortal\Messages\Actions\RecordUnsentMessage;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -14,6 +15,7 @@ use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
@@ -70,12 +72,17 @@ final readonly class PortalMessages
     }
 
     /**
-     * Proč zpráva zákazníkovi `$recipient` bez kanálu neodejde: řekl „nepište mi“, jinak nemá kontakt
-     * ({@see PortalMessageOutcome}). Čte ve firmě z kontextu volajícího.
+     * Proč zpráva zákazníkovi `$recipient` bez kanálu neodejde: řekl „nepište mi“, jinak nemá žádný kontakt, nebo ho má,
+     * ale teď na něj nejde psát ({@see ReachableRoom::refusalOf()}, #2035; {@see PortalMessageOutcome}). Čte ve firmě
+     * z kontextu volajícího.
      */
     public function unsentReason(PortalMessageRecipient $recipient): string
     {
-        return RoomCustomer::personRefused($recipient->personId) ? PortalMessageOutcome::CUSTOMER_REFUSED : PortalMessageOutcome::NO_CONTACT;
+        if (RoomCustomer::personRefused($recipient->personId)) {
+            return PortalMessageOutcome::CUSTOMER_REFUSED;
+        }
+
+        return PortalMessageOutcome::OF_PERSON_REFUSAL[ReachableRoom::refusalOf(Person::query()->with('identifiers')->find($recipient->personId))];
     }
 
     /**

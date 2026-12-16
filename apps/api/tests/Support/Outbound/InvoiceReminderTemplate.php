@@ -10,8 +10,8 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
- * Upomínka na fakturu jen pro testy dohody „nikdy nezahajuj“ (#260): šablona s tématem peněz, kterou zatím žádná
- * skutečná šablona nemá. Tvrzení nevyžaduje; registruje ji test.
+ * Zahajovaná šablona s tématem peněz jen pro testy dohody „nikdy nezahajuj“ (#260): bez tvrzení, takže test
+ * nepotřebuje vystavenou fakturu jako skutečná připomínka platby (`Documents\Messages\Reminder`, #53). Registruje ji test.
  */
 final readonly class InvoiceReminderTemplate extends MessageTemplate
 {

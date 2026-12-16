@@ -78,7 +78,8 @@ use Tests\Support\Rules;
  * `CustomerStop::agreementTopic()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
  * Výklad: tabulka jmenuje `ask_tradesman`; ten je
  * jen v rozhovoru se zákazníkem, otázka řemeslníkovi z myšlení je `ask_for_decision`. Upomínka na hranici je testovací
- * šablona v oblasti zpráv (`ReminderTemplate`, TODO(#53)). „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý
+ * šablona v oblasti zpráv bez tvrzení (`ReminderTemplate`); skutečnou připomínku faktury (#53) se zákazem peněz hlídá
+ * `WatcherInvoiceReminderTest`. „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý
  * 3. 11. 2026 10:00 (odchozí zprávy).
  */
 

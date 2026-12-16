@@ -2,14 +2,17 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
+use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Events\CueSubject;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,6 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Outbound;
-use Tests\Support\Outbound\InvoiceReminderTemplate;
 
 /*
  * Otevřené doklady ve složce zakázky, člověka a firmy (#1517, story #1516): Bára ví, co je k úhradě a po splatnosti, kolik
@@ -123,16 +125,15 @@ it('po splatnosti 3 dny s částečnou platbou: zbývá 7 400, dní po splatnost
         ->and(dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-20 00:30')[0] ?? [])->toMatchArray(['billing_state' => 'overdue', 'days_overdue' => 1]);
 });
 
-it('odeslaná připomínka k dokladu je u něj s dnem a šablonou; stažená zpráva ani zpráva bez tvrzení dokladu ne', function () {
-    app()->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
+it('odeslaná připomínka k dokladu je u něj s dnem a šablonou; stažená ani zpráva šablonou připomínky bez klíče dokladu ne', function () {
     $invoice = dossierDocumentIssued($this->company, $this->job, 1240000);
     $room = CreditNotes::room($this->company, $invoice);
-    $claims = json_encode([['kind' => DocumentReminders::CLAIM_KIND, 'document_id' => strtolower($invoice)]], JSON_THROW_ON_ERROR);
-    $send = fn () => Outbound::queued($this->company, Outbound::send($this->company, $room, new InvoiceReminderTemplate, InitiatedBy::Assistant));
-    $sent = $send();
-    Dossiers::patchMessage($sent->id, ['status' => 'sent', 'local_date' => '2026-11-20', 'claims' => $claims]);
-    Dossiers::patchMessage($send()->id, ['status' => 'withdrawn', 'claims' => $claims]);
-    Dossiers::patchMessage($send()->id, ['status' => 'sent']);
+    $reminder = CompanyContext::run($this->company->id, fn () => app(MessageTemplates::class)->render(InvoiceReminderTemplate::NAME, RemindableInvoice::claim(RemindableInvoice::find($invoice), LocalDate::fromString('2026-11-05'))));
+    $send = fn (string $key) => Outbound::queued($this->company, Outbound::send($this->company, $room, $reminder, InitiatedBy::Assistant, key: $key));
+    $sent = $send(ReminderMessageKey::of('test:sent', $invoice));
+    Dossiers::patchMessage($sent->id, ['status' => 'sent', 'local_date' => '2026-11-20']);
+    Dossiers::patchMessage($send(ReminderMessageKey::of('test:withdrawn', $invoice))->id, ['status' => 'withdrawn']);
+    Dossiers::patchMessage($send('test:other')->id, ['status' => 'sent']);
 
     $item = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-22 08:00')[0] ?? [];
 

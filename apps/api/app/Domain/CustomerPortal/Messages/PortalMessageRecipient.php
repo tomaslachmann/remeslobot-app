@@ -5,6 +5,7 @@ namespace App\Domain\CustomerPortal\Messages;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Jobs\JobCustomer;
 
 /**
  * Komu a k čemu zpráva s odkazem do portálu jde ({@see PortalMessages}, #277 a #1530): zakázka, ke které odkaz vydá
@@ -25,5 +26,14 @@ final readonly class PortalMessageRecipient
     public static function ofDocument(Document $document): self
     {
         return new self($document->job_id, DocumentCustomer::of($document), $document->id);
+    }
+
+    /**
+     * Zákazník zakázky `$jobId` ({@see JobCustomer}) a odkaz její zakázky, pro záznam zakázky `$recordId` (nabídka,
+     * podepsaný předávací protokol). Čte ve firmě z kontextu volajícího.
+     */
+    public static function ofJob(string $jobId, string $recordId): self
+    {
+        return new self($jobId, JobCustomer::of($jobId), $recordId);
     }
 }

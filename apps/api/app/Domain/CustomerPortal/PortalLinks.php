@@ -17,6 +17,7 @@ use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -84,18 +85,40 @@ final readonly class PortalLinks
 
     /**
      * Adresa odkazu `$linkId` vydaného {@see self::issueLinked()} pro zprávu místnosti `$roomId` firmy `$companyId`,
-     * nebo `null`, když by zákazník dostal mrtvý nebo cizí odkaz: odkaz neplatí ({@see self::open()}: odvolaný,
-     * prošlý, příjemce už k zakázce nepatří), patří jiné firmě nebo jinému člověku než zákazníkovi místnosti, nebo
-     * ho nesloží žádný platný klíč (otisk z doby vydání). Skládá ji jen odeslání zprávy a výloha; nezapisuje se.
+     * nebo `null`, když by zákazník dostal mrtvý nebo cizí odkaz: odkaz neplatí nebo ho nesloží žádný platný klíč
+     * ({@see self::url()}), nebo patří jinému člověku než zákazníkovi místnosti. Skládá ji jen odeslání zprávy
+     * a výloha; nezapisuje se.
      */
     public function messageUrl(string $companyId, string $linkId, string $roomId): ?string
     {
-        // Pod RLS firmy zprávy: odkaz jiné firmy tu není vidět.
-        return CompanyContext::run($companyId, function () use ($linkId, $roomId): ?string {
+        return $this->composed($companyId, $linkId, fn (PortalLink $link): bool => RoomCustomer::roomIdOfPerson($link->person_id) === $roomId);
+    }
+
+    /**
+     * Adresa odkazu `$linkId` vydaného {@see self::issueLinked()} ve firmě `$companyId` bez ohledu na místnost (odkaz,
+     * který řemeslník pošle zákazníkovi sám, #2047), nebo `null`: odkaz neplatí ({@see self::open()}: odvolaný, prošlý,
+     * příjemce už k zakázce nepatří), patří jiné firmě, nebo ho nesloží žádný platný klíč (otisk z doby vydání).
+     * Nezapisuje se.
+     */
+    public function url(string $companyId, string $linkId): ?string
+    {
+        return $this->composed($companyId, $linkId, fn (): bool => true);
+    }
+
+    /**
+     * Adresa platného odkazu `$linkId` firmy `$companyId`, který projde `$deliverable`, jinak `null` (jedna definice
+     * pro {@see self::messageUrl()} i {@see self::url()}).
+     *
+     * @param  Closure(PortalLink): bool  $deliverable
+     */
+    private function composed(string $companyId, string $linkId, Closure $deliverable): ?string
+    {
+        // Pod RLS firmy: odkaz jiné firmy tu není vidět.
+        return CompanyContext::run($companyId, function () use ($linkId, $deliverable): ?string {
             foreach (DerivedLinkTokens::of($linkId) as $token) {
                 $link = $this->valid(self::hash($token));
                 if ($link !== null && $link->id === strtolower($linkId)) {
-                    return RoomCustomer::roomIdOfPerson($link->person_id) === $roomId ? route('portal.show', ['token' => $token]) : null;
+                    return $deliverable($link) ? route('portal.show', ['token' => $token]) : null;
                 }
             }
 

@@ -10,7 +10,6 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolPdfRendered;
 use App\Domain\HandoverProtocols\HandoverProtocol;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -66,7 +65,7 @@ final readonly class SendSignedHandoverProtocols implements Consumer
         if ($protocol === null) {
             return;
         }
-        $recipient = new PortalMessageRecipient($protocol->job_id, JobCustomer::of($protocol->job_id), $protocol->id);
+        $recipient = PortalMessageRecipient::ofJob($protocol->job_id, $protocol->id);
         $outcome = $this->messages->send(Actor::system($event->companyId), $recipient, HandoverSignedTemplate::NAME, self::key($protocol->id), $this->messages->defaultChannel($recipient), fn (): array => [], initiatedBy: InitiatedBy::Assistant);
         if ($outcome->code !== null) {
             $this->notice->tell($event->companyId, $protocol, $outcome->code);

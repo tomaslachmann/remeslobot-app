@@ -11,12 +11,14 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -147,6 +149,12 @@ function wctAnswer(Appointments $scene): ?string
 function wctChecks(FakeModel $model): int
 {
     return count(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+}
+
+/** Druhy uložených chybových výsledků `write_customer` v tahu (odmítnutí cesty se do pokusů nepočítá, #2051). @return list<string|null> */
+function wctFailures(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => array_values(TurnStepRecord::query()->where('tool_name', WriteCustomerTool::NAME)->where('is_error', true)->orderBy('seq')->pluck('failure')->all()));
 }
 
 /** Zprávy Báry do místnosti s původem `$origin` (bez připomínky z přípravy). @return list<RoomMessage> */
@@ -283,7 +291,8 @@ it('dva noví zákazníci v jednom tahu: každý po představení dostane svou z
         ->and($results[3][0])->toBe(TradesmanWriting::SENT)
         ->and($sent)->toHaveCount(2)
         ->and($sent[0]->room_id)->not->toBe($sent[1]->room_id)
-        ->and(wctAnswer($this->scene))->toBe('Napsala jsem oběma.');
+        ->and(wctAnswer($this->scene))->toBe('Napsala jsem oběma.')
+        ->and(wctFailures($this->scene))->toBe([AttemptFailure::Refusal->value, AttemptFailure::Refusal->value]);
 });
 
 it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontrolu a ukáže cestu na kartu', function (bool $asks, string $refusal) {
@@ -402,7 +411,8 @@ it('příjemce jinak než jistě: cizí room_id, rozpor, dva lidé stejného jm�
 
     expect(ReplyTurns::results($model)[0][0])->toContain($result)
         ->and(wctChecks($model))->toBe(0)
-        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->template === null))->toBe([]);
+        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->template === null))->toBe([])
+        ->and(wctFailures($this->scene))->each->toBe(AttemptFailure::Refusal->value);
 })->with([
     'room_id cizí firmy' => [function (Appointments $scene): array {
         $foreign = (string) Rooms::sms(Companies::create('Cizí firma'), '+420602999888', 'Dobrý den.')->roomId;

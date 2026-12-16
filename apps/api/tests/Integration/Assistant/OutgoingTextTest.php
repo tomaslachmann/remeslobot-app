@@ -263,17 +263,16 @@ it('posledním nálezem stropu brány pokusy došly: záloha kanálu nejde, text
         ->and($verdict->fallback)->toBeNull();
 });
 
-it('odmítnutí cesty projde s druhem, který se do pokusů nepočítá (#2051)', function () {
-    $refusal = ToolOutcome::error('Tady není zákazník.');
+it('výsledek cesty projde beze změny; bez druhu je nález, odmítnutí nese svůj druh (#2051)', function (?AttemptFailure $kind, AttemptFailure $counted) {
+    $outcome = ToolOutcome::error('Tady není zákazník.');
+    $outcome = $kind === null ? $outcome : $outcome->failedAs($kind);
 
-    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => $refusal);
+    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => $outcome);
 
-    expect($verdict->outcome())->text->toBe($refusal->text)->isError->toBeTrue()->failure->toBe(AttemptFailure::Refusal)
-        ->and(AttemptFailure::of(AttemptFailure::Refusal->value))->not->toBe(AttemptFailure::Finding);
-});
-
-it('chyba cesty s vlastním druhem si ho nechá (#2051)', function () {
-    $crash = ToolOutcome::error('Nástroj spadl.')->failedAs(AttemptFailure::Formal);
-
-    expect(outgoingJudge($this->run, outgoingChannel(), fn () => $crash)->outcome())->toBe($crash);
-});
+    expect($verdict->outcome())->toBe($outcome)
+        ->and(AttemptFailure::of($verdict->outcome()->failure?->value))->toBe($counted);
+})->with([
+    'bez druhu' => [null, AttemptFailure::Finding],
+    'odmítnutí' => [AttemptFailure::Refusal, AttemptFailure::Refusal],
+    'formální' => [AttemptFailure::Formal, AttemptFailure::Formal],
+]);

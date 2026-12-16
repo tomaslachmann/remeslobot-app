@@ -17,6 +17,7 @@ use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
@@ -182,7 +183,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     /**
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, zákazníka nejde určit nebo mu není kudy psát,
-     * nebo platí pojistka či dohoda modulu psaní. Místnost příjemce vrátí v `$room`. Kanál scénáře je kanál, kterým
+     * nebo platí pojistka či dohoda modulu psaní. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje
+     * (#2051); chyba textu (`CheckedText`) zůstane nálezem. Místnost příjemce vrátí v `$room`. Kanál scénáře je kanál, kterým
      * zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj žije
      * celý běh workeru ({@see TurnTools}).
      */
@@ -195,12 +197,12 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing): CheckedTextScope|ToolOutcome {
             $target = $writing->target($call, $run);
             if ($target instanceof ToolOutcome) {
-                return $target;
+                return $target->failedAs(AttemptFailure::Refusal);
             }
             $channel = app(InitiatedChannel::class)->of($target['room_id']);
             $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $target, $this->topic($call));
 
-            return $refusal === null ? new CheckedTextScope($target['room_id'], true, $channel) : ToolOutcome::error($refusal);
+            return $refusal === null ? new CheckedTextScope($target['room_id'], true, $channel) : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
         });
         if ($scope instanceof ToolOutcome) {
             return $scope;

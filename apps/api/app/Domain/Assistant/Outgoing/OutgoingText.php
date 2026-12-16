@@ -39,8 +39,8 @@ final readonly class OutgoingText
      * jinak návrh skládá až `$draft`. Obojí jen tehdy, když pokusy nedošly a volání není přehrávané obnoveným tahem:
      * takové volání výsledek už má, mezi neúspěchy je započítané a neodešlo, znovu se neověřuje, nepočítá ani neposílá
      * ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty (pojistka, dohoda, chybějící místnost
-     * nebo příjemce): chyba bez druhu dostane druh {@see AttemptFailure::Refusal} a do pokusů se nepočítá (#2051); chyba,
-     * která druh nese, si ho nechá.
+     * nebo příjemce) beze změny: do pokusů se nepočítá jen s druhem {@see AttemptFailure::Refusal}, který mu dá cesta tam,
+     * kde odmítnutí vzniká (#2051); chyba bez druhu je nález ({@see AttemptFailure::of()}).
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
      */
@@ -53,7 +53,7 @@ final readonly class OutgoingText
         }
         $composed = $draft instanceof Malformed ? $draft : $draft();
         if ($composed instanceof ToolOutcome) {
-            return Verdict::fail($composed->failure === null ? $composed->failedAs(AttemptFailure::Refusal) : $composed);
+            return Verdict::fail($composed);
         }
 
         return $composed instanceof Malformed

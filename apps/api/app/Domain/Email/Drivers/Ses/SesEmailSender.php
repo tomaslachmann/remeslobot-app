@@ -3,6 +3,7 @@
 namespace App\Domain\Email\Drivers\Ses;
 
 use App\Domain\Email\Drivers\EmailDriver;
+use App\Domain\Email\EmailAttachment;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Email\Ses\Status\SesEvent;
 use App\Domain\Email\Ses\Status\SesStatusReceipts;
@@ -12,8 +13,11 @@ use AsyncAws\Core\Exception\Http\ClientException;
 use AsyncAws\Core\Exception\Http\HttpException;
 use AsyncAws\Core\Exception\Http\NetworkException;
 use AsyncAws\Core\Exception\UnparsableResponse;
+use AsyncAws\Ses\Enum\AttachmentContentDisposition;
+use AsyncAws\Ses\Enum\AttachmentContentTransferEncoding;
 use AsyncAws\Ses\Input\SendEmailRequest;
 use AsyncAws\Ses\SesClient;
+use AsyncAws\Ses\ValueObject\Attachment;
 use AsyncAws\Ses\ValueObject\Body;
 use AsyncAws\Ses\ValueObject\Content;
 use AsyncAws\Ses\ValueObject\Destination;
@@ -29,7 +33,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Ovladač e-mailu přes Amazon SES (#2005): SESv2 `SendEmail` (klient `async-aws/ses`, rozhodnutí zakladatele 13. 12. 2026)
- * s konfigurační sadou `email.ses.configuration_set` a štítky {@see SesEvent::tags()}. Konfigurační sada publikuje
+ * s konfigurační sadou `email.ses.configuration_set` a štítky {@see SesEvent::tags()}. Přílohy (#2036) jdou v jednoduché
+ * zprávě (`Simple.Attachments`, SESv2 je od `async-aws/ses` 1.17 umí): MIME skládá SES, ne my. Konfigurační sada publikuje
  * události (doručeno, vrácení, stížnost) do tématu SNS, které páruje webhook událostí SES ({@see SesStatusReceipts}).
  *
  * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení (i během těla odpovědi), časový strop, nečitelná odpověď, 429 a 5xx se neví (nikdy nové odeslání,
@@ -163,6 +168,8 @@ final readonly class SesEmailSender implements EmailDriver
             'Content' => new EmailContent(['Simple' => new Message([
                 'Subject' => new Content(['Data' => $message->subject, 'Charset' => 'UTF-8']),
                 'Body' => new Body(['Text' => new Content(['Data' => $message->text, 'Charset' => 'UTF-8'])]),
+                // Bez přílohy pole vůbec není: požadavek je stejný jako před #2036.
+                'Attachments' => $message->attachments === [] ? null : array_map(self::attachment(...), $message->attachments),
             ])]),
             'ConfigurationSetName' => self::setting('configuration_set'),
             'EmailTags' => array_map(
@@ -170,6 +177,17 @@ final readonly class SesEmailSender implements EmailDriver
                 array_keys($tags = SesEvent::tags($message->companyId, $message->reference)),
                 array_values($tags),
             ),
+        ]);
+    }
+
+    private static function attachment(EmailAttachment $attachment): Attachment
+    {
+        return new Attachment([
+            'RawContent' => $attachment->content,
+            'FileName' => $attachment->fileName,
+            'ContentType' => $attachment->contentType,
+            'ContentDisposition' => AttachmentContentDisposition::ATTACHMENT,
+            'ContentTransferEncoding' => AttachmentContentTransferEncoding::BASE64,
         ]);
     }
 }

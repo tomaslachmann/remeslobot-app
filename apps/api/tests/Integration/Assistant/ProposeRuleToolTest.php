@@ -432,7 +432,8 @@ it('nahrazení: karta řekne, kterou dohodu nahrazuje; po „ano“ platí jen n
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Nabídky urguj po třech dnech.“ Nahradí dohodu „'.OFFERS.'“ Platí pro: celá firma.')
         ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
         ->and(Rules::allInEffect($this->scene->company, 'free', new RuleTarget))->toBe([['company', 'Nabídky urguj po třech dnech.', 'agreement']])
-        ->and(storedRules($this->scene)[1])->toMatchArray(['canonical_sentence' => 'Nabídky urguj po třech dnech.', 'supersedes_id' => $old]);
+        // `created_at` je na sekundy, obě verze tedy mohou mít stejný čas: novou verzi hledám podle věty, ne podle pořadí.
+        ->and(collect(storedRules($this->scene))->firstWhere('canonical_sentence', 'Nabídky urguj po třech dnech.'))->toMatchArray(['supersedes_id' => $old]);
 });
 
 it('supersedes none: nová dohoda vedle staré, karta bez nahrazení a po „ano“ platí obě', function () {

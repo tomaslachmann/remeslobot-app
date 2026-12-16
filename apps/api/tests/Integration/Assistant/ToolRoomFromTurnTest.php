@@ -236,7 +236,7 @@ const TOOL_ARGUMENTS = [
     'withdraw_quote' => ['quote_id'],
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka.
-    'write_customer' => ['channel', 'name', 'on_instruction', 'person_id', 'room_id', 'text', 'topic'],
+    'write_customer' => ['channel', 'name', 'on_instruction', 'person_id', 'room_id', 'text', 'topic', 'tradesman_message_ids'],
 ];
 
 /**

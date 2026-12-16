@@ -46,7 +46,7 @@ final readonly class HisWordsInTurn
     public function heard(ToolRun $run, string $said): ?array
     {
         $words = Str::squish($said);
-        $own = mb_strlen($words) < self::MIN_LENGTH ? [] : $this->own($run);
+        $own = mb_strlen($words) < self::MIN_LENGTH ? [] : $this->inputs($run);
         $at = null;
         foreach ($own as $input) {
             if (self::containsWholeWords(Str::squish($input->body), $words) && ($at === null || $input->receivedAt->greaterThan($at))) {
@@ -59,11 +59,12 @@ final readonly class HisWordsInTurn
 
     /**
      * Jeho vstupy tohoto tahu. Po vyřízení karty kód větu za něj nepíše (výsledek od systému, #1828): co do karty sám
-     * napsal nebo ťukl, jsou jeho slova; důvod neprovedení (`failed_decision`) ne.
+     * napsal nebo ťukl, jsou jeho slova; důvod neprovedení (`failed_decision`) ne. Stejný výběr dává oporu zprávě
+     * zákazníkovi z jeho slov (`TradesmanSaid`, #1997).
      *
      * @return list<TurnInput>
      */
-    private function own(ToolRun $run): array
+    public function inputs(ToolRun $run): array
     {
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)

@@ -48,6 +48,13 @@ final readonly class ClaimCheck
     public const string TRADESMAN_WORDS = 'tradesman_words';
 
     /**
+     * Podklad kontroly: co řemeslník Báře v tomhle tahu sám napsal a ona to zákazníkovi předává zprávou z rozhovoru
+     * s ním (`write_customer`, #1997). Dodává ho kód jen z jeho zpráv tohoto tahu, na které volání odkázalo (`TradesmanSaid`);
+     * model ho neposílá a není to druh tvrzení.
+     */
+    public const string TRADESMAN_SAID = 'tradesman_said';
+
+    /**
      * Podklad kontroly: co se v tomhle tahu doopravdy stalo u řemeslníka (#745, zakladatel: „Opora z tahu“).
      * Dodává ho kód z kroků tahu, model ho neposílá a není to druh tvrzení; slova zákazníka v něm nejsou.
      */

@@ -47,7 +47,8 @@ use App\Support\Tenancy\CompanyContext;
  * připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
  * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
  * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
- * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`).
+ * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto tahu,
+ * na které zpráva odkáže (`tradesman_message_ids`, podklad `tradesman_said`, #1997 díl 2c).
  *
  * Co se liší podle režimu tahu, říká modul psaní ({@see CustomerWriting} z registru {@see CustomerWritings}): komu zpráva
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda
@@ -195,9 +196,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /**
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, zákazníka nejde určit nebo mu není kudy psát,
      * kanál z volání nejde, nebo platí pojistka či dohoda modulu psaní. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal}
-     * a pokus nespotřebuje (#2051); chyba textu (`CheckedText`) zůstane nálezem. Místnost příjemce vrátí v `$room`. Kanál
-     * scénáře je kanál z volání, jinak ten, kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se
-     * bere z kontejneru až při volání, nástroj žije celý běh workeru ({@see TurnTools}).
+     * a pokus nespotřebuje (#2051); chyba textu (`CheckedText`) zůstane nálezem, stejně jako odkaz na oporu, kterou tah nemá
+     * (podklady kontroly z volání dává modul psaní, {@see CustomerWriting::facts()}, #1997). Místnost příjemce vrátí v `$room`.
+     * Kanál scénáře je kanál z volání, jinak ten, kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo
+     * se bere z kontejneru až při volání, nástroj žije celý běh workeru ({@see TurnTools}).
      */
     private function draft(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?string &$room): Draft|Malformed|ToolOutcome
     {
@@ -205,7 +207,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing): CheckedTextScope|ToolOutcome {
+        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing): CheckedTextScope|Malformed|ToolOutcome {
             $target = $writing->target($call, $run);
             if ($target instanceof ToolOutcome) {
                 return $target->failedAs(AttemptFailure::Refusal);
@@ -217,9 +219,14 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             $channel = ChannelWish::of($call) ?? app(InitiatedChannel::class)->of($target['room_id']);
             $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $target, $this->topic($call));
 
-            return $refusal === null ? new CheckedTextScope($target['room_id'], true, $channel) : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
+            if ($refusal !== null) {
+                return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
+            }
+            $facts = $writing->facts($call, $run, $target);
+
+            return is_string($facts) ? new Malformed($facts) : new CheckedTextScope($target['room_id'], true, $channel, $facts);
         });
-        if ($scope instanceof ToolOutcome) {
+        if (! $scope instanceof CheckedTextScope) {
             return $scope;
         }
         $room = $scope->roomId;

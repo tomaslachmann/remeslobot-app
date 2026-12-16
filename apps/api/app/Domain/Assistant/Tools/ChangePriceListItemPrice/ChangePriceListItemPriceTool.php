@@ -113,7 +113,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     {
         $given = is_string($call->input['price_list_item_id'] ?? null) ? $call->input['price_list_item_id'] : '';
         $id = RecordAddress::idOf($given, PriceListRecordKind::NAME);
-        $price = MoneyInput::hellers($call->input['unit_price'] ?? null);
+        $price = MoneyInput::minorUnits($call->input['unit_price'] ?? null);
         if ($price === null) {
             return ToolOutcome::error(self::NOT_CHANGED.MoneyInput::INVALID);
         }

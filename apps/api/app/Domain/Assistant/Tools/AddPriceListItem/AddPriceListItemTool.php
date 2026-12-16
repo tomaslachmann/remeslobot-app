@@ -118,7 +118,7 @@ final readonly class AddPriceListItemTool implements TurnTool
     {
         $name = is_string($call->input['name'] ?? null) ? $call->input['name'] : '';
         $unit = is_string($call->input['unit'] ?? null) ? $call->input['unit'] : '';
-        $price = MoneyInput::hellers($call->input['unit_price'] ?? null);
+        $price = MoneyInput::minorUnits($call->input['unit_price'] ?? null);
         if ($price === null) {
             return ToolOutcome::error(self::NOT_ADDED.MoneyInput::INVALID);
         }

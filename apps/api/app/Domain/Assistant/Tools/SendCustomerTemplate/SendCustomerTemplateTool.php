@@ -30,6 +30,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
@@ -193,7 +194,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return CompanyContext::run($turn->companyId, function () use ($run, $turn, $offer, $ids, $key): ToolOutcome {
             $draft = $this->draft($run, $offer, $ids);
 
-            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true);
+            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link']);
         });
     }
 
@@ -234,7 +235,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
      * Čte ve firmě tahu.
      *
      * @param  array<string, string>  $ids
-     * @return array{room: string, claims: list<TemplateClaim>, text: string, valid_until: CarbonImmutable|null}|ToolOutcome
+     * @return array{room: string, claims: list<TemplateClaim>, link: MessageLinkRef|null, text: string, valid_until: CarbonImmutable|null}|ToolOutcome
      */
     private function draft(ToolRun $run, TemplateOffer $offer, array $ids): array|ToolOutcome
     {

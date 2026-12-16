@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -13,6 +14,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
@@ -111,12 +113,12 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Tvrzení, text a platnost zprávy ze šablony nabídky `$offer`, nebo proč neodejde (odmítnutí modulu nabídky). Čte
-     * ve firmě volajícího.
+     * Tvrzení, odkaz (jen u nabídky s odkazem, {@see LinkedOffer}), text a platnost zprávy ze šablony nabídky `$offer`,
+     * nebo proč neodejde (odmítnutí modulu nabídky). Čte ve firmě volajícího.
      *
      * @param  array<string, string>  $ids
      * @param  Focus  $focus
-     * @return array{claims: list<TemplateClaim>, text: string, valid_until: CarbonImmutable|null}|string
+     * @return array{claims: list<TemplateClaim>, link: MessageLinkRef|null, text: string, valid_until: CarbonImmutable|null}|string
      */
     public function compose(string $companyId, TemplateOffer $offer, array $ids, array $focus): array|string
     {
@@ -124,9 +126,13 @@ final readonly class TemplateDraft implements ApprovedTemplates
         if (is_string($claims)) {
             return $claims;
         }
-        $rendered = $this->templates->render($offer->name(), ...$claims);
+        $link = $offer instanceof LinkedOffer ? $offer->link($ids, $focus) : null;
+        if (is_string($link)) {
+            return $link;
+        }
+        $rendered = $this->templates->renderWith($offer->name(), $link, ...$claims);
 
-        return ['claims' => $claims, 'text' => $rendered->text($this->personas->of($companyId)), 'valid_until' => $rendered->validUntil()];
+        return ['claims' => $claims, 'link' => $link, 'text' => $rendered->text($this->personas->of($companyId)), 'valid_until' => $rendered->validUntil()];
     }
 
     /**

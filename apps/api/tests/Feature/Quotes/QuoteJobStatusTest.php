@@ -143,7 +143,8 @@ it('zakázka, která je dál nebo je dokončená, se odesláním ani přijetím 
 
 it('odeslání nabídky ztracenou zakázku otevře na nabídnuto a přijetí pak na domluveno', function (JobStatus $before) {
     [$company, $id, $job] = jobStatusQuoteScene($before);
-    expect(Jobs::run($company, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($company, $job)->version, CloseReason::Price, 'Moc drahé.'))->ok())->toBeTrue();
+    expect(Jobs::run($company, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($company, $job)->version, CloseReason::Price, 'Moc drahé.'))->ok())->toBeTrue()
+        ->and(Jobs::load($company, $job)->close_note)->toBe('Moc drahé.');
     $changes = jobStatusChanges($company, $job);
 
     expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()

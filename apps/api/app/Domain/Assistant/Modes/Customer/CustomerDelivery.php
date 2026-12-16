@@ -261,7 +261,7 @@ final readonly class CustomerDelivery
      * Slíbila šablonu `$template` už některá karta, kterou karty `$cardIds` nahradily ({@see CustomerLeftWaiting::sentInChain()},
      * #1990 N1)? Nástupce je táž věc: „ověřím a ozvu se“ i šablonu předání dostane zákazník za řetěz nejvýš jednou.
      *
-     * @param  array<int, mixed>  $cardIds
+     * @param  array<mixed>  $cardIds
      */
     private function promisedInChain(AssistantTurn $turn, array $cardIds, string $template): bool
     {

@@ -16,7 +16,7 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);
 
-const TRACE = 'Staženo, nahrazeno novější otázkou.';
+const TRACE = 'Staženo, nahrazeno novější verzí.';
 const DECIDED = 'Už vyřízeno.';
 const NO_CONNECTION = 'Nepodařilo se spojit se serverem. Zkus to znovu.';
 

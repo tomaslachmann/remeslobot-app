@@ -7,7 +7,7 @@ import { settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { SharePortalLink } from './SharePortalLink';
 import { sharePortalLinkTexts } from './sharePortalLinkTexts';
@@ -33,15 +33,18 @@ afterEach(async () => {
 
 type Handler = Parameters<typeof fakeServices>[0];
 
+const view = (recordId: string) => (
+  <QueryClientProvider client={queryClient}>
+    <SharePortalLink companyId={COMPANY} recordId={recordId} />
+  </QueryClientProvider>
+);
+const queryClient = createQueryClient();
+
 async function shareWith(handler: Handler) {
   const fake = fakeServices(handler);
   fake.server.setToken('device-token');
   provideServices(fake.services);
-  const screen = await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
-      <SharePortalLink companyId={COMPANY} recordId={RECORD} />
-    </QueryClientProvider>,
-  );
+  const screen = await renderNative(view(RECORD));
 
   return { ...fake, screen };
 }
@@ -151,4 +154,25 @@ it('bez připojení tlačítko nejde ťuknout a nic se neposílá', async () => 
 
   expect(buttonNamed(screen, SHARE)?.props.accessibilityState).toMatchObject({ disabled: true });
   expect(server.requests).toEqual([]);
+});
+
+it('jiný doklad na téže instanci je nová akce: klíč po výpadku sítě se nepřenese a stará chyba zmizí', async () => {
+  let online = false;
+  const { screen, server } = await shareWith(() => (online ? issued : 'network'));
+
+  await tap(buttonNamed(screen, SHARE));
+  await settle();
+  expect(textsOf(screen)).toEqual([SHARE, networkFailure.message]);
+
+  await rerenderNative(view('0192f0c1-7a3e-7000-8000-0000000000d2'));
+  await settle();
+  expect(textsOf(screen)).toEqual([SHARE]);
+
+  online = true;
+  await tap(buttonNamed(screen, SHARE));
+  await settle();
+
+  const [first, second] = server.requests;
+  expect(first?.headers.get('Idempotency-Key')).not.toBe(second?.headers.get('Idempotency-Key'));
+  expect(second?.body).toEqual({ record_id: '0192f0c1-7a3e-7000-8000-0000000000d2' });
 });

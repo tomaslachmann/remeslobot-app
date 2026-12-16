@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection } from '@/api/rejection';
 import { useOnline } from '@/connectivity/useOnline';
@@ -26,7 +26,15 @@ export function useSharePortalLink(companyId: string, recordId: string): SharePo
   const { api, linkSharer } = useServices();
   const online = useOnline();
   const [offerFailed, setOfferFailed] = useState(false);
-  const { mutate, isPending, error } = useIdempotentMutation((key) => issuePortalLink(api, companyId, recordId, key));
+  const { mutate, isPending, error, reset, resetKey } = useIdempotentMutation((key) => issuePortalLink(api, companyId, recordId, key));
+
+  // Jiný doklad je nová akce: klíč a chyba po výpadku sítě patří k tomu předchozímu (jinak by týž klíč nesl jiné tělo).
+  useEffect(() => {
+    resetKey();
+    reset();
+    setOfferFailed(false);
+    // `resetKey` a `reset` se mění s každým renderem, vstupem je jen záznam.
+  }, [companyId, recordId]);
 
   const share = () => {
     setOfferFailed(false);

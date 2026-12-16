@@ -181,10 +181,10 @@ it('zákazník kontakt má, ale teď na něj psát nejde: karta ani věta souhla
     ($this->approve)($proposal);
 
     expect([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
-        ->and($raised->payload['text'] ?? null)->toEndWith(' s platností do 5. prosince? Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
+        ->and($raised->payload['text'] ?? null)->toEndWith(' s platností do 5. prosince? Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má.')
         ->and(Quotes::revision($this->company, $quote)->sent_at)->not->toBeNull()
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
-        ->and(($this->spoken)($proposal))->toEndWith(' je odeslaná s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.');
+        ->and(($this->spoken)($proposal))->toEndWith(' je odeslaná s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.');
 });
 
 it('druhé odeslání nové verze vydá nový odkaz pod klíčem nové verze a starý platí dál', function () {

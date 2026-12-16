@@ -9,15 +9,19 @@ namespace App\Domain\CustomerPortal\Messages;
  * protokol); věty o konkrétním dokladu ho jen připojí, ať se pravidlo nikde neopakuje.
  *
  * Odkaz pošle řemeslník sám tlačítkem Sdílet u dokladu (zakladatel 15. 12. 2026: „Tlačítko Sdílet v mobilu
- * (Doporučeno)“, mobil #2038).
+ * (Doporučeno)“). Dokud tlačítko v mobilu není, věty ho neslibují (rozhodnutí orchestrátora v review #2045).
+ * TODO(#292): až bude Sdílet (`SharePortalLink`, mobil #2038) u řádku dokladu, vrátit plné znění:
+ * {@see self::TOLD} „ Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“ a {@see self::SAY}
+ * „ Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může
+ * poslat sám přes Sdílet v aplikaci.“
  */
 final class PortalLinkSharing
 {
-    /** Konec věty pro řemeslníka (text karty, věta souhlasu, zpráva o neodeslaném protokolu). */
-    public const string TOLD = ' Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.';
+    /** Konec věty pro řemeslníka (text karty, věta souhlasu, zpráva o neodeslaném protokolu). TODO(#292): viz popis třídy. */
+    public const string TOLD = '';
 
-    /** Konec pokynu pro model. TODO(#746): změna textu pro model bez evalu. */
-    public const string SAY = ' Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.';
+    /** Konec pokynu pro model. TODO(#292): viz popis třídy. TODO(#746): změna textu pro model bez evalu. */
+    public const string SAY = ' Na kontakt se neptej, zapsaný už má.';
 
     /** Důvod ve větě o neodeslané zprávě („Zákazníkovi neodešla“ + důvod). */
     public const string NOT_SENT = ': kontakt má, ale teď na něj poslat nejde.'.self::TOLD;

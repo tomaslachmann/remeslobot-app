@@ -149,6 +149,21 @@ export const proposalTexts = {
     iban: 'IBAN',
     estimatedRate: 'U položky je sazba DPH jen odhad. Než fakturu schválíš, potvrď sazbu.',
     unreadable: 'Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.',
+    /** Přepsání ceny, množství a sazby přímo na kartě (#1510): volby agenta, ke kontrole zakladatelem. */
+    edit: {
+      hint: 'Ťuknutím přepíšeš cenu, množství nebo sazbu.',
+      price: 'Cena za jednotku v Kč',
+      quantity: 'Množství',
+      vat: 'Sazba DPH',
+      vatCodes: { standard: 'Základní', reduced: 'Snížená' },
+      save: 'Uložit',
+      cancel: 'Zrušit',
+      invalidPrice: 'Napiš cenu, třeba 350 nebo 350,50.',
+      invalidQuantity: 'Napiš množství, třeba 24 nebo 12,5.',
+      saved: 'Položky upravené, karta nahrazená novou.',
+      conflict: 'Položky se mezitím změnily. Ukazuju aktuální kartu.',
+      blocked: (reasons: string) => `Položky upravené. Fakturu zatím nejde vystavit: ${reasons}`,
+    },
   },
   /**
    * Potvrzovací list a podpis zařízení (#1784): volby agenta, ke kontrole zakladatelem. Neúspěchy podle

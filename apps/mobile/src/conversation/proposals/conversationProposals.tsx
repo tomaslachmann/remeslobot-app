@@ -1,4 +1,4 @@
-import type { ComponentRef, Ref } from 'react';
+import { useMemo, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
@@ -17,6 +17,7 @@ import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
 import { approvalProposal } from './kinds/approval/approvalProposal';
+import { CardLinesContext, type CardLine } from './lines/cardLines';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
 import type { OpenProposal, ProposalChoice, ProposalFace, ProposalModule, ProposalType } from './proposalModule';
@@ -106,6 +107,8 @@ type Props = {
   /** Návrh přišel, když je rozhovor otevřený: karta vyjede a zazáří. */
   readonly arriving: boolean;
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
+  /** Přepsané položky karty (#1510); bez něj karta položky jen ukazuje. `true`: server úpravu vzal. */
+  readonly onReviseLines?: ((proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false) | undefined;
   /** Otevře místnost zákazníka podle `room_id` návrhu. */
   readonly onOpenRoom: (roomId: string) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
@@ -147,9 +150,13 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
+  const editing = useMemo(
+    () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
+    [onReviseLines, online, proposal, state.busy],
+  );
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;
   const locked = state.busy !== null || !online;
@@ -186,24 +193,26 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
       ) : null}
       {toCustomer ? <ContactRefusedNotice person={proposal.customer} /> : null}
       {widget ? (
-        <Widget
-          {...widget}
-          arriving={arriving}
-          {...(sentence ? {} : { anchor })}
-          attachment={attachment}
-          {...(approval
-            ? {
-                approval: {
-                  label: approval.label,
-                  onPress: () => onChoose(proposal, approval),
-                  disabled: locked || approval.unavailable !== undefined,
-                  busy: state.busy === approval.label,
-                  accessibilityHint: hint ?? approval.unavailable,
-                },
-              }
-            : {})}
-          {...(options.length > 0 ? { replies: { options, onReply, disabled: locked, hint } } : {})}
-        />
+        <CardLinesContext.Provider value={editing}>
+          <Widget
+            {...widget}
+            arriving={arriving}
+            {...(sentence ? {} : { anchor })}
+            attachment={attachment}
+            {...(approval
+              ? {
+                  approval: {
+                    label: approval.label,
+                    onPress: () => onChoose(proposal, approval),
+                    disabled: locked || approval.unavailable !== undefined,
+                    busy: state.busy === approval.label,
+                    accessibilityHint: hint ?? approval.unavailable,
+                  },
+                }
+              : {})}
+            {...(options.length > 0 ? { replies: { options, onReply, disabled: locked, hint } } : {})}
+          />
+        </CardLinesContext.Provider>
       ) : options.length > 0 ? (
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}

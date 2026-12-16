@@ -7,6 +7,7 @@ import { useFailuresInView } from '@/conversation/failures/useFailuresInView';
 import { useServices } from '@/services/ServicesContext';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
+import type { CardLine, RevisedCard } from './lines/cardLines';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
@@ -36,7 +37,15 @@ export type ProposalCards = {
    * zprávy (`useComposer`): text z lišty pak vůbec neodejde. Bez signálu karta řekne proč (ADR 0043).
    */
   readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean> | false;
+  /**
+   * Přepsané položky karty (#1510): `true`, když je server vzal. Karta se nahradí novou z obnoveného výpisu, stará
+   * se složí do stopy; konflikt (položky mezitím změnila Bára) načte aktuální kartu. Jiné odmítnutí řekne karta pod sebou.
+   */
+  readonly revise: (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false;
 };
+
+/** Věta o výsledku úpravy: nová karta, nebo důvody, proč koncept teď vystavit nejde. */
+const revisedOutcome = ({ blockers }: RevisedCard) => (blockers.length === 0 ? proposalTexts.invoice.edit.saved : proposalTexts.invoice.edit.blocked(blockers.map(({ reason }) => reason).join(' ')));
 
 /**
  * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru
@@ -181,6 +190,36 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     [client, explainVanished, key, newUuid, settle, source, update],
   );
 
+  const revise = useCallback(
+    async (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]): Promise<boolean> => {
+      const label = JSON.stringify([expectedVersion, lines]);
+      const previous = pending.current.get(proposal.id);
+      if (previous?.running) return false;
+      const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
+      pending.current.set(proposal.id, choice);
+      choice.running = true;
+      update(proposal.id, { ...IDLE, busy: proposalTexts.invoice.edit.save });
+      try {
+        const revised = await choice.write.run((requestKey) => source.reviseLines(proposal, expectedVersion, lines, requestKey.headers()));
+        // Táž karta (položky beze změny) zůstává; jinak se stará složí do stopy a nová přijde z výpisu.
+        if (revised.proposal_id === proposal.id) update(proposal.id, IDLE);
+        else settle(proposal, revisedOutcome(revised));
+        void client.invalidateQueries({ queryKey: key });
+
+        return true;
+      } catch (error) {
+        const { message, status } = isRejection(error) ? error : rejectionOf(error);
+        update(proposal.id, { ...IDLE, failure: status === 409 ? proposalTexts.invoice.edit.conflict : message });
+        if (status === 409) void client.invalidateQueries({ queryKey: key });
+
+        return false;
+      } finally {
+        choice.running = false;
+      }
+    },
+    [client, key, newUuid, settle, source, update],
+  );
+
   const proposals = useMemo(() => {
     const waiting = (open.data ?? []).filter(({ id }) => !kept.has(id));
 
@@ -204,6 +243,13 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     answer: (proposal, choice) => {
       if (pending.current.get(proposal.id)?.running) return false;
       if (isOnline()) return decide(proposal, choice);
+      update(proposal.id, { ...IDLE, failure: networkFailure.message });
+
+      return false;
+    },
+    revise: (proposal, expectedVersion, lines) => {
+      if (pending.current.get(proposal.id)?.running) return false;
+      if (isOnline()) return revise(proposal, expectedVersion, lines);
       update(proposal.id, { ...IDLE, failure: networkFailure.message });
 
       return false;

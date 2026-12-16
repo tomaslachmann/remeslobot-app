@@ -168,7 +168,7 @@ it('„Novák zaplatil“: z volání je karta, bez souhlasu se nic nezapíše; 
 it('částečná platba zavolaná dvakrát z téže zprávy dá jednu kartu a jednu platbu, zbývá 1 375 Kč', function () {
     $document = sceneInvoice($this->scene, $this->job, 237500);
 
-    $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000], ['amount' => 100000]);
+    $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 1000], ['amount' => 1000]);
     $cards = paymentCards($this->scene);
 
     expect($cards)->toHaveCount(1)
@@ -187,7 +187,7 @@ it('částečná platba zavolaná dvakrát z téže zprávy dá jednu kartu a je
 it('dvě různé částky z téže zprávy jsou dvě karty: „dal tisícovku a pak pětistovku“; opakovaná pětistovka nese text své karty', function () {
     sceneInvoice($this->scene, $this->job, 237500);
 
-    $model = paymentCall($this->scene, $this->job, 'Novák dal tisícovku a pak ještě pětistovku.', ['amount' => 100000], ['amount' => 50000], ['amount' => 50000]);
+    $model = paymentCall($this->scene, $this->job, 'Novák dal tisícovku a pak ještě pětistovku.', ['amount' => 1000], ['amount' => 500], ['amount' => 500]);
 
     $cards = paymentCards($this->scene);
     expect(array_map(fn (array $card) => $card['payload']['command']['input']['amount'], $cards))->toBe([100000, 50000])
@@ -215,7 +215,7 @@ it('uhrazený doklad se nenabízí: platba bez čísla jde na jediný doklad, na
 it('přeplatek kartu nezaloží: Bára dostane zbytek dokladu a radu zeptat se zpět', function () {
     sceneInvoice($this->scene, $this->job, 237500);
 
-    $model = paymentCall($this->scene, $this->job, 'Novák dal 2 500.', ['amount' => 250000]);
+    $model = paymentCall($this->scene, $this->job, 'Novák dal 2 500.', ['amount' => 2500]);
 
     expect(paymentResult($model))->toBe([sprintf(PaymentTarget::OVERPAID, '2 375 Kč'), true])
         ->and(paymentCards($this->scene))->toBe([])
@@ -246,7 +246,7 @@ it('s povolením oblasti peníze Bára platbu zapíše sama a řekne zbytek; dvo
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     sceneInvoice($this->scene, $this->job, 237500);
 
-    $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000], ['amount' => 100000], ['amount' => 250000]);
+    $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 1000], ['amount' => 1000], ['amount' => 2500]);
 
     expect(paymentResult($model))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
         ->and(paymentResult($model, 1))->toBe(['Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. Na dokladu zbývá zaplatit 1 375 Kč.', true])
@@ -275,16 +275,16 @@ it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhra
 it('karta z dřívější zprávy čeká a řemeslník povolí oblast peníze: zápis se zastaví a Bára se zeptá; s another_instalment zapíše (review #1438 S2)', function () {
     GrantedAreas::install(false, onlyType: RecordManualPayment::class);
     $document = sceneInvoice($this->scene, $this->job, 237500);
-    paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000]);
+    paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 1000]);
     expect(paymentCards($this->scene))->toHaveCount(1);
     $number = CompanyContext::run($this->scene->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->scene->company, $document))->documentNumber);
     GrantedAreas::$granted = true;
 
-    $again = paymentCall($this->scene, $this->job, 'Ta tisícovka od Nováka.', ['amount' => 100000]);
+    $again = paymentCall($this->scene, $this->job, 'Ta tisícovka od Nováka.', ['amount' => 1000]);
     expect(paymentResult($again))->toBe([sprintf(PendingPayments::ALREADY_PENDING, $number, '1 000 Kč'), true])
         ->and(scenePayments($this->scene))->toBe([]);
 
-    $instalment = paymentCall($this->scene, $this->job, 'Ne, to je další splátka.', ['amount' => 100000, 'another_instalment' => true]);
+    $instalment = paymentCall($this->scene, $this->job, 'Ne, to je další splátka.', ['amount' => 1000, 'another_instalment' => true]);
     expect(paymentResult($instalment))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
         ->and(scenePayments($this->scene))->toHaveCount(1)
         ->and(paymentCards($this->scene))->toHaveCount(1);
@@ -297,7 +297,7 @@ it('člen firmy: žádná karta a v odpovědi nástroje žádná částka ani č
     Companies::addMember($this->scene->company, $member, 'member');
     $memberScene = new Appointments($this->scene->company, $member->id, $this->scene->customerId, $this->scene->jobId);
 
-    $model = paymentCall($memberScene, $this->job, 'Novák zaplatil.', [], ['amount' => 250000]);
+    $model = paymentCall($memberScene, $this->job, 'Novák zaplatil.', [], ['amount' => 2500]);
 
     expect(paymentResult($model))->toBe([PaymentTarget::OWNER_ONLY, true])
         ->and(paymentResult($model, 1))->toBe([PaymentTarget::OWNER_ONLY, true])
@@ -309,13 +309,13 @@ it('člen firmy: žádná karta a v odpovědi nástroje žádná částka ani č
 it('čekající karta k dokladu z dřívější zprávy: Bára se zeptá, další splátka s another_instalment založí druhou kartu', function () {
     $document = sceneInvoice($this->scene, $this->job, 237500);
     $number = CompanyContext::run($this->scene->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->scene->company, $document))->documentNumber);
-    paymentCall($this->scene, $this->job, 'Novák dal tisícovku.', ['amount' => 100000]);
+    paymentCall($this->scene, $this->job, 'Novák dal tisícovku.', ['amount' => 1000]);
 
-    $again = paymentCall($this->scene, $this->job, 'Jo, ta tisícovka od Nováka byla hotově.', ['amount' => 100000]);
+    $again = paymentCall($this->scene, $this->job, 'Jo, ta tisícovka od Nováka byla hotově.', ['amount' => 1000]);
     expect(paymentResult($again))->toBe([sprintf(PendingPayments::ALREADY_PENDING, $number, '1 000 Kč'), true])
         ->and(paymentCards($this->scene))->toHaveCount(1);
 
-    $instalment = paymentCall($this->scene, $this->job, 'Ne, to byla další splátka.', ['amount' => 100000, 'another_instalment' => true]);
+    $instalment = paymentCall($this->scene, $this->job, 'Ne, to byla další splátka.', ['amount' => 1000, 'another_instalment' => true]);
     $cards = paymentCards($this->scene);
     expect($cards)->toHaveCount(2)
         ->and(paymentResult($instalment))->toBe([pendingPayment($cards[1]), false]);
@@ -377,7 +377,7 @@ it('s povolením oblasti peníze, když táž platba z téže zprávy čeká na 
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novák mi dal tisícovku.'], entryId: $said);
     $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, $said, 'test-1', CarbonImmutable::now());
     $actor = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
-    $call = new ToolCall('call_paid', RecordPaymentTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false]));
+    $call = new ToolCall('call_paid', RecordPaymentTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false]));
     app(ProposeDecision::class)->apply($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), $actor), new GateVerdict(ProposeDecision::NAME));
     Turns::drainEvents();
     [$card] = paymentCards($this->scene);
@@ -386,5 +386,50 @@ it('s povolením oblasti peníze, když táž platba z téže zprávy čeká na 
     $outcome = app(RecordPaymentTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 1), $actor));
 
     expect([$outcome->text, $outcome->isError, $outcome->replaysInputOnly])->toBe([pendingPayment($card), true, true])
+        ->and(scenePayments($this->scene))->toBe([]);
+});
+
+it('částka jako číslo, jak zní (#2068): na kartě v haléřích; neplatná částka kartu nezaloží a nikdy neznamená celý zbytek', function (mixed $said, ?int $card, ?string $refusal) {
+    sceneInvoice($this->scene, $this->job, 237500);
+
+    $model = paymentCall($this->scene, $this->job, 'Novák mi dal 1 200,50.', ['amount' => $said]);
+    $cards = paymentCards($this->scene);
+
+    expect(array_map(fn (array $card) => $card['payload']['command']['input']['amount'], $cards))->toBe($card === null ? [] : [$card])
+        ->and(paymentResult($model))->toBe($refusal === null ? [pendingPayment($cards[0]), false] : [$refusal, true])
+        ->and(scenePayments($this->scene))->toBe([]);
+})->with([
+    '1 200 Kč jako 1200' => [1200, 120000, null],
+    '1 200,50 Kč jako 1200.5' => [1200.5, 120050, null],
+    'celé číslo s nulami 1200.0' => [1200.0, 120000, null],
+    'nula' => [0, null, PaymentTarget::NOT_RECORDED.'Zaplacená částka musí být kladná.'],
+    'záporná' => [-1200, null, PaymentTarget::INVALID_AMOUNT],
+    'text místo čísla' => ['1200', null, PaymentTarget::INVALID_AMOUNT],
+    'víc než dvě desetinná místa' => [1200.555, null, PaymentTarget::INVALID_AMOUNT],
+    'pravdivostní hodnota' => [true, null, PaymentTarget::INVALID_AMOUNT],
+]);
+
+it('bez pole amount se platba nezapíše: chybějící částka není celý zbytek (#2068)', function () {
+    sceneInvoice($this->scene, $this->job, 237500);
+    $model = FakeModel::swap([Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'another_instalment' => false], id: 'call_pay_0'), Reply::withText('Kolik zaplatil?')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novák zaplatil.']);
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+
+    expect(paymentResult($model))->toBe([PaymentTarget::MISSING_AMOUNT, true])
+        ->and(paymentCards($this->scene))->toBe([]);
+});
+
+it('záměna o dva řády nejde tiše (#2068): haléře ze zvyku narazí na zbytek dokladu, 12 místo 1 200 řekne karta i Bára jako „12 Kč“', function () {
+    sceneInvoice($this->scene, $this->job, 237500);
+
+    $habit = paymentCall($this->scene, $this->job, 'Novák mi dal 1 200.', ['amount' => 120000]);
+    $small = paymentCall($this->scene, $this->job, 'Novák mi dal 1 200.', ['amount' => 12]);
+    [$card] = paymentCards($this->scene);
+
+    expect(paymentResult($habit))->toBe([sprintf(PaymentTarget::OVERPAID, '2 375 Kč'), true])
+        ->and($card['payload']['command']['input']['amount'])->toBe(1200)
+        ->and($card['payload']['text'])->toStartWith('Zapsat platbu 12 Kč od ')
+        ->and(paymentResult($small))->toBe([pendingPayment($card), false])
         ->and(scenePayments($this->scene))->toBe([]);
 });

@@ -19,7 +19,9 @@ use Throwable;
  *
  * Příloha odeslání nikdy nezdrží (stejné pravidlo jako předmět, {@see EmailSubject}): PDF, které není (render čeká
  * nebo selhal), je větší než {@see self::MAX_BYTES}, nebo jehož čtení selže, znamená e-mail bez přílohy, jen
- * s odkazem v textu. Jméno souboru je jeden řádek bez znaků, které poštovní klient nebo souborový systém nevezme.
+ * s odkazem v textu. Jméno souboru ({@see self::fileName()}) je jeden řádek bez znaků, které poštovní klient nebo
+ * souborový systém nevezme, zkrácený jako předmět e-mailu ({@see EmailSubject::line()}), vždy s příponou `.pdf`.
+ * Kdyby SES zprávu s přílohou přesto odmítl, odejde bez ní (`SesEmailSender`).
  */
 final readonly class EmailAttachments
 {
@@ -29,8 +31,11 @@ final readonly class EmailAttachments
      */
     public const int MAX_BYTES = 10 * 1024 * 1024;
 
-    /** Jméno souboru, když z modulu nezbude nic. */
-    public const string FALLBACK_NAME = 'Příloha.pdf';
+    /** Základ jména souboru, když z modulu nezbude nic. */
+    public const string FALLBACK_NAME = 'Příloha';
+
+    /** Přípona, kterou jméno souboru má vždy (přílohou je jen PDF). */
+    public const string EXTENSION = '.pdf';
 
     private const string CONTENT_TYPE = 'application/pdf';
 
@@ -47,7 +52,7 @@ final readonly class EmailAttachments
                 return $stored === null || $module === null ? null : $module->of($stored);
             });
 
-            return $file === null ? [] : $this->read($file, $message->reference);
+            return $file === null ? [] : $this->read(new RenderedPdfFile($file->stream, self::fileName($file->name)), $message->reference);
         } catch (Throwable $e) {
             report($e);
 
@@ -55,12 +60,17 @@ final readonly class EmailAttachments
         }
     }
 
-    /** Jméno souboru v hlavičce: řídicí, formátovací a v souborech zakázané znaky (`/ \ : * ? " < > |`) jako mezera. */
-    public static function fileName(string $name): string
+    /**
+     * Jméno souboru v hlavičce ze základu `$base` (bez přípony): v souborech zakázané znaky (`/ \ : * ? " < > |`) jako
+     * mezera, tečky a mezery na krajích pryč (žádný skrytý soubor ani mezera před příponou), pak týž řádek a strop délky
+     * jako předmět ({@see EmailSubject::line()}, nejvýš {@see EmailSubject::MAX_LENGTH} znaků, SES bere 255) a přípona
+     * {@see self::EXTENSION}.
+     */
+    public static function fileName(string $base): string
     {
-        $line = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s\/\\\\:*?"<>|]+/u', ' ', $name));
+        $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s\/\\\\:*?"<>|]+/u', ' ', $base), ' .');
 
-        return $line === '' || str_starts_with($line, '.') ? self::FALLBACK_NAME : $line;
+        return ($base === '' ? self::FALLBACK_NAME : EmailSubject::line($base)).self::EXTENSION;
     }
 
     /** @return list<EmailAttachment> */
@@ -81,6 +91,6 @@ final readonly class EmailAttachments
             return [];
         }
 
-        return [new EmailAttachment(self::fileName($file->name), self::CONTENT_TYPE, $content)];
+        return [new EmailAttachment($file->name, self::CONTENT_TYPE, $content)];
     }
 }

@@ -8,6 +8,7 @@ use App\Domain\Email\EmailMessage;
 use App\Domain\Email\Ses\Status\SesEvent;
 use App\Domain\Email\Ses\Status\SesStatusReceipts;
 use App\Domain\Rooms\Channels\DispatchResult;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use AsyncAws\Core\Credentials\ConfigurationProvider;
 use AsyncAws\Core\Exception\Http\ClientException;
 use AsyncAws\Core\Exception\Http\HttpException;
@@ -34,7 +35,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Ovladač e-mailu přes Amazon SES (#2005): SESv2 `SendEmail` (klient `async-aws/ses`, rozhodnutí zakladatele 13. 12. 2026)
  * s konfigurační sadou `email.ses.configuration_set` a štítky {@see SesEvent::tags()}. Přílohy (#2036) jdou v jednoduché
- * zprávě (`Simple.Attachments`, SESv2 je od `async-aws/ses` 1.17 umí): MIME skládá SES, ne my. Konfigurační sada publikuje
+ * zprávě (`Simple.Attachments`, SESv2 je od `async-aws/ses` 1.17 umí): MIME skládá SES, ne my. Příloha nesmí odeslání
+ * zablokovat: když SES zprávu s přílohou odmítne (4xx kromě 429, nic neodešlo), táž zpráva odejde jednou znovu bez
+ * přílohy, jen s odkazem v textu, a do logu jde varování. Výsledek se neví (5xx, 429, síť) se nemění: znovu se nic neposílá. Konfigurační sada publikuje
  * události (doručeno, vrácení, stížnost) do tématu SNS, které páruje webhook událostí SES ({@see SesStatusReceipts}).
  *
  * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení (i během těla odpovědi), časový strop, nečitelná odpověď, 429 a 5xx se neví (nikdy nové odeslání,
@@ -96,6 +99,18 @@ final readonly class SesEmailSender implements EmailDriver
     }
 
     public function send(EmailMessage $message): DispatchResult
+    {
+        $result = $this->attempt($message);
+        if ($message->attachments === [] || $result->status !== OutboundStatus::Failed) {
+            return $result;
+        }
+        Log::warning('SES odmítl e-mail s přílohou, odchází znovu bez ní.', ['reference' => $message->reference, 'reason' => $result->reason]);
+
+        return $this->attempt(new EmailMessage($message->companyId, $message->from, $message->to, $message->subject, $message->text, $message->reference));
+    }
+
+    /** Jedno odeslání `$message` do SES. */
+    private function attempt(EmailMessage $message): DispatchResult
     {
         $trace = ['reference' => $message->reference];
         try {

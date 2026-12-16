@@ -14,7 +14,8 @@ use App\Domain\Rooms\RoomMessage;
  * e-mail, PDF i tam“). Verze je ta, o které zpráva je (z klíče zprávy, {@see QuoteSentMessage::revisionId()}); PDF je
  * uložený render té verze, tentýž soubor, jaký stahuje portál ({@see RenderedQuotePdf}), nic se negeneruje. Čte se za
  * systém firmy zprávy, takže verze jiné firmy je „PDF není“. Jméno souboru je předmět e-mailu téže zprávy
- * ({@see QuoteSentSubject}: „Nabídka – {schválený název zakázky}“, jinak „Nabídka“) s příponou `.pdf`.
+ * ({@see QuoteSentSubject}: „Nabídka – {schválený název zakázky}“, jinak „Nabídka“); příponu `.pdf` přidá jádro.
+ * Jméno se skládá před otevřením souboru, ať výjimka v něm nenechá otevřený stream.
  */
 final readonly class QuoteSentAttachment implements TemplateAttachment
 {
@@ -28,8 +29,12 @@ final readonly class QuoteSentAttachment implements TemplateAttachment
     public function of(RoomMessage $message): ?RenderedPdfFile
     {
         $revision = $message->idempotency_key === null ? null : QuoteSentMessage::revisionId($message->idempotency_key);
-        $file = $revision === null ? null : $this->pdf->read(Actor::system($message->company_id), $revision);
+        if ($revision === null) {
+            return null;
+        }
+        $name = $this->subject->of($message);
+        $file = $this->pdf->read(Actor::system($message->company_id), $revision);
 
-        return $file === null ? null : new RenderedPdfFile($file->stream, $this->subject->of($message).'.pdf');
+        return $file === null ? null : new RenderedPdfFile($file->stream, $name);
     }
 }

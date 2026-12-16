@@ -52,7 +52,8 @@ use Tests\Support\Quotes;
  * | verze jiné firmy, klíč jiné zprávy, klíč s ID, které není UUID | modul přílohu nedá |
  * | čtení přílohy vyhodí výjimku | e-mail odejde bez přílohy, výjimka je nahlášená |
  * | PDF nad strop `EmailAttachments::MAX_BYTES` / prázdné | bez přílohy |
- * | jméno s lomítkem, uvozovkami, zalomením / jen ze zakázaných znaků | znaky jako mezera / „Příloha.pdf“ |
+ * | jméno s lomítkem, uvozovkami, zalomením / jen ze zakázaných znaků nebo teček | znaky jako mezera, bez mezery před příponou / „Příloha.pdf“ |
+ * | název zakázky o 255 znacích / základ delší než strop předmětu | zkrácený jako předmět (`EmailSubject::line`), přípona `.pdf` vždy, nejvýš 255 znaků |
  * | zpráva bez šablony s přílohou | bez přílohy |
  */
 
@@ -157,7 +158,8 @@ it('odeslaná verze s hotovým PDF: příloha s věcným jménem a bajty uložen
 })->with([
     'schválený název' => [['job_title' => 'Koupelna Nováková'], 'Nabídka – Koupelna Nováková.pdf'],
     'karta bez názvu' => [[], 'Nabídka.pdf'],
-    'název s lomítkem a uvozovkami' => [['job_title' => 'Byt 2/3 "A"'], 'Nabídka – Byt 2 3 A .pdf'],
+    'název s lomítkem a uvozovkami' => [['job_title' => 'Byt 2/3 "A"'], 'Nabídka – Byt 2 3 A.pdf'],
+    'název o 255 znacích' => [['job_title' => str_repeat('a', 255)], 'Nabídka – '.str_repeat('a', 39).'….pdf'],
 ]);
 
 it('PDF ještě není: e-mail odejde bez přílohy, jen s odkazem', function () {
@@ -192,7 +194,7 @@ it('verze jiné firmy ani klíč jiné zprávy přílohu nedají; vlastní verze
     $of = fn (Company $company, ?string $key) => CompanyContext::run($company->id, fn () => app(QuoteSentAttachment::class)->of(quotePdfMessage($company, $key)));
 
     $file = $of($this->company, QuoteSentMessage::key($own));
-    expect($file)->toBeInstanceOf(RenderedPdfFile::class)->name->toBe('Nabídka.pdf');
+    expect($file)->toBeInstanceOf(RenderedPdfFile::class)->name->toBe('Nabídka');
     fclose($file->stream);
 
     expect($of($this->company, QuoteSentMessage::key($foreign)))->toBeNull()
@@ -214,7 +216,7 @@ it('čtení přílohy vyhodí výjimku: e-mail odejde bez přílohy a výjimka j
 });
 
 it('PDF nad strop velikosti nebo prázdné: bez přílohy; na stropu ještě s přílohou', function (int $bytes, int $attached) {
-    quotePdfModule(fn () => new RenderedPdfFile(quotePdfStream(str_repeat('x', $bytes)), 'Nabídka.pdf'));
+    quotePdfModule(fn () => new RenderedPdfFile(quotePdfStream(str_repeat('x', $bytes)), 'Nabídka'));
     quotePdfSend($this->company, quotePdfRevision($this->company, render: false));
 
     expect(quotePdfEmails()[0]->attachments)->toHaveCount($attached);
@@ -224,14 +226,17 @@ it('PDF nad strop velikosti nebo prázdné: bez přílohy; na stropu ještě s p
     'prázdné' => [0, 0],
 ]);
 
-it('jméno souboru: zakázané a řídicí znaky jako mezera, bez nich „Příloha.pdf“', function (string $name, string $expected) {
-    expect(EmailAttachments::fileName($name))->toBe($expected);
+it('jméno souboru: zakázané a řídicí znaky jako mezera, strop délky, přípona vždy; bez znaků „Příloha.pdf“', function (string $name, string $expected) {
+    expect($fileName = EmailAttachments::fileName($name))->toBe($expected)
+        ->and(mb_strlen($fileName))->toBeLessThanOrEqual(255);
 })->with([
-    'věcné' => ['Nabídka – Koupelna Nováková.pdf', 'Nabídka – Koupelna Nováková.pdf'],
-    'lomítko a uvozovky' => ['Nabídka – Byt 2/3 „A“ "B".pdf', 'Nabídka – Byt 2 3 „A“ B .pdf'],
-    'zalomení a obrácení směru' => ["Nabídka\r\n\u{202E}fdp.exe.pdf", 'Nabídka fdp.exe.pdf'],
+    'věcné' => ['Nabídka – Koupelna Nováková', 'Nabídka – Koupelna Nováková.pdf'],
+    'lomítko a uvozovky, bez mezery před příponou' => ['Nabídka – Byt 2/3 „A“ "B"', 'Nabídka – Byt 2 3 „A“ B.pdf'],
+    'zalomení a obrácení směru' => ["Nabídka\r\n\u{202E}fdp.exe", 'Nabídka fdp.exe.pdf'],
     'jen zakázané znaky' => ['/\\:*?"<>|', 'Příloha.pdf'],
-    'jen přípona' => ['.pdf', 'Příloha.pdf'],
+    'jen tečky' => ['...', 'Příloha.pdf'],
+    'tečka na začátku (skrytý soubor)' => ['.bashrc', 'bashrc.pdf'],
+    'delší než strop předmětu' => [str_repeat('a', 300), str_repeat('a', 119).'….pdf'],
 ]);
 
 it('zpráva šablony bez modulu přílohy: bez přílohy', function () {

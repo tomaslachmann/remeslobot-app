@@ -17,8 +17,9 @@ use App\Support\Registry\Named;
 interface TemplateAttachment extends Named
 {
     /**
-     * Uložené PDF ke zprávě `$message` této šablony se jménem souboru, jak ho uvidí příjemce; `null`, když PDF není
-     * (zatím) k přečtení. Čte ve firmě zprávy z `CompanyContext::run()` volajícího.
+     * Uložené PDF ke zprávě `$message` této šablony se základem jména souboru bez přípony, jak ho uvidí příjemce
+     * (příponu a strop délky přidá jádro); `null`, když PDF není (zatím) k přečtení. Čte ve firmě zprávy
+     * z `CompanyContext::run()` volajícího.
      */
     public function of(RoomMessage $message): ?RenderedPdfFile;
 }

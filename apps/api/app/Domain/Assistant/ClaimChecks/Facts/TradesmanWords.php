@@ -8,6 +8,8 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
  * Podklad kontroly {@see ClaimCheck::TRADESMAN_WORDS} z odpovědi řemeslníka na kartu (#731, #1281): co řekl (`said`),
@@ -61,9 +63,20 @@ final readonly class TradesmanWords
      */
     public static function answered(Proposal $proposal, Timezone $timezone): ?array
     {
-        $at = $proposal->answered_at?->setTimezone($timezone->name);
+        return $proposal->answered_at === null ? null : self::moment($proposal->answered_at, $timezone);
+    }
 
-        return $at === null ? null : ['date' => $at->format('Y-m-d'), 'weekday' => TurnClock::weekday($at), 'time' => $at->format('H:i')];
+    /**
+     * Chvíle `$at`, kdy řemeslník něco řekl, v pásmu `$timezone`: datum, den v týdnu česky a čas. Jeden tvar pro odpověď
+     * na kartu ({@see answered()}) i pro jeho zprávu v rozhovoru (`TradesmanSaid`, #1997).
+     *
+     * @return array{date: string, weekday: string, time: string}
+     */
+    public static function moment(CarbonInterface $at, Timezone $timezone): array
+    {
+        $local = CarbonImmutable::instance($at)->setTimezone($timezone->name);
+
+        return ['date' => $local->format('Y-m-d'), 'weekday' => TurnClock::weekday($local), 'time' => $local->format('H:i')];
     }
 
     /** Na co se Bára ptala, jak to říká obsah karty ({@see RelayedAnswerType::plainQuestion()}); předání svou otázku nemá. */

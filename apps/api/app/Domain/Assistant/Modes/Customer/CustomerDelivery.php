@@ -14,6 +14,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -84,12 +85,29 @@ final readonly class CustomerDelivery
         $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
 
         if ($result->ok()) {
+            $this->withdrawStale($actor, $turn, $callKey);
+
             return $outcome;
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         // Zpráva řemeslníkovi „rovnou odpověděla“ po chybě nevznikne: jádro tahu ji zakládá až po předání (#1614).
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /**
+     * Odpověď nebo šablona z volání (samotné předání, review #2041 S1) odešla rovnou: čekající odpověď téže místnosti, kterou
+     * podle modelu ruší (`waiting_reply_stands` false, {@see WaitingReplyStands::staleAfter()}, #1990), Bára stáhne, jinak by
+     * po schválení odešel zastaralý text. Platí-li dál, čeká na schválení. Stažení Bárou zákazníkovi „ozve se vám sám“
+     * nepošle a model o něm nic nedostane; když se nepovede (karta mezitím vyřízená), zůstane jen záznam v logu.
+     */
+    private function withdrawStale(Actor $actor, AssistantTurn $turn, string $callKey): void
+    {
+        $stale = app(WaitingReplyStands::class)->staleAfter($turn, $callKey);
+        $result = $stale === null ? null : app(Proposals::class)->withdraw($actor, $stale, "{$callKey}:stale:{$stale}");
+        if ($result !== null && ! $result->ok()) {
+            Log::info('Čekající odpověď, kterou nová ruší, se stáhnout nepodařila (třeba ji řemeslník mezitím vyřídil).', ['turn_id' => $turn->id, 'proposal_id' => $stale, 'code' => $result->data['code'] ?? null]);
+        }
     }
 
     /**
@@ -124,6 +142,7 @@ final readonly class CustomerDelivery
         $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink, ...$outcome->templateClaims);
 
         if ($result->ok()) {
+            $this->withdrawStale($actor, $turn, $callKey);
             Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
             Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
@@ -168,13 +187,15 @@ final readonly class CustomerDelivery
      * „nepovedlo se poslat“).
      *
      * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), tah nepošle a kartu nechá (#1182): třeba v tahu z karty,
-     * kdy zákazník nic nového nenapsal a na svou zprávu už reakci má. Tah je pak vyřízený ({@see self::spared()}).
+     * kdy zákazník nic nového nenapsal a na svou zprávu už reakci má. Tah je pak vyřízený ({@see self::spared()}). Stejně
+     * šablonu, kterou zákazník dostal už ke kartě, kterou tahle nahradila ({@see self::promisedInChain()}, #1990 N1).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $result = $this->send($actor, $turn, $this->meanwhileTemplate($turn), TurnKey::pending($callKey), $turn->lastInput());
+        $template = $this->meanwhileTemplate($turn);
+        $result = $this->promisedInChain($turn, [(string) $outcome->proposalId], $template) ? null : $this->send($actor, $turn, $template, TurnKey::pending($callKey), $turn->lastInput());
 
-        if (! $result->ok()) {
+        if ($result !== null && ! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
             if ($outcome->proposalId !== null) {
                 app(Proposals::class)->withdraw($actor, $outcome->proposalId, "{$callKey}:refused");
@@ -233,9 +254,22 @@ final readonly class CustomerDelivery
         }
         $template = $this->meanwhileTemplate($turn);
 
-        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->whereIn('idempotency_key', $keys)
-            ->where('type', ApprovalType::NAME)->where('status', '!=', ProposalStatus::Withdrawn)->exists()
-            && ! $this->owed($turn, $template, $turn->lastInput()));
+        $cards = CompanyContext::run($turn->companyId, fn (): array => Proposal::query()->whereIn('idempotency_key', $keys)
+            ->where('type', ApprovalType::NAME)->where('status', '!=', ProposalStatus::Withdrawn)->pluck('id')->all());
+
+        return $cards !== [] && ($this->promisedInChain($turn, $cards, $template) || ! CompanyContext::run($turn->companyId, fn (): bool => $this->owed($turn, $template, $turn->lastInput())));
+    }
+
+    /**
+     * Slíbila šablonu `$template` už některá karta, kterou karty `$cardIds` nahradily ({@see CustomerLeftWaiting::sentInChain()},
+     * #1990 N1)? Nástupce je táž věc: „ověřím a ozvu se“ i šablonu předání dostane zákazník za řetěz nejvýš jednou.
+     *
+     * @param  array<mixed>  $cardIds
+     */
+    private function promisedInChain(AssistantTurn $turn, array $cardIds, string $template): bool
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->whereKey($cardIds)->whereNotNull('supersedes_id')->get()
+            ->contains(fn (Proposal $card): bool => ($prior = $card->predecessor()) !== null && CustomerLeftWaiting::sentInChain($prior, $template)));
     }
 
     /** Je výsledek {@see self::send()} šablona, kterou zákazník nepotřeboval, takže neodešla? */

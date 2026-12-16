@@ -32,7 +32,7 @@ const textQuestion = (id: string, text: string, createdAt: string) => ({
 
 const replaced = textQuestion('p-old', 'Mám mu to potvrdit na pátek?', '2026-11-06T09:00:00Z');
 const successor = textQuestion('p-new', 'Teď chce radši pondělí. Potvrdit?', '2026-11-06T09:05:00Z');
-const REPLACED_TRACE = 'Staženo, nahrazeno novější otázkou.';
+const REPLACED_TRACE = 'Staženo, nahrazeno novější verzí.';
 
 const ANSWER = (id: string) => `${PROPOSALS_PATH}/${id}/answer`;
 const replacedRejection = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.', successor_id: 'p-new' } };

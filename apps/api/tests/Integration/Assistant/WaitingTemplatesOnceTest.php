@@ -85,9 +85,9 @@ function waitingOnceTemplates(Company $company, string $room): array
 }
 
 /** Odpověď s cenou položky `$item` za `$quantity` m², která bez povolení oblasti jde na kartu. */
-function waitingOncePriceCall(string $item, int $quantity, string $callId): Reply
+function waitingOncePriceCall(string $item, int $quantity, string $callId, ?bool $stands = null): Reply
 {
-    return ReplyTurns::call("Pokládka vinylu na {$quantity} m² vyjde {claim:1}.", [['kind' => 'price', 'price_item_id' => $item, 'quantity' => $quantity]], $callId);
+    return ReplyTurns::call("Pokládka vinylu na {$quantity} m² vyjde {claim:1}.", [['kind' => 'price', 'price_item_id' => $item, 'quantity' => $quantity]], $callId, stands: $stands);
 }
 
 /** Předání slevy tvrzením `handoff`: zákazník šablonu předání, řemeslník otázku. */
@@ -116,7 +116,7 @@ function waitingOnceCardTurn(Company $company, Reply $answer, ?Closure $meanwhil
     }
     Proposals::answer($company, Proposals::tradesman($company), $card, ['option' => CardAnswers::PRICE]);
     Turns::drainEvents();
-    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']], stands: false), ReplyTurns::checkPasses()]);
 
     return $room;
 }
@@ -144,30 +144,32 @@ it('tah z karty po odpovědi, kterou řemeslník vrátil: zákazník nic nemá, 
         ->and(Turns::handoffs($company))->toBe([]);
 });
 
-it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna podržovací šablona', function () {
+it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna podržovací šablona, novější karta nahradí starou (#1990)', function () {
     $company = Companies::create('Hájek podlahy');
 
     $room = waitingOnceCardTurn($company, waitingOncePriceCall(PriceList::confirmedItem($company), 12, 'call_price'));
 
     expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
-        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toBe(['pending', 'pending'])
+        // Dvě karty z téže vteřiny: pořadí podle `created_at` dané není, rozhoduje stav a řetěz.
+        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toEqualCanonicalizing(['withdrawn', 'pending'])
+        ->and(collect(FollowUpTurns::cards($company))->sole(fn (object $card): bool => $card->status === 'pending')->supersedes_id)->not->toBeNull()
         ->and(Turns::handoffs($company))->toBe([])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 
-it('zákazník napíše něco nového a odpověď zase čeká na kartě: šablonu dostane k nové zprávě znovu', function () {
+it('zákazník napíše něco nového a odpověď zase čeká na kartě: nástupce karty šablonu znovu nepošle, slib z řetězu platí (#1990 N1)', function () {
     $company = Companies::create('Hájek podlahy');
     $item = PriceList::confirmedItem($company);
     $room = (string) Rooms::sms($company, WAITING_ONCE_PHONE, 'Kolik stojí vinyl na 12 m²?')->roomId;
     FakeModel::swap([waitingOncePriceCall($item, 12, 'call_first'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kolik by to bylo na 20 m²?');
-    FakeModel::swap([waitingOncePriceCall($item, 20, 'call_second'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([waitingOncePriceCall($item, 20, 'call_second', false), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
-    expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME, ReplyPendingTemplate::NAME])
-        ->and(FollowUpTurns::cards($company))->toHaveCount(2)
+    expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
+        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toEqualCanonicalizing(['withdrawn', 'pending'])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 
@@ -191,7 +193,7 @@ it('„mluvím jen já“: druhá odpověď na kartě dostane šablonu předán�
     FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
-    $model = FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second', stands: false), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
@@ -356,17 +358,21 @@ it('karta bez tahu pořád čeká: druhá šablona předání neodejde', functio
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
-it('„mluvím jen já“: zamítnutá druhá karta „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {
+it('„mluvím jen já“: zamítnutá druhá karta (nástupce první) „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($company);
     Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
     FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
-    FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second', stands: false), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
 
-    Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[1]->id, ['decision' => 'decline']);
+    // Čekající je jen nástupce (#1990); `created_at` je po vteřinách, pořadí dvou karet z jedné vteřiny dané není.
+    $successor = collect(FollowUpTurns::cards($company))->sole(fn (object $card): bool => $card->status === 'pending');
+    expect($successor->supersedes_id)->not->toBeNull();
+
+    Proposals::answer($company, Proposals::tradesman($company), $successor->id, ['decision' => 'decline']);
     Turns::drainEvents();
 
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])

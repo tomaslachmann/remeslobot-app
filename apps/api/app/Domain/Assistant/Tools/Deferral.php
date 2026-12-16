@@ -16,5 +16,10 @@ final readonly class Deferral
         /** Co volání udělá, česky pro řemeslníka (text návrhu i zprávy o provedení). */
         public string $summary,
         public CommandCall $command,
+        /**
+         * Nahradí karta čekající kartu téhož příkazu, dovolí-li to druh (brána „navrhni“, #1990)? `false`: nová
+         * vznikne vedle čekající, třeba když model řekl, že čekající odpověď pořád platí (`waiting_reply_stands`).
+         */
+        public bool $replacesWaiting = true,
     ) {}
 }

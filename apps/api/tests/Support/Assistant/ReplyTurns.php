@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
@@ -32,10 +33,14 @@ final class ReplyTurns
     /** Důvod nálezu z {@see checkFinds()}; model dostane citaci i důvod. */
     public const string FINDING_REASON = 'nemá oporu';
 
-    /** @param  list<array<string, mixed>>  $claims */
-    public static function call(string $text, array $claims = [], string $id = 'call_reply', ?string $channel = null): Reply
+    /**
+     * Volání `reply_customer`; `$stands` je rozhodnutí modelu o čekající odpovědi ({@see WaitingReplyStands}), bez ní `null`.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     */
+    public static function call(string $text, array $claims = [], string $id = 'call_reply', ?string $channel = null, ?bool $stands = null): Reply
     {
-        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => $channel], id: $id);
+        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => $channel, WaitingReplyStands::FIELD => $stands], id: $id);
     }
 
     /**
@@ -47,7 +52,7 @@ final class ReplyTurns
      */
     public static function forced(string $text, array $claims = []): Closure
     {
-        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims), 'channel' => null, WaitingReplyStands::FIELD => null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
     }
 
     /**

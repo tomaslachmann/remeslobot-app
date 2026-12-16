@@ -181,7 +181,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
-    'reply_customer' => ['channel', 'claims', 'text'],
+    'reply_customer' => ['channel', 'claims', 'text', 'waiting_reply_stands'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
     'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Jen režim řemeslníka (#1512): doklad ověří kód ve firmě tahu, osoba je zákazník dokladu, kanál jen z registru; místnost žádná.

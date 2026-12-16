@@ -4,10 +4,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
@@ -28,6 +31,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -44,12 +48,15 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „napiš jí, že přijdu zítra v osm“, zpráva odkáže na jeho zprávu tohoto tahu | kontrola dostane jeho slova i čas, zpráva odejde |
+ * | „napiš jí, že přijdu zítra v osm“, zpráva odkáže na jeho zprávu tohoto tahu | kontrola dostane jeho slova, čas i příjemce, zpráva odejde |
+ * | ID velkými písmeny a totéž ID dvakrát | jeden podklad, zpráva odejde |
+ * | chybné ID za opakovaným | číslo odkazu je jeho pořadí ve volání |
  * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na kartu se zněním |
  * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek vede na kartu |
  * | odkaz na zprávu cizího rozhovoru, kolegy, Báry nebo podvržené ID | dopadne stejně jako starý vstup |
  * | ťukl „Ano“ na otázku Báry, zpráva odkáže na výsledek karty | kontrola dostane jeho odpověď i otázku |
  * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane |
+ * | Hlídač pošle pole s ID jeho zprávy | pole nečte, kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  */
 
 uses(CleanDatabase::class);
@@ -88,7 +95,7 @@ function wcsWrite(?Closure $said, string $text = WCS_TEXT, string $id = 'call_wr
 {
     return fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, [
         'name' => 'Jana Nováková', 'text' => $text, 'topic' => 'appointments', 'on_instruction' => true,
-        ...($said === null ? [] : [TradesmanWriting::SAID => $said()]),
+        ...($said === null ? [] : [TradesmanWriting::MESSAGE_IDS => $said()]),
     ], id: $id);
 }
 
@@ -112,7 +119,7 @@ function wcsSent(Appointments $scene, string $room): array
     return array_values(array_filter(Outbound::outgoing($scene->company, $room), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman));
 }
 
-it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova i čas a zpráva odejde', function () {
+it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, čas i příjemce a zpráva odejde', function () {
     $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
         wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí, že přijdeš zítra v osm.'),
     ]);
@@ -122,6 +129,9 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova i č
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content']['said'])->toBe(WCS_SAID)
         ->and($said[0]['content']['at'])->toMatchArray(['date' => '2026-11-09', 'time' => '10:05'])->toHaveKey('weekday')
+        // Příjemce, ať kontrola pozná slova o jiném zákazníkovi (review #2061 S1); porozumění je na evalu (TODO(#746)).
+        ->and($said[0]['content']['to']['name'])->toBe('Jana Nováková')
+        ->and($said[0]['content']['to']['identifiers'])->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);
 });
@@ -216,4 +226,45 @@ it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku,
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content'])->toMatchArray(['said' => 'Ano', 'question' => $question]);
+});
+
+it('ID velkými písmeny a totéž ID dvakrát: jeden podklad a zpráva odejde', function () {
+    $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
+        wcsWrite(fn () => [strtoupper(TradesmanTurns::lastSaid($this->scene)), TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.'),
+    ]);
+
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+        ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
+        ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
+});
+
+it('chybné ID za opakovaným: číslo odkazu v chybě je jeho pořadí ve volání', function () {
+    $bogus = (string) Str::uuid7();
+    BlindFake::knows($bogus, 'podvržené ID: test hlídá číslo odkazu v chybě');
+
+    $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
+        wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene), TradesmanTurns::lastSaid($this->scene), $bogus]), Reply::withText('Dám ti to na kartu.'),
+    ]);
+
+    expect(ReplyTurns::results($model))->toBe([[sprintf(TradesmanSaid::NOT_IN_TURN, 3), true]])
+        ->and(wcsFacts($model))->toBe([]);
+});
+
+it('Hlídač pole s ID jeho zprávy nečte: kontrola podklad tradesman_said nedostane a zpráva odejde', function () {
+    TradesmanTurns::ask($this->scene, WCS_SAID, [Reply::withText('Dobře.')]);
+    $id = TradesmanTurns::lastSaid($this->scene);
+    BlindFake::knows($id, 'zpráva řemeslníka z jeho rozhovoru: test hlídá, že Hlídač ji oporou nedostane');
+    $company = $this->scene->company;
+    CompanyActions::run($company, new RecordCue('room', $this->room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+    $model = FakeModel::swap([
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => 'Dobrý den, pošlete nám prosím fotky koupelny.', 'topic' => 'messages', TradesmanWriting::MESSAGE_IDS => [$id]], id: 'call_write'),
+        ReplyTurns::checkPasses(),
+    ]);
+    Turns::run($company, $this->room, AssistantMode::Watcher);
+
+    $own = array_filter(Outbound::outgoing($company, $this->room), fn (RoomMessage $message) => $message->template === null && $message->initiated_by === InitiatedBy::Assistant);
+
+    expect(wcsFacts($model))->toHaveCount(1)
+        ->and(wcsSaid(wcsFacts($model)[0]))->toBe([])
+        ->and($own)->toHaveCount(1);
 });

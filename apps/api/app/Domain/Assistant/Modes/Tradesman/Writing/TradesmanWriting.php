@@ -32,8 +32,8 @@ use LogicException;
  * s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“
  * platí vždy. Pojistky čte {@see TradesmanStops}.
  *
- * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), opře polem `tradesman_said` o jeho zprávy z tohoto tahu
- * a kontrola tvrzení je dostane jako podklad ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
+ * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), opře polem `tradesman_message_ids` o jeho zprávy z tohoto
+ * tahu a kontrola tvrzení je dostane jako podklad `tradesman_said` ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
  *
  * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
  * navíc nevzniká. Každé odmítnutí vede na kartu se zněním ({@see DraftCustomerMessageTool}), kterou řemeslník schválí.
@@ -43,15 +43,18 @@ final readonly class TradesmanWriting implements CustomerWriting
     /** Pole, kterým model řekne, že zprávu píše na výslovný pokyn řemeslníka v tomhle rozhovoru. */
     public const string ON_INSTRUCTION = 'on_instruction';
 
-    /** Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c). */
-    public const string SAID = 'tradesman_said';
+    /**
+     * Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c). Jméno je jiné než tvrzení `tradesman_said`
+     * u `draft_customer_message` (`{kind, conversation_entry_id}`), ať model dva tvary nesplete (review #2061).
+     */
+    public const string MESSAGE_IDS = 'tradesman_message_ids';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Co mu předáváš z jeho slov (cenu, termín, co slíbil), opři v tradesman_said o jeho zprávy z tohoto tahu. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Co mu předáváš z jeho slov (cenu, termín, co slíbil), opři v tradesman_message_ids o jeho zprávy z tohoto tahu. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message.';
 
     public const string ON_INSTRUCTION_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když ti v tomhle rozhovoru výslovně řekl, ať zákazníkovi napíšeš nebo se ho zeptáš: zpráva odejde hned i večer. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
 
-    public const string SAID_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu), ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Doptání bez jeho údaje to nepotřebuje, pak vynech.';
+    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu), ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Doptání bez jeho údaje to nepotřebuje, pak vynech.';
 
     public const string SENT = 'Zpráva je zařazená a zákazníkovi odejde hned. Pokračuj a v odpovědi řemeslníkovi krátce řekni, co jsi zákazníkovi napsala nebo na co ses ho zeptala.';
 
@@ -116,7 +119,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ...DraftCustomerMessageTool::recipientFields(),
             self::ON_INSTRUCTION => ['type' => 'boolean', 'description' => self::ON_INSTRUCTION_DESCRIPTION],
             // Strop jako u tvrzení diktátu (`draft_customer_message`): každá zpráva zvětší data kontroly.
-            self::SAID => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string'], 'description' => self::SAID_DESCRIPTION],
+            self::MESSAGE_IDS => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string'], 'description' => self::MESSAGE_IDS_DESCRIPTION],
         ];
     }
 
@@ -183,12 +186,15 @@ final readonly class TradesmanWriting implements CustomerWriting
         return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
     }
 
-    /** Jeho zprávy z tohoto tahu, na které volání odkázalo ({@see TradesmanSaid}); z kontejneru až při volání jako pravidla výš. */
-    public function facts(ToolCall $call, ToolRun $run): array|string
+    /**
+     * Jeho zprávy z tohoto tahu, na které volání odkázalo, s příjemcem zprávy ({@see TradesmanSaid}); z kontejneru až při
+     * volání jako pravidla výš.
+     */
+    public function facts(ToolCall $call, ToolRun $run, array $target): array|string
     {
-        $ids = $call->input[self::SAID] ?? [];
+        $ids = $call->input[self::MESSAGE_IDS] ?? [];
 
-        return app(TradesmanSaid::class)->of($run, is_array($ids) ? array_values(array_filter($ids, is_string(...))) : []);
+        return app(TradesmanSaid::class)->of($run, is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [], $target['person_id']);
     }
 
     public function origin(ToolCall $call): InitiatedBy

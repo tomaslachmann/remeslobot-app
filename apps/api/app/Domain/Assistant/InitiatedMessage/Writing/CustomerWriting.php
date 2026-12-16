@@ -60,12 +60,14 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
 
     /**
-     * Podklady kontroly tvrzení z volání navíc k podkladům tahu (`CheckFacts`), ověřené kódem, nebo text chyby pro model,
-     * když volání odkazuje na oporu, kterou tah nemá. Čte ve firmě tahu; běží až po {@see refusal()}.
+     * Podklady kontroly tvrzení z volání pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`), ověřené
+     * kódem, nebo text chyby pro model, když volání odkazuje na oporu, kterou tah nemá. Čte ve firmě tahu; běží až po
+     * {@see refusal()}.
      *
+     * @param  Target  $target
      * @return list<array{kind: string, content: array<string, mixed>}>|string
      */
-    public function facts(ToolCall $call, ToolRun $run): array|string;
+    public function facts(ToolCall $call, ToolRun $run, array $target): array|string;
 
     /** Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. */
     public function origin(ToolCall $call): InitiatedBy;

@@ -3676,6 +3676,98 @@
                 "security": []
             }
         },
+        "/companies/{company}/portal-links": {
+            "post": {
+                "operationId": "companies.portal-links.issue",
+                "description": "`record_id` je vystaven\u00e1 faktura nebo dobropis, odeslan\u00e1 nab\u00eddka, nebo podepsan\u00fd p\u0159ed\u00e1vac\u00ed protokol. Vyd\u00e1 se t\u00fd\u017e\nodkaz, jak\u00fd z\u00e1kazn\u00edk dost\u00e1v\u00e1 ve zpr\u00e1v\u011b s dokladem: odkaz do port\u00e1lu zak\u00e1zky dokladu (u dokladu bez zak\u00e1zky odkaz\nna jeho \u010dlov\u011bka). Kdo m\u00e1 odkaz, vid\u00ed v port\u00e1lu doklady zak\u00e1zky a m\u016f\u017ee p\u0159ijmout nebo odm\u00edtnout nab\u00eddku. Odkaz plat\u00ed,\ndokud ho nikdo neodvol\u00e1, z\u00e1kazn\u00edk k zak\u00e1zce pat\u0159\u00ed a zak\u00e1zka neskon\u010dila p\u0159ed v\u00edc ne\u017e 90 dny; odkaz na \u010dlov\u011bka,\ndokud ho nikdo neodvol\u00e1. Z\u00e1kazn\u00edk k tomu nepot\u0159ebuje m\u00edstnost ani kontakt a nic se mu nepos\u00edl\u00e1.\n\nOpakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed t\u00fd\u017e odkaz. Doklad jin\u00e9 firmy, neexistuj\u00edc\u00ed doklad, koncept,\nneodeslan\u00e1 nab\u00eddka i nepodepsan\u00fd protokol jsou stejn\u00e9 404. Zak\u00e1zka skon\u010den\u00e1 p\u0159ed v\u00edc ne\u017e 90 dny je 422\n`portal_link_expired`. Adresa nese p\u0159\u00edstup k dokladu: neukl\u00e1d\u00e1 se a odpov\u011b\u010f se necachuje.",
+                "summary": "Odkaz do port\u00e1lu k dokladu, kter\u00fd \u0159emesln\u00edk po\u0161le z\u00e1kazn\u00edkovi s\u00e1m p\u0159es Sd\u00edlet (#2047)",
+                "tags": [
+                    "PortalLink"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "record_id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "record_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "url": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "url"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/proposals": {
             "get": {
                 "operationId": "companies.proposals.index",

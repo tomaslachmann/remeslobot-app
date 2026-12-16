@@ -1148,6 +1148,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/portal-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Odkaz do portálu k dokladu, který řemeslník pošle zákazníkovi sám přes Sdílet (#2047)
+         * @description `record_id` je vystavená faktura nebo dobropis, odeslaná nabídka, nebo podepsaný předávací protokol. Vydá se týž
+         *     odkaz, jaký zákazník dostává ve zprávě s dokladem: odkaz do portálu zakázky dokladu (u dokladu bez zakázky odkaz
+         *     na jeho člověka). Kdo má odkaz, vidí v portálu doklady zakázky a může přijmout nebo odmítnout nabídku. Odkaz platí,
+         *     dokud ho nikdo neodvolá, zákazník k zakázce patří a zakázka neskončila před víc než 90 dny; odkaz na člověka,
+         *     dokud ho nikdo neodvolá. Zákazník k tomu nepotřebuje místnost ani kontakt a nic se mu neposílá.
+         *
+         *     Opakování se stejným `Idempotency-Key` vrátí týž odkaz. Doklad jiné firmy, neexistující doklad, koncept,
+         *     neodeslaná nabídka i nepodepsaný protokol jsou stejné 404. Zakázka skončená před víc než 90 dny je 422
+         *     `portal_link_expired`. Adresa nese přístup k dokladu: neukládá se a odpověď se necachuje.
+         */
+        post: operations["companies.portal-links.issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/proposals": {
         parameters: {
             query?: never;
@@ -5227,6 +5255,50 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.portal-links.issue": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    record_id: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.proposals.index": {

@@ -10,7 +10,6 @@ use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\CustomerPortal\PortalLinks;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -188,6 +187,6 @@ final readonly class QuoteSentMessage
     /** Zákazník zakázky nabídky a odkaz do portálu její zakázky. Čte ve firmě z kontextu volajícího. */
     private static function recipient(Quote $quote): PortalMessageRecipient
     {
-        return new PortalMessageRecipient($quote->job_id, JobCustomer::of($quote->job_id), $quote->id);
+        return PortalMessageRecipient::ofJob($quote->job_id, $quote->id);
     }
 }

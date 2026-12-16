@@ -9,6 +9,7 @@ use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -112,6 +113,25 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'billing_state' => $facts->state->value,
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),
+            'app' => new AppOnly($this->forApp($document, $facts)),
+        ];
+    }
+
+    /**
+     * Hlavička detailu pro aplikaci (#2066): částky v haléřích, jak je kreslí (model je dostává ve tvaru k vyslovení),
+     * a plátcovství dodavatele ze snímku dokladu (`null`, když ho snímek nemá).
+     *
+     * @return array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool|null}
+     */
+    private function forApp(Document $document, InvoiceFacts $facts): array
+    {
+        $vatPayer = $document->supplier_snapshot['vat_payer'] ?? null;
+
+        return [
+            'payable_hellers' => $facts->payable,
+            'outstanding_hellers' => $facts->outstanding,
+            'currency' => $facts->currency,
+            'vat_payer' => is_bool($vatPayer) ? $vatPayer : null,
         ];
     }
 

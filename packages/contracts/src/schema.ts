@@ -769,6 +769,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/records/invoices/{invoice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hlavička faktury: číslo, odběratel, částka k úhradě a zbývající, stav úhrady, plátcovství dodavatele a adresy
+         *     zakázky a zákazníka
+         * @description Čte ji jen vlastník firmy (finance, zakladatel 9. 11. 2026); člen dostane odmítnutí `records_owner_only`.
+         *     Jen vystavené faktury; koncept, jiný druh dokladu, doklad jiné firmy i neexistující ID jsou 404.
+         *     `payable_hellers` je částka k úhradě a `outstanding_hellers` zbývá zaplatit, obojí v haléřích v měně
+         *     `currency`; `vat_payer` je, zda byl dodavatel plátcem DPH při vystavení (`null`, když to snímek nemá).
+         *     `billing_state` je `payable` k úhradě, `overdue` po splatnosti, `paid` uhrazená, `none` bez částky k úhradě; `due_date` a `issue_date`
+         *     jsou dny. `job` je adresa zakázky (`null` u faktury bez zakázky), `customer` adresa člověka.
+         */
+        get: operations["companies.drawer.records.invoices.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/searches": {
         parameters: {
             query?: never;
@@ -1624,6 +1650,18 @@ export interface components {
             iban: string;
             default: boolean;
         };
+        /**
+         * BillingState
+         * @description Stav úhrady (CONTEXT: Stav úhrady): jak je na tom doklad nebo zakázka s penězi. Odvozuje se z vystavených dokladů, alokací plateb a dobropisů ({@see DocumentBilling}), nikdy se nezapisuje. Částečně zaplacený doklad je dál „k úhradě“ se zbytkem (tabulka testů #52); samostatný stav pro částečnou úhradu CONTEXT nemá.
+         *     | |
+         *     |---|
+         *     | `none` <br/> Nic k úhradě: koncept, dobropis (vlastní úhradu nemá), nebo zakázka bez vystaveného dokladu. |
+         *     | `payable` <br/> K úhradě: zbývá zaplatit a splatnost ještě neuplynula. |
+         *     | `overdue` <br/> Po splatnosti: zbývá zaplatit a den splatnosti už minul. |
+         *     | `paid` <br/> Uhrazeno: alokace a dobropisy pokryly celou částku k úhradě (i s přeplatkem). |
+         * @enum {string}
+         */
+        BillingState: "none" | "payable" | "overdue" | "paid";
         /** BusinessAddressResource */
         BusinessAddressResource: {
             street: string | null;
@@ -1978,6 +2016,21 @@ export interface components {
             items: components["schemas"]["FoldedDayResource"][];
             count: number;
             next_cursor: string | null;
+        };
+        /** DrawerInvoiceResource */
+        DrawerInvoiceResource: {
+            address: string;
+            number: string;
+            buyer: string | null;
+            issue_date: string | null;
+            due_date: string | null;
+            payable_hellers: number;
+            outstanding_hellers: number;
+            currency: string;
+            vat_payer: boolean | null;
+            billing_state: components["schemas"]["BillingState"];
+            job: string | null;
+            customer: string;
         };
         /** DrawerJobResource */
         DrawerJobResource: {
@@ -4587,6 +4640,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerPersonResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.records.invoices.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                invoice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerInvoiceResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerInvoiceResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

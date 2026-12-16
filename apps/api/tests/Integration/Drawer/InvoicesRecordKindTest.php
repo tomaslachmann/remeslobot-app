@@ -86,6 +86,7 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'billing_state' => 'payable',
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
+            'app' => ['payable_hellers' => 237500, 'outstanding_hellers' => 137500, 'currency' => 'CZK', 'vat_payer' => false],
         ]);
 });
 

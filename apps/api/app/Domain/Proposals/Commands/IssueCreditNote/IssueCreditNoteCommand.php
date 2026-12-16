@@ -9,6 +9,7 @@ use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\CreditNotes\Corrections;
@@ -71,6 +72,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     /** Konec textu karty bez kanálu podle kódu `preview.unsent`. */
     private const array TEXTS_UNSENT = [
         PortalMessageOutcome::NO_CONTACT => '? Zákazníkovi ho nemám kudy poslat.',
+        PortalMessageOutcome::UNREACHABLE => '? Zákazníkovi ho teď nemám kudy poslat, i když kontakt má.'.PortalLinkSharing::TOLD,
         PortalMessageOutcome::CUSTOMER_REFUSED => '? Zákazník řekl, ať mu nepíšeme, takže ho jen vystavím.',
     ];
 
@@ -86,6 +88,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     private const array UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Zákazníkovi neodešel: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.',
+        PortalMessageOutcome::UNREACHABLE => ' Zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.'.PortalLinkSharing::TOLD,
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešel: kanálem z karty mu ho teď doručit nejde.',
         PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.',
         OutboundStatus::Undone->value => ' Odkaz na něj zákazníkovi neodešel: zpráva byla před odesláním vrácena.',

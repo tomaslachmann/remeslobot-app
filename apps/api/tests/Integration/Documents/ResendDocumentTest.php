@@ -67,7 +67,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | „na e-mail“, e-mailem nedojde | karta nevznikne; Bára dostane, že e-mailem nedojde, a ať se zeptá na adresu |
  * | dobropis | karta „Poslat zákazníkovi znovu dobropis D…“ |
  * | koncept (i se zákazem kontaktu) | karta nevznikne; Bára dostane důvod a ať nabídne vystavení |
- * | zákazník řekl „nepište mi“ / nemá kontakt / doklad neznámý / doklad cizí firmy | karta nevznikne, Bára dostane důvod a co dál |
+ * | zákazník řekl „nepište mi“ / nemá kontakt / kontakt má, ale nejde na něj psát (#2035) / doklad neznámý / doklad cizí firmy | karta nevznikne, Bára dostane důvod a co dál (u nedosažitelného kontaktu: neptat se na kontakt, odkaz pošle řemeslník přes Sdílet) |
  * | zákazník: „nepřišla mi“ | nástroj nemá, ptá se řemeslníka přes `ask_tradesman` (ToolCatalogTest) |
  */
 
@@ -335,6 +335,11 @@ describe('nástroj resend_document', function () {
     })->with([
         'nepište mi' => [fn ($test) => People::run($test->scene->company, new SetContactRefusal($test->customer, true)), ResendDocumentTool::REFUSED],
         'bez kontaktu' => [fn ($test) => CompanyActions::run($test->scene->company, new RunStatement('delete from person_identifiers where person_id = ?', [$test->customer])), ResendDocumentTool::NO_CONTACT],
+        // Kontakt, který o sobě zákazník uvedl sám: zapsaný je, ale nic na něj nechodí (#2035).
+        'kontakt má, ale nejde na něj psát' => [function ($test) {
+            CompanyActions::run($test->scene->company, new RunStatement('delete from person_identifiers where person_id = ?', [$test->customer]));
+            CompanyActions::run($test->scene->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $test->customer]));
+        }, 'Karta k opětovnému poslání dokladu nevznikla: zákazník kontakt má, ale teď na něj doklad poslat nejde. Řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.'],
         'neznámý doklad' => [function ($test) {
             $test->invoice = (string) Str::uuid7();
             BlindFake::knows($test->invoice, 'neexistující ID');

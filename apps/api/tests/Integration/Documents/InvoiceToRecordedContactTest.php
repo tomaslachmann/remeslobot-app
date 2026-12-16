@@ -38,6 +38,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | zákazník jen se zapsaným číslem | karta nabídne SMS; souhlas mu založí místnost a zpráva `invoice_issued` s odkazem v ní odejde SMS bez vstupu, na který by odpovídala; věta „Odkaz na ni odchází zákazníkovi SMS.“; SMS začne oznámením AI s firmou (#1591) |
  * | zákazník bez místnosti i bez kontaktu | karta bez kanálu („… nemám kudy poslat.“); nic neodejde, odkaz ani místnost nevznikne |
+ * | zákazník bez místnosti, kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu, `unreachable`; nic neodejde; věta „Zákazníkovi neodešla: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“ |
  * | zákazník bez místnosti řekl „nepište mi“ | karta bez kanálu, `customer_refused`; nic neodejde, místnost nevznikne |
  * | číslo zmizí mezi kartou a souhlasem | hranice zprávu odmítne (`unreachable_channel`), založená místnost se vrátí s ní |
  * | faktura bez zakázky (`documents.job_id = null`) na zákazníka bez místnosti | SMS odejde, odkaz do portálu je na člověka (review #1924) |
@@ -99,6 +100,20 @@ it('zákazník bez místnosti i bez kontaktu: nic neodejde a místnost nevznikne
         ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'no_contact'])
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRoom)()])->toBe([[], 0, null])
         ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.');
+});
+
+it('zákazník bez místnosti, kontakt má, ale teď na něj psát nejde: věta souhlasu neřekne „nemá kontakt“ a odkáže na Sdílet (#2035)', function () {
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->customer]));
+    // Kontakt, který o sobě zákazník uvedl sám: zapsaný je, ale nic na něj nechodí.
+    CompanyActions::run($this->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $this->customer]));
+    $proposal = ($this->card)();
+    $raised = Proposals::load($this->company, $proposal);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
+        ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->customerRoom)()])->toBe([[], 0, null])
+        ->and(($this->spoken)($proposal))->toBe(RECORDED_CONTACT_ISSUED.' Zákazníkovi neodešla: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.');
 });
 
 it('zákazník bez místnosti řekl „nepište mi“: nic neodejde a místnost nevznikne', function () {

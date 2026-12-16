@@ -34,6 +34,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -57,6 +58,7 @@ use Tests\Support\Quotes;
  * | zákazník z výlohy | zpráva s odkazem v místnosti výlohy |
  * | zákazník, který ještě nenapsal (jen zapsaný telefon) | zpráva odejde na zapsaný kontakt, místnost se založí |
  * | zákazník odmítl kontakt před kartou / po vzniku karty | verze odeslaná, nic neodejde, odkaz se nevydá; věta souhlasu řekne proč |
+ * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu s `preview.unsent` `unreachable` („… Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“); verze odeslaná, nic neodejde; věta souhlasu „Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. …“ |
  * | druhé odeslání (nová verze) | nová zpráva s novým odkazem pod klíčem nové verze, starý odkaz platí dál |
  * | odkaz otevře jiná firma | adresu nesloží, nic nevidí |
  * | exekutor odpověď zpracuje znovu | druhou zprávu ani odkaz nevydá |
@@ -166,6 +168,24 @@ it('zákazník řekl „nepište mi“: verze je odeslaná, odkaz neodejde a vě
     'před kartou' => [true, 'Poslat nabídku na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do 5. prosince? Zákazník řekl, ať mu nepíšeme, takže mu odkaz na ni nepošlu.'],
     'po vzniku karty' => [false, null],
 ]);
+
+it('zákazník kontakt má, ale teď na něj psát nejde: karta ani věta souhlasu neřeknou „nemá kontakt“ a odkážou na Sdílet (#2035)', function () {
+    $quote = Quotes::create($this->company, '777123457');
+    $customer = ($this->customer)($quote);
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$customer]));
+    // Kontakt, který o sobě zákazník uvedl sám: zapsaný je, ale nic na něj nechodí.
+    CompanyActions::run($this->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $customer]));
+    $proposal = ($this->card)($quote);
+    $raised = Proposals::load($this->company, $proposal);
+
+    ($this->approve)($proposal);
+
+    expect([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
+        ->and($raised->payload['text'] ?? null)->toEndWith(' s platností do 5. prosince? Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
+        ->and(Quotes::revision($this->company, $quote)->sent_at)->not->toBeNull()
+        ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toEndWith(' je odeslaná s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.');
+});
 
 it('druhé odeslání nové verze vydá nový odkaz pod klíčem nové verze a starý platí dál', function () {
     ($this->approve)(($this->card)());

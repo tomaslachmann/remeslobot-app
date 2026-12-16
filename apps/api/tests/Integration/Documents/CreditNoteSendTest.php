@@ -46,6 +46,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | zákazník řekl „nepište mi“ před kartou | vstup karty bez kanálu s důvodem `preview.unsent` `customer_refused`, text „… Zákazník řekl, ať mu nepíšeme, takže ho jen vystavím.“; dobropis vystavený, nic neodejde, věta „Zákazníkovi neodešel: řekl, ať mu nepíšeme.“ |
  * | zákazník řekl „nepište mi“ až po kartě s kanálem | dobropis vystavený, nic neodejde, táž věta |
  * | zákazník nemá kontakt | vstup karty bez kanálu s `preview.unsent` `no_contact`, text „… Zákazníkovi ho nemám kudy poslat.“; věta „Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.“ |
+ * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | vstup karty bez kanálu s `preview.unsent` `unreachable`, text „… Zákazníkovi ho teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“; Bára dostane, že se na kontakt neptá a odkaz do zprávy nepíše; věta „Zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. …“ |
  * | kontakt přibude mezi kartou bez kanálu a souhlasem | dobropis vystavený, nic neodejde (karta odeslání neslibovala); věta „Zákazníkovi neodešel: když karta vznikla, nebylo kudy mu ho poslat. Teď už mu psát jde.“ |
  * | zákazník bez místnosti, jen se zapsaným číslem | karta nabídne SMS; souhlas mu založí místnost a zpráva s dobropisem v ní odejde SMS (#1921, `InvoiceToRecordedContactTest`) |
  * | dobropis k faktuře bez zakázky (#1904) | táž zpráva s odkazem na člověka |
@@ -138,6 +139,24 @@ it('zákazník bez kontaktu: karta řekne, že dobropis nemá kudy poslat; souhl
         ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
         ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: nemá kontakt, kudy mu ho poslat.');
+});
+
+it('zákazník kontakt má, ale teď na něj psát nejde: karta, Bára ani věta souhlasu neřeknou „nemá kontakt“ (#2035)', function () {
+    CompanyActions::run($this->company, new RunStatement('update room_messages set sender_identifier_id = null where room_id = ?', [$this->room]));
+    CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->customer]));
+    // Kontakt, který o sobě zákazník uvedl sám: zapsaný je, ale nic na něj nechodí.
+    CompanyActions::run($this->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $this->customer]));
+    $proposal = ($this->card)();
+    $raised = Proposals::load($this->company, $proposal);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“? Zákazníkovi ho teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
+        ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
+        ->and(CreditNoteSending::said($raised->payload['command']['input']))->toBe(' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.')
+        ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
+        ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.');
 });
 
 it('kontakt přibude mezi kartou bez kanálu a souhlasem: dobropis se jen vystaví a věta neřekne, že kontakt chybí', function () {

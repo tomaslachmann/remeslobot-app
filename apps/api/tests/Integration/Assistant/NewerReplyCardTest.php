@@ -8,7 +8,6 @@ use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -208,16 +207,10 @@ function newerPriceRoom(Company $company, string $second = 'A kdy byste mohli p�
     return [$room, $item];
 }
 
-/** Odpověď rovnou s rozhodnutím modelu o čekající odpovědi (`waiting_reply_stands`, #1990 N2). */
-function newerDirect(string $text, ?bool $stands, string $id = 'call_second'): Reply
-{
-    return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => [], 'channel' => null, WaitingReplyStands::FIELD => $stands], id: $id);
-}
-
 it('odpověď rovnou, kterou model řekne, že čekající odpověď ruší: Bára ji stáhne a nic z ní neodejde', function () {
     $company = Companies::create('Hájek podlahy');
     [$room] = newerPriceRoom($company);
-    FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', false), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second', stands: false), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($company, $room);
     Turns::drainEvents();
@@ -233,7 +226,7 @@ it('odpověď rovnou, kterou model řekne, že čekající odpověď ruší: Bá
 it('odpověď rovnou, při které čekající odpověď platí: karta čeká dál a po schválení odejde (živá zkouška #2041 N2)', function () {
     $company = Companies::create('Hájek podlahy');
     [$room] = newerPriceRoom($company, 'Dobře, děkuji, tak zatím nashledanou.');
-    FakeModel::swap([newerDirect('Děkuji, na shledanou.', true), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    FakeModel::swap([ReplyTurns::call('Děkuji, na shledanou.', [], 'call_second', stands: true), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::run($company, $room);
     Turns::drainEvents();
     expect(array_column(newerCards($company), 'status'))->toBe(['pending']);
@@ -250,7 +243,7 @@ it('odpověď rovnou, při které čekající odpověď platí: karta čeká dá
 it('odpověď rovnou bez rozhodnutí o čekající odpovědi: chyba nástroje, nic neodejde a karta čeká', function () {
     $company = Companies::create('Hájek podlahy');
     [$room] = newerPriceRoom($company);
-    $model = FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', null), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), Reply::withText('Hotovo.')]);
 
     Turns::run($company, $room);
 
@@ -262,7 +255,7 @@ it('odpověď rovnou bez rozhodnutí o čekající odpovědi: chyba nástroje, n
 it('bez čekající odpovědi pole nic neznamená: odpověď bez něj odejde rovnou', function () {
     $company = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'A kdy byste mohli přijet?')->roomId;
-    FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', null, 'call_first'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_first'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($company, $room);
 

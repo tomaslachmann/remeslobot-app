@@ -25,7 +25,8 @@ use Carbon\CarbonImmutable;
  *
  * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra: zákazník přes odkaz, nebo řemeslník, který zakázku
  * uzavřel a nabídka se tím odmítla, review #1981), číslo verze a částku k úhradě ze snímku verze, které se událost
- * týká (v haléřích, jak ji verze nese). Částku tak Bára řemeslníkovi řekne z faktů, ne z hlavy. Kód nic nevykládá,
+ * týká, s větou o dani ({@see QuoteRevision::spokenPayable()}, jako v portálu). Částku tak Bára řemeslníkovi řekne
+ * z faktů, ne z hlavy. Kód nic nevykládá,
  * jen vybírá pole; důvod odmítnutí je text zákazníka a do složky nejde. Složka firmy postřeh nemá: odeslané nabídky
  * firmy jsou v otevřených věcech.
  *
@@ -57,8 +58,7 @@ final readonly class QuoteChanges implements ObservationSource
 
         return array_map(function (StoredEvent $event) use ($timezone, $revisions): array {
             $payload = self::payload($event);
-            $revision = $revisions->get($payload['revision_id']);
-            $payable = $revision === null ? null : ($revision->totals['payable'] ?? null);
+            $payable = $revisions->get($payload['revision_id'])?->spokenPayable();
 
             return [
                 'at' => IsoTimeRange::instantIn($event->occurredAt, $timezone),
@@ -66,7 +66,7 @@ final readonly class QuoteChanges implements ObservationSource
                 'event' => $event->type,
                 'by' => $event->actorKind,
                 'revision_no' => $payload['revision_no'],
-                ...($revision !== null && is_int($payable) ? ['payable_hellers' => $payable, 'currency' => $revision->currency] : []),
+                ...($payable === null ? [] : ['payable' => $payable]),
             ];
         }, $events);
     }

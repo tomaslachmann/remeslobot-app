@@ -111,9 +111,10 @@ final class SentQuotes
     /**
      * Nabídky čekající na zákazníka (stav `sent`) s poslední odeslanou verzí, od nejstaršího odeslání, nejvýš `$limit`;
      * jen zakázek `$jobIds`, nebo celé firmy (`null`). Přijatá, odmítnutá ani stažená nabídka mezi nimi není (#1533).
+     * Verze nese jen sloupce snímku, které čtení odeslané verze potřebuje (číslo, odeslání, platnost, součty, měna).
      *
      * @param  list<string>|null  $jobIds
-     * @return list<array{id: string, job_id: string, revision_id: string, number: int, sent_at: CarbonImmutable, valid_until: LocalDate|null, totals: array<string, mixed>, currency: string}>
+     * @return list<array{id: string, job_id: string, revision: QuoteRevision}>
      */
     public static function awaiting(?array $jobIds, int $limit): array
     {
@@ -122,25 +123,23 @@ final class SentQuotes
         }
         $query = self::sentRevisionOf(Quote::query()->where('quotes.state', Quote::SENT))
             ->when($jobIds !== null, fn (Builder $query) => $query->whereIn('quotes.job_id', $jobIds ?? []));
-        /** @var list<object{id: string, job_id: string, revision_id: string, number: int, sent_at: string, valid_until: string|null, totals: string, currency: string}> $rows */
+        /** @var list<object{id: string, job_id: string, revision_id: string, revision_no: int, sent_at: string, valid_until: string|null, totals: string, currency: string}> $rows */
         $rows = $query->reorder()->orderBy('sent.sent_at')->orderBy('quotes.id')->limit($limit)->toBase()
-            ->get(['quotes.id', 'quotes.job_id', 'sent.id as revision_id', 'sent.revision_no as number', 'sent.sent_at', 'sent.valid_until', 'sent.totals', 'sent.currency'])->all();
+            ->get(['quotes.id', 'quotes.job_id', 'sent.id as revision_id', 'sent.revision_no', 'sent.sent_at', 'sent.valid_until', 'sent.totals', 'sent.currency'])->all();
 
-        return array_map(function (object $row): array {
-            /** @var array<string, mixed> $totals snímek součtů verze */
-            $totals = json_decode($row->totals, true, flags: JSON_THROW_ON_ERROR);
-
-            return [
-                'id' => $row->id,
-                'job_id' => $row->job_id,
-                'revision_id' => $row->revision_id,
-                'number' => $row->number,
-                'sent_at' => CarbonImmutable::parse($row->sent_at),
-                'valid_until' => $row->valid_until === null ? null : LocalDate::fromString($row->valid_until),
-                'totals' => $totals,
+        return array_map(fn (object $row): array => [
+            'id' => $row->id,
+            'job_id' => $row->job_id,
+            'revision' => (new QuoteRevision)->newFromBuilder([
+                'id' => $row->revision_id,
+                'quote_id' => $row->id,
+                'revision_no' => $row->revision_no,
+                'sent_at' => $row->sent_at,
+                'valid_until' => $row->valid_until,
+                'totals' => $row->totals,
                 'currency' => $row->currency,
-            ];
-        }, $rows);
+            ]),
+        ], $rows);
     }
 
     /** @return Builder<Quote> */

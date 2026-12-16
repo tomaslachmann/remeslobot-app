@@ -4,6 +4,7 @@ namespace App\Domain\Quotes\Events;
 
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
+use App\Domain\Jobs\Events\CuesLinkedJob;
 
 /**
  * Zákazník přijal verzi nabídky (ADR 0006, #274). `revision_id` je přijatá verze, tedy ta, kterou viděl.
@@ -11,7 +12,7 @@ use App\Domain\Events\LinksAggregates;
  */
 final class QuoteAccepted implements Cueing, LinksAggregates
 {
-    use BelongsToQuote, CuesQuoteJob;
+    use BelongsToQuote, CuesLinkedJob;
 
     public function name(): string
     {

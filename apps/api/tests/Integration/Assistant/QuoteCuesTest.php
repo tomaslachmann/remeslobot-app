@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -11,8 +12,11 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Quotes\QuoteItems;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
@@ -21,8 +25,12 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Quotes\Actions\AcceptQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Units\Unit;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -36,7 +44,9 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -57,6 +67,11 @@ use Tests\Support\Rules;
  * | stažená nabídka | ze složky zmizí, podnět z `quote.withdrawn` |
  * | ztracená zakázka odmítne nabídku | `quote.declined` ve složce od řemeslníka, ne od zákazníka |
  * | nabídka jiné firmy | ve složce není |
+ * | zákazník otevřel verzi 1, řemeslník poslal verzi 2 (25 m², 8 750 Kč) | ve složce verze 2 s částkou verze 2 a `opened_revision_no: 1`; v `quote_changes` každé odeslání s částkou své verze a druhé od řemeslníka |
+ * | tah po odeslání nabídky řemeslníkem | Bára si nastaví návrat (`revisit_at`), nikomu nic nepíše; složka řekne, že odeslal řemeslník |
+ * | dvě čekající nabídky | od nejstaršího odeslání |
+ * | složka člověka | nabídky jeho otevřených zakázek |
+ * | zrušená zakázka bez dokladů | její čekající nabídka není ani ve složce firmy |
  */
 
 uses(CleanDatabase::class);
@@ -133,7 +148,7 @@ it('zákazník přijal: podnět nad zakázkou, Bára ve složce vidí přijetí 
 
     $notices = CompanyContext::run($this->company->id, fn () => Proposal::query()->whereNotNull('turn_id')->where('type', 'notice')->get()->map(fn (Proposal $notice) => [$notice->subject_type, $notice->subject_id, $notice->payload['text']])->all());
     $cues = CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('subject_id', $this->job)->pluck('status')->all());
-    expect($model->prompts()[0]->system)->toContain('"event":"quote.accepted","by":"customer_link","revision_no":1,"payable_hellers":700000,"currency":"CZK"')
+    expect($model->prompts()[0]->system)->toContain('"event":"quote.accepted","by":"customer_link","revision_no":1,"payable":"7 000 Kč"')
         ->and($notices)->toBe([['job', $this->job, 'Jan Novák přijal nabídku na 7 000 Kč. Domluvíme termín?']])
         ->and($cues)->each->toBe(CueStatus::Thought)
         ->and(quoteCueItems($this->company, 'job', $this->job))->toBe([])
@@ -152,8 +167,7 @@ it('nabídka odeslaná bez reakce: podnět z odeslání a ve složce zakázky s 
         'sent_at' => '2026-11-20T10:00:00+01:00',
         'days_since_sent' => 5,
         'valid_until' => '2026-12-05',
-        'payable_hellers' => 700000,
-        'currency' => 'CZK',
+        'payable' => '7 000 Kč',
         'opened' => false,
     ]]);
 });
@@ -204,4 +218,66 @@ it('nabídka jiné firmy ve složce není', function () {
 
     expect(array_column(quoteCueItems($this->company, 'company', $this->company->id), 'quote_id'))->toBe([$this->quote])
         ->and(array_column(quoteCueItems($other, 'company', $other->id), 'quote_id'))->toBe([$foreign]);
+});
+
+/** Zákazník otevře verzi 1 v portálu a řemeslník pak pošle verzi 2 (25 m², 8 750 Kč) o den později. */
+function quoteCueSecondRevision(Company $company, string $quote, string $job): void
+{
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, Jobs::load($company, $job)->customer_person_id);
+    test()->get("/p/{$token}")->assertOk();
+    test()->travelTo(CarbonImmutable::parse('2026-11-21 09:00', 'Europe/Prague'));
+    $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '25.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+    expect(CompanyActions::run($company, new EditQuote($quote, 2, $content))->ok())->toBeTrue();
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    expect(app(Actions::class)->run(Rules::tradesman($company), SendQuote::direct($quote, 3), null, Quotes::SIGNED)->ok())->toBeTrue();
+}
+
+it('zákazník otevřel verzi 1 a odešla verze 2: složka ukáže verzi 2 s její částkou, postřeh každé odeslání s částkou své verze', function () {
+    quoteCueSecondRevision($this->company, $this->quote, $this->job);
+
+    $item = quoteCueItems($this->company, 'job', $this->job)[0];
+    $changes = Dossiers::of($this->company, 'job', $this->job)['observations'][QuoteChanges::NAME];
+
+    expect([$item['revision_no'], $item['payable'], $item['opened_revision_no'], $item['sent_at']])->toBe([2, '8 750 Kč', 1, '2026-11-21T09:00:00+01:00'])
+        ->and(array_map(fn (array $row) => [$row['event'], $row['by'], $row['revision_no'], $row['payable']], $changes))
+        ->toBe([['quote.sent', 'system', 1, '7 000 Kč'], ['quote.sent', 'tradesman', 2, '8 750 Kč']]);
+});
+
+it('tah po odeslání nabídky řemeslníkem: Bára si nastaví návrat a nikomu nic nenapíše', function () {
+    quoteCueSecondRevision($this->company, $this->quote, $this->job);
+    quoteCueTypes($this->company, $this->job);
+    $messages = CompanyActions::count($this->company, 'room_messages');
+
+    $model = quoteCueThought($this->company, $this->job, Reply::withToolCall(RevisitAtTool::NAME, ['when' => '2026-11-26T09:00:00+01:00', 'reason' => 'waiting_for_customer'], id: 'call_revisit'));
+
+    $decisions = CompanyContext::run($this->company->id, fn () => AssistantDecision::query()->where('subject_id', $this->job)->get()->map(fn (AssistantDecision $decision) => [$decision->kind, $decision->revisit_at?->toIso8601String()])->all());
+    $notices = CompanyContext::run($this->company->id, fn () => Proposal::query()->whereNotNull('turn_id')->count());
+    expect($model->prompts()[0]->system)->toContain('"event":"quote.sent","by":"tradesman","revision_no":2')
+        ->and($decisions)->toBe([[DecisionKind::Revisit, '2026-11-26T08:00:00+00:00']])
+        ->and($notices)->toBe(0)
+        ->and(CompanyActions::count($this->company, 'room_messages'))->toBe($messages);
+});
+
+it('dvě čekající nabídky jsou ve složce firmy od nejstaršího odeslání', function () {
+    test()->travelTo(CarbonImmutable::parse('2026-11-21 10:00', 'Europe/Prague'));
+    $later = quoteCueSent($this->company, '777999888');
+
+    expect(array_column(quoteCueItems($this->company, 'company', $this->company->id), 'quote_id'))->toBe([$this->quote, $later]);
+});
+
+it('složka člověka nese nabídky jeho otevřených zakázek', function () {
+    $person = Jobs::load($this->company, $this->job)->customer_person_id;
+    // Místnost člověka vznikne první zprávou z jeho čísla.
+    Rooms::sms($this->company, '+420777123456');
+
+    expect(array_column(quoteCueItems($this->company, 'room', Dossiers::room($this->company, $person)), 'quote_id'))->toBe([$this->quote]);
+});
+
+it('zrušená zakázka bez dokladů: její čekající nabídka není ve složce firmy', function () {
+    // Zrušit jde jen domluvenou zakázku (nabídnutou jde jen ztratit a ztráta čekající nabídky odmítne).
+    $tradesman = Rules::tradesman($this->company);
+    expect(Jobs::run($this->company, new AdvanceJobStatus($this->job, JobStatus::Agreed), actor: $tradesman)->ok())->toBeTrue()
+        ->and(Jobs::run($this->company, new AdvanceJobStatus($this->job, JobStatus::Cancelled, CloseReason::CustomerCancelled), actor: $tradesman)->ok())->toBeTrue();
+
+    expect(quoteCueItems($this->company, 'company', $this->company->id))->toBe([]);
 });

@@ -53,7 +53,7 @@ use Tests\Support\Rules;
  * | protokol podepsán, PDF ještě není | nic neodchází |
  * | render selže, pokusy došly | zpráva bez PDF čeká (nic neodejde), protokol je k ručnímu ověření; PDF po opakování zprávu pošle |
  * | přehraná událost | jedna zpráva, jeden odkaz |
- * | zákazník řekl „nepište mi“ / nemá kontakt / kontakt má, ale nejde na něj psát (#2035) | nic neodejde, odkaz ani místnost nevznikne, stopa `customer_refused` / `no_contact` / `unreachable`; řemeslník dostane zprávu s důvodem, u `unreachable` i odkaz na Sdílet v aplikaci |
+ * | zákazník řekl „nepište mi“ / nemá kontakt / kontakt má, ale nejde na něj psát (#2035) | nic neodejde, odkaz ani místnost nevznikne, stopa `customer_refused` / `no_contact` / `unreachable`; řemeslník dostane zprávu s důvodem |
  * | dohoda „nikdy nezahajuj“ pro zákazníka / zákazník v režimu „mluvím jen já“ | nic neodejde; řemeslník dostane zprávu s důvodem |
  * | podpis v noci | zpráva počká na ráno |
  * | podpis v noci, do rána dohoda „nikdy nezahajuj“ | zpráva se ráno stáhne; řemeslník dostane zprávu s důvodem |
@@ -155,7 +155,7 @@ it('zákazník bez kontaktu nebo se zákazem kontaktu nic nedostane: odkaz ani m
     'kontakt má, ale nejde na něj psát' => [function () {
         CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->customer]));
         CompanyActions::run($this->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $this->customer]));
-    }, 'unreachable', 'Podepsaný předávací protokol zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.'],
+    }, 'unreachable', 'Podepsaný předávací protokol zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.'],
 ]);
 
 it('podpis ve všední den v noci: zpráva počká na ráno', function () {

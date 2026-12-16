@@ -74,7 +74,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     /** Text karty bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::TEXT_UNSENT}. */
     private const array TEXTS_UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::TEXT_REFUSED,
-        PortalMessageOutcome::UNREACHABLE => 'Vystavit fakturu na %s (%s)? Zákazníkovi ji teď nemám kudy poslat, i když kontakt má.'.PortalLinkSharing::TOLD,
+        PortalMessageOutcome::UNREACHABLE => 'Vystavit fakturu na %s (%s)? Zákazníkovi ji teď'.PortalLinkSharing::CANNOT_SEND,
     ];
 
     /** Odběratel v textu karty u zákazníka bez jména; vystavení brání důvod `buyer_name_missing`. */
@@ -92,7 +92,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
     private const array UNSENT = [
         PortalMessageOutcome::CUSTOMER_REFUSED => ' Zákazníkovi neodešla: řekl, ať mu nepíšeme.',
         PortalMessageOutcome::NO_CONTACT => ' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.',
-        PortalMessageOutcome::UNREACHABLE => ' Zákazníkovi neodešla: kontakt má, ale teď na něj poslat nejde.'.PortalLinkSharing::TOLD,
+        PortalMessageOutcome::UNREACHABLE => ' Zákazníkovi neodešla'.PortalLinkSharing::NOT_SENT,
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.',
         PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Zákazníkovi neodešla: když karta vznikla, nebylo kudy mu ji poslat. Teď už mu psát jde.',
         // Zpráva čekající na ráno se mezitím vrátila nebo stáhla (review #1865 S1); neodeslaná (`failed`) je {@see self::FAILED}.

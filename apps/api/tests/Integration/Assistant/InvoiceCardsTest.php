@@ -44,7 +44,7 @@ use Tests\Support\Documents\Issuing;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník bez kontaktu (nemá zapsaný kontakt ani místnost) | výchozí kanál `null`, karta bez kanálu s `preview.unsent = no_contact`; model dostane, že se faktura jen vystaví a má se doptat na kontakt |
- * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu s `preview.unsent = unreachable`, text karty neříká „nemá kontakt“; model dostane, že se faktura jen vystaví, na kontakt se nemá ptát, odkaz do zprávy nepíše a řemeslník ho pošle sám přes Sdílet |
+ * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu s `preview.unsent = unreachable`, text karty neříká „nemá kontakt“; model dostane, že se faktura jen vystaví, na kontakt se nemá ptát (Sdílet až s #2038) |
  * | zákazník řekl „nepište mi“ | karta bez kanálu s `preview.unsent = customer_refused`; model dostane, že se faktura jen vystaví a neodejde |
  * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a co se po souhlasu stane se zprávou zákazníkovi (#277: zákazník scény nemá kanál, faktura se jen vystaví a Bára se doptá na kontakt; odeslání zkouší `InvoiceCardTest`) |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
@@ -126,7 +126,7 @@ it('zákazník řekl „nepište mi“: karta kanál neslibuje a model dostane, 
         ->and($outcome->text)->toBe(ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::REFUSED));
 });
 
-it('zákazník kontakt má, ale teď na něj psát nejde: karta ani model neřeknou „nemá kontakt“ a Bára odkáže na Sdílet (#2035)', function () {
+it('zákazník kontakt má, ale teď na něj psát nejde: karta ani model neřeknou „nemá kontakt“ a Bára se na kontakt neptá (#2035)', function () {
     $company = $this->scene->company;
     Issuing::bankAccount($company);
     $customer = (string) CompanyContext::run($company->id, fn () => DB::table('jobs')->where('id', DocumentDrafts::load($company, $this->draft)->job_id)->value('customer_person_id'));
@@ -137,8 +137,8 @@ it('zákazník kontakt má, ale teď na něj psát nejde: karta ani model neřek
     $card = CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload);
 
     expect([$card['command']['input']['channel'], $card['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
-        ->and($card['text'])->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
-        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník kontakt má, ale teď na něj fakturu poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.');
+        ->and($card['text'])->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji teď nemám kudy poslat, i když kontakt má.')
+        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník kontakt má, ale teď na něj fakturu poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má.');
 });
 
 it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu', function () {

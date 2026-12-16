@@ -35,7 +35,9 @@ use Tests\Support\Outbound\InvoiceReminderTemplate;
  * | faktura po splatnosti 3 dny, zaplaceno 5 000 z 12 400 | doklad, po splatnosti, zbývá 7 400, platba 5 000 „řekl jsi“ |
  * | faktura s jednou odeslanou připomínkou | doklad + připomínka s datem |
  * | faktura plně dobropisovaná | nic |
- * | zaplaceno a pak dobropis 2 000 | „přeplatek 2 000“ |
+ * | zaplaceno a pak dobropis 2 000 | „přeplatek 2 000“ (`overpaid_hellers`) ve složce zakázky, ne u člověka ani na poradě (#1524) |
+ * | přeplatek 15 dní po dobropisu | nic (okno složky, nic se neeviduje) |
+ * | přeplatek faktury na kontakt bez zakázky | jen na poradě (složka firmy) |
  * | koncept | nic |
  * | člověk (místnost) | doklady jeho zakázek i doklad na něj bez zakázky (#1879) |
  * | doklad jiné firmy | nikdy |
@@ -149,16 +151,47 @@ it('plně dobropisovaná faktura, koncept ani dobropis ve složce nejsou', funct
         ->and(Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id, Appointments::at('2026-11-22 08:00'))['open_items'])->not->toHaveKey(DocumentItems::NAME);
 });
 
-it('zaplaceno a pak dobropis 2 000: uhrazená faktura se záporným zbytkem je ve složce jako přeplatek', function () {
+it('zaplaceno a pak dobropis 2 000: přeplatek je ve složce zakázky s dluhem zákazníkovi v haléřích, u člověka ani na poradě ne (#1524)', function () {
     $invoice = dossierDocumentIssued($this->company, $this->job, 1240000);
     dossierDocumentPaid($this->company, $this->owner->id, $invoice);
     expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue();
+    $room = CreditNotes::room($this->company, $invoice);
 
-    $item = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-22 08:00')[0] ?? [];
+    $item = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00')[0] ?? [];
 
-    expect($item)->toMatchArray(['document_id' => $invoice, 'billing_state' => 'paid', 'outstanding_hellers' => -200000, 'overpaid' => true])
+    expect($item)->toMatchArray(['document_id' => $invoice, 'billing_state' => 'paid', 'outstanding_hellers' => -200000, 'overpaid_hellers' => 200000])
         ->not->toHaveKey('days_overdue')
-        ->and($item['payments'] ?? [])->toHaveCount(1);
+        ->and($item['payments'] ?? [])->toHaveCount(1)
+        ->and(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00'))->toBeNull()
+        ->and(dossierDocuments($this->company, CueSubject::COMPANY, $this->company->id, '2026-11-14 08:00'))->toBeNull();
+});
+
+it('přeplatek je ve složce jen v okně složky od posledního dobropisu; nic se neuložilo, po okně zmizí (#1524)', function () {
+    $invoice = dossierDocumentIssued($this->company, $this->job, 1240000);
+    dossierDocumentPaid($this->company, $this->owner->id, $invoice);
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 100000)], -100000)->ok())->toBeTrue();
+    test()->travelTo(Appointments::at('2026-11-10 10:00'));
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 50000)], -50000)->ok())->toBeTrue();
+
+    // Druhý dobropis 10. 11. 10:00: okno 14 dní běží od něj, ne od prvního.
+    expect(dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-24 10:00')[0] ?? [])->toMatchArray(['overpaid_hellers' => 150000])
+        ->and(dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-24 10:01'))->toBeNull();
+});
+
+it('přeplatek faktury na kontakt bez zakázky je jen na poradě, ne ve složce člověka (#1524)', function () {
+    $onJob = dossierDocumentIssued($this->company, $this->job, 300000);
+    $room = CreditNotes::room($this->company, $onJob);
+    $person = CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
+    $invoice = dossierDocumentIssued($this->company, $this->job, 1240000);
+    dossierDocumentPaid($this->company, $this->owner->id, $invoice);
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue();
+    PersonDocuments::move($this->company, $invoice, $person);
+
+    $company = dossierDocuments($this->company, CueSubject::COMPANY, $this->company->id, '2026-11-14 08:00') ?? [];
+
+    expect(array_column($company, 'document_id'))->toBe([$onJob, $invoice])
+        ->and($company[1] ?? [])->toMatchArray(['job_id' => null, 'overpaid_hellers' => 200000])
+        ->and(array_column(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00') ?? [], 'document_id'))->toBe([$onJob]);
 });
 
 it('uhrazená faktura bez přeplatku ve složce není, ani u zakázky, ani u člověka (místnost)', function () {

@@ -5,6 +5,7 @@ namespace App\Domain\Drawer\Records\Quotes;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -41,6 +42,9 @@ use WeakMap;
  * TODO(#1542): důvod odmítnutí je volný text zákazníka a druhy záznamů nemají označení textu od zákazníka, takže
  * detail ho nevrací, jen `decline_reason_given`. TODO(#596): člen s právem na peníze. TODO(#297): nabídku
  * anonymizovaného člověka vyřadit, až bude sloupec.
+ *
+ * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
+ * věty chybí), základ, daň a celkem, cena za jednotku u položek.
  *
  * @implements RecordKind<Quote>
  */
@@ -134,16 +138,15 @@ final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
             'decline_reason_given' => $quote->state === Quote::DECLINED && $quote->decline_reason !== null,
             'valid_until' => $revision->valid_until,
             'price_basis' => $revision->price_basis,
-            'currency' => $revision->currency,
             'payment_method' => $revision->payment_method,
             'taxable_date' => $revision->taxable_date,
-            'payable_hellers' => $revision->totals['payable'] ?? null,
-            'totals' => $revision->totals,
+            ...SpokenAmount::payableField($revision->totals, $revision->currency),
+            'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
             'lines' => array_map(fn (array $line) => [
                 'name' => $line['name'],
                 'quantity' => $line['quantity'],
                 'unit' => $line['unit'],
-                'unit_price_hellers' => $line['unit_price'],
+                'unit_price' => is_int($line['unit_price']) ? SpokenAmount::of($line['unit_price'], $revision->currency) : null,
                 'vat_code' => $line['vat_code'],
                 'vat_rate_bp' => $line['vat_rate_bp'],
                 'origin' => $line['origin'],

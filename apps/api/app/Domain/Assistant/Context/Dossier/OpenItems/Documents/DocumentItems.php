@@ -24,7 +24,8 @@ use Carbon\CarbonImmutable;
  * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment};
  * nic se tu nepočítá ani nezaokrouhluje. Částky jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059):
  * k úhradě s větou o dani (`payable`, chybí, když o dani nejde říct pravdivou větu, jako u nabídek), zbytek
- * (`outstanding`) a přeplatek (`overpaid`) jako peníze, které se platí nebo vrací, bez věty o dani. Koncept, dobropis (stav nic) a
+ * (`outstanding`, jen když je kladný: u přeplatku je jen `overpaid`, aby nezaznělo „zbývá -2 000 Kč“) a přeplatek
+ * jako peníze, které se platí nebo vrací, bez věty o dani. Koncept, dobropis (stav nic) a
  * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
  * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
  * firmy. Napřed otevřené doklady, pak přeplatky (limit nesmí vytlačit dnešní dluh), v obou od nejdřívější
@@ -120,19 +121,11 @@ final readonly class DocumentItems implements OpenItemSource
             'buyer' => is_string($buyer) ? $buyer : null,
             'issue_date' => $document->issue_date,
             'due_date' => (string) $payment->dueDate,
-            ...self::payable($document, $payment),
-            'outstanding' => SpokenAmount::of($balance['outstanding'], $payment->currency),
+            ...SpokenAmount::payableField($document->totals ?? [], $payment->currency),
+            ...($balance['outstanding'] > 0 ? ['outstanding' => SpokenAmount::of($balance['outstanding'], $payment->currency)] : []),
             'billing_state' => $balance['state']->value,
             ...($balance['state'] === BillingState::Overdue ? ['days_overdue' => intdiv($today->utcMidnight() - $payment->dueDate->utcMidnight(), 86400)] : []),
             ...($overpaid === null ? [] : ['overpaid' => SpokenAmount::of($overpaid, $payment->currency)]),
         ];
-    }
-
-    /** @return array{payable?: string} */
-    private static function payable(Document $document, IssuedPayment $payment): array
-    {
-        $payable = SpokenAmount::payable($document->totals ?? [], $payment->currency);
-
-        return $payable === null ? [] : ['payable' => $payable];
     }
 }

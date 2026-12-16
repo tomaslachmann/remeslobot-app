@@ -6,10 +6,18 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Events\CueSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +53,8 @@ use Tests\Support\Outbound\InvoiceReminderTemplate;
  * | koncept | nic |
  * | člověk (místnost) | doklady jeho zakázek i doklad na něj bez zakázky (#1879) |
  * | doklad jiné firmy | nikdy |
+ * | plátce, daň v částce | `payable` „… s DPH“, `outstanding` bez věty o dani |
+ * | smíšená daň (v částce i přenesená) | `payable` chybí, `outstanding` je |
  * | faktura na 1 200 Kč po splatnosti | „1 200 Kč“, žádný klíč `*_hellers` ve složce zakázky, člověka ani firmy (#2059) |
  */
 
@@ -125,6 +135,36 @@ it('faktura na 1 200 Kč po splatnosti: složka říká „1 200 Kč“ a nikde 
         ->and($hellerKeys(Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id, $at)))->toBe([]);
 });
 
+/** Vystavená faktura s položkami `$lines` (základní sazba 21 %) u zakázky `$job`; vrátí její ID. */
+function dossierVatDocumentIssued(mixed $company, string $job, LineItem ...$lines): string
+{
+    $date = LocalDate::fromString('2026-11-05');
+    $rates = new VatRateSchedule([['code' => 'standard', 'rate_bp' => 2100, 'valid_from' => '2013-01-01', 'valid_until' => null]]);
+    $rows = array_map(fn (LineItem $line): array => [
+        'name' => 'Pokládka vinylu', 'quantity' => $line->quantity, 'unit' => 'square_metre', 'unit_price' => $line->unitPrice,
+        'vat_code' => $line->vatCode, 'vat_mode' => $line->vatMode, 'vat_rate_bp' => $line->vatCode === null ? 0 : 2100, 'origin' => 'said', 'price_list_item_id' => null,
+    ], $lines);
+    $content = new DocumentContent($rows, DocumentTotals::compute($lines, 'net', $date, PaymentMethod::Cash, $rates), 'net', $date, new PaymentTerms(PaymentMethod::Cash));
+    $id = DocumentDrafts::create($company, job: $job);
+    expect(CompanyActions::run($company, new IssueDocumentContent($id, content: $content))->ok())->toBeTrue();
+    test()->travel(1)->minutes();
+
+    return $id;
+}
+
+it('plátce: k úhradě „s DPH“, zbytek bez věty o dani; u smíšené daně částka k úhradě chybí a zbytek zůstane (#2059)', function () {
+    // Přenesená daň chce DIČ zákazníka na dokladu.
+    $person = CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $person)->update(['dic' => 'CZ27074358']);
+    dossierVatDocumentIssued($this->company, $this->job, new LineItem('1.000', 100000, 'standard', 'standard'));
+    dossierVatDocumentIssued($this->company, $this->job, new LineItem('1.000', 100000, 'standard', 'standard'), new LineItem('1.000', 50000, 'reverse_charge_92e', null));
+
+    [$payer, $mixed] = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00') ?? [[], []];
+
+    expect($payer)->toMatchArray(['payable' => '1 210 Kč s DPH', 'outstanding' => '1 210 Kč'])
+        ->and($mixed)->toMatchArray(['outstanding' => '1 710 Kč'])->not->toHaveKey('payable');
+});
+
 it('po splatnosti 3 dny s částečnou platbou: zbývá 7 400, dní po splatnosti a platba „řekl jsi“ s časem; po splatnosti podle dne firmy', function () {
     $invoice = dossierDocumentIssued($this->company, $this->job, 1240000);
     test()->travelTo(Appointments::at('2026-11-10 09:14'));
@@ -187,7 +227,8 @@ it('zaplaceno a pak dobropis 2 000: přeplatek je ve složce zakázky s dluhem z
 
     $item = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00')[0] ?? [];
 
-    expect($item)->toMatchArray(['document_id' => $invoice, 'billing_state' => 'paid', 'outstanding' => '-2 000 Kč', 'overpaid' => '2 000 Kč'])
+    expect($item)->toMatchArray(['document_id' => $invoice, 'billing_state' => 'paid', 'overpaid' => '2 000 Kč'])
+        ->not->toHaveKey('outstanding')
         ->not->toHaveKey('days_overdue')
         ->and($item['payments'] ?? [])->toHaveCount(1)
         ->and(dossierDocuments($this->company, CueSubject::ROOM, $room, '2026-11-14 08:00'))->toBeNull()
@@ -208,7 +249,7 @@ it('částečná úhrada s dobropisem přeplatek nemá; víc plateb a dobropisů
     expect(CompanyActions::run($this->company, new ReversePayment($second->data['payment_id']), actor: $tradesman)->ok())->toBeTrue();
 
     expect($partial)->toMatchArray(['billing_state' => 'payable', 'outstanding' => '6 400 Kč'])->not->toHaveKey('overpaid')
-        ->and($overpaid)->toMatchArray(['billing_state' => 'paid', 'outstanding' => '-600 Kč', 'overpaid' => '600 Kč'])
+        ->and($overpaid)->toMatchArray(['billing_state' => 'paid', 'overpaid' => '600 Kč'])->not->toHaveKey('outstanding')
         ->and($overpaid['payments'] ?? [])->toHaveCount(2)
         ->and($at())->toMatchArray(['billing_state' => 'payable', 'outstanding' => '5 400 Kč'])->not->toHaveKey('overpaid');
 });

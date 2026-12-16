@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Model;
  * dokladu (zákazník zakázky, nebo člověk, na kterého zní faktura bez zakázky); filtruje se podle zákazníka,
  * zakázky a stavu úhrady ({@see DocumentFilter}). Stav i zbytek jsou odvozené ({@see InvoiceBilling}), nikdy
  * zapsané; kolik kdo dluží sečte kód mírou `amount_due` (`get_total`), ne model. Částky jdou modelu ve tvaru
- * k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (`null`, když o dani nejde říct pravdivou větu),
+ * k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (chybí, když o dani nejde říct pravdivou větu),
  * zbytek bez ní.
  *
  * Finance vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači registr čtení
@@ -109,7 +109,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'buyer' => $facts->buyer,
             'issue_date' => $document->issue_date,
             'due_date' => $document->due_date,
-            'payable' => SpokenAmount::payable($document->totals ?? [], $facts->currency),
+            ...SpokenAmount::payableField($document->totals ?? [], $facts->currency),
             'outstanding' => SpokenAmount::of($facts->outstanding, $facts->currency),
             'billing_state' => $facts->state->value,
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),

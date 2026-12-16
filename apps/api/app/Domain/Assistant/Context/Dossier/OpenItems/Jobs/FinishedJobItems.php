@@ -18,7 +18,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Dokončená zakázka ve složce zakázky (#1576, story #55, UC-6): kdy se dokončila, jakou nabídku zákazník přijal (verze
- * a částka z {@see SentQuotes}, v haléřích tak, jak je snímek verze nese) a jaké doklady k ní byly vystavené
+ * z {@see SentQuotes} a částka ze snímku verze k vyslovení s větou o dani, {@see QuoteRevision::spokenPayable()}) a jaké doklady k ní byly vystavené
  * ({@see DocumentBilling::issuedFactsOfJob()}). Zakázka bez dokladu to říká polem `without_document`, které se
  * dívá jen na doklady zakázky; doklady zákazníka bez zakázky ({@see DocumentBilling::issuedFactsForPerson()}) jsou zvlášť
  * v `customer_documents_without_job`. Jen fakta, žádné pravidlo

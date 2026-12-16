@@ -95,7 +95,7 @@ it('dobropis po úhradě probudí myšlení nad zakázkou se složkou s dluhem v
         ReplyTurns::silent(),
     ]);
 
-    expect($model->prompts()[0]->system)->toContain('"overpaid":"2 000 Kč"')->toContain('"outstanding":"-2 000 Kč"')
+    expect($model->prompts()[0]->system)->toContain('"overpaid":"2 000 Kč"')->not->toContain('-2 000 Kč')
         ->and(ReplyTurns::results($model)[0])->toBe([AskForDecisionTool::ASKED, false])
         ->and(overpaymentState($this->company, $this->invoice))->toBe([
             'cards' => [['question', JobSubject::NAME, $this->job]],

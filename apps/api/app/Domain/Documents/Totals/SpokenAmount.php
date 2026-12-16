@@ -35,6 +35,39 @@ final class SpokenAmount
         return is_int($payable) && $taxNote !== null ? self::of($payable, $currency).$taxNote->value : null;
     }
 
+    /**
+     * Pole `payable` pro model z {@see self::payable()}; bez pravdivé věty o dani klíč chybí (ne `null`, to by model
+     * mohl číst jako „nic k úhradě“). Sdílí ho složka i záznamy Šuplíku.
+     *
+     * @param  array<string, mixed>  $totals
+     * @return array{payable?: string}
+     */
+    public static function payableField(array $totals, string $currency): array
+    {
+        $payable = self::payable($totals, $currency);
+
+        return $payable === null ? [] : ['payable' => $payable];
+    }
+
+    /**
+     * Základ, daň a celkem ze součtů (tvar {@see ComputedTotals::toArray()}) ve tvaru k vyslovení, pro detail
+     * nabídky a dobropisu v Šuplíku; co součty nemají jako celé číslo, chybí.
+     *
+     * @param  array<string, mixed>  $totals
+     * @return array<string, string>
+     */
+    public static function totals(array $totals, string $currency): array
+    {
+        $spoken = [];
+        foreach (['base', 'vat', 'total'] as $key) {
+            if (is_int($totals[$key] ?? null)) {
+                $spoken[$key] = self::of($totals[$key], $currency);
+            }
+        }
+
+        return $spoken;
+    }
+
     /** Jen číslo: „8 470“, „8 470,50“ (dolní mez rozpětí „7 000–9 100 Kč“). */
     public static function number(int $amount): string
     {

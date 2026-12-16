@@ -14,10 +14,15 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SupersedableType;
 use Illuminate\Support\Str;
 
-/** Stažení a založení nástupce jsou jeden příkaz v jedné transakci. */
+/**
+ * Stažení a založení nástupce jsou jeden příkaz v jedné transakci. Předchůdce, kterého řemeslník mezitím vyřídil, je
+ * odmítnutí `already_decided` (model, který nahrazení chtěl, se dozví, že platí jeho rozhodnutí). S `$raiseIfDecided`
+ * vznikne místo toho nová karta bez předchůdce: nahrazení, o které nikdo nežádal (karta odpovědi zákazníkovi, #1990),
+ * nesmí odpověď ztratit a obnovený příkaz pod týmž klíčem dopadne stejně.
+ */
 final readonly class SupersedeProposal implements Action, Free
 {
-    public function __construct(public string $predecessorId, public RaiseProposal $replacement) {}
+    public function __construct(public string $predecessorId, public RaiseProposal $replacement, public bool $raiseIfDecided = false) {}
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
@@ -33,6 +38,9 @@ final readonly class SupersedeProposal implements Action, Free
             throw new Rejection('supersede_not_allowed', 'Tento obsah otázky nelze nahradit.');
         }
 
+        if ($this->raiseIfDecided && $prior->status !== ProposalStatus::Pending) {
+            return $next->insert($context);
+        }
         Decisions::withdraw($context, $prior->id, ProposalStatus::Pending, ActorKind::Assistant);
 
         return $next->insert($context, $prior);

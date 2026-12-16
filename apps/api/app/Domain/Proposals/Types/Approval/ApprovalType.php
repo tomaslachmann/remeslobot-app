@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -28,7 +27,7 @@ use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
-use App\Domain\Proposals\WithdrawnBy;
+use App\Domain\Proposals\Types\SupersedableType;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
@@ -41,8 +40,9 @@ use App\Domain\Proposals\WithdrawnBy;
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
+ * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType, SupersedableType
 {
     public const string NAME = 'approval';
 
@@ -50,7 +50,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private WithdrawnBy $withdrawnBy, private ApprovalWords $words) {}
+    public function __construct(private DeferredCommands $commands, private AnsweredCustomerMessage $answered, private ApprovalWords $words) {}
 
     public function name(): string
     {
@@ -155,9 +155,16 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
      */
     public function customerInputId(Proposal $proposal): ?string
     {
-        $stored = $this->stored($proposal->payload);
+        return $this->answered->inputOf($this->stored($proposal->payload));
+    }
 
-        return $stored !== null && $stored[0] instanceof AnswersCustomerMessage ? $stored[0]->customerInputId($stored[1]->input) : null;
+    /**
+     * Novější karta s odpovědí na zprávu zákazníka nahradí starší čekající (#1990, zakladatel 13. 12. 2026: „Novější
+     * nahradí starou“). Karta odpovědi je tatáž jako u {@see self::customerInputId()}; ostatní karty ne.
+     */
+    public function canSupersede(array $payload): bool
+    {
+        return $this->answered->inputOf($this->stored($payload)) !== null;
     }
 
     /** @throws Rejection */
@@ -168,21 +175,10 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
             : new Settlement(SettlementOutcome::Declined);
     }
 
-    /**
-     * Karta s odpovědí na zprávu zákazníka (#801), která neodešla: řemeslník ji zamítl nebo stáhl, nebo
-     * schválená neprošla (#1072, zakladatel 14. 11. 2026: „Ano, kromě stažení Bárou (Recommended)“). Kartu,
-     * kterou stáhla Bára (vrácení přiřazení, zastavený tah), zákazník nečeká: dostal šablonu předání. Obsah,
-     * který dnešní tvar nepřečte, šablonu nepošle.
-     */
+    /** Karta s odpovědí na zprávu zákazníka, která neodešla ({@see AnsweredCustomerMessage::leavesWaiting()}). */
     public function leavesCustomerWaiting(Proposal $proposal): bool
     {
-        $unsent = match ($proposal->outcome) {
-            SettlementOutcome::Declined, SettlementOutcome::Failed => true,
-            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) !== null,
-            SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
-        };
-
-        return $unsent && $this->customerInputId($proposal) !== null;
+        return $this->answered->leavesWaiting($proposal, $this->customerInputId($proposal));
     }
 
     /**

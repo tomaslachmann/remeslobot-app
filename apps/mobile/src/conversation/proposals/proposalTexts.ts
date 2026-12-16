@@ -40,7 +40,7 @@ export const proposalTexts = {
     open: (text: string) => `Co je otevřené: ${text}`,
   },
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
-  replaced: 'Staženo, nahrazeno novější otázkou.',
+  replaced: 'Staženo, nahrazeno novější verzí.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
   /** Karta vyřízená dohodou o samostatnosti (#1819): neodpovídal on, tak se netváří, že ano. Návrh znění, schvaluje zakladatel. */
   byAgreement: 'Schváleno podle dohody.',

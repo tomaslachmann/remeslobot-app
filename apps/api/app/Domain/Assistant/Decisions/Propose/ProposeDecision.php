@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Decisions\Propose;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
@@ -13,15 +12,15 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Proposals;
 
 /**
  * Navrhni: nástroj se neprovede, z volání vznikne schválení s odloženým příkazem, které čeká na
  * řemeslníka (návrh §2.4). Návrh nese klíč volání, takže obnovený tah druhý návrh nezaloží ani ho
  * znovu neskládá; podpis zařízení určí příkaz sám. Model dostane, že nic neprovedl a návrh čeká,
  * nebo od nástroje, proč návrh nevznikl ({@see TurnTool::defer()}). Nástroj s {@see ShowsCardInResult} dostane
- * k tomu text karty, kterou volání založilo, i v obnoveném tahu (#1685).
+ * k tomu text karty, kterou volání založilo, i v obnoveném tahu (#1685). Karta, jejíž druh to dovolí, nahradí starší
+ * čekající kartu pro totéž ({@see SupersedingApproval}, #1990). Výsledek je stejný jako u první karty: karta odpovědi tah
+ * končí a model výsledek už nečte, čekající odpověď vidí před psaním v místnosti (`waiting_reply`).
  */
 final readonly class ProposeDecision implements GateDecision
 {
@@ -42,8 +41,7 @@ final readonly class ProposeDecision implements GateDecision
 
     public function __construct(
         private TurnTools $tools,
-        private Proposals $proposals,
-        private Actions $actions,
+        private SupersedingApproval $cards,
     ) {}
 
     public function name(): string
@@ -54,7 +52,7 @@ final readonly class ProposeDecision implements GateDecision
     public function apply(ToolCall $call, ToolRun $run, GateVerdict $verdict): ToolOutcome
     {
         $tool = $this->tools->get($call->name);
-        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        $raised = $this->cards->raised($run->actor(), $run->idempotencyKey);
         if ($raised !== null) {
             return self::said($tool, self::raised($raised, self::FAILED), $run);
         }
@@ -66,9 +64,8 @@ final readonly class ProposeDecision implements GateDecision
         if ($deferral instanceof ToolOutcome) {
             return $deferral;
         }
-        $result = $this->proposals->raise($run->actor(), $run->approval($call, $deferral));
 
-        return self::said($tool, self::raised($result, self::FAILED), $run);
+        return self::said($tool, self::raised($this->cards->raise($run->actor(), $run->approval($call, $deferral), $deferral->replacesWaiting), self::FAILED), $run);
     }
 
     /** Výsledek s textem karty u nástroje, který ho chce; ostatní beze změny. */

@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
@@ -74,7 +75,7 @@ use Carbon\CarbonImmutable;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning
 {
     public const string NAME = 'customer_reply';
 
@@ -234,13 +235,8 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         foreach ($calls as $id => $call) {
             $customer = $rooms[$call['subject']->id]['customer'] ?? null;
             $name = $customer?->shownName();
-            try {
-                $reply = PayloadFields::object($call['input'], 'reply', 'invalid_payload');
-            } catch (Rejection) {
-                $reply = [];
-            }
-            $text = $reply['text'] ?? null;
-            $approved = is_string($text) && trim($text) !== '' ? CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH) : null;
+            $text = $this->messageText($call['input']);
+            $approved = $text === null ? null : CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH);
             $facts[$id] = [
                 ...($name === null ? [] : ['customer' => $name]),
                 ...($approved === null ? [] : ['approved_message' => $approved]),
@@ -250,6 +246,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         }
 
         return $facts;
+    }
+
+    /** Napsaný text odpovědi (`message_if_approved`, #1990); odpověď šablonou ani poškozený vstup text nemají. */
+    public function messageText(array $input): ?string
+    {
+        return is_array($input['reply'] ?? null) && is_string($text = $input['reply']['text'] ?? null) && trim($text) !== '' ? $text : null;
     }
 
     /** Tvary jména jsou data od modelu; bez 4. pádu jméno stojí samo v závorce a nic se neskloňuje. */

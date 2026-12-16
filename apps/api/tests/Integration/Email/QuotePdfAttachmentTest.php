@@ -46,6 +46,7 @@ use Tests\Support\Quotes;
  * |---|---|
  * | odeslaná verze s hotovým PDF, schválený název | příloha „Nabídka – Koupelna Nováková.pdf“, `application/pdf`, bajty uloženého renderu; odkaz v textu zůstává |
  * | karta bez názvu | příloha „Nabídka.pdf“ |
+ * | schválený název s lomítkem a uvozovkami | znaky v názvu souboru jako mezera |
  * | PDF není (render čeká nebo selhal) | e-mail odejde bez přílohy, jen s odkazem |
  * | „Poslat znovu?“ téže zprávy (další pokus) | táž příloha |
  * | verze jiné firmy, klíč jiné zprávy, klíč s ID, které není UUID | modul přílohu nedá |
@@ -156,6 +157,7 @@ it('odeslaná verze s hotovým PDF: příloha s věcným jménem a bajty uložen
 })->with([
     'schválený název' => [['job_title' => 'Koupelna Nováková'], 'Nabídka – Koupelna Nováková.pdf'],
     'karta bez názvu' => [[], 'Nabídka.pdf'],
+    'název s lomítkem a uvozovkami' => [['job_title' => 'Byt 2/3 "A"'], 'Nabídka – Byt 2 3 A .pdf'],
 ]);
 
 it('PDF ještě není: e-mail odejde bez přílohy, jen s odkazem', function () {

@@ -38,8 +38,9 @@ final readonly class OutgoingText
      * {@see beforeCall()} se u ní nepouští; verdikt převede {@see TurnEndVerdict}). Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
      * jinak návrh skládá až `$draft`. Obojí jen tehdy, když pokusy nedošly a volání není přehrávané obnoveným tahem:
      * takové volání výsledek už má, mezi neúspěchy je započítané a neodešlo, znovu se neověřuje, nepočítá ani neposílá
-     * ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
-     * do pokusů nepočítá (pojistka, chybějící místnost).
+     * ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty (pojistka, dohoda, chybějící místnost
+     * nebo příjemce): chyba bez druhu dostane druh {@see AttemptFailure::Refusal} a do pokusů se nepočítá (#2051); chyba,
+     * která druh nese, si ho nechá.
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
      */
@@ -52,7 +53,7 @@ final readonly class OutgoingText
         }
         $composed = $draft instanceof Malformed ? $draft : $draft();
         if ($composed instanceof ToolOutcome) {
-            return Verdict::fail($composed);
+            return Verdict::fail($composed->failure === null ? $composed->failedAs(AttemptFailure::Refusal) : $composed);
         }
 
         return $composed instanceof Malformed

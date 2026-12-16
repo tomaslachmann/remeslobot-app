@@ -263,11 +263,17 @@ it('posledním nálezem stropu brány pokusy došly: záloha kanálu nejde, text
         ->and($verdict->fallback)->toBeNull();
 });
 
-it('odmítnutí cesty projde beze změny a do pokusů se nepočítá', function () {
+it('odmítnutí cesty projde s druhem, který se do pokusů nepočítá (#2051)', function () {
     $refusal = ToolOutcome::error('Tady není zákazník.');
 
     $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => $refusal);
 
-    expect($verdict->outcome())->toBe($refusal)
-        ->and($verdict->outcome()->failure)->toBeNull();
+    expect($verdict->outcome())->text->toBe($refusal->text)->isError->toBeTrue()->failure->toBe(AttemptFailure::Refusal)
+        ->and(AttemptFailure::of(AttemptFailure::Refusal->value))->not->toBe(AttemptFailure::Finding);
+});
+
+it('chyba cesty s vlastním druhem si ho nechá (#2051)', function () {
+    $crash = ToolOutcome::error('Nástroj spadl.')->failedAs(AttemptFailure::Formal);
+
+    expect(outgoingJudge($this->run, outgoingChannel(), fn () => $crash)->outcome())->toBe($crash);
 });

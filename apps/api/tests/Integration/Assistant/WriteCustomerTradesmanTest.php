@@ -14,6 +14,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
@@ -69,7 +70,9 @@ use Tests\Support\Rules;
  * | odchozí zprávy zprávu po kontrole odmítnou | text pro tah řemeslníka (`NOT_SENT`, bez „nebo mlč“) |
  * | `room_id` cizí firmy / rozpor s jménem / dva lidé stejného jména / člověk bez kontaktu | `ROOM_NOBODY` / `CONFLICT` / kandidáti / `UNREACHABLE` |
  * | obnovený tah po zařazení | `SENT`, tah nekončí, druhá zpráva nevznikne |
- * | Hlídač s `person_id` jiného člověka | argument cíle nebere, píše zákazníkovi subjektu tahu |
+ * | představení, pak nález kontroly | odmítnutí cesty pokus nespotřebuje, po nálezu zbývá ještě jeden pokus |
+ * | dva noví zákazníci v jednom tahu | každý po představení dostane svou zprávu |
+ * | Hlídač s `person_id` jiného člověka a `on_instruction` | argument cíle ani pokyn nebere, píše zákazníkovi subjektu tahu s původem `assistant` |
  */
 
 uses(CleanDatabase::class);
@@ -241,6 +244,48 @@ it('zákazník, který ještě nic nedostal: Bára dostane větu o představení
         ->body->toBe("{$disclosure} {$withoutGreeting}");
 });
 
+it('odmítnutí cesty pokus nespotřebuje: po představení a nálezu kontroly má Bára ještě jeden pokus', function () {
+    Rules::messagesDefault($this->scene->company);
+    People::create($this->scene->company, 'Jana Nováková', '+420777555444');
+    $withoutGreeting = 'Pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
+
+    $model = wctAsk($this->scene, [
+        wctWrite(),
+        wctWrite('call_promise', ['text' => 'Pan Hájek přijde ve čtvrtek v 9.']), ReplyTurns::checkFinds('ve čtvrtek v 9'),
+        wctWrite('call_rewrite', ['text' => $withoutGreeting]), ReplyTurns::checkPasses(),
+        Reply::withText(WCT_ANSWER),
+    ]);
+    $results = ReplyTurns::results($model);
+
+    expect($results[0][0])->toStartWith(Str::before(TradesmanWriting::OPENING, '%s'))
+        ->and($results[1][1])->toBeTrue()
+        ->and($results[1][0])->toStartWith(WriteCustomerTool::UNSENT)->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
+        ->and($results[2])->toBe([TradesmanWriting::SENT, false])
+        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman))->toHaveCount(1);
+});
+
+it('dva noví zákazníci v jednom tahu: každý po představení dostane svou zprávu', function () {
+    Rules::messagesDefault($this->scene->company);
+    People::create($this->scene->company, 'Jana Nováková', '+420777555444');
+    People::create($this->scene->company, 'Petr Dvořák', '+420602555666');
+    $dvorak = ['name' => 'Petr Dvořák', 'text' => 'Pošlete nám prosím fotky kuchyně.'];
+
+    $model = wctAsk($this->scene, [
+        wctWrite(), wctWrite('call_novakova', ['text' => 'Pošlete nám prosím fotky koupelny.']), ReplyTurns::checkPasses(),
+        wctWrite('call_dvorak', $dvorak), wctWrite('call_dvorak_again', $dvorak), ReplyTurns::checkPasses(),
+        Reply::withText('Napsala jsem oběma.'),
+    ]);
+    $results = ReplyTurns::results($model);
+    $sent = array_values(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman));
+
+    expect(array_column($results, 1))->toBe([true, false, true, false])
+        ->and($results[2][0])->toStartWith(Str::before(TradesmanWriting::OPENING, '%s'))
+        ->and($results[3][0])->toBe(TradesmanWriting::SENT)
+        ->and($sent)->toHaveCount(2)
+        ->and($sent[0]->room_id)->not->toBe($sent[1]->room_id)
+        ->and(wctAnswer($this->scene))->toBe('Napsala jsem oběma.');
+});
+
 it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontrolu a ukáže cestu na kartu', function (bool $asks, string $refusal) {
     if ($asks) {
         $default = Rules::messagesDefault($this->scene->company);
@@ -400,17 +445,19 @@ it('obnovený tah po zařazení: výsledek SENT, tah nekončí a druhá zpráva 
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
-it('Hlídač argumenty cíle nebere: s person_id jiného člověka píše zákazníkovi subjektu tahu', function () {
+it('Hlídač argumenty cíle ani pokyn nebere: s person_id jiného člověka a on_instruction píše zákazníkovi subjektu z vlastní iniciativy', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     $dvorak = People::create($this->scene->company, 'Petr Dvořák', '+420602555666');
     BlindFake::knows($dvorak, 'člověk z přípravy testu; Hlídač argument cíle nebere a test hlídá, že ho ignoruje');
     $company = $this->scene->company;
     CompanyActions::run($company, new RecordCue('room', $novakova['room'], CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-    FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => WCT_TEXT, 'topic' => 'messages', 'person_id' => $dvorak], id: 'call_write'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => WCT_TEXT, 'topic' => 'messages', 'person_id' => $dvorak, 'on_instruction' => true], id: 'call_write'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $novakova['room'], AssistantMode::Watcher);
 
     expect(wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant))->toHaveCount(1)
-        ->and(wctOutbound($this->scene))->toHaveCount(2);
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([])
+        ->and(wctOutbound($this->scene))->toHaveCount(2)
+        ->and(app(WatcherWriting::class)->origin(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(wctInput(), JSON_THROW_ON_ERROR))))->toBe(InitiatedBy::Assistant);
 });

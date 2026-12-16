@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\ReachableRoom;
+use LogicException;
 
 /**
  * Bára píše zákazníkovi z rozhovoru s řemeslníkem (#1997): doptání nebo vzkaz na jeho pokyn svými slovy, pod dohodou
@@ -166,7 +167,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ?? ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room))
             ?? app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic);
 
-        return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code];
+        return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
     }
 
     public function origin(ToolCall $call): InitiatedBy

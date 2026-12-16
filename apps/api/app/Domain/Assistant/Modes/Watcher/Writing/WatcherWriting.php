@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Support\Tenancy\CompanyContext;
+use LogicException;
 
 /**
  * Hlídač píše zákazníkovi z myšlení (#1281, ADR 0044): příjemce je zákazník ze složky subjektu tahu, nikdy argument
@@ -36,7 +37,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class WatcherWriting implements CustomerWriting
 {
     /** TODO(#746): věty popisu přesunuté z popisu nástroje, upravená je jen první. */
-    public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id, name ani on_instruction nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
+    public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id ani name nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'Smíš předat i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards).';
 
@@ -99,7 +100,7 @@ final readonly class WatcherWriting implements CustomerWriting
         }
         $code = app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic);
 
-        return $code === null ? null : self::AGREEMENT[$code];
+        return $code === null ? null : self::AGREEMENT[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro Hlídače.");
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */

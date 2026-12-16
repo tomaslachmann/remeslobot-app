@@ -7,6 +7,7 @@ import { useFailuresInView } from '@/conversation/failures/useFailuresInView';
 import { useServices } from '@/services/ServicesContext';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
+import type { CardLine, RevisedCard } from './lines/cardLines';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
@@ -20,6 +21,9 @@ import type { ReaderGender } from '@/session/useReaderGender';
  * ale ne a stream nic nezaručuje: zpráva se může ztratit. Obnova proto zůstává.
  */
 const PROPOSALS_REFRESH_MS = 30_000;
+
+/** Co `decide` dělá jinak než u odpovědi: věta po úspěchu (`null`: karta zůstává) a věta po konfliktu 409. */
+type DecideOptions = { readonly outcomeOf?: (result: unknown) => string | null; readonly conflict?: string };
 
 const IDLE: ProposalState = { busy: null, failure: null, outcome: null };
 
@@ -36,7 +40,15 @@ export type ProposalCards = {
    * zprávy (`useComposer`): text z lišty pak vůbec neodejde. Bez signálu karta řekne proč (ADR 0043).
    */
   readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean> | false;
+  /**
+   * Přepsané položky karty (#1510): `true`, když je server vzal. Karta se nahradí novou z obnoveného výpisu, stará
+   * se složí do stopy; konflikt (položky mezitím změnila Bára) načte aktuální kartu. Jiné odmítnutí řekne karta pod sebou.
+   */
+  readonly revise: (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false;
 };
+
+/** Věta o výsledku úpravy: nová karta, nebo důvody, proč koncept teď vystavit nejde. */
+const revisedOutcome = ({ blockers }: RevisedCard) => (blockers.length === 0 ? proposalTexts.invoice.edit.saved : proposalTexts.invoice.edit.blocked(blockers.map(({ reason }) => reason).join(' ')));
 
 /**
  * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru
@@ -142,7 +154,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send }: ProposalChoice): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
@@ -150,14 +162,20 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
       choice.running = true;
       update(proposal.id, { ...IDLE, busy: label });
       try {
-        await choice.write.run((requestKey) => send(source.target(proposal), requestKey.headers()));
-        settle(proposal, proposalTexts.answered(label));
+        const result = await choice.write.run((requestKey) => send(source.target(proposal), requestKey.headers()));
+        const outcome = outcomeOf(result);
+        if (outcome === null) update(proposal.id, IDLE);
+        else settle(proposal, outcome);
         void client.invalidateQueries({ queryKey: key });
 
         return true;
       } catch (error) {
-        const { code, message, successorId } = isRejection(error) ? error : rejectionOf(error);
-        if (code === 'already_decided') {
+        const { code, message, status, successorId } = isRejection(error) ? error : rejectionOf(error);
+        if (conflict !== undefined && status === 409) {
+          // Karta je zastaralá (nahradila ji Bára nebo jiný telefon): složí se do stopy s vysvětlením a aktuální přijde z výpisu.
+          settle(proposal, conflict);
+          void client.invalidateQueries({ queryKey: key });
+        } else if (code === 'already_decided') {
           // Nástupce přinese obnovený seznam jako novou kartu. Odpověď se k němu nepřenáší a text
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
           settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
@@ -179,6 +197,20 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
       }
     },
     [client, explainVanished, key, newUuid, settle, source, update],
+  );
+
+  // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.
+  const revise = useCallback(
+    (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => {
+      const edit = proposalTexts.invoice.edit;
+      // Označení nese i obsah úpravy: opakování téže nese stejný klíč, jiné položky jsou nová akce.
+      const choice: ProposalChoice = { label: JSON.stringify([edit.save, expectedVersion, lines]), send: (_target, requestKey) => source.reviseLines(proposal, expectedVersion, lines, requestKey) };
+      // Táž karta (položky beze změny) zůstává; jinak se stará složí do stopy a nová přijde z výpisu.
+      const outcomeOf = (revised: unknown) => ((revised as RevisedCard).proposal_id === proposal.id ? null : revisedOutcome(revised as RevisedCard));
+
+      return decide(proposal, choice, { outcomeOf, conflict: edit.conflict });
+    },
+    [decide, source],
   );
 
   const proposals = useMemo(() => {
@@ -204,6 +236,13 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     answer: (proposal, choice) => {
       if (pending.current.get(proposal.id)?.running) return false;
       if (isOnline()) return decide(proposal, choice);
+      update(proposal.id, { ...IDLE, failure: networkFailure.message });
+
+      return false;
+    },
+    revise: (proposal, expectedVersion, lines) => {
+      if (pending.current.get(proposal.id)?.running) return false;
+      if (isOnline()) return revise(proposal, expectedVersion, lines);
       update(proposal.id, { ...IDLE, failure: networkFailure.message });
 
       return false;

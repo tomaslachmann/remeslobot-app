@@ -264,6 +264,8 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\RaiseProposal' => $free,
         // Krok řetězu schválení (#352, D7) zapisuje exekutor stejně jako vyřízení návrhu.
         'App\Domain\Proposals\Actions\RecordCommandStep' => $untilGranted,
+        // Nahrazení karty po úpravě položek řemeslníkem (#2055) spojuje stažení a založení nástupce jako u otázky (#397).
+        'App\Domain\Proposals\Actions\ReplaceEditedCard' => $free,
         // Žádost o podpis z věty (#1810, zakladatel 6. 12. 2026: „Věta + Face ID“): nic neschválí ani neposílá; třídu zvolila
         // implementace jako u odpovědi větou.
         'App\Domain\Proposals\Actions\RequestSignature' => ['free_for_user'],

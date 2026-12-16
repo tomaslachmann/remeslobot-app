@@ -86,10 +86,10 @@ final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
      * „ty asi nechapes ze watcher je "vedomi" bary co pracuje kdyz ona spi - je to porad bara“). Co je jeho odpověď
      * pro tenhle tah a zakázku, ověří kód ({@see AnsweringMember}).
      */
-    public function answerActor(AssistantTurn $turn, string $cardId, string $jobId): ?Actor
+    public function answerActor(AssistantTurn $turn, string $cardId, string $jobId, ?string $personId = null): ?Actor
     {
         // Z kontejneru až tady: návrhy (druhy, subjekty, původ tahu) závisí na registru režimů, a tedy i na Hlídači.
-        $member = app(AnsweringMember::class)->of($turn, $cardId, $jobId);
+        $member = app(AnsweringMember::class)->of($turn, $cardId, $jobId, $personId);
 
         return $member === null ? null : Actor::assistantFor($turn->companyId, $member);
     }

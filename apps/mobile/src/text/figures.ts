@@ -39,3 +39,39 @@ export const percentOf = (basisPoints: number): string => `${decimalComma(basisP
 
 /** IBAN po čtyřech znacích oddělených mezerou, ať se na mobilu láme na mezeře, ne uprostřed čísla. Jen zobrazení. */
 export const ibanOf = (iban: string): string => (iban.replaceAll(/\s+/g, '').match(/.{1,4}/g) ?? []).join(' ');
+
+/** Částka v haléřích jako text do pole („1250“, „1250,5“, „350,05“): bez měny a mezer, čárka jako u čtení. Nic se nezaokrouhluje. */
+export function plainAmountOf(hellers: number): string {
+  const whole = Math.trunc(hellers / 100);
+  const rest = hellers % 100;
+
+  return rest === 0 ? String(whole) : `${whole},${String(rest).padStart(2, '0').replace(/0$/, '')}`;
+}
+
+/** Čárka nebo tečka jako desetinný oddělovač; mezery a nezlomitelné mezery (tisíce) odpadnou. */
+const typedNumber = (text: string): string => text.replaceAll(/[\s\u00A0]/g, '').replace(',', '.');
+
+/**
+ * Cena, jak ji řemeslník napsal („350“, „1 250,5“), v haléřích. Nejvýš dvě desetinná místa; co číslo v tomhle tvaru
+ * není, je `undefined`. Jen převod zápisu (celé a haléře ze znaků), nic se nepočítá.
+ */
+export function hellersOf(text: string): number | undefined {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(typedNumber(text));
+  if (match === null) return undefined;
+  const hellers = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+
+  return Number.isSafeInteger(hellers) ? hellers : undefined;
+}
+
+/**
+ * Množství, jak ho řemeslník napsal („24“, „12,5“), jako text s tečkou pro API (nejvýš tři desetinná místa). Nulu
+ * a nečíslo odmítne. Zápis „1.500“ (nenulové celé, tečka, přesně tři číslice) je nejednoznačný: může být jeden a půl,
+ * i tisíc pět set; odmítne se, ať řemeslník napíše čárku („1,5“, „1500“).
+ */
+export function quantityFrom(text: string): string | undefined {
+  const typed = typedNumber(text);
+  if (!/^\d+(\.\d{1,3})?$/.test(typed) || Number(typed) === 0) return undefined;
+  const ambiguous = /^[1-9]\d*\.\d{3}$/.test(typed) && !text.includes(',');
+
+  return ambiguous ? undefined : typed;
+}

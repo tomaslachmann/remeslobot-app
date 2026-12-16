@@ -83,7 +83,7 @@ final class PersonTargets
      * nebo v záznamu šuplíku ({@see RecordAddress::idOf()}). `null`, když volání pole nemá; `''`, když
      * v něm je něco jiného, a volání tak nikoho neurčuje.
      */
-    private static function personId(ToolCall $call, string $field = 'person_id'): ?string
+    public static function personId(ToolCall $call, string $field = 'person_id'): ?string
     {
         $id = $call->input[$field] ?? null;
         $id = is_string($id) ? trim($id) : '';

@@ -1,11 +1,13 @@
 import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
 import { documentFigures, isAmount, objectOf, objectsOf, type DocumentFigure } from '@/conversation/proposals/kinds/approval/document/documentFigures';
-import { DocumentLines, figureList, type DocumentSection } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
+import { figureList, type DocumentSection } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
+import { cardLinesOf } from '@/conversation/proposals/lines/cardLines';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { countForm } from '@/text/countForm';
 import { amountOf, ibanOf } from '@/text/figures';
 import { channelKinds, channelNamed } from '@/ui/conversation/channel/channelKinds';
+import { InvoiceLines } from './InvoiceLines';
 
 const texts = proposalTexts.invoice;
 
@@ -54,6 +56,13 @@ function addressOf(address: Json | undefined): string | undefined {
   return textOf([street, city, textOf(address.country)].filter(Boolean).join(', '));
 }
 
+/** Položky a verze konceptu, které karta při úpravě pošle serveru (#1490); bez verze nebo čitelných položek se karta neupravuje. */
+function editableOf({ expected_version: version }: ProposalAnswer, preview: Json) {
+  const lines = cardLinesOf(preview);
+
+  return lines !== undefined && typeof version === 'number' && Number.isInteger(version) ? { lines, expectedVersion: version } : undefined;
+}
+
 /**
  * Karta „Vystavit a poslat“ (`issue_invoice`, #1507) ze vstupu karty (`InvoiceCardInput` na serveru): komu, kudy
  * odejde, platba a splatnost, položky se sazbami a rekapitulací DPH a k úhradě. Částky jsou z API, karta nic
@@ -88,7 +97,7 @@ export function invoiceFace(input: ProposalAnswer): CommandFace {
       spoken: texts.spoken(name, countForm(figures.lines.length, proposalTexts.document.items), value),
       lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel, preview.unsent), ...payment]),
       ...(notes.reasons.length > 0 ? { text: { title: notes.title, body: notes.reasons.join('\n') } } : {}),
-      rows: [<DocumentLines key="lines" figures={figures} sections={sections} />],
+      rows: [<InvoiceLines key="lines" figures={figures} sections={sections} editable={editableOf(input, preview)} />],
       total: { label: texts.payable, value },
     },
     ...(stops.length > 0 ? { unavailable: stops.join(' ') } : {}),

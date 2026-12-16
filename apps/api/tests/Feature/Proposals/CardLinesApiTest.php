@@ -28,7 +28,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | řemeslník přepíše cenu řádku na kartě | 200; položka upravená, verze +1, stará karta stažená, nová karta s přepočtenou částkou na stejném subjektu s podpisem |
+ * | řemeslník přepíše cenu řádku na kartě | 200; položka upravená, verze +1, stará karta stažená, nová karta s přepočtenou částkou na stejném subjektu s podpisem nahradí starou (`supersedes_id`, stopa nahrazení v aplikaci) |
  * | stejný požadavek znovu (stejný klíč) | tentýž výsledek, žádná třetí karta |
  * | položky beze změny | 200 s toutéž kartou a verzí, nic se nezapíše |
  * | mezitím položky změnila Bára (zastaralá verze) | 409 `conflict`, karta i položky Báry zůstanou |
@@ -90,7 +90,7 @@ it('přepsaná cena: položka upravená, verze posunutá, nová karta s přepoč
     expect($response->json())->toBe(['version' => $version + 1, 'proposal_id' => $new, 'blockers' => []])
         ->and($new)->not->toBe($old)
         ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Withdrawn)
-        ->and([$card->status, $card->requires_signature, $card->subject_id, $card->supersedes_id])->toBe([ProposalStatus::Pending, true, $this->room, null])
+        ->and([$card->status, $card->requires_signature, $card->subject_id, $card->supersedes_id])->toBe([ProposalStatus::Pending, true, $this->room, $old])
         ->and([$card->payload['command']['input']['payable'], $card->payload['command']['input']['expected_version']])->toBe([300000, $version + 1])
         ->and($card->payload['text'])->toBe('Vystavit fakturu na 3 000 Kč (Jan Novák) a poslat ji zákazníkovi SMS?')
         ->and(cardLinesStored($this))->toBe([[150000, 'said']]);

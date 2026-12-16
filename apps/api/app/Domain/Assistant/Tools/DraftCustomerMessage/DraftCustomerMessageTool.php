@@ -122,14 +122,27 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         return self::NAME;
     }
 
+    /**
+     * Pole schématu, kterými model určí zákazníka z rozhovoru s řemeslníkem; sdílí je `write_customer` (#1997), příjemce
+     * z nich určí {@see CustomerRecipient}.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function recipientFields(): array
+    {
+        return [
+            'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
+            'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
+            'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
+        ];
+    }
+
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
-                'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
-                'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
+                ...self::recipientFields(),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
                 ChannelWish::FIELD => app(ChannelWish::class)->schema('Kanál, kterým to poslat, jen když ho řemeslník nebo zákazník řekl (SMS je sms, e-mail email).'),
                 'claims' => [

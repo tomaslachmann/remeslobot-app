@@ -3,20 +3,17 @@
 namespace App\Domain\Assistant\Outgoing\InstructedMessage;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
-use App\Domain\Assistant\Outgoing\OutgoingText;
-use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
-use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 
 /**
  * Vlastní zpráva zákazníkovi z rozhovoru s řemeslníkem (`write_customer` v tahu řemeslníka, #1997): stejná kontrola
- * zahajované zprávy a stejné pokusy jako u Hlídače, jen cesta po neúspěchu je karta se zněním (`draft_customer_message`),
- * protože s řemeslníkem Bára právě mluví. Tah chybou nekončí. Zálohu kanál nemá.
+ * zahajované zprávy a stejné pokusy jako u Hlídače ({@see WatcherMessageChannel}, skládá se z něj), jen cesta po neúspěchu
+ * je karta se zněním (`draft_customer_message`), protože s řemeslníkem Bára právě mluví. Tah chybou nekončí. Zálohu kanál nemá.
  *
  * TODO(#1997): slova řemeslníka jako opora kontroly (díl 2c); do té doby vzkaz s údajem od něj kontrola nepustí.
  */
@@ -30,6 +27,9 @@ final readonly class InstructedMessageChannel implements OutgoingChannel
     /** TODO(#746): nový text pro model bez evalu. */
     public const string NO_ATTEMPTS = 'Pokusy na vlastní zprávu zákazníkovi došly, nic neodešlo. Když to má zákazník dostat, připrav to na kartu se zněním (draft_customer_message), nebo řemeslníkovi řekni, že to neodešlo.';
 
+    /** Společný základ s Hlídačem: kontrola, počítání pokusů, podklady; jiné jsou jen texty po neúspěchu. */
+    public function __construct(private WatcherMessageChannel $base) {}
+
     public function name(): string
     {
         return self::NAME;
@@ -37,49 +37,50 @@ final readonly class InstructedMessageChannel implements OutgoingChannel
 
     public function checkKind(): string
     {
-        return InitiatedMessageCheck::NAME;
+        return $this->base->checkKind();
     }
 
     public function limits(): Limits
     {
-        return new Limits(WriteCustomerTool::MAX_FAILED_CALLS, WriteCustomerTool::MAX_FAILED_CALLS, self::NO_ATTEMPTS, endsTurn: false);
+        $base = $this->base->limits();
+
+        return new Limits($base->findings, $base->formal, self::NO_ATTEMPTS, $base->endsTurn);
     }
 
     public function tally(): Tally
     {
-        return new StepTally(WriteCustomerTool::NAME);
+        return $this->base->tally();
     }
 
     public function unsent(): string
     {
-        return WriteCustomerTool::UNSENT;
+        return $this->base->unsent();
     }
 
     public function finding(string $listed): Malformed
     {
-        $reason = (string) OutgoingText::reread(WriteCustomerTool::UNSENT, $listed)->reason;
+        $reason = (string) $this->base->finding($listed)->reason;
 
         return new Malformed("{$reason} ".self::INSTEAD, $reason);
     }
 
     public function replayed(): string
     {
-        return OutgoingText::rewrite(WriteCustomerTool::UNSENT);
+        return $this->base->replayed();
     }
 
     public function checks(AssistantTurn $turn, Draft $draft): bool
     {
-        return true;
+        return $this->base->checks($turn, $draft);
     }
 
-    /** Podklady připravila cesta textu zákazníkovi (`CheckedText`) i s tématem, které Bára u zprávy označila. */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
-        return $draft->basis;
+        return $this->base->evidence($turn, $draft);
     }
 
     public function fallback(AssistantTurn $turn, Draft $draft): null
     {
-        return null;
+        return $this->base->fallback($turn, $draft);
     }
 }

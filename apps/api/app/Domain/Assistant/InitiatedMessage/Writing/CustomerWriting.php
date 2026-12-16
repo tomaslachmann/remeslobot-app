@@ -8,18 +8,29 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Rooms\InitiatedBy;
 use App\Support\Registry\Named;
 
 /**
- * Jak `write_customer` píše zákazníkovi v jednom režimu tahu (#1997), modul v podsložce `Writing/<Režim>` registrovaný
- * pod {@see AssistantServiceProvider::CUSTOMER_WRITINGS}; jméno modulu je hodnota režimu. Nástroj se podle režimu
- * nevětví: komu zpráva jde, co ji zastaví, kolik zpráv tah unese, jestli jím tah končí a co pak řemeslník dostane, říká
- * modul. Text, kontrola tvrzení a doručení jsou pro všechny režimy stejné.
+ * Jak `write_customer` píše zákazníkovi v jednom režimu tahu (#1997), modul registrovaný pod
+ * {@see AssistantServiceProvider::CUSTOMER_WRITINGS}; jméno modulu je hodnota režimu. Nástroj se podle režimu
+ * nevětví: komu zpráva jde, s jakým původem, co ji zastaví, kolik zpráv tah unese, jestli jím tah končí, co pak
+ * řemeslník dostane i věty pro model k režimu říká modul. Text, kontrola tvrzení a doručení jsou pro všechny režimy stejné.
  *
  * @phpstan-type Target array{room_id: string, person_id: ?string, job_id: ?string}
  */
 interface CustomerWriting extends Named
 {
+    /** Věta popisu nástroje k režimu: kdy a komu v něm Bára píše. */
+    public function brief(): string;
+
+    /**
+     * Pole schématu, která modul čte navíc k `text` a `topic` (nepovinná).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function fields(): array;
+
     /** Kanál odchozího textu (`OutgoingChannels`): pokusy a slova nálezu podle toho, s kým Bára v tahu mluví. */
     public function channel(): string;
 
@@ -37,13 +48,22 @@ interface CustomerWriting extends Named
      */
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome;
 
+    /** Text pro model, když místnost příjemce nemá kanál, kterým zahajovaná zpráva odejde. */
+    public function noChannel(): string;
+
     /**
      * Proč zpráva příjemci `$target` s tématem `$topic` neodejde (pojistky, dohoda o zprávách), nebo `null`. Čte ve firmě
      * tahu; běží před kontrolou tvrzení, ať se za zprávu, která odejít nemůže, neplatí.
      *
      * @param  Target  $target
      */
-    public function refusal(ToolRun $run, array $target, ?string $topic): ?string;
+    public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
+
+    /** Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. */
+    public function origin(ToolCall $call): InitiatedBy;
+
+    /** Text pro model, když zprávu po kontrole odmítnou odchozí zprávy; `%s` je jejich důvod. */
+    public function notSent(): string;
 
     /** Text pro model, když je zpráva zařazená k odeslání. */
     public function queued(): string;

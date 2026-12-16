@@ -8,6 +8,7 @@ use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
@@ -136,6 +137,10 @@ final readonly class ToolOutcome
          * podle ní zprávu předá režim ({@see TurnMode::handOver()}); Hlídač bere místnost ze složky subjektu.
          */
         public ?string $replyRoom = null,
+        /** Původ zprávy {@see $reply} do místnosti {@see $replyRoom} (`CustomerWriting::origin()`), s ní vždy. */
+        public ?InitiatedBy $replyOrigin = null,
+        /** Text pro model, když zprávu do {@see $replyRoom} odmítnou odchozí zprávy (`CustomerWriting::notSent()`). */
+        public ?string $replyNotSent = null,
     ) {}
 
     public static function error(string $text): self
@@ -259,6 +264,8 @@ final readonly class ToolOutcome
             noticeJobId: $this->noticeJobId,
             templateLink: $this->templateLink,
             replyRoom: $this->replyRoom,
+            replyOrigin: $this->replyOrigin,
+            replyNotSent: $this->replyNotSent,
         );
     }
 }

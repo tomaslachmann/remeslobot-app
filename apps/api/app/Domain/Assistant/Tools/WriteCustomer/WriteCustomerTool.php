@@ -35,7 +35,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Vlastní text zákazníkovi `write_customer(text, topic, room_id?, person_id?, name?)` (#1281 A2, #1997, ADR 0044): Bára
+ * Vlastní text zákazníkovi `write_customer(text, topic, …)` (#1281 A2, #1997, ADR 0044): Bára
  * píše zákazníkovi sama svými slovy, ať je to myšlení Hlídače, když se nehodí žádná šablona ({@see SendCustomerTemplateTool}),
  * nebo rozhovor s řemeslníkem (doptání, vzkaz na jeho pokyn; zakladatel 13. 12. 2026: „ano? to je clekem core feunkionalita
  * báry proč by to neměla umět ?“). Text jde stejnou cestou jako odpověď v rozhovoru ({@see ReplyCustomerTool}): sdílené
@@ -50,8 +50,9 @@ use App\Support\Tenancy\CompanyContext;
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda
  * o zprávách ({@see OwnTextAgreement}), kolik zpráv tah unese, jestli jím tah končí, kanál odchozího textu a oznámení
  * řemeslníkovi ({@see PendingNotice}). Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) do místnosti
- * z výsledku ({@see ToolOutcome::$replyRoom}) s původem podle režimu: Hlídač `assistant` (strop 3 zahájených zpráv denně,
- * tiché hodiny), řemeslník `tradesman` (odejde hned; zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“).
+ * z výsledku ({@see ToolOutcome::$replyRoom}) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
+ * `assistant` (strop 3 zahájených zpráv denně, tiché hodiny), na výslovný pokyn řemeslníka `tradesman` (odejde hned;
+ * zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Věty popisu k režimu i pole navíc dodá modul.
  * Zeď, zákaz kontaktu podle původu, přeověření i oznámení AI (#36) drží odchozí zprávy beze změny. Pozdrav kód lepí jen
  * před šablonu, před text modelu ne (#2033). Třída rizika je `Free` jako u `reply_customer`; nad tvrdým stropem útraty se
  * nástroj tahu nenabízí ({@see offered()}). Kanál scénáře je kanál, kterým zahajovaná zpráva opravdu odejde
@@ -88,17 +89,14 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Jak šev odchozího textu říká zprávě, která neprošla ({@see OutgoingChannel::unsent()}). */
     public const string UNSENT = 'Zpráva neodešla';
 
-    private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy: při zamyšlení, když se nehodí žádná šablona (send_customer_template), a v rozhovoru s řemeslníkem, když ti řekne, ať se zákazníkovi ozveš nebo se ho na něco zeptáš („ozvi se mu, ať pošle fotky“), nebo když se zákazníka potřebuješ sama doptat na údaj, který chybí. '
+    /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}). */
+    private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
-        .'Smí i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): předej to vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
-        .'Zprávu napiš celou, i s pozdravem a oslovením; kód před ni přidá jen představení, a to jen když o něm máš v kontextu větu (pak se řiď jí). Sama se nepředstavuj. '
-        .'Při zamyšlení píšeš zákazníkovi zamyšlení, room_id, person_id ani name nevyplňuj; pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
-        .'V rozhovoru s řemeslníkem urči zákazníka jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Zpráva odejde hned, témuž zákazníkovi nejvýš jedna za tah, a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message. '
-        .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
+        .'Zprávu napiš celou, i s pozdravem a oslovením; kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
-    private const string TARGET = 'Jen v rozhovoru s řemeslníkem, při zamyšlení vynech. ';
+    /** Konec popisu: téma zprávy. */
+    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
     public function __construct(private CustomerOutbox $outbox, private TemplateAreas $areas, private CustomerWritings $writings) {}
 
@@ -109,14 +107,15 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode([
+        $writings = $this->writings->all();
+        $description = self::DESCRIPTION.implode(' ', array_map(fn (CustomerWriting $writing): string => $writing->brief(), $writings)).' '.self::TOPIC;
+
+        return new Tool(self::NAME, $description, json_encode([
             'type' => 'object',
             'properties' => [
                 'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení.'],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
-                'person_id' => ['type' => 'string', 'description' => self::TARGET.'ID člověka z výsledku nástroje, tohoto tahu i dřívějšího.'],
-                'room_id' => ['type' => 'string', 'description' => self::TARGET.'ID místnosti zákazníka, jak ho máš u zprávy řemeslníka nebo v rozhovoru.'],
-                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::TARGET.'Celé jméno v 1. pádě, nebo číslo či e-mail, který řemeslník řekl.'],
+                ...array_merge(...array_map(fn (CustomerWriting $writing): array => $writing->fields(), $writings)),
             ],
             'required' => ['text', 'topic'],
             'additionalProperties' => false,
@@ -170,7 +169,15 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
         return $verdict->draft === null || $room === null
             ? $verdict->outcome()
-            : new ToolOutcome($writing->queued(), reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: $writing->endsTurn(), pendingNotice: $writing->notice($call, $run, $this->topic($call)), replyRoom: $room);
+            : new ToolOutcome(
+                $writing->queued(),
+                reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)),
+                endsTurn: $writing->endsTurn(),
+                pendingNotice: $writing->notice($call, $run, $this->topic($call)),
+                replyRoom: $room,
+                replyOrigin: $writing->origin($call),
+                replyNotSent: $writing->notSent(),
+            );
     }
 
     /**
@@ -191,7 +198,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 return $target;
             }
             $channel = app(InitiatedChannel::class)->of($target['room_id']);
-            $refusal = $channel === null ? self::NO_CUSTOMER : $writing->refusal($run, $target, $this->topic($call));
+            $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $target, $this->topic($call));
 
             return $refusal === null ? new CheckedTextScope($target['room_id'], true, $channel) : ToolOutcome::error($refusal);
         });

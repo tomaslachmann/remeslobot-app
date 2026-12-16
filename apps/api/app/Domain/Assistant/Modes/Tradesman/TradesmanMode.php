@@ -46,9 +46,9 @@ use Closure;
  *
  * Zákazníkovi odsud jde jen to, co Bára napíše svými slovy pod dohodou o zprávách (`write_customer`, #1997; zakladatel
  * 13. 12. 2026: „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“): po kontrole ji režim předá
- * sdíleným doručením zahajované zprávy ({@see InitiatedDelivery}) s původem `tradesman`, takže odejde hned, bez tichých
- * hodin a stropu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“), a tah pokračuje odpovědí
- * řemeslníkovi. Původní invariant §1.3 „z režimu řemeslníka zákazníkovi nic“ tím neplatí (ADR 0041, dodatek 16. 12. 2026).
+ * sdíleným doručením zahajované zprávy ({@see InitiatedDelivery}) s původem z výsledku: na výslovný pokyn `tradesman`
+ * (odejde hned, bez tichých hodin a stropu; zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“), z vlastní
+ * iniciativy `assistant`. Tah pokračuje odpovědí řemeslníkovi. Původní invariant §1.3 „z režimu řemeslníka zákazníkovi nic“ tím neplatí (ADR 0041, dodatek 16. 12. 2026).
  * Při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou řemeslník diktuje svým jménem
  * nebo chce vidět (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením `tradesman_said`;
  * kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
@@ -194,7 +194,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         return 'assistant';
     }
 
-    /** Návrh i vlastní text zákazníkovi z rozhovoru s řemeslníkem jsou na jeho pokyn. */
+    /** Návrh z rozhovoru s řemeslníkem je na jeho pokyn; původ vlastního textu zákazníkovi určí modul psaní. */
     public function proposalOrigin(): InitiatedBy
     {
         return InitiatedBy::Tradesman;
@@ -220,7 +220,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 
     /**
      * Blok z nástroje jde řemeslníkovi do rozhovoru; vlastní text zákazníkovi z `write_customer` do místnosti z výsledku
-     * s původem tohoto režimu ({@see proposalOrigin()}). Odmítnutí odchozími zprávami je chyba volání.
+     * s původem a textem odmítnutí z výsledku (`CustomerWriting`). Odmítnutí odchozími zprávami je chyba volání.
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
@@ -228,7 +228,9 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
             $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->block->body());
         }
 
-        return $outcome->replyRoom === null ? $outcome : $this->initiated->handOver($this->actor($turn), $turn, $outcome->replyRoom, $callKey, $outcome, $this->proposalOrigin());
+        return $outcome->replyRoom === null || $outcome->replyOrigin === null
+            ? $outcome
+            : $this->initiated->handOver($this->actor($turn), $turn, $outcome->replyRoom, $callKey, $outcome, $outcome->replyOrigin, $outcome->replyNotSent ?? InitiatedDelivery::NOT_SENT);
     }
 
     /** Odpověď parťáka do rozhovoru řemeslníka ({@see TradesmanFinish::finish()}). */

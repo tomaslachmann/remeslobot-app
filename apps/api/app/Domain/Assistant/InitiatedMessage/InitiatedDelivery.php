@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
  * `WatcherDelivery`, řemeslník z výsledku volání); tady se o nich nerozhoduje.
  *
  * Zprávu, kterou parťák zahajuje sám (Hlídač), nese původ `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv
- * denně, tichými hodinami, zdí a zákazem kontaktu. Zpráva z rozhovoru s řemeslníkem nese původ `tradesman` a odejde hned
+ * denně, tichými hodinami, zdí a zákazem kontaktu. Zpráva na výslovný pokyn řemeslníka nese původ `tradesman` a odejde hned
  * (#1997, zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Oznámení AI přidají odchozí zprávy oběma
  * (#36). Obojí ověřil nástroj a jde mimo bránu se stropem verdiktu nastaveným výslovně ({@see VerdictCeiling::explicit()}), stejně jako v režimu zákazník. Klíč šablony je
  * odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see ToolOutcome::$templateKey}),
@@ -40,9 +40,10 @@ final readonly class InitiatedDelivery
     /**
      * Pošle šablonu nebo vlastní text z výsledku `$outcome` do místnosti `$room` s původem `$origin`; výsledek bez nich
      * vrátí beze změny.
-     * Odmítnutí odchozími zprávami je chyba volání: zpráva pod klíčem nevznikne a model se může ozvat řemeslníkovi.
+     * Odmítnutí odchozími zprávami je chyba volání s textem `$notSent` (`%s` je jejich důvod): zpráva pod klíčem nevznikne
+     * a model se může ozvat řemeslníkovi. Text dodá volající podle toho, s kým Bára v tahu mluví.
      */
-    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant): ToolOutcome
+    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant, string $notSent = self::NOT_SENT): ToolOutcome
     {
         $reply = $outcome->reply;
         if ($outcome->template === null && $reply === null) {
@@ -57,8 +58,8 @@ final readonly class InitiatedDelivery
         if ($result->ok()) {
             return $outcome;
         }
-        Log::warning('Odchozí zprávy odmítly zprávu z myšlení.', ['turn_id' => $turn->id, 'template' => $outcome->template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        Log::warning('Odchozí zprávy odmítly zprávu, kterou Bára zahajuje.', ['turn_id' => $turn->id, 'template' => $outcome->template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
-        return ToolOutcome::error(sprintf(self::NOT_SENT, (string) $result->reason));
+        return ToolOutcome::error(sprintf($notSent, (string) $result->reason));
     }
 }

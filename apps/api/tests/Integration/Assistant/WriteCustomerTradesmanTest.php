@@ -1,18 +1,26 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Context\Opening\OpeningBrief;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\AiDisclosure;
@@ -31,6 +39,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -41,19 +50,25 @@ use Tests\Support\Rules;
 /*
  * `write_customer` v tahu řemeslníka (#1997 díl 2b) přes šev tahu se slepým falešným modelem. Zakladatel 13. 12. 2026:
  * „proc se bara SAMA nedoptala v sms na email ?“, „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“;
- * 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“. Okraje rozhodl orchestrátor 16. 12. 2026 (komentář v #1997).
- * Dohody jsou skutečné výchozí dohody nové firmy (`Rules::messagesDefault`), žádné `GrantedAreas`.
+ * 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“. Pokyn model řekne polem `on_instruction`, zákaz kontaktu
+ * a „nikdy nezahajuj“ platí vždy (rozhodl orchestrátor 16. 12. 2026 po review #2051). Dohody jsou skutečné výchozí
+ * dohody nové firmy (`Rules::messagesDefault`), žádné `GrantedAreas`.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | pokyn řemeslníka ve 21:00 a zákazník má dnes 3 zahájené zprávy | zpráva s původem `tradesman` odejde hned, bez tichých hodin i nad stropem; oznámení nevznikne |
- * | po zařazení zprávy | tah pokračuje a končí odpovědí řemeslníkovi |
- * | zákazník, který ještě nenapsal (jen zapsané číslo) | místnost vznikne, první zpráva začne představením s firmou |
- * | dohoda o zprávách „zeptej se“ / firma bez dohody | odmítnuto s cestou na kartu se zněním (`draft_customer_message`), bez kontroly, zákazníkovi nic |
- * | „mluvím jen já“ | odmítnuto s cestou na kartu se zněním |
- * | druhá zpráva témuž zákazníkovi v tahu | odmítnuta (`ALREADY`), tah nekončí; jinému zákazníkovi odejde |
+ * | s `on_instruction` ve 21:00, zákazník má dnes 3 zahájené zprávy | zpráva s původem `tradesman` odejde hned; tah pokračuje odpovědí řemeslníkovi, oznámení nevznikne |
+ * | bez `on_instruction` ve 21:00 / nad denním stropem | odmítnuto (`QUIET` / `CAP`) s cestou na kartu nebo počkat, bez kontroly, nic neodejde |
+ * | bez `on_instruction` v okně zpráv pod stropem | zpráva s původem `assistant` odejde |
+ * | zákaz kontaktu / „nikdy nezahajuj“, i s `on_instruction` | odmítnuto (`REFUSED` / `NEVER`) s cestou na kartu |
+ * | zákazník, který ještě nedostal nic | první volání dostane větu o představení (`OpeningBrief`), po přepsání jediný pozdrav |
+ * | dohoda o zprávách „zeptej se“ / firma bez dohody | odmítnuto s cestou na kartu, bez kontroly |
+ * | „mluvím jen já“ | odmítnuto s cestou na kartu |
+ * | druhá zpráva témuž zákazníkovi v tahu, i ve stejné odpovědi modelu | odmítnuta (`ALREADY`), tah nekončí; jinému zákazníkovi odejde |
  * | karta se zněním v tomtéž tahu | zprávu Báry neblokuje |
- * | kontrola najde údaj bez opory | nic neodejde, výsledek ukáže cestu na kartu se zněním, tah nekončí |
+ * | kontrola najde údaj bez opory | nic neodejde, výsledek vede na kartu, tah nekončí |
+ * | odchozí zprávy zprávu po kontrole odmítnou | text pro tah řemeslníka (`NOT_SENT`, bez „nebo mlč“) |
+ * | `room_id` cizí firmy / rozpor s jménem / dva lidé stejného jména / člověk bez kontaktu | `ROOM_NOBODY` / `CONFLICT` / kandidáti / `UNREACHABLE` |
+ * | obnovený tah po zařazení | `SENT`, tah nekončí, druhá zpráva nevznikne |
  * | Hlídač s `person_id` jiného člověka | argument cíle nebere, píše zákazníkovi subjektu tahu |
  */
 
@@ -77,18 +92,32 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Jana Nováková, která firmě napsala SMS; vrátí člověka a místnost. @return array{person: string, room: string} */
+/**
+ * Jana Nováková, která firmě napsala SMS a už dostala jednu zahájenou zprávu (představení má za sebou); vrátí člověka
+ * a místnost.
+ *
+ * @return array{person: string, room: string}
+ */
 function wctNovakova(Appointments $scene, string $name = 'Jana Nováková', string $phone = '+420777555444'): array
 {
     $person = People::create($scene->company, $name, $phone);
+    $room = (string) Rooms::sms($scene->company, $phone, 'Dobrý den, kdy se můžete podívat?')->roomId;
+    Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant);
+    Outbound::dispatch((string) now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
 
-    return ['person' => $person, 'room' => (string) Rooms::sms($scene->company, $phone, 'Dobrý den, kdy se můžete podívat?')->roomId];
+    return ['person' => $person, 'room' => $room];
 }
 
-/** Volání `write_customer` Nováková jménem; `$name` jiný zákazník. */
-function wctWrite(string $id = 'call_write', string $name = 'Jana Nováková', string $text = WCT_TEXT): Reply
+/** Volání `write_customer` Nováková jménem, na pokyn řemeslníka; `$input` přepíše nebo doplní argumenty. @param array<string, mixed> $input */
+function wctWrite(string $id = 'call_write', array $input = []): Reply
 {
-    return Reply::withToolCall(WriteCustomerTool::NAME, ['name' => $name, 'text' => $text, 'topic' => 'messages'], id: $id);
+    return Reply::withToolCall(WriteCustomerTool::NAME, wctInput($input), id: $id);
+}
+
+/** @param array<string, mixed> $input @return array<string, mixed> */
+function wctInput(array $input = []): array
+{
+    return array_filter([...['name' => 'Jana Nováková', 'text' => WCT_TEXT, 'topic' => 'messages', 'on_instruction' => true], ...$input], fn (mixed $value) => $value !== null);
 }
 
 /** Řemeslník napíše pokyn a model odpoví `$replies`; vrátí model. @param list<Reply|Closure(Prompt): Reply> $replies */
@@ -117,17 +146,23 @@ function wctChecks(FakeModel $model): int
     return count(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
 }
 
-it('pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemeslníka, tah pokračuje odpovědí řemeslníkovi a oznámení nevznikne', function () {
+/** Zprávy Báry do místnosti s původem `$origin` (bez připomínky z přípravy). @return list<RoomMessage> */
+function wctMine(Appointments $scene, string $room, InitiatedBy $origin): array
+{
+    return array_values(array_filter(Outbound::outgoing($scene->company, $room), fn (RoomMessage $message) => $message->initiated_by === $origin && $message->template === null));
+}
+
+it('na pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemeslníka, tah pokračuje odpovědí řemeslníkovi', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
-    foreach (range(1, 3) as $ignored) {
+    foreach (range(1, 2) as $ignored) {
         Outbound::send($this->scene->company, $novakova['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
-    Outbound::dispatch('2026-11-09 10:05');
+    Outbound::dispatch('2026-11-09 10:10');
     Outbound::at('2026-11-09 21:00');
 
     $model = wctAsk($this->scene, [wctWrite(), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
-    $mine = array_values(array_filter(Outbound::outgoing($this->scene->company, $novakova['room']), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman));
+    $mine = wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman);
     Outbound::dispatch('2026-11-09 21:05');
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
@@ -138,21 +173,75 @@ it('pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemesln�
         ->and(Outbound::proposals($this->scene->company))->toBe([]);
 });
 
-it('zákazník, který ještě nenapsal: místnost vznikne a první zpráva začne představením s firmou', function () {
+it('bez pokynu ve 21:00 nebo nad denním stropem neodejde nic a výsledek nabídne kartu nebo počkat', function (string $at, int $more, string $refusal) {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+    foreach (range(1, $more) as $ignored) {
+        Outbound::send($this->scene->company, $novakova['room'], new ReminderTemplate, InitiatedBy::Assistant);
+    }
+    Outbound::dispatch('2026-11-09 10:10');
+    Outbound::at($at);
+
+    $model = wctAsk($this->scene, [wctWrite(input: ['on_instruction' => null]), Reply::withText('Ráno se jí ozvu.')]);
+
+    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
+        ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)->toContain('počkej')
+        ->and(wctChecks($model))->toBe(0)
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant))->toBe([])
+        ->and(wctAnswer($this->scene))->toBe('Ráno se jí ozvu.');
+})->with([
+    've 21:00' => ['2026-11-09 21:00', 1, TradesmanWriting::QUIET],
+    'nad denním stropem' => ['2026-11-09 11:00', 2, TradesmanWriting::CAP],
+]);
+
+it('bez pokynu v okně zpráv pod stropem: doptání odejde s původem asistenta', function () {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+
+    $model = wctAsk($this->scene, [wctWrite(input: ['on_instruction' => null]), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
+    [$mine] = wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant);
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+        ->and(Outbound::message($this->scene->company, $mine->id))->status->toBe(OutboundStatus::Sent)
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
+});
+
+it('zákaz kontaktu nebo „nikdy nezahajuj“ platí i na pokyn řemeslníka: nic neodejde, cesta je karta', function (Closure $forbid, string $refusal) {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+    $forbid($this->scene, $novakova['person']);
+
+    $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Dám ti to na kartu.')]);
+
+    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
+        ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)
+        ->and(wctChecks($model))->toBe(0)
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
+})->with([
+    'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), TradesmanWriting::REFUSED],
+    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), TradesmanWriting::NEVER],
+]);
+
+it('zákazník, který ještě nic nedostal: Bára dostane větu o představení a zákazník jediný pozdrav', function () {
     Rules::messagesDefault($this->scene->company);
     People::create($this->scene->company, 'Jana Nováková', '+420777555444');
+    $withoutGreeting = 'Pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
 
-    wctAsk($this->scene, [wctWrite(), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
-    $persona = app(CustomerPersonas::class)->of($this->scene->company->id);
+    $model = wctAsk($this->scene, [wctWrite(), wctWrite('call_rewrite', ['text' => $withoutGreeting]), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
+    $disclosure = AiDisclosure::text(app(CustomerPersonas::class)->of($this->scene->company->id), 'Hájek podlahy');
     $sent = array_values(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman));
     Outbound::dispatch('2026-11-09 10:05');
 
-    expect($sent)->toHaveCount(1)
+    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[0][0])->toContain((string) OpeningBrief::of($disclosure))
+        ->and(ReplyTurns::results($model)[1])->toBe([TradesmanWriting::SENT, false])
+        ->and($sent)->toHaveCount(1)
         ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms')
-        ->body->toBe(AiDisclosure::text($persona, 'Hájek podlahy').' '.WCT_TEXT);
+        ->body->toBe("{$disclosure} {$withoutGreeting}");
 });
 
-it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontrolu a ukáže cestu na kartu se zněním', function (bool $asks, string $refusal) {
+it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontrolu a ukáže cestu na kartu', function (bool $asks, string $refusal) {
     if ($asks) {
         $default = Rules::messagesDefault($this->scene->company);
         Outbound::at('2026-11-09 10:01');
@@ -165,13 +254,13 @@ it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontro
     expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
         ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)
         ->and(wctChecks($model))->toBe(0)
-        ->and(Outbound::outgoing($this->scene->company, $novakova['room']))->toBe([]);
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 })->with([
     'dohoda „zeptej se“' => [true, TradesmanWriting::ASK_FIRST],
     'firma bez dohody o zprávách' => [false, TradesmanWriting::NO_AGREEMENT],
 ]);
 
-it('„mluvím jen já“: Bára sama nepíše a ukáže cestu na kartu se zněním', function () {
+it('„mluvím jen já“: Bára sama nepíše a ukáže cestu na kartu', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     Outbound::silent($this->scene->company, $novakova['person']);
@@ -179,7 +268,7 @@ it('„mluvím jen já“: Bára sama nepíše a ukáže cestu na kartu se zněn
     $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Dám ti to na kartu.')]);
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SILENT, true]])
-        ->and(Outbound::outgoing($this->scene->company, $novakova['room']))->toBe([]);
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 });
 
 it('druhá zpráva témuž zákazníkovi v tahu neodejde a tah pokračuje; jinému zákazníkovi ano', function () {
@@ -189,15 +278,30 @@ it('druhá zpráva témuž zákazníkovi v tahu neodejde a tah pokračuje; jiné
 
     $model = wctAsk($this->scene, [
         wctWrite(), ReplyTurns::checkPasses(),
-        wctWrite('call_again', text: 'Ještě jednou prosím o ty fotky.'),
-        wctWrite('call_dvorak', 'Petr Dvořák', 'Dobrý den, pane Dvořáku, pošlete nám prosím fotky kuchyně.'), ReplyTurns::checkPasses(),
+        wctWrite('call_again', ['text' => 'Ještě jednou prosím o ty fotky.']),
+        wctWrite('call_dvorak', ['name' => 'Petr Dvořák', 'text' => 'Dobrý den, pane Dvořáku, pošlete nám prosím fotky kuchyně.']), ReplyTurns::checkPasses(),
         Reply::withText('Napsala jsem oběma.'),
     ]);
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false], [TradesmanWriting::ALREADY, true], [TradesmanWriting::SENT, false]])
-        ->and(Outbound::outgoing($this->scene->company, $novakova['room']))->toHaveCount(1)
-        ->and(Outbound::outgoing($this->scene->company, $dvorak['room']))->toHaveCount(1)
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1)
+        ->and(wctMine($this->scene, $dvorak['room'], InitiatedBy::Tradesman))->toHaveCount(1)
         ->and(wctAnswer($this->scene))->toBe('Napsala jsem oběma.');
+});
+
+it('dvě volání témuž zákazníkovi v jedné odpovědi modelu: druhé neodejde', function () {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+    $call = fn (string $id, string $text) => new ToolCall($id, WriteCustomerTool::NAME, json_encode(wctInput(['text' => $text]), JSON_THROW_ON_ERROR));
+
+    $model = wctAsk($this->scene, [
+        new Reply([$call('call_one', WCT_TEXT), $call('call_two', 'Ještě jednou prosím o ty fotky.')], StopReason::ToolCall),
+        ReplyTurns::checkPasses(),
+        Reply::withText(WCT_ANSWER),
+    ]);
+
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false], [TradesmanWriting::ALREADY, true]])
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
 it('karta se zněním v tomtéž tahu zprávu Báry témuž zákazníkovi neblokuje', function () {
@@ -212,20 +316,88 @@ it('karta se zněním v tomtéž tahu zprávu Báry témuž zákazníkovi neblok
     ]);
 
     expect(ReplyTurns::results($model)[1])->toBe([TradesmanWriting::SENT, false])
-        ->and(Outbound::outgoing($this->scene->company, $novakova['room']))->toHaveCount(1);
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
-it('kontrola najde údaj bez opory: nic neodejde, výsledek vede na kartu se zněním a tah pokračuje', function () {
+it('kontrola najde údaj bez opory: nic neodejde, výsledek vede na kartu a tah pokračuje', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
-    $text = 'Dobrý den, pan Hájek přijde ve čtvrtek v 9.';
 
-    $model = wctAsk($this->scene, [wctWrite(text: $text), ReplyTurns::checkFinds('ve čtvrtek v 9'), Reply::withText('Dám ti to na kartu.')]);
+    $model = wctAsk($this->scene, [wctWrite(input: ['text' => 'Dobrý den, pan Hájek přijde ve čtvrtek v 9.']), ReplyTurns::checkFinds('ve čtvrtek v 9'), Reply::withText('Dám ti to na kartu.')]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::UNSENT)->toEndWith(InstructedMessageChannel::INSTEAD)
-        ->and(Outbound::outgoing($this->scene->company, $novakova['room']))->toBe([])
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([])
         ->and(wctAnswer($this->scene))->toBe('Dám ti to na kartu.');
+});
+
+it('odchozí zprávy zprávu po kontrole odmítnou: výsledek pro tah řemeslníka, bez „nebo mlč“', function () {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+    $silence = function () use ($novakova): Reply {
+        Outbound::silent($this->scene->company, $novakova['person']);
+
+        return ReplyTurns::checkPasses();
+    };
+
+    $model = wctAsk($this->scene, [wctWrite(), $silence, Reply::withText('Neodešlo to.')]);
+
+    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(TradesmanWriting::NOT_SENT, '%s'))->not->toContain('mlč')
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([])
+        ->and(wctAnswer($this->scene))->toBe('Neodešlo to.');
+});
+
+it('příjemce jinak než jistě: cizí room_id, rozpor, dva lidé stejného jména, člověk bez kontaktu', function (Closure $input, string $result) {
+    Rules::messagesDefault($this->scene->company);
+    wctNovakova($this->scene);
+    $call = $input($this->scene);
+
+    $model = wctAsk($this->scene, [wctWrite(input: $call), Reply::withText('Koho myslíš?')]);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain($result)
+        ->and(wctChecks($model))->toBe(0)
+        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->template === null))->toBe([]);
+})->with([
+    'room_id cizí firmy' => [function (Appointments $scene): array {
+        $foreign = (string) Rooms::sms(Companies::create('Cizí firma'), '+420602999888', 'Dobrý den.')->roomId;
+        BlindFake::knows($foreign, 'místnost cizí firmy; test hlídá, že nikoho neurčí');
+
+        return ['name' => null, 'room_id' => $foreign];
+    }, TradesmanWriting::ROOM_NOBODY],
+    'room_id a jméno v rozporu' => [function (Appointments $scene): array {
+        $other = wctNovakova($scene, 'Petr Dvořák', '+420602555666');
+        BlindFake::knows($other['room'], 'místnost z přípravy testu; test hlídá rozpor s jménem');
+
+        return ['room_id' => $other['room']];
+    }, TradesmanWriting::CONFLICT],
+    'dvě Jany Novákové' => [function (Appointments $scene): array {
+        People::create($scene->company, 'Jana Nováková', '+420602111333');
+
+        return [];
+    }, TradesmanWriting::AFTER_CANDIDATES],
+    'člověk bez kontaktu' => [function (Appointments $scene): array {
+        $eva = wctNovakova($scene, 'Eva Malá', '+420602444555');
+        People::unreachable($eva['person']);
+        BlindFake::knows($eva['person'], 'člověk z přípravy testu; test hlídá člověka bez kontaktu');
+
+        return ['name' => null, 'person_id' => $eva['person']];
+    }, TradesmanWriting::UNREACHABLE],
+]);
+
+it('obnovený tah po zařazení: výsledek SENT, tah nekončí a druhá zpráva nevznikne', function () {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wctNovakova($this->scene);
+    wctAsk($this->scene, [wctWrite(), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
+    $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
+    [$key] = app(TurnJournal::class)->steps($turn)->callKeys(WriteCustomerTool::NAME);
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $replayed = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(wctInput(), JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistant($this->scene->company->id)));
+
+    expect($replayed)->text->toBe(TradesmanWriting::SENT)->endsTurn->toBeFalse()->replyRoom->toBeNull()
+        ->and($model->prompts())->toBe([])
+        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
 it('Hlídač argumenty cíle nebere: s person_id jiného člověka píše zákazníkovi subjektu tahu', function () {
@@ -239,7 +411,6 @@ it('Hlídač argumenty cíle nebere: s person_id jiného člověka píše zákaz
 
     Turns::run($company, $novakova['room'], AssistantMode::Watcher);
 
-    expect(Outbound::outgoing($company, $novakova['room']))->toHaveCount(1)
-        ->and(Outbound::outgoing($company, $novakova['room'])[0])->initiated_by->toBe(InitiatedBy::Assistant)
-        ->and(wctOutbound($this->scene))->toHaveCount(1);
+    expect(wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant))->toHaveCount(1)
+        ->and(wctOutbound($this->scene))->toHaveCount(2);
 });

@@ -177,7 +177,7 @@ it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', fu
         ->and(($this->cards)())->toBe([]);
 })->with([
     'stejná cena' => [350, sprintf(ChangePriceListItemPriceTool::SAME_PRICE, 'Pokládka vinylu', '350 Kč/m²')],
-    'záporná cena' => [-1, 'Pole unit_price musí být celé číslo od nuly.'],
+    'záporná cena' => [-1, MoneyInput::INVALID],
     'víc než dvě desetinná místa' => [380.555, MoneyInput::INVALID],
 ]);
 

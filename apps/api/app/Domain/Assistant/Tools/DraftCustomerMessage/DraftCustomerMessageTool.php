@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -33,9 +34,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableRoom;
-use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, room_id, text, claims)` (#631):
@@ -44,7 +43,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * založení návrhu (invariant §1.3, `TradesmanModeTest`). Po schválení zprávu předá odložený příkaz
  * `customer_reply` stejnou hranicí jako každou jinou schválenou odpověď.
  *
- * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets}),
+ * Příjemce je vždy z databáze ({@see CustomerRecipient}): člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets}),
  * nebo zákazník místnosti `room_id` z rozhovoru, a jeho místnost; model žádnou adresu ani kanál nedodává
  * a cizí člověk dopadne jako neexistující. Kanál na přání („pošli mu to SMS“, `channel`, #1593) ověří {@see ChannelWish}
  * proti nabídce kanálů člověka ({@see PersonContact::offer()}) a karta ho nese i ukáže. Jméno potřeba není (#1183): zákazníka známého jen číslem
@@ -221,7 +220,7 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
     private function card(ToolCall $call, ToolRun $run, string $text): Deferral|ToolOutcome
     {
-        $target = $this->target($call);
+        $target = CustomerRecipient::of($call, self::CANDIDATES, self::CONFLICT);
         if ($target instanceof ToolOutcome) {
             return $target;
         }
@@ -243,44 +242,6 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             $this->sentence($run, $person, $call),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => app(FirstContact::class)->signed($room, $run->actor()->id, $text)], null, channel: ChannelWish::of($call)),
         );
-    }
-
-    /**
-     * Koho volání určuje jistě: zákazník místnosti `room_id` (i přesměrované), jinak člověk podle
-     * {@see PersonTargets::certain()}. Místnost, která ve firmě není nebo nemá člověka, neurčuje nikoho.
-     * Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí obojí dát téhož jistého člověka;
-     * jinak selže zavřeně a karta nevznikne nikomu. Platí i pro místnost, která nikoho neurčuje: rozpor, ne „nikdo“.
-     *
-     * @return array{0: ?Person, 1: list<Person>}|ToolOutcome
-     */
-    private function target(ToolCall $call): array|ToolOutcome
-    {
-        $room = self::given($call, 'room_id');
-        if ($room === null) {
-            return PersonTargets::certain($call, self::CANDIDATES);
-        }
-        try {
-            $personId = RoomCustomer::of($room);
-        } catch (ModelNotFoundException) {
-            $personId = null;
-        }
-        $customer = $personId === null ? null : Person::query()->find($personId);
-        if (self::given($call, 'person_id') === null && self::given($call, 'name') === null) {
-            return [$customer, []];
-        }
-        if ($customer === null) {
-            return ToolOutcome::error(self::CONFLICT);
-        }
-
-        return PersonTargets::certain($call, self::CANDIDATES)[0]?->id === $customer->id ? [$customer, []] : ToolOutcome::error(self::CONFLICT);
-    }
-
-    /** Neprázdný textový argument volání, jinak `null`. */
-    private static function given(ToolCall $call, string $argument): ?string
-    {
-        $value = $call->input[$argument] ?? null;
-
-        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /**

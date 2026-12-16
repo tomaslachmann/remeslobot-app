@@ -131,6 +131,11 @@ final readonly class ToolOutcome
          * vykreslí režim zákazník; myšlení odkaz nezná, jeho šablony žádný nemají. Bez šablony je `null`.
          */
         public ?MessageLinkRef $templateLink = null,
+        /**
+         * Místnost příjemce zprávy {@see $reply}, kterou zákazníkovi zahajuje `write_customer` (#1997): v tahu řemeslníka
+         * podle ní zprávu předá režim ({@see TurnMode::handOver()}); Hlídač bere místnost ze složky subjektu.
+         */
+        public ?string $replyRoom = null,
     ) {}
 
     public static function error(string $text): self
@@ -253,6 +258,7 @@ final readonly class ToolOutcome
             failure: $failure ?? $this->failure,
             noticeJobId: $this->noticeJobId,
             templateLink: $this->templateLink,
+            replyRoom: $this->replyRoom,
         );
     }
 }

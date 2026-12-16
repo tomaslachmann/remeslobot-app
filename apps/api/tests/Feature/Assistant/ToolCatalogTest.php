@@ -80,7 +80,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
  * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
- * Zákazníkovi píše Hlídač šablonou z kódu `send_customer_template` (#227) a vlastním textem po kontrole tvrzení `write_customer` (#1281); obojí má jen on.
+ * Zákazníkovi píše Hlídač šablonou z kódu `send_customer_template` (#227), tu má jen on, a vlastním textem po kontrole tvrzení `write_customer` (#1281), ten má i řemeslník (#1997).
  * Úsudek nad „Poslat znovu?“, když zákazník mezitím napsal, `resend_message` a `withdraw_message` (#199) má jen Hlídač.
  * Řešení srážky dvou zákazníků navrhne řemeslníkovi jen Hlídač `propose_collision_resolution` (#352, D1); bez jeho souhlasu se nic nestane.
  * Svou kartu z myšlení vezme Hlídač zpátky přes `withdraw_own_proposal` (#1171), řemeslník v rozhovoru přes `withdraw_proposal`.
@@ -186,6 +186,7 @@ const MODE_TOOLS = [
         'update_job_contact',
         'withdraw_proposal',
         'withdraw_quote',
+        'write_customer',
     ],
     'customer' => [
         'ask_tradesman',

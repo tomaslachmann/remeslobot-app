@@ -24,7 +24,7 @@ final readonly class CallActor
     public function of(TurnMode $mode, AssistantTurn $turn, ?TurnTool $tool, ToolCall $call): Actor
     {
         $ref = $tool instanceof FollowsTradesmanAnswer && $mode instanceof ActsOnTradesmanAnswer ? $tool->answerRef($call) : null;
-        $answerer = $ref === null ? null : $mode->answerActor($turn, $ref['cardId'], $ref['jobId']);
+        $answerer = $ref === null ? null : $mode->answerActor($turn, $ref['cardId'], $ref['jobId'], $ref['personId'] ?? null);
 
         return $answerer ?? $mode->actor($turn);
     }

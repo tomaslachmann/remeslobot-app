@@ -20,8 +20,9 @@ interface FollowsTradesmanAnswer extends TurnTool
 {
     /**
      * Karta, na jejíž odpověď volání navazuje, a zakázka, nad kterou jedná, z argumentů volání; `null` = nenavazuje.
+     * Doklad bez zakázky (ADR 0002, #1520): `jobId` je prázdné a `personId` je zákazník, nad jehož místností se ptala.
      *
-     * @return array{cardId: string, jobId: string}|null
+     * @return array{cardId: string, jobId: string, personId?: string}|null
      */
     public function answerRef(ToolCall $call): ?array;
 }

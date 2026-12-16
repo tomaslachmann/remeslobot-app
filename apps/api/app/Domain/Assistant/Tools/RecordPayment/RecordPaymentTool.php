@@ -50,10 +50,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
         .'Platba se nezapíše hned, řemeslník ji vždy potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":["string","null"],"description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu); null, když doklad zakázku nemá."},'
-        .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho doklady. Jinak null."},'
-        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když je víc dokladů k úhradě; jinak null."},'
-        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."},'
+        .PaymentTarget::JOB_FIELD.','.PaymentTarget::PERSON_FIELD.','.PaymentTarget::DOCUMENT_NUMBER_FIELD.','.PaymentTarget::AMOUNT_FIELD.','
         .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
         .'},"required":["job_id","document_number","amount","another_instalment"]}';
 
@@ -101,7 +98,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
                 return $payment;
             }
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $pending = PendingPayments::refusal($payment, $subject, ($call->input['another_instalment'] ?? false) === true);
+            $pending = PendingPayments::refusal($payment, ($call->input['another_instalment'] ?? false) === true);
             if ($pending !== null) {
                 return $pending;
             }
@@ -123,7 +120,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             if ($payment instanceof ToolOutcome) {
                 return $payment;
             }
-            $pending = PendingPayments::refusal($payment, app(TurnSubjects::class)->proposalSubjectOf($run->turn), ($call->input['another_instalment'] ?? false) === true);
+            $pending = PendingPayments::refusal($payment, ($call->input['another_instalment'] ?? false) === true);
 
             // I „karta už čeká“ je tu nezapsáno: bez chyby by brána hlásila řemeslníkovi provedení.
             if ($pending === null) {

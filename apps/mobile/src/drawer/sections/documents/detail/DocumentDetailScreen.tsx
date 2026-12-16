@@ -20,18 +20,16 @@ const texts = drawerTexts.documents.detail;
 type ScreenProps = {
   companyId: string;
   documentId: string;
-  /** Název a podtitul řádku, ze kterého se doklad otevřel; server zatím nemá čtení celého dokladu. */
-  title?: string | undefined;
-  subtitle?: string | undefined;
   origin?: RecordOrigin | undefined;
 };
 
 /**
- * Detail vystaveného dokladu `documentId` firmy `companyId` (#292, návrh 34e): hlavička s názvem a podtitulem
- * z řádku, pečeť „Tohle se už nemění“, příběh dokladu a dole PDF a Sdílet odkaz do portálu. „Doklady“ vede do
+ * Detail vystaveného dokladu `documentId` firmy `companyId` (#292, návrh 34e): hlavička, pečeť „Tohle se už nemění“
+ * (až když se doklad načetl), příběh dokladu a PDF a Sdílet odkaz do portálu. TODO(#2066): hlavička s číslem, zákazníkem a částkou
+ * z čtení dokladu podle ID; do té doby obecný nadpis „Doklad“ a v adrese jen ID. „Doklady“ vede do
  * přihrádky Doklady, výsledek hledání (`origin`) vrací pilulka „Hledání“ jako u ostatních detailů.
  */
-export function DocumentDetailScreen({ companyId, documentId, title, subtitle, origin }: ScreenProps) {
+export function DocumentDetailScreen({ companyId, documentId, origin }: ScreenProps) {
   const story = useDocumentStory(companyId, documentId);
   const [now] = useState(() => new Date());
   const { back } = useRecordExits(companyId, origin, documentsSection, texts.back);
@@ -43,12 +41,11 @@ export function DocumentDetailScreen({ companyId, documentId, title, subtitle, o
     </>
   );
 
-  return <DocumentDetailView title={title ?? texts.fallbackTitle} subtitle={subtitle} story={story} year={now.getFullYear()} back={back} actions={actions} />;
+  return <DocumentDetailView title={texts.fallbackTitle} story={story} year={now.getFullYear()} back={back} actions={actions} />;
 }
 
 type ViewProps = {
   title: string;
-  subtitle?: string | undefined;
   story: DocumentStoryState;
   year: number;
   back: RecordBack;
@@ -57,14 +54,14 @@ type ViewProps = {
 };
 
 /** Podoba detailu nad daty odkudkoli (obrazovka, Storybook); příběh se čte, PDF a Sdílet jsou akce nad dokladem. */
-export function DocumentDetailView({ title, subtitle, story, year, back, actions }: ViewProps) {
+export function DocumentDetailView({ title, story, year, back, actions }: ViewProps) {
   const { data, loading, failure, retry } = story;
   const steps = data === null ? [] : documentSteps(data, year);
 
   return (
     <DrawerPage>
-      <PageHeader title={title} {...(subtitle === undefined ? {} : { lead: subtitle })} back={back} />
-      <InfoStrip kind="info" message={texts.seal} />
+      <PageHeader title={title} back={back} />
+      {data === null ? null : <InfoStrip kind="info" message={texts.seal} />}
       <View style={styles.actions}>{actions}</View>
       <Text accessibilityRole="header" style={styles.heading}>
         {texts.story}

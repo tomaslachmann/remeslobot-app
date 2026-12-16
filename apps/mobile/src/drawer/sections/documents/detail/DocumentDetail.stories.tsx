@@ -9,7 +9,7 @@ import type { DocumentStory, DocumentStoryState } from './useDocumentStory';
 /**
  * Detail vystaveného dokladu (#292, návrh 34e) nad daty v paměti, bez serveru a navigace: pečeť, příběh
  * dokladu a akce PDF a Sdílet ve stavech klid a selhání sdílení; příběh načítaný, prázdný a nenačtený.
- * Plátce a neplátce DPH detail nerozlišuje: nic z dokladu nepočítá a částky říká jen podtitul ze serveru.
+ * Plátce a neplátce DPH detail nerozlišuje: nic z dokladu nepočítá (TODO(#2066): hlavička ze serveru). Pečeť je až po načtení příběhu.
  */
 const noop = () => undefined;
 
@@ -37,8 +37,7 @@ const meta = {
   component: DocumentDetailView,
   parameters: { layout: 'fullscreen' },
   args: {
-    title: 'Faktura 2026000042',
-    subtitle: 'Svoboda, 15 130 Kč, zbývá 15 130 Kč, splatnost 2026-11-12',
+    title: drawerTexts.documents.detail.fallbackTitle,
     year: 2026,
     back: { label: drawerTexts.documents.detail.back, title: 'Doklady', onPress: noop },
     story: { ...settled, data: story },
@@ -52,6 +51,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Issued: Story = { name: 'S příběhem' };
 export const Loading: Story = { name: 'Načítání příběhu', args: { story: { ...settled, loading: true, data: null } } };
+/** Neexistující nebo cizí doklad: server řekne 404, pečeť se neukáže (TODO(#2066): hlavička z čtení dokladu). */
+export const Missing: Story = { name: 'Doklad neexistuje', args: { story: { ...settled, failure: 'Tohle jsem nenašla.', data: null } } };
 export const NotLoaded: Story = { name: 'Příběh se nenačetl', args: { story: { ...settled, failure: networkFailure.message, data: null } } };
 export const EmptyStory: Story = { name: 'Příběh bez kroků', args: { story: { ...settled, data: { steps: [] } } } };
 export const ShareFailed: Story = { name: 'Sdílení selhalo', args: { actions: actions('Odkaz se nepodařilo nabídnout ke sdílení. Zkus to znovu.') } };

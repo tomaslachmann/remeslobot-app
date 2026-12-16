@@ -211,8 +211,8 @@ export const drawerTexts = {
   documents: {
     moreFailed: 'Další doklady se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám doklady',
-    /** Slovo vpravo u faktury, kterou zákazník ještě neuhradil a která není po splatnosti; ostatní stavy mají odznak z registru. */
-    payable: 'K úhradě',
+    /** Slovo vpravo u faktury, kterou zákazník ještě neuhradil a která není po splatnosti (mock 11d); ostatní stavy mají odznak z registru. */
+    payable: 'Čeká',
     detail: {
       back: 'Zpět na doklady',
       loading: 'Načítám příběh dokladu',

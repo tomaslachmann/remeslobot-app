@@ -39,12 +39,12 @@ const story = { steps: [step('issued', '2026-10-29T15:07:00+01:00'), step('sent'
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-async function open(reply: (request: Recorded) => Reply | Promise<Reply>) {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search') {
   const fake = fakeServices(reply);
   provideServices(fake.services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
-      <DocumentDetailScreen companyId={COMPANY} documentId={DOCUMENT} title="Faktura 2026000042" subtitle="Svoboda, 15 130 Kč" />
+      <DocumentDetailScreen companyId={COMPANY} documentId={DOCUMENT} origin={origin} />
     </QueryClientProvider>,
   );
   await settle();
@@ -54,26 +54,56 @@ async function open(reply: (request: Recorded) => Reply | Promise<Reply>) {
 
 const serving = (request: Recorded): Reply => (request.path === LINKS_PATH ? { status: 200, body: { url: URL } } : { status: 200, body: story });
 
-it('čte příběh dokladu a ukáže název, podtitul, pečeť a kroky od nejstaršího; neznámý krok vynechá', async () => {
+it('čte příběh dokladu a ukáže obecný nadpis, pečeť a kroky odshora nejnovější s dnem a časem; neznámý krok vynechá', async () => {
   const { screen, server } = await open(serving);
 
   expect(server.requests.map(({ method, path }) => [method, path])).toEqual([['GET', STORY_PATH]]);
   expect(textsOf(screen)).toEqual([
     'Doklady',
-    'Faktura 2026000042',
-    'Svoboda, 15 130 Kč',
+    'Doklad',
     'Tohle se už nemění',
     'Otevřít PDF',
     SHARE,
     'Příběh dokladu',
-    'Vystaveno',
-    '29. 10.',
-    'Odesláno zákazníkovi',
-    '29. 10.',
     'Zákazník otevřel v portálu',
-    '30. 12. 2025',
+    '30. 12. 2025 10:00',
+    'Odesláno zákazníkovi',
+    '29. 10. 15:12',
+    'Vystaveno',
+    '29. 10. 15:07',
   ]);
-  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Vystaveno, hotovo 29. 10.');
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Vystaveno, hotovo 29. 10. 15:07');
+});
+
+it('v adrese ani v hlavičce není nic o zákazníkovi: nadpis je „Doklad“ a pečeť je až po načtení příběhu', async () => {
+  const { screen } = await open(() => new Promise<Reply>(() => undefined));
+
+  expect(textsOf(screen)).not.toContain('Tohle se už nemění');
+  expect(textsOf(screen)).toContain('Doklad');
+});
+
+it('neexistující nebo cizí doklad (404): pečeť se neukáže, věta serveru a „Zkusit znovu“; PDF a Sdílet zůstávají', async () => {
+  const { screen } = await open(() => ({ status: 404, body: { message: 'Tohle jsem nenašla.' } }));
+
+  expect(textsOf(screen)).not.toContain('Tohle se už nemění');
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
+  expect(buttonNamed(screen, SHARE)).toBeDefined();
+});
+
+it('otevřený z výsledku hledání nese pilulku „Hledání“', async () => {
+  const { screen } = await open(serving, 'search');
+
+  expect(textsOf(screen)).toContain('Hledání');
+});
+
+it('odmítnutí serveru při sdílení (422) ukáže jeho větu pod tlačítkem a nic se nesdílí', async () => {
+  const { screen, links } = await open((request) => (request.path === LINKS_PATH ? { status: 422, body: { code: 'portal_link_expired', message: 'Odkaz by zákazníkovi už nic neukázal.' } } : { status: 200, body: story }));
+
+  await tap(buttonNamed(screen, SHARE));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Odkaz by zákazníkovi už nic neukázal.');
+  expect(links.shared).toEqual([]);
 });
 
 it('Sdílet vydá odkaz k dokladu a předá ho systémovému sdílení', async () => {
@@ -105,17 +135,18 @@ it('příběh bez kroků to řekne větou', async () => {
   expect(textsOf(screen)).toContain('Zatím se s dokladem nic dalšího nestalo.');
 });
 
-it('když se příběh nenačte, řekne to větou a „Zkusit znovu“ čte znovu; pečeť, PDF a Sdílet zůstávají', async () => {
+it('když se příběh nenačte, řekne to větou a „Zkusit znovu“ čte znovu; PDF a Sdílet zůstávají, pečeť přijde s příběhem', async () => {
   let calls = 0;
   const { screen, server } = await open(() => (++calls === 1 ? 'network' : { status: 200, body: story }));
 
-  expect(textsOf(screen)).toContain('Tohle se už nemění');
+  expect(textsOf(screen)).not.toContain('Tohle se už nemění');
   expect(buttonNamed(screen, SHARE)).toBeDefined();
   await tap(buttonNamed(screen, 'Zkusit znovu'));
   await settle();
 
   expect(server.requests.filter(({ path }) => path === STORY_PATH)).toHaveLength(2);
   expect(textsOf(screen)).toContain('Vystaveno');
+  expect(textsOf(screen)).toContain('Tohle se už nemění');
 });
 
 it('pilulka zpět vede do přihrádky Doklady téže firmy; jen jednou', async () => {

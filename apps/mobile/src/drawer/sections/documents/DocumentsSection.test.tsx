@@ -49,27 +49,19 @@ it('čte faktury a řádek řekne název, podtitul a stav úhrady slovem', async
   const { screen, server } = await open([payable, overdue, paid]);
 
   expect(server.requests.filter(({ path }) => path === RECORDS_PATH).map(({ query }) => query)).toEqual([{ kind: 'invoices' }]);
-  expect(textsOf(screen)).toEqual(['Šuplík', 'Doklady', 'Faktura 2026000042', 'Svoboda, 15 130 Kč', 'K úhradě', 'Faktura 2026000041', 'Novák, 2 375 Kč', 'Po splatnosti', 'Faktura 2026000038', 'Zaplaceno']);
+  expect(textsOf(screen)).toEqual(['Šuplík', 'Doklady', 'Faktura 2026000042', 'Svoboda, 15 130 Kč', 'Čeká', 'Faktura 2026000041', 'Novák, 2 375 Kč', 'Po splatnosti', 'Faktura 2026000038', 'Zaplaceno']);
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Faktura 2026000038, Zaplaceno');
 });
 
-it('řádek je tlačítko, které otevře detail dokladu s názvem a podtitulem; druhé ťuknutí druhý detail neotevře', async () => {
+it('řádek je tlačítko, které otevře detail dokladu jen s jeho ID (žádné jméno ani částky v adrese); druhé ťuknutí druhý detail neotevře', async () => {
   const { screen } = await open([payable, overdue]);
 
-  await tap(buttonNamed(screen, 'Faktura 2026000042, Svoboda, 15 130 Kč, K úhradě'));
+  await tap(buttonNamed(screen, 'Faktura 2026000042, Svoboda, 15 130 Kč, Čeká'));
   await tap(buttonNamed(screen, 'Faktura 2026000041, Novák, 2 375 Kč, Po splatnosti'));
 
   expect(nativeSystem.navigations).toEqual([
-    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: INVOICE, title: 'Faktura 2026000042', subtitle: 'Svoboda, 15 130 Kč' } } },
+    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: INVOICE } } },
   ]);
-});
-
-it('doklad bez podtitulu ho do adresy detailu nedává', async () => {
-  const { screen } = await open([paid]);
-
-  await tap(buttonNamed(screen, 'Faktura 2026000038, Zaplaceno'));
-
-  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: 'd3', title: 'Faktura 2026000038' } } }]);
 });
 
 it('bez dokladů Bára řekne, že tu zatím žádný není', async () => {

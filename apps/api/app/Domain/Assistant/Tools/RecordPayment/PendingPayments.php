@@ -13,6 +13,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Čekající karty platby k dokladu (#52 část B, review #1415 L1). Táž platba z téže zprávy kartu nepřidá: platbu zapíše
@@ -27,6 +28,10 @@ final class PendingPayments
     public const string ALREADY_PENDING = PaymentTarget::NOT_RECORDED.'k dokladu %s už na řemeslníka čeká karta platby na %s z dřívější zprávy. '
         .'Zeptej se ho, jestli jde o další splátku, nebo o tutéž platbu. Jen u další splátky zavolej nástroj znovu s another_instalment: true.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string WAITING_ON_ANSWER = PaymentTarget::NOT_RECORDED.'k dokladu %s už na řemeslníka čeká karta platby na %s. '
+        .'Druhou nezakládej a na platbu se ho znovu neptej, potvrdí ji sám.';
+
     private const string REST = 'celý zbytek';
 
     /**
@@ -36,10 +41,7 @@ final class PendingPayments
      */
     public static function refusal(array $payment, SubjectRef $subject, bool $anotherInstalment): ?ToolOutcome
     {
-        $pending = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', RecordPaymentCommand::NAME)
-            ->where('payload->command->input->document_id', $payment['document_id'])->get();
+        $pending = self::pending($payment['document_id'])->where('subject_type', $subject->type)->where('subject_id', $subject->id)->get();
         $sameMessage = $pending->filter(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $payment['message_id']);
         $same = $sameMessage->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount']);
         if ($same !== null) {
@@ -50,10 +52,49 @@ final class PendingPayments
         if ($earlier === null || $anotherInstalment) {
             return null;
         }
-        $amount = data_get($earlier->payload, 'command.input.amount');
+
+        return self::waiting(self::ALREADY_PENDING, $payment, $earlier);
+    }
+
+    /**
+     * Proč kartu platby z odpovědi na otázku myšlení nezaložit, nebo `null` (#1520): čeká-li k dokladu karta platby
+     * v kterémkoli rozhovoru firmy (i ta, kterou řemeslník založil větou), druhá nevznikne. Táž platba z téže
+     * odpovědi vrátí text své karty, jako v rozhovoru.
+     *
+     * @param  PaymentInput  $payment
+     */
+    public static function onAnswer(array $payment): ?ToolOutcome
+    {
+        $pending = self::pending($payment['document_id'])->get();
+        $same = $pending->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $payment['message_id']
+            && data_get($proposal->payload, 'command.input.amount') === $payment['amount']);
+        if ($same !== null) {
+            return CardInResult::waiting((new ToolOutcome(ProposeDecision::PENDING))->waitingCard($same->id), $same);
+        }
+        $other = $pending->first();
+
+        return $other === null ? null : self::waiting(self::WAITING_ON_ANSWER, $payment, $other);
+    }
+
+    /** @return Builder<Proposal> čekající karty platby k dokladu */
+    private static function pending(string $documentId): Builder
+    {
+        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+            ->where('payload->command->type', RecordPaymentCommand::NAME)
+            ->where('payload->command->input->document_id', $documentId);
+    }
+
+    /**
+     * Rada `$text` s číslem dokladu a částkou čekající karty `$card`.
+     *
+     * @param  PaymentInput  $payment
+     */
+    private static function waiting(string $text, array $payment, Proposal $card): ToolOutcome
+    {
+        $amount = data_get($card->payload, 'command.input.amount');
 
         return ToolOutcome::error(sprintf(
-            self::ALREADY_PENDING,
+            $text,
             IssuedPayment::of(Document::query()->findOrFail($payment['document_id']))->documentNumber,
             is_int($amount) ? SpokenAmount::of($amount) : self::REST,
         ));

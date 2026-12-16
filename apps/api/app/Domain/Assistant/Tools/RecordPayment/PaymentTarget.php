@@ -20,6 +20,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Support\Tenancy\UserContext;
+use Closure;
 
 /**
  * Z volání `record_payment` ověřený vstup platby (#52 část B): doklad k úhradě zakázky, nebo zákazníka i bez zakázky
@@ -62,8 +63,28 @@ final class PaymentTarget
 
     private const string SETTLED = 'Doklad je uhrazený.';
 
-    /** @return PaymentInput|ToolOutcome */
+    /**
+     * Platba ze zprávy řemeslníka, na kterou tah odpovídá: okamžik i klíč platby jsou z ní.
+     *
+     * @return PaymentInput|ToolOutcome
+     */
     public static function input(ToolCall $call, ToolRun $run): array|ToolOutcome
+    {
+        return self::said($call, $run, function () use ($run): array {
+            $message = self::message($run);
+
+            return ['told_at' => $message->created_at->utc()->toAtomString(), 'message_id' => $message->id];
+        });
+    }
+
+    /**
+     * Platba z místa, kde to řemeslník řekl (`$said`: kdy a ID zprávy nebo jeho odpovědi na kartu, #1520); totéž
+     * ověření dokladu a částky pro rozhovor i odpověď na otázku myšlení.
+     *
+     * @param  Closure(): array{told_at: string, message_id: string}  $said
+     * @return PaymentInput|ToolOutcome
+     */
+    public static function said(ToolCall $call, ToolRun $run, Closure $said): array|ToolOutcome
     {
         // Finance jen majitel (zakladatel 9. 11. 2026): člen nedostane kartu ani radu s částkou nebo čísly dokladů.
         if (! CompanyRoles::ownerActs($run->actor())) {
@@ -83,14 +104,8 @@ final class PaymentTarget
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::refusal($rejection));
         }
-        $message = self::message($run);
 
-        return [
-            'document_id' => $document->id,
-            'amount' => is_int($amount) ? $amount : null,
-            'told_at' => $message->created_at->utc()->toAtomString(),
-            'message_id' => $message->id,
-        ];
+        return ['document_id' => $document->id, 'amount' => is_int($amount) ? $amount : null, ...$said()];
     }
 
     /** Rada modelu k odmítnutí platby. */

@@ -15,17 +15,18 @@ use Carbon\CarbonImmutable;
 
 /**
  * Otevřené doklady zakázky a firmy (#1517, story #1516): vystavené doklady k úhradě nebo po splatnosti a uhrazené se
- * záporným zbytkem (přeplatek po dobropisu, UC-7). Bára podle nich sama pozná, že faktura přešla do splatnosti,
- * na co se má řemeslníka zeptat a kolik připomínek už odešlo; kdy se ozvat, rozhodne ona (ADR 0044), kód jen dodá fakta.
+ * záporným zbytkem (přeplatek po dobropisu, UC-7; kde a jak dlouho, říká {@see DocumentOverpayments}, #1524). Bára
+ * podle nich sama pozná, že faktura přešla do splatnosti, na co se má řemeslníka zeptat a kolik připomínek už
+ * odešlo; kdy se ozvat, rozhodne ona (ADR 0044), kód jen dodá fakta.
  * Hlídač druh záznamu `invoices` číst nesmí, proto jsou doklady tady (rozhodnutí orchestrátora v #1516).
  *
  * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment};
  * částky v haléřích tak, jak je dávají, nic se tu nepočítá ani nezaokrouhluje. Koncept, dobropis (stav nic) a
  * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
  * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
- * firmy. Napřed otevřené doklady, pak přeplatky (ve složce zůstávají, dokud je řemeslník nevyřeší, a limit nesmí
- * vytlačit dnešní dluh), v obou od nejdřívější splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední
- * položka v {@see self::NOT_SHOWN}: zdroje `OpenItems` jinou cestu k počtu nemají.
+ * firmy. Napřed otevřené doklady, pak přeplatky (limit nesmí vytlačit dnešní dluh), v obou od nejdřívější
+ * splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN}: zdroje
+ * `OpenItems` jinou cestu k počtu nemají.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -36,7 +37,7 @@ final readonly class DocumentItems implements OpenItemSource
     /** Pole poslední položky: kolik dalších dokladů do složky patří, ale nevešlo se. */
     public const string NOT_SHOWN = 'more_documents_not_shown';
 
-    public function __construct(private DocumentPayments $payments, private DocumentReminders $reminders) {}
+    public function __construct(private DocumentPayments $payments, private DocumentReminders $reminders, private DocumentOverpayments $overpayments) {}
 
     public function name(): string
     {
@@ -52,9 +53,10 @@ final readonly class DocumentItems implements OpenItemSource
         $timezone = Company::current()->timezone;
         $today = $timezone->localDate($now);
         $balances = DocumentBilling::balances($issued, $today);
+        $overpaid = $this->overpayments->of($focus, $issued, $balances, $now);
         $belongs = [
             ...array_filter($issued, fn (Document $document) => $balances[$document->id]['state']->isOpen()),
-            ...array_filter($issued, fn (Document $document) => self::overpaid($balances[$document->id])),
+            ...array_filter($issued, fn (Document $document) => isset($overpaid[$document->id])),
         ];
         $shown = array_slice($belongs, 0, $limit);
         $ids = array_map(fn (Document $document) => $document->id, $shown);
@@ -63,6 +65,7 @@ final readonly class DocumentItems implements OpenItemSource
 
         $items = array_map(fn (Document $document): array => [
             ...self::facts($document, $balances[$document->id], $today),
+            ...(isset($overpaid[$document->id]) ? ['overpaid_hellers' => $overpaid[$document->id]] : []),
             ...(isset($payments[$document->id]) ? ['payments' => $payments[$document->id]] : []),
             ...(isset($reminders[$document->id]) ? ['reminders_sent' => $reminders[$document->id]] : []),
         ], $shown);
@@ -98,16 +101,6 @@ final readonly class DocumentItems implements OpenItemSource
     }
 
     /**
-     * Uhrazený doklad s přeplatkem: zaplaceno a pak dobropisováno.
-     *
-     * @param  array{state: BillingState, outstanding: int}  $balance
-     */
-    private static function overpaid(array $balance): bool
-    {
-        return $balance['state'] === BillingState::Paid && $balance['outstanding'] < 0;
-    }
-
-    /**
      * @param  array{state: BillingState, outstanding: int}  $balance
      * @return array<string, mixed>
      */
@@ -129,10 +122,6 @@ final readonly class DocumentItems implements OpenItemSource
             'currency' => $payment->currency,
             'billing_state' => $balance['state']->value,
             ...($balance['state'] === BillingState::Overdue ? ['days_overdue' => intdiv($today->utcMidnight() - $payment->dueDate->utcMidnight(), 86400)] : []),
-            // Zaplaceno a pak dobropisováno: zákazníkovi se vrací, kolik ukazuje záporný zbytek (#1524).
-            // TODO(#1524): kolik dobropisy ubraly (`credited_hellers`), až ho `DocumentBilling::balances()` vrátí ze
-            // svého čtení; druhé čtení `InvoiceCredits::credited()` tady by mohlo nesedět se zbytkem z jiné chvíle.
-            ...($balance['outstanding'] < 0 ? ['overpaid' => true] : []),
         ];
     }
 }

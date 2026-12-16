@@ -11,6 +11,7 @@ use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
+use App\Http\Controllers\CustomerPortal\PortalLinkController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Documents\DocumentPdfController;
@@ -157,6 +158,9 @@ Route::middleware('user')->group(function () {
         // Příběh vystaveného dokladu (#1511): vystaveno, odesláno, otevřeno, zaplaceno, dobropis.
         Route::get('/companies/{company}/documents/{document}/story', DocumentStoryController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.story');
+        // Odkaz do portálu k dokladu, který řemeslník pošle zákazníkovi sám přes Sdílet (#2047).
+        Route::post('/companies/{company}/portal-links', [PortalLinkController::class, 'issue'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.portal-links.issue');
         // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
         Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.show');

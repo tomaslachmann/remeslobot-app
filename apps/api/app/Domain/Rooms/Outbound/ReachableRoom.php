@@ -37,20 +37,30 @@ final readonly class ReachableRoom
     /**
      * Místnost člověka `$person`, kam mu psát (tlačítko „Napsat“ v profilu a nástroj `open_person_room`, #1992): jediné
      * pravidlo „má místnost, ta; jinak ji založ, když mu jde napsat“. Člověk s místností ji dostane vždy, i kdyby mu
-     * teď nešlo psát (to řeší až odeslání). Bez místnosti: bez kontaktu `NO_CONTACT`, s kontaktem, na který teď nejde
-     * doručit, `UNREACHABLE`; místnost v obou případech nevznikne. Hromadně načti `identifiers` předem.
+     * teď nešlo psát (to řeší až odeslání). Bez místnosti důvod z {@see self::refusalOf()}: bez kontaktu `NO_CONTACT`, s kontaktem,
+     * na který teď nejde doručit, `UNREACHABLE`; místnost v obou případech nevznikne. Hromadně načti `identifiers` předem.
      */
     public function forPerson(Actor $actor, Person $person, string $idempotencyKey): PersonRoom
     {
         $room = RoomCustomer::roomIdOfPerson($person->id);
-        if ($room === null) {
-            if (! $person->hasContact()) {
-                return PersonRoom::refused(PersonRoom::NO_CONTACT);
-            }
+        if ($room === null && $person->hasContact()) {
             $room = $this->open($actor, $person->id, $idempotencyKey);
         }
 
-        return $room === null ? PersonRoom::refused(PersonRoom::UNREACHABLE) : PersonRoom::room($room);
+        return $room === null ? PersonRoom::refused(self::refusalOf($person)) : PersonRoom::room($room);
+    }
+
+    /**
+     * Proč člověku `$person`, kterému teď není kudy psát, napsat nejde: jediné rozlišení „nemá žádný kontakt“
+     * (`NO_CONTACT`) proti „kontakt má, ale teď na něj nejde psát“ (`UNREACHABLE`; zakladatel 11. 12. 2026: „vzdy
+     * poslat na kontakt to nedava smysl jinak.“, #2035). Bez člověka (sloučený, smazaný) `NO_CONTACT`. Hromadně načti
+     * `identifiers` předem.
+     *
+     * @return PersonRoom::NO_CONTACT|PersonRoom::UNREACHABLE
+     */
+    public static function refusalOf(?Person $person): string
+    {
+        return $person?->hasContact() === true ? PersonRoom::UNREACHABLE : PersonRoom::NO_CONTACT;
     }
 
     /**

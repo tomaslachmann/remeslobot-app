@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
@@ -229,6 +230,20 @@ it('místnost bez člověka spolu se jménem nebo person_id: rozpor, ne „nikdo
     'person_id' => [fn (array $target) => ['person_id' => $target['person']]],
     'číslo jako jméno' => [fn (array $target) => ['name' => '+420731000333']],
 ]);
+
+it('místnost, která ve firmě není, spolu s person_id: rozpor, ne „nikdo“, a karta nevznikne', function () {
+    $target = unnamedCustomer($this->scene);
+    $missing = (string) Str::uuid7();
+    BlindFake::knows($target['person'], 'zákazník z přípravy testu: test ho posílá schválně spolu s neexistující místností');
+    BlindFake::knows($missing, 'neexistující místnost: test ověřuje, že rozpor selže zavřeně');
+
+    $model = unnamedTurn($this->scene, ['room_id' => $missing, 'person_id' => $target['person']], checked: false);
+    $result = RecordTools::results($model)[0];
+
+    expect($result['text'])->toBe(DraftCustomerMessageTool::CONFLICT)
+        ->and($result['error'])->toBeTrue()
+        ->and(unnamedCards($this->scene))->toBe([]);
+});
 
 it('přesměrovaná místnost určí zákazníka cílové místnosti a karta jde do ní', function () {
     $target = unnamedCustomer($this->scene);

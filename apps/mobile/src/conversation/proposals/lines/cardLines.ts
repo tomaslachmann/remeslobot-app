@@ -1,0 +1,49 @@
+import { createContext } from 'react';
+import { unitCatalog, type components, type Unit } from '@remeslobot/contracts';
+import { objectOf, objectsOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
+
+/** Položka karty, jak ji server bere při úpravě (`CardLinesRequest` z kontraktu). */
+export type CardLine = components['schemas']['CardLinesRequest']['lines'][number];
+
+/** Co server vrátí po úpravě položek: verze konceptu, nová karta (`null`, když koncept vystavit nejde) a důvody. */
+export type RevisedCard = components['schemas']['RevisedCardResource'];
+
+/**
+ * Kódy sazeb, které smí řemeslník na kartě zvolit (`standard`, `reduced`; neplátce má `null` a sazbu nemění).
+ * Kontrakt je zatím píše jen jako `string`: TODO(#1979) výčet z OpenAPI, ať překlep shodí kontrolu typů.
+ */
+export const vatCodes = ['standard', 'reduced'] as const;
+export type VatCode = (typeof vatCodes)[number];
+
+const isUnit = (value: unknown): value is Unit => typeof value === 'string' && Object.hasOwn(unitCatalog, value);
+
+/**
+ * Položky z `preview.lines` vstupu karty tak, jak je server při úpravě chce zpět (název, množství, jednotka, cena
+ * v haléřích, kód sazby). Nic se nepočítá. Co nejde přečíst, je `undefined`: karta se pak neupravuje vůbec, ať se
+ * neposílá položka, kterou aplikace nechápe.
+ */
+export function cardLinesOf(preview: unknown): readonly CardLine[] | undefined {
+  const items = objectsOf(objectOf(preview)?.lines);
+  const lines = items?.map(({ name, quantity, unit, unit_price: price, vat_code: vat }): CardLine | undefined =>
+    typeof name === 'string' && typeof quantity === 'string' && isUnit(unit) && Number.isInteger(price) && typeof price === 'number' && (vat === null || typeof vat === 'string')
+      ? { name, quantity, unit, unit_price: price, vat_code: vat }
+      : undefined,
+  );
+
+  return lines?.every((line) => line !== undefined) && lines.length > 0 ? (lines as CardLine[]) : undefined;
+}
+
+/** Tytéž položky, jen položka `index` je nahrazená. */
+export const withLine = (lines: readonly CardLine[], index: number, line: CardLine): CardLine[] => lines.map((each, at) => (at === index ? line : each));
+
+/**
+ * Úprava položek přímo na kartě: co karta smí poslat serveru a jestli právě něco odchází. Dává ji
+ * rozhovor kartě (`ProposalCard`); karta, která ji nemá (příběh, náhled), položky jen ukazuje.
+ * `revise` vrátí `true`, když server úpravu vzal, jinak důvod ukáže karta a pole zůstane otevřené.
+ */
+export type CardLinesEditing = {
+  readonly busy: boolean;
+  readonly revise: (expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean>;
+};
+
+export const CardLinesContext = createContext<CardLinesEditing | null>(null);

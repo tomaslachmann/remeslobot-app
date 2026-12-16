@@ -39,3 +39,23 @@ export const States: Story = {
     </StoryPage>
   ),
 };
+
+const revise = async () => true;
+
+/**
+ * Přepsání ceny, množství a sazby na kartě (#1510): ťuknutí na položku ji otevře, uložení pošle všechny položky
+ * s verzí konceptu a server kartu nahradí novou. Částky aplikace nepočítá. Neplátce DPH sazbu nemá.
+ */
+export const Editing: Story = {
+  name: 'Přepis položky',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Ťukni na položku a přepiš · plátce DPH" layout="column">
+        <ProposalCard proposal={invoiceProposal()} state={idle} arriving={false} onChoose={noop} onReviseLines={revise} onOpenRoom={noop} />
+      </StorySection>
+      <StorySection title="Odesílá se · položky i pole jsou neaktivní" layout="column">
+        <ProposalCard proposal={invoiceProposal()} state={{ ...idle, busy: 'Uložit' }} arriving={false} onChoose={noop} onReviseLines={revise} onOpenRoom={noop} />
+      </StorySection>
+    </StoryPage>
+  ),
+};

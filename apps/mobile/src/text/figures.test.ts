@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { amountOf, decimalOf, ibanOf, percentOf } from './figures';
+import { amountOf, decimalOf, hellersOf, ibanOf, percentOf, plainAmountOf, quantityFrom } from './figures';
 
 /* Částky, množství a sazby z API se jen zapíší, nic se nepočítá ani nezaokrouhluje (#1507). */
 
@@ -49,4 +49,47 @@ it.each([
 it('IBAN se zobrazí po čtyřech znacích a mezery ve vstupu se sjednotí', () => {
   expect(ibanOf('CZ6501000000000123456789')).toBe('CZ65 0100 0000 0001 2345 6789');
   expect(ibanOf('CZ65 0100 0000 0001 2345 67')).toBe('CZ65 0100 0000 0001 2345 67');
+});
+
+it.each([
+  [35000, '350'],
+  [125050, '1250,5'],
+  [35005, '350,05'],
+  [99, '0,99'],
+])('částka %i haléřů se do pole zapíše jako „%s“', (hellers, text) => {
+  expect(plainAmountOf(hellers)).toBe(text);
+});
+
+it.each([
+  ['350', 35000],
+  ['1 250,5', 125050],
+  ['350.05', 35005],
+  ['0,99', 99],
+])('cena „%s“ se přečte jako %i haléřů', (text, hellers) => {
+  expect(hellersOf(text)).toBe(hellers);
+});
+
+it.each(['', 'abc', '12,345', '-5', '1,2,3', '12 Kč'])('cena „%s“ není číslo, které jde poslat', (text) => {
+  expect(hellersOf(text)).toBeUndefined();
+});
+
+it.each([
+  ['24', '24'],
+  ['12,5', '12.5'],
+  ['0,125', '0.125'],
+  ['0.125', '0.125'],
+  ['1,500', '1.500'],
+])('množství „%s“ jde na server jako „%s“', (text, sent) => {
+  expect(quantityFrom(text)).toBe(sent);
+});
+
+it.each(['', 'x', '1,2345', '-1', '0', '0,000', '1.500', '12.500'])('množství „%s“ se nepošle', (text) => {
+  expect(quantityFrom(text)).toBeUndefined();
+});
+
+it('každá částka v haléřích se po zápisu do pole přečte zpět stejná, i velká', () => {
+  for (const hellers of [...Array.from({ length: 101 }, (_, index) => index), 35010, 125050, 99999999, Number.MAX_SAFE_INTEGER - 99]) {
+    expect(hellersOf(plainAmountOf(hellers))).toBe(hellers);
+  }
+  expect(hellersOf('99999999999999999')).toBeUndefined();
 });

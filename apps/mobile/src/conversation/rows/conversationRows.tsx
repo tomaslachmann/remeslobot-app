@@ -122,6 +122,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       state={proposals.stateOf(proposal.id)}
       arriving={fresh}
       onChoose={proposals.choose}
+      onReviseLines={proposals.revise}
       onOpenRoom={openRoom}
       anchor={anchorCard(key)}
       reader={reader}

@@ -110,7 +110,12 @@ beforeEach(function () {
     // Věta s konceptem, jak ji nástroj řekne ve firmě tahu.
     $this->facts = fn (string $id): string => CompanyContext::run($company->id, fn () => InvoiceDraftFacts::of(Document::query()->findOrFail($id)));
     // Položky z výsledku, jak je Bára opíše zpátky do lines (bez čísla položky a příznaku odhadu, které vstup nemá).
-    $this->opis = fn (string $id): array => array_map(fn (array $line) => Arr::except($line, ['line', 'vat_estimated']), json_decode(Str::between(($this->facts)($id), InvoiceDraftFacts::PREFIX, '. Úpravu'), true)['lines']);
+    // Opis konceptu z výsledku: Bára přečte cenu „350 Kč“ a pošle 350. Číslo test bere z uložené položky, ne z textu.
+    $this->opis = fn (string $id): array => array_map(
+        fn (array $line, int $hellers) => [...Arr::except($line, ['line', 'vat_estimated']), 'unit_price' => $hellers / 100],
+        json_decode(Str::between(($this->facts)($id), InvoiceDraftFacts::PREFIX, '. Úpravu'), true)['lines'],
+        CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $id)->orderBy('position')->pluck('unit_price')->all()),
+    );
     // Koncepty faktur firmy: komu patří, verze a ceny položek.
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'version' => $draft->version, 'prices' => DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')->pluck('unit_price')->all()])->all());

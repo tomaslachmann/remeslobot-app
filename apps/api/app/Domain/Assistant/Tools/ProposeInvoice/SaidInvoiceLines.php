@@ -158,7 +158,8 @@ final class SaidInvoiceLines
     }
 
     /**
-     * Řečená cena za jednotku v haléřích z čísla, jak zní ({@see MoneyInput}); `null` = cena neřečená.
+     * Řečená cena za jednotku v haléřích z čísla, jak zní ({@see MoneyInput}); `null` = cena neřečená. Neplatné číslo je chyba,
+     * ne neřečená cena: u položky z ceníku by jinak tiše platila cena z ceníku (review #2065 S1).
      *
      * @throws Rejection `invalid_document_line`, když číslo není částka
      */

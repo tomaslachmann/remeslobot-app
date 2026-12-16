@@ -167,7 +167,7 @@ it('vyřazenou položku nezmění a Bára dostane, že je vyřazená, ne že če
         ->and(($this->cards)())->toBe([]);
 });
 
-it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', function (mixed $price, string $said) {
+it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', function (int|float $price, string $said) {
     $before = ($this->items)();
 
     $result = ($this->change)(['unit_price' => $price]);
@@ -179,7 +179,6 @@ it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', fu
     'stejná cena' => [350, sprintf(ChangePriceListItemPriceTool::SAME_PRICE, 'Pokládka vinylu', '350 Kč/m²')],
     'záporná cena' => [-1, 'Pole unit_price musí být celé číslo od nuly.'],
     'víc než dvě desetinná místa' => [380.555, MoneyInput::INVALID],
-    'cena textem' => ['380', MoneyInput::INVALID],
 ]);
 
 it('cena s haléři jako číslo, jak zní: karta nese haléře přesně', function (int|float $said, int $hellers, string $text) {

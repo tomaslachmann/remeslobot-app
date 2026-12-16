@@ -22,6 +22,10 @@ use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\CustomerPortal\Quotes\PortalQuotePdfs;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
+use App\Domain\CustomerPortal\Sharing\Documents\SharedDocument;
+use App\Domain\CustomerPortal\Sharing\Handovers\SharedHandover;
+use App\Domain\CustomerPortal\Sharing\Quotes\SharedQuote;
+use App\Domain\CustomerPortal\Sharing\SharedRecord;
 use App\Domain\CustomerPortal\Steps\PortalSteps;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Documents\Story\Sources\DocumentEventSource;
@@ -48,6 +52,9 @@ final class CustomerPortalServiceProvider extends ServiceProvider
     /** Druhy záznamů s PDF ke stažení ze stránky portálu ({@see PortalPdf}). */
     public const string PDFS = 'customer_portal.pdfs';
 
+    /** Druhy záznamů, ke kterým si řemeslník vyžádá odkaz do portálu ke sdílení ({@see SharedRecord}). */
+    public const string SHARED_RECORDS = 'customer_portal.shared_records';
+
     public function register(): void
     {
         $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class], self::STEPS);
@@ -55,6 +62,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->tag([DocumentOpening::class, QuoteOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
         $this->app->tag([PortalDocuments::class, PortalHandovers::class, PortalQuotePdfs::class], self::PDFS);
+        $this->app->tag([SharedDocument::class, SharedQuote::class, SharedHandover::class], self::SHARED_RECORDS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
         $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);

@@ -57,7 +57,7 @@ use Tests\Support\Proposals;
  * | otázka bez odpovědi | odmítnuto třídou rizika, karta nevznikne |
  * | odpověď nad jinou zakázkou téhož zákazníka | odmítnuto, karta nevznikne |
  * | odpověď, jejíž podnět vzal dřívější tah | odmítnuto, karta nevznikne |
- * | faktura bez zakázky (na kontakt, ADR 0002), otázka nad místností zákazníka | karta platby; s jiným zákazníkem odmítnuto |
+ * | faktura bez zakázky (na kontakt, ADR 0002), otázka nad místností zákazníka | karta platby; s jiným zákazníkem nebo otázkou nad zakázkou odmítnuto; staré ID sloučeného zákazníka vede na výsledného |
  * | karta z myšlení čeká, řemeslník pak v rozhovoru řekne „poslal 5 000“ | druhá karta nevznikne, Bára se ho zeptá, jestli jde o další splátku |
  * | provedení bez karty | nic se nezapíše |
  *
@@ -278,6 +278,32 @@ it('faktura bez zakázky: odpověď nad místností jednoho zákazníka nedá ka
 
     expect(paymentAnswerResult($model)[0])->toContain('Zákazník tohle změnit nesmí')
         ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('faktura bez zakázky: odpověď na otázku nad zakázkou zákazníka (ne nad jeho místností) kartu platby nedá', function () {
+    PersonDocuments::move($this->company, $this->invoice, $this->person);
+    $question = paymentQuestion($this->company, $this->job);
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer(null, $question, person: $this->person), ReplyTurns::silent()]);
+
+    expect(paymentAnswerResult($model)[0])->toContain('Zákazník tohle změnit nesmí')
+        ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('faktura bez zakázky u sloučeného zákazníka: staré ID z dřívějšího výsledku vede na výsledného a dá kartu platby', function () {
+    $old = People::create($this->company, 'Honza Novák', '777000222');
+    BlindFake::knows($old, 'sloučený zákazník z přípravy testu');
+    People::merge($this->company, $old, $this->person);
+    PersonDocuments::move($this->company, $this->invoice, $this->person);
+    $question = paymentQuestion($this->company, $this->room, 'room');
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->room, [paymentOnAnswer(null, $question, person: $old), ReplyTurns::silent()], 'room');
+    [$card] = paymentAnswerCards($this->company);
+
+    expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
+        ->and($card['payload']['command']['input']['document_id'])->toBe($this->invoice);
 });
 
 it('karta z myšlení čeká a řemeslník pak v rozhovoru řekne „poslal 5 000“: druhá karta nevznikne, Bára se zeptá na splátku', function () {

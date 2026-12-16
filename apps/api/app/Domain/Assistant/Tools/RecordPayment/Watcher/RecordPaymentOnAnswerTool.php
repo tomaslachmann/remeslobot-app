@@ -14,14 +14,13 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\FollowsTradesmanAnswer;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
-use App\Domain\Drawer\Records\People\PeopleRecordKind;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
@@ -79,8 +78,8 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
     }
 
     /**
-     * Karta z `card_id`; zakázka z `job_id`, a když `job_id` chybí, zákazník z `person_id`, stejným rozhodnutím jako
-     * {@see JobDocumentChoice::owner()}, ze kterého {@see PaymentTarget} vezme doklad.
+     * Karta z `card_id`; zakázka z `job_id`, a když `job_id` chybí, zákazník z `person_id` ({@see PersonTargets::personId()},
+     * jako zápis), stejným rozhodnutím jako {@see JobDocumentChoice::owner()}, ze kterého {@see PaymentTarget} vezme doklad.
      */
     public function answerRef(ToolCall $call): ?array
     {
@@ -92,8 +91,7 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
         if (is_string($job) && trim($job) !== '') {
             return ['cardId' => $card, 'jobId' => JobPerson::jobId($call) ?? ''];
         }
-        $person = $call->input['person_id'] ?? null;
-        $personId = is_string($person) ? RecordAddress::idOf($person, PeopleRecordKind::NAME) : null;
+        $personId = PersonTargets::personId($call);
 
         return ['cardId' => $card, 'jobId' => '', ...($personId === null ? [] : ['personId' => $personId])];
     }

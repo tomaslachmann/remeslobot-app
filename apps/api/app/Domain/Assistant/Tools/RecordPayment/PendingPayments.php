@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 final class PendingPayments
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ALREADY_PENDING = PaymentTarget::NOT_RECORDED.'k dokladu %s už na řemeslníka čeká karta platby na %s z dřívější zprávy. '
+    public const string ALREADY_PENDING = PaymentTarget::NOT_RECORDED.'k dokladu %s už na řemeslníka čeká karta platby na %s z dřívějška. '
         .'Zeptej se ho, jestli jde o další splátku, nebo o tutéž platbu. Jen u další splátky zavolej nástroj znovu s another_instalment: true.';
 
     /** TODO(#746): změna textu pro model bez evalu. */

@@ -24,15 +24,24 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  */
 final readonly class OwnTextAgreement
 {
-    /** Dohoda (zpráv nebo tématu zprávy) říká „zeptej se“. TODO(#746): nový text pro model bez evalu. */
+    /** Kód odmítnutí: dohoda (zpráv nebo tématu zprávy) říká „zeptej se“. */
+    public const string ASKS = 'asks';
+
+    /** Kód odmítnutí: firma dohodu o zprávách nemá (vznikla před výchozí dohodou nebo ji zrušila). */
+    public const string UNAGREED = 'unagreed';
+
+    /** Text Hlídače ke kódu {@see ASKS} (#2023); tah řemeslníka má vlastní. TODO(#746): nový text pro model bez evalu. */
     public const string ASK_FIRST = 'Podle dohody s řemeslníkem se ho na tuhle zprávu zákazníkovi nejdřív zeptáš: sama ji nezahájíš, nic neodešlo. Zeptej se ho (ask_for_decision); až odpoví, zprávu pošleš. Nebo mlč.';
 
-    /** Firma dohodu o zprávách nemá (vznikla před výchozí dohodou nebo ji zrušila). TODO(#746): nový text pro model bez evalu. */
+    /** Text Hlídače ke kódu {@see UNAGREED}; tah řemeslníka má vlastní. TODO(#746): nový text pro model bez evalu. */
     public const string NO_AGREEMENT = 'Vlastní zprávu zákazníkovi sama nezahájíš: s řemeslníkem na to nemáš dohodu, nic neodešlo. Zeptej se ho (ask_for_decision); až odpoví, zprávu pošleš. Nebo mlč.';
 
     public function __construct(private AreaPermissions $permissions, private AutonomyRules $autonomy, private AnsweringMember $members) {}
 
-    /** Proč vlastní text do místnosti `$room` zákazníka `$personId` s tématem `$topic` neodejde, nebo `null`, když smí. */
+    /**
+     * Proč vlastní text do místnosti `$room` zákazníka `$personId` s tématem `$topic` neodejde: kód ({@see ASKS},
+     * {@see UNAGREED}), ke kterému text pro model dodá modul psaní režimu; `null`, když smí.
+     */
     public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic): ?string
     {
         if ($this->relaysMember($run, $room)) {
@@ -40,10 +49,10 @@ final readonly class OwnTextAgreement
         }
         $level = $this->autonomy->agreedLevel($run->actor(), InitiatedText::class, $personId, $topic);
         if (! $this->permissions->granted($run->actor(), InitiatedText::class, $personId)) {
-            return $level === null ? self::NO_AGREEMENT : self::ASK_FIRST;
+            return $level === null ? self::UNAGREED : self::ASKS;
         }
 
-        return $level === null || AutonomyKind::grants($level) ? null : self::ASK_FIRST;
+        return $level === null || AutonomyKind::grants($level) ? null : self::ASKS;
     }
 
     /** Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? */

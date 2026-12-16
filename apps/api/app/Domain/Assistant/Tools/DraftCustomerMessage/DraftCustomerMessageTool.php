@@ -68,7 +68,7 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `list_visits`). */
     private const int CANDIDATES = 5;
 
-    private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
+    private const string DESCRIPTION = 'Když ti řemeslník nadiktuje vzkaz, který má zákazník dostat jeho jménem („napiš Novákové, že přijdu později“), chce znění před odesláním vidět, nebo ti write_customer řekne, ať zprávu připravíš na kartu, připrav ji tímhle. Když se máš zákazníkovi ozvat nebo se ho doptat svými slovy, napiš mu přes write_customer. '
         .'Na jeho pokyn ji připrav rovnou, i s cenou nebo odpovědí, kterou ti řekl: neptej se ho předem, jestli to máš napsat, schválí to na kartě se zprávou. '
         .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz a představení bys mu vkládala do úst. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
@@ -122,14 +122,27 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         return self::NAME;
     }
 
+    /**
+     * Pole schématu, kterými model určí zákazníka z rozhovoru s řemeslníkem; sdílí je `write_customer` (#1997), příjemce
+     * z nich určí {@see CustomerRecipient}.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function recipientFields(): array
+    {
+        return [
+            'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
+            'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
+            'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
+        ];
+    }
+
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
-                'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
-                'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
+                ...self::recipientFields(),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
                 ChannelWish::FIELD => app(ChannelWish::class)->schema('Kanál, kterým to poslat, jen když ho řemeslník nebo zákazník řekl (SMS je sms, e-mail email).'),
                 'claims' => [

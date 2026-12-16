@@ -64,6 +64,7 @@ use App\Domain\Assistant\Handoff\DoneWrites\SaveCustomerContact\SaveCustomerCont
 use App\Domain\Assistant\Handoff\DoneWrites\SaveJobAddress\SaveJobAddressSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummaries;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummary;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWritings;
 use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructions;
 use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
 use App\Domain\Assistant\Modes\Customer\Channels\Sms\SmsInstructions;
@@ -76,12 +77,15 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryTrigger;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
+use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\Dictated\DictatedChannel;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Outgoing\SearchAnswer\SearchAnswerChannel;
@@ -190,6 +194,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Kanály odchozího textu ({@see OutgoingChannel}, #1737). */
     public const string OUTGOING_CHANNELS = 'assistant.outgoing_channels';
 
+    /** Psaní zákazníkovi z `write_customer` podle režimu tahu ({@see CustomerWritings}, #1997). */
+    public const string CUSTOMER_WRITINGS = 'assistant.customer_writings';
+
     /** Kroky v deníku za přímé zápisy nástrojů podle jména nástroje ({@see DirectWriteStep}, #1606). */
     public const string DIRECT_WRITE_STEPS = 'assistant.direct_write_steps';
 
@@ -230,7 +237,8 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
-        $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
+        $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, InstructedMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
+        $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
@@ -253,6 +261,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class), $app->make(Models::class)));
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         OutgoingChannels::bind($this->app, self::OUTGOING_CHANNELS);
+        CustomerWritings::bind($this->app, self::CUSTOMER_WRITINGS);
         DirectWriteSteps::bind($this->app, self::DIRECT_WRITE_STEPS);
         WriteSummaries::bind($this->app, self::WRITE_SUMMARIES);
         TurnSubjects::bind($this->app, self::SUBJECTS);

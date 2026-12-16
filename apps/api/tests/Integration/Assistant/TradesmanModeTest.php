@@ -9,8 +9,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ProposeTradeAndRegion\ProposeTradeAndRegionTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Calendar\Sources\BusyTimeSource;
@@ -38,7 +40,8 @@ use Tests\Support\Conversations;
 /*
  * Režim `tradesman` (#219): řemeslník se v aplikaci ptá parťáka, parťák čte kalendář nástroji,
  * výsledky dostane řemeslník jako bloky v rozhovoru a odpověď jako stream `text_delta`.
- * Invariant návrhu §1.3: z tohoto režimu zákazník nedostane žádnou zprávu, ani při záloze.
+ * Zákazníkovi odsud jde jen vlastní text Báry pod dohodou o zprávách (`write_customer`, #1997, `WriteCustomerTradesmanTest`);
+ * při záloze nic.
  * Tah zapisuje kroky a záznamy volání vlastním spojením, proto čistá databáze.
  *
  * Co o firmě chybí (#1499, story Firma #1556): tah dostane za subjektem `known_so_far`, stejná data jako porada
@@ -176,7 +179,7 @@ it('parťák čte jen kalendář řemeslníka, se kterým mluví, ne kalendář 
     expect(TradesmanTurns::lastBlock($scene)['slots']['windows'])->toEqual([['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00', 'extent' => 'whole_day']]);
 });
 
-it('invariant §1.3: tah řemeslníka zákazníkovi nic nepošle ani při záloze; předání má jen řemeslník', function () {
+it('při záloze tah řemeslníka zákazníkovi nic nepošle; předání má jen řemeslník', function () {
     $scene = Appointments::scene();
     $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     FakeModel::swap([fn () => throw ModelFailed::because('Anthropic nedostupný.')]);
@@ -192,10 +195,13 @@ it('invariant §1.3: tah řemeslníka zákazníkovi nic nepošle ani při záloz
         ->and(RecordingStream::messages())->toContain('error:provider');
 });
 
-it('invariant §1.3: režim tradesman nemá žádný nástroj, který by psal zákazníkovi', function () {
-    $classes = array_map(fn ($tool) => ToolClasses::of($tool), app(TurnTools::class)->forMode(AssistantMode::Tradesman));
+it('zákazníkovi z režimu tradesman píše jen write_customer (#1997); jiný nástroj zprávu zákazníkovi nezahajuje ani nepošle', function () {
+    $tools = app(TurnTools::class)->forMode(AssistantMode::Tradesman);
+    $classes = array_map(fn ($tool) => ToolClasses::of($tool), $tools);
+    $initiating = array_values(array_map(fn ($tool) => $tool->name(), array_filter($tools, fn ($tool) => $tool instanceof InitiatesCustomerMessage)));
 
-    expect($classes)->not->toBeEmpty()->not->toContain('outbound')->not->toContain('money_or_irreversible');
+    expect($classes)->not->toBeEmpty()->not->toContain('outbound')->not->toContain('money_or_irreversible')
+        ->and($initiating)->toBe([WriteCustomerTool::NAME]);
 });
 
 it('model dostane dnešek, den v týdnu a dosavadní rozhovor; vstupem je jen nová zpráva řemeslníka', function () {

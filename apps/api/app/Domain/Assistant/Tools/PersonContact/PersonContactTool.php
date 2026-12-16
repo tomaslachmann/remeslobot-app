@@ -29,9 +29,7 @@ use Carbon\CarbonImmutable;
  * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
  * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
  * konkrétně neptal. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
- *
- * TODO(#1997): doptání zákazníka z tahu řemeslníka (`write_customer`); do té doby Bára řemeslníkovi řekne, co chybí
- * (věta v `Modes/Tradesman/instructions.md`).
+ * Co chybí, se Bára zákazníka doptá sama přes `write_customer` (#1997, věta v `Modes/Tradesman/instructions.md`).
  */
 final readonly class PersonContactTool implements Free, TurnTool
 {

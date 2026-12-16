@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\Company\KnownSoFar;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
@@ -43,10 +44,14 @@ use Closure;
  * text proudem nepouští a přemýšlení nikam nepřikládá: odpověď předá až po kontrole částek ({@see TotalsCheck}).
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
- * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
- * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou
- * řemeslník chce poslat (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením
- * `tradesman_said`; kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
+ * Zákazníkovi odsud jde jen to, co Bára napíše svými slovy pod dohodou o zprávách (`write_customer`, #1997; zakladatel
+ * 13. 12. 2026: „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“): po kontrole ji režim předá
+ * sdíleným doručením zahajované zprávy ({@see InitiatedDelivery}) s původem z výsledku: na výslovný pokyn `tradesman`
+ * (odejde hned, bez tichých hodin a stropu; zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“), z vlastní
+ * iniciativy `assistant`. Tah pokračuje odpovědí řemeslníkovi. Původní invariant §1.3 „z režimu řemeslníka zákazníkovi nic“ tím neplatí (ADR 0041, dodatek 16. 12. 2026).
+ * Při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou řemeslník diktuje svým jménem
+ * nebo chce vidět (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením `tradesman_said`;
+ * kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
  *
  * Dohodu, kterou řemeslník řekne větou, Bára navrhne nástrojem `propose_rule` (#261); paměť má
  * režim celou (`remember`, `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
@@ -66,6 +71,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private TotalsCheck $totals,
         private ContactQuestionBrief $contactQuestions,
         private KnownSoFar $knownSoFar,
+        private InitiatedDelivery $initiated,
     ) {}
 
     public function name(): string
@@ -188,7 +194,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         return 'assistant';
     }
 
-    /** Návrh z rozhovoru s řemeslníkem je na jeho pokyn. */
+    /** Návrh z rozhovoru s řemeslníkem je na jeho pokyn; původ vlastního textu zákazníkovi určí modul psaní. */
     public function proposalOrigin(): InitiatedBy
     {
         return InitiatedBy::Tradesman;
@@ -212,13 +218,19 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         return $relay(...);
     }
 
+    /**
+     * Blok z nástroje jde řemeslníkovi do rozhovoru; vlastní text zákazníkovi z `write_customer` do místnosti z výsledku
+     * s původem a textem odmítnutí z výsledku (`CustomerWriting`). Odmítnutí odchozími zprávami je chyba volání.
+     */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         if ($outcome->block !== null) {
             $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->block->body());
         }
 
-        return $outcome;
+        return $outcome->replyRoom === null || $outcome->replyOrigin === null
+            ? $outcome
+            : $this->initiated->handOver($this->actor($turn), $turn, $outcome->replyRoom, $callKey, $outcome, $outcome->replyOrigin, $outcome->replyNotSent ?? InitiatedDelivery::NOT_SENT);
     }
 
     /** Odpověď parťáka do rozhovoru řemeslníka ({@see TradesmanFinish::finish()}). */
@@ -233,7 +245,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         $this->finishing->keepThinkingOnLastBlock($turn);
     }
 
-    /** Invariant §1.3: zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
+    /** Při záloze zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
         return false;

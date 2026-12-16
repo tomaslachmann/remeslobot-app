@@ -49,6 +49,22 @@ it('odmítne zpátečku, stejný stav, uzavření mimo pravidla i změnu z konco
     'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed],
 ]);
 
+it('přechod s otevřením vrátí ztracenou nebo zrušenou zakázku do otevřeného stavu, dokončenou ne (#2050)', function (JobStatus $from, JobStatus $to, bool $allowed) {
+    expect((new JobStatusPolicy)->allows($from, $to, reopening: true))->toBe($allowed);
+})->with([
+    'ztraceno → nabídnuto' => [JobStatus::Lost, JobStatus::Quoted, true],
+    'ztraceno → domluveno' => [JobStatus::Lost, JobStatus::Agreed, true],
+    'zrušeno → nabídnuto' => [JobStatus::Cancelled, JobStatus::Quoted, true],
+    'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed, true],
+    'dokončeno → domluveno' => [JobStatus::Completed, JobStatus::Agreed, false],
+    'ztraceno → dokončeno' => [JobStatus::Lost, JobStatus::Completed, false],
+    'ztraceno → zrušeno' => [JobStatus::Lost, JobStatus::Cancelled, false],
+    'zrušeno → ztraceno' => [JobStatus::Cancelled, JobStatus::Lost, false],
+    // Otevřenou zakázku přechod s otevřením posouvá dál jen dopředu.
+    'domluveno → nabídnuto' => [JobStatus::Agreed, JobStatus::Quoted, false],
+    'poptávka → nabídnuto' => [JobStatus::Enquiry, JobStatus::Quoted, true],
+]);
+
 it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu ani do uzavření mimo pravidla', function (JobStatus $from, JobStatus $to, bool $allowed) {
     expect((new JobStatusPolicy)->allowsOverride($from, $to))->toBe($allowed);
 })->with([

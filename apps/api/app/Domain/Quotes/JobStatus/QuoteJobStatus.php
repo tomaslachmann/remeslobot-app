@@ -17,8 +17,10 @@ use App\Domain\Quotes\Quote;
 /**
  * Stav zakázky podle nabídky (#1534, ADR 0002): odeslání nabídky ({@see SendQuote}) posune zakázku na „nabídnuto“,
  * přijetí ({@see AcceptQuote}) na „domluveno“. Přechod je automatický ({@see AdvanceJobStatus}), takže jde jen dopředu
- * podle {@see JobStatusPolicy::allows()}: zakázka, která už je dál nebo je uzavřená, se nemění a nabídka kvůli tomu
+ * podle {@see JobStatusPolicy::allows()}: zakázka, která už je dál nebo je dokončená, se nemění a nabídka kvůli tomu
  * neselže. Druhá nabídka téže zakázky (vícepráce) stav tedy neposune, domluveno nastane přijetím první z nich.
+ * Ztracenou nebo zrušenou zakázku nabídka otevře do stavu, kam vede i u otevřené zakázky (rozhodnutí zakladatele
+ * 13. 12. 2026, #2050): přechod je s otevřením a co smí, říká automat.
  * Odmítnutí ani stažení nabídky stav zakázky nemění: ztracenou zakázku dělá řemeslník (story Poptávka a zakázka).
  */
 final class QuoteJobStatus
@@ -33,17 +35,14 @@ final class QuoteJobStatus
     }
 
     /**
-     * Posune zamčenou zakázku `$job` na `$status`, když to automatický přechod dovolí; jinak ji nechá být.
-     *
-     * TODO(#2050): odeslání i přijetí nabídky u ztracené nebo zrušené zakázky ji otevře (rozhodnutí zakladatele 13. 12.);
-     * dnes zakázka zůstane uzavřená a stráž podnětů přijetí u ní zahodí.
+     * Posune zamčenou zakázku `$job` na `$status`, když to automatický přechod s otevřením dovolí; jinak ji nechá být.
      *
      * @throws Rejection
      */
     public static function advance(ActionContext $context, Job $job, JobStatus $status): void
     {
-        if (app(JobStatusPolicy::class)->allows($job->status, $status)) {
-            (new AdvanceJobStatus($job->id, $status))->handle($context);
+        if (app(JobStatusPolicy::class)->allows($job->status, $status, reopening: true)) {
+            (new AdvanceJobStatus($job->id, $status, reopening: true))->handle($context);
         }
     }
 }

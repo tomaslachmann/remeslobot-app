@@ -38,7 +38,8 @@ use Tests\Support\Rules;
  * | enquiry, quoted | přijetí | agreed | accepted |
  * | agreed, in_progress, completed | odeslání (vícepráce) | beze změny | sent |
  * | agreed, in_progress | přijetí (vícepráce) | beze změny | accepted |
- * | lost, cancelled | odeslání / přijetí | beze změny (nabídka neselže) | sent / accepted |
+ * | lost, cancelled | odeslání | quoted (otevře, #2050) | sent |
+ * | cancelled (nabídka čekala) | přijetí | agreed (otevře, #2050) | accepted |
  * | quoted | odmítnutí zákazníkem, stažení řemeslníkem | quoted (beze změny) | declined / withdrawn |
  * | enquiry, quoted → lost | ztráta zakázky (ručně i automaticky) | lost | sent → declined; koncept, stažená zůstanou |
  * | agreed → cancelled | zrušení | cancelled | sent zůstane |
@@ -120,7 +121,7 @@ it('přijetí posune zakázku na domluveno, i když přeskočí nabídnuto', fun
         ->and(array_slice(jobStatusChanges($company, $job), -1))->toBe([['previous_status' => $before->value, 'status' => 'agreed']]);
 })->with(['nabídnuto' => [JobStatus::Quoted], 'poptávka' => [JobStatus::Enquiry]]);
 
-it('zakázka, která je dál nebo je uzavřená, se odesláním ani přijetím nemění a nabídka projde', function (JobStatus $status, ?CloseReason $reason) {
+it('zakázka, která je dál nebo je dokončená, se odesláním ani přijetím nemění a nabídka projde', function (JobStatus $status, ?CloseReason $reason) {
     [$company, $id, $job] = jobStatusQuoteScene($status, $reason);
     $changes = jobStatusChanges($company, $job);
     $version = Jobs::load($company, $job)->version;
@@ -137,9 +138,37 @@ it('zakázka, která je dál nebo je uzavřená, se odesláním ani přijetím n
     'domluveno' => [JobStatus::Agreed, null],
     'v práci' => [JobStatus::InProgress, null],
     'dokončeno' => [JobStatus::Completed, null],
+]);
+
+it('odeslání nabídky ztracenou nebo zrušenou zakázku otevře na nabídnuto a přijetí pak na domluveno', function (JobStatus $closed, CloseReason $reason) {
+    [$company, $id, $job] = jobStatusQuoteScene($closed, $reason);
+    $changes = jobStatusChanges($company, $job);
+
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()
+        ->and(Jobs::load($company, $job))->status->toBe(JobStatus::Quoted)->close_reason->toBeNull()->status_overridden->toBeFalse()
+        ->and(jobStatusAccept($company, $id, $job)->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($company, $job)->status)->toBe(JobStatus::Agreed)
+        ->and(array_slice(jobStatusChanges($company, $job), count($changes)))->toBe([
+            ['previous_status' => $closed->value, 'status' => 'quoted'],
+            ['previous_status' => 'quoted', 'status' => 'agreed'],
+        ]);
+})->with([
     'ztraceno' => [JobStatus::Lost, CloseReason::Price],
     'zrušeno' => [JobStatus::Cancelled, CloseReason::CustomerCancelled],
 ]);
+
+it('přijetí nabídky, která čekala u zrušené zakázky, ji otevře na domluveno; odkaz portálu po zrušení platí', function () {
+    [$company, $id, $job] = jobStatusQuoteScene(JobStatus::Agreed);
+    expect(Quotes::run($company, SendQuote::direct($id, 1))->ok())->toBeTrue()
+        ->and(Jobs::run($company, new OverrideJobStatus($job, JobStatus::Cancelled, 2, CloseReason::CustomerCancelled))->ok())->toBeTrue();
+
+    $accepted = jobStatusAccept($company, $id, $job);
+
+    expect($accepted->outcome)->toBe(Outcome::Ok)
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::ACCEPTED)
+        ->and(Jobs::load($company, $job))->status->toBe(JobStatus::Agreed)->close_reason->toBeNull()
+        ->and(array_slice(jobStatusChanges($company, $job), -1))->toBe([['previous_status' => 'cancelled', 'status' => 'agreed']]);
+});
 
 it('odmítnutí zákazníkem ani stažení řemeslníkem stav zakázky nemění', function (bool $declined) {
     [$company, $id, $job] = jobStatusQuoteScene();

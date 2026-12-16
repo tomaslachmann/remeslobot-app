@@ -3,8 +3,8 @@
 namespace App\Domain\Documents\Rechecks\InvoiceStillOpen;
 
 use App\Domain\Company\Company;
-use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
+use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
 

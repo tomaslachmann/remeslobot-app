@@ -5,8 +5,8 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
-use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
+use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 
 /**
  * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b; {@see InvoiceReminderTemplate}). Kdy ji

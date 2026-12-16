@@ -2,12 +2,12 @@
 
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
 
+use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
-use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 
 /**
  * Připomínky k dokladům složky, které zákazníkovi odešly nebo mohly odejít ({@see OutboundStatus::left()}): kdy

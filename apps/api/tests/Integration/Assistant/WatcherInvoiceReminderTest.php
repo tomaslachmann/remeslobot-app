@@ -132,7 +132,7 @@ function invoiceReminderApprove(mixed $company, string $tradesman): void
 
 it('výchozí dohoda ve zprávách pouští jen vlastní slova: připomínka jde na kartu s textem z faktury a zákazníkovi nic neodejde', function () {
     Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages'], origin: 'default');
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
     $cards = invoiceReminderCards($this->company);
@@ -144,13 +144,13 @@ it('výchozí dohoda ve zprávách pouští jen vlastní slova: připomínka jde
 
 it('řemeslník kartu schválí: připomínka odejde, klíč nese fakturu a složka ji ukáže mezi odeslanými připomínkami', function () {
     GrantedAreas::install();
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
     invoiceReminderApprove($this->company, $this->tradesman);
     $queued = invoiceReminders($this->company, $this->room);
     expect($queued)->toHaveCount(1);
-    Outbound::dispatch('2026-11-22 09:05');
+    Outbound::dispatch('2026-11-23 09:05');
     $sent = Outbound::message($this->company, $queued[0]->id);
     $item = Dossiers::of($this->company, CueSubject::JOB, $this->job, now()->toImmutable())['open_items'][DocumentItems::NAME][0] ?? [];
 
@@ -163,14 +163,14 @@ it('řemeslník kartu schválí: připomínka odejde, klíč nese fakturu a slo�
             'template' => InvoiceReminderTemplate::NAME,
             'channel' => $sent->channel,
             'status' => 'sent',
-            'sent_on' => '2026-11-22',
+            'sent_on' => '2026-11-23',
         ]]);
 });
 
 it('po částečné platbě chce připomínka jen zbytek', function () {
     GrantedAreas::install();
     invoiceReminderPaid($this->company, $this->tradesman, $this->invoice, 500000);
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
 
@@ -180,7 +180,7 @@ it('po částečné platbě chce připomínka jen zbytek', function () {
 
 it('zaplaceno mezi kartou a schválením: připomínka se nezařadí', function () {
     GrantedAreas::install();
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
     invoiceReminderPaid($this->company, $this->tradesman, $this->invoice);
@@ -191,14 +191,14 @@ it('zaplaceno mezi kartou a schválením: připomínka se nezařadí', function 
 
 it('připomínka čeká na ráno a faktura se mezitím uzavře: neodejde', function (Closure $settle) {
     GrantedAreas::install(granted: true);
-    Outbound::at('2026-11-22 21:30');
+    Outbound::at('2026-11-23 21:30');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
     $queued = invoiceReminders($this->company, $this->room);
     expect($queued)->toHaveCount(1);
-    Outbound::at('2026-11-22 21:45');
+    Outbound::at('2026-11-23 21:45');
     $settle($this);
-    Outbound::dispatch('2026-11-23 09:00');
+    Outbound::dispatch('2026-11-24 09:00');
 
     expect($queued[0]->held_until)->not->toBeNull()
         ->and(Outbound::message($this->company, $queued[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('invoice_not_open');
@@ -209,11 +209,11 @@ it('připomínka čeká na ráno a faktura se mezitím uzavře: neodejde', funct
 
 it('připomínka čeká na ráno a faktura zůstane otevřená: odejde', function () {
     GrantedAreas::install(granted: true);
-    Outbound::at('2026-11-22 21:30');
+    Outbound::at('2026-11-23 21:30');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
     $queued = invoiceReminders($this->company, $this->room);
-    Outbound::dispatch('2026-11-23 09:00');
+    Outbound::dispatch('2026-11-24 09:00');
 
     expect(Outbound::message($this->company, $queued[0]->id)->status)->toBe(OutboundStatus::Sent);
 });
@@ -222,7 +222,7 @@ it('k faktuře, která není otevřená faktura tohoto zákazníka, připomínka
     GrantedAreas::install(granted: true);
     $id = $document($this);
     BlindFake::knows($id, 'doklad, který složka zakázky neukazuje; test hlídá, že ho nabídka odmítne');
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     $model = invoiceReminderThought($this->company, $this->job, $id);
 
@@ -248,10 +248,10 @@ it('dohoda „nikdy nezahajuj o penězích“ u zákazníka: připomínka neodej
     GrantedAreas::install(granted: true);
     $person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $this->job)->customer_person_id);
     Rules::agree($this->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    Outbound::at('2026-11-22 09:00');
+    Outbound::at('2026-11-23 09:00');
 
     invoiceReminderThought($this->company, $this->job, $this->invoice);
-    Outbound::dispatch('2026-11-22 09:05');
+    Outbound::dispatch('2026-11-23 09:05');
 
     expect(array_filter(invoiceReminders($this->company, $this->room), fn (RoomMessage $message) => $message->status === OutboundStatus::Sent))->toBe([]);
 });

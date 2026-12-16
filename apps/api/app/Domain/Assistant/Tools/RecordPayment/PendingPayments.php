@@ -11,14 +11,15 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Čekající karty platby k dokladu (#52 část B, review #1415 L1). Táž platba z téže zprávy kartu nepřidá: platbu zapíše
  * jednou klíč ze zprávy. Karta k témuž dokladu z jiné zprávy může být tatáž platba řečená znovu, nebo další splátka;
- * to pozná model, ne kód: bez `another_instalment` dostane radu zeptat se, s ním vznikne druhá karta.
+ * to pozná model, ne kód: bez `another_instalment` dostane radu zeptat se, s ním vznikne druhá karta. Čekající karty se
+ * hledají v celé firmě, ne jen v rozhovoru tahu (review #2057 S1): karta z otázky myšlení i karta z rozhovoru jiného
+ * uživatele je tatáž platba k témuž dokladu.
  *
  * @phpstan-import-type PaymentInput from PaymentTarget
  */
@@ -39,9 +40,9 @@ final class PendingPayments
      *
      * @param  PaymentInput  $payment
      */
-    public static function refusal(array $payment, SubjectRef $subject, bool $anotherInstalment): ?ToolOutcome
+    public static function refusal(array $payment, bool $anotherInstalment): ?ToolOutcome
     {
-        $pending = self::pending($payment['document_id'])->where('subject_type', $subject->type)->where('subject_id', $subject->id)->get();
+        $pending = self::pending($payment['document_id'])->get();
         $sameMessage = $pending->filter(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $payment['message_id']);
         $same = $sameMessage->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount']);
         if ($same !== null) {

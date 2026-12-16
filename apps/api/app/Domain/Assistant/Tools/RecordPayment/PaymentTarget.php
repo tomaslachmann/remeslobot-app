@@ -34,6 +34,15 @@ final class PaymentTarget
 {
     public const string NOT_RECORDED = 'Platba se nezapsala: ';
 
+    /** Pole schématu, která čte {@see self::said()}; sdílí je zápis platby v rozhovoru i z odpovědi na otázku myšlení (#1520). */
+    public const string JOB_FIELD = '"job_id":{"type":["string","null"],"description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu); null, když doklad zakázku nemá."}';
+
+    public const string PERSON_FIELD = '"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho doklady. Jinak null."}';
+
+    public const string DOCUMENT_NUMBER_FIELD = '"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když je víc dokladů k úhradě; jinak null."}';
+
+    public const string AMOUNT_FIELD = '"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
 

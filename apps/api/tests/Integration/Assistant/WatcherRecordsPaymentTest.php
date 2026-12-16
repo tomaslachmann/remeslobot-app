@@ -34,6 +34,12 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Proposals;
+use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\People;
+use Tests\Support\Jobs;
+use Tests\Support\Appointments;
 
 /*
  * Zápis platby z odpovědi řemeslníka na otázku myšlení (#1520, story #1516 UC-1 krok 4a): „Zaplatil?“ → „jo, celé“.
@@ -49,6 +55,10 @@ use Tests\Support\Proposals;
  * | totéž volání z téže odpovědi dvakrát | jedna karta, druhé volání dostane její text |
  * | z téže odpovědi jiná částka, karta už čeká | druhá nevznikne, rada „už čeká“ s částkou čekající karty |
  * | otázka bez odpovědi | odmítnuto třídou rizika, karta nevznikne |
+ * | odpověď nad jinou zakázkou téhož zákazníka | odmítnuto, karta nevznikne |
+ * | odpověď, jejíž podnět vzal dřívější tah | odmítnuto, karta nevznikne |
+ * | faktura bez zakázky (na kontakt, ADR 0002), otázka nad místností zákazníka | karta platby; s jiným zákazníkem odmítnuto |
+ * | karta z myšlení čeká, řemeslník pak v rozhovoru řekne „poslal 5 000“ | druhá karta nevznikne, Bára se ho zeptá, jestli jde o další splátku |
  * | provedení bez karty | nic se nezapíše |
  *
  * Konzumenti vidí jen commitnuté události, proto čistá databáze.
@@ -63,18 +73,22 @@ beforeEach(function () {
     Proposals::registerTestModules();
     $this->company = Companies::create('Hájek podlahy');
     $this->tradesman = Proposals::tradesman($this->company);
-    $this->job = DocumentDrafts::job($this->company);
+    // Zákazník zakázky s číslem, ze kterého už napsal: jeho místnost vznikne z příchozí SMS.
+    $this->job = DocumentDrafts::job($this->company, '+420777123456');
+    $this->room = ReplyTurns::room($this->company);
+    $this->person = CompanyContext::run($this->company->id, fn () => (string) Jobs::load($this->company, $this->job)->customer_person_id);
     BlindFake::knows($this->job, 'zakázka z přípravy testu; složka ji ukáže, ale test ji nečte');
+    BlindFake::knows($this->person, 'zákazník zakázky z přípravy testu; složka ho ukáže, ale test ji nečte');
     $this->invoice = DocumentDrafts::create($this->company, job: $this->job);
     expect(CompanyActions::run($this->company, new IssueDocumentContent($this->invoice, lumpSum: PAYMENT_ANSWER_INVOICE))->ok())->toBeTrue();
     $this->number = CompanyContext::run($this->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->company, $this->invoice))->documentNumber);
 });
 
-/** Otázka Hlídače „Zaplatil?“ nad zakázkou; vrátí ID karty. */
-function paymentQuestion(Company $company, string $job): string
+/** Otázka Hlídače „Zaplatil?“ nad zakázkou nebo místností; vrátí ID karty. */
+function paymentQuestion(Company $company, string $subjectId, string $subjectType = 'job'): string
 {
-    $turn = Turns::finished($company, AssistantMode::Watcher, $job, 'job');
-    $card = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Novák má fakturu 12 400 Kč 3 dny po splatnosti. Zaplatil?', 'options' => ['zaplatil', 'nezaplatil']], $job, subjectType: 'job', turnId: $turn)));
+    $turn = Turns::finished($company, AssistantMode::Watcher, $subjectId, $subjectType);
+    $card = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Novák má fakturu 12 400 Kč 3 dny po splatnosti. Zaplatil?', 'options' => ['zaplatil', 'nezaplatil']], $subjectId, subjectType: $subjectType, turnId: $turn)));
     BlindFake::knows($card, 'karta, na kterou model v testu odkazuje, je vstup tahu jen přes podnět');
     Turns::drainEvents();
 
@@ -87,19 +101,25 @@ function paymentAnswer(Company $company, string $tradesman, string $card): void
     Turns::drainEvents();
 }
 
-/** Myslící tah nad zakázkou; odpovědi modelu v pořadí volání. @param list<Reply> $replies */
-function paymentThought(Company $company, string $job, array $replies): FakeModel
+/** Myslící tah nad zakázkou nebo místností; odpovědi modelu v pořadí volání. @param list<Reply> $replies */
+function paymentThought(Company $company, string $subjectId, array $replies, string $subjectType = 'job'): FakeModel
 {
     $model = FakeModel::swap($replies);
-    app(AssistantTurns::class)->run($company->id, 'job', $job, AssistantMode::Watcher);
+    app(AssistantTurns::class)->run($company->id, $subjectType, $subjectId, AssistantMode::Watcher);
     Turns::drainEvents();
 
     return $model;
 }
 
-function paymentOnAnswer(string $job, string $card, ?int $amount = null, string $id = 'call_pay'): Reply
+function paymentOnAnswer(?string $job, string $card, ?int $amount = null, string $id = 'call_pay', ?string $person = null): Reply
 {
-    return Reply::withToolCall(RecordPaymentOnAnswerTool::NAME, ['card_id' => $card, 'job_id' => "jobs/{$job}", 'document_number' => null, 'amount' => $amount], id: $id);
+    return Reply::withToolCall(RecordPaymentOnAnswerTool::NAME, ['card_id' => $card, 'job_id' => $job === null ? null : "jobs/{$job}", 'person_id' => $person === null ? null : "people/{$person}", 'document_number' => null, 'amount' => $amount], id: $id);
+}
+
+/** Podnět nad subjektem z události, která s odpovědí na kartu nesouvisí. */
+function paymentOtherCue(Company $company, string $subjectId, string $subjectType = 'job'): void
+{
+    CompanyActions::run($company, new RecordCue($subjectType, $subjectId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
 }
 
 /** @return list<array{id: string, subject_type: string, status: string, payload: array<string, mixed>}> */
@@ -126,18 +146,19 @@ function answerPayments(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('payments')->get()->all());
 }
 
-it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platby z odpovědi, bez souhlasu nic; po souhlasu platba za řemeslníka s časem odpovědi', function (?int $amount, string $rest, int $outstanding) {
-    $question = paymentQuestion($this->company, $this->job);
+it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platby z odpovědi, bez souhlasu nic; po souhlasu platba za řemeslníka s časem odpovědi', function (?int $amount, string $rest, int $outstanding, string $subjectType) {
+    $subjectId = $subjectType === 'job' ? $this->job : $this->room;
+    $question = paymentQuestion($this->company, $subjectId, $subjectType);
     $this->travel(5)->minutes();
     paymentAnswer($this->company, $this->tradesman, $question);
     $this->travel(10)->minutes();
 
-    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, $amount), ReplyTurns::silent()]);
+    $model = paymentThought($this->company, $subjectId, [paymentOnAnswer($this->job, $question, $amount), ReplyTurns::silent()], $subjectType);
     [$card] = paymentAnswerCards($this->company);
 
     expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['status'])->toBe('pending')
-        ->and($card['subject_type'])->toBe('job')
+        ->and($card['subject_type'])->toBe($subjectType)
         ->and($card['payload']['text'])->toEndWith("k dokladu {$this->number}? {$rest}")
         ->and($card['payload']['command']['input'])->toEqual(['document_id' => $this->invoice, 'amount' => $amount, 'told_at' => answeredAt($this->company, $question), 'message_id' => $question])
         ->and(answerPayments($this->company))->toBe([]);
@@ -150,8 +171,8 @@ it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platb
         ->and(CarbonImmutable::parse($payment->told_at)->utc()->toAtomString())->toBe(answeredAt($this->company, $question))
         ->and(CompanyContext::run($this->company->id, fn () => DocumentBilling::outstanding(DocumentDrafts::load($this->company, $this->invoice))))->toBe($outstanding);
 })->with([
-    'celé' => [null, 'Doklad tím bude uhrazený.', 0],
-    'jen 5 000' => [500000, 'Zbude zaplatit 7 400 Kč.', 740000],
+    'celé, otázka nad zakázkou' => [null, 'Doklad tím bude uhrazený.', 0, 'job'],
+    'jen 5 000, otázka nad místností zákazníka' => [500000, 'Zbude zaplatit 7 400 Kč.', 740000, 'room'],
 ]);
 
 it('„poslal 15 000“ při zbytku 12 400: karta nevznikne a výsledek radí zeptat se zpět', function () {
@@ -199,7 +220,7 @@ it('z téže odpovědi jiná částka, když karta platby už čeká: druhá nev
 
 it('otázka bez odpovědi: karta platby nevznikne, odmítne to třída rizika', function () {
     $question = paymentQuestion($this->company, $this->job);
-    CompanyActions::run($this->company, new RecordCue('job', $this->job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $this->company->timezone->localDate(now())));
+    paymentOtherCue($this->company, $this->job);
 
     $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question), ReplyTurns::silent()]);
 
@@ -207,6 +228,70 @@ it('otázka bez odpovědi: karta platby nevznikne, odmítne to třída rizika', 
     expect($error)->toBeTrue()
         ->and($text)->toContain('Zákazník tohle změnit nesmí')
         ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('odpověď nad jinou zakázkou téhož zákazníka: karta platby k téhle zakázce nevznikne', function () {
+    $other = Jobs::create($this->company, $this->person, 'Kuchyň Nováková');
+    $question = paymentQuestion($this->company, $other);
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $other, [paymentOnAnswer($this->job, $question), ReplyTurns::silent()]);
+
+    expect(paymentAnswerResult($model)[0])->toContain('Zákazník tohle změnit nesmí')
+        ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('odpověď, jejíž podnět vzal dřívější tah: další myšlení z jiného podnětu kartu platby nezaloží', function () {
+    $question = paymentQuestion($this->company, $this->job);
+    paymentAnswer($this->company, $this->tradesman, $question);
+    paymentThought($this->company, $this->job, [ReplyTurns::silent()]);
+    paymentOtherCue($this->company, $this->job);
+
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question), ReplyTurns::silent()]);
+
+    expect(paymentAnswerResult($model)[0])->toContain('Zákazník tohle změnit nesmí')
+        ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('faktura bez zakázky (na kontakt, ADR 0002): odpověď na otázku nad místností zákazníka dá kartu platby', function () {
+    PersonDocuments::move($this->company, $this->invoice, $this->person);
+    $question = paymentQuestion($this->company, $this->room, 'room');
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->room, [paymentOnAnswer(null, $question, person: $this->person), ReplyTurns::silent()], 'room');
+    [$card] = paymentAnswerCards($this->company);
+
+    expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
+        ->and($card['payload']['command']['input']['document_id'])->toBe($this->invoice);
+});
+
+it('faktura bez zakázky: odpověď nad místností jednoho zákazníka nedá kartu platby jinému zákazníkovi', function () {
+    $stranger = People::create($this->company, 'Petr Kučera', '777000111');
+    BlindFake::knows($stranger, 'jiný zákazník z přípravy testu');
+    $invoice = DocumentDrafts::create($this->company, job: DocumentDrafts::job($this->company));
+    PersonDocuments::move($this->company, $invoice, $stranger);
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice, lumpSum: PAYMENT_ANSWER_INVOICE))->ok())->toBeTrue();
+    $question = paymentQuestion($this->company, $this->room, 'room');
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->room, [paymentOnAnswer(null, $question, person: $stranger), ReplyTurns::silent()], 'room');
+
+    expect(paymentAnswerResult($model)[0])->toContain('Zákazník tohle změnit nesmí')
+        ->and(paymentAnswerCards($this->company))->toBe([]);
+});
+
+it('karta z myšlení čeká a řemeslník pak v rozhovoru řekne „poslal 5 000“: druhá karta nevznikne, Bára se zeptá na splátku', function () {
+    TradesmanTurns::install();
+    $question = paymentQuestion($this->company, $this->job);
+    paymentAnswer($this->company, $this->tradesman, $question);
+    paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 500000), ReplyTurns::silent()]);
+    $scene = new Appointments($this->company, $this->tradesman, $this->person, $this->job);
+
+    $model = TradesmanTurns::ask($scene, 'Novák poslal 5 000.', [Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 500000, 'another_instalment' => false], id: 'call_said'), Reply::withText('Platbu už máš ke schválení, je to další splátka?')]);
+    Turns::drainEvents();
+
+    expect(paymentAnswerResult($model))->toBe([sprintf(PendingPayments::ALREADY_PENDING, $this->number, SpokenAmount::of(500000)), true])
+        ->and(array_column(paymentAnswerCards($this->company), 'subject_type'))->toBe(['job']);
 });
 
 it('provedení bez karty nic nezapíše', function () {

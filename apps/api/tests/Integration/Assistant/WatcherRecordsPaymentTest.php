@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
+use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
@@ -25,21 +26,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
-use Tests\Support\Proposals;
-use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
-use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Documents\PersonDocuments;
-use Tests\Support\People;
 use Tests\Support\Jobs;
-use Tests\Support\Appointments;
+use Tests\Support\People;
+use Tests\Support\Proposals;
 
 /*
  * Zápis platby z odpovědi řemeslníka na otázku myšlení (#1520, story #1516 UC-1 krok 4a): „Zaplatil?“ → „jo, celé“.

@@ -20,11 +20,11 @@ use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Drawer\Records\People\PeopleRecordKind;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 

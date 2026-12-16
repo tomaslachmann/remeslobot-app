@@ -14,14 +14,10 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
-use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerBody;
-use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
-use App\Domain\Assistant\Modes\Tradesman\Answer\SilentAnswer;
+use App\Domain\Assistant\Modes\Tradesman\Answer\TradesmanFinish;
 use App\Domain\Assistant\Modes\Tradesman\ContactQuestions\ContactQuestionBrief;
-use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
-use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
@@ -30,13 +26,10 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
-use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
-use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
-use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -69,7 +62,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     public function __construct(
         private ConversationDelivery $delivery,
         private ConversationStream $stream,
-        private TurnThinking $thinking,
+        private TradesmanFinish $finishing,
         private TotalsCheck $totals,
         private ContactQuestionBrief $contactQuestions,
         private KnownSoFar $knownSoFar,
@@ -228,46 +221,16 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         return $outcome;
     }
 
-    /**
-     * Celá odpověď parťáka s přemýšlením a otázkou z tahu ({@see AnswerBody}, #1816) jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
-     * Odpověď, která neskončila řádně, nebo ticho bez bloku ({@see SilentAnswer}) jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
-     *
-     * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
-     * ve výsledku nástroje z tohoto tahu nebo ve slovech řemeslníka. Při nálezu vrátí odpověď Báře s výtkou; když ani
-     * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923),
-     * ji předá bez přemýšlení (mohlo by nést odhad částky; manažer k #923, varianta a). Po zaznamenané odpovědi
-     * označí otázky „soukromý i zákazník“, které tah dostal ({@see ContactQuestionBrief::raise()}, #1571).
-     */
+    /** Odpověď parťáka do rozhovoru řemeslníka ({@see TradesmanFinish::finish()}). */
     public function finish(TurnEnd $end): TurnFinish
     {
-        $turn = $end->turn;
-        $answer = app(AnswerBody::class);
-        $text = $answer->text($end);
-        $unfinished = UnfinishedReply::of($end->reply) ?? (app(SilentAnswer::class)->is($end, $text) ? UnfinishedReply::silent() : null);
-
-        if ($unfinished !== null) {
-            return $unfinished;
-        }
-        if ($text === '') {
-            $this->keepThinkingOnLastBlock($turn);
-
-            return TurnFinish::done();
-        }
-        $sent = app(AnswerCheck::class)->sent($end, $answer, $text);
-
-        if ($sent instanceof TurnFinish) {
-            return $sent;
-        }
-        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $answer->of($end, $text, $sent));
-        $this->contactQuestions->raise($turn);
-
-        return TurnFinish::done();
+        return $this->finishing->finish($end);
     }
 
     /** Tah, který skončil zálohou (třeba na pojistce kol), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */
     public function afterFallback(AssistantTurn $turn): void
     {
-        $this->keepThinkingOnLastBlock($turn);
+        $this->finishing->keepThinkingOnLastBlock($turn);
     }
 
     /** Invariant §1.3: zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
@@ -282,17 +245,4 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     }
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
-
-    /**
-     * Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. Tah, který
-     * sečetl peníze, ho nepřikládá nikam, stejně jako k odpovědi ({@see finish()}): mohla by v něm být částka.
-     */
-    private function keepThinkingOnLastBlock(AssistantTurn $turn): void
-    {
-        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
-
-        if ($thinking !== null) {
-            $this->delivery->attachThinking($turn, BlockKind::NAME, $thinking);
-        }
-    }
 }

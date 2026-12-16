@@ -6,7 +6,7 @@ use App\Domain\Rooms\Channels\OutgoingMessage;
 
 /**
  * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, předmět,
- * text zprávy a reference pokusu, podle které se páruje událost poskytovatele (#1594).
+ * text zprávy, reference pokusu, podle které se páruje událost poskytovatele (#1594), a přílohy (#2036).
  *
  * TODO(#242): vlákno (Message-ID příchozího e-mailu, Reply-To).
  */
@@ -21,5 +21,7 @@ final readonly class EmailMessage
         public string $text,
         /** Reference pokusu odchozí zprávy ({@see OutgoingMessage::$reference}). */
         public string $reference,
+        /** @var list<EmailAttachment> přílohy (PDF nabídky, #2036); bez přílohy prázdné */
+        public array $attachments = [],
     ) {}
 }

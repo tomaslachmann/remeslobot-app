@@ -3,13 +3,15 @@
 namespace App\Domain\Email\Drivers\Fake;
 
 use App\Domain\Email\Drivers\EmailDriver;
+use App\Domain\Email\EmailAttachment;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Rooms\Channels\DispatchResult;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * E-mail nikam neposílá: zprávu si pamatuje pro testy a lokálně ji zapíše do logu, ať jde při vývoji přečíst.
+ * E-mail nikam neposílá: zprávu si pamatuje pro testy a lokálně ji zapíše do logu (u přílohy jméno a velikost, ne obsah),
+ * ať jde při vývoji přečíst.
  * Mimo prostředí `local` do logu nepíše nic. Každou zprávu „přijme“ pod vlastním ID, jako by ji přijal poskytovatel.
  * Posílá ze smyšlené adresy ({@see self::ADDRESS}), která nikdy neodejde ven.
  */
@@ -31,7 +33,8 @@ final class FakeEmailSender implements EmailDriver
         $this->sent[] = $message;
 
         if (app()->environment('local')) {
-            Log::info("Fake e-mail pro {$message->to} (z {$message->from}): {$message->text}");
+            $attached = implode(', ', array_map(fn (EmailAttachment $file): string => "{$file->fileName} (".strlen($file->content).' B)', $message->attachments));
+            Log::info("Fake e-mail pro {$message->to} (z {$message->from}): {$message->text}".($attached === '' ? '' : " [příloha: {$attached}]"));
         }
 
         return DispatchResult::sent($this->name(), (string) Str::uuid7());

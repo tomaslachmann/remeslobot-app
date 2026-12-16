@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
@@ -191,6 +192,7 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Návrh řešení srážky `propose_collision_resolution` (#352) smí taky: založí jen kartu řemeslníkovi, zákazníkovi nic.
     // Stažení vlastní karty `withdraw_own_proposal` (#1171) smí taky: věta jde řemeslníkovi, zákazníkovi nic.
     // Stav zakázky z odpovědi řemeslníka `change_job_status_on_answer` (#1914) smí taky: zákazníkovi nic nejde.
+    // Karta platby z odpovědi řemeslníka `record_payment_on_answer` (#1520) smí taky: jen karta řemeslníkovi, zákazníkovi nic.
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
     // Jiné volné časy `alternative_slots` (#231 část 4) smí taky: jen čte kalendář, zákazníkovi nic nejde.
     // Drobnost `remember` s původem observed (#1221) smí taky: zákazník ji nikdy neslyší, zákazníkovi nic nejde.
@@ -200,7 +202,7 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
         DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME, AlternativeSlotsTool::NAME, ProposeRuleTool::NAME,
-        ChangeJobStatusOnAnswerTool::NAME,
+        ChangeJobStatusOnAnswerTool::NAME, RecordPaymentOnAnswerTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

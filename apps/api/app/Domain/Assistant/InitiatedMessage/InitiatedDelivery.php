@@ -17,12 +17,13 @@ use Illuminate\Support\Facades\Log;
 /**
  * Předání zprávy, kterou Bára zákazníkovi zahajuje sama, odchozím zprávám (ADR 0044, #1997): šablona z kódu s tvrzeními,
  * která ověřil nástroj (`send_customer_template`, #227), nebo vlastní text, který prošel kontrolou tvrzení
- * (`write_customer`, #1281). Místnost dostane výslovně od volajícího režimu (Hlídač ji bere ze složky subjektu,
- * `WatcherDelivery`); tady se o ní nerozhoduje.
+ * (`write_customer`, #1281). Místnost i původ dostane výslovně od volajícího režimu (Hlídač bere místnost ze složky subjektu,
+ * `WatcherDelivery`, řemeslník z výsledku volání); tady se o nich nerozhoduje.
  *
- * Zprávu parťák zahajuje sám, proto jde s původem `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv denně,
- * tichými hodinami, zdí a zákazem kontaktu a přidají oznámení AI (#36). Obojí ověřil nástroj a jde mimo bránu se stropem
- * verdiktu nastaveným výslovně ({@see VerdictCeiling::explicit()}), stejně jako v režimu zákazník. Klíč šablony je
+ * Zprávu, kterou parťák zahajuje sám (Hlídač), nese původ `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv
+ * denně, tichými hodinami, zdí a zákazem kontaktu. Zpráva na výslovný pokyn řemeslníka nese původ `tradesman` a odejde hned
+ * (#1997, zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Oznámení AI přidají odchozí zprávy oběma
+ * (#36). Obojí ověřil nástroj a jde mimo bránu se stropem verdiktu nastaveným výslovně ({@see VerdictCeiling::explicit()}), stejně jako v režimu zákazník. Klíč šablony je
  * odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see ToolOutcome::$templateKey}),
  * klíč vlastního textu je klíč volání; po pádu tahu se nic neposílá podruhé. Zpráva jde jako zahajovaná (`initiated()`):
  * do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení, a není odpovědí tahu
@@ -37,10 +38,12 @@ final readonly class InitiatedDelivery
     public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private PersonContact $contact) {}
 
     /**
-     * Pošle šablonu nebo vlastní text z výsledku `$outcome` do místnosti `$room`; výsledek bez nich vrátí beze změny.
-     * Odmítnutí odchozími zprávami je chyba volání: zpráva pod klíčem nevznikne a model se může ozvat řemeslníkovi.
+     * Pošle šablonu nebo vlastní text z výsledku `$outcome` do místnosti `$room` s původem `$origin`; výsledek bez nich
+     * vrátí beze změny.
+     * Odmítnutí odchozími zprávami je chyba volání s textem `$notSent` (`%s` je jejich důvod): zpráva pod klíčem nevznikne
+     * a model se může ozvat řemeslníkovi. Text dodá volající podle toho, s kým Bára v tahu mluví.
      */
-    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome): ToolOutcome
+    public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant, string $notSent = self::NOT_SENT): ToolOutcome
     {
         $reply = $outcome->reply;
         if ($outcome->template === null && $reply === null) {
@@ -50,13 +53,13 @@ final readonly class InitiatedDelivery
             ? [$reply->initiated(), $callKey]
             : [$this->templates->render((string) $outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
         $first = CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, InitiatedBy::Assistant, $key, via: $first, reachableOnly: $first !== null);
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, via: $first, reachableOnly: $first !== null);
 
         if ($result->ok()) {
             return $outcome;
         }
-        Log::warning('Odchozí zprávy odmítly zprávu z myšlení.', ['turn_id' => $turn->id, 'template' => $outcome->template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        Log::warning('Odchozí zprávy odmítly zprávu, kterou Bára zahajuje.', ['turn_id' => $turn->id, 'template' => $outcome->template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
-        return ToolOutcome::error(sprintf(self::NOT_SENT, (string) $result->reason));
+        return ToolOutcome::error(sprintf($notSent, (string) $result->reason));
     }
 }

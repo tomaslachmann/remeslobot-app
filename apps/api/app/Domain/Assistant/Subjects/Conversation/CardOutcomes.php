@@ -11,6 +11,7 @@ use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalWording;
+use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
@@ -25,7 +26,8 @@ use Carbon\CarbonImmutable;
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
  * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
  * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
- * chtěl, říká jen druh návrhu; poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
+ * chtěl, říká jen druh návrhu; proč byla karta stažená, říkají fakta modulu důvodu stažení ({@see WithdrawalReasons},
+ * třeba nahrazená jeho úpravou na kartě, #2055); poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
@@ -43,7 +45,7 @@ final readonly class CardOutcomes
     /** Neodpověděl on: kartu podle dohody o samostatnosti vyřídila Bára sama ({@see Answer::byAgreement()}, #1613 část C). */
     public const string VIA_AGREEMENT = 'agreement';
 
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards, private WithdrawalReasons $withdrawals) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -83,6 +85,7 @@ final readonly class CardOutcomes
                 ], fn (mixed $value) => $value !== null),
                 'customer_message' => $customerMessage?->forModel(),
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
+                ...$this->withdrawals->factsOf($proposal),
             ], fn (mixed $value) => $value !== null && $value !== []);
         }
 

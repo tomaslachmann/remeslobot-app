@@ -84,6 +84,7 @@ use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
@@ -230,6 +231,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ListCalendarEntriesTool::class,
             CancelCalendarEntryTool::class,
             RecordPaymentTool::class,
+            RecordPaymentOnAnswerTool::class,
             ReversePaymentTool::class,
             ReadReceiptTool::class,
             ClarifyCostTool::class,

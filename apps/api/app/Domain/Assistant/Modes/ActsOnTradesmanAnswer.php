@@ -17,7 +17,8 @@ interface ActsOnTradesmanAnswer extends TurnMode
     /**
      * Za koho jedná volání tahu `$turn`, které navazuje na odpověď na kartu `$cardId` a jedná nad zakázkou `$jobId`:
      * parťák za člena, který odpověděl, když to kód ověří, jinak `null` (volání jedná za {@see TurnMode::actor()}).
-     * Členství neověřuje, to udělá `Actions::run` (`not_a_member`).
+     * Bez zakázky (`$jobId` prázdné) jedná nad zákazníkem `$personId`, doklad bez zakázky (#1520). Členství neověřuje,
+     * to udělá `Actions::run` (`not_a_member`).
      */
-    public function answerActor(AssistantTurn $turn, string $cardId, string $jobId): ?Actor;
+    public function answerActor(AssistantTurn $turn, string $cardId, string $jobId, ?string $personId = null): ?Actor;
 }

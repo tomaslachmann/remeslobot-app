@@ -87,6 +87,8 @@ use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendReminde
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Proposals\Withdrawals\CardEdit\CardEditWithdrawal;
+use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -131,6 +133,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         // Úprava položek z karty (#1490); modul nabídky přibude s #1536.
         $this->app->tag([InvoiceCardLines::class], CardLineEditors::TAG);
+        // Důvody stažení karty, které Bára má v rozhovoru (#2055).
+        $this->app->tag([CardEditWithdrawal::class], WithdrawalReasons::TAG);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
@@ -139,6 +143,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         QuestionContents::bind($this->app, self::QUESTION_CONTENTS);
         ReplyContents::bind($this->app, self::REPLY_CONTENTS);
         CardLineEditors::bind($this->app, CardLineEditors::TAG);
+        WithdrawalReasons::bind($this->app, WithdrawalReasons::TAG);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 

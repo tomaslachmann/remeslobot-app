@@ -1,6 +1,7 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
+import type { CardLine, RevisedCard } from './lines/cardLines';
 import type { OpenProposal, ProposalTarget } from './proposalModule';
 import { signedAnswer, type Signing } from './signature/signedAnswer';
 
@@ -9,6 +10,8 @@ export type ProposalSource = {
   /** Návrhy, které čekají na rozhodnutí, od nejstaršího. */
   readonly open: () => Promise<readonly OpenProposal[]>;
   readonly target: (proposal: OpenProposal) => ProposalTarget;
+  /** Přepsané položky karty (#1490): všechny položky v pořadí karty s verzí konceptu z karty; neúspěch (i konflikt 409) vyhodí `Rejection`. */
+  readonly reviseLines: (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[], key: IdempotencyHeader) => Promise<RevisedCard>;
 };
 
 /** Klíč výpisu návrhů v cache. Nese i uživatele: telefon může střídat účty. */
@@ -31,5 +34,7 @@ export function apiProposalSource(api: ApiClient, companyId: string, signing: Si
         confirmCancel: (key) => answer(api.POST('/companies/{company}/proposals/{proposal}/confirm-cancel', { params: { path, header: key } })),
       };
     },
+    reviseLines: (proposal, expectedVersion, lines, key) =>
+      answer(api.PUT('/companies/{company}/proposals/{proposal}/lines', { params: { path: { company: companyId, proposal: proposal.id }, header: key }, body: { expected_version: expectedVersion, lines: [...lines] } })),
   };
 }

@@ -20,6 +20,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Support\Tenancy\UserContext;
+use Closure;
 
 /**
  * Z volání `record_payment` ověřený vstup platby (#52 část B): doklad k úhradě zakázky, nebo zákazníka i bez zakázky
@@ -32,6 +33,15 @@ use App\Support\Tenancy\UserContext;
 final class PaymentTarget
 {
     public const string NOT_RECORDED = 'Platba se nezapsala: ';
+
+    /** Pole schématu, která čte {@see self::said()}; sdílí je zápis platby v rozhovoru i z odpovědi na otázku myšlení (#1520). */
+    public const string JOB_FIELD = '"job_id":{"type":["string","null"],"description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu); null, když doklad zakázku nemá."}';
+
+    public const string PERSON_FIELD = '"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho doklady. Jinak null."}';
+
+    public const string DOCUMENT_NUMBER_FIELD = '"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když je víc dokladů k úhradě; jinak null."}';
+
+    public const string AMOUNT_FIELD = '"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
@@ -62,8 +72,28 @@ final class PaymentTarget
 
     private const string SETTLED = 'Doklad je uhrazený.';
 
-    /** @return PaymentInput|ToolOutcome */
+    /**
+     * Platba ze zprávy řemeslníka, na kterou tah odpovídá: okamžik i klíč platby jsou z ní.
+     *
+     * @return PaymentInput|ToolOutcome
+     */
     public static function input(ToolCall $call, ToolRun $run): array|ToolOutcome
+    {
+        return self::said($call, $run, function () use ($run): array {
+            $message = self::message($run);
+
+            return ['told_at' => $message->created_at->utc()->toAtomString(), 'message_id' => $message->id];
+        });
+    }
+
+    /**
+     * Platba z místa, kde to řemeslník řekl (`$said`: kdy a ID zprávy nebo jeho odpovědi na kartu, #1520); totéž
+     * ověření dokladu a částky pro rozhovor i odpověď na otázku myšlení.
+     *
+     * @param  Closure(): array{told_at: string, message_id: string}  $said
+     * @return PaymentInput|ToolOutcome
+     */
+    public static function said(ToolCall $call, ToolRun $run, Closure $said): array|ToolOutcome
     {
         // Finance jen majitel (zakladatel 9. 11. 2026): člen nedostane kartu ani radu s částkou nebo čísly dokladů.
         if (! CompanyRoles::ownerActs($run->actor())) {
@@ -83,14 +113,8 @@ final class PaymentTarget
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::refusal($rejection));
         }
-        $message = self::message($run);
 
-        return [
-            'document_id' => $document->id,
-            'amount' => is_int($amount) ? $amount : null,
-            'told_at' => $message->created_at->utc()->toAtomString(),
-            'message_id' => $message->id,
-        ];
+        return ['document_id' => $document->id, 'amount' => is_int($amount) ? $amount : null, ...$said()];
     }
 
     /** Rada modelu k odmítnutí platby. */

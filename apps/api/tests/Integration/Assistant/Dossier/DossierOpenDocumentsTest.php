@@ -147,7 +147,9 @@ it('plně dobropisovaná faktura, koncept ani dobropis ve složce nejsou', funct
     expect($credit->ok())->toBeTrue((string) $credit->reason);
     DocumentDrafts::create($this->company, job: $this->job);
 
-    expect(Dossiers::of($this->company, CueSubject::JOB, $this->job, Appointments::at('2026-11-22 08:00'))['open_items'])->not->toHaveKey(DocumentItems::NAME)
+    // I v okně složky po dobropisu (#1524): nulový zbytek není přeplatek.
+    expect(Dossiers::of($this->company, CueSubject::JOB, $this->job, Appointments::at('2026-11-14 08:00'))['open_items'])->not->toHaveKey(DocumentItems::NAME)
+        ->and(Dossiers::of($this->company, CueSubject::JOB, $this->job, Appointments::at('2026-11-22 08:00'))['open_items'])->not->toHaveKey(DocumentItems::NAME)
         ->and(Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id, Appointments::at('2026-11-22 08:00'))['open_items'])->not->toHaveKey(DocumentItems::NAME);
 });
 

@@ -58,12 +58,12 @@ final readonly class DocumentOverpayments
     }
 
     /**
-     * Uhrazený doklad se záporným zbytkem: zaplaceno a pak dobropisováno.
+     * Záporný zbytek: zaplaceno a pak dobropisováno (takový doklad je vždy uhrazený, {@see DocumentBilling}).
      *
      * @param  array{state: BillingState, outstanding: int}  $balance
      */
     private static function overpaid(array $balance): bool
     {
-        return $balance['state'] === BillingState::Paid && $balance['outstanding'] < 0;
+        return $balance['outstanding'] < 0;
     }
 }

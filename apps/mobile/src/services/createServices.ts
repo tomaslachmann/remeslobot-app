@@ -12,6 +12,8 @@ import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
 import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
 import { DeviceIdentity } from '@/device/DeviceIdentity';
 import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
+import type { LinkSharer } from '@/documents/share/LinkSharer';
+import { nativeLinkSharer } from '@/documents/share/nativeLinkSharer';
 import { nativePdfViewer } from '@/documents/pdf/viewer/nativePdfViewer';
 import type { PdfViewer } from '@/documents/pdf/viewer/PdfViewer';
 import { Session } from '@/session/Session';
@@ -40,6 +42,8 @@ export type Services = {
   openConversationSocket: OpenConversationSocket;
   /** Systémový náhled nebo sdílení PDF dokladu z dočasného souboru (#1508). */
   pdfViewer: PdfViewer;
+  /** Systémové sdílení odkazu do portálu u dokladu (#2038). */
+  linkSharer: LinkSharer;
 };
 
 /**
@@ -80,5 +84,6 @@ export function createServices(): Services {
       open: openNativeSocket,
     }),
     pdfViewer: nativePdfViewer,
+    linkSharer: nativeLinkSharer,
   };
 }

@@ -35,6 +35,9 @@ final class QuoteJobStatus
     /**
      * Posune zamčenou zakázku `$job` na `$status`, když to automatický přechod dovolí; jinak ji nechá být.
      *
+     * TODO(#2050): odeslání i přijetí nabídky u ztracené nebo zrušené zakázky ji otevře (rozhodnutí zakladatele 13. 12.);
+     * dnes zakázka zůstane uzavřená a stráž podnětů přijetí u ní zahodí.
+     *
      * @throws Rejection
      */
     public static function advance(ActionContext $context, Job $job, JobStatus $status): void

@@ -5,9 +5,7 @@ namespace App\Domain\Assistant\InitiatedMessage;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -18,8 +16,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Předání zprávy, kterou Bára zákazníkovi zahajuje sama, odchozím zprávám (ADR 0044, #1997): šablona z kódu s tvrzeními,
- * která ověřil nástroj ({@see SendCustomerTemplateTool}, #227), nebo vlastní text, který prošel kontrolou tvrzení
- * ({@see WriteCustomerTool}, #1281). Místnost dostane výslovně od volajícího režimu (Hlídač ji bere ze složky subjektu,
+ * která ověřil nástroj (`send_customer_template`, #227), nebo vlastní text, který prošel kontrolou tvrzení
+ * (`write_customer`, #1281). Místnost dostane výslovně od volajícího režimu (Hlídač ji bere ze složky subjektu,
  * `WatcherDelivery`); tady se o ní nerozhoduje.
  *
  * Zprávu parťák zahajuje sám, proto jde s původem `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv denně,

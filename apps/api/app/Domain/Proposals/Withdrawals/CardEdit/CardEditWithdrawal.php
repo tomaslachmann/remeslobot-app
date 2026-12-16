@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Withdrawals\CardEdit;
 
+use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReason;
@@ -23,14 +24,15 @@ final readonly class CardEditWithdrawal implements WithdrawalReason
     }
 
     /**
-     * Uložený důvod stažení karty upravené řemeslníkem `$userId`; `$blockers` brání nové kartě.
+     * Důvod stažení karty upravené řemeslníkem; `$blockers` brání nové kartě. Za koho, doplní akce z aktéra
+     * ({@see ReplaceEditedCard}).
      *
      * @param  list<array{code: string, reason: string}>  $blockers
-     * @return array{reason: string, for: string, facts: array<string, mixed>}
+     * @return array{reason: string, facts: array<string, mixed>}
      */
-    public static function by(string $userId, array $blockers): array
+    public static function of(array $blockers): array
     {
-        return ['reason' => self::NAME, 'for' => strtolower($userId), 'facts' => $blockers === [] ? [] : ['blockers' => $blockers]];
+        return ['reason' => self::NAME, 'facts' => $blockers === [] ? [] : ['blockers' => $blockers]];
     }
 
     public function facts(Proposal $card, array $facts): array

@@ -17,8 +17,7 @@ use App\Domain\Units\Unit;
  *
  * Pravidla převodu podle položek z věty (`SaidInvoiceLines`): přepsaná cena nebo jednotka položky z ceníku je řečená
  * cena (`said`); jiná jednotka je jiná položka, takže odkaz do ceníku odpadne. Sazba z karty je sazba, kterou řemeslník
- * viděl a poslal: i stejný kód jako odhad je jeho potvrzení, takže odhad po úpravě na kartě odpadne (review mobilního
- * PR #2054: předvybranou odhadnutou sazbu jinak potvrdit nejde).
+ * viděl a poslal: odhad zůstane, jen když se sazba nezměnila a odhadem byla.
  */
 final class EditedInvoiceLines
 {
@@ -70,7 +69,7 @@ final class EditedInvoiceLines
             $edit['vat_code'],
             $origin,
             $sameUnit ? $stored->priceListItemId : null,
-            false,
+            $stored->vatEstimated && $edit['vat_code'] === $stored->vatCode,
         );
     }
 }

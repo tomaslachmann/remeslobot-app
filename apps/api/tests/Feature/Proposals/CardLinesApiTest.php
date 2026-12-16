@@ -35,7 +35,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | Bára mezitím položku přidala (zastaralá verze, jiný počet položek) | 409 `conflict`, ne `lines_count_changed` |
  * | dvě úpravy nad stejnou verzí s různými klíči | druhá 409, druhá nová karta nevznikne |
  * | stejný klíč, jiné položky | 422 `idempotency_key_reused`, platí první úprava |
- * | plátce DPH: u položky s odhadem sazby jiná sazba / stejný kód jako odhad (potvrzení) | 200; částka s DPH, odhad sazby odpadne |
+ * | plátce DPH: přepsaná cena a sazba u položky s odhadem sazby | 200; částka s DPH, odhad sazby odpadne |
  * | podpis staré karty na nové kartě | 422 `payload_changed`; odpověď na starou kartu `already_decided` |
  * | založení nové karty selže | odmítnutí, zápis položek i stažení staré karty se vrátí |
  * | sazba, kterou firma nesmí použít (neplátce se sazbou) | 422 `vat_code_not_applicable`, nic se nezmění |
@@ -221,22 +221,19 @@ it('stejný klíč s jinými položkami: 422 idempotency_key_reused a platí prv
         ->and(Proposals::load($this->company, $first)->status)->toBe(ProposalStatus::Pending);
 });
 
-it('plátce DPH: částka nové karty s DPH a sazba z karty odhad potvrdí, i stejný kód', function (int $price, string $vat, int $payable, int $rate) {
+it('plátce DPH: částka nové karty s DPH a odhad sazby po přepsání sazby odpadne', function () {
     DraftRevisions::payer($this->company);
     Issuing::draft($this->company, [Issuing::freeRow(vatCode: 'standard', estimated: true)], $this->draft);
     $old = ($this->card)();
     $version = DocumentDrafts::load($this->company, $this->draft)->version;
 
-    $response = cardLinesRequest($this, $old, $version, ($this->lines)($price, $vat))->assertOk();
+    $response = cardLinesRequest($this, $old, $version, ($this->lines)(150000, 'reduced'))->assertOk();
     $input = Proposals::load($this->company, (string) $response->json('proposal_id'))->payload['command']['input'];
     $line = $input['preview']['lines'][0];
 
-    expect([$response->json('version'), $response->json('blockers')])->toBe([$version + 1, []])
-        ->and([$input['payable'], $line['vat_code'], $line['vat_rate_bp'], $line['vat_estimated']])->toBe([$payable, $vat, $rate, false]);
-})->with([
-    'přepsaná cena a jiná sazba' => [150000, 'reduced', 336000, 1200],
-    'jen ťuknutí na stejnou sazbu (review #2054)' => [140000, 'standard', 338800, 2100],
-]);
+    expect($response->json('blockers'))->toBe([])
+        ->and([$input['payable'], $line['vat_code'], $line['vat_rate_bp'], $line['vat_estimated']])->toBe([336000, 'reduced', 1200, false]);
+});
 
 it('podpis staré karty na nové kartě neprojde a odpověď na starou kartu je already_decided', function () {
     $old = ($this->card)();

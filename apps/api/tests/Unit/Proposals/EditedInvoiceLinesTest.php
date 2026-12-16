@@ -13,7 +13,7 @@ use App\Domain\Units\Unit;
  * | položka z ceníku, jiné množství | původ `price_list` i odkaz zůstanou |
  * | položka z ceníku, jiná cena | řečená cena (`said`), odkaz zůstane |
  * | položka z ceníku, jiná jednotka | řečená cena bez odkazu (jiná jednotka je jiná položka) |
- * | odhad sazby, stejný kód / jiná sazba | potvrzení: odhad odpadne a úprava je změna / odhad odpadne |
+ * | odhad sazby, sazba beze změny / jiná sazba | odhad zůstane / odpadne |
  * | jiný počet položek | `lines_count_changed` |
  * | stejné hodnoty / jiný název | beze změny / změna |
  */
@@ -44,14 +44,14 @@ it('převede hodnoty z karty a podrží původ a odkaz do ceníku podle toho, co
     'jiná jednotka' => [['unit' => 'lump_sum'], ['said', null, Unit::LumpSum, 35000, '20']],
 ]);
 
-it('sazba z karty potvrdí odhad, i stejný kód: odhad odpadne a úprava je změna (review #2054)', function (?string $vat) {
+it('odhad sazby zůstane jen u nezměněné sazby', function (?string $vat, bool $estimated) {
     $stored = new DraftLine('baterie', '2', Unit::Piece, 140000, 'standard', 'said', null, true);
-    $edited = EditedInvoiceLines::of([$stored], [['name' => 'baterie', 'quantity' => '2', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => $vat]]);
+    $line = EditedInvoiceLines::of([$stored], [['name' => 'baterie', 'quantity' => '2', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => $vat]])[0];
 
-    expect([$edited[0]->vatCode, $edited[0]->vatEstimated, EditedInvoiceLines::changes([$stored], $edited)])->toBe([$vat, false, true]);
+    expect([$line->vatCode, $line->vatEstimated])->toBe([$vat, $estimated]);
 })->with([
-    'stejný kód jako odhad' => ['standard'],
-    'jiná sazba' => ['reduced'],
+    'stejná sazba' => ['standard', true],
+    'jiná sazba' => ['reduced', false],
 ]);
 
 it('jiný počet položek odmítne', function () {

@@ -80,7 +80,7 @@ final readonly class InvoiceCardLines implements CardLineEditor
         /** @var list<array{code: string, reason: string}> $blockers */
         $blockers = $next['preview']['blockers'] ?? [];
         // Stažení nese důvod: Bára dostane záznam o úpravě v rozhovoru řemeslníka (#2055), nová karta odkaz na starou.
-        $withdrawal = CardEditWithdrawal::by((string) $tradesman->id, $blockers);
+        $withdrawal = CardEditWithdrawal::of($blockers);
         if ($blockers !== []) {
             self::assertOk($this->actions->run($assistant, new ReplaceEditedCard($card->id, $withdrawal), "{$idempotencyKey}:withdraws:{$card->id}"));
 

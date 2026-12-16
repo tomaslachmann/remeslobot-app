@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, které nabídky zakázky odešly a jejich poslední odeslané verze (#274), použití položek ceníku v odeslaných nabídkách (#1553) a poslední
+ * zákazník, které nabídky na něj čekají (#1533), které nabídky zakázky odešly a jejich poslední odeslané verze (#274), použití položek ceníku v odeslaných nabídkách (#1553) a poslední
  * odeslaná verze nabídky (#634). Seznamy vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()`
  * volajícího (RLS).
  */
@@ -108,15 +108,61 @@ final class SentQuotes
         ], $rows);
     }
 
+    /**
+     * Nabídky čekající na zákazníka (stav `sent`) s poslední odeslanou verzí, od nejstaršího odeslání, nejvýš `$limit`;
+     * jen zakázek `$jobIds`, nebo celé firmy (`null`). Přijatá, odmítnutá ani stažená nabídka mezi nimi není (#1533).
+     *
+     * @param  list<string>|null  $jobIds
+     * @return list<array{id: string, job_id: string, revision_id: string, number: int, sent_at: CarbonImmutable, valid_until: LocalDate|null, totals: array<string, mixed>, currency: string}>
+     */
+    public static function awaiting(?array $jobIds, int $limit): array
+    {
+        if ($jobIds === [] || $limit <= 0) {
+            return [];
+        }
+        $query = self::sentRevisionOf(Quote::query()->where('quotes.state', Quote::SENT))
+            ->when($jobIds !== null, fn (Builder $query) => $query->whereIn('quotes.job_id', $jobIds ?? []));
+        /** @var list<object{id: string, job_id: string, revision_id: string, number: int, sent_at: string, valid_until: string|null, totals: string, currency: string}> $rows */
+        $rows = $query->reorder()->orderBy('sent.sent_at')->orderBy('quotes.id')->limit($limit)->toBase()
+            ->get(['quotes.id', 'quotes.job_id', 'sent.id as revision_id', 'sent.revision_no as number', 'sent.sent_at', 'sent.valid_until', 'sent.totals', 'sent.currency'])->all();
+
+        return array_map(function (object $row): array {
+            /** @var array<string, mixed> $totals snímek součtů verze */
+            $totals = json_decode($row->totals, true, flags: JSON_THROW_ON_ERROR);
+
+            return [
+                'id' => $row->id,
+                'job_id' => $row->job_id,
+                'revision_id' => $row->revision_id,
+                'number' => $row->number,
+                'sent_at' => CarbonImmutable::parse($row->sent_at),
+                'valid_until' => $row->valid_until === null ? null : LocalDate::fromString($row->valid_until),
+                'totals' => $totals,
+                'currency' => $row->currency,
+            ];
+        }, $rows);
+    }
+
     /** @return Builder<Quote> */
     private static function withSentRevision(string $jobId): Builder
     {
-        $revision = self::sentRevisions()->select('revision_no', 'valid_until')
+        return self::sentRevisionOf(Quote::query()->where('job_id', $jobId));
+    }
+
+    /**
+     * Nabídky z `$quotes`, které už odešly, s poslední odeslanou verzí jako `sent`, od nejstarší nabídky.
+     *
+     * @param  Builder<Quote>  $quotes
+     * @return Builder<Quote>
+     */
+    private static function sentRevisionOf(Builder $quotes): Builder
+    {
+        $revision = self::sentRevisions()->select('id', 'revision_no', 'valid_until', 'sent_at', 'totals', 'currency')
             ->whereColumn('quote_revisions.company_id', 'quotes.company_id')
             ->whereColumn('quote_revisions.quote_id', 'quotes.id')
             ->orderByDesc('revision_no')->limit(1);
 
-        return Quote::query()->where('job_id', $jobId)->joinLateral($revision, 'sent')
+        return $quotes->joinLateral($revision, 'sent')
             ->orderBy('quotes.created_at')->orderBy('quotes.id');
     }
 

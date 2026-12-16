@@ -20,8 +20,8 @@ use LogicException;
  * a aktérem je ten, kdo zakázku uzavřel. Zařazený odkaz na nabídku, který ještě neodešel, stáhne. Znovuotevření zakázky
  * nabídky nevrací: řemeslník může poslat novou verzi.
  *
- * TODO(#1533): podnět z `quote.declined` musí číst aktéra (zákazník přes odkaz, nebo ten, kdo zakázku uzavřel), jinak
- * Bára řekne, že nabídku odmítl zákazník.
+ * `quote.declined` je podnět myšlení (#1533) a složka u něj ukazuje aktéra (`quote_changes`, `by`), takže Bára pozná,
+ * že nabídku neodmítl zákazník, ale řemeslník zakázku uzavřel.
  */
 final class DeclineQuotesOfLostJob implements JobStatusFollower
 {

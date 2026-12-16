@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Outgoing\Initiated;
+namespace App\Domain\Assistant\InitiatedMessage;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;

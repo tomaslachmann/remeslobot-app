@@ -18,7 +18,7 @@ use App\Domain\Proposals\TurnKey;
 
 /**
  * Konec tahu v režimu řemeslník ({@see TradesmanMode::finish()}, {@see TradesmanMode::afterFallback()}): co z odpovědi
- * parťáka dostane řemeslník do rozhovoru a kam patří přemýšlení. Vytaženo z modulu režimu (#1997 díl 2a), chování beze změny.
+ * parťáka dostane řemeslník do rozhovoru a kam patří přemýšlení.
  */
 final readonly class TradesmanFinish
 {

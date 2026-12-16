@@ -4,8 +4,8 @@ namespace App\Domain\Assistant\Modes\Watcher;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\Internal\TurnStop;
-use App\Domain\Assistant\Outgoing\Initiated\InitiatedDelivery;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;

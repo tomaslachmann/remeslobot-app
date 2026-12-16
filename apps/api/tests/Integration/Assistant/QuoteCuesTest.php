@@ -74,7 +74,7 @@ use Tests\Support\Rules;
  * | složka člověka | nabídky jeho otevřených zakázek |
  * | zrušená zakázka bez dokladů | její čekající nabídka není ani ve složce firmy |
  * | zákazník přijal nabídku, která čekala u zrušené zakázky | zakázka se otevře na domluveno (#2050), stráž podnět nezahodí, Bára to řekne řemeslníkovi |
- * | nová nabídka u ztracené zakázky | zakázka se otevře na nabídnuto (#2050), nabídka je ve složce firmy a podnět projde |
+ * | nová nabídka u ztracené zakázky, zákazník ji přijal | zakázka se otevře na nabídnuto, pak domluveno (#2050); nabídka byla ve složce firmy, podnět přijetí projde a Bára to řekne řemeslníkovi |
  */
 
 uses(CleanDatabase::class);
@@ -303,7 +303,7 @@ it('zákazník přijal nabídku, která čekala u zrušené zakázky: zakázka s
         ->and($cues)->not->toContain(CueStatus::Dropped);
 });
 
-it('nová nabídka u ztracené zakázky: zakázka se otevře na nabídnuto, nabídka je ve složce a podnět projde', function () {
+it('nová nabídka u ztracené zakázky: zakázka se otevře, nabídka je ve složce; přijetí probudí Báru a řemeslník se to dozví', function () {
     expect(Jobs::run($this->company, new AdvanceJobStatus($this->job, JobStatus::Lost, CloseReason::Price), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
     $second = CompanyActions::run($this->company, new CreateQuote($this->job, Quotes::content()))->data['quote_id'];
 
@@ -311,10 +311,15 @@ it('nová nabídka u ztracené zakázky: zakázka se otevře na nabídnuto, nab�
         ->and(Jobs::load($this->company, $this->job)->status)->toBe(JobStatus::Quoted)
         ->and(array_column(quoteCueItems($this->company, 'company', $this->company->id), 'quote_id'))->toBe([$second]);
 
-    quoteCueTypes($this->company, $this->job);
-    $model = quoteCueThought($this->company, $this->job, Reply::withToolCall(RevisitAtTool::NAME, ['when' => '2026-11-26T09:00:00+01:00', 'reason' => 'waiting_for_customer'], id: 'call_revisit'));
+    quoteCueAccept($this->company, $second, $this->job);
+    expect(Jobs::load($this->company, $this->job)->status)->toBe(JobStatus::Agreed)
+        ->and(quoteCueTypes($this->company, $this->job))->toBe(['quote.sent', 'quote.declined', 'quote.sent', 'quote.accepted']);
 
+    $model = quoteCueThought($this->company, $this->job, Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Jan Novák přijal novou nabídku na 7 000 Kč.'], id: 'call_notice'));
+
+    $notices = CompanyContext::run($this->company->id, fn () => Proposal::query()->whereNotNull('turn_id')->where('type', 'notice')->pluck('subject_id')->all());
     $cues = CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('subject_id', $this->job)->pluck('status')->all());
-    expect($model->prompts())->not->toBe([])
+    expect($model->prompts()[0]->system)->toContain('"event":"quote.accepted","by":"customer_link"')
+        ->and($notices)->toBe([$this->job])
         ->and($cues)->not->toContain(CueStatus::Dropped);
 });

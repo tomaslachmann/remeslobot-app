@@ -49,7 +49,7 @@ final class JobStatusPolicy
     /**
      * Uzavření, která automatický přechod s otevřením smí vrátit do workflow. Rozhodnutí zakladatele 13. 12. 2026
      * (#2050): nabídka poslaná nebo přijatá u ztracené nebo zrušené zakázky ji otevře, řemeslník o zakázku zjevně
-     * znovu usiluje. Dokončená zakázka se tak neotevírá.
+     * znovu usiluje. Dokončená zakázka se tak neotevírá. Kam se otevře, říká {@see self::reopeningTarget()}.
      *
      * @var list<JobStatus>
      */
@@ -144,6 +144,19 @@ final class JobStatusPolicy
         $before = is_string($previous) ? JobStatus::tryFrom($previous) : null;
 
         return $before !== null && ! $this->isTerminal($before) ? $before : null;
+    }
+
+    /**
+     * Kam vede přechod s otevřením do `$to` u zakázky `$job`: na vyšší ze stavu před uzavřením ({@see self::reopenStatus()})
+     * a `$to`, aby zakázka otevřením nepropadla pod stav, který měla (rozhodnutí orchestrátora 16. 12. 2026, #2050).
+     * Ztracená zakázka byla nanejvýš nabídnutá, takže se otevře na `$to`; zrušená domluvená nebo v práci zůstane, kde byla.
+     * U otevřené zakázky je to `$to`.
+     */
+    public function reopeningTarget(Job $job, JobStatus $to): JobStatus
+    {
+        $before = $this->reopenStatus($job);
+
+        return $before !== null && array_search($before, self::ORDER, true) > array_search($to, self::ORDER, true) ? $before : $to;
     }
 
     /**

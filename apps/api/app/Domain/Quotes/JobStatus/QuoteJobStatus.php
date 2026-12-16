@@ -19,8 +19,9 @@ use App\Domain\Quotes\Quote;
  * přijetí ({@see AcceptQuote}) na „domluveno“. Přechod je automatický ({@see AdvanceJobStatus}), takže jde jen dopředu
  * podle {@see JobStatusPolicy::allows()}: zakázka, která už je dál nebo je dokončená, se nemění a nabídka kvůli tomu
  * neselže. Druhá nabídka téže zakázky (vícepráce) stav tedy neposune, domluveno nastane přijetím první z nich.
- * Ztracenou nebo zrušenou zakázku nabídka otevře do stavu, kam vede i u otevřené zakázky (rozhodnutí zakladatele
- * 13. 12. 2026, #2050): přechod je s otevřením a co smí, říká automat.
+ * Ztracenou nebo zrušenou zakázku nabídka otevře (rozhodnutí zakladatele 13. 12. 2026, #2050): přechod je s otevřením
+ * a co smí i kam vede, říká automat ({@see JobStatusPolicy::reopeningTarget()}; zrušená zakázka pod stav před
+ * zrušením nepropadne).
  * Odmítnutí ani stažení nabídky stav zakázky nemění: ztracenou zakázku dělá řemeslník (story Poptávka a zakázka).
  */
 final class QuoteJobStatus

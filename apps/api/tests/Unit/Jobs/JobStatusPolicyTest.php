@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -64,6 +65,12 @@ it('přechod s otevřením vrátí ztracenou nebo zrušenou zakázku do otevřen
     'domluveno → nabídnuto' => [JobStatus::Agreed, JobStatus::Quoted, false],
     'poptávka → nabídnuto' => [JobStatus::Enquiry, JobStatus::Quoted, true],
 ]);
+
+it('přechod s otevřením u otevřené zakázky vede na cílový stav (#2050)', function () {
+    $job = new Job(['status' => JobStatus::Quoted]);
+
+    expect((new JobStatusPolicy)->reopeningTarget($job, JobStatus::Agreed))->toBe(JobStatus::Agreed);
+});
 
 it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu ani do uzavření mimo pravidla', function (JobStatus $from, JobStatus $to, bool $allowed) {
     expect((new JobStatusPolicy)->allowsOverride($from, $to))->toBe($allowed);

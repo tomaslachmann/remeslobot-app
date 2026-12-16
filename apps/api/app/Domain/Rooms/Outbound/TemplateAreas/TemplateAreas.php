@@ -22,6 +22,13 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $this->find($name)?->about();
     }
 
+    public function autonomyAbout(string $name): ?string
+    {
+        $area = $this->find($name);
+
+        return $area instanceof DescribesAutonomy ? $area->autonomyAbout() : $area?->about();
+    }
+
     /**
      * Oblast registru se třídou `$class` (téma šablony je třída, {@see MessageTemplate::topic()}), nebo `null`, když ji
      * registr nezná: taková zpráva má téma neznámé a drží ji každý zákaz (review #1408 L1).

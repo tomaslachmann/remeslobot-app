@@ -18,7 +18,8 @@ use RuntimeException;
  * databází svět nevznikne, ať ho založí kdokoli.
  *
  * TODO(#746): firma světa nemá výchozí dohody nové firmy (`DefaultAgreements`, #1791), které
- * registrace dává, takže evaly podržení posuzují jiné chování než produkce. Srovnat, až evaly poběží.
+ * registrace dává, takže evaly podržení posuzují jiné chování než produkce. Bez výchozí dohody o zprávách (#2023) teď
+ * Hlídač ve světě vlastní text zákazníkovi (`write_customer`) nezahájí, nástroj ho odmítne. Srovnat, až evaly poběží.
  */
 final readonly class TurnWorlds
 {

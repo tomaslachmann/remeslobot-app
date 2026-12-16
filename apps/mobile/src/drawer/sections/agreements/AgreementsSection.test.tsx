@@ -72,7 +72,7 @@ it('každá položka čtečce řekne, co je, a hned za ní je „Změnit“', as
 
   for (const label of [
     'Termíny, udělá a řekne',
-    'Zprávy, sama',
+    'Zprávy vlastními slovy, sama',
     'Peníze, vždy se zeptá',
     '„Nabídky urguj po pěti dnech.“, z tvé věty · celá firma · 3. 9. · řídím se tím',
     '„Tchánovi nikdy nepřipomínej.“, z tvé věty · Josef Novák · 12. 10. · platí natvrdo',
@@ -220,7 +220,7 @@ it('oblasti bez dohody server pošle s úrovní ask: ukážou se jako „vždy s
     }),
   );
 
-  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Termíny, udělá a řekne', 'Peníze, vždy se zeptá', 'Zprávy, vždy se zeptá']));
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Termíny, udělá a řekne', 'Peníze, vždy se zeptá', 'Zprávy vlastními slovy, vždy se zeptá']));
   expect(labelsOf(screen).some((label) => label.includes('zatím se stejně zeptá'))).toBe(false);
   expect(textsOf(screen)).not.toContain('Na všechno se ptám');
 });

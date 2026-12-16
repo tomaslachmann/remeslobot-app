@@ -21,6 +21,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 
 /**
  * Návrhy v rozhovoru řemeslníka. Nový návrh (otázka z tahu v režimu `tradesman`, jeho předání, karta
@@ -39,6 +40,8 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
  * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
+ * Karta stažená s důvodem ({@see WithdrawalReasons}, třeba nahrazená jeho úpravou na kartě, #2055) zapíše výsledek od systému
+ * do rozhovoru toho, za koho se stáhla, bez tahu: Bára to uvidí v dalším tahu, nic mu kvůli tomu nepíše.
  * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
@@ -47,7 +50,7 @@ final readonly class ProposalEntries implements Consumer
     /** Kdo to vyřídil, když člen jméno nemá: uvnitř věty a bez rodu. */
     private const string UNNAMED_COLLEAGUE = 'někdo z firmy';
 
-    public function __construct(private Conversation $conversation, private ProposalTypes $types, private CardConversation $cards) {}
+    public function __construct(private Conversation $conversation, private ProposalTypes $types, private CardConversation $cards, private WithdrawalReasons $withdrawals) {}
 
     public function name(): string
     {
@@ -68,6 +71,12 @@ final readonly class ProposalEntries implements Consumer
         $proposal = Proposal::query()->find($event->aggregateId);
 
         if ($proposal === null) {
+            return;
+        }
+        $noted = $raised ? null : $this->withdrawals->recipientOf($proposal);
+        if ($noted !== null) {
+            $this->appendOutcome($event, $proposal, $noted, []);
+
             return;
         }
         $userId = $this->cards->owner($proposal);

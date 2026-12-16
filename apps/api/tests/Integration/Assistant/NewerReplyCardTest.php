@@ -243,7 +243,7 @@ it('odpověď rovnou, při které čekající odpověď platí: karta čeká dá
 it('odpověď rovnou bez rozhodnutí o čekající odpovědi: chyba nástroje, nic neodejde a karta čeká', function () {
     $company = Companies::create('Hájek podlahy');
     [$room] = newerPriceRoom($company);
-    $model = FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, $room);
 

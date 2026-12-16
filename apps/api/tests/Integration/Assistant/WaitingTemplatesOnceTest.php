@@ -157,7 +157,7 @@ it('dvě odpovědi na kartě po sobě bez nové zprávy zákazníka: jen jedna p
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 
-it('zákazník napíše něco nového a odpověď zase čeká na kartě: šablonu dostane k nové zprávě znovu', function () {
+it('zákazník napíše něco nového a odpověď zase čeká na kartě: nástupce karty šablonu znovu nepošle, slib z řetězu platí (#1990 N1)', function () {
     $company = Companies::create('Hájek podlahy');
     $item = PriceList::confirmedItem($company);
     $room = (string) Rooms::sms($company, WAITING_ONCE_PHONE, 'Kolik stojí vinyl na 12 m²?')->roomId;
@@ -168,8 +168,8 @@ it('zákazník napíše něco nového a odpověď zase čeká na kartě: šablon
 
     Turns::run($company, $room);
 
-    expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME, ReplyPendingTemplate::NAME])
-        ->and(FollowUpTurns::cards($company))->toHaveCount(2)
+    expect(waitingOnceTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
+        ->and(array_column(FollowUpTurns::cards($company), 'status'))->toEqualCanonicalizing(['withdrawn', 'pending'])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 

@@ -24,7 +24,7 @@ use App\Support\Tenancy\CompanyContext;
  * i s podklady kontroly, nebo formální chybu ({@see Malformed}), nebo konec tahu bez pokusu. Tvrzení bez opory
  * a porušený kontrakt jsou formální chyby (kontrola neběží, nic neodejde); strop z brány je nález ({@see Draft::$aboveGate}).
  * Kontrolu, pokusy a znění nálezu má šev. Místnost, kanál scénáře a to, jestli text odejde hned, dává volající
- * ({@see CheckedTextScope}). Nic neposílá.
+ * ({@see CheckedTextScope}), stejně jako podklady kontroly z volání, které jdou k podkladům tahu. Nic neposílá.
  *
  * Hotový návrh je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí), `written` (text
  * modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení v interním tvaru).
@@ -47,7 +47,7 @@ final readonly class CheckedText
         [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId, $scope->channel);
         $phrases = [];
         $supports = [];
-        $facts = $this->facts->of($turn);
+        $facts = [...$this->facts->of($turn), ...$scope->facts];
         $delivered = array_column($facts, 'kind');
         $input = $call->input['text'] ?? null;
         $draft = is_string($input) ? $input : '';

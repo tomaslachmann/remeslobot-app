@@ -153,12 +153,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     }
 
     /**
-     * Karta schválení místo odeslání (brána rozhodla „navrhni“, #630): odpověď se složí a zkontroluje
-     * stejně jako při odeslání ({@see ReplyDraft}) a řemeslník schvaluje přesně text, který zákazník
-     * dostane. Po souhlasu ho doručí odložený příkaz `customer_reply`, který tvrzení ověří znovu proti
-     * aktuálnímu scénáři. Když odpověď neprojde, model dostane důvod jako při odeslání. Předání kartu
-     * schválení nezakládá ani tady, ani vedle jiných tvrzení (jedna karta na zprávu, #1990; v režimu „mluvím jen já“ jde
-     * na kartu každá odpověď, #1071): text modelu nikam nejde a vyřídí se jako samotné předání ({@see ReplyHandoff::handedOff()}).
+     * Karta schválení místo odeslání (brána rozhodla „navrhni“, #630): odpověď se složí a zkontroluje stejně jako při odeslání
+     * ({@see ReplyDraft}) a řemeslník schvaluje přesně text, který zákazník dostane; po souhlasu ho doručí odložený příkaz
+     * `customer_reply`, který tvrzení ověří znovu. Neprošlá odpověď vrátí modelu důvod jako při odeslání, chybějící rozhodnutí
+     * o čekající odpovědi také ({@see WaitingReplyStands}). Předání kartu nezakládá ani tady, ani vedle jiných tvrzení (#1990,
+     * #1071): vyřídí se jako samotné předání ({@see ReplyHandoff::handedOff()}).
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
@@ -166,7 +165,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         if ($handedOff !== null) {
             return $handedOff;
         }
-        $draft = $this->draft($call, $run, sends: false);
+        $draft = $this->stands->refusal($call, $run->turn) ?? $this->draft($call, $run, sends: false);
 
         return is_array($draft) ? $this->card($run->turn, $draft, $call) : $draft;
     }
@@ -269,6 +268,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
             app(TurnSubjects::class)->proposalSubjectOf($turn),
             $via === null ? $gender->pick(...self::CARD) : sprintf($gender->pick(...self::CARD_VIA), $via),
             CustomerReplyCommand::call(InitiatedBy::Reply, [...$draft, ...app(ReplyLink::class)->card($call, $turn)], $turn->lastInputId, channel: ChannelWish::of($call)),
+            replacesWaiting: WaitingReplyStands::replacesWaiting($call),
         );
     }
 

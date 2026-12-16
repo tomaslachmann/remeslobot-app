@@ -96,15 +96,17 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Odpověď odešla rovnou: čekající odpověď téže místnosti, kterou podle modelu ruší (`waiting_reply_stands` false,
-     * {@see WaitingReplyStands::staleAfter()}, #1990), Bára stáhne, jinak by po schválení odešel zastaralý text. Platí-li
-     * dál, čeká na schválení. Stažení Bárou zákazníkovi „ozve se vám sám“ nepošle a model o něm nic nedostane.
+     * Odpověď nebo šablona z volání (samotné předání, review #2041 S1) odešla rovnou: čekající odpověď téže místnosti, kterou
+     * podle modelu ruší (`waiting_reply_stands` false, {@see WaitingReplyStands::staleAfter()}, #1990), Bára stáhne, jinak by
+     * po schválení odešel zastaralý text. Platí-li dál, čeká na schválení. Stažení Bárou zákazníkovi „ozve se vám sám“
+     * nepošle a model o něm nic nedostane; když se nepovede (karta mezitím vyřízená), zůstane jen záznam v logu.
      */
     private function withdrawStale(Actor $actor, AssistantTurn $turn, string $callKey): void
     {
         $stale = app(WaitingReplyStands::class)->staleAfter($turn, $callKey);
-        if ($stale !== null) {
-            app(Proposals::class)->withdraw($actor, $stale, "{$callKey}:stale:{$stale}");
+        $result = $stale === null ? null : app(Proposals::class)->withdraw($actor, $stale, "{$callKey}:stale:{$stale}");
+        if ($result !== null && ! $result->ok()) {
+            Log::info('Čekající odpověď, kterou nová ruší, se stáhnout nepodařila (třeba ji řemeslník mezitím vyřídil).', ['turn_id' => $turn->id, 'proposal_id' => $stale, 'code' => $result->data['code'] ?? null]);
         }
     }
 
@@ -140,6 +142,7 @@ final readonly class CustomerDelivery
         $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink, ...$outcome->templateClaims);
 
         if ($result->ok()) {
+            $this->withdrawStale($actor, $turn, $callKey);
             Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
             Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);

@@ -85,9 +85,9 @@ function waitingOnceTemplates(Company $company, string $room): array
 }
 
 /** Odpověď s cenou položky `$item` za `$quantity` m², která bez povolení oblasti jde na kartu. */
-function waitingOncePriceCall(string $item, int $quantity, string $callId): Reply
+function waitingOncePriceCall(string $item, int $quantity, string $callId, ?bool $stands = null): Reply
 {
-    return ReplyTurns::call("Pokládka vinylu na {$quantity} m² vyjde {claim:1}.", [['kind' => 'price', 'price_item_id' => $item, 'quantity' => $quantity]], $callId);
+    return ReplyTurns::call("Pokládka vinylu na {$quantity} m² vyjde {claim:1}.", [['kind' => 'price', 'price_item_id' => $item, 'quantity' => $quantity]], $callId, stands: $stands);
 }
 
 /** Předání slevy tvrzením `handoff`: zákazník šablonu předání, řemeslník otázku. */
@@ -116,7 +116,7 @@ function waitingOnceCardTurn(Company $company, Reply $answer, ?Closure $meanwhil
     }
     Proposals::answer($company, Proposals::tradesman($company), $card, ['option' => CardAnswers::PRICE]);
     Turns::drainEvents();
-    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']], stands: false), ReplyTurns::checkPasses()]);
 
     return $room;
 }
@@ -164,7 +164,7 @@ it('zákazník napíše něco nového a odpověď zase čeká na kartě: nástup
     FakeModel::swap([waitingOncePriceCall($item, 12, 'call_first'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kolik by to bylo na 20 m²?');
-    FakeModel::swap([waitingOncePriceCall($item, 20, 'call_second'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([waitingOncePriceCall($item, 20, 'call_second', false), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -193,7 +193,7 @@ it('„mluvím jen já“: druhá odpověď na kartě dostane šablonu předán�
     FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
-    $model = FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second', stands: false), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
@@ -365,7 +365,7 @@ it('„mluvím jen já“: zamítnutá druhá karta (nástupce první) „ozve s
     FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
-    FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second', stands: false), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
 
     // Čekající je jen nástupce (#1990); `created_at` je po vteřinách, pořadí dvou karet z jedné vteřiny dané není.

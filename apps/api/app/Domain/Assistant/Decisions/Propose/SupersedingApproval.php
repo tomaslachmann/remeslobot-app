@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\SupersedeProposal;
@@ -29,10 +30,10 @@ final readonly class SupersedingApproval
 {
     public function __construct(private Proposals $proposals, private Actions $actions) {}
 
-    /** Založí kartu `$approval`; čeká-li starší karta pro totéž, nahradí ji. */
-    public function raise(Actor $actor, RaiseProposal $approval): Result
+    /** Založí kartu `$approval`; čeká-li starší karta pro totéž, nahradí ji, ledaže `$replacesWaiting` je `false` ({@see Deferral}). */
+    public function raise(Actor $actor, RaiseProposal $approval, bool $replacesWaiting = true): Result
     {
-        $prior = $this->predecessor($actor, $approval);
+        $prior = $replacesWaiting ? $this->predecessor($actor, $approval) : null;
 
         return $prior === null
             ? $this->proposals->raise($actor, $approval)

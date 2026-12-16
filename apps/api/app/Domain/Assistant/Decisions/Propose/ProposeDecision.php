@@ -65,7 +65,7 @@ final readonly class ProposeDecision implements GateDecision
             return $deferral;
         }
 
-        return self::said($tool, self::raised($this->cards->raise($run->actor(), $run->approval($call, $deferral)), self::FAILED), $run);
+        return self::said($tool, self::raised($this->cards->raise($run->actor(), $run->approval($call, $deferral), $deferral->replacesWaiting), self::FAILED), $run);
     }
 
     /** Výsledek s textem karty u nástroje, který ho chce; ostatní beze změny. */

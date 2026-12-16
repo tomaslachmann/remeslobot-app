@@ -130,8 +130,7 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
         ->and($keywords(false)->violations())->toBe([]);
 });
 
-// TODO(#1990): 86 = navíc pole waiting_reply_stands (PR #2041); živé volání zákaznického tahu před sloučením (#104).
-it('strop odpovídá zákaznickému tahu s polem waiting_reply_stands v reply_customer (PR #2041)', function () {
+it('strop odpovídá zákaznickému tahu s polem waiting_reply_stands v reply_customer ověřenému živě 16. 12. 2026 v PR #2041', function () {
     expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(86);
 });
 

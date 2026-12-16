@@ -35,8 +35,8 @@ final readonly class SchemaBudget
      * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
      * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
      * zákaznického tahu (#104). 84 = režim customer s polem `channel` v `reply_customer` (#1593),
-     * zákaznický tah s ním prošel živým voláním 12. 12. 2026 (PR #1949). 86 = navíc pole `waiting_reply_stands` (#1990,
-     * PR #2041); TODO(#1990): živé volání zákaznického tahu před sloučením.
+     * zákaznický tah s ním prošel živým voláním 12. 12. 2026 (PR #1949). 86 = navíc pole `waiting_reply_stands` (#1990),
+     * zákaznický tah s ním prošel živým voláním 16. 12. 2026 (PR #2041).
      */
     public const int MAX_SCHEMA_SIZE = 86;
 

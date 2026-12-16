@@ -18,6 +18,10 @@ use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Quotes\Events\QuoteAccepted;
+use App\Domain\Quotes\Events\QuoteDeclined;
+use App\Domain\Quotes\Events\QuoteSent;
+use App\Domain\Quotes\Events\QuoteWithdrawn;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -133,7 +137,7 @@ it('druh subjektu podnětu je jméno subjektu tahu a CHECK zná všechny druhy',
         ->and(CheckConstraints::values('assistant_cues_subject_type_check'))->toBe(CueSubject::TYPES);
 });
 
-it('označené typy události jsou právě ty z #222, #500, #229, #199, #1594 a #1518', function () {
+it('označené typy události jsou právě ty z #222, #500, #229, #199, #1594, #1518 a #1533', function () {
     $types = array_filter(app(EventTypes::class)->all(), fn ($type) => $type instanceof Cueing);
 
     expect(array_values(array_map(fn (Cueing $type) => $type->name(), $types)))
@@ -143,8 +147,24 @@ it('označené typy události jsou právě ty z #222, #500, #229, #199, #1594 a 
             'job.created', 'job.status_changed', 'job.contact_added', 'proposal.raised', 'proposal.settled',
             'person.identifier_complained',
             'document.issued', 'payment.recorded', 'payment.reversed',
+            'quote.sent', 'quote.accepted', 'quote.declined', 'quote.withdrawn',
         ]);
 });
+
+it('událost nabídky míří na její zakázku, zakázka jiné firmy podnět nezaloží (#1533)', function (Cueing $type) {
+    [$a, $b] = Companies::two();
+    $job = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
+    $ofOtherCompany = Jobs::create($b, People::create($b, 'Eva Malá', '777123457'));
+    $subject = cueOf($a, $type, ['job_id' => $job, 'revision_id' => (string) Str::uuid7(), 'revision_no' => 1]);
+
+    expect([$subject?->type, $subject?->id])->toBe(['job', $job])
+        ->and(cueOf($a, $type, ['job_id' => $ofOtherCompany, 'revision_id' => (string) Str::uuid7(), 'revision_no' => 1]))->toBeNull();
+})->with([
+    'quote.sent' => [fn () => new QuoteSent],
+    'quote.accepted' => [fn () => new QuoteAccepted],
+    'quote.declined' => [fn () => new QuoteDeclined],
+    'quote.withdrawn' => [fn () => new QuoteWithdrawn],
+]);
 
 // Tabulka testů #522: technické přechody podnět nemají. Kurzory konzumentů a dočtení rozhovoru
 // událost v logu nezapisují, takže podnět nevzniká už tím, že žádný typ není.

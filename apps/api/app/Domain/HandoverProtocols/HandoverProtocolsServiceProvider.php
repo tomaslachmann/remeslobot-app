@@ -11,6 +11,7 @@ use App\Domain\HandoverProtocols\Events\HandoverProtocolPdfRendered;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolPdfRenderFailed;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolSigned;
 use App\Domain\HandoverProtocols\Files\Retention\HandoverPdfRetention;
+use App\Domain\HandoverProtocols\Messages\HandoverSignedSubject;
 use App\Domain\HandoverProtocols\Messages\HandoverSignedTemplate;
 use App\Domain\HandoverProtocols\Messages\SendSignedHandoverProtocols;
 use App\Domain\HandoverProtocols\Pdf\RenderSignedHandoverProtocols;
@@ -30,5 +31,6 @@ final class HandoverProtocolsServiceProvider extends ServiceProvider
         $this->app->tag([HandoverSignatureRetention::class, HandoverPdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([RenderSignedHandoverProtocols::class, SendSignedHandoverProtocols::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([HandoverSignedTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([HandoverSignedSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
     }
 }

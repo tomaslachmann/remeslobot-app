@@ -3,17 +3,32 @@
 namespace App\Domain\Documents\Messages\Issued;
 
 use App\Domain\Documents\Document;
+use Illuminate\Support\Str;
 
 /**
  * Klíč zprávy zákazníkovi s vystaveným dokladem (druh je z dokladu): jedna zpráva na vystavení. Pod ním
  * ji zařadí karta „Vystavit a poslat“ a podle něj ji najde příběh dokladu (#1511). Opětovné poslání (#1512) má
  * klíč z karty „Poslat znovu?“ ({@see self::resend()}): týž souhlas zprávu podruhé nezařadí, nová karta je nová zpráva.
+ * Tvar klíče zná jen tahle třída: doklad z klíče čte {@see self::documentId()} (předmět e-mailu, #2007).
  */
 final class IssuedMessageKey
 {
+    private const string SUFFIX = 'issued_message';
+
     public static function of(Document $document): string
     {
-        return "{$document->doc_type}:{$document->id}:issued_message";
+        return "{$document->doc_type}:{$document->id}:".self::SUFFIX;
+    }
+
+    /**
+     * ID dokladu z klíče zprávy `$key` po vystavení i z klíče opětovného poslání; `null`, když klíč není klíčem zprávy
+     * s dokladem.
+     */
+    public static function documentId(string $key): ?string
+    {
+        $parts = explode(':', $key);
+
+        return count($parts) >= 3 && $parts[2] === self::SUFFIX && Str::isUuid($parts[1]) ? $parts[1] : null;
     }
 
     /** Klíč zprávy, kterou doklad `$document` posílá znovu karta `$cardId`: jedna zpráva na kartu. */

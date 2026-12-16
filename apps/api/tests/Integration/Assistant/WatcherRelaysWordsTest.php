@@ -34,6 +34,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Rules;
 
 /*
  * Slova řemeslníka z vyřízené karty jako podklad kontroly vlastního textu z myšlení (#1281 A3; zakladatel
@@ -42,7 +43,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty |
+ * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty i bez oznámení (slova zná) |
+ * | totéž, když u zákazníka platí dohoda o zprávách „zeptej se“ | zpráva odejde: dohoda drží jen to, co Bára zahajuje sama, tohle je jeho pokyn (#2023 B1) |
  * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení; tutéž hodnotu má model ve složce |
  * | otázka s příkazem, který po odpovědi neprošel (`failed`), slova na kartě má | myšlení se probudí, podklad `tradesman_words` se nedá |
  * | otázka Hlídače z dřívějšího zamyšlení u řemeslníka pořád čeká | podklad `tradesman_question` s jejím zněním: „zeptala jsem se, ozvu se“ má oporu; otázku z tahu zákazníka podklad nenese |
@@ -76,6 +78,8 @@ beforeEach(function () {
     Queue::fake([RunAssistantTurn::class]);
     RecordingOutbound::reset();
     $this->company = Companies::create('Hájek podlahy');
+    // Výchozí dohoda nové firmy: zprávy, které Bára zahajuje sama, smí (#2023).
+    Rules::messagesDefault($this->company);
     $this->room = ReplyTurns::room($this->company);
     $this->tradesman = Proposals::tradesman($this->company);
     // Otázka z myšlení nad místností: jen její odpověď myšlení probudí (#1178).
@@ -128,6 +132,19 @@ it('myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi: opora 
     expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00']]])
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
+        ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)
+        ->and(array_map(fn ($card) => $card->id, Outbound::proposals($this->company)))->toBe([$this->question]);
+});
+
+it('dohoda o zprávách „zeptej se“: po odpovědi řemeslníka na kartu jeho slova zákazníkovi odejdou a oznámení nevznikne (#2023)', function () {
+    $person = Outbound::roomPerson($this->company, $this->room);
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $person, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Napiš mu, že přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
+
+    expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)
         ->and(array_map(fn ($card) => $card->id, Outbound::proposals($this->company)))->toBe([$this->question]);
 });

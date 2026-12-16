@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
@@ -62,6 +63,17 @@ final class Rules
             new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes),
             actor: $actor ?? self::tradesman($company),
         );
+    }
+
+    /**
+     * Výchozí dohoda nové firmy o zprávách, které Bára zákazníkovi zahajuje sama (#2023), přesně jak ji dodá
+     * {@see DefaultAgreements}; ostatní výchozí dohody se nezapíšou. Vrátí ID verze.
+     */
+    public static function messagesDefault(Company $company): string
+    {
+        $default = array_values(array_filter(app(DefaultAgreements::class)->forNewCompany(), fn (AgreeRule $rule) => ($rule->params['area'] ?? null) === 'messages'));
+
+        return self::id(CompanyActions::run($company, $default[0], actor: self::tradesman($company)));
     }
 
     /** ID verze z výsledku akce; odmítnutí shodí test se jménem důvodu. */

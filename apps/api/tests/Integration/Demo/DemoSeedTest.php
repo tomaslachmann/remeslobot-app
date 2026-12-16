@@ -14,6 +14,10 @@ use App\Domain\Company\Membership;
 use App\Domain\Demo\DemoAccount;
 use App\Domain\Geocoding\Geocoding;
 use App\Domain\Location\GeoPoint;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Users\AccessTokens;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -206,4 +210,29 @@ it('výchozí místo, které řemeslník řekl sám, ukázka nepřepíše', func
 
     expect($member()->homeBase())->toEqual($own)
         ->and($member()->version)->toBe(2);
+});
+
+/** @return array<string, array{level: mixed, origin: ?string, id: string}> platné dohody o samostatnosti firmy podle oblasti */
+function demoSeedAutonomy(string $company): array
+{
+    $rules = CompanyContext::run($company, fn () => array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule) => $rule->kind === 'autonomy'));
+
+    return array_column(array_map(fn (RuleInEffect $rule) => ['area' => $rule->params['topic'] ?? null, 'level' => $rule->params['level'] ?? null, 'origin' => $rule->origin?->value, 'id' => $rule->versionId], $rules), null, 'area');
+}
+
+it('doplní výchozí dohodu, kterou firma nemá, a dohodu, kterou firma v oblasti má, nepřepíše (#2023)', function () {
+    $owner = Actor::tradesman($this->company, $this->user);
+    // Změna dohody až po registraci: verze, která v tutéž chvíli vznikla i skončila, neprojde.
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 08:16', 'UTC'));
+    $before = demoSeedAutonomy($this->company);
+    // Firma bez dohody o zprávách (jako firma založená před ní) a s vlastní dohodou o termínech.
+    expect(app(Actions::class)->run($owner, new EndRule($before['messages']['id']))->ok())->toBeTrue()
+        ->and(app(Actions::class)->run($owner, new AgreeRule('autonomy', 'company', null, '', 'sentence', ['level' => 'ask', 'area' => 'appointments'], supersedes: $before['appointments']['id']))->ok())->toBeTrue();
+
+    app()->instance('env', 'local');
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+    app()->instance('env', 'testing');
+
+    $after = array_map(fn (array $rule) => [$rule['level'], $rule['origin']], demoSeedAutonomy($this->company));
+    expect($after)->toEqual(['appointments' => ['ask', 'sentence'], 'invoice_facts' => ['do_and_tell', 'default'], 'messages' => ['do_and_tell', 'default']]);
 });

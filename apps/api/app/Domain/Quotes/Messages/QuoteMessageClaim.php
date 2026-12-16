@@ -5,9 +5,12 @@ namespace App\Domain\Quotes\Messages;
 use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Documents\Totals\VatNote;
 use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
+use App\Domain\Quotes\Messages\Sent\JobTitle\JobTitleText;
 use App\Domain\Quotes\Messages\Sent\JobTitle\ProposedJobTitle;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Json\JsonObjects;
 use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -21,6 +24,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class QuoteMessageClaim implements TemplateClaim
 {
+    /** Druh tvrzení se schváleným názvem zakázky v řádku zprávy (`room_messages.claims`, {@see self::recorded()}). */
+    public const string APPROVED_JOB_TITLE = 'approved_job_title';
+
     /**
      * @param  CarbonImmutable|null  $validUntil  poslední den platnosti (půlnoc UTC); `null` = verze platnost nemá
      * @param  CarbonImmutable|null  $expiresAt  konec posledního dne platnosti v pásmu firmy; `null` = platí stále
@@ -56,5 +62,30 @@ final readonly class QuoteMessageClaim implements TemplateClaim
         $payable = $revision->totals['payable'] ?? null;
 
         return self::of($revision->validUntil(), $timezone, is_int($payable) ? $payable : null, TaxNote::kind($revision->totals), $jobTitle);
+    }
+
+    /**
+     * Tvrzení v řádku zprávy (`MessageTemplate::recorded()`): jen název zakázky schválený řemeslníkem
+     * ({@see ApprovedJobTitle}), ať ho z uložené zprávy přečte i předmět e-mailu (#2007, rozhodnutí orchestrátora
+     * podle #2004: v předmětu jen schválený název); název z náhledu karty ani žádný jiný text se neukládá.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function recorded(): array
+    {
+        return $this->jobTitle instanceof ApprovedJobTitle ? [['kind' => self::APPROVED_JOB_TITLE, 'text' => $this->jobTitle->text]] : [];
+    }
+
+    /**
+     * Název zakázky schválený řemeslníkem, který nese uložená zpráva `$message` ({@see self::recorded()}), zkrácený
+     * jako v těle zprávy ({@see JobTitleText}); `null`, když zpráva schválený název nenese. Jediné pravidlo pro tělo
+     * i předmět: neschválený název (třeba poptávka založená z textu zákazníka, #738) se nepoužije.
+     */
+    public static function approvedJobTitle(RoomMessage $message): ?string
+    {
+        $claim = array_find(JsonObjects::listed($message->claims), fn (array $claim): bool => ($claim['kind'] ?? null) === self::APPROVED_JOB_TITLE);
+        $text = $claim['text'] ?? null;
+
+        return is_string($text) ? JobTitleText::shortened($text) : null;
     }
 }

@@ -20,12 +20,15 @@ use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
+use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -38,7 +41,7 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see SendCustomerTemplateTool}), napíše Bára zprávu sama a jde stejnou cestou jako odpověď v rozhovoru
  * ({@see ReplyCustomerTool}): sdílené jádro textu zákazníkovi ({@see CheckedText}) a šev odchozího textu
  * ({@see OutgoingText}) kanálem {@see WatcherMessageChannel}, tady s kontrolou zahajované zprávy ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
- * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty a bez oznámení
+ * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty
  * (zakladatel 21. 11. 2026: „Odejde sama, stopa v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy
  * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723), jinak ho vynechá, nebo se zeptá řemeslníka. Oporou jsou
  * i slova řemeslníka z karty, jejíž odpověď tah probudila (A3, `CueSource::checkFacts()`): co odpověděl na otázku
@@ -49,6 +52,13 @@ use App\Support\Tenancy\CompanyContext;
  * hodiny, zeď, zákaz kontaktu, přeověření před odesláním i oznámení AI (#36) beze změny. Pozdrav kód lepí jen před šablonu,
  * před text modelu ne: model píše celou zprávu i s pozdravem a o představení ví z kontextu Hlídače (`WatcherOpening`, #2033). Třída rizika je `Free` jako u `reply_customer`: sama
  * odejde zpráva, která nic nového neslibuje.
+ *
+ * Zahájit zprávu smí Bára, dokud jí to dovoluje dohoda o samostatnosti v oblasti zpráv ({@see OwnTextAgreement}, #2023):
+ * nová firma ji dostane jako výchozí a uživatel ji může změnit na „zeptej se“; pak nástroj odmítne s důvodem a nic
+ * nezaloží. Předání pokynu nebo slov řemeslníka z karty, na kterou v tomhle tahu odpověděl, dohoda nedrží. Třída rizika
+ * zůstává `Free`: s povolením zpráva odejde sama, bez karty; při úrovni „udělá a dá vědět“ dostane řemeslník po předání
+ * oznámení s textem zprávy ({@see PendingNotice}, {@see TemplateNotice}; zakladatel 14. 12. 2026: „Oznámení po odeslání
+ * (Doporučeno)“), u předání jeho slov ne.
  *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
  * zákazníkovi se zákazem kontaktu, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
@@ -98,7 +108,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
-    public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private CustomerOutbox $outbox, private TemplateAreas $areas) {}
+    public function __construct(
+        private TemplateDraft $drafts,
+        private TemplateGuards $guards,
+        private CustomerOutbox $outbox,
+        private TemplateAreas $areas,
+        private TemplateNotice $notices,
+    ) {}
 
     public function name(): string
     {
@@ -147,7 +163,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $turn = $run->turn;
         // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::QUEUED, endsTurn: true);
+            return new ToolOutcome(self::QUEUED, endsTurn: true, pendingNotice: $this->notice($call, $run));
         }
         $already = $this->guards->already($turn);
         if ($already !== null) {
@@ -157,7 +173,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
         return $verdict->draft === null
             ? $verdict->outcome()
-            : new ToolOutcome(self::QUEUED, reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: true);
+            : new ToolOutcome(self::QUEUED, reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: true, pendingNotice: $this->notice($call, $run));
     }
 
     /**
@@ -181,12 +197,40 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null);
+            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null)
+                ?? $this->agreement()->refusal($run, $room, $focus['person_id'] ?? null, $this->topic($call));
 
             return $refusal === null ? new CheckedTextScope($room, true, $channel) : ToolOutcome::error($refusal);
         });
 
         return $scope instanceof ToolOutcome ? $scope : app(CheckedText::class)->of($call, $run, $scope);
+    }
+
+    /**
+     * Oznámení řemeslníkovi o zprávě, které jádro tahu založí po předání ({@see PendingNotice}), když ho dohoda chce
+     * ({@see OwnTextAgreement::tells()}). Text složí až po předání ze zprávy pod klíčem volání a podle jejího stavu
+     * ({@see TemplateNotice::queued()}): zpráva zdržená na okno zpráv „odejde“, jinak „napsala jsem“. Obnovený tah ho dostane
+     * stejně; založení drží klíč volání.
+     */
+    private function notice(ToolCall $call, ToolRun $run): ?PendingNotice
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ?PendingNotice {
+            $focus = $this->drafts->reachableFocus($run);
+            $room = $focus['room_id'] ?? null;
+
+            return $room !== null && $this->agreement()->tells($run, $room, $focus['person_id'] ?? null, $this->topic($call))
+                ? new PendingNotice(fn (): string => $this->notices->queued($run->turn, $run->idempotencyKey), null)
+                : null;
+        });
+    }
+
+    /**
+     * Dohoda o vlastním textu z kontejneru až při volání, jako šev odchozího textu výš: nástroj žije v registru celý běh
+     * workeru ({@see TurnTools}), povolení oblastí ale patří portu brány, který test nahradí až po sestavení registru.
+     */
+    private function agreement(): OwnTextAgreement
+    {
+        return app(OwnTextAgreement::class);
     }
 
     /** Téma, které Bára u textu označila, nebo `null`, když žádné platné neoznačila (drží ji každý zákaz). */

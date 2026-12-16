@@ -36,15 +36,29 @@ final readonly class AutonomyRules implements AreaPermissions
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
+        return AutonomyKind::grants($this->agreedLevel($actor, $type, $personId) ?? AutonomyKind::ASK);
+    }
+
+    /**
+     * Úroveň dohody, podle které parťák úkon typu `$type` pro zákazníka `$personId` dělá, nebo `null`, když se na oblast
+     * typu žádná dohoda nevztahuje (parťák se zeptá) nebo se povolení dát nedá (viz třída). Má-li dohodu i oblast
+     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026); oblast tématu
+     * bez dohody nic nemění. Brána čte jen, jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
+     */
+    public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
+    {
         $area = $this->types->of($type);
         if ($area === null || $actor->companyId === null || is_a($type, RequiresSignature::class, true)) {
-            return false;
+            return null;
         }
 
-        return CompanyContext::run($actor->companyId, function () use ($area, $personId): bool {
+        return CompanyContext::run($actor->companyId, function () use ($area, $personId, $topic): ?string {
             $target = $personId === null ? new RuleTarget : $this->customer($personId);
+            $layers = $target === null ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
+            $own = AreaAgreements::onTopic($layers, $area->name());
+            $stricter = $topic === null ? null : AreaAgreements::onTopic($layers, $topic);
 
-            return $target !== null && AutonomyKind::grants($this->level($target, $area->name()));
+            return $own === null ? null : self::stricter(AutonomyKind::levelOf($own->params), $stricter === null ? null : AutonomyKind::levelOf($stricter->params));
         });
     }
 
@@ -94,10 +108,10 @@ final readonly class AutonomyRules implements AreaPermissions
         return $overview;
     }
 
-    /** Úroveň pro oblast `$area` a cíl `$target`; bez dohody „zeptá se“. */
-    private function level(RuleTarget $target, string $area): string
+    /** Přísnější ze dvou úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); `null` nic nemění. */
+    private static function stricter(string $level, ?string $other): string
     {
-        return self::levelFrom(AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), $area));
+        return $other !== null && array_search($other, AutonomyKind::LEVELS, true) < array_search($level, AutonomyKind::LEVELS, true) ? $other : $level;
     }
 
     /** Jediná definice výchozí úrovně: bez dohody se parťák zeptá. */

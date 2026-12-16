@@ -53,6 +53,26 @@ final readonly class AnsweringMember
         });
     }
 
+    /**
+     * ID člena, jehož odpověď na kartu Hlídače nad místností `$roomId` (nebo nad subjektem s toutéž místností zákazníka,
+     * třeba zakázkou) tenhle tah vzal, nebo `null`. Vlastní text zákazníkovi v takovém tahu předává pokyn nebo slova
+     * člena, ne zprávu, kterou Bára zahajuje sama (#2023): dohoda „zeptej se“ ho nedrží a člen ho ví, takže oznámení
+     * nedostane. Ověřuje totéž co {@see of()}, jen bez karty a zakázky z argumentů volání.
+     */
+    public function ofRoom(AssistantTurn $turn, string $roomId): ?string
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): ?string {
+            foreach ($this->answered->of($turn->id) as $card) {
+                $room = $this->subjects->find($card->subject_type)?->roomIds([$card->subject_id])[$card->subject_id] ?? null;
+                if ($this->answeredByMember($card) && $room !== null && strtolower($room) === strtolower($roomId)) {
+                    return $card->answered_by;
+                }
+            }
+
+            return null;
+        });
+    }
+
     private function answeredByMember(Proposal $card): bool
     {
         return $card->outcome === SettlementOutcome::Answered

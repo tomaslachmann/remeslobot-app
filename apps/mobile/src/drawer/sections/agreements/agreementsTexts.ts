@@ -14,8 +14,12 @@ export const agreementsTexts = {
   autonomy: {
     title: 'Co smí Bára sama',
     empty: { title: 'Na všechno se ptám', message: 'Až mi řekneš, co smím dělat sama, uvidíš to tady.' },
-    /** `invoice_facts`: jen částka a splatnost vystavené faktury, kterou Bára řekne zákazníkovi (#1930). */
-    areas: { appointments: 'Termíny', messages: 'Zprávy', money: 'Peníze', invoice_facts: 'Částka a splatnost faktury' } as Readonly<Record<string, string>>,
+    /**
+     * `invoice_facts`: jen částka a splatnost vystavené faktury, kterou Bára řekne zákazníkovi (#1930). `messages`: jen
+     * zprávy, které Bára zákazníkovi píše vlastními slovy; upomínky a další šablony dál schvaluješ (zakladatel 14. 12. 2026:
+     * „Jen vlastní zprávy Báry (Doporučeno)“, #2023).
+     */
+    areas: { appointments: 'Termíny', messages: 'Zprávy vlastními slovy', money: 'Peníze', invoice_facts: 'Částka a splatnost faktury' } as Readonly<Record<string, string>>,
     levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone: 'sama' } as Readonly<Record<string, string>>,
     /** Úroveň, která dnes nic nepovolí (`allows: false`): v oblasti zatím žádný úkon samostatnost nemá. */
     notYet: 'zatím se stejně zeptá',

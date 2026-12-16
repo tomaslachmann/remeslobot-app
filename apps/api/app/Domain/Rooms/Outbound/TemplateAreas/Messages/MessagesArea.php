@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Messages;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
@@ -11,7 +12,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  * „Zprávy (Recommended)“). Na potvrzení, dokud řemeslník oblast nepovolí. Šablona sem patří, jen když to řekne
  * výslovně ({@see MessageTemplate::area()}, #1613).
  */
-final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
+final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAutonomy, TemplateArea
 {
     public const string NAME = 'messages';
 
@@ -26,11 +27,20 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
     }
 
     /**
-     * Žádná akce do oblasti zpráv nepatří (#1613): zprávy zákazníkovi jsou šablony, akce odchozích zpráv (zařazení,
-     * odeslání, stažení) jsou výslovně bez oblasti. Povolení zpráv proto nepustí žádnou akci.
+     * Dohoda o samostatnosti ve zprávách pustí jen zprávy vlastními slovy ({@see InMessagesArea}), ne upomínky a další
+     * šablony (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“). TODO(#746): text bez evalu.
+     */
+    public function autonomyAbout(): string
+    {
+        return 'o zprávách zákazníkům vlastními slovy';
+    }
+
+    /**
+     * Do oblasti zpráv patří jen vlastní text, který Bára zákazníkovi zahajuje sama ({@see InMessagesArea}, #2023).
+     * Šablony ani akce odchozích zpráv (zařazení, odeslání, stažení) značku nenesou: šablona zpráv jde dál kartou.
      */
     public function markers(): array
     {
-        return [];
+        return [InMessagesArea::class];
     }
 }

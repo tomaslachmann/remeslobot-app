@@ -160,7 +160,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
         $this->app->bind(MessageLinks::class, fn (Application $app) => new MessageLinks($app->tagged(self::LINKS)));
-        // Ne singleton: testy přidávají moduly pod tag a registr se má sestavit znovu. TODO(#2007): předměty dokladů.
+        // Ne singleton: testy přidávají moduly pod tag a registr se má sestavit znovu. Moduly registrují domény šablon (#2007).
         $this->app->bind(TemplateSubjects::class, fn (Application $app) => new TemplateSubjects($app->tagged(self::TEMPLATE_SUBJECTS)));
         // Předmět e-mailu od modelu má vlastní nastavení modelu (`email.subject`): start ho ověří.
         $this->app->tag([SubjectWriter::class], StartupCheck::TAG);

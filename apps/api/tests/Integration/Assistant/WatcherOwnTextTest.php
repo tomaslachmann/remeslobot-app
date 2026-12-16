@@ -21,8 +21,10 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -53,6 +55,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 /*
  * Vlastní text zákazníkovi z myšlení po kontrole tvrzení (#1281 A2, ADR 0044; zakladatel 21. 11. 2026: „Odejde sama,
@@ -61,7 +64,7 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty a oznámení, rozhodnutí `acted`; po odeslání oznámení AI a krok v deníku |
+ * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty, rozhodnutí `acted`; řemeslník dostane oznámení s textem (výchozí dohoda „udělá a dá vědět“, #2023); po odeslání oznámení AI a krok v deníku |
  * | kontrola najde slib bez opory, druhý pokus taky | nic neodejde, pokusy došly a tah pokračuje: otázka řemeslníkovi projde, třetí volání už ke kontrole nejde |
  * | nález a opravený druhý pokus | odejde jen opravená zpráva |
  * | formální chyba (prázdný text), nález a opravený pokus | odejde: formální chyba pokus na nález nespotřebuje (#1716) |
@@ -70,8 +73,9 @@ use Tests\Support\Proposals;
  * | „mluvím jen já“ | odmítnuto bez kontroly, zákazníkovi nic |
  * | „mluvím jen já“ zapnuté až po zařazení | zpráva se stáhne (`silent_mode`) |
  * | čtvrtá zahájená zpráva dne | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
- * | zpráva ve 20:00 | čeká ve frontě na okno firmy |
+ * | zpráva ve 20:00 | čeká ve frontě na okno firmy; oznámení řemeslníkovi říká, že odejde s oknem zpráv (přes den, že napsala) |
  * | zákaz kontaktu | odmítnuto bez kontroly (`REFUSED`), tah pokračuje |
+ * | u zákazníka platí dohoda o zprávách „zeptej se“ (vedle výchozí pro firmu) | odmítnuto bez kontroly (`ASK_FIRST`), tah pokračuje, zákazníkovi nic (#2023) |
  * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
  * | obnovený tah přehraje volání, které kontrola zamítla | kontrola se neplatí podruhé, model dostane výzvu k přepsání |
  * | subjekt bez zákazníka (firma) | odmítnuto bez kontroly (`NO_CUSTOMER`) |
@@ -95,6 +99,8 @@ beforeEach(function () {
     Outbound::at('2026-11-09 10:00');
     $this->company = Companies::create('Hájek podlahy');
     $this->customer = Outbound::customer($this->company, 'sms');
+    // Výchozí dohoda nové firmy: zprávy, které Bára zahajuje sama, smí (#2023).
+    Rules::messagesDefault($this->company);
 });
 
 afterEach(function () {
@@ -134,13 +140,19 @@ function ownTextMessages(Company $company, string $room): array
     return array_values(array_filter(Outbound::outgoing($company, $room), fn (RoomMessage $message) => $message->template === null));
 }
 
+/** @return list<string> texty karet druhu oznámení (`notice`) ve firmě */
+function ownTextNotices(Company $company): array
+{
+    return array_values(array_map(fn ($card) => $card->payload['text'] ?? null, array_filter(Outbound::proposals($company), fn ($card) => $card->type === 'notice')));
+}
+
 /** @return list<DecisionKind> */
 function ownTextDecisions(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => AssistantDecision::query()->get()->map(fn (AssistantDecision $decision) => $decision->kind)->all());
 }
 
-it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant, bez karty, oznámení AI a krok v deníku', function () {
+it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant, bez karty, řemeslník oznámení, oznámení AI a krok v deníku', function () {
     $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
 
     [$queued] = ownTextMessages($this->company, $this->customer['room']);
@@ -152,7 +164,7 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($queued->topic)->toBe('messages')
         ->and($checks)->toHaveCount(1)
         ->and(ReplyTurns::checkInput($checks[0]))->toMatchArray(['reply' => OWN_TEXT, 'claims' => [], 'topic' => 'messages'])
-        ->and(Outbound::proposals($this->company))->toBe([])
+        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), OWN_TEXT)])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 
     Outbound::dispatch('2026-11-09 10:05');
@@ -165,7 +177,7 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($sent->body)->toEndWith(OWN_TEXT)
         ->and($steps)->toHaveCount(1)
         ->and($steps[0]->result)->toMatchArray(['initiated_by' => 'assistant', 'status' => 'sent'])
-        ->and(Outbound::proposals($this->company))->toBe([]);
+        ->and(array_map(fn ($card) => $card->type, Outbound::proposals($this->company)))->toBe(['notice']);
 });
 
 it('slib bez opory neodejde: po druhém nálezu pokusy došly, tah pokračuje otázkou řemeslníkovi a třetí volání už ke kontrole nejde', function () {
@@ -278,14 +290,15 @@ it('čtvrtá zahájená zpráva dne: vlastní text se stáhne a řemeslník dost
         ->and($limit[0]->payload['withdrawal']['message_id'])->toBe($queued->id);
 });
 
-it('vlastní text ve 20:00: zpráva čeká ve frontě na okno firmy', function () {
+it('vlastní text ve 20:00: zpráva čeká ve frontě na okno firmy a oznámení řemeslníkovi říká, že odejde s oknem zpráv', function () {
     $evening = Outbound::at('2026-11-09 20:00');
 
     ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
     [$queued] = ownTextMessages($this->company, $this->customer['room']);
 
     expect($queued->status)->toBe(OutboundStatus::Queued)
-        ->and($queued->held_until?->greaterThan($evening))->toBeTrue();
+        ->and($queued->held_until?->greaterThan($evening))->toBeTrue()
+        ->and(ownTextNotices($this->company))->toBe([sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::NOTICE), OWN_TEXT)]);
 });
 
 it('zákazník se zákazem kontaktu: vlastní text odmítnutý bez kontroly, tah pokračuje a zákazník nic nedostane', function () {
@@ -345,6 +358,19 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
     expect(ownTextMessages($this->company, $this->customer['room']))->toHaveCount(1)
         ->and($resumed->prompts())->toBe([])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
+});
+
+it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text odmítnutý bez kontroly a zákazník nic nedostane (#2023)', function () {
+    Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->customer['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
+
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toBe(OwnTextAgreement::ASK_FIRST)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ownTextChecks($model))->toBe([])
+        ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
+        ->and(Outbound::proposals($this->company))->toBe([])
+        ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Silent]);
 });
 
 it('zákaz kontaktu zapsaný až mezi kontrolou a předáním: odchozí zprávy text odmítnou a tah pokračuje', function () {

@@ -27,6 +27,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -66,6 +67,7 @@ use Tests\Support\Rules;
  * | cena, sleva, šablona z myšlení | karta, jako dnes |
  * | částka a splatnost vystavené faktury (tvrzení `invoice`, vlastní oblast `invoice_facts`, #1930) | odejde a řemeslník dostane oznámení |
  * | šablona o penězích nebo o faktuře z myšlení | karta, jako dnes: modul oblasti značku nenese |
+ * | šablona zpráv z myšlení (upomínka) i s výchozí dohodou o zprávách | karta: dohoda pouští jen zprávy vlastními slovy (#2023) |
  * | faktura (asistent) | odmítnuto, jako dnes |
  * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
  * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
@@ -215,6 +217,8 @@ it('výchozí dohody dají povolení oblasti termínů a tvrzení o faktuře: ce
     // Review #1933 L3: oblast faktury je povolená výchozí dohodou, šablona z myšlení přesto jde na kartu.
     'šablona o faktuře z myšlení' => [InvoiceFactsArea::class, 'propose'],
     'šablona o penězích z myšlení' => [MoneyArea::class, 'propose'],
+    // #2023: výchozí dohoda o zprávách pustí jen zprávy vlastními slovy; zakladatel 14. 12. 2026 „Jen vlastní zprávy Báry (Doporučeno)“.
+    'šablona zpráv z myšlení (upomínka)' => [MessagesArea::class, 'propose'],
 ]);
 
 // #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“); část C přidala zrušení termínu z pokynu řemeslníka, #1601 přesun,

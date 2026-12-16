@@ -103,6 +103,12 @@ final readonly class WatcherWriting implements CustomerWriting
         return $code === null ? null : self::AGREEMENT[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro Hlídače.");
     }
 
+    /** Slova řemeslníka z karty dostane kontrola od zdroje tahu (`CueSource`); pole `tradesman_message_ids` Hlídač nečte. */
+    public function facts(ToolCall $call, ToolRun $run, array $target): array
+    {
+        return [];
+    }
+
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
     public function origin(ToolCall $call): InitiatedBy
     {

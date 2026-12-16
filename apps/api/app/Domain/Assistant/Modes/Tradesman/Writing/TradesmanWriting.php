@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -167,7 +168,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ?? ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room))
             ?? app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic);
 
-        return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+        return $code === null ? $this->stops->opening($run, $room, ChannelWish::of($call)) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
     }
 
     public function origin(ToolCall $call): InitiatedBy

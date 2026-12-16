@@ -86,12 +86,13 @@ final readonly class TradesmanStops
 
     /**
      * Upozornění na představení, které model dostane místo odeslání, než zprávu do místnosti `$room` pošle poprvé: text
-     * s větou {@see OpeningBrief::ofRoom()}, jen když zprávu představení začne a tah ho tomuhle zákazníkovi ještě nevrátil
-     * (otisk výsledku v deníku tahu, {@see Fingerprint::result()}); jinak `null`.
+     * s větou {@see OpeningBrief::ofRoom()} pro kanál, kterým zpráva odejde (`$channel` z volání, #1592, jinak výchozí),
+     * jen když zprávu představení začne a tah ho tomuhle zákazníkovi ještě nevrátil (otisk výsledku v deníku tahu,
+     * {@see Fingerprint::result()}); jinak `null`.
      */
-    public function opening(ToolRun $run, string $room): ?string
+    public function opening(ToolRun $run, string $room, ?string $channel = null): ?string
     {
-        $brief = OpeningBrief::ofRoom($run->turn->companyId, $room);
+        $brief = OpeningBrief::ofRoom($run->turn->companyId, $room, $channel);
         if ($brief === null) {
             return null;
         }

@@ -29,7 +29,8 @@ use Illuminate\Support\Facades\Log;
  * do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení, a není odpovědí tahu
  * v rozhovoru. Zákazníkovi, který ještě nenapsal, jde jako první zpráva na jeho zapsaný kontakt
  * ({@see PersonContact::firstChannel()}, #1936, zakladatel 11. 12. 2026: „Ano, stejná pravidla jako vždy (Doporučeno)“)
- * se všemi pravidly výše.
+ * se všemi pravidly výše. Vlastní text, u kterého Bára vybrala kanál (`write_customer` s `channel`, třeba znovu zpráva, která
+ * nedošla, #1592), jde tím kanálem, jen když jím jde teď doručit (`reachableOnly`), jinak se všemi pravidly výše stejně.
  */
 final readonly class InitiatedDelivery
 {
@@ -52,8 +53,8 @@ final readonly class InitiatedDelivery
         [$content, $key] = $reply !== null
             ? [$reply->initiated(), $callKey]
             : [$this->templates->render((string) $outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
-        $first = CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, via: $first, reachableOnly: $first !== null);
+        $via = $reply->via ?? CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, via: $via, reachableOnly: $via !== null);
 
         if ($result->ok()) {
             return $outcome;

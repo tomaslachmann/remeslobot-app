@@ -12,6 +12,7 @@ use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Events\CueSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -157,12 +158,15 @@ it('plátce: k úhradě „s DPH“, zbytek bez věty o dani; u smíšené daně
     $person = CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
     DB::connection(Connections::OWNER)->table('persons')->where('id', $person)->update(['dic' => 'CZ27074358']);
     dossierVatDocumentIssued($this->company, $this->job, new LineItem('1.000', 100000, 'standard', 'standard'));
-    dossierVatDocumentIssued($this->company, $this->job, new LineItem('1.000', 100000, 'standard', 'standard'), new LineItem('1.000', 50000, 'reverse_charge_92e', null));
+    $mixedId = dossierVatDocumentIssued($this->company, $this->job, new LineItem('1.000', 100000, 'standard', 'standard'), new LineItem('1.000', 50000, 'reverse_charge_92e', null));
+    // Detail faktury v Šuplíku má stejné pravidlo: bez pravdivé věty o dani pole k úhradě chybí, není null.
+    $drawer = CompanyContext::run($this->company->id, fn () => app(RecordKinds::class)->read("invoices/{$mixedId}", Actor::assistantFor($this->company->id, $this->owner->id)));
 
     [$payer, $mixed] = dossierDocuments($this->company, CueSubject::JOB, $this->job, '2026-11-14 08:00') ?? [[], []];
 
     expect($payer)->toMatchArray(['payable' => '1 210 Kč s DPH', 'outstanding' => '1 210 Kč'])
-        ->and($mixed)->toMatchArray(['outstanding' => '1 710 Kč'])->not->toHaveKey('payable');
+        ->and($mixed)->toMatchArray(['outstanding' => '1 710 Kč'])->not->toHaveKey('payable')
+        ->and($drawer)->toMatchArray(['outstanding' => '1 710 Kč'])->not->toHaveKey('payable');
 });
 
 it('po splatnosti 3 dny s částečnou platbou: zbývá 7 400, dní po splatnosti a platba „řekl jsi“ s časem; po splatnosti podle dne firmy', function () {

@@ -27,6 +27,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 
 /**
  * Zpráva zákazníkovi s odkazem na nabídku, kterou karta „Poslat nabídku?“ právě odeslala (#1530, story Nabídka #47):
@@ -159,6 +160,17 @@ final readonly class QuoteSentMessage
     public static function key(string $revisionId): string
     {
         return "quote:{$revisionId}:sent_message";
+    }
+
+    /**
+     * ID odeslané verze z klíče zprávy `$key` ({@see self::key()}; tvar klíče zná jen tahle třída, jako
+     * `IssuedMessageKey::documentId()`); `null`, když klíč není klíčem zprávy o odeslané nabídce. Pro přílohu e-mailu (#2036).
+     */
+    public static function revisionId(string $key): ?string
+    {
+        $parts = explode(':', $key);
+
+        return count($parts) === 3 && Str::isUuid($parts[1]) && self::key($parts[1]) === $key ? $parts[1] : null;
     }
 
     /**

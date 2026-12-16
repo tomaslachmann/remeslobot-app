@@ -18,6 +18,7 @@ use App\Domain\Quotes\Files\Retention\QuotePdfRetention;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkSubject;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
+use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Messages\Sent\QuoteSentSubject;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Pdf\RenderSentQuotes;
@@ -34,6 +35,7 @@ final class QuotesServiceProvider extends ServiceProvider
         $this->app->tag([RenderSentQuotes::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([QuoteSentTemplate::class, QuoteAcceptLinkTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([QuoteSentSubject::class, QuoteAcceptLinkSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        $this->app->tag([QuoteSentAttachment::class], RoomsServiceProvider::TEMPLATE_ATTACHMENTS);
         $this->app->tag([DeclineQuotesOfLostJob::class], JobsServiceProvider::STATUS_FOLLOWERS);
     }
 }

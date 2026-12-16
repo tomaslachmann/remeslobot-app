@@ -25,6 +25,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -120,7 +121,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /** Táž věta s kanálem na přání („e-mailem“). */
     private const array CARD_VIA = ['Zákazníkovi bych %s odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych %s odpověděl takhle. Můžu to poslat?'];
 
-    public function __construct(private ClaimKinds $kinds, private TurnJournal $journal, private ChannelWish $wish) {}
+    public function __construct(private ClaimKinds $kinds, private TurnJournal $journal, private ChannelWish $wish, private WaitingReplyStands $stands) {}
 
     public function name(): string
     {
@@ -137,6 +138,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
                 'items' => ['anyOf' => $this->kinds->customerSchemas()],
             ],
             ChannelWish::FIELD => $this->wish->schema(self::CHANNEL, nullable: true),
+            WaitingReplyStands::FIELD => WaitingReplyStands::schema(),
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 
@@ -151,12 +153,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     }
 
     /**
-     * Karta schválení místo odeslání (brána rozhodla „navrhni“, #630): odpověď se složí a zkontroluje
-     * stejně jako při odeslání ({@see ReplyDraft}) a řemeslník schvaluje přesně text, který zákazník
-     * dostane. Po souhlasu ho doručí odložený příkaz `customer_reply`, který tvrzení ověří znovu proti
-     * aktuálnímu scénáři. Když odpověď neprojde, model dostane důvod jako při odeslání. Předání kartu
-     * schválení nezakládá ani tady, ani vedle jiných tvrzení (jedna karta na zprávu, #1990; v režimu „mluvím jen já“ jde
-     * na kartu každá odpověď, #1071): text modelu nikam nejde a vyřídí se jako samotné předání ({@see ReplyHandoff::handedOff()}).
+     * Karta schválení místo odeslání (brána rozhodla „navrhni“, #630): odpověď se složí a zkontroluje stejně jako při odeslání
+     * ({@see ReplyDraft}) a řemeslník schvaluje přesně text, který zákazník dostane; po souhlasu ho doručí odložený příkaz
+     * `customer_reply`, který tvrzení ověří znovu. Neprošlá odpověď vrátí modelu důvod jako při odeslání, chybějící rozhodnutí
+     * o čekající odpovědi také ({@see WaitingReplyStands}). Předání kartu nezakládá ani tady, ani vedle jiných tvrzení (#1990,
+     * #1071): vyřídí se jako samotné předání ({@see ReplyHandoff::handedOff()}).
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
@@ -164,7 +165,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         if ($handedOff !== null) {
             return $handedOff;
         }
-        $draft = $this->draft($call, $run, sends: false);
+        $draft = $this->stands->refusal($call, $run->turn) ?? $this->draft($call, $run, sends: false);
 
         return is_array($draft) ? $this->card($run->turn, $draft, $call) : $draft;
     }
@@ -200,7 +201,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         if ($handedOff !== null) {
             return $handedOff;
         }
-        $draft = $this->draft($call, $run, sends: true);
+        $draft = $this->stands->refusal($call, $turn) ?? $this->draft($call, $run, sends: true);
 
         return is_array($draft) ? new ToolOutcome(
             self::SENT,
@@ -210,11 +211,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     }
 
     /**
-     * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku
-     * volání: odmítnutá zpráva se nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano.
-     * Počítá se i šablona, kterou zákazník dostal k odpovědi na kartě ({@see awaitsApproval()},
-     * {@see TurnKey::pending()}), a šablona, kterou poslal režim z výsledku kteréhokoli volání tahu
-     * ({@see ToolOutcome::$template}, {@see TurnKey::template()}; dnes jen samotné předání, #1069).
+     * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku volání: odmítnutá zpráva se
+     * nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano. Počítá se i šablona, kterou zákazník dostal k odpovědi
+     * na kartě ({@see awaitsApproval()}, {@see TurnKey::pending()}), a šablona, kterou poslal režim z výsledku kteréhokoli
+     * volání tahu ({@see ToolOutcome::$template}, {@see TurnKey::template()}; dnes jen samotné předání, #1069).
      */
     public function replied(AssistantTurn $turn): bool
     {
@@ -268,6 +268,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
             app(TurnSubjects::class)->proposalSubjectOf($turn),
             $via === null ? $gender->pick(...self::CARD) : sprintf($gender->pick(...self::CARD_VIA), $via),
             CustomerReplyCommand::call(InitiatedBy::Reply, [...$draft, ...app(ReplyLink::class)->card($call, $turn)], $turn->lastInputId, channel: ChannelWish::of($call)),
+            replacesWaiting: WaitingReplyStands::replacesWaiting($call),
         );
     }
 
@@ -290,9 +291,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         return CompanyContext::run($turn->companyId, fn () => app(AssistantPersonas::class)->of($turn->companyId));
     }
 
-    /**
-     * @param  list<string>  $keys
-     */
+    /** @param  list<string>  $keys */
     private function holds(AssistantTurn $turn, array $keys): bool
     {
         return app(CustomerOutbox::class)->hasMessageIn($turn->companyId, $keys);

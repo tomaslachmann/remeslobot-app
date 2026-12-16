@@ -19,7 +19,9 @@ use App\Domain\Jobs\JobStatusPolicy;
 /**
  * Automatický přechod stavu zakázky (synchronní projektor, ADR 0014): povolí ho
  * {@see JobStatusPolicy::allows()}. Volá ho událost jiného modulu (#47 nabídka, #55 protokol)
- * pod zámkem řádku; očekávanou verzi nenese, protože rozhoduje podle aktuálního stavu.
+ * pod zámkem řádku; očekávanou verzi nenese, protože rozhoduje podle aktuálního stavu. S `$reopening` smí
+ * přechod otevřít ztracenou nebo zrušenou zakázku (nabídka, #2050); co přesně smí a kam vede, říká jen automat
+ * ({@see JobStatusPolicy::reopeningTarget()}).
  */
 final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
@@ -28,6 +30,7 @@ final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, Confi
         public JobStatus $status,
         public ?CloseReason $closeReason = null,
         public ?string $closeNote = null,
+        public bool $reopening = false,
     ) {}
 
     public function customerId(): string
@@ -41,10 +44,12 @@ final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, Confi
         $job = LockedAggregate::find(Job::class, $this->jobId);
         $policy = app(JobStatusPolicy::class);
 
-        if (! $policy->allows($job->status, $this->status)) {
-            throw $policy->refusal($job->status, $this->status);
+        $to = $this->reopening ? $policy->reopeningTarget($job, $this->status) : $this->status;
+
+        if (! $policy->allows($job->status, $to, $this->reopening)) {
+            throw $policy->refusal($job->status, $to);
         }
 
-        return JobRecords::transition($context, $job, $this->status, false, $this->closeReason, $this->closeNote);
+        return JobRecords::transition($context, $job, $to, false, $this->closeReason, $this->closeNote);
     }
 }

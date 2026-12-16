@@ -13,8 +13,9 @@ use App\Domain\Jobs\Events\JobStatusChanged;
  *
  * Mezi stavy workflow jde přechod jen dopředu, ale přeskočení je povolené (jednodenní
  * zakázka může z „domluveno“ rovnou na „dokončeno“). Uzavření má vlastní tabulku: ztraceno
- * jen před domluvou, zrušeno až po domluvě. Uzavřená zakázka se mění jen ručně a jen zpátky do stavu
- * před uzavřením ({@see self::reopenStatus()}, zakladatel 25. 11. 2026, #1574).
+ * jen před domluvou, zrušeno až po domluvě. Uzavřená zakázka se mění ručně jen zpátky do stavu
+ * před uzavřením ({@see self::reopenStatus()}, zakladatel 25. 11. 2026, #1574); automaticky ji otevře jen přechod,
+ * který otevírat smí ({@see self::REOPENABLE}).
  *
  * Všechna pravidla o tom, kam zakázka smí (založení, automatický přechod, ruční přepis),
  * jsou tady; akce se jen ptají a odmítnutí přebírají z {@see self::refusal()}.
@@ -44,6 +45,15 @@ final class JobStatusPolicy
         JobStatus::Lost->value => [],
         JobStatus::Cancelled->value => [],
     ];
+
+    /**
+     * Uzavření, která automatický přechod s otevřením smí vrátit do workflow. Rozhodnutí zakladatele 13. 12. 2026
+     * (#2050): nabídka poslaná nebo přijatá u ztracené nebo zrušené zakázky ji otevře, řemeslník o zakázku zjevně
+     * znovu usiluje. Dokončená zakázka se tak neotevírá. Kam se otevře, říká {@see self::reopeningTarget()}.
+     *
+     * @var list<JobStatus>
+     */
+    private const array REOPENABLE = [JobStatus::Lost, JobStatus::Cancelled];
 
     /**
      * Důvody podle koncového stavu: ztraceno je „k dohodě nedošlo“, zrušeno „až po dohodě“.
@@ -81,12 +91,13 @@ final class JobStatusPolicy
     }
 
     /**
-     * Automatický přechod: z otevřeného stavu jen dopředu, nebo uzavření podle tabulky.
+     * Automatický přechod: z otevřeného stavu jen dopředu, nebo uzavření podle tabulky. Přechod s otevřením
+     * (`$reopening`) navíc smí vrátit uzavřenou zakázku z {@see self::REOPENABLE} do otevřeného stavu workflow.
      */
-    public function allows(JobStatus $from, JobStatus $to): bool
+    public function allows(JobStatus $from, JobStatus $to, bool $reopening = false): bool
     {
         if ($this->isTerminal($from)) {
-            return false;
+            return $reopening && in_array($from, self::REOPENABLE, true) && in_array($to, $this->openStatuses(), true);
         }
 
         $fromRank = array_search($from, self::ORDER, true);
@@ -133,6 +144,19 @@ final class JobStatusPolicy
         $before = is_string($previous) ? JobStatus::tryFrom($previous) : null;
 
         return $before !== null && ! $this->isTerminal($before) ? $before : null;
+    }
+
+    /**
+     * Kam vede přechod s otevřením do `$to` u zakázky `$job`: na vyšší ze stavu před uzavřením ({@see self::reopenStatus()})
+     * a `$to`, aby zakázka otevřením nepropadla pod stav, který měla (rozhodnutí orchestrátora 16. 12. 2026, #2050).
+     * Ztracená zakázka byla nanejvýš nabídnutá, takže se otevře na `$to`; zrušená domluvená nebo v práci zůstane, kde byla.
+     * U otevřené zakázky je to `$to`.
+     */
+    public function reopeningTarget(Job $job, JobStatus $to): JobStatus
+    {
+        $before = $this->reopenStatus($job);
+
+        return $before !== null && array_search($before, self::ORDER, true) > array_search($to, self::ORDER, true) ? $before : $to;
     }
 
     /**

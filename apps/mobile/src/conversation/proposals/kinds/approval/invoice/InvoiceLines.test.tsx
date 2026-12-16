@@ -140,17 +140,6 @@ it('když se odesílá, otevřené pole nejde dál měnit ani uložit nebo zruš
   expect(buttonNamed(card, 'Zrušit')?.props.accessibilityState).toMatchObject({ disabled: true });
 });
 
-it('ťuknutí na už vybranou sazbu je volba: pošle se se stejným kódem, i když se nic jiného nezměnilo', async () => {
-  const revise = vi.fn<Revise>(async () => true);
-  const card = await show(revise);
-
-  await tap(rowOf(card, 'Pokládka vinylu'));
-  await tap(byType(card, 'Pressable').find((node) => node.props.accessibilityLabel === 'Snížená'));
-  await tap(buttonNamed(card, 'Uložit'));
-
-  expect(revise.mock.calls[0]?.[2][0]).toEqual(vinyl);
-});
-
 it('nulové nebo nejednoznačné množství („1.500“) se nepošle a pole řekne proč', async () => {
   const revise = vi.fn<Revise>(async () => true);
   const card = await show(revise);

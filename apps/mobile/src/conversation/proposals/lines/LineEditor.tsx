@@ -29,9 +29,6 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
   const shownQuantity = decimalOf(line.quantity) ?? line.quantity;
   const [quantity, setQuantity] = useState(shownQuantity);
   const [vat, setVat] = useState(line.vat_code);
-  // Ťuknutí na sazbu je volba, i když je táž: odhadnutou sazbu (`vat_estimated`) řemeslník potvrdí právě tím.
-  // TODO(#2055): server zatím odhad při stejném kódu nechává; potvrzení se dotáhne tam, mobil kód pošle.
-  const [chosen, setChosen] = useState(false);
   const heading = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
     if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
@@ -43,7 +40,7 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
     if (hellers === undefined || amount === undefined) return;
     // Množství, které se nepřepsalo, odejde přesně, jak přišlo („24.000“), ne přeformátované.
     const next: CardLine = { ...line, unit_price: hellers, quantity: quantity === shownQuantity ? line.quantity : amount, vat_code: vat };
-    if (next.unit_price === line.unit_price && next.quantity === line.quantity && next.vat_code === line.vat_code && !chosen) onCancel();
+    if (next.unit_price === line.unit_price && next.quantity === line.quantity && next.vat_code === line.vat_code) onCancel();
     else onSave(next);
   };
 
@@ -69,11 +66,7 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
             label={texts.vat}
             options={vatCodes.map((value) => ({ value, label: texts.vatCodes[value] }))}
             value={isVatCode(vat) ? vat : null}
-            onChange={(value) => {
-              if (busy) return;
-              setVat(value);
-              setChosen(true);
-            }}
+            onChange={busy ? () => undefined : setVat}
           />
         </>
       )}

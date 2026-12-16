@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { decimalOf, hellersOf, plainAmountOf, quantityFrom } from '@/text/figures';
 import { Button } from '@/ui/controls/button/Button';
 import { TextField } from '@/ui/controls/field/TextField';
@@ -29,6 +29,13 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
   const shownQuantity = decimalOf(line.quantity) ?? line.quantity;
   const [quantity, setQuantity] = useState(shownQuantity);
   const [vat, setVat] = useState(line.vat_code);
+  // Ťuknutí na sazbu je volba, i když je táž: odhadnutou sazbu (`vat_estimated`) řemeslník potvrdí právě tím.
+  // TODO(#2055): server zatím odhad při stejném kódu nechává; potvrzení se dotáhne tam, mobil kód pošle.
+  const [chosen, setChosen] = useState(false);
+  const heading = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  }, []);
   const hellers = hellersOf(price);
   const amount = quantityFrom(quantity);
   const valid = hellers !== undefined && amount !== undefined;
@@ -36,12 +43,15 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
     if (hellers === undefined || amount === undefined) return;
     // Množství, které se nepřepsalo, odejde přesně, jak přišlo („24.000“), ne přeformátované.
     const next: CardLine = { ...line, unit_price: hellers, quantity: quantity === shownQuantity ? line.quantity : amount, vat_code: vat };
-    if (next.unit_price === line.unit_price && next.quantity === line.quantity && next.vat_code === line.vat_code) onCancel();
+    if (next.unit_price === line.unit_price && next.quantity === line.quantity && next.vat_code === line.vat_code && !chosen) onCancel();
     else onSave(next);
   };
 
   return (
     <View style={styles.editor}>
+      <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={line.name}>
+        <Text style={styles.name}>{line.name}</Text>
+      </View>
       <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.label}>
         {texts.price}
       </Text>
@@ -51,7 +61,21 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
       </Text>
       <TextField label={texts.quantity} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" editable={!busy} error={amount === undefined ? texts.invalidQuantity : null} />
       {line.vat_code === null ? null : (
-        <Segment label={texts.vat} options={vatCodes.map((value) => ({ value, label: texts.vatCodes[value] }))} value={isVatCode(vat) ? vat : null} onChange={busy ? () => undefined : setVat} />
+        <>
+          <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.label}>
+            {texts.vat}
+          </Text>
+          <Segment
+            label={texts.vat}
+            options={vatCodes.map((value) => ({ value, label: texts.vatCodes[value] }))}
+            value={isVatCode(vat) ? vat : null}
+            onChange={(value) => {
+              if (busy) return;
+              setVat(value);
+              setChosen(true);
+            }}
+          />
+        </>
       )}
       <View style={styles.actions}>
         <Button variant="primary" size="M" label={texts.save} onPress={save} disabled={!valid || busy} busy={busy} />
@@ -63,6 +87,7 @@ export function LineEditor({ line, busy, onSave, onCancel }: Props) {
 
 const styles = StyleSheet.create({
   editor: { gap: spacing.s, paddingHorizontal: spacing.l, paddingVertical: spacing.m },
+  name: { ...typography.calloutStrong, ...textColorStyle(colors.text.ink) },
   label: { ...typography.footnote, ...textColorStyle(colors.text.gray) },
   actions: { flexDirection: 'row', gap: spacing.s },
 });

@@ -77,10 +77,19 @@ it.each([
   ['24', '24'],
   ['12,5', '12.5'],
   ['0,125', '0.125'],
+  ['0.125', '0.125'],
+  ['1,500', '1.500'],
 ])('množství „%s“ jde na server jako „%s“', (text, sent) => {
   expect(quantityFrom(text)).toBe(sent);
 });
 
-it.each(['', 'x', '1,2345', '-1'])('množství „%s“ se nepošle', (text) => {
+it.each(['', 'x', '1,2345', '-1', '0', '0,000', '1.500', '12.500'])('množství „%s“ se nepošle', (text) => {
   expect(quantityFrom(text)).toBeUndefined();
+});
+
+it('každá částka v haléřích se po zápisu do pole přečte zpět stejná, i velká', () => {
+  for (const hellers of [...Array.from({ length: 101 }, (_, index) => index), 35010, 125050, 99999999, Number.MAX_SAFE_INTEGER - 99]) {
+    expect(hellersOf(plainAmountOf(hellers))).toBe(hellers);
+  }
+  expect(hellersOf('99999999999999999')).toBeUndefined();
 });

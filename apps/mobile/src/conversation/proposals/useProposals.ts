@@ -22,6 +22,9 @@ import type { ReaderGender } from '@/session/useReaderGender';
  */
 const PROPOSALS_REFRESH_MS = 30_000;
 
+/** Co `decide` dělá jinak než u odpovědi: věta po úspěchu (`null`: karta zůstává) a věta po konfliktu 409. */
+type DecideOptions = { readonly outcomeOf?: (result: unknown) => string | null; readonly conflict?: string };
+
 const IDLE: ProposalState = { busy: null, failure: null, outcome: null };
 
 /** Rozepsané rozhodnutí: opakování téže volby nese stejný klíč, jiná volba je nová akce. */
@@ -151,7 +154,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send }: ProposalChoice): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
@@ -159,14 +162,20 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
       choice.running = true;
       update(proposal.id, { ...IDLE, busy: label });
       try {
-        await choice.write.run((requestKey) => send(source.target(proposal), requestKey.headers()));
-        settle(proposal, proposalTexts.answered(label));
+        const result = await choice.write.run((requestKey) => send(source.target(proposal), requestKey.headers()));
+        const outcome = outcomeOf(result);
+        if (outcome === null) update(proposal.id, IDLE);
+        else settle(proposal, outcome);
         void client.invalidateQueries({ queryKey: key });
 
         return true;
       } catch (error) {
-        const { code, message, successorId } = isRejection(error) ? error : rejectionOf(error);
-        if (code === 'already_decided') {
+        const { code, message, status, successorId } = isRejection(error) ? error : rejectionOf(error);
+        if (conflict !== undefined && status === 409) {
+          // Karta je zastaralá (nahradila ji Bára nebo jiný telefon): složí se do stopy s vysvětlením a aktuální přijde z výpisu.
+          settle(proposal, conflict);
+          void client.invalidateQueries({ queryKey: key });
+        } else if (code === 'already_decided') {
           // Nástupce přinese obnovený seznam jako novou kartu. Odpověď se k němu nepřenáší a text
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
           settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
@@ -190,34 +199,18 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     [client, explainVanished, key, newUuid, settle, source, update],
   );
 
+  // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.
   const revise = useCallback(
-    async (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]): Promise<boolean> => {
-      const label = JSON.stringify([expectedVersion, lines]);
-      const previous = pending.current.get(proposal.id);
-      if (previous?.running) return false;
-      const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
-      pending.current.set(proposal.id, choice);
-      choice.running = true;
-      update(proposal.id, { ...IDLE, busy: proposalTexts.invoice.edit.save });
-      try {
-        const revised = await choice.write.run((requestKey) => source.reviseLines(proposal, expectedVersion, lines, requestKey.headers()));
-        // Táž karta (položky beze změny) zůstává; jinak se stará složí do stopy a nová přijde z výpisu.
-        if (revised.proposal_id === proposal.id) update(proposal.id, IDLE);
-        else settle(proposal, revisedOutcome(revised));
-        void client.invalidateQueries({ queryKey: key });
+    (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => {
+      const edit = proposalTexts.invoice.edit;
+      // Označení nese i obsah úpravy: opakování téže nese stejný klíč, jiné položky jsou nová akce.
+      const choice: ProposalChoice = { label: JSON.stringify([edit.save, expectedVersion, lines]), send: (_target, requestKey) => source.reviseLines(proposal, expectedVersion, lines, requestKey) };
+      // Táž karta (položky beze změny) zůstává; jinak se stará složí do stopy a nová přijde z výpisu.
+      const outcomeOf = (revised: unknown) => ((revised as RevisedCard).proposal_id === proposal.id ? null : revisedOutcome(revised as RevisedCard));
 
-        return true;
-      } catch (error) {
-        const { message, status } = isRejection(error) ? error : rejectionOf(error);
-        update(proposal.id, { ...IDLE, failure: status === 409 ? proposalTexts.invoice.edit.conflict : message });
-        if (status === 409) void client.invalidateQueries({ queryKey: key });
-
-        return false;
-      } finally {
-        choice.running = false;
-      }
+      return decide(proposal, choice, { outcomeOf, conflict: edit.conflict });
     },
-    [client, key, newUuid, settle, source, update],
+    [decide, source],
   );
 
   const proposals = useMemo(() => {

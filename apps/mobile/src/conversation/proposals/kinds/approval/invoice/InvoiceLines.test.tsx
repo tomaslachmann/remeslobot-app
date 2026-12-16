@@ -1,7 +1,7 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { CardLine } from '@/conversation/proposals/lines/cardLines';
@@ -138,6 +138,39 @@ it('když se odesílá, otevřené pole nejde dál měnit ani uložit nebo zruš
   expect(field(card, 'Cena za jednotku v Kč')?.props.editable).toBe(false);
   expect(buttonNamed(card, 'Uložit')?.props.accessibilityState).toMatchObject({ disabled: true });
   expect(buttonNamed(card, 'Zrušit')?.props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+it('ťuknutí na už vybranou sazbu je volba: pošle se se stejným kódem, i když se nic jiného nezměnilo', async () => {
+  const revise = vi.fn<Revise>(async () => true);
+  const card = await show(revise);
+
+  await tap(rowOf(card, 'Pokládka vinylu'));
+  await tap(byType(card, 'Pressable').find((node) => node.props.accessibilityLabel === 'Snížená'));
+  await tap(buttonNamed(card, 'Uložit'));
+
+  expect(revise.mock.calls[0]?.[2][0]).toEqual(vinyl);
+});
+
+it('nulové nebo nejednoznačné množství („1.500“) se nepošle a pole řekne proč', async () => {
+  const revise = vi.fn<Revise>(async () => true);
+  const card = await show(revise);
+
+  await tap(rowOf(card, 'Pokládka vinylu'));
+  for (const typed of ['0', '1.500']) {
+    await write(card, 'Množství', typed);
+    expect(textsOf(card)).toContain('Napiš množství, třeba 24 nebo 12,5.');
+    expect(buttonNamed(card, 'Uložit')?.props.accessibilityState).toMatchObject({ disabled: true });
+  }
+  expect(revise).not.toHaveBeenCalled();
+});
+
+it('pole má viditelné popisky cen, množství i sazby a čtečka se přesune na název položky', async () => {
+  const card = await show(async () => true);
+
+  await tap(rowOf(card, 'Pokládka vinylu'));
+
+  expect(textsOf(card)).toEqual(expect.arrayContaining(['Cena za jednotku v Kč', 'Množství', 'Sazba DPH']));
+  expect(nativeSystem.accessibilityEvents.some(({ type }) => type === 'focus')).toBe(true);
 });
 
 it('neplátce DPH sazbu nemění: pole nemá volbu sazby a posílá `null`', async () => {

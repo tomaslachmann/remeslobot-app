@@ -65,17 +65,41 @@ it('přepsaná cena odejde jako PUT s verzí z karty a klíčem; stará karta se
   expect(textsOf(screen).some((text) => text.includes('15\u00A0028'))).toBe(true);
 });
 
-it('konflikt (položky mezitím změnila Bára) načte aktuální kartu a řekne to', async () => {
+it('konflikt (položky mezitím změnila Bára) složí starou kartu s vysvětlením a načte aktuální', async () => {
+  let current = [invoiceProposal()] as unknown[];
   const { screen, server } = await conversation(
-    () => ({ status: 409, body: { code: 'conflict', message: 'Koncept se mezitím změnil.' } }),
-    () => [invoiceProposal()],
+    () => {
+      current = [{ ...revisedCard(), supersedes_id: 'p-invoice' }];
+
+      return { status: 409, body: { code: 'conflict', message: 'Koncept se mezitím změnil.' } };
+    },
+    () => current,
   );
   const before = requests(server, 'GET', PROPOSALS_PATH).length;
 
   await rewritePrice(screen, '400');
 
   expect(textsOf(screen)).toContain('Položky se mezitím změnily. Ukazuju aktuální kartu.');
+  expect(textsOf(screen)).not.toContain('Staženo, nahrazeno novější otázkou.');
   expect(requests(server, 'GET', PROPOSALS_PATH).length).toBeGreaterThan(before);
+  expect(textsOf(screen).some((text) => text.includes('15\u00A0028'))).toBe(true);
+});
+
+it('karta vyřízená jinde (already_decided) se složí do stopy a pole nezůstane otevřené', async () => {
+  let current = [invoiceProposal()] as unknown[];
+  const { screen } = await conversation(
+    () => {
+      current = [];
+
+      return { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
+    },
+    () => current,
+  );
+
+  await rewritePrice(screen, '400');
+
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(byType(screen, 'TextInput').some((node) => node.props.accessibilityLabel === 'Cena za jednotku v Kč')).toBe(false);
 });
 
 it('odmítnutí (sazba, kterou firma nesmí použít) ukáže větu ze serveru a pole zůstane otevřené', async () => {

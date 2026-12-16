@@ -63,9 +63,15 @@ export function hellersOf(text: string): number | undefined {
   return Number.isSafeInteger(hellers) ? hellers : undefined;
 }
 
-/** Množství, jak ho řemeslník napsal („24“, „12,5“), jako text s tečkou pro API (nejvýš tři desetinná místa); jiný zápis je `undefined`. */
+/**
+ * Množství, jak ho řemeslník napsal („24“, „12,5“), jako text s tečkou pro API (nejvýš tři desetinná místa). Nulu
+ * a nečíslo odmítne. Zápis „1.500“ (nenulové celé, tečka, přesně tři číslice) je nejednoznačný: může být jeden a půl,
+ * i tisíc pět set; odmítne se, ať řemeslník napíše čárku („1,5“, „1500“).
+ */
 export function quantityFrom(text: string): string | undefined {
   const typed = typedNumber(text);
+  if (!/^\d+(\.\d{1,3})?$/.test(typed) || Number(typed) === 0) return undefined;
+  const ambiguous = /^[1-9]\d*\.\d{3}$/.test(typed) && !text.includes(',');
 
-  return /^\d+(\.\d{1,3})?$/.test(typed) ? typed : undefined;
+  return ambiguous ? undefined : typed;
 }

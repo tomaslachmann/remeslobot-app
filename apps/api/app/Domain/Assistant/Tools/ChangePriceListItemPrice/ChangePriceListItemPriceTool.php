@@ -23,6 +23,7 @@ use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Units\Money\MoneyInput;
 
 /**
  * Změna ceny položky ceníku z věty řemeslníka `change_price_list_item_price(price_list_item_id, unit_price)` (#1551,
@@ -81,7 +82,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'price_list_item_id' => ['type' => 'string', 'description' => 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání.'],
-                'unit_price' => ['type' => 'integer', 'description' => 'Nová cena za jednotku položky v haléřích, jak ji řemeslník řekl (380 Kč = 38000).'],
+                'unit_price' => MoneyInput::schema('Nová cena za jednotku položky, jak ji řemeslník řekl.'),
             ],
             'required' => ['price_list_item_id', 'unit_price'],
         ], StrictSchema::JSON_FLAGS));
@@ -112,7 +113,10 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     {
         $given = is_string($call->input['price_list_item_id'] ?? null) ? $call->input['price_list_item_id'] : '';
         $id = RecordAddress::idOf($given, PriceListRecordKind::NAME);
-        $price = is_int($call->input['unit_price'] ?? null) ? $call->input['unit_price'] : -1;
+        $price = MoneyInput::hellers($call->input['unit_price'] ?? null);
+        if ($price === null) {
+            return ToolOutcome::error(self::NOT_CHANGED.MoneyInput::INVALID);
+        }
 
         // Cena se vrátila na tu v ceníku: čekající karta téže položky s jinou cenou by šla omylem podepsat, stáhne se
         // po složení karty (review #1835 S1, stejně jako `propose_trade_and_region`).

@@ -127,22 +127,50 @@ final readonly class CustomerLeftWaiting implements Consumer
      * ({@see WaitingForTradesman::withholds()}, #1182). Slibem je každá šablona, která se neopakuje: šablona předání
      * i potvrzení přijetí (#227). Zákazník s potvrzením přijetí, u kterého čeká jiná karta, proto po vyřízení karty
      * „ozve se vám sám“ nedostane, slib už má („Ticho je OK“). Tah, který mu poslal „ověřím a ozvu se“, slíbil
-     * odpověď, ta šablona přijde. Karta, která nahradila starší ({@see Proposal::predecessor()}), počítá i tahy celého
-     * řetězu: slib z tahu předchůdce platí i pro ni (#1990). Čte ve firmě z kontextu konzumenta.
+     * odpověď, ta šablona přijde. Karta, která nahradila starší, počítá i tahy celého řetězu
+     * ({@see self::sentInChain()}): slib z tahu předchůdce platí i pro ni (#1990). Čte ve firmě z kontextu konzumenta.
      */
     private function handedOver(Proposal $proposal, string $room): bool
     {
         // Nástupce nese slib předchůdců (#1990, review #2041 B1): nahrazená karta odpovědi už zákazníkovi „ozve se“ slíbila.
-        for ($card = $proposal; $card !== null; $card = $card->predecessor()) {
-            $turn = (string) $card->turn_id;
-            $ofTurn = TurnKey::ofTurn($turn).'%';
-            if (RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', $ofTurn)->exists()
-                || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn))) {
+        if (self::sentInChain($proposal, HandoffTemplate::NAME)) {
+            return true;
+        }
+        foreach (self::chainTurns($proposal) as $turn) {
+            if (RoomMessage::kept()->where('idempotency_key', 'like', TurnKey::ofTurn($turn).'%')->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Slib v řetězu nahrazení (#1990): odešla šablona `$template` v tahu karty `$card` nebo kterékoli karty, kterou nahradila
+     * ({@see Proposal::predecessor()})? Nástupce je táž věc, co zákazník k řetězu dostal, platí pro celý řetěz. Jediná
+     * definice pro šablonu předání po vyřízení karty (tady, review #2041 B1) i pro šablonu k odpovědi na
+     * kartě, která nástupce založila (`CustomerDelivery`: „ověřím a ozvu se“ nejvýš jednou, živá zkouška #2041 N1).
+     * Rozhoduje, co v tazích karet opravdu odešlo ({@see RoomMessage::keptTemplate()}), text se nečte.
+     */
+    public static function sentInChain(Proposal $card, string $template): bool
+    {
+        foreach (self::chainTurns($card) as $turn) {
+            if (RoomMessage::keptTemplate($template)->where('idempotency_key', 'like', TurnKey::ofTurn($turn).'%')->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> tahy karty `$card` a všech karet, které nahradila, od nejnovější */
+    private static function chainTurns(Proposal $card): array
+    {
+        for ($turns = [], $link = $card; $link !== null; $link = $link->predecessor()) {
+            $turns[] = (string) $link->turn_id;
+        }
+
+        return $turns;
     }
 
     /**

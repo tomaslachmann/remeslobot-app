@@ -7,6 +7,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -128,11 +131,7 @@ it('dvě zprávy zákazníka po sobě: model před psaním vidí čekající odp
 
 it('bez povolení cen: druhá cena na kartě nahradí první, čeká jediná', function () {
     $company = Companies::create('Hájek podlahy');
-    $item = PriceList::confirmedItem($company);
-    $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'Kolik stojí vinyl na 12 m²?')->roomId;
-    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]], 'call_first'), ReplyTurns::checkPasses()]);
-    Turns::run($company, $room);
-    Rooms::sms($company, NEWER_CARD_PHONE, 'A kolik by to bylo na 20 m²?');
+    [$room, $item] = newerPriceRoom($company, 'A kolik by to bylo na 20 m²?');
     FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 20 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 20]], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -193,22 +192,98 @@ it('obnovený tah po nahrazení: třetí karta nevznikne a řetěz zůstane', fu
         ->and(newerTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
-it('odpověď odeslaná rovnou stáhne starší čekající kartu odpovědi; Bára o tom nic nedostane', function () {
-    $company = Companies::create('Hájek podlahy');
+/**
+ * Bez povolení cen: první zpráva dá kartu s cenou (a „ověřím a ozvu se“), druhá zpráva čeká na tah.
+ *
+ * @return array{string, string} místnost a položka ceníku
+ */
+function newerPriceRoom(Company $company, string $second = 'A kdy byste mohli přijet?'): array
+{
     $item = PriceList::confirmedItem($company);
     $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'Kolik stojí vinyl na 12 m²?')->roomId;
     FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]], 'call_first'), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
-    Rooms::sms($company, NEWER_CARD_PHONE, 'A kdy byste mohli přijet?');
-    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku podlahy.', [], 'call_second'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    Rooms::sms($company, NEWER_CARD_PHONE, $second);
+
+    return [$room, $item];
+}
+
+/** Odpověď rovnou s rozhodnutím modelu o čekající odpovědi (`waiting_reply_stands`, #1990 N2). */
+function newerDirect(string $text, ?bool $stands, string $id = 'call_second'): Reply
+{
+    return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => [], 'channel' => null, WaitingReplyStands::FIELD => $stands], id: $id);
+}
+
+it('odpověď rovnou, kterou model řekne, že čekající odpověď ruší: Bára ji stáhne a nic z ní neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room] = newerPriceRoom($company);
+    FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', false), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($company, $room);
     Turns::drainEvents();
 
+    $bodies = implode("\n", array_column(Turns::outbound($company, $room), 'body'));
     expect(array_column(newerCards($company), 'status'))->toBe(['withdrawn'])
-        ->and(implode("\n", array_column(Turns::outbound($company, $room), 'body')))->toContain('Pošlete mi prosím fotku podlahy.')
+        ->and($bodies)->toContain('Pošlete mi prosím fotku podlahy.')
+        ->and($bodies)->not->toContain('Pokládka vinylu')
         ->and(newerTemplates($company, $room))->not->toContain(PrincipalWillReplyTemplate::NAME)
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
+});
+
+it('odpověď rovnou, při které čekající odpověď platí: karta čeká dál a po schválení odejde (živá zkouška #2041 N2)', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room] = newerPriceRoom($company, 'Dobře, děkuji, tak zatím nashledanou.');
+    FakeModel::swap([newerDirect('Děkuji, na shledanou.', true), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    Turns::run($company, $room);
+    Turns::drainEvents();
+    expect(array_column(newerCards($company), 'status'))->toBe(['pending']);
+
+    Proposals::answer($company, Proposals::tradesman($company), newerCards($company)[0]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    $bodies = array_column(Turns::outbound($company, $room), 'body');
+    expect(array_column(newerCards($company), 'status'))->toBe(['answered'])
+        ->and(implode("\n", $bodies))->toContain('Děkuji, na shledanou.')
+        ->and(end($bodies))->toContain('Pokládka vinylu na 12 m² vyjde');
+});
+
+it('odpověď rovnou bez rozhodnutí o čekající odpovědi: chyba nástroje, nic neodejde a karta čeká', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room] = newerPriceRoom($company);
+    $model = FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', null), Reply::withText('Hotovo.')]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toBe(WaitingReplyStands::MISSING)
+        ->and(implode("\n", array_column(Turns::outbound($company, $room), 'body')))->not->toContain('Pošlete mi prosím fotku podlahy.')
+        ->and(array_column(newerCards($company), 'status'))->toBe(['pending']);
+});
+
+it('bez čekající odpovědi pole nic neznamená: odpověď bez něj odejde rovnou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::sms($company, NEWER_CARD_PHONE, 'A kdy byste mohli přijet?')->roomId;
+    FakeModel::swap([newerDirect('Pošlete mi prosím fotku podlahy.', null, 'call_first'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+
+    Turns::run($company, $room);
+
+    expect(implode("\n", array_column(Turns::outbound($company, $room), 'body')))->toContain('Pošlete mi prosím fotku podlahy.')
+        ->and(newerCards($company))->toBe([]);
+});
+
+it('celý řetěz z živé zkoušky: nástupce „ověřím a ozvu se“ znovu nepošle, po zamítnutí jedno „ozve se vám sám“ (#2041 N1, N3)', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room, $item] = newerPriceRoom($company, 'Děkuji. Mohu se u vás ještě domluvit na termínu na zaměření?');
+    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 10 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 10]], 'call_second'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    $cards = newerCards($company);
+    expect(array_column($cards, 'status'))->toBe(['withdrawn', 'pending'])
+        ->and(newerTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME])
+        ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
+
+    Proposals::answer($company, Proposals::tradesman($company), $cards[1]['id'], ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    expect(newerTemplates($company, $room))->toBe([ReplyPendingTemplate::NAME, PrincipalWillReplyTemplate::NAME]);
 });
 
 it('„mluvím jen já“ zastaví starší odpověď ve frontě: její karta novější čekající kartu nenahradí, čekají obě', function () {

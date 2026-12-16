@@ -7,17 +7,15 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -98,15 +96,15 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Odpověď odešla rovnou: starší odpověď téže místnosti, která čeká na kartě, by po schválení poslala zastaralý text
-     * (#1990), proto ji Bára stáhne ({@see SupersedingApproval::waiting()}, táž karta, kterou by nahradila nová karta).
-     * Stažení Bárou zákazníkovi „ozve se vám sám“ nepošle a model o něm nic nedostane. Klíč z klíče volání.
+     * Odpověď odešla rovnou: čekající odpověď téže místnosti, kterou podle modelu ruší (`waiting_reply_stands` false,
+     * {@see WaitingReplyStands::staleAfter()}, #1990), Bára stáhne, jinak by po schválení odešel zastaralý text. Platí-li
+     * dál, čeká na schválení. Stažení Bárou zákazníkovi „ozve se vám sám“ nepošle a model o něm nic nedostane.
      */
     private function withdrawStale(Actor $actor, AssistantTurn $turn, string $callKey): void
     {
-        $stale = CompanyContext::run($turn->companyId, fn (): ?Proposal => app(SupersedingApproval::class)->waiting(app(TurnSubjects::class)->proposalSubjectOf($turn), CustomerReplyCommand::NAME));
+        $stale = app(WaitingReplyStands::class)->staleAfter($turn, $callKey);
         if ($stale !== null) {
-            app(Proposals::class)->withdraw($actor, $stale->id, "{$callKey}:stale:{$stale->id}");
+            app(Proposals::class)->withdraw($actor, $stale, "{$callKey}:stale:{$stale}");
         }
     }
 
@@ -186,13 +184,15 @@ final readonly class CustomerDelivery
      * „nepovedlo se poslat“).
      *
      * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), tah nepošle a kartu nechá (#1182): třeba v tahu z karty,
-     * kdy zákazník nic nového nenapsal a na svou zprávu už reakci má. Tah je pak vyřízený ({@see self::spared()}).
+     * kdy zákazník nic nového nenapsal a na svou zprávu už reakci má. Tah je pak vyřízený ({@see self::spared()}). Stejně
+     * šablonu, kterou zákazník dostal už ke kartě, kterou tahle nahradila ({@see self::promisedInChain()}, #1990 N1).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $result = $this->send($actor, $turn, $this->meanwhileTemplate($turn), TurnKey::pending($callKey), $turn->lastInput());
+        $template = $this->meanwhileTemplate($turn);
+        $result = $this->promisedInChain($turn, [(string) $outcome->proposalId], $template) ? null : $this->send($actor, $turn, $template, TurnKey::pending($callKey), $turn->lastInput());
 
-        if (! $result->ok()) {
+        if ($result !== null && ! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
             if ($outcome->proposalId !== null) {
                 app(Proposals::class)->withdraw($actor, $outcome->proposalId, "{$callKey}:refused");
@@ -251,9 +251,22 @@ final readonly class CustomerDelivery
         }
         $template = $this->meanwhileTemplate($turn);
 
-        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->whereIn('idempotency_key', $keys)
-            ->where('type', ApprovalType::NAME)->where('status', '!=', ProposalStatus::Withdrawn)->exists()
-            && ! $this->owed($turn, $template, $turn->lastInput()));
+        $cards = CompanyContext::run($turn->companyId, fn (): array => Proposal::query()->whereIn('idempotency_key', $keys)
+            ->where('type', ApprovalType::NAME)->where('status', '!=', ProposalStatus::Withdrawn)->pluck('id')->all());
+
+        return $cards !== [] && ($this->promisedInChain($turn, $cards, $template) || ! CompanyContext::run($turn->companyId, fn (): bool => $this->owed($turn, $template, $turn->lastInput())));
+    }
+
+    /**
+     * Slíbila šablonu `$template` už některá karta, kterou karty `$cardIds` nahradily ({@see CustomerLeftWaiting::sentInChain()},
+     * #1990 N1)? Nástupce je táž věc: „ověřím a ozvu se“ i šablonu předání dostane zákazník za řetěz nejvýš jednou.
+     *
+     * @param  array<int, mixed>  $cardIds
+     */
+    private function promisedInChain(AssistantTurn $turn, array $cardIds, string $template): bool
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->whereKey($cardIds)->whereNotNull('supersedes_id')->get()
+            ->contains(fn (Proposal $card): bool => ($prior = $card->predecessor()) !== null && CustomerLeftWaiting::sentInChain($prior, $template)));
     }
 
     /** Je výsledek {@see self::send()} šablona, kterou zákazník nepotřeboval, takže neodešla? */

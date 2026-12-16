@@ -78,6 +78,12 @@ final readonly class QuoteSentTemplate extends MessageTemplate
         return $claims->get(QuoteMessageClaim::class)->expiresAt;
     }
 
+    /** Schválený název zakázky nese i řádek zprávy, ať ho předmět e-mailu vezme z téže zprávy (#2007). */
+    public function recorded(TemplateClaims $claims): array
+    {
+        return $claims->get(QuoteMessageClaim::class)->recorded();
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         $claim = $claims->get(QuoteMessageClaim::class);

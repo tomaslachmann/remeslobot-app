@@ -11,6 +11,7 @@ use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
@@ -63,7 +64,8 @@ final readonly class FinishedJobItems implements OpenItemSource
     }
 
     /**
-     * Přijaté nabídky zakázky: ID, číslo poslední odeslané verze a částka k úhradě z jejího snímku.
+     * Přijaté nabídky zakázky: ID, číslo poslední odeslané verze a částka k úhradě z jejího snímku ve tvaru
+     * k vyslovení s větou o dani ({@see QuoteRevision::spokenPayable()}, #2059).
      *
      * @return list<array<string, mixed>>
      */
@@ -77,11 +79,11 @@ final readonly class FinishedJobItems implements OpenItemSource
         $quotes = [];
         foreach ($ids as $id) {
             $revision = $revisions[$id] ?? null;
-            $payable = $revision?->totals['payable'] ?? null;
+            $payable = $revision?->spokenPayable();
             $quotes[] = [
                 'quote_id' => $id,
-                ...($revision === null ? [] : ['revision_no' => $revision->revision_no, 'currency' => $revision->currency]),
-                ...(is_int($payable) ? ['payable_hellers' => $payable] : []),
+                ...($revision === null ? [] : ['revision_no' => $revision->revision_no]),
+                ...($payable === null ? [] : ['payable' => $payable]),
             ];
         }
 

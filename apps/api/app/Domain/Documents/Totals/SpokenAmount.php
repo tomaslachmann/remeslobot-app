@@ -5,6 +5,10 @@ namespace App\Domain\Documents\Totals;
 /**
  * Částka v haléřích, jak ji čte člověk: „8 470 Kč“, „8 470,50 Kč“. Haléře jen když jsou, nic se
  * nezaokrouhluje (zakladatel 10. 11. 2026: „Haléře jen když jsou“).
+ *
+ * Je to jediný tvar, ve kterém částka jde modelu, když ji má říct člověku (složka, záznamy Šuplíku, výsledky
+ * nástrojů): holé haléře model čte jako koruny (#2059, „120 000 Kč“ u faktury na 1 200 Kč). Číslo v haléřích
+ * dostává model jen tam, kde ho má poslat do nástroje, a pole to říká názvem i popisem.
  */
 final class SpokenAmount
 {
@@ -14,6 +18,21 @@ final class SpokenAmount
     public static function of(int $amount, string $currency = 'CZK'): string
     {
         return self::number($amount).' '.(self::SYMBOLS[$currency] ?? $currency);
+    }
+
+    /**
+     * Částka k úhradě ze součtů dokladu nebo verze nabídky (tvar {@see ComputedTotals::toArray()}) s větou o dani
+     * („8 470 Kč s DPH“); `null` = součty částku nemají, nebo o dani nejde říct pravdivou větu ({@see TaxNote::kind()}):
+     * chybějící údaj u peněz se neřekne, stejně jako chybějící částka. Sdílí ji nabídka i doklad.
+     *
+     * @param  array<string, mixed>  $totals
+     */
+    public static function payable(array $totals, string $currency): ?string
+    {
+        $payable = $totals['payable'] ?? null;
+        $taxNote = TaxNote::kind($totals);
+
+        return is_int($payable) && $taxNote !== null ? self::of($payable, $currency).$taxNote->value : null;
     }
 
     /** Jen číslo: „8 470“, „8 470,50“ (dolní mez rozpětí „7 000–9 100 Kč“). */

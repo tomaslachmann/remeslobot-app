@@ -8,6 +8,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
@@ -29,7 +30,9 @@ use Illuminate\Database\Eloquent\Model;
  * zákazník dluží, a platbu „Novák zaplatil“ zapsala k dokladu, o kterém ví. Hledá se podle jména zákazníka
  * dokladu (zákazník zakázky, nebo člověk, na kterého zní faktura bez zakázky); filtruje se podle zákazníka,
  * zakázky a stavu úhrady ({@see DocumentFilter}). Stav i zbytek jsou odvozené ({@see InvoiceBilling}), nikdy
- * zapsané; kolik kdo dluží sečte kód mírou `amount_due` (`get_total`), ne model.
+ * zapsané; kolik kdo dluží sečte kód mírou `amount_due` (`get_total`), ne model. Částky jdou modelu ve tvaru
+ * k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (`null`, když o dani nejde říct pravdivou větu),
+ * zbytek bez ní.
  *
  * Finance vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. TODO(#850): hledání číslem dokladu a odběratelem
@@ -106,9 +109,8 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'buyer' => $facts->buyer,
             'issue_date' => $document->issue_date,
             'due_date' => $document->due_date,
-            'payable_hellers' => $facts->payable,
-            'outstanding_hellers' => $facts->outstanding,
-            'currency' => $facts->currency,
+            'payable' => SpokenAmount::payable($document->totals ?? [], $facts->currency),
+            'outstanding' => SpokenAmount::of($facts->outstanding, $facts->currency),
             'billing_state' => $facts->state->value,
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),

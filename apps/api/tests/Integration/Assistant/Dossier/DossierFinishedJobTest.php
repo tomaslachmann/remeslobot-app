@@ -82,7 +82,7 @@ it('dokončená zakázka s přijatou nabídkou bez dokladu nese dokončeno kdy, 
         ->and(dossierFinished($this->company, $this->job))->toBe([[
             'job_id' => $this->job,
             'completed_at' => $at,
-            'accepted_quotes' => [['quote_id' => $quote, 'revision_no' => 1, 'currency' => 'CZK', 'payable_hellers' => 700000]],
+            'accepted_quotes' => [['quote_id' => $quote, 'revision_no' => 1, 'payable' => '7 000 Kč']],
             'without_document' => true,
         ]]);
 });

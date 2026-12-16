@@ -87,8 +87,7 @@ it('výpis ukazuje platby od nejnovější dne platby s fakturou, odběratelem, 
 it('detail nese částku, den, zdroj, storno a fakturu s adresami zakázky a zákazníka', function () {
     expect(($this->read)($this->second))->toMatchArray([
         'address' => "payments/{$this->second}",
-        'amount_hellers' => 50000,
-        'currency' => 'CZK',
+        'amount' => '500 Kč',
         'paid_on' => '2026-11-08',
         'source' => 'manual',
         'reversed' => true,
@@ -96,7 +95,7 @@ it('detail nese částku, den, zdroj, storno a fakturu s adresami zakázky a zá
         ->and(($this->read)($this->first)['invoices'])->toBe([[
             'invoice' => "invoices/{$this->novakInvoice}",
             'number' => '2026000001',
-            'allocated_hellers' => 100000,
+            'allocated' => '1 000 Kč',
             'job' => "jobs/{$this->novakJob}",
             'customer' => "people/{$this->novakPerson}",
         ]])
@@ -118,7 +117,7 @@ it('platba na fakturu na člověka bez zakázky nese jeho adresu jako zákazník
     expect(($this->read)($this->dvorak)['invoices'])->toBe([[
         'invoice' => "invoices/{$this->dvorakInvoice}",
         'number' => '2026000002',
-        'allocated_hellers' => 480000,
+        'allocated' => '4 800 Kč',
         'job' => null,
         'customer' => "people/{$person}",
     ]])->and(($this->ids)(($this->list)()))->toContain($this->dvorak)
@@ -155,8 +154,8 @@ it('platba na dvě faktury je ve výpisu jednou, v detailu má obě alokace a po
 
     expect(($this->ids)($listed))->toBe([$payment])
         ->and($listed->items[0]->subtitle)->toBe('faktura 2026000001, Jan Novák, faktura 2026000003, Jan Novák, ručně zapsaná')
-        ->and(array_map(fn (array $invoice) => [$invoice['number'], $invoice['allocated_hellers']], ($this->read)($payment)['invoices']))
-        ->toBe([['2026000001', 10000], ['2026000003', 20000]]);
+        ->and(array_map(fn (array $invoice) => [$invoice['number'], $invoice['allocated']], ($this->read)($payment)['invoices']))
+        ->toBe([['2026000001', '100 Kč'], ['2026000003', '200 Kč']]);
 });
 
 it('filtr document_id vrátí jen platby dané faktury a dobropis nevrátí nic', function () {

@@ -80,9 +80,8 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'buyer' => 'Jan Novák',
             'issue_date' => '2026-11-05',
             'due_date' => '2026-11-19',
-            'payable_hellers' => 237500,
-            'outstanding_hellers' => 137500,
-            'currency' => 'CZK',
+            'payable' => '2 375 Kč',
+            'outstanding' => '1 375 Kč',
             'billing_state' => 'payable',
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
@@ -164,7 +163,7 @@ it('koncept, dobropis ani faktura jiné firmy mezi fakturami nejsou; dobropis sn
     expect(($this->ids)(($this->list)()))->toBe([$this->paid, $this->untouched, $this->partly])
         ->and(($this->read)($draft))->toBeNull()
         ->and(($this->read)($creditNote))->toBeNull()
-        ->and(($this->read)($this->partly)['outstanding_hellers'] ?? null)->toBe(127500)
+        ->and(($this->read)($this->partly)['outstanding'] ?? null)->toBe('1 275 Kč')
         ->and(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', ['person_id' => $this->novakPerson], $this->asOwner)))->toMatchObject(['value' => 247500, 'count' => 2])
         ->and(($this->read)($foreign))->toBeNull()
         ->and(CompanyContext::run($other->id, fn () => app(RecordKinds::class)->read("invoices/{$foreign}", Actor::assistantFor($other->id, $this->owner->id))))->not->toBeNull();

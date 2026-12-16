@@ -35,7 +35,7 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zaplaceno 12 400, dobropis 2 000 | dobropis probudí myšlení nad zakázkou, složka nese dluh zákazníkovi 200 000 haléřů; otázka řemeslníkovi „Novákovi vracíš 2 000 Kč…“ nad zakázkou |
+ * | zaplaceno 12 400, dobropis 2 000 | dobropis probudí myšlení nad zakázkou, složka nese dluh zákazníkovi „2 000 Kč“ (#2059); otázka řemeslníkovi „Novákovi vracíš 2 000 Kč…“ nad zakázkou |
  * | přeplatek ve složce | zákazníkovi nic, ani po odpovědi řemeslníka |
  * | řemeslník odpoví „vrátil“ | další myšlení má ve složce přeplatek i jeho odpověď (ptala se, neptá se znovu); platba ani jiný zápis nevznikne, zbytek dokladu −2 000 beze změny |
  *
@@ -95,7 +95,7 @@ it('dobropis po úhradě probudí myšlení nad zakázkou se složkou s dluhem v
         ReplyTurns::silent(),
     ]);
 
-    expect($model->prompts()[0]->system)->toContain('"overpaid_hellers":200000')->toContain('"outstanding_hellers":-200000')
+    expect($model->prompts()[0]->system)->toContain('"overpaid":"2 000 Kč"')->toContain('"outstanding":"-2 000 Kč"')
         ->and(ReplyTurns::results($model)[0])->toBe([AskForDecisionTool::ASKED, false])
         ->and(overpaymentState($this->company, $this->invoice))->toBe([
             'cards' => [['question', JobSubject::NAME, $this->job]],
@@ -118,7 +118,7 @@ it('„vrátil“: další myšlení vidí přeplatek i odpověď, nic se nezap�
     $model = overpaymentThought($this->company, $this->job, [ReplyTurns::silent()]);
     $system = $model->prompts()[0]->system;
 
-    expect($system)->toContain('"overpaid_hellers":200000')->toContain('Jo, vrátil jsem mu je hotově.')->toContain(OVERPAYMENT_QUESTION)
+    expect($system)->toContain('"overpaid":"2 000 Kč"')->toContain('Jo, vrátil jsem mu je hotově.')->toContain(OVERPAYMENT_QUESTION)
         ->and(overpaymentState($this->company, $this->invoice))->toBe([
             'cards' => [['question', JobSubject::NAME, $this->job]],
             'outbound' => 0,

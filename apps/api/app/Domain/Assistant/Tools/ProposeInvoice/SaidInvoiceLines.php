@@ -13,6 +13,7 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Str;
 
@@ -65,7 +66,7 @@ final class SaidInvoiceLines
             'name' => ['type' => 'string', 'description' => 'Název položky, jak ho řekl řemeslník.'],
             'quantity' => ['type' => 'string', 'description' => 'Množství jako desetinné číslo v textu, s tečkou.'],
             'unit' => ['type' => ['string', 'null'], 'enum' => [...Unit::values(), null], 'description' => 'Jednotka; u položky z ceníku null, pokud řemeslník neřekl jinou.'],
-            'unit_price' => $nullable('integer', 'Cena za jednotku v haléřích (100 Kč = 10000), jak ji řekl řemeslník; u položky z ceníku bez řečené ceny null.'),
+            'unit_price' => MoneyInput::schema('Cena za jednotku, jak ji řekl řemeslník; u položky z ceníku bez řečené ceny null.', nullable: true),
             'price_list_item_id' => $nullable('string', 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání; jinak null.'),
             'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
         ];
@@ -116,7 +117,7 @@ final class SaidInvoiceLines
         $name = is_string($line['name'] ?? null) ? $line['name'] : '';
         $quantity = self::quantity($line['quantity'] ?? null);
         $unit = Unit::tryFrom(is_string($line['unit'] ?? null) ? $line['unit'] : '');
-        $price = is_int($line['unit_price'] ?? null) ? $line['unit_price'] : null;
+        $price = self::price($line['unit_price'] ?? null, $position);
         $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
         $saidVat = $prices->vatPayer ? $saidVat : null;
         if ($reference !== null) {
@@ -154,6 +155,20 @@ final class SaidInvoiceLines
         }
 
         return new Reference(ItemValue::NAME, RecordAddress::idOf($given, PriceListRecordKind::NAME) ?? $given);
+    }
+
+    /**
+     * Řečená cena za jednotku v haléřích z čísla, jak zní ({@see MoneyInput}); `null` = cena neřečená.
+     *
+     * @throws Rejection `invalid_document_line`, když číslo není částka
+     */
+    private static function price(mixed $said, int $position): ?int
+    {
+        if ($said === null) {
+            return null;
+        }
+
+        return MoneyInput::minorUnits($said) ?? throw new Rejection('invalid_document_line', "Položka {$position}: ".MoneyInput::INVALID);
     }
 
     /** Množství jako desetinný řetězec; tvar a kladnost ověří položka ({@see DraftLine::forTotals()}). */

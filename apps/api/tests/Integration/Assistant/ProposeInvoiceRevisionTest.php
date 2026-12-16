@@ -85,8 +85,8 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
     $this->lines = [
-        ['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => null],
-        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1800000, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 1400, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 18000, 'price_list_item_id' => null, 'vat_code' => null],
     ];
     $this->input = fn (array $input): array => ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba] bez dovětku tahu.
@@ -132,7 +132,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-it('výsledek faktury z věty nese koncept: invoice_id, verzi a položky s čísly v tvaru vstupu', function () {
+it('výsledek faktury z věty nese koncept: invoice_id, verzi a položky v tvaru vstupu s cenou k vyslovení', function () {
     [$text, $error] = ($this->call)([]);
     $id = CompanyContext::run($this->scene->company->id, fn () => (string) Document::query()->value('id'));
     $facts = json_decode(Str::between($text, InvoiceDraftFacts::PREFIX, '. Úpravu'), true);
@@ -140,14 +140,14 @@ it('výsledek faktury z věty nese koncept: invoice_id, verzi a položky s čís
     expect($error)->toBeFalse()
         ->and($text)->toBe(($this->pending)(3480000)."\n\n".sprintf(InvoiceDraftFacts::DRAFT, json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))
         ->and($facts)->toBe(['invoice_id' => $id, 'version' => 2, 'lines' => [
-            ['line' => 1, 'name' => 'Dlažba', 'quantity' => '12.000', 'unit' => 'square_metre', 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => null, 'vat_estimated' => false],
-            ['line' => 2, 'name' => 'Práce', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => 1800000, 'price_list_item_id' => null, 'vat_code' => null, 'vat_estimated' => false],
+            ['line' => 1, 'name' => 'Dlažba', 'quantity' => '12.000', 'unit' => 'square_metre', 'unit_price' => '1 400 Kč', 'price_list_item_id' => null, 'vat_code' => null, 'vat_estimated' => false],
+            ['line' => 2, 'name' => 'Práce', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '18 000 Kč', 'price_list_item_id' => null, 'vat_code' => null, 'vat_estimated' => false],
         ]]);
 });
 
 it('úprava s invoice_id a verzí: řádek změněn, verze +1, nová karta nahradí starou a Bára dostane novou částku i verzi', function () {
     $id = ($this->drafted)();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     [$text, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
@@ -161,7 +161,7 @@ it('faktura mezitím vystavená: nic se nezmění a Bára nabídne dobropis', fu
     $card = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('proposals')->value('id'));
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature(Proposals::load($this->scene->company, $card)->payload_hash, Issuing::SIGNED));
     Turns::drainEvents();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     $result = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
@@ -174,7 +174,7 @@ it('zastaralá verze: nic se nezmění, Bára dostane aktuální položky a verz
     $id = ($this->drafted)();
     // Úprava mimo tah (třeba na kartě, #1490) posune verzi.
     Issuing::draft($this->scene->company, [Issuing::freeRow(), Issuing::freeRow(150000)], $id);
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     $result = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
@@ -185,7 +185,7 @@ it('zastaralá verze: nic se nezmění, Bára dostane aktuální položky a verz
 
 it('úprava položek bez verze: nic se nezmění a Bára dostane aktuální položky a verzi', function () {
     $id = ($this->drafted)();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     $result = ($this->call)(['invoice_id' => $id, 'job_id' => null]);
 
@@ -206,7 +206,7 @@ it('jen platební podmínky se starou verzí projdou: verze hlídá jen položky
 
 it('faktura bez zakázky upravená přes invoice_id: upraví se týž koncept na zákazníka', function () {
     $id = ($this->drafted)(['job_id' => null, 'name' => 'Jan Novák', 'without_job' => true]);
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     [$text, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null]);
 
@@ -234,7 +234,7 @@ it('neznámé nebo cizí invoice_id: nic se nezmění a Bára dostane, že faktu
 
 it('obnovený tah úpravy řekne totéž a druhou verzi nezapíše', function () {
     $id = ($this->drafted)();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
     $input = ['invoice_id' => $id, 'version' => 2, 'job_id' => null];
 
     $first = ($this->direct)($input);
@@ -293,7 +293,7 @@ it('invoice_id s job_id, jménem nebo person_id jiného zákazníka: nic se nezm
     $other = People::create($company, 'Petr Dvořák', '777000222');
     $given = ['job_id' => Jobs::create($company, $other), 'name' => 'Petr Dvořák', 'person_id' => $other][$field];
     BlindFake::knows($given, 'test chyby: zakázka nebo zákazník jiné faktury');
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     $result = ($this->call)(['invoice_id' => $id, 'version' => 2, 'job_id' => null, $field => $given]);
 
@@ -304,7 +304,7 @@ it('invoice_id s job_id, jménem nebo person_id jiného zákazníka: nic se nezm
 
 it('invoice_id s job_id téže zakázky projde jako úprava', function () {
     $id = ($this->drafted)();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     [, $error] = ($this->call)(['invoice_id' => $id, 'version' => 2]);
 
@@ -327,7 +327,7 @@ it('invoice_id dobropisu: nic se nezmění a Bára dostane, že fakturu nenajde'
 
 it('koncept se změnil mezi kontrolou verze a zápisem: nic se nezmění a Bára dostane aktuální koncept', function () {
     $id = ($this->drafted)();
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
     // Úprava jinde proběhne hned po tom, co nástroj koncept načetl a verzi zkontroloval.
     $once = true;
     Document::retrieved(function (Document $document) use ($id, &$once) {

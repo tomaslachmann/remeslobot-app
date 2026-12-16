@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Support\Tenancy\CompanyContext;
@@ -90,8 +91,8 @@ it('položka z ceníku má cenu a sazbu z ceníku, řečená cena u ní je řeč
 
     $result = quotePricingDraft($company, [
         ['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null],
-        ['name' => 'Pokládka vinylu', 'quantity' => '5', 'unit' => 'square_metre', 'unit_price' => 30000, 'price_list_item_id' => $item, 'vat_code' => null],
-        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Pokládka vinylu', 'quantity' => '5', 'unit' => 'square_metre', 'unit_price' => 300, 'price_list_item_id' => $item, 'vat_code' => null],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null],
     ]);
 
     expect($result->ok())->toBeTrue()
@@ -104,7 +105,7 @@ it('položka z ceníku má cenu a sazbu z ceníku, řečená cena u ní je řeč
 
 it('verzi s odhadnutou sazbou nejde odeslat; s řečenou sazbou odejde', function () {
     [$company] = quotePricingPayer();
-    $line = ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null];
+    $line = ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null];
     $estimated = quotePricingDraft($company, [[...$line, 'vat_code' => 'reduced'], [...$line, 'vat_code' => null]])->data['quote_id'];
     $said = quotePricingDraft($company, [[...$line, 'vat_code' => 'reduced']], '777123457')->data['quote_id'];
 
@@ -117,10 +118,27 @@ it('verzi s odhadnutou sazbou nejde odeslat; s řečenou sazbou odejde', functio
         ->and(Quotes::run($company, SendQuote::direct($said, 1))->ok())->toBeTrue();
 });
 
+it('neplatná řečená cena u položky z ceníku se odmítne, nepřebije ji tiše cena z ceníku (review #2065 S1)', function (int|float $said) {
+    [$company, $item] = quotePricingPayer();
+
+    expect(fn () => quotePricingDraft($company, [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => null, 'unit_price' => $said, 'price_list_item_id' => $item, 'vat_code' => null]]))
+        ->toThrow(fn (Rejection $rejection) => expect([$rejection->reasonCode, $rejection->getMessage()])->toBe(['invalid_document_line', 'Položka 1: '.MoneyInput::INVALID]))
+        ->and(CompanyActions::count($company, 'quotes'))->toBe(0);
+})->with(['víc než dvě desetinná místa' => [380.555], 'záporná' => [-350]]);
+
+it('řečená cena s haléři u položky z ceníku je řečená cena s odkazem na ceník', function () {
+    [$company, $item] = quotePricingPayer();
+
+    $result = quotePricingDraft($company, [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => null, 'unit_price' => 380.5, 'price_list_item_id' => $item, 'vat_code' => null]]);
+
+    expect(array_map(fn (array $line) => [$line['unit_price'], $line['origin'], $line['price_list_item_id']], quotePricingLines($company, $result->data['quote_id'])))
+        ->toBe([[38050, 'said', $item]]);
+});
+
 it('volná položka s cenou za jednotku bez jednotky se odmítne jako u faktury a nabídka nevznikne', function () {
     [$company] = quotePricingPayer();
 
-    expect(fn () => quotePricingDraft($company, [['name' => 'Dlažba', 'quantity' => '12', 'unit' => null, 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => 'standard']]))
+    expect(fn () => quotePricingDraft($company, [['name' => 'Dlažba', 'quantity' => '12', 'unit' => null, 'unit_price' => 1400, 'price_list_item_id' => null, 'vat_code' => 'standard']]))
         ->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('invalid_unit'))
         ->and(CompanyActions::count($company, 'quotes'))->toBe(0);
 });
@@ -128,7 +146,7 @@ it('volná položka s cenou za jednotku bez jednotky se odmítne jako u faktury 
 it('neplátce má položku bez sazby a bez odhadu, i když model sazbu pošle', function () {
     $company = Companies::create('Hájek');
 
-    $result = quotePricingDraft($company, [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => 'standard']]);
+    $result = quotePricingDraft($company, [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => 'standard']]);
 
     expect($result->ok())->toBeTrue()
         ->and(quotePricingLines($company, $result->data['quote_id']))->toEqual([
@@ -148,8 +166,8 @@ it('součty nabídky jsou ze stejných položek tytéž jako součty konceptu fa
     $company = Companies::create('Hájek');
     PriceList::vatPayer($company, $payer);
     $lines = [
-        ['name' => 'Dlažba', 'quantity' => '12.5', 'unit' => 'square_metre', 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => 'reduced'],
-        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1833333, 'price_list_item_id' => null, 'vat_code' => 'standard'],
+        ['name' => 'Dlažba', 'quantity' => '12.5', 'unit' => 'square_metre', 'unit_price' => 1400, 'price_list_item_id' => null, 'vat_code' => 'reduced'],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 18333.33, 'price_list_item_id' => null, 'vat_code' => 'standard'],
     ];
 
     $quote = quotePricingDraft($company, $lines)->data['quote_id'];

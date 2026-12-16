@@ -5,12 +5,13 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Documents\Billing\BillingState;
+use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use Carbon\CarbonImmutable;
 
 /**
  * Přeplatek po dobropisu ve složce (#1524, story #1516, UC-7): faktura zaplacená a pak dobropisovaná, takže řemeslník
- * zákazníkovi dluží, kolik ukazuje záporný zbytek z {@see \App\Domain\Documents\Billing\DocumentBilling::balances()}.
+ * zákazníkovi dluží, kolik ukazuje záporný zbytek z {@see DocumentBilling::balances()}.
  * Zakladatel 25. 11. 2026: „Bára to jen řekne (Doporučeno)“: řekne řemeslníkovi, že zákazníkovi dluží, a zeptá se,
  * jestli peníze vrátil; nic se neeviduje. Vrácení tedy přeplatek nikdy neuzavře, a proto je ve složce jen tam a jen
  * tak dlouho, kde Bára zároveň vidí, že už to řekla (žádný nový stav ani tabulka):
@@ -44,7 +45,7 @@ final readonly class DocumentOverpayments
             ->whereIn('original_document_id', array_map(fn (Document $document) => $document->id, $candidates))
             ->where('state', Document::ISSUED)
             ->where('issued_at', '>=', $now->subDays(Dossier::DAYS)->utc()->format('Y-m-d H:i:s.uP'))
-            ->distinct()->pluck('original_document_id')->map(fn (mixed $id) => (string) $id)->all();
+            ->distinct()->pluck('original_document_id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->all();
 
         $owed = [];
         foreach ($candidates as $document) {

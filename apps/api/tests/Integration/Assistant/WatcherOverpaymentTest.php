@@ -45,6 +45,8 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
+afterEach(fn () => Turns::repairInserts());
+
 const OVERPAYMENT_QUESTION = 'Novákovi vracíš 2 000 Kč, zaplatil celou fakturu a pak dostal dobropis. Už jsi mu je vrátil?';
 
 beforeEach(function () {
@@ -62,6 +64,8 @@ beforeEach(function () {
     test()->travelTo(Appointments::at('2026-11-12 09:00'));
     expect(CreditNotes::issue($this->company, $this->invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue();
     Turns::drainEvents();
+    // Začátek tahu dává databáze, jejíž hodiny s testem necestují; složka se skládá k němu.
+    Turns::startAt(Appointments::at('2026-11-12 12:00'));
 });
 
 /** Myslící tah nad zakázkou z čekajících podnětů; odpovědi modelu v pořadí volání. @param list<Reply> $replies */

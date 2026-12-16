@@ -170,6 +170,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, bez ní mezi
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů.
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id', 'person_id'],
+    'record_payment_on_answer' => ['amount', 'card_id', 'document_number', 'job_id', 'person_id'],
     // Jen režim řemeslníka (#1563, #1566): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
     // jméno, druh, role, kontakt a tvary, `operation` je zápis nebo odebrání kontaktu; místnost ani zákazníka neurčují (`person()` vrací `null`).
     'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'operation', 'person_id', 'phone', 'preferred_channel', 'role', 'short_name'],
@@ -257,10 +258,11 @@ function argumentPaths(array $schema, string $prefix = ''): array
 }
 
 /**
- * Nástroje dokladů bez zakázky (#1904): jen režim řemeslníka, místnost žádná. Zákazníkem je vlastník dokladů ověřený kódem
- * ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod tak platí pro zákazníka dokladu.
+ * Nástroje dokladů bez zakázky (#1904): režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
+ * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod
+ * tak platí pro zákazníka dokladu.
  */
-const DOCUMENT_OWNER_TOOLS = ['propose_credit_note', 'record_payment'];
+const DOCUMENT_OWNER_TOOLS = ['propose_credit_note', 'record_payment', 'record_payment_on_answer'];
 
 function roomTurn(Company $company, string $room): AssistantTurn
 {
@@ -311,9 +313,9 @@ it('argumenty navíc (jiná místnost, zpráva, zákazník) zákazníka nástroj
 
             expect($withForeign)->toBe($ownsDocuments ? $other->senderPersonId : $clean, $tool->name())
                 ->and($clean)->toBeIn([null, $room->senderPersonId]);
-            // Výjimka je bezpečná jen v režimu řemeslníka: zákazník nástroj s cizím person_id nikdy nedostane.
+            // Výjimka je bezpečná jen mimo režim zákazníka: zákazník nástroj s cizím person_id nikdy nedostane.
             if ($ownsDocuments) {
-                expect($tool->modes())->toBe([AssistantMode::Tradesman], $tool->name());
+                expect($tool->modes())->not->toContain(AssistantMode::Customer, $tool->name());
             }
         }
     }

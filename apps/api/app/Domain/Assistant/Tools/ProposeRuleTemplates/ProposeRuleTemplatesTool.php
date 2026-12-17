@@ -21,8 +21,9 @@ use App\Domain\Rules\Templates\RuleTemplates;
 /**
  * Výchozí dohody oboru při seznámení `propose_rule_templates` (#305): Bára podle oboru firmy (volný text v kontextu)
  * vybere klíč šablony a navrhne kartou celou šablonu oboru ({@see AdoptRuleTemplatesCommand}); jedno „ano“ ji potvrdí
- * celou (zakladatel 21. 11. 2026, #262). Které obory šablonu mají, říká výčet ve schématu z dat šablon; obor firmy
- * kód nečte ani nepřekládá (ADR 0041). Třída nástroje je zápis bez dopadu ven (`RaiseProposal`), zakládá jen kartu;
+ * celou (zakladatel 21. 11. 2026, #262). Obor firmy kód nečte ani nepřekládá (ADR 0041); klíč bez šablony vrátí
+ * modelu obory, které šablonu mají ({@see RuleTemplates::trades()}). Výčet ve schématu být nemůže: definici nástroje
+ * staví i kontrola režimů při startu aplikace, kdy databáze nemusí být migrovaná. Třída nástroje je zápis bez dopadu ven (`RaiseProposal`), zakládá jen kartu;
  * stejná čekající karta druhou nezaloží. Jen v režimu řemeslník; zákazník ani Hlídač dohody nepotvrzují.
  */
 final readonly class ProposeRuleTemplatesTool implements TurnTool
@@ -38,8 +39,11 @@ final readonly class ProposeRuleTemplatesTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi výchozí dohody jeho oboru, aby nezačínal prázdný (třeba kdy urgovat nabídku nebo připomenout fakturu). '
-        .'Obor vyber podle toho, co firma dělá (je v kontextu); když mezi nabízenými obory jeho obor není, nic nenavrhuj. '
+        .'Obor pošli jako anglický klíč podle toho, co firma dělá (je v kontextu), třeba pro podlaháře flooring; když pro něj dohody nemám, vrátím ti obory, pro které je mám. '
         .'Potvrdí je jedním souhlasem na kartě všechny; jednotlivou dohodu pak může vypnout nebo upravit.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string KNOWN_TRADES = 'Výchozí dohody mám pro obory: %s. Když mezi nimi obor firmy není, nic nenavrhuj.';
 
     public function __construct(private CommandCards $cards, private AdoptRuleTemplatesCommand $command, private RuleTemplates $templates) {}
 
@@ -53,7 +57,7 @@ final readonly class ProposeRuleTemplatesTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'trade' => ['type' => 'string', 'enum' => $this->templates->trades(), 'description' => 'Obor, jehož výchozí dohody navrhuješ.'],
+                'trade' => ['type' => 'string', 'maxLength' => 32, 'description' => 'Klíč oboru šablony anglicky, jedním slovem malými písmeny.'],
             ],
             'required' => ['trade'],
             'additionalProperties' => false,
@@ -89,7 +93,9 @@ final readonly class ProposeRuleTemplatesTool implements TurnTool
             try {
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+                $known = $rejection->reasonCode === 'rule_template_not_found' ? ' '.sprintf(self::KNOWN_TRADES, implode(', ', $this->templates->trades())) : '';
+
+                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage().$known);
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(AdoptRuleTemplatesCommand::NAME, $input));

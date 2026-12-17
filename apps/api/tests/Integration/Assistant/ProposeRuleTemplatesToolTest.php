@@ -32,9 +32,8 @@ use Tests\Support\Rules;
  * | řemeslník kartu odmítne | žádná dohoda ze šablony |
  * | z jedné šablony firma dohodu už má (i ukončenou) | karta ukáže a souhlas zapíše jen zbylé |
  * | firma má celou šablonu | karta nevznikne a model ví proč |
- * | obor bez šablony | karta nevznikne a model ví proč |
+ * | obor bez šablony | karta nevznikne, model dostane obory, které šablonu mají |
  * | stejný návrh podruhé | druhá karta nevznikne, čeká ta první |
- * | schéma nástroje | obor je výčet oborů, které šablonu mají |
  */
 
 uses(CleanDatabase::class);
@@ -111,10 +110,10 @@ it('firma má celou šablonu: karta nevznikne a model ví proč', function () {
         ->and(($this->cards)())->toBe([]);
 });
 
-it('obor bez šablony: karta nevznikne a model ví proč', function () {
+it('obor bez šablony: karta nevznikne a model dostane obory, které šablonu mají', function () {
     $result = ($this->propose)('plumbing');
 
-    expect($result)->toBe(['Nic se nenavrhlo: Pro tenhle obor výchozí dohody nemám.', true])
+    expect($result)->toBe(['Nic se nenavrhlo: Pro tenhle obor výchozí dohody nemám. Výchozí dohody mám pro obory: flooring. Když mezi nimi obor firmy není, nic nenavrhuj.', true])
         ->and(($this->cards)())->toBe([]);
 });
 
@@ -126,11 +125,4 @@ it('stejný návrh podruhé druhou kartu nezaloží', function () {
 
     expect($cards)->toHaveCount(1)
         ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text'], ProposeDecision::PENDING), false]);
-});
-
-it('obor ve schématu nástroje je výčet oborů, které šablonu mají', function () {
-    $schema = json_decode(app(ProposeRuleTemplatesTool::class)->definition()->parametersSchema, true);
-
-    expect($schema['properties']['trade']['enum'])->toBe(['flooring'])
-        ->and($schema['required'])->toBe(['trade']);
 });

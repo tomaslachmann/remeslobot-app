@@ -7,6 +7,7 @@ use App\Domain\Calendar\WorkingHoursNow;
 use App\Domain\Calendar\WorkingWeek;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
+use App\Domain\Company\Persona\TradesmanAddress;
 
 /**
  * Čtení nastavení firmy a člena pro aplikaci (#1648). Jen čte: zápisy jdou přes Báru a její příkazy. Čte ve firemním
@@ -23,6 +24,7 @@ final readonly class MemberSettings
     public function of(Company $company, string $userId): MemberSettingsSnapshot
     {
         $hours = WorkingHoursNow::read($userId);
+        $membership = Membership::activeFor($userId);
 
         return new MemberSettingsSnapshot(
             $company->trade,
@@ -30,7 +32,8 @@ final readonly class MemberSettings
             $company->timezone->name,
             $hours->company ?? WorkingWeek::of($company->timezone, []),
             $hours->own,
-            Membership::activeFor($userId)?->homeBase(),
+            $membership?->homeBase(),
+            $membership->address_form ?? TradesmanAddress::Informal,
         );
     }
 }

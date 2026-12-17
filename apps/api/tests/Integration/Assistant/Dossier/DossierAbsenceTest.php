@@ -1,12 +1,16 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Calendar\Actions\CancelCalendarEntry;
 use App\Domain\Calendar\Actions\RecordAbsence;
 use App\Domain\Events\CueSubject;
 use App\Support\Time\LocalDate;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 
@@ -85,4 +89,23 @@ it('je ve složce člověka, zakázky i firmy a cizí firma ji nevidí', functio
         ->and(($this->absence)('2026-11-12 10:00', type: CueSubject::JOB))->toBe($expected)
         ->and(($this->absence)('2026-11-12 10:00'))->toBe($expected)
         ->and(($this->absence)('2026-11-12 10:00', $other))->toBeNull();
+});
+
+it('nepřítomnost začínající dnes je ve složce od rána prvního dne', function () {
+    ($this->record)('2026-11-09', '2026-11-12');
+
+    expect(($this->absence)('2026-11-09 10:00'))->toBe([['first_day' => '2026-11-09', 'return_date' => '2026-11-12', 'returns_today' => false]]);
+});
+
+it('tah v režimu zákazníka o nepřítomnosti řemeslníka nic v kontextu nemá', function () {
+    Turns::registerTestModules();
+    ($this->record)('2026-11-09', '2026-11-12');
+    $model = FakeModel::swap([Reply::withText('Hned se na to podívám.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($this->scene->company, Dossiers::room($this->scene->company, $this->scene->customerId));
+
+    expect($model->prompts())->not->toBeEmpty();
+    foreach ($model->prompts() as $prompt) {
+        expect(print_r($prompt, true))->not->toContain('tradesman_absence');
+    }
 });

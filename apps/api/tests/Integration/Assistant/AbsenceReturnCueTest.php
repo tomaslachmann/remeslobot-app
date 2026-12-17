@@ -21,6 +21,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 /*
  * Nepřítomnost jako podnět a den návratu jako časovaný podnět (#1610, story #80). „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -169,4 +170,45 @@ it('podnět návratu vznikne jen ve firmě, která nepřítomnost zapsala', func
 
     expect(($this->cues)($other))->toBe([])
         ->and(($this->cues)())->toHaveCount(2);
+});
+
+it('dvě nepřítomnosti téhož člena se stejným návratem dají jeden podnět návratu', function () {
+    $first = ($this->record)('2026-11-11', '2026-11-16');
+    $second = ($this->record)('2026-11-12', '2026-11-16');
+    ($this->cues)();
+
+    ($this->wake)('2026-11-16 07:00');
+
+    $dropped = [($this->timer)($first), ($this->timer)($second)];
+    expect(count(array_filter($dropped, fn (?AssistantCue $cue) => $cue?->status === CueStatus::Dropped)))->toBe(1)
+        ->and(count(array_filter([$first, $second], fn (string $id) => ($this->woken)($id))))->toBe(1);
+});
+
+it('návrat o víkendu podnět založí i probudí, ranní porada neběží', function () {
+    $absence = ($this->record)('2026-11-11', '2026-11-14');
+    ($this->cues)();
+
+    ($this->wake)('2026-11-14 07:00');
+
+    expect(($this->timer)($absence)?->due_at->toIso8601ZuluString())->toBe('2026-11-14T06:00:00Z')
+        ->and(($this->woken)($absence))->toBeTrue();
+});
+
+it('čas podnětu návratu je čas ranní porady z dohody briefing_time', function () {
+    expect(Rules::agree($this->scene->company, 'briefing_time', 'company', $this->scene->company->id, 'Poradu máme ráno v 6:00 a večer v 17:00.', ['morning' => '06:00', 'evening' => '17:00'])->ok())->toBeTrue();
+    $absence = ($this->record)('2026-11-11', '2026-11-16');
+
+    expect(($this->cues)()[1][2])->toBe('2026-11-16T05:00:00Z')
+        ->and(($this->timer)($absence)?->local_date)->toBe('2026-11-16');
+});
+
+it('podnět návratu a ranní porada téhož dne jdou do jednoho tahu nad firmou', function () {
+    $absence = ($this->record)('2026-11-11', '2026-11-16');
+    ($this->cues)();
+    Queue::fake([RunAssistantTurn::class]);
+
+    ($this->wake)('2026-11-16 07:00');
+
+    expect(($this->woken)($absence))->toBeTrue();
+    Queue::assertPushed(RunAssistantTurn::class, 1);
 });

@@ -5,7 +5,6 @@ namespace App\Domain\Calendar\Entries\Absence;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
-use App\Domain\Calendar\Events\CalendarEntryCancelled;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
 use App\Domain\Company\Company;
 use App\Support\Time\LocalDate;
@@ -23,12 +22,15 @@ final readonly class AbsenceEntries implements CalendarEntryKind
     /** Stav ukončené nepřítomnosti ({@see MemberAbsence::ACTIVE} je trvající). */
     public const string ENDED = 'ended';
 
-    /** Stálý kód druhu v události o zrušení ({@see CalendarEntryCancelled}). */
-    public const string KIND = 'absence';
-
     public function name(): string
     {
-        return self::KIND;
+        return 'absence';
+    }
+
+    /** Zrušená nepřítomnost je podnět: řemeslník je zpátky dřív, nebo ji mění (#1610). */
+    public function cancellationWakesAssistant(): bool
+    {
+        return true;
     }
 
     public function entries(string $membershipId, TimeRange $range, Timezone $timezone): array
@@ -104,7 +106,9 @@ final readonly class AbsenceEntries implements CalendarEntryKind
         }
         $return = LocalDate::fromString($absence->return_date);
 
-        return ! $this->active($absence->membership_id)->get()->contains(fn (MemberAbsence $row) => $row->absence()->includes($return));
+        // Dvě nepřítomnosti téhož člena se stejným návratem dají jeden podnět: ten s nejmenším ID.
+        return ! $this->active($absence->membership_id)->get()->contains(fn (MemberAbsence $row) => $row->absence()->includes($return)
+            || ($row->id !== $absence->id && $row->return_date === $absence->return_date && $row->id < $absence->id));
     }
 
     /**

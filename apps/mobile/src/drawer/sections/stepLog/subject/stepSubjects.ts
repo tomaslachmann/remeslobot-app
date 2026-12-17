@@ -22,6 +22,7 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   change_price_list_item_price: 'coins',
   confirm_price_list_item: 'coins',
   agree_rule: 'handshakeLine',
+  end_rule: 'handshakeLine',
   set_weekend_reminders: 'clock',
   approval: 'checks',
   question: 'chatText',

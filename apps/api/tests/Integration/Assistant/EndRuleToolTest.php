@@ -1,0 +1,183 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Book\RuleBook;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ToolClasses;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Rules;
+
+/*
+ * Ukončení dohody přes Báru (#1616, zakladatel 25. 11. 2026: „Přes Báru (Doporučeno)“, karta „Vždy s potvrzením“)
+ * přes šev tahu s fake modelem: řemeslník řekne, že dohoda už neplatí, Bára si vypíše platné dohody (`end_rule` bez
+ * ID), vybere tu jeho a z volání vznikne karta s příkazem `end_rule`. Bez souhlasu nic neskončí; po souhlasu dohodu
+ * ukončí `EndRule` za řemeslníka. Samotné ukončení (stav, platnost, událost, šablony, nová vynucená dohoda po ukončené,
+ * sloučení lidí) testují `EndRuleTest` a testy sloučení; že model vybere správnou dohodu a doptá se, měří eval.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | „urgovat už nemusíš“ | výpis platných dohod s ID, pak karta „Přestanu se řídit: …“; po ano dohoda neplatí, v Šuplíku není |
+ * | nejasné, kterou dohodu myslí | výpis říká, ať se zeptá; karta nevznikne |
+ * | mezitím nahrazena | karta skončí konfliktem verze, nic se nezapíše |
+ * | dohoda už neplatí nebo je to cizí ID | karta nevznikne, Bára ví proč |
+ * | žádná dohoda neplatí | Bára to řekne, karta nevznikne |
+ * | stejná karta podruhé | čeká jedna |
+ * | zákazník | nástroj nemá |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    $this->scene = Appointments::scene();
+    Turns::drainEvents();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+const END_SAID = 'Nabídky už urgovat nemusíš.';
+
+const END_OFFERS = 'Nabídky urguj po pěti dnech.';
+
+/** Řemeslník řekne `$said` a Bára zavolá `end_rule` postupně se vstupy `$inputs`. */
+function endCall(Appointments $scene, array $inputs, string $said = END_SAID): FakeModel
+{
+    $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(EndRuleTool::NAME, $input, id: "call_end_{$i}"), $inputs, array_keys($inputs));
+    $model = TradesmanTurns::ask($scene, $said, [...$calls, Reply::withText('Máš to ke schválení.')]);
+    Turns::drainEvents();
+
+    return $model;
+}
+
+/** @return list<array{0: string, 1: bool}> výsledky volání pro model bez poznámky tahu o zbývajících voláních */
+function endResults(FakeModel $model): array
+{
+    return array_map(fn (array $result) => [explode("\n\nV tomto tahu", $result[0])[0], $result[1]], ReplyTurns::results($model));
+}
+
+/** @return list<array{id: string, status: string, outcome: ?string, payload: array<string, mixed>}> karty ukončení firmy */
+function endCards(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [EndRuleCommand::NAME])->orderBy('created_at')->get()
+        ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'outcome' => $card->outcome, 'payload' => json_decode($card->payload, true)])->all());
+}
+
+function endAnswer(Appointments $scene): void
+{
+    Proposals::answer($scene->company, $scene->workerId, endCards($scene)[0]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+}
+
+/** Stav dohody verze `$versionId`. */
+function endState(Appointments $scene, string $versionId): string
+{
+    return CompanyContext::run($scene->company->id, fn () => (string) DB::table('rules')->where('id', Rules::version($scene->company, $versionId)->rule_id)->value('state'));
+}
+
+it('„urgovat už nemusíš“: výpis dohod, karta s větou a rozsahem; bez souhlasu platí, po „ano“ skončí za řemeslníka a v Šuplíku není', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+    $tone = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům vykám.'));
+
+    $model = endCall($this->scene, [[], ['rule_version_id' => $offers]]);
+    [$listing, $carded] = endResults($model);
+    [$card] = endCards($this->scene);
+
+    expect($listing[1])->toBeFalse()
+        ->and(Rules::listed($listing[0]))->toEqualCanonicalizing([$offers, $tone])
+        ->and($listing[0])->toEndWith(EndRuleTool::CHOOSE)
+        ->and($carded)->toBe([CardInResults::said($card['payload']['text']), false])
+        ->and($card['payload']['text'])->toBe('Přestanu se řídit: „'.END_OFFERS.'“ Platí pro: celá firma.')
+        ->and($card['payload']['command'])->toEqual(['type' => EndRuleCommand::NAME, 'input' => ['rule_version_id' => $offers]])
+        ->and(endState($this->scene, $offers))->toBe('active');
+
+    endAnswer($this->scene);
+
+    expect(endState($this->scene, $offers))->toBe('ended')
+        ->and(endState($this->scene, $tone))->toBe('active')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn ($entry) => $entry->rule->versionId, app(RuleBook::class)->entries())))->toBe([$tone])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', EndRule::class)->sole()))
+        ->actor_kind->toBe('tradesman')
+        ->actor_id->toBe($this->scene->workerId)
+        ->outcome->toBe('ok');
+});
+
+it('dohoda pro člověka: karta řekne, pro koho platí, jménem z databáze', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    $id = Rules::id(Rules::agree($this->scene->company, 'free', 'person', $novak, 'Novákovi volej jen odpoledne.'));
+
+    endCall($this->scene, [[], ['rule_version_id' => $id]], 'U Nováka už to neplatí.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Novákovi volej jen odpoledne.“ Platí pro: Jan Novák, +420 777 888 999.');
+});
+
+it('nejasné, kterou dohodu myslí: výpis řekne, ať se zeptá, a karta nevznikne', function () {
+    Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS);
+
+    $model = endCall($this->scene, [[]], 'Tu dohodu zruš.');
+
+    expect(endResults($model)[0][0])->toContain(EndRuleTool::CHOOSE)
+        ->and(endCards($this->scene))->toBe([]);
+});
+
+it('mezitím nahrazená dohoda: schválená karta skončí konfliktem verze a nic se nezapíše', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+    endCall($this->scene, [[], ['rule_version_id' => $offers]]);
+    $newer = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, 'Nabídky urguj po týdnu.', supersedes: $offers));
+
+    endAnswer($this->scene);
+
+    expect(endCards($this->scene)[0]['status'])->not->toBe('pending')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', EndRule::class)->sole()->outcome))->toBe('conflict')
+        ->and(endState($this->scene, $newer))->toBe('active')
+        ->and(Rules::version($this->scene->company, $newer)->valid_until)->toBeNull()
+        ->and(CompanyActions::events($this->scene->company, 'rule.ended'))->toBe([]);
+});
+
+it('dohoda, která už neplatí, kartu nezaloží a Bára ví proč', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+    Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům vykám.');
+    CompanyActions::run($this->scene->company, new EndRule($offers), actor: Rules::tradesman($this->scene->company));
+
+    $model = endCall($this->scene, [['rule_version_id' => Rules::refused($offers)]]);
+
+    expect(endResults($model)[0])->toBe([EndRuleTool::NOT_PROPOSED.'Taková platná dohoda ve firmě není: mezitím skončila, nebo ji nahradila jiná. Platné dohody dostaneš z end_rule bez rule_version_id.', true])
+        ->and(endCards($this->scene))->toBe([]);
+});
+
+it('žádná dohoda neplatí: Bára to řekne a karta nevznikne', function () {
+    $model = endCall($this->scene, [[]]);
+
+    expect(endResults($model)[0])->toBe([EndRuleTool::NONE, false])
+        ->and(endCards($this->scene))->toBe([]);
+});
+
+it('stejné ukončení podruhé, dokud karta čeká: čeká jedna karta', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+
+    endCall($this->scene, [[], ['rule_version_id' => $offers]]);
+    endCall($this->scene, [['rule_version_id' => $offers]], 'Fakt, urgovat nemusíš.');
+
+    expect(endCards($this->scene))->toHaveCount(1);
+});
+
+it('zákazník nástroj nemá; nástroj jen zakládá kartu', function () {
+    $tool = app(TurnTools::class)->get(EndRuleTool::NAME);
+
+    expect($tool->modes())->toBe([AssistantMode::Tradesman])
+        ->and(ToolClasses::of($tool))->toBe('write_internal');
+});

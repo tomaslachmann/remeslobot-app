@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\EndRule;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Book\RuleBook;
+use App\Domain\Rules\Book\RuleBookEntry;
+
+/**
+ * Řemeslník potvrdil, že se Bára dohodou už řídit nemá (#1616, zakladatel 25. 11. 2026: „Přes Báru (Doporučeno)“,
+ * u karty „Vždy s potvrzením“): po „ano“ dohodu ukončí {@see EndRule} za řemeslníka, který souhlasil. Návrh zakládá
+ * nástroj parťáka `end_rule`; parťák sám dohodu neukončí nikdy (třída rizika „vždy na potvrzení“, `tradesman_only`).
+ *
+ * Vstup je ID platné verze (`rule_version_id`), tedy i očekávaná verze: dohodu, která mezitím skončila nebo ji
+ * nahradila jiná, návrh nezaloží a schválená karta skončí konfliktem verze, nic se nezapíše. Text karty skládá
+ * ze vstupu ({@see ComposesText}) z platných dohod firmy ({@see RuleBook}, stejné řádky jako Šuplík): věta dohody
+ * a pro koho platí, takže karta nemůže říkat jinou dohodu, než jaká skončí. Dohoda je firmy, ne subjektu návrhu.
+ */
+final readonly class EndRuleCommand implements ComposesText
+{
+    public const string NAME = 'end_rule';
+
+    /** Kód odmítnutí, když taková platná dohoda ve firmě není (skončila, je nahrazená, nebo je to cizí ID). */
+    public const string NOT_IN_FORCE = 'rule_not_in_force';
+
+    /** Karta: věta dohody, kterou Bára přestane dodržovat, a pro koho platila. */
+    private const string CARD = 'Přestanu se řídit: „%s“ Platí pro: %s.';
+
+    public function __construct(private Actions $actions, private RuleBook $rules) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function text(array $input): ?string
+    {
+        try {
+            $entry = $this->entry($input);
+        } catch (Rejection) {
+            return null;
+        }
+
+        return sprintf(self::CARD, $entry->rule->sentence, $entry->scopeLabel);
+    }
+
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        PayloadFields::only($input, ['rule_version_id'], [], 'invalid_payload');
+        $this->entry($input);
+    }
+
+    /**
+     * Platná dohoda firmy, kterou vstup ukončuje; ve firmě z kontextu.
+     *
+     * @param  array<string, mixed>  $input
+     *
+     * @throws Rejection `invalid_payload`, {@see self::NOT_IN_FORCE}
+     */
+    public function entry(array $input): RuleBookEntry
+    {
+        $id = strtolower((string) PayloadFields::id($input, 'rule_version_id', 'invalid_payload'));
+
+        return array_find($this->rules->entries(), fn (RuleBookEntry $entry): bool => $entry->rule->versionId === $id)
+            ?? throw new Rejection(self::NOT_IN_FORCE, 'Taková platná dohoda ve firmě není: mezitím skončila, nebo ji nahradila jiná.');
+    }
+
+    public function requiresSignature(): bool
+    {
+        return false;
+    }
+
+    public function actor(ApprovedCommand $command): Actor
+    {
+        return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        return $this->actions->run($actor, new EndRule((string) ($command->input['rule_version_id'] ?? '')), $command->idempotencyKey);
+    }
+}

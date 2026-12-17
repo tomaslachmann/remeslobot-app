@@ -12,8 +12,7 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * modul rozsahu. Ukončené a nahrazené verze v něm nejsou. Čte ve firmě z kontextu (RLS).
  *
  * Aplikaci ho podává přihrádka Dohody (`Drawer\Sections\Agreements`, #295).
- *
- * TODO(#295): vypínač je ukončení verze, které zavře její `valid_during` (část 2, po sloučení #260).
+ * Stejné řádky s ID verze dostane Bára v nástroji `end_rule` (#1616): dohoda se ukončuje jen přes ni, vypínač v Šuplíku není.
  */
 final readonly class RuleBook
 {

@@ -45,6 +45,9 @@ final readonly class EndRuleCommand implements ComposesText
     /** Potom platí dohody a ve zbytku se Bára zeptá. */
     private const string OTHERWISE_ASKS = ' Jinak se zeptám.';
 
+    /** Dohoda pro roli nebo skupinu, když člen může mít jinou téhož druhu pro svou roli nebo skupinu (rozhodl orchestrátor). */
+    private const string MEMBERS = ' Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.';
+
     public function __construct(private Actions $actions, private RuleBook $rules) {}
 
     public function name(): string
@@ -70,7 +73,7 @@ final readonly class EndRuleCommand implements ComposesText
         $then = $after['sentences'] === [] ? '' : sprintf(self::THEN, implode(' ', array_map(fn (string $sentence) => "„{$sentence}“", $after['sentences'])));
         $asks = $then === '' ? self::ASKS : self::OTHERWISE_ASKS;
 
-        return $then.($after['asks'] ? $asks : '');
+        return $then.($after['asks'] ? $asks : '').($after['members'] ? self::MEMBERS : '');
     }
 
     public function validate(array $input, SubjectRef $subject): void

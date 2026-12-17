@@ -8,6 +8,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\MergePersons;
+use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
 use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\Actions\EndRule;
@@ -44,6 +46,8 @@ use Tests\Support\Rules;
  * | ID dohody jiné firmy | stejná odpověď jako neexistující, karta nevznikne |
  * | osobní dohodu převezme firemní „jednej sama“ | karta i výsledek: „Pak platí: „…““ |
  * | mezi osobní a firemní je dohoda pro zákazníky | převezme ta |
+ * | končí dohoda skupiny, platí jiná dohoda pro roli | karta dodá, že u člena s jinou dohodou role nebo skupiny platí ta |
+ * | zákazník „mluvím jen já“ | karta nic nepřevezme (brána mu nepovolí nic) |
  * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
  * | osobní dohoda bez oblasti | převezmou ji firemní dohody oblastí, ve zbytku „Jinak se zeptám.“ |
  * | okno zpráv (výchozí drží kód) | „Pak platí:“ výchozí okno větou dohody |
@@ -326,4 +330,36 @@ it('výpis řekne, která dohoda je výchozí a která vynucená', function () {
 
     expect([$rows[$default]['origin'], $rows[$default]['enforced']])->toBe(['default', true])
         ->and([$rows[$offers]['origin'], $rows[$offers]['enforced']])->toBe(['sentence', false]);
+});
+
+it('končí dohoda skupiny a pro roli platí jiná: karta i výsledek řeknou, že u takového člena platí ta', function () {
+    $regular = endAutonomy($this->scene, 'group', 'regular', 'ask', 'appointments');
+    endAutonomy($this->scene, 'role', 'customer', 'alone', 'appointments');
+
+    $model = endCall($this->scene, [[], ['rule_version_id' => $regular]], 'Stálých se na termíny už neptej.');
+    [$card] = endCards($this->scene);
+
+    expect($card['payload']['text'])->toStartWith('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: ')
+        ->toEndWith('. Pak se zeptám. Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.')
+        ->and(endResults($model)[1])->toBe([CardInResults::said($card['payload']['text']), false]);
+});
+
+it('dohoda skupiny bez jiné dohody pro roli nebo skupinu: věta o členech na kartě není', function () {
+    $regular = endAutonomy($this->scene, 'group', 'regular', 'ask', 'appointments');
+    endAutonomy($this->scene, 'role', 'customer', 'alone', 'money');
+
+    endCall($this->scene, [[], ['rule_version_id' => $regular]], 'Stálých se na termíny už neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('. Pak se zeptám.');
+});
+
+it('zákazník „mluvím jen já“: karta nic nepřevezme, brána mu jednat sama nedovolí', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($novak, ReplyMode::Silent)));
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
+
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999.');
 });

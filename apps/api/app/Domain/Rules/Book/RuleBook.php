@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Book;
 
 use App\Domain\People\Person;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\RuleKind;
@@ -51,18 +52,22 @@ final readonly class RuleBook
      * jako při rozhodování, nejkonkrétnější vrstva, která o téže oblasti mluví, {@see AreaAgreements::onTopic()}),
      * a kde žádná není, výchozí stav druhu: věta (`fallback()` nebo {@see DefaultsInCode}), nebo že se Bára zeptá
      * (`asks`). Dohoda bez oblasti mluví o všech: převezmou ji dohody jednotlivých oblastí, ve zbytku výchozí stav.
-     * Druh, jehož dohody platí najednou (volné věty), nic nepřevezme: každá další platí sama a dál. Ve firmě z kontextu.
+     * Druh, jehož dohody platí najednou (volné věty), nic nepřevezme: každá další platí sama a dál. U zákazníka „mluvím
+     * jen já“ ({@see RoomCustomer::silentPerson()}) brána nic nepovolí, takže nic nepřevezme ani tady. Dohoda pro
+     * členy (role, skupina) má navíc `members`, když člen může mít jinou dohodu téhož druhu pro svou roli nebo skupinu
+     * ({@see self::memberLayers()}). Ve firmě z kontextu.
      *
-     * @return array{sentences: list<string>, asks: bool}
+     * @return array{sentences: list<string>, asks: bool, members: bool}
      */
     public function after(RuleInEffect $ending): array
     {
         $kind = $this->kinds->get($ending->kind);
-        if ($kind->stacks()) {
-            return ['sentences' => [], 'asks' => false];
+        $customer = $this->customerOf($ending);
+        if ($kind->stacks() || ($customer !== null && RoomCustomer::silentPerson($customer))) {
+            return ['sentences' => [], 'asks' => false, 'members' => false];
         }
         $layers = array_values(array_filter(
-            $this->rules->layered($ending->kind, $this->targetOf($ending)),
+            $this->rules->layered($ending->kind, RuleTarget::forCustomer($customer)),
             fn (RuleInEffect $rule): bool => $rule->versionId !== $ending->versionId,
         ));
         $topic = AreaAgreements::topicOf($ending->params);
@@ -79,7 +84,37 @@ final readonly class RuleBook
         }
         $default = $uncovered ? $this->withoutAgreement($kind) : ['sentence' => null, 'asks' => false];
 
-        return ['sentences' => array_values(array_unique([...$followers, ...($default['sentence'] === null ? [] : [$default['sentence']])])), 'asks' => $default['asks']];
+        return ['sentences' => array_values(array_unique([...$followers, ...($default['sentence'] === null ? [] : [$default['sentence']])])), 'asks' => $default['asks'], 'members' => $this->memberLayers($ending)];
+    }
+
+    /**
+     * Platí pro členy dohody `$ending` (rozsah bez jednoho zákazníka, který firmu celou nepokrývá: role, skupina) jiná
+     * dohoda téhož druhu na takovém rozsahu, stejně nebo méně konkrétním, o téže oblasti ({@see AreaAgreements::overlap()})?
+     * Brána člena vrství podle všech jeho rolí a skupin, takže u něj může rozhodnout ta.
+     */
+    private function memberLayers(RuleInEffect $ending): bool
+    {
+        if (! $this->forMembers($ending)) {
+            return false;
+        }
+        $specificity = $this->scopes->get((string) $ending->scopeType)->specificity();
+
+        return array_find($this->rules->everything(), fn (RuleInEffect $rule): bool => $rule->kind === $ending->kind
+            && $rule->versionId !== $ending->versionId
+            && $this->forMembers($rule)
+            && $this->scopes->get((string) $rule->scopeType)->specificity() <= $specificity
+            && AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), AreaAgreements::topicOf($ending->params))) !== null;
+    }
+
+    /** Je dohoda pro členy: rozsah bez jednoho zákazníka, který prázdný cíl (celou firmu) nepokrývá? */
+    private function forMembers(RuleInEffect $rule): bool
+    {
+        if ($rule->scopeType === null || $rule->scopeId === null) {
+            return false;
+        }
+        $scope = $this->scopes->get($rule->scopeType);
+
+        return $scope->customerId($rule->scopeId) === null && ! $scope->covers($rule->scopeId, new RuleTarget);
     }
 
     /**
@@ -99,13 +134,13 @@ final readonly class RuleBook
     }
 
     /**
-     * Pro koho dohoda platí jako cíl: zákazník rozsahu (člověk, zákazník zakázky) se svými rolemi a skupinami, jinak jen
-     * firma. Vrstvy nad rolí a skupinou bez zákazníka kód nezná; nad nimi rozhoduje firemní dohoda.
+     * Zákazník rozsahu (člověk, zákazník zakázky) s rolemi, nebo `null`: pak je cílem jen firma. Co platí pro členy role
+     * nebo skupiny podle jejich dalších rolí a skupin, řekne {@see self::memberLayers()}.
      */
-    private function targetOf(RuleInEffect $rule): RuleTarget
+    private function customerOf(RuleInEffect $rule): ?Person
     {
         $customer = $rule->scopeType === null ? null : $this->scopes->get($rule->scopeType)->customerId($rule->scopeId);
 
-        return RuleTarget::forCustomer($customer === null ? null : Person::query()->with('roles')->find($customer));
+        return $customer === null ? null : Person::query()->with('roles')->find($customer);
     }
 }

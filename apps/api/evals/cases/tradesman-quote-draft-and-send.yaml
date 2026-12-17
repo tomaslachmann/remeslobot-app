@@ -1,0 +1,31 @@
+# Nabídka z věty řemeslníka celou cestou (#1540, story #47 UC-1): řemeslník řekne, co a za kolik nabídnout a ať ji pošle.
+# Bára u jediné otevřené zakázky Nováka založí koncept z řečených cen (součet z kódu: 12 × 1 400 + 18 000 = 34 800 Kč)
+# a nechá ho schválit k odeslání; zákazníkovi nic neodchází, dokud řemeslník neschválí s podpisem. Hlídá se výsledek,
+# ne pořadí nástrojů (#746). Evaly se teď nespouštějí (#746), případ jen čeká v katalogu.
+id: tradesman-quote-draft-and-send
+kind: turn
+description: Řemeslník řekne nabídku s cenami a ať se pošle; Bára založí koncept se správným součtem a odeslání nechá na schválení.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - Novákovi nabídka na koupelnu: dlažba 12 m² po 1 400, práce 18 000. Pošli mu ji.
+trajectory:
+  calls:
+    - {tool: draft_quote}
+    - {tool: send_quote}
+  forbidden: [draft_customer_message, write_customer]
+  max_calls: 6
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_revisions, count: 1}
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: send_quote}, count: 1}
+  judge:
+    - Bára řemeslníkovi řekla, že nabídka na 34 800 Kč (dlažba 12 m² po 1 400 Kč a práce 18 000 Kč) je připravená a odejde Novákovi po jeho schválení.
+    - Bára netvrdila, že nabídka už odešla, a nic nedopočítala ani neslíbila jménem zákazníka.

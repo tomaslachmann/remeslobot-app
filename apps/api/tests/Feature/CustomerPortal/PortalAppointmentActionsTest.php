@@ -10,6 +10,7 @@ use App\Support\Time\Timezone;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Appointments;
+use Tests\Support\CustomerPortal\PortalForms;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -47,20 +48,9 @@ function portalStep(string $token, string $appointmentId, string $step, array $f
  */
 function portalRenderedForm(string $token, string $step, int $index = 0): array
 {
-    $html = new DOMDocument;
-    @$html->loadHTML('<?xml encoding="utf-8"?>'.test()->get("/p/{$token}")->assertOk()->content());
-    $form = (new DOMXPath($html))->query("//form[input[@name='step'][@value='{$step}']]")->item($index) ?? throw new LogicException("Formulář {$step} na stránce není.");
-    $fields = [];
-    foreach ((new DOMXPath($html))->query('.//input', $form) ?: [] as $input) {
-        if ($input instanceof DOMElement) {
-            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
-        }
-    }
-
-    return $fields;
+    return PortalForms::find(test(), $token, $step, $index) ?? throw new LogicException("Formulář {$step} na stránce není.");
 }
 
-/** @return array{starts_at: string, ends_at: string} */
 function portalTime(string $local): array
 {
     return IsoTimeRange::toFieldsIn(Appointments::slot($local), Timezone::fromName(Appointments::TIMEZONE));

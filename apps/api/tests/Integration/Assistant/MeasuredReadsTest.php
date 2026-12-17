@@ -4,14 +4,21 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Drawer\Records\Payments\PaymentsRecordKind;
 use App\Domain\Drawer\Searches\DrawerSearchState;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
@@ -39,6 +46,7 @@ use Tests\Support\Drawer\SummedRecordKind;
  * | Šuplík: po přečtení faktur závěrečný text místo answer_search | do Šuplíku nejde, řemeslník dostane větu, ať to zkusí jinak |
  * | Šuplík: po přečtení faktur věta přes answer_search jen s lidmi pod ní | jde přes kontrolu |
  * | Šuplík: Bára čte jen lidi a odpoví závěrečným textem | projde jako dosud |
+ * | tah nejde obnovit | počítá se jako čtení s penězi: raději kontrola navíc, stejně jako rozhovor (review #2092 L5) |
  */
 
 uses(CleanDatabase::class);
@@ -169,4 +177,13 @@ it('Šuplík: tah, který četl jen lidi, odpoví závěrečným textem jako dos
     expect($model->remaining())->toBe(0)
         ->and($search->state)->toBe(DrawerSearchState::Done)
         ->and($search->answer['sentence'])->toBe('Adam Novák je tvůj zákazník.');
+});
+
+it('tah, který nejde obnovit, se počítá jako čtení s penězi: raději kontrola navíc (review #2092 L5)', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    // Tah bez uloženého kroku: obnovit není co, stejně jako u záznamu, který kodek nepřečte.
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+
+    expect(app(TurnRestore::class)->prompt($turn))->toBeNull()
+        ->and(app(MeasuredReads::class)->in($turn))->toBeTrue();
 });

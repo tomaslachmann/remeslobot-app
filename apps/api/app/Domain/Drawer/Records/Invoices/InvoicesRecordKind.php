@@ -125,7 +125,6 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),
             'payments' => array_map(fn (string $id) => (new RecordAddress(PaymentsRecordKind::NAME, $id))->toString(), $this->paymentsOf($document)),
-            'seal' => $document->seal_hash,
             'app' => new AppOnly($this->forApp($document, $facts)),
         ];
     }

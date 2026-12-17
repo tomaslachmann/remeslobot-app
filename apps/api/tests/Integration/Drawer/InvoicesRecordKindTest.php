@@ -63,11 +63,10 @@ beforeEach(function () {
     $this->ids = fn (RecordPage $page): array => array_map(fn (RecordRow $row) => $row->address->id, $page->items);
 });
 
-it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stavem úhrady; přečtená faktura nese adresy zakázky, zákazníka a plateb a pečeť', function () {
+it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stavem úhrady; přečtená faktura nese adresy zakázky, zákazníka a plateb, pečeť ne (vystavená je zapečetěná vždy)', function () {
     $listed = ($this->list)();
     $read = ($this->read)($this->partly);
     $payment = ($this->in)(fn () => DB::table('payment_allocations')->where('document_id', $this->partly)->value('payment_id'));
-    $seal = ($this->in)(fn () => DB::table('documents')->where('id', $this->partly)->value('seal_hash'));
 
     expect(($this->ids)($listed))->toBe([$this->paid, $this->untouched, $this->partly])
         ->and($listed->count)->toBe(3)
@@ -76,7 +75,6 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             ['Faktura 2026000002', 'Jan Novák, 1 200 Kč, zbývá 1 200 Kč, splatnost 2026-11-19', 'payable', '2026-11-05T10:01:00+01:00'],
             ['Faktura 2026000001', 'Jan Novák, 2 375 Kč, zbývá 1 375 Kč, splatnost 2026-11-19', 'payable', '2026-11-05T10:00:00+01:00'],
         ])
-        ->and($seal)->toBeString()->toHaveLength(64)
         ->and($read)->toBe([
             'address' => "invoices/{$this->partly}",
             'number' => '2026000001',
@@ -90,7 +88,6 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
             'payments' => ["payments/{$payment}"],
-            'seal' => $seal,
             'app' => ['payable_hellers' => 237500, 'outstanding_hellers' => 137500, 'currency' => 'CZK', 'vat_payer' => false],
         ]);
 });

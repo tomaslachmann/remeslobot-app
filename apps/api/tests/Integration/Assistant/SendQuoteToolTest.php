@@ -105,7 +105,7 @@ it('totéž volání znovu nechá stejnou čekající kartu', function () {
 
 it('úprava konceptu stáhne čekající kartu a nová karta vznikne nad novou verzí', function () {
     ($this->call)(($this->send)());
-    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 30000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 300, 'price_list_item_id' => null, 'vat_code' => null]];
 
     [[$edited, $editError]] = ($this->call)([DraftQuoteTool::NAME, ['quote_id' => $this->quote, 'job_id' => null, 'name' => null, 'person_id' => null, 'lines' => $lines, 'valid_days' => null]]);
     $afterEdit = ($this->cards)();

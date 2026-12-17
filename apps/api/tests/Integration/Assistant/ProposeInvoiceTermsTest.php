@@ -87,7 +87,7 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     $this->customer = Jobs::load($company, $this->job)->customer_person_id;
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
-    $this->lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $this->lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]];
     $this->input = fn (array $input): array => ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
     // Bára zavolá nástroj v tahu řemeslníka; vrátí výsledek nástroje [text, chyba].
     $this->call = function (array $input): array {
@@ -244,7 +244,7 @@ it('úprava položek bez podmínek drží podmínky čekající karty', function
     Issuing::bankAccount($this->scene->company);
     ($this->call)(['due_days' => 30, 'payment_method' => 'cash']);
 
-    ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
+    ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null]]]);
 
     expect(array_map(fn (array $card) => array_slice($card, 0, 3), ($this->cards)()))->toBe([['withdrawn', 'cash', 30], ['pending', 'cash', 30]]);
 });
@@ -254,7 +254,7 @@ it('čekající karta má přednost před poslední fakturou: úprava položek d
     ($this->issued)(Jobs::create($this->scene->company, $this->customer, 'Plot'), PaymentMethod::Cash, 7);
     ($this->call)(['due_days' => 30, 'payment_method' => 'cashless']);
 
-    [$result, $error] = ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
+    [$result, $error] = ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null]]]);
 
     expect($error)->toBeFalse()
         ->and($result)->not->toContain('poslední faktury')
@@ -285,7 +285,7 @@ it('úprava položek bez podmínek nechá účet čekající karty', function ()
     BlindFake::knows($second, 'druhý účet firmy; Bára ho má z list_bank_accounts, test ten krok vynechává');
     ($this->call)(['bank_account_id' => $second]);
 
-    ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]]]);
+    ($this->call)(['lines' => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null]]]);
 
     expect(array_map(fn (array $card) => array_slice($card, 0, 4), ($this->cards)()))->toBe([['withdrawn', 'cashless', 14, $second], ['pending', 'cashless', 14, $second]]);
 });

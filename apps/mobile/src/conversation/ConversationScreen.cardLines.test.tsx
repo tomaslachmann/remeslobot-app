@@ -132,5 +132,5 @@ it('koncept po úpravě vystavit nejde: nová karta nevznikne a karta řekne pro
 
   await rewritePrice(screen, '400');
 
-  expect(textsOf(screen)).toContain('Položky upravené. Doklad zatím nejde poslat: Chybí bankovní účet firmy.');
+  expect(textsOf(screen)).toContain('Položky upravené, ale schválit to zatím nejde: Chybí bankovní účet firmy.');
 });

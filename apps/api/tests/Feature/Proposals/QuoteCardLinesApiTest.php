@@ -40,7 +40,7 @@ use Tests\Support\Quotes;
  * | přijatá nabídka | 422 `quote_closed`, i když verzi přijetí posunulo |
  * | zastaralá verze nebo přijatá nabídka a k tomu neplatná sazba | 409, nebo `quote_closed`: konečný stav a konflikt mají přednost před odmítnutím položky |
  * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
- * | platnost mezitím uplynula (nabídku by nešlo poslat) | 200 jako u faktury: položky zapsané, karta jen stažená s důvody, nová nevznikne, odpověď nese `blockers` |
+ * | platnost mezitím uplynula (nabídku by nešlo poslat) | 200 jako u faktury: položky zapsané, karta jen stažená s důvody, nová nevznikne, odpověď nese `blockers`; opakování se stejným klíčem tentýž výsledek |
  * | karta cizí firmy | 404, nic se nezmění |
  */
 
@@ -208,11 +208,14 @@ it('neplatná sazba nepředběhne konflikt ani přijatou nabídku', function (Cl
     }, 422, 'quote_closed'],
 ]);
 
-it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpověď nese důvod jako u faktury', function () {
+it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpověď nese důvod jako u faktury, opakování tentýž výsledek', function () {
     $old = ($this->card)();
     CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->company->today()->plusDays(-1), $this->quote]));
 
-    $response = quoteCardLinesRequest($this, $old, 1, ($this->lines)())->assertOk();
+    $key = (string) Str::uuid7();
+
+    $response = quoteCardLinesRequest($this, $old, 1, ($this->lines)(), $key)->assertOk();
+    $again = quoteCardLinesRequest($this, $old, 1, ($this->lines)(), $key)->assertOk();
     $withdrawn = Proposals::load($this->company, $old);
 
     ApiContract::matches($response, 'PUT', QUOTE_CARD_LINES_PATH);
@@ -220,7 +223,9 @@ it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpově
         ->and(quoteCardLinesStored($this))->toBe([[40000, 'said']])
         ->and($withdrawn->status)->toBe(ProposalStatus::Withdrawn)
         ->and([$withdrawn->withdrawal['reason'] ?? null, array_column($withdrawn->withdrawal['facts']['blockers'] ?? [], 'code')])->toBe(['card_edit', ['quote_validity_lapsed']])
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(1);
+        ->and($again->json())->toBe($response->json())
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(1)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EditQuote::class)->where('outcome', 'ok')->count()))->toBe(1);
 });
 
 it('karta cizí firmy: 404 a nic se nezmění', function () {

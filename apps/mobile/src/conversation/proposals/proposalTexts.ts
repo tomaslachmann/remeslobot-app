@@ -167,7 +167,7 @@ export const proposalTexts = {
       invalidQuantity: 'Napiš množství, třeba 24 nebo 12,5.',
       saved: 'Položky upravené, karta nahrazená novou.',
       conflict: 'Položky se mezitím změnily. Ukazuju aktuální kartu.',
-      blocked: (reasons: string) => `Položky upravené. Doklad zatím nejde poslat: ${reasons}`,
+      blocked: (reasons: string) => `Položky upravené, ale schválit to zatím nejde: ${reasons}`,
     },
   },
   /**

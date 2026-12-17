@@ -18,7 +18,6 @@ use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
@@ -37,7 +36,7 @@ use App\Support\Tenancy\CompanyContext;
  * Po zápisu se karta nahradí ({@see CardReplacement}) kartou „Poslat nabídku?“ nad novou verzí s výchozím kanálem
  * zákazníka ({@see QuoteSentMessage::input()}), stejně jako ji zakládá Bára; původní souhlas propadne. Kartu, kterou by
  * odeslání teď odmítlo (třeba uplynulá platnost), nahradí stejné pravidlo jako u faktury: položky zůstanou zapsané,
- * karta se jen stáhne a výsledek nese důvody ověření příkazu `send_quote` (`blockers`); Bára se o úpravě dozví záznamem
+ * karta se jen stáhne a výsledek nese obchodní důvody příkazu `send_quote` (`blockers`); Bára se o úpravě dozví záznamem
  * ve stažení (#2055). Kartu slevy z odeslané verze stáhne až odeslání nové verze
  * (`WithdrawStaleDiscountCards`), dokud koncept nad ní je, slevu do ní zapsat nejde (`DiscountQuoteCommand`).
  */
@@ -109,26 +108,23 @@ final readonly class QuoteCardLines implements CardLineEditor
             return RevisedCard::failed($action, $written);
         }
         $version = CardReplacement::version($written);
-        $input = ['quote_id' => $action->quoteId, 'expected_version' => $version, ...$this->message->input(Quote::query()->findOrFail($action->quoteId))];
+        $quote = Quote::query()->findOrFail($action->quoteId);
+        $input = ['quote_id' => $action->quoteId, 'expected_version' => $version, ...$this->message->input($quote)];
 
-        return $this->cards->settle($tradesman, $card, $action, $version, $this->blockers($input, $card), (string) $this->command->text($input), new CommandCall(SendQuoteCommand::NAME, $input), $idempotencyKey);
+        return $this->cards->settle($tradesman, $card, $action, $version, self::blockers($quote), (string) $this->command->text($input), new CommandCall(SendQuoteCommand::NAME, $input), $idempotencyKey);
     }
 
     /**
-     * Proč kartu `$input` teď nejde založit: totéž ověření příkazu `send_quote` jako při jejím založení v rozhovoru
-     * (třeba uplynulá platnost `quote_validity_lapsed`), ve tvaru důvodů faktury (`blockers`).
+     * Proč novou verzi `$quote` teď nejde poslat: jen obchodní důvody ({@see SendQuoteCommand::unsendable()}, třeba
+     * uplynulá platnost), ve tvaru důvodů faktury (`blockers`). Technické odmítnutí karty ověří až založení
+     * ({@see CardReplacement::settle()}) a zápis položek se s ním vrátí.
      *
-     * @param  array<string, mixed>  $input
      * @return list<array{code: string, reason: string}>
      */
-    private function blockers(array $input, Proposal $card): array
+    private static function blockers(Quote $quote): array
     {
-        try {
-            $this->command->validate($input, new SubjectRef($card->subject_type, $card->subject_id));
-        } catch (Rejection $rejection) {
-            return [['code' => $rejection->reasonCode, 'reason' => $rejection->getMessage()]];
-        }
+        $unsendable = SendQuoteCommand::unsendable($quote->latestRevision());
 
-        return [];
+        return $unsendable === null ? [] : [['code' => $unsendable->reasonCode, 'reason' => $unsendable->getMessage()]];
     }
 }

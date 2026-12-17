@@ -46,7 +46,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
-use Tests\Support\Outbound\InvoiceReminderTemplate;
+use Tests\Support\Outbound\MoneyTopicTemplate;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -154,8 +154,8 @@ it('„Stálým zákazníkům neposílej urgence“: upomínka stálému zákazn
     groupJob($a, $regular['person'], paid: true);
     Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
-    $toRegular = Outbound::send($a, $regular['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $regular['input']);
-    $toNew = Outbound::send($a, $new['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $new['input']);
+    $toRegular = Outbound::send($a, $regular['room'], new MoneyTopicTemplate, InitiatedBy::Assistant, $regular['input']);
+    $toNew = Outbound::send($a, $new['room'], new MoneyTopicTemplate, InitiatedBy::Assistant, $new['input']);
 
     expect($toRegular->data['code'] ?? null)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
         ->and(Outbound::outgoing($a, $regular['room']))->toBe([])
@@ -238,7 +238,7 @@ it('zpráva zařazená novému zákazníkovi: se druhou zaplacenou zakázkou ji 
     $customer = Outbound::customer($a, 'sms');
     groupJob($a, $customer['person'], paid: true);
     Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
-    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']));
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new MoneyTopicTemplate, InitiatedBy::Assistant, $customer['input']));
     groupJob($a, $customer['person'], paid: true);
 
     Outbound::at('2026-11-03 10:02');

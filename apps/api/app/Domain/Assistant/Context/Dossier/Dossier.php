@@ -173,8 +173,9 @@ final readonly class Dossier
             'at' => IsoTimeRange::instantIn($step->created_at, $timezone),
             'kind' => $step->kind->value,
             ...($step->deferred_command === null ? [] : ['command' => $step->deferred_command]),
-            // Z výsledku jen to, co řekne, jak to dopadlo; ID a vnitřek příkazu do přehledu nepatří.
-            ...array_intersect_key($step->result ?? [], array_flip(['tool', 'outcome', 'reason', 'status'])),
+            // Z výsledku jen to, co řekne, jak to dopadlo; ID a vnitřek příkazu do přehledu nepatří. `withdrawn_because` je kód,
+            // proč návrh někdo stáhl (#2074).
+            ...array_intersect_key($step->result ?? [], array_flip(['tool', 'outcome', 'reason', 'status', 'withdrawn_because'])),
         ])->all());
     }
 

@@ -31,8 +31,9 @@ use Illuminate\Support\Facades\Log;
  * by schválení skončilo jen `not_resendable`.
  *
  * Společné pro kanály: adaptér poskytovatele (SMS Vonage, e-mail #244) jen převede svůj stav.
- * Nedoručená zpráva (`failed`) zůstane v historii místnosti se stavem. TODO(#244): oznámení řemeslníkovi
- * o nedoručené zprávě staví #244 pro e-mail; má být společné nad stavem `failed` pro všechny kanály, i SMS.
+ * Nedoručená zpráva (`failed`) zůstane v historii místnosti se stavem. Co s ní, je společné pro všechny kanály (#1592):
+ * změna stavu dá Báře podnět k zamyšlení nad místností a složka jí ukáže, co nedošlo, proč a kudy jde člověku napsat
+ * jinak (`UndeliveredItems`); jiným kanálem zprávu pošle jako každou svou, jinak to řekne řemeslníkovi.
  */
 final readonly class DeliveryReceipts
 {

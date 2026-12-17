@@ -46,6 +46,26 @@ final readonly class FirstContact
     }
 
     /**
+     * Text odchozí zprávy `$message` bez oznámení AI, které jí přidalo převzetí ({@see ClaimMessage}): text, se kterým se
+     * zařadila. Oznámení je text z kódu ({@see AiDisclosure::text()}), s firmou i bez ní, podle toho, jestli člověk tehdy
+     * psal; porovnává se celý řetězec, nic se nečte z jazyka. Když se persona od převzetí změnila, vrátí celé tělo.
+     */
+    public function withoutDisclosure(RoomMessage $message): string
+    {
+        if (! $message->ai_disclosure) {
+            return $message->body;
+        }
+        $persona = $this->personas->of($message->company_id);
+        foreach ([AiDisclosure::text($persona, $this->principalCompany($persona)), AiDisclosure::text($persona)] as $opening) {
+            if (str_starts_with($message->body, "{$opening} ")) {
+                return substr($message->body, strlen($opening) + 1);
+            }
+        }
+
+        return $message->body;
+    }
+
+    /**
      * Oznámení AI, kterým začne zpráva parťáka firmy `$companyId` do místnosti `$roomId` (i věta pro model, #2033).
      * Bez místnosti (`null`: člověk ji ještě nemá, vznikne až se zprávou, #1936) nikdy nepsal, takže i s firmou.
      */

@@ -251,6 +251,7 @@ function templateAreasBeforeExplicit(): array
         'receipt_confirmation' => [null, 'messages', null, ['execute']],
         'invoice_issued' => [null, 'money', null, ['execute']],
         'credit_note_issued' => [null, 'money', null, ['execute']],
+        'invoice_reminder' => ['messages', 'money', 'propose', ['execute', 'propose']],
         'quote_sent' => [null, 'money', null, ['execute']],
         'quote_accept_link' => [null, 'money', null, ['execute']],
         'quote_follow_up' => [null, 'money', null, ['execute']],

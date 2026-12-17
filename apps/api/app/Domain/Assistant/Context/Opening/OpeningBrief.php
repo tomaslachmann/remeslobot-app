@@ -25,13 +25,13 @@ final readonly class OpeningBrief
     }
 
     /**
-     * Věta pro zahajovanou zprávu do místnosti `$room` firmy `$companyId`: kanál je ten, kterým zpráva odejde
-     * ({@see InitiatedChannel}), o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}) a jeho
+     * Věta pro zahajovanou zprávu do místnosti `$room` firmy `$companyId`: kanál je ten, kterým zpráva odejde (`$channel`,
+     * který Bára u zprávy vybrala, #1592, jinak {@see InitiatedChannel}), o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}) a jeho
      * text je týž ({@see FirstContact::opening()}); `null`, když zprávu představení nezačne. Čte ve firmě volajícího.
      */
-    public static function ofRoom(string $companyId, string $room): ?string
+    public static function ofRoom(string $companyId, string $room, ?string $channel = null): ?string
     {
-        $channel = app(InitiatedChannel::class)->of($room);
+        $channel ??= app(InitiatedChannel::class)->of($room);
 
         return self::of($channel !== null && AiDisclosure::owedIn($room, $channel) ? app(FirstContact::class)->opening($companyId, $room) : null);
     }

@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
+
+use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
+use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+
+/**
+ * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b; {@see InvoiceReminderTemplate}). Kdy ji
+ * poslat, rozhoduje Bára nad složkou: otevřené doklady i odeslané připomínky jí dá složka (#1517), otázku „zaplatil?“
+ * položí sama (`ask_for_decision`); kód dny nepočítá. Tvrzení `invoice` je ID dokladu ze složky: musí to být vystavená
+ * faktura zákazníka subjektu tahu, na které ke dni firmy ještě něco zbývá ({@see RemindableInvoice}); číslo, zbývá,
+ * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
+ * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
+ * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne.
+ */
+final readonly class InvoiceReminderOffer implements TemplateOffer
+{
+    /** TODO(#746): text pro model bez evalu. */
+    public const string NOT_OPEN = 'Doklad %s není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
+
+    /** TODO(#746): text pro model bez evalu. TODO(#1521): druhou a další připomínku přidá #1521. */
+    public const string ALREADY_SENT = 'K faktuře %s už první připomínka odešla; další připomínku zatím poslat nejde, nic neodešlo.';
+
+    public function name(): string
+    {
+        return InvoiceReminderTemplate::NAME;
+    }
+
+    /** TODO(#746): text pro model bez evalu. */
+    public function description(): string
+    {
+        return 'první připomínka nezaplacené faktury zákazníkovi, až ti řemeslník na otázku, jestli zákazník zaplatil, odpoví, že nezaplatil a máš mu to připomenout (tvrzení invoice: document_id faktury k úhradě ze složky)';
+    }
+
+    public function claimKinds(): array
+    {
+        return ['invoice'];
+    }
+
+    public function claims(array $ids, array $focus): array|string
+    {
+        $id = $ids['invoice'] ?? '';
+        $document = $focus['person_id'] === null ? null : RemindableInvoice::find($id, $focus['person_id']);
+        $claim = $document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()));
+        if ($document === null || $claim === null) {
+            return sprintf(self::NOT_OPEN, $id);
+        }
+
+        return app(DocumentReminders::class)->of([$document->id], 1, [...OutboundStatus::left(), OutboundStatus::Queued]) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
+    }
+
+    public function messageKey(array $ids, string $key): string
+    {
+        return ReminderMessageKey::of($key, $ids['invoice'] ?? '');
+    }
+}

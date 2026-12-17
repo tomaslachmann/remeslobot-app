@@ -148,14 +148,25 @@ final readonly class QuoteSentMessage
      */
     public function sentLink(string $quoteId, string $roomId): ?MessageLinkRef
     {
+        $live = $this->sentMessage($quoteId, $roomId);
+
+        return $live === null ? null : new MessageLinkRef((string) $live->link_kind, (string) $live->link_ref);
+    }
+
+    /**
+     * Zpráva o nabídce `$quoteId`, jejíž odkaz zákazníkovi místnosti `$roomId` platí ({@see self::sentLink()}, totéž
+     * pravidlo), i s tvrzeními v řádku zprávy (schválený název zakázky, {@see QuoteMessageClaim::recorded()}); `null`,
+     * když taková není. Pro připomenutí nabídky (#56), které nese odkaz i název z téže zprávy. Čte ve firmě volajícího.
+     */
+    public function sentMessage(string $quoteId, string $roomId): ?RoomMessage
+    {
         /** @var list<string> $revisions */
         $revisions = QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->pluck('id')->all();
         $keys = array_map(self::key(...), $revisions);
         $messages = RoomMessage::query()->whereIn('idempotency_key', $keys)->where('direction', MessageDirection::Outbound)
-            ->whereNotNull('link_ref')->whereNotIn('status', OutboundStatus::dropped())->orderByDesc('created_at')->get(['company_id', 'link_kind', 'link_ref']);
-        $live = $messages->first(fn (RoomMessage $message): bool => $this->links->messageUrl($message->company_id, (string) $message->link_ref, $roomId) !== null);
+            ->whereNotNull('link_ref')->whereNotIn('status', OutboundStatus::dropped())->orderByDesc('created_at')->get(['company_id', 'link_kind', 'link_ref', 'claims']);
 
-        return $live === null ? null : new MessageLinkRef((string) $live->link_kind, (string) $live->link_ref);
+        return $messages->first(fn (RoomMessage $message): bool => $this->links->messageUrl($message->company_id, (string) $message->link_ref, $roomId) !== null);
     }
 
     /** Klíč zprávy s odkazem na odeslanou verzi `$revisionId`: jedna zpráva na odeslání. */

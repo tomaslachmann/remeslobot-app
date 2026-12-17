@@ -10,11 +10,11 @@ use DOMXPath;
 final class PortalForms
 {
     /**
-     * Skrytá pole `$index`-tého formuláře kroku `$step`; `null`, když ho stránka nemá.
+     * Skrytá pole `$index`-tého formuláře kroku `$step` (pole podle XPath `$select`, výchozí jen `input`); `null`, když ho stránka nemá.
      *
      * @return array<string, string>|null
      */
-    public static function find(mixed $test, string $token, string $step, int $index = 0): ?array
+    public static function find(mixed $test, string $token, string $step, int $index = 0, string $select = './/input'): ?array
     {
         $html = new DOMDocument;
         @$html->loadHTML('<?xml encoding="utf-8"?>'.$test->get("/p/{$token}")->assertOk()->content());
@@ -24,7 +24,7 @@ final class PortalForms
             return null;
         }
         $fields = [];
-        foreach ($xpath->query('.//input', $form) ?: [] as $input) {
+        foreach ($xpath->query($select, $form) ?: [] as $input) {
             if ($input instanceof DOMElement) {
                 $fields[$input->getAttribute('name')] = $input->getAttribute('value');
             }

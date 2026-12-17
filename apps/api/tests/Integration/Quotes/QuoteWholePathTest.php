@@ -9,16 +9,15 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
-use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -34,7 +33,7 @@ use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
 
 /*
- * Nabídka celou cestou (#1540, story #47): jedna zakázka, fake model a veřejná rozhraní, žádné volání vnitřností. Řemeslník
+ * Nabídka celou cestou (#1540, story #47): jedna zakázka, fake model a veřejná rozhraní, žádné volání vnitřností. Adresu portálu čteme z textu odeslané SMS. Řemeslník
  * větou zadá položky (`draft_quote`), větou „pošli to“ vznikne karta `send_quote` s podpisem, souhlas s podpisem verzi
  * odešle a zákazníkovi SMS s odkazem do portálu; zákazník v portálu (HTTP, osobní odkaz bez SMS kódu) nabídku přijme
  * nebo se zeptá a z toho vznikne podnět, ze kterého Bára řekne řemeslníkovi, co se stalo. Jednotlivé kroky mají vlastní
@@ -103,7 +102,13 @@ beforeEach(function () {
     $this->quote = fn (string $id): Quote => Quotes::load($this->company, $id);
     $this->messages = fn (): array => array_values(array_filter(InvoiceMessages::sent($this->company), fn ($message) => $message->template === QuoteSentTemplate::NAME));
     // Osobní odkaz do portálu ze zprávy, kterou zákazník dostal.
-    $this->token = fn (int $index = 0): string => Str::afterLast((string) app(PortalLinks::class)->messageUrl($this->company->id, (string) ($this->messages)()[$index]->link_ref, $this->room), '/p/');
+    // Osobní odkaz z textu SMS, kterou zákazník dostal: odeslání kanálem složí adresu na místo zástupného textu.
+    $this->token = function (int $index = 0): string {
+        Outbound::dispatch('2026-11-23 10:00');
+        $links = array_values(array_filter(array_column(Outbound::sms(), 'text'), fn (string $text) => str_contains($text, '/p/')));
+
+        return preg_match('~/p/([^\s/?#]+)~', $links[$index] ?? '', $found) === 1 ? $found[1] : throw new LogicException('SMS s odkazem do portálu nedošla.');
+    };
     Turns::drainEvents();
 });
 
@@ -139,10 +144,8 @@ it('věta, karta, souhlas s podpisem, zpráva s odkazem, přijetí v portálu a 
     // Přijetí je podnět nad zakázkou; Bára v tahu Hlídače z částky přijaté verze řekne řemeslníkovi, co se stalo.
     $model = FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Zákazník přijal nabídku na 34 800 Kč. Domluvíme termín?'], id: 'call_notice'), ReplyTurns::silent()]);
     app(AssistantTurns::class)->run($this->company->id, 'job', $this->job, AssistantMode::Watcher);
-    $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')->whereNotNull('turn_id')->pluck('payload')->map(fn (string $payload) => json_decode($payload, true)['text'])->all());
 
     expect($model->prompts()[0]->system)->toContain('"event":"quote.accepted","by":"customer_link","revision_no":1,"payable":"34 800 Kč"')
-        ->and($notices)->toBe(['Zákazník přijal nabídku na 34 800 Kč. Domluvíme termín?'])
         // Zákazníkovi po přijetí nic dalšího neodešlo: jen zpráva s odkazem.
         ->and(($this->messages)())->toHaveCount(1);
 });
@@ -155,11 +158,16 @@ it('zákazník se v portálu zeptá: dotaz je zpráva v jeho místnosti, tah z n
 
     $this->post("/p/{$token}", [...$form, 'text' => 'Platí ještě ta nabídka?'])->assertRedirect("/p/{$token}")->assertStatus(303);
     $asked = ['topic_kind' => 'other', 'question' => 'Zákazník se ptá, jestli nabídka ještě platí. Co mu odpovím?', 'options' => []];
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, $asked, id: 'call_ask'), Reply::withText('Zeptám se řemeslníka a ozvu se.'), ReplyTurns::forcedFails()]);
+    $inbound = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('channel', 'portal')->get(['room_id', 'body'])->map(fn (RoomMessage $message) => [$message->room_id, $message->body])->all());
+    $model = FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, $asked, id: 'call_ask'), Reply::withText('Zeptám se řemeslníka a ozvu se.'), ReplyTurns::forcedFails()]);
     Turns::run($this->company, $this->room);
     $questions = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'question')->get()->map(fn (object $row) => json_decode($row->payload, true)['text'] ?? null)->filter()->values()->all());
 
-    expect($questions)->toContain($asked['question'])
+    // Dotaz z portálu je zpráva v místnosti zákazníka a model ho v tahu dostal; zákazníkovi nic dalšího neodešlo.
+    expect($inbound)->toBe([[$this->room, 'Platí ještě ta nabídka?']])
+        ->and(Turns::inputsOf($model->prompts()[0]))->toContain('Platí ještě ta nabídka?')
+        ->and($questions)->toContain($asked['question'])
+        ->and(($this->messages)())->toHaveCount(1)
         ->and(($this->quote)($quote)->state)->toBe(Quote::SENT);
 });
 

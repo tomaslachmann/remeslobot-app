@@ -33,7 +33,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | „urgovat už nemusíš“ | výpis platných dohod s ID, pak karta „Přestanu se řídit: …“; po ano dohoda neplatí, v Šuplíku není |
  * | nejasné, kterou dohodu myslí | výpis říká, ať se zeptá; karta nevznikne |
- * | mezitím nahrazena | karta skončí konfliktem verze, nic se nezapíše |
+ * | mezitím nahrazena | karta neprojde (`rule_version_not_current`), nic se nezapíše |
  * | dohoda už neplatí nebo je to cizí ID | karta nevznikne, Bára ví proč |
  * | žádná dohoda neplatí | Bára to řekne, karta nevznikne |
  * | stejná karta podruhé | čeká jedna |
@@ -134,7 +134,7 @@ it('nejasné, kterou dohodu myslí: výpis řekne, ať se zeptá, a karta nevzni
         ->and(endCards($this->scene))->toBe([]);
 });
 
-it('mezitím nahrazená dohoda: schválená karta skončí konfliktem verze a nic se nezapíše', function () {
+it('mezitím nahrazená dohoda: schválená karta neprojde (rule_version_not_current) a nic se nezapíše', function () {
     $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
     endCall($this->scene, [[], ['rule_version_id' => $offers]]);
     $newer = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, 'Nabídky urguj po týdnu.', supersedes: $offers));
@@ -142,7 +142,9 @@ it('mezitím nahrazená dohoda: schválená karta skončí konfliktem verze a ni
     endAnswer($this->scene);
 
     expect(endCards($this->scene)[0]['status'])->not->toBe('pending')
-        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', EndRule::class)->sole()->outcome))->toBe('conflict')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', EndRule::class)->sole()))
+        ->outcome->toBe('rejected')
+        ->reason->toBe('Tahle verze dohody už neplatí, mezitím se změnila.')
         ->and(endState($this->scene, $newer))->toBe('active')
         ->and(Rules::version($this->scene->company, $newer)->valid_until)->toBeNull()
         ->and(CompanyActions::events($this->scene->company, 'rule.ended'))->toBe([]);

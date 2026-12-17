@@ -5,6 +5,7 @@ namespace App\Domain\Drawer\Records\Invoices;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\CustomerPortal\Page\PortalDocument;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
@@ -24,6 +25,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
 
 /**
  * Druh záznamu `invoices` (#52 část B2, první díl #850): vystavené faktury se stavem úhrady, aby Bára věděla, co
@@ -119,19 +121,23 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 
     /**
      * Hlavička detailu pro aplikaci (#2066): částky v haléřích, jak je kreslí (model je dostává ve tvaru k vyslovení),
-     * a plátcovství dodavatele ze snímku dokladu (`null`, když ho snímek nemá).
+     * a plátcovství dodavatele ze snímku dokladu (vystavený doklad ho má vždy, jako u {@see PortalDocument}).
+     * `outstanding_hellers` je u přeplatku záporné (zaplacená faktura opravená dobropisem), nic se nevynuluje.
      *
-     * @return array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool|null}
+     * @return array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool}
      */
     private function forApp(Document $document, InvoiceFacts $facts): array
     {
         $vatPayer = $document->supplier_snapshot['vat_payer'] ?? null;
+        if (! is_bool($vatPayer)) {
+            throw new LogicException('Snímek dodavatele nemá údaj o plátci DPH.');
+        }
 
         return [
             'payable_hellers' => $facts->payable,
             'outstanding_hellers' => $facts->outstanding,
             'currency' => $facts->currency,
-            'vat_payer' => is_bool($vatPayer) ? $vatPayer : null,
+            'vat_payer' => $vatPayer,
         ];
     }
 

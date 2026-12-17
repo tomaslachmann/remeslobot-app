@@ -12,13 +12,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Částky jsou celá čísla v haléřích, ty kreslí aplikace; Báře jdou ve tvaru k vyslovení a z jejího pohledu se sem
  * nebere nic než adresy, číslo, odběratel, dny a stav. Co je jen pro aplikaci, je v bloku `app` záznamu.
  *
- * @property array{address: string, number: string, buyer: string|null, issue_date: string|null, due_date: string|null, billing_state: string, job: string|null, customer: string, app: array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool|null}} $resource
+ * @property array{address: string, number: string, buyer: string|null, issue_date: string|null, due_date: string|null, billing_state: string, job: string|null, customer: string, app: array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool}} $resource
  */
 final class DrawerInvoiceResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, number: string, buyer: string|null, issue_date: string|null, due_date: string|null, payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool|null, billing_state: string, job: string|null, customer: string} */
+    /** @return array{address: string, number: string, buyer: string|null, issue_date: string|null, due_date: string|null, payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool, billing_state: string, job: string|null, customer: string} */
     public function toArray(Request $request): array
     {
         $invoice = $this->resource;
@@ -38,11 +38,11 @@ final class DrawerInvoiceResource extends JsonResource
             'due_date' => $invoice['due_date'],
             /** @var int */
             'payable_hellers' => $app['payable_hellers'],
-            /** @var int */
+            /** Zbývá zaplatit; záporné je přeplatek (zaplacená faktura opravená dobropisem), `billing_state` je pak `paid`. @var int */
             'outstanding_hellers' => $app['outstanding_hellers'],
             /** @var string */
             'currency' => $app['currency'],
-            /** @var bool|null */
+            /** @var bool */
             'vat_payer' => $app['vat_payer'],
             /** @var BillingState */
             'billing_state' => $invoice['billing_state'],

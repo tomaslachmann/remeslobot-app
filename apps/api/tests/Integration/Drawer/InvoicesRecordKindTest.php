@@ -90,6 +90,12 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
         ]);
 });
 
+it('model dostane fakturu bez bloku pro aplikaci: částky v haléřích jsou jen pro mobil', function () {
+    $forModel = ($this->in)(fn (RecordKinds $kinds) => $kinds->readForModel("invoices/{$this->partly}", $this->asOwner));
+
+    expect($forModel)->not->toHaveKey('app')->and($forModel['number'] ?? null)->toBe('2026000001');
+});
+
 it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {
     $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
     PersonDocuments::move($this->company, $this->untouched, $person);

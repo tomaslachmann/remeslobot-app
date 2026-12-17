@@ -781,8 +781,8 @@ export interface paths {
          *     zakázky a zákazníka
          * @description Čte ji jen vlastník firmy (finance, zakladatel 9. 11. 2026); člen dostane odmítnutí `records_owner_only`.
          *     Jen vystavené faktury; koncept, jiný druh dokladu, doklad jiné firmy i neexistující ID jsou 404.
-         *     `payable_hellers` je částka k úhradě a `outstanding_hellers` zbývá zaplatit, obojí v haléřích v měně
-         *     `currency`; `vat_payer` je, zda byl dodavatel plátcem DPH při vystavení (`null`, když to snímek nemá).
+         *     `payable_hellers` je částka k úhradě a `outstanding_hellers` zbývá zaplatit (záporné je přeplatek: zaplacená faktura opravená dobropisem, stav je pak `paid`), obojí v haléřích v měně
+         *     `currency`; `vat_payer` je, zda byl dodavatel plátcem DPH při vystavení.
          *     `billing_state` je `payable` k úhradě, `overdue` po splatnosti, `paid` uhrazená, `none` bez částky k úhradě; `due_date` a `issue_date`
          *     jsou dny. `job` je adresa zakázky (`null` u faktury bez zakázky), `customer` adresa člověka.
          */
@@ -2025,9 +2025,10 @@ export interface components {
             issue_date: string | null;
             due_date: string | null;
             payable_hellers: number;
-            outstanding_hellers: number;
+            /** @description Zbývá zaplatit; záporné je přeplatek (zaplacená faktura opravená dobropisem), `billing_state` je pak `paid`. @var int */
+            outstanding_hellers: string;
             currency: string;
-            vat_payer: boolean | null;
+            vat_payer: boolean;
             billing_state: components["schemas"]["BillingState"];
             job: string | null;
             customer: string;

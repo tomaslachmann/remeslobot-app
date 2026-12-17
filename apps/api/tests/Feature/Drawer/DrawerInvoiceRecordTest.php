@@ -10,6 +10,7 @@ use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\PriceList;
 use Tests\Support\Users\SignIns;
@@ -73,10 +74,20 @@ it('uhrazená je paid se zbytkem nula, po splatnosti overdue', function () {
         ->and(($this->show)($late)->assertOk()->json())->toMatchArray(['billing_state' => 'overdue', 'outstanding_hellers' => 120000]);
 });
 
-it('doklad, který neexistuje, nebo koncept jsou 404 bez ModelNotFoundException v těle', function () {
-    $draft = DocumentDrafts::create($this->firm, job: $this->job);
+it('přeplatek: zaplacená faktura opravená dobropisem má zbytek záporný a stav paid, nic se nevynuluje', function () {
+    $id = ($this->issue)(120000, 120000);
+    $credit = CreditNotes::issue($this->firm, $id, [CreditNotes::amount(1, 10000)], -10000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
 
-    foreach ([(string) Str::uuid7(), $draft] as $id) {
+    expect(($this->show)($id)->assertOk()->json())->toMatchArray(['billing_state' => 'paid', 'payable_hellers' => 120000, 'outstanding_hellers' => -10000]);
+});
+
+it('doklad, který neexistuje, koncept nebo dobropis jsou 404 bez ModelNotFoundException v těle', function () {
+    $draft = DocumentDrafts::create($this->firm, job: $this->job);
+    $credit = CreditNotes::issue($this->firm, ($this->issue)(120000), [CreditNotes::amount(1, 10000)], -10000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+
+    foreach ([(string) Str::uuid7(), $draft, (string) $credit->data['document_id']] as $id) {
         $response = ($this->show)($id)->assertNotFound();
         expect($response->json('message'))->not->toContain('No query results');
     }

@@ -2448,7 +2448,7 @@
         "/companies/{company}/drawer/records/invoices/{invoice}": {
             "get": {
                 "operationId": "companies.drawer.records.invoices.show",
-                "description": "\u010cte ji jen vlastn\u00edk firmy (finance, zakladatel 9. 11. 2026); \u010dlen dostane odm\u00edtnut\u00ed `records_owner_only`.\nJen vystaven\u00e9 faktury; koncept, jin\u00fd druh dokladu, doklad jin\u00e9 firmy i neexistuj\u00edc\u00ed ID jsou 404.\n`payable_hellers` je \u010d\u00e1stka k \u00fahrad\u011b a `outstanding_hellers` zb\u00fdv\u00e1 zaplatit, oboj\u00ed v hal\u00e9\u0159\u00edch v m\u011bn\u011b\n`currency`; `vat_payer` je, zda byl dodavatel pl\u00e1tcem DPH p\u0159i vystaven\u00ed (`null`, kdy\u017e to sn\u00edmek nem\u00e1).\n`billing_state` je `payable` k \u00fahrad\u011b, `overdue` po splatnosti, `paid` uhrazen\u00e1, `none` bez \u010d\u00e1stky k \u00fahrad\u011b; `due_date` a `issue_date`\njsou dny. `job` je adresa zak\u00e1zky (`null` u faktury bez zak\u00e1zky), `customer` adresa \u010dlov\u011bka.",
+                "description": "\u010cte ji jen vlastn\u00edk firmy (finance, zakladatel 9. 11. 2026); \u010dlen dostane odm\u00edtnut\u00ed `records_owner_only`.\nJen vystaven\u00e9 faktury; koncept, jin\u00fd druh dokladu, doklad jin\u00e9 firmy i neexistuj\u00edc\u00ed ID jsou 404.\n`payable_hellers` je \u010d\u00e1stka k \u00fahrad\u011b a `outstanding_hellers` zb\u00fdv\u00e1 zaplatit (z\u00e1porn\u00e9 je p\u0159eplatek: zaplacen\u00e1 faktura opraven\u00e1 dobropisem, stav je pak `paid`), oboj\u00ed v hal\u00e9\u0159\u00edch v m\u011bn\u011b\n`currency`; `vat_payer` je, zda byl dodavatel pl\u00e1tcem DPH p\u0159i vystaven\u00ed.\n`billing_state` je `payable` k \u00fahrad\u011b, `overdue` po splatnosti, `paid` uhrazen\u00e1, `none` bez \u010d\u00e1stky k \u00fahrad\u011b; `due_date` a `issue_date`\njsou dny. `job` je adresa zak\u00e1zky (`null` u faktury bez zak\u00e1zky), `customer` adresa \u010dlov\u011bka.",
                 "summary": "Hlavi\u010dka faktury: \u010d\u00edslo, odb\u011bratel, \u010d\u00e1stka k \u00fahrad\u011b a zb\u00fdvaj\u00edc\u00ed, stav \u00fahrady, pl\u00e1tcovstv\u00ed dodavatele a adresy\nzak\u00e1zky a z\u00e1kazn\u00edka",
                 "tags": [
                     "DrawerRecords"
@@ -6887,16 +6887,14 @@
                         "type": "integer"
                     },
                     "outstanding_hellers": {
-                        "type": "integer"
+                        "type": "string",
+                        "description": "Zb\u00fdv\u00e1 zaplatit; z\u00e1porn\u00e9 je p\u0159eplatek (zaplacen\u00e1 faktura opraven\u00e1 dobropisem), `billing_state` je pak `paid`. @var int"
                     },
                     "currency": {
                         "type": "string"
                     },
                     "vat_payer": {
-                        "type": [
-                            "boolean",
-                            "null"
-                        ]
+                        "type": "boolean"
                     },
                     "billing_state": {
                         "$ref": "#/components/schemas/BillingState"

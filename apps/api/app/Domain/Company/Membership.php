@@ -89,10 +89,20 @@ final class Membership extends Model
      */
     public static function eldestOwner(string $companyId): ?string
     {
-        $userId = self::query()->where('company_id', $companyId)->where('role', MembershipRole::Owner->value)
-            ->where('state', MembershipState::Active->value)->orderBy('created_at')->orderBy('id')->value('user_id');
+        return self::eldestOwnerMembership($companyId)?->user_id;
+    }
 
-        return is_string($userId) ? $userId : null;
+    /** Členství nejstaršího aktivního vlastníka firmy `$companyId` ({@see self::eldestOwner()}), jedním dotazem. */
+    public static function eldestOwnerMembership(string $companyId): ?self
+    {
+        return self::query()->where('company_id', $companyId)->where('role', MembershipRole::Owner->value)
+            ->where('state', MembershipState::Active->value)->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /** Oslovení aktivního člena `$userId` z kontextu firmy, nebo `null`, když uživatel není zadaný nebo není aktivním členem (#1646). */
+    public static function addressOf(?string $userId): ?TradesmanAddress
+    {
+        return $userId === null ? null : self::activeFor($userId)?->address_form;
     }
 
     /** Výchozí místo člena, nebo `null`, když ho ještě neřekl. */

@@ -99,7 +99,7 @@ final readonly class ProposeTradesmanAddressTool implements TurnTool
                     ?? throw new Rejection('invalid_address', 'Pošli address: informal (tykání), nebo formal (vykání).');
                 $membership = Membership::activeFor($worker) ?? throw new ModelNotFoundException;
                 $waiting = CommandCards::pending($subject, $this->command->name(), [])->last();
-                $input = SetTradesmanAddressCommand::input($membership->version, $address);
+                $input = SetTradesmanAddressCommand::input($address);
                 if ($membership->address_form === $address) {
                     throw new Rejection('unchanged', 'Oslovení je už takhle nastavené, není co měnit.');
                 }

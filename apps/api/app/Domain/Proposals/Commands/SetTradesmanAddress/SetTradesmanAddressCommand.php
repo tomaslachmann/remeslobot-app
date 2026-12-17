@@ -16,23 +16,23 @@ use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
- * Karta „Tykat ti?“ / „Vykat ti?“ (#1646, UC-3): jak parťák oslovuje řemeslníka, který to řekl. Čí oslovení to je, ve vstupu
+ * Karta „Budeme si tykat?“ / „Budeme si vykat?“ (#1646, UC-3): jak parťák oslovuje řemeslníka, který to řekl. Čí oslovení to je, ve vstupu
  * není: zapíše ho člen, který kartu schválil ({@see SetTradesmanAddress}), takže cizí oslovení karta změnit nemůže.
- * Vstup nese výsledné oslovení a verzi členství, kterou Bára viděla. Bez podpisu zařízení (zakladatel 25. 11. 2026:
+ * Vstup nese jen výsledné oslovení, bez verze členství ({@see SetTradesmanAddress}). Bez podpisu zařízení (zakladatel 25. 11. 2026:
  * žádná operace seznámení nechce podpis). Mění se jen to, jak mluví parťák; texty aplikace tykají dál.
  */
 final readonly class SetTradesmanAddressCommand implements ComposesText, LabelsKind
 {
     public const string NAME = 'set_tradesman_address';
 
-    private const array FIELDS = ['expected_version', 'address'];
+    private const array FIELDS = ['address'];
 
     public function __construct(private Actions $actions) {}
 
     /** @return array<string, mixed> */
-    public static function input(int $version, TradesmanAddress $address): array
+    public static function input(TradesmanAddress $address): array
     {
-        return ['expected_version' => $version, 'address' => $address->value];
+        return ['address' => $address->value];
     }
 
     public function name(): string
@@ -48,7 +48,7 @@ final readonly class SetTradesmanAddressCommand implements ComposesText, LabelsK
     public function text(array $input): ?string
     {
         try {
-            return self::address($input)->pick('Tykat ti?', 'Vykat ti?');
+            return self::address($input)->pick('Budeme si tykat?', 'Budeme si vykat?');
         } catch (Rejection) {
             return null;
         }
@@ -73,12 +73,11 @@ final readonly class SetTradesmanAddressCommand implements ComposesText, LabelsK
     {
         try {
             $address = self::address($command->input);
-            $version = PayloadFields::count($command->input, 'expected_version', 'invalid_payload');
         } catch (Rejection $rejection) {
             return new Result(Outcome::Rejected, null, ['code' => $rejection->reasonCode], $rejection->getMessage());
         }
 
-        return $this->actions->run($actor, new SetTradesmanAddress($address, $version), $command->idempotencyKey);
+        return $this->actions->run($actor, new SetTradesmanAddress($address), $command->idempotencyKey);
     }
 
     /**

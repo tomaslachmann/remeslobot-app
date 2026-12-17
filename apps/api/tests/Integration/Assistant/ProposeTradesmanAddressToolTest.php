@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeTradesmanAddress\ProposeTradesmanAddressTool;
 use App\Domain\Company\Actions\SetTradesmanAddress;
@@ -14,7 +17,9 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Oslovení řemeslníka z rozhovoru (#1646, UC-3): Bára ho navrhne nástrojem `propose_tradesman_address` a zapíše ho až
@@ -22,11 +27,13 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „vykej mi“ | karta „Vykat ti?“; po souhlasu má člen vykání, před ním tykání |
+ * | „vykej mi“ | karta „Budeme si vykat?“; po souhlasu má člen vykání, před ním tykání |
  * | po souhlasu další tah | Bára řemeslníkovi vyká, texty aplikace se nemění |
  * | karta odmítnutá | oslovení zůstane |
  * | už tak nastavené | karta nevznikne a model ví proč |
  * | neplatná hodnota | karta nevznikne |
+ * | člen, který není vlastník | jeho tah ho oslovuje podle jeho volby, ne podle vlastníka (obě strany) |
+ * | tah zákazníka | řádek o oslovení řemeslníka je vlastníkův, volba člena ho nemění |
  */
 
 uses(CleanDatabase::class);
@@ -59,7 +66,7 @@ it('„vykej mi“: karta, po souhlasu člen vyká a další tah ho tak oslovuje
     [$card] = ($this->cards)();
 
     expect($error)->toBeFalse()
-        ->and($card['payload']['text'])->toBe('Vykat ti?')
+        ->and($card['payload']['text'])->toBe('Budeme si vykat?')
         ->and($card['payload']['command']['type'])->toBe(SetTradesmanAddressCommand::NAME)
         ->and(($this->stored)())->toBe(TradesmanAddress::Informal);
 
@@ -89,3 +96,44 @@ it('oslovení, které už je, a neplatná hodnota kartu nezaloží', function (a
     'už tykání' => [['address' => 'informal'], 'není co měnit'],
     'neplatná hodnota' => [['address' => 'pane'], 'schématu'],
 ]);
+
+/** Firma s vlastníkem (starší členství) a členem; `$owner` a `$member` jsou oslovení, která mají nastavená. */
+function addressedScene(TradesmanAddress $owner, TradesmanAddress $member): Appointments
+{
+    $company = Companies::create('Hájek podlahy');
+    $boss = Companies::user();
+    Companies::addMember($company, $boss, 'owner');
+    $worker = Companies::user();
+    Companies::addMember($company, $worker, 'member');
+    foreach ([[$boss, $owner], [$worker, $member]] as [$user, $address]) {
+        $actor = Actor::tradesman($company->id, $user->id);
+        app(Actions::class)->run($actor, new SetTradesmanAddress($address));
+    }
+
+    return Appointments::scene($company, workerId: $worker->id);
+}
+
+/** Vrstva 4 (firma a persona) prvního volání modelu v tahu řemeslníka scény. */
+function addressedBrief(Appointments $scene): string
+{
+    return TradesmanTurns::ask($scene, 'Ahoj.', [Reply::withText('Ahoj.')])->prompts()[0]->stablePrefix[2]->text;
+}
+
+it('tah člena, který není vlastník, ho oslovuje podle jeho volby, ne podle vlastníka', function (TradesmanAddress $owner, TradesmanAddress $member, string $expected, string $other) {
+    $brief = addressedBrief(addressedScene($owner, $member));
+
+    expect($brief)->toContain($expected)->not->toContain($other);
+})->with([
+    'vlastník tyká, člen vyká' => [TradesmanAddress::Informal, TradesmanAddress::Formal, 'Řemeslníkovi vykáš', 'Řemeslníkovi tykáš'],
+    'vlastník vyká, člen tyká' => [TradesmanAddress::Formal, TradesmanAddress::Informal, 'Řemeslníkovi tykáš', 'Řemeslníkovi vykáš'],
+]);
+
+it('tah zákazníka nese oslovení vlastníka, volba jiného člena ho nemění', function () {
+    $scene = addressedScene(TradesmanAddress::Informal, TradesmanAddress::Formal);
+    $room = (string) Rooms::sms($scene->company, '+420777123456', 'Můžete mi odvézt starý kotel?')->roomId;
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, $room);
+
+    expect($model->prompts()[0]->stablePrefix[2]->text)->toContain('Řemeslníkovi tykáš')->not->toContain('Řemeslníkovi vykáš');
+});

@@ -217,9 +217,9 @@ final readonly class TurnContext
     private function persona(string $companyId, ?string $userId): AssistantPersona
     {
         $persona = $this->personas->of($companyId);
-        $member = $userId === null ? null : Membership::activeFor($userId);
+        $address = Membership::addressOf($userId);
 
-        return $member === null ? $persona : $persona->addressing($member->address_form);
+        return $address === null ? $persona : $persona->addressing($address);
     }
 
     /**

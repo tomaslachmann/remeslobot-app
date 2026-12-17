@@ -19,10 +19,9 @@ final readonly class CompanyAssistantPersonas implements AssistantPersonas
     {
         return CompanyContext::run($companyId, function () use ($companyId) {
             $name = Company::query()->whereKey($companyId)->value('assistant_name');
-            $owner = Membership::eldestOwner($companyId);
-            $member = $owner === null ? null : Membership::activeFor($owner);
+            $owner = Membership::eldestOwnerMembership($companyId);
 
-            return new AssistantPersona(is_string($name) ? $name : 'Bára', AssistantGender::Female, $member === null ? TradesmanAddress::Informal : $member->address_form);
+            return new AssistantPersona(is_string($name) ? $name : 'Bára', AssistantGender::Female, $owner === null ? TradesmanAddress::Informal : $owner->address_form);
         });
     }
 }

@@ -36,7 +36,8 @@ final class ReminderMessageKey
     /** Faktura, ke které připomínka podle klíče `$key` patří; `null`, když klíč není klíčem připomínky. */
     public static function documentId(string $key): ?string
     {
-        $id = str_contains($key, self::MARKER) ? Str::afterLast($key, self::MARKER) : '';
+        // Úsek za první značkou, přesně jako `split_part(..., 2)` v {@see self::DOCUMENT_SQL}: jedno čtení klíče.
+        $id = explode(self::MARKER, $key)[1] ?? '';
 
         return Str::isUuid($id) ? $id : null;
     }

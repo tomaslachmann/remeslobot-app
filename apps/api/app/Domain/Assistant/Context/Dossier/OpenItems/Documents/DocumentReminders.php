@@ -17,12 +17,14 @@ use Illuminate\Support\Facades\DB;
 final readonly class DocumentReminders
 {
     /**
-     * Připomínky dokladů `$documentIds` od nejstarší, nejvýš `$limit` posledních na doklad.
+     * Připomínky dokladů `$documentIds` od nejstarší, nejvýš `$limit` posledních na doklad. Výchozí jsou ty, které
+     * odešly nebo mohly odejít; nabídka připomínky počítá i čekající ve frontě (`Queued`, review #2074 S1-r2).
      *
      * @param  list<string>  $documentIds
+     * @param  list<OutboundStatus>|null  $statuses  stavy zpráv; `null` = {@see OutboundStatus::left()}
      * @return array<string, list<array<string, mixed>>> ID dokladu => připomínky; doklad bez připomínky chybí
      */
-    public function of(array $documentIds, int $limit): array
+    public function of(array $documentIds, int $limit, ?array $statuses = null): array
     {
         if ($documentIds === []) {
             return [];
@@ -32,7 +34,7 @@ final readonly class DocumentReminders
         $messages = RoomMessage::query()
             ->where('direction', MessageDirection::Outbound->value)
             ->whereNotNull('template')
-            ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::left()))
+            ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, $statuses ?? OutboundStatus::left()))
             // Přes index nad ID faktury z klíče (#53, review #2074 L4).
             ->whereIn(DB::raw(ReminderMessageKey::DOCUMENT_SQL), array_keys($byDocument))
             ->orderBy('created_at')->orderBy('id')

@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 
 /**
  * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b; {@see InvoiceReminderTemplate}). Kdy ji
@@ -16,7 +17,7 @@ use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
  * faktura zákazníka subjektu tahu, na které ke dni firmy ještě něco zbývá ({@see RemindableInvoice}); číslo, zbývá,
  * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
  * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
- * už jedna odešla ({@see DocumentReminders}), ji nabídka odmítne.
+ * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne.
  */
 final readonly class InvoiceReminderOffer implements TemplateOffer
 {
@@ -51,7 +52,7 @@ final readonly class InvoiceReminderOffer implements TemplateOffer
             return sprintf(self::NOT_OPEN, $id);
         }
 
-        return app(DocumentReminders::class)->of([$document->id], 1) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
+        return app(DocumentReminders::class)->of([$document->id], 1, [...OutboundStatus::left(), OutboundStatus::Queued]) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
     }
 
     public function messageKey(array $ids, string $key): string

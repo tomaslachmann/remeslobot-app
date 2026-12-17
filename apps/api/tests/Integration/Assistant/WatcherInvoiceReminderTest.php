@@ -65,6 +65,7 @@ use Tests\Support\Rules;
  * | faktura placená v hotovosti | text bez VS (VS jen u platby na účet) |
  * | předmět e-mailu | z kódu: „Faktura 2026000001 – připomenutí platby“ |
  * | první připomínka už odešla, další den znovu | odmítnuto (`ALREADY_SENT`, další je #1521) |
+ * | schválená připomínka čeká na ráno, další tah před otevřením okna | odmítnuto (`ALREADY_SENT`), jedna karta |
  * | faktura zaplacená, jiného zákazníka, nebo dobropis místo faktury | odmítnuto (`NOT_OPEN`), nic neodešlo |
  * | dohoda „nikdy nezahajuj o penězích“ u zákazníka | připomínka neodejde |
  */
@@ -298,6 +299,22 @@ it('první připomínka už odešla: další den ji nabídka znovu nepošle a mo
     invoiceReminderApprove($this->company, $this->tradesman);
     Outbound::dispatch('2026-11-23 09:05');
     Outbound::at('2026-11-24 09:00');
+
+    $model = invoiceReminderThought($this->company, $this->job, $this->invoice);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(InvoiceReminderOffer::ALREADY_SENT, $this->invoice))
+        ->and(invoiceReminders($this->company, $this->room))->toHaveCount(1)
+        ->and(invoiceReminderCards($this->company))->toHaveCount(1);
+});
+
+it('schválená připomínka čeká ve frontě na ráno: tah před otevřením okna druhou nenabídne', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-23 21:00');
+    invoiceReminderThought($this->company, $this->job, $this->invoice);
+    invoiceReminderApprove($this->company, $this->tradesman);
+    expect(invoiceReminders($this->company, $this->room))->toHaveCount(1)
+        ->and(invoiceReminders($this->company, $this->room)[0]->status)->toBe(OutboundStatus::Queued);
+    Outbound::at('2026-11-24 07:00');
 
     $model = invoiceReminderThought($this->company, $this->job, $this->invoice);
 

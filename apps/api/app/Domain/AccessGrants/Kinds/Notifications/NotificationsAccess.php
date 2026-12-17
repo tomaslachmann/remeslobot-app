@@ -21,8 +21,9 @@ final readonly class NotificationsAccess implements AccessKind
     }
 
     /**
-     * TODO(#515): push tokeny zařízení člena (`devices.push_token`) mění PR #2094; jejich smazání
-     * po odebrání oznámení dodělat až s ním, ať se dvě změny `devices` nepotkají.
+     * Server z oznámení nedrží data, která by parťák přístupem dostal: oprávnění oznámení drží OS a push token
+     * patří zařízení, ne firmě (`devices` jsou po uživateli napříč firmami). Vypínač v Účtu jen otevře nastavení
+     * telefonu (rozhodnutí orchestrátora 17. 12. 2026).
      */
     public function forget(ActionContext $context, ?string $holder): void {}
 }

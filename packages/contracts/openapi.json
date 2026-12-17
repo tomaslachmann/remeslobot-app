@@ -23,7 +23,7 @@
         "/companies/{company}/access-grants": {
             "get": {
                 "operationId": "companies.access-grants.index",
-                "summary": "V\u0161echny druhy p\u0159\u00edstupu v po\u0159ad\u00ed pro \u00da\u010det",
+                "summary": "V\u0161echny druhy p\u0159\u00edstupu v po\u0159ad\u00ed pro \u00da\u010det. `scope`: `member` = p\u0159\u00edstup telefonu u\u017eivatele, `company` = spole\u010dn\u00fd\npro firmu (p\u0159esm\u011brov\u00e1n\u00ed hovor\u016f; vyp\u00edna\u010d p\u0159epne cel\u00e9 firm\u011b a zm\u011bnit ho m\u016f\u017ee i jin\u00fd \u010dlen)",
                 "tags": [
                     "AccessGrant"
                 ],
@@ -68,12 +68,20 @@
                                                             "string",
                                                             "null"
                                                         ]
+                                                    },
+                                                    "scope": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "member",
+                                                            "company"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
                                                     "state",
-                                                    "snoozed_until"
+                                                    "snoozed_until",
+                                                    "scope"
                                                 ]
                                             }
                                         }

@@ -8,6 +8,8 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
@@ -17,6 +19,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Calendar\MemberCalendarRows;
+use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
 
 /*
@@ -45,10 +48,10 @@ it('bez záznamu jsou všechny druhy pilotu ve stavu none, oznámení první', f
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
 
     $this->withToken($token)->getJson("/api/companies/{$company}/access-grants")->assertOk()->assertExactJson(['grants' => [
-        ['kind' => 'notifications', 'state' => 'none', 'snoozed_until' => null],
-        ['kind' => 'calendar', 'state' => 'none', 'snoozed_until' => null],
-        ['kind' => 'contacts', 'state' => 'none', 'snoozed_until' => null],
-        ['kind' => 'call_forwarding', 'state' => 'none', 'snoozed_until' => null],
+        ['kind' => 'notifications', 'state' => 'none', 'snoozed_until' => null, 'scope' => 'member'],
+        ['kind' => 'calendar', 'state' => 'none', 'snoozed_until' => null, 'scope' => 'member'],
+        ['kind' => 'contacts', 'state' => 'none', 'snoozed_until' => null, 'scope' => 'member'],
+        ['kind' => 'call_forwarding', 'state' => 'none', 'snoozed_until' => null, 'scope' => 'company'],
     ]]);
 });
 
@@ -142,7 +145,7 @@ it('přesměrování hovorů patří firmě, přístupy telefonu členovi, kter�
         ->and(accessGrantRow($company, 'notifications')['user_id'])->toBe($user->id);
 });
 
-it('udělit smí jen člověk sám: parťák za něj přístup jen odmítne nebo odebere', function () {
+it('udělit smí jen člověk sám; udělení i odebrání parťák za něj jen navrhne kartou, „Teď ne“ smí sám', function () {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $assistant = Actor::assistantFor($company, $user->id);
 
@@ -151,8 +154,8 @@ it('udělit smí jen člověk sám: parťák za něj přístup jen odmítne nebo
         ->and($grant->rejectionCode('rejected'))->toBe(GrantAccess::PERSON_ONLY)
         ->and(accessGrantRow($company, 'calendar'))->toBe([])
         ->and(accessRun($company, $user->id, $assistant, new DeclineAccess('calendar'))->data['state'])->toBe('declined');
-    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new GrantAccess('contacts'));
-    expect(accessRun($company, $user->id, $assistant, new RevokeAccess('contacts'))->data['state'])->toBe('revoked');
+    $verdicts = array_map(fn (string $type) => app(RiskPolicy::class)->decide($assistant, $type)->verdict, [GrantAccess::class, RevokeAccess::class, DeclineAccess::class]);
+    expect($verdicts)->toBe([Verdict::Propose, Verdict::Propose, Verdict::Execute]);
 });
 
 it('parťák sám za sebe ani systém o přístupu nerozhodnou', function (Closure $actor) {
@@ -171,7 +174,9 @@ it('nabídnout jde jen uživateli firmy a jen známý druh', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     ['user' => $stranger] = CompanyDetailsApi::owner($this);
 
-    expect(accessOffer($company, $user->id, 'mailbox')->rejectionCode('rejected'))->toBe('unknown_access_kind')
+    $unknown = accessOffer($company, $user->id, 'mailbox');
+    expect($unknown->rejectionCode('rejected'))->toBe('unknown_access_kind')
+        ->and($unknown->reason)->toBe('Takový přístup neznám.')
         ->and(accessRun($company, $user->id, Actor::assistant($company), new OfferAccess('calendar', $stranger->id))->rejectionCode('rejected'))->toBe(OfferAccess::NOT_A_MEMBER);
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/mailbox/grant", [], IdempotencyKey::header())
         ->assertUnprocessable()->assertJsonPath('code', 'unknown_access_kind');
@@ -189,4 +194,55 @@ it('cizí firma je 404 a do záznamu jiné firmy se nedostane', function () {
     expect(accessGrantRow($company, 'calendar')['state'])->toBe('offered')
         ->and(accessGrantRow($other, 'calendar'))->toBe([])
         ->and(CompanyContext::run($other, fn () => DB::table('access_grants')->count()))->toBe(0);
+});
+
+it('odebraný přístup Bára znovu nenabídne, řemeslník si ho zapne sám', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk();
+    $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/calendar", [], IdempotencyKey::header())->assertOk();
+
+    $offer = accessOffer($company, $user->id, 'calendar');
+    expect($offer->rejectionCode('rejected'))->toBe(OfferAccess::REVOKED)
+        ->and(accessGrantRow($company, 'calendar')['state'])->toBe('revoked');
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk()
+        ->assertJsonPath('state', 'granted');
+});
+
+it('udělení po „Teď ne“ zruší odložení', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/decline", [], IdempotencyKey::header())->assertOk();
+
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk()
+        ->assertExactJson(['kind' => 'contacts', 'state' => 'granted', 'snoozed_until' => null]);
+    expect(accessGrantRow($company, 'contacts')['snoozed_until'])->toBeNull();
+});
+
+it('odebrání kartou mimo uživatelský kontext smaže kontakty držitele', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $tradesman = Actor::tradesman($company, $user->id);
+    accessRun($company, $user->id, $tradesman, new SyncContacts('all', [str_repeat('a', 64)], [], 0));
+    accessRun($company, $user->id, $tradesman, new GrantAccess('contacts'));
+
+    // Schválená karta běží jako řemeslník bez uživatelského kontextu požadavku.
+    expect(app(Actions::class)->run($tradesman, new RevokeAccess('contacts'))->data['state'])->toBe('revoked')
+        ->and(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_hashes')->count())))->toBe(0);
+});
+
+it('jiný člen téže firmy nevidí ani neodebere přístupy telefonu člena, přesměrování sdílí', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    ['token' => $otherToken, 'user' => $other] = CompanyDetailsApi::owner($this);
+    Companies::addMember(Companies::find($company), $other);
+    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64)], [], 0));
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk();
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/call_forwarding/grant", [], IdempotencyKey::header())->assertOk();
+
+    $grants = $this->withToken($otherToken)->getJson("/api/companies/{$company}/access-grants")->assertOk()->json('grants');
+    expect(array_column($grants, 'state', 'kind'))->toMatchArray(['contacts' => 'none', 'call_forwarding' => 'granted']);
+    $this->withToken($otherToken)->deleteJson("/api/companies/{$company}/access-grants/contacts", [], IdempotencyKey::header())->assertOk()
+        ->assertJsonPath('state', 'none');
+
+    expect(accessGrantRow($company, 'contacts')['state'])->toBe('granted')
+        ->and(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_hashes')->count())))->toBe(1);
 });

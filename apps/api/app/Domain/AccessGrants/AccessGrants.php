@@ -36,14 +36,23 @@ final class AccessGrants
 
     public function __construct(private AccessKinds $kinds) {}
 
+    public const string SCOPE_MEMBER = 'member';
+
+    public const string SCOPE_COMPANY = 'company';
+
     /**
-     * Stav všech druhů pro uživatele `$userId`: přístup telefonu jeho, přístup firmy společný.
+     * Stav všech druhů pro uživatele `$userId`: přístup telefonu jeho (`member`), přístup firmy společný
+     * (`company`, změnit ho může i jiný člen).
      *
-     * @return list<array{kind: string, state: string, snoozed_until: string|null}>
+     * @return list<array{kind: string, state: string, snoozed_until: string|null, scope: string}>
      */
     public function of(string $userId): array
     {
-        return array_map(fn (AccessKind $kind) => self::state($kind->name(), $kind->holder($userId)), $this->kinds->all());
+        return array_map(function (AccessKind $kind) use ($userId): array {
+            $holder = $kind->holder($userId);
+
+            return [...self::state($kind->name(), $holder), 'scope' => $holder === null ? self::SCOPE_COMPANY : self::SCOPE_MEMBER];
+        }, $this->kinds->all());
     }
 
     /**

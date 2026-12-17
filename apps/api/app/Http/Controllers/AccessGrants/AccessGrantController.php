@@ -26,9 +26,10 @@ use Illuminate\Http\Request;
 final class AccessGrantController extends Controller
 {
     /**
-     * Všechny druhy přístupu v pořadí pro Účet.
+     * Všechny druhy přístupu v pořadí pro Účet. `scope`: `member` = přístup telefonu uživatele, `company` = společný
+     * pro firmu (přesměrování hovorů; vypínač přepne celé firmě a změnit ho může i jiný člen).
      *
-     * @response array{grants: list<array{kind: string, state: 'none'|'offered'|'granted'|'declined'|'revoked', snoozed_until: string|null}>}
+     * @response array{grants: list<array{kind: string, state: 'none'|'offered'|'granted'|'declined'|'revoked', snoozed_until: string|null, scope: 'member'|'company'}>}
      */
     public function index(AccessGrants $grants): JsonResponse
     {

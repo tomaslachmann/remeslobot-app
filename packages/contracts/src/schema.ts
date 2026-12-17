@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Všechny druhy přístupu v pořadí pro Účet */
+        /**
+         * Všechny druhy přístupu v pořadí pro Účet. `scope`: `member` = přístup telefonu uživatele, `company` = společný
+         *     pro firmu (přesměrování hovorů; vypínač přepne celé firmě a změnit ho může i jiný člen)
+         */
         get: operations["companies.access-grants.index"];
         put?: never;
         post?: never;
@@ -3516,6 +3519,8 @@ export interface operations {
                             /** @enum {string} */
                             state: "none" | "offered" | "granted" | "declined" | "revoked";
                             snoozed_until: string | null;
+                            /** @enum {string} */
+                            scope: "member" | "company";
                         }[];
                     };
                 };

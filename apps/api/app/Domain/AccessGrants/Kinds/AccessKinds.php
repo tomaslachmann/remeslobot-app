@@ -29,6 +29,6 @@ final class AccessKinds extends NamedRegistry
 
     protected function missing(string $name): Throwable
     {
-        return new Rejection(self::UNKNOWN, "Přístup {$name} neznám.");
+        return new Rejection(self::UNKNOWN, 'Takový přístup neznám.');
     }
 }

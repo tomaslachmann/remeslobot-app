@@ -84,7 +84,8 @@ it('dobropis na člověka bez zakázky nese jeho adresu jako zákazníka a najde
         ->and(($this->ids)(($this->list)()))->toContain($this->secondCredit)
         ->and(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->secondCredit])
         ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->secondCredit])
-        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->credit]);
+        // Převedený dobropis zní ve snímku vystavení pořád na Jana Nováka, a tak se najde i jeho jménem (#850).
+        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->secondCredit, $this->credit]);
 });
 
 it('filtruje podle zakázky a hledá jménem zákazníka; faktura, koncept dobropisu a doklad jiné firmy mezi dobropisy nejsou', function () {

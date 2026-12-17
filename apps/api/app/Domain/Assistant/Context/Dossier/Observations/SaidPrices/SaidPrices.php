@@ -49,14 +49,17 @@ final readonly class SaidPrices implements ObservationSource
         $at = 'coalesce(documents.issued_at, documents.created_at)';
         /** @var list<object{document_id: string, unit: string, said: int|string, currency: string, item_id: string, name: string, listed: int|string, at: string}> $lines řádky dotazu níž */
         $lines = DB::table('document_lines')
-            ->joinSub($documents->select('documents.id', 'documents.issued_at', 'documents.created_at'), 'documents', 'documents.id', '=', 'document_lines.document_id')
+            ->joinSub($documents->select('documents.id', 'documents.company_id', 'documents.issued_at', 'documents.created_at', 'documents.price_basis'), 'documents', 'documents.id', '=', 'document_lines.document_id')
             ->join('price_list_items as items', fn (JoinClause $join) => $join->on('items.id', '=', 'document_lines.price_list_item_id')->on('items.company_id', '=', 'document_lines.company_id'))
+            ->join('companies', 'companies.id', '=', 'documents.company_id')
             ->where('document_lines.origin', 'said')
+            // Vystavený doklad nese základ ceny z doby vystavení; po změně základu firmy by cena z něj s ceníkem nesouvisela.
+            ->whereRaw('coalesce(documents.price_basis, companies.price_basis) = companies.price_basis')
             ->where('items.state', 'confirmed')
             ->whereColumn('items.unit', 'document_lines.unit')
             ->whereColumn('items.unit_price', '<>', 'document_lines.unit_price')
             ->whereRaw("{$at} >= ?", [$since])
-            ->orderByRaw($at)->orderBy('document_lines.position')
+            ->orderByRaw("{$at} desc")->orderByDesc('documents.id')->orderByDesc('document_lines.position')->limit($limit)
             ->get(['document_lines.document_id', 'document_lines.unit', 'document_lines.unit_price as said', 'document_lines.currency',
                 'items.id as item_id', 'items.name', 'items.unit_price as listed', DB::raw("{$at} as at")])->all();
 
@@ -71,8 +74,8 @@ final readonly class SaidPrices implements ObservationSource
                 'said' => PriceListItem::spokenPrice((int) $line->said, $line->currency, $unit),
                 'listed' => PriceListItem::spokenPrice((int) $line->listed, $line->currency, $unit),
             ];
-        }, $lines);
+        }, array_reverse($lines));
 
-        return array_slice($rows, -$limit);
+        return $rows;
     }
 }

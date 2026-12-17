@@ -66,7 +66,6 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne novou cenu za jednotku u potvrzené položky ceníku firmy, když ti ji řemeslník výslovně řekl. '
         .'Platit začne až po jeho souhlasu s kartou „Změnit v ceníku?“; do té doby platí stará cena. '.CardAnswerHints::IN_PHONE_SIGNED.' '
-        .'Při myšlení ji navrhni i bez jeho věty, když ve složce vidíš, že na fakturách opakovaně říká jinou cenu položky, než je v ceníku (`observations.said_prices`). '
         .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
         .'Položku najdi přes search_records (druh price_list) a pošli její ID; když sedí víc položek (třeba stejná věc v m² a v m), zeptej se, kterou myslí. '
         .'Jednotku ani sazbu DPH nástroj nemění: když řekl cenu za jinou jednotku, než má položka, je to jiná položka (add_price_list_item).';

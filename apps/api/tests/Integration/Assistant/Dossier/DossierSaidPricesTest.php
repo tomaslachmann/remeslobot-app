@@ -2,8 +2,10 @@
 
 use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
 use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Events\CueSubject;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
@@ -23,11 +25,14 @@ use Tests\Support\PriceList;
  * | koncept faktury, řečená cena 380 Kč/m² u položky za 350 Kč/m² | řádek s odkazem na doklad a položku, `said` „380 Kč/m²“, `listed` „350 Kč/m²“, čas vzniku konceptu |
  * | vystavená faktura | řádek s časem vystavení |
  * | totéž ve složce zakázky, člověka a firmy; jiná zakázka | zakázka a člověk jen své, firma všechny |
+ * | člověk (místnost) | doklady jeho zakázek, ne jiného zákazníka |
  * | řečená cena shodná s ceníkem | nic |
  * | řádek s původem z ceníku | nic |
  * | řečená cena v jiné jednotce, než má položka | nic |
  * | nepotvrzená položka ceníku | nic |
  * | řádek bez odkazu na položku | nic |
+ * | dobropis s řečeným řádkem | nic |
+ * | vystavená faktura z doby jiného základu ceny, než má firma teď | nic |
  * | doklad starší než okno složky | nic |
  * | doklad jiné firmy | nikdy |
  * | cena v ceníku se mezitím změnila na řečenou | nic (porovnává se s ceníkem teď) |
@@ -128,4 +133,36 @@ it('doklad jiné firmy ve složce není', function () {
     SaidLines::draft($other, $item);
 
     expect(saidPricesOf($this->company, CueSubject::COMPANY, $this->company->id))->toBe([]);
+});
+
+it('složka člověka nese doklady jeho zakázek, ne jiného zákazníka', function () {
+    $scene = Appointments::scene();
+    $item = PriceList::confirmedItem($scene->company, 'Pokládka vinylu', 35000, $scene->tradesman());
+    $mine = SaidLines::draft($scene->company, $item, $scene->jobId);
+    SaidLines::draft($scene->company, $item, DocumentDrafts::job($scene->company), 39000);
+    $room = Dossiers::room($scene->company, $scene->customerId);
+
+    expect(array_column(saidPricesOf($scene->company, CueSubject::ROOM, $room), 'ref'))->toBe(["invoices/{$mine}"]);
+});
+
+it('dobropis s řečeným řádkem postřehem není', function () {
+    $job = DocumentDrafts::job($this->company);
+    $invoice = DocumentDrafts::create($this->company, job: $job);
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice))->ok())->toBeTrue();
+    $note = DocumentDrafts::create($this->company, CreditNoteType::NAME, $job, $invoice);
+    SaidLines::add($this->company, $note, $this->item);
+
+    expect(saidPricesOf($this->company, CueSubject::JOB, $job))->toBe([]);
+});
+
+it('vystavená faktura z doby jiného základu ceny, než má firma teď, postřehem není', function () {
+    $job = DocumentDrafts::job($this->company);
+    $document = DocumentDrafts::create($this->company, job: $job);
+    $content = DocumentDrafts::content();
+    $line = [...$content->lines[0], 'unit_price' => 38000, 'price_list_item_id' => $this->item];
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($document, content: new DocumentContent([$line], $content->totals, $content->priceBasis, $content->taxableDate, $content->payment)))->ok())->toBeTrue()
+        ->and(saidPricesOf($this->company, CueSubject::JOB, $job))->toHaveCount(1);
+    expect(CompanyActions::run($this->company, new RunStatement("update companies set price_basis = 'gross' where id = ?", [$this->company->id]))->ok())->toBeTrue();
+
+    expect(saidPricesOf($this->company, CueSubject::JOB, $job))->toBe([]);
 });

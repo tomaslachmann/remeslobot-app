@@ -101,6 +101,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
+        // Oslovení člena (#1646): nastavení jako výchozí místo člena, zákazník ho nezmění nikdy.
+        'App\Domain\Company\Actions\SetTradesmanAddress' => $settings,
         // Přepínač úsporného režimu (#1118): přepíná systém, parťák ho jen navrhne, zákazník nikdy.
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
         // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.

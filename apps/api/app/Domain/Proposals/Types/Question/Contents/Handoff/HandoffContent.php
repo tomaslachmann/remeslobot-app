@@ -6,6 +6,8 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\SpokenPercent;
+use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -197,9 +199,25 @@ final readonly class HandoffContent extends QuestionContentModule
         return is_string($answer['option'] ?? null);
     }
 
-    public function command(array $payload, array $answer): null
+    /**
+     * Ťuknutí na volbu se slevou připraví novou verzi nabídky s touto slevou a kartu „Poslat?“ (`discount_quote`, #1537;
+     * zakladatel 25. 11. 2026: „Nová verze a karta (Doporučeno)“). Volba se pozná podle textu, který jí dal kód
+     * ({@see self::options()}), ne podle jazyka. Bez slevy, vlastní slova nebo předání bez verze nabídky příkaz nemá:
+     * nabídka se nemění. Karta s příkazem předá odpověď zákazníkovi až po provedení příkazu (`CustomerFollowUp::relaysNow()`).
+     */
+    public function command(array $payload, array $answer): ?CommandCall
     {
-        return null;
+        $index = array_search($answer['option'] ?? null, $this->options($payload), true);
+        /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
+        $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
+        $option = is_int($index) ? $options[$index] : null;
+        $quote = $payload['quote_id'] ?? null;
+        $revision = $payload['quote_revision_id'] ?? null;
+        if ($option === null || $option['discount_bp'] === 0 || ! is_string($quote) || ! is_string($revision)) {
+            return null;
+        }
+
+        return new CommandCall(DiscountQuoteCommand::NAME, ['quote_id' => $quote, 'quote_revision_id' => $revision, 'discount_bp' => $option['discount_bp'], 'payable' => $option['payable']]);
     }
 
     /**

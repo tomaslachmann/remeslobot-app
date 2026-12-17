@@ -24,14 +24,13 @@ enum PaymentMethod: string
     }
 
     /**
-     * Obecná mez zaokrouhlení k úhradě pro každý doklad: násobek jednotky, který se od součtu liší méně než
+     * Obecná mez zaokrouhlení k úhradě pro každý doklad: násobek jednotky, který se od součtu liší nejvýš
      * o jednotku. Faktura má zaokrouhlení nejvýš polovinu jednotky, dobropis jako rozdíl dvou zaokrouhlení
-     * (`DocumentTotals::correction()`) skoro celou; přesné pravidlo typu dokladu je `DocumentType::payableFits()`.
+     * (`DocumentTotals::correction()`) až celou; přesné pravidlo typu dokladu je `DocumentType::payableFits()`.
      *
-     * TODO(#47): mez platí jen pro nezápornou fakturu před opravou i po ní. Až faktura ponese slevu jako zápornou
-     * položku (volby slevy z #64 nad verzí nabídky), mohou mít obě zaokrouhlení opačné znaménko a rozdíl je přesně
-     * jednotka: hotově +200,00 a −99,50 Kč (k úhradě 101 Kč), dobropis celé první položky má k úhradě −201 Kč při
-     * součtu −200 Kč. Pak mez u dobropisu musí být `<=` nebo strop na celou fakturu.
+     * Celá jednotka je potřeba, když faktura nese slevu jako zápornou položku (nová verze nabídky se slevou, #1537,
+     * a faktura z ní): obě zaokrouhlení pak mohou mít opačné znaménko. Hotově +200,00 a −99,50 Kč (k úhradě 101 Kč),
+     * dobropis celé první položky má k úhradě −201 Kč při součtu −200 Kč.
      *
      * @throws Rejection když je rozdíl mimo rozsah částky ({@see ExactAmount})
      */
@@ -39,7 +38,7 @@ enum PaymentMethod: string
     {
         $unit = $this->roundingUnit();
 
-        return $payable % $unit === 0 && abs(ExactAmount::subtract($payable, $total)) < $unit;
+        return $payable % $unit === 0 && abs(ExactAmount::subtract($payable, $total)) <= $unit;
     }
 
     /**

@@ -263,7 +263,8 @@ it('ťuknutí na volbu Bára předá zákazníkovi: vstupem navazujícího tahu 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek vám dá slevu 5 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
     expect(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray(['body' => 'Po slevě 5 %: 6 650 Kč', 'from' => 'tradesman_answer'])
-        ->and(FollowUpTurns::cards($company))->toHaveCount(1);
+        // Karta s odpovědí zákazníkovi a karta k odeslání nové verze se slevou (#1537, `DiscountQuoteVersionTest`).
+        ->and(array_map(fn (object $card) => json_decode($card->payload, true)['command']['type'], FollowUpTurns::cards($company)))->toEqualCanonicalizing(['customer_reply', 'send_quote']);
 });
 
 it('vlastní slova u předání zůstávají na rozhovoru s řemeslníkem: navazující tah nevznikne', function () {

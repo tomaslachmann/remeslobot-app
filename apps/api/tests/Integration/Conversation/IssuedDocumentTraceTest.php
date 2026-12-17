@@ -1,9 +1,12 @@
 <?php
 
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -21,9 +24,9 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | `outcome` | `document_id` |
  * |---|---|---|
- * | faktura schválená a provedená | approved | ID faktury |
- * | dobropis schválený a provedený | approved | ID dobropisu, ne faktury |
- * | schválení, které akce odmítla | failed | null |
+ * | faktura schválená a provedená | approved | ID faktury, druh „Faktura“ a číslo |
+ * | dobropis schválený a provedený | approved | ID dobropisu (ne faktury), druh „Dobropis“ a jeho číslo |
+ * | schválení, které akce odmítla | failed | null (i druh a číslo) |
  * | jiná firma | stopu nevidí | – |
  * | týž člověk ve dvou firmách | den druhé firmy stopu první nenese | – |
  */
@@ -67,11 +70,18 @@ function approvedIssue(mixed $test, string $document, array $command): string
     return $card;
 }
 
-it('schválená a provedená faktura: stopa nese approved a ID vystavené faktury', function () {
+/** Číslo vystaveného dokladu `$document`, jak je na dokladu. */
+function issuedNumber(mixed $test, string $document): string
+{
+    return (string) CompanyContext::run($test->companyId, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($document)));
+}
+
+it('schválená a provedená faktura: stopa nese approved, ID, druh a číslo vystavené faktury', function () {
     $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $card = approvedIssue($this, $draft, ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)]);
 
-    expect(issuedTraces($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'card', 'outcome' => 'approved', 'document_id' => $draft]]);
+    expect(issuedTraces($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'card', 'outcome' => 'approved', 'document_id' => $draft, 'document_kind' => 'Faktura', 'document_number' => issuedNumber($this, $draft)]])
+        ->and(issuedNumber($this, $draft))->not->toBe('');
 });
 
 it('dobropis: stopa nese ID dobropisu, ne faktury, ke které patří', function () {
@@ -79,7 +89,7 @@ it('dobropis: stopa nese ID dobropisu, ne faktury, ke které patří', function 
     $credit = CreditNotes::draft($this->company, $invoice);
     $card = approvedIssue($this, $invoice, CreditNotes::card($credit));
 
-    expect(issuedTraces($this)[0])->toMatchArray(['proposal_id' => $card, 'outcome' => 'approved', 'document_id' => $credit]);
+    expect(issuedTraces($this)[0])->toMatchArray(['proposal_id' => $card, 'outcome' => 'approved', 'document_id' => $credit, 'document_kind' => 'Dobropis', 'document_number' => issuedNumber($this, $credit)]);
 });
 
 it('schválení, které akce odmítla (neprovedeno): stopa nese failed a žádný doklad', function () {
@@ -89,7 +99,7 @@ it('schválení, které akce odmítla (neprovedeno): stopa nese failed a žádn�
     Issuing::draft($this->company, [Issuing::freeRow(150000)], $draft);
     approveSigned($this, $card);
 
-    expect(issuedTraces($this)[0])->toMatchArray(['proposal_id' => $card, 'outcome' => 'failed', 'document_id' => null]);
+    expect(issuedTraces($this)[0])->toMatchArray(['proposal_id' => $card, 'outcome' => 'failed', 'document_id' => null, 'document_kind' => null, 'document_number' => null]);
 });
 
 it('stopa každé firmy nese jen její vystavené doklady', function () {

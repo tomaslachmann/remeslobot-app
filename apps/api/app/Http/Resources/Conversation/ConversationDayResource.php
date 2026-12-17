@@ -4,6 +4,9 @@ namespace App\Http\Resources\Conversation;
 
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Conversation\ConversationPage;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Answer;
@@ -27,7 +30,7 @@ final class ConversationDayResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: FoldedDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>, decided_proposals: list<array{proposal_id: string, answer: array<string, mixed>, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null}>, absence: array{id: string, first_day: string, return_date: string}|null} */
+    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: FoldedDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>, decided_proposals: list<array{proposal_id: string, answer: array<string, mixed>, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null, document_kind: string|null, document_number: string|null}>, absence: array{id: string, first_day: string, return_date: string}|null} */
     public function toArray(Request $request): array
     {
         $page = $this->resource;
@@ -52,9 +55,9 @@ final class ConversationDayResource extends JsonResource
              */
             'superseded_proposals' => array_map(self::trace(...), $page->replacements),
             /**
-             * Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). `outcome` je, jak karta dopadla; `null`, dokud provedení běží na pozadí. `document_id` je doklad (faktura, dobropis), který schválení opravdu vystavilo (#1508): aplikace pod stopou nabídne jeho PDF; `null` u karty, která doklad nevystavuje, i u neprovedené (`failed`) a ještě neprovedené. Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil.
+             * Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). `outcome` je, jak karta dopadla; `null`, dokud provedení běží na pozadí. `document_id` je doklad (faktura, dobropis), který schválení opravdu vystavilo (#1508): aplikace pod stopou nabídne jeho PDF; `null` u karty, která doklad nevystavuje, i u neprovedené (`failed`) a ještě neprovedené. `document_kind` a `document_number` říkají, co to je (`Faktura`, `2026000018`), ať jde dva doklady v rozhovoru rozlišit; `null` i u `document_id: null`. Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil.
              *
-             * @var list<array{proposal_id: string, answer: JsonObject, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null}>
+             * @var list<array{proposal_id: string, answer: JsonObject, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null, document_kind: string|null, document_number: string|null}>
              */
             'decided_proposals' => array_map(self::decision(...), $page->decided),
             /**
@@ -76,18 +79,23 @@ final class ConversationDayResource extends JsonResource
         ];
     }
 
-    /** @return array{proposal_id: string, answer: array<string, mixed>, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null} */
+    /** @return array{proposal_id: string, answer: array<string, mixed>, answered_via: string, outcome: SettlementOutcome|null, document_id: string|null, document_kind: string|null, document_number: string|null} */
     private static function decision(Proposal $proposal): array
     {
         $answer = $proposal->answer ?? [];
         $type = app(ProposalTypes::class)->find($proposal->type);
+        $documentId = $type instanceof IssuesDocumentType ? $type->issuedDocument($proposal) : null;
+        $document = $documentId === null ? null : Document::query()->find($documentId);
 
         return [
             'proposal_id' => $proposal->id,
             'answer' => Answer::given($answer),
             'answered_via' => CardOutcomes::via($answer),
             'outcome' => $proposal->outcome,
-            'document_id' => $type instanceof IssuesDocumentType ? $type->issuedDocument($proposal) : null,
+            'document_id' => $documentId,
+            // Jméno dokladu je titul tisku bez daňového dovětku (typ dokladu, ADR 0039), číslo jako na dokladu (ADR 0048).
+            'document_kind' => $document === null ? null : app(DocumentTypes::class)->get($document->doc_type)->printedTitle(false),
+            'document_number' => $document === null ? null : IssuedPayment::numberOf($document),
         ];
     }
 }

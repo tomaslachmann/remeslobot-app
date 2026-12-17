@@ -28,9 +28,12 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);
 
-const OPEN = documentPdfTexts.open;
 const INVOICE = '0193a3c4-0000-7000-8000-000000000001';
 const CREDIT_NOTE = '0193a3c4-0000-7000-8000-0000000000c1';
+/** Druh a číslo dokladu, jak je server pošle ve stopě dne. */
+const NAMES: Record<string, readonly [string, string]> = { [INVOICE]: ['Faktura', '2026000018'], [CREDIT_NOTE]: ['Dobropis', 'D2026000004'] };
+const OPEN_INVOICE = `${documentPdfTexts.open}, Faktura 2026000018`;
+const OPEN_CREDIT_NOTE = `${documentPdfTexts.open}, Dobropis D2026000004`;
 const pdfPath = (document: string) => `/companies/${COMPANY}/documents/${document}/pdf`;
 const invoice: OpenProposal = invoiceProposal();
 
@@ -41,7 +44,12 @@ const decided = (proposalId: string, outcome: Decided['outcome'], documentId: st
   answered_via: 'card',
   outcome,
   document_id: documentId,
+  document_kind: documentId === null ? null : (NAMES[documentId]?.[0] ?? null),
+  document_number: documentId === null ? null : (NAMES[documentId]?.[1] ?? null),
 });
+
+/** Všechna tlačítka „Otevřít PDF“ v rozhovoru, ať nesou jakýkoli doklad. */
+const pdfButtons = (screen: TestInstance) => byType(screen, 'Pressable').filter((node) => String(node.props.accessibilityLabel ?? '').startsWith(documentPdfTexts.open));
 
 type Reply = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 const pdf: Reply = { status: 200, text: '%PDF-1.7', headers: { 'Content-Disposition': 'inline; filename=2026000007.pdf' } };
@@ -85,13 +93,14 @@ const refreshList = async (client: QueryClient) => {
 
 it('schválení faktury s podpisem: PDF až po provedení, pod stopou, a otevře vystavenou fakturu', async () => {
   const { screen, server, pdfs } = await withInvoiceCard(decided(invoice.id, 'approved', INVOICE));
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
 
   await press(screen, 'Schválit');
   await press(screen, 'Podepsat a schválit');
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
+  expect(textsOf(screen)).toContain('Faktura 2026000018');
 
-  await press(screen, OPEN);
+  await press(screen, OPEN_INVOICE);
 
   expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(1);
   expect(pdfs.shown.map(({ fileName }) => fileName)).toEqual(['2026000007.pdf']);
@@ -104,7 +113,8 @@ it('schválení, které server neprovedl (failed): stopa zůstane, PDF se nenab�
   await press(screen, 'Podepsat a schválit');
 
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
+  expect(textsOf(screen).filter((text) => text.startsWith('Faktura'))).toHaveLength(0);
 });
 
 it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl', async () => {
@@ -112,13 +122,13 @@ it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl'
 
   await press(screen, 'Schválit');
   await press(screen, 'Podepsat a schválit');
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
 
   // Exekutor fakturu vystavil; den se přečte znovu s další obnovou výpisu karet.
   executed(decided(invoice.id, 'approved', INVOICE));
   await refreshList(client);
 
-  expect(buttonNamed(screen, OPEN)).toBeDefined();
+  expect(buttonNamed(screen, OPEN_INVOICE)).toBeDefined();
 });
 
 it('karta vyřízená před půlnocí, kterou dnešek nenese: den se s obnovami výpisu dál nečte', async () => {
@@ -148,11 +158,11 @@ it('druhý telefon v živé relaci: kartu schválil jinde, PDF přibude po prove
   world.decided = [decided(invoice.id, null, null)];
   await refreshList(client);
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
 
   world.decided = [decided(invoice.id, 'approved', INVOICE)];
   await refreshList(client);
-  await press(screen, OPEN);
+  await press(screen, OPEN_INVOICE);
 
   expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(1);
 });
@@ -163,7 +173,7 @@ it('odmítnutí nic nevystaví a PDF nenabídne', async () => {
   await press(screen, 'Ještě ne.');
 
   expect(textsOf(screen)).toContain('Tvoje odpověď: Ještě ne.');
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
 });
 
 /** Rozhovor bez karty (restart, druhý telefon, schváleno větou): na místě karty je jen záznam a den nese `decisions`. */
@@ -180,7 +190,7 @@ async function withoutCard(decisions: Decided[]) {
 it('po restartu nebo na druhém telefonu je „Otevřít PDF“ na místě karty dobropisu a otevře dobropis', async () => {
   const { screen, server } = await withoutCard([{ ...decided('p-credit-note', 'approved', CREDIT_NOTE), answered_via: 'conversation' }]);
 
-  await press(screen, OPEN);
+  await press(screen, OPEN_CREDIT_NOTE);
 
   expect(requests(server, 'GET', pdfPath(CREDIT_NOTE))).toHaveLength(1);
   expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(0);
@@ -190,5 +200,30 @@ it('po restartu nebo na druhém telefonu je „Otevřít PDF“ na místě karty
 it('karta bez vystaveného dokladu (neprovedená, jiný příkaz) na svém místě nic nenechá', async () => {
   const { screen } = await withoutCard([decided('p-credit-note', 'failed', null)]);
 
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+  expect(pdfButtons(screen)).toHaveLength(0);
+});
+
+it('dvě vystavené karty pod sebou: každé „Otevřít PDF“ říká, o jaký doklad jde, oku i čtečce', async () => {
+  const second = { ...entry(3, 'assistant', null), proposal_id: 'p-invoice' };
+  const { screen, server } = await open((request) =>
+    request.path.endsWith('/pdf')
+      ? pdf
+      : {
+          status: 200,
+          body: request.path.endsWith('/entries')
+            ? { entries: [] }
+            : page([entry(1, 'tradesman', 'Vystav obojí.'), { ...entry(2, 'assistant', null), proposal_id: 'p-credit-note' }, second], {
+                changes: null,
+                decided_proposals: [decided('p-credit-note', 'approved', CREDIT_NOTE), decided('p-invoice', 'approved', INVOICE)],
+              }),
+        },
+  );
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Dobropis D2026000004', 'Faktura 2026000018']));
+  expect(pdfButtons(screen).map((node) => node.props.accessibilityLabel)).toEqual([OPEN_CREDIT_NOTE, OPEN_INVOICE]);
+
+  await press(screen, OPEN_INVOICE);
+
+  expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(1);
+  expect(requests(server, 'GET', pdfPath(CREDIT_NOTE))).toHaveLength(0);
 });

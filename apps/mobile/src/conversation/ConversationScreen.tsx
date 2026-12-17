@@ -95,9 +95,9 @@ function Conversation({ userId, companyId }: Props) {
   // Doklady, které karty načtených dnů vystavily (#1508): pod stopou karty nebo na jejím místě „Otevřít PDF“.
   const issued = useMemo(() => issuedDocumentsOf(pages ?? []), [pages]);
   const issuedPdf = (proposalId: string) => {
-    const documentId = issued.get(proposalId);
+    const document = issued.get(proposalId);
 
-    return documentId === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={documentId} />;
+    return document === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={document.id} title={document.title} />;
   };
   const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();

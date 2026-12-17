@@ -66,7 +66,7 @@ async function vanished(card: typeof approval | typeof question, decided: Decide
   return opened.screen;
 }
 
-const decision = (proposalId: string, answer: Decided[number]['answer'], via: string): Decided[number] => ({ proposal_id: proposalId, answer, answered_via: via, outcome: null, document_id: null });
+const decision = (proposalId: string, answer: Decided[number]['answer'], via: string): Decided[number] => ({ proposal_id: proposalId, answer, answered_via: via, outcome: null, document_id: null, document_kind: null, document_number: null });
 
 it.each([
   ['schválení větou', approval, { decision: 'approve' }, 'conversation', 'Tvoje odpověď: Schválit'],

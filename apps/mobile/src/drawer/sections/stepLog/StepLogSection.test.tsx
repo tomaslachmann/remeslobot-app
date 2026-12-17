@@ -162,6 +162,13 @@ it('dohoda je v deníku „Nová dohoda“ s ikonou dohod, ne „Krok“ (#295)'
   expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('handshakeLine');
 });
 
+it('ukončení dohody je v deníku „Konec dohody“ s ikonou dohod, ne „Krok“ (#1616)', async () => {
+  const { screen } = await openLog(serving([step({ id: 's-1', command: 'end_rule', proposal: { id: 's-1', type: 'approval', outcome: 'approved' } })]));
+
+  expect(rows(screen)).toEqual(['15:07, Konec dohody, schválil jsi ty']);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('handshakeLine');
+});
+
 it('zapnutí a zrušení zákazu kontaktu jsou kroky s vlastním názvem podle `change`, ne „Krok“ (#1038)', async () => {
   const changed = (id: string, change: DrawerStep['change']) => step({ id, room_id: 'room-1', customer: horakova, change });
   const { screen } = await openLog(serving([changed('s-2', 'contact_allowed'), changed('s-1', 'contact_refused')]));

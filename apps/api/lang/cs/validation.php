@@ -304,6 +304,8 @@ return [
         'filters[currency]' => 'filtr měny',
         'filters[from]' => 'filtr ode dne',
         'filters[to]' => 'filtr do dne',
+        'filters[due_from]' => 'filtr splatnosti od',
+        'filters[due_to]' => 'filtr splatnosti do',
         'filters[subject]' => 'filtr předmětu',
         'filters[kind]' => 'filtr druhu',
     ],

@@ -318,6 +318,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
+        // Samovypnutí dohody (#1219): jedná jen systém po třech zahozených krocích, parťák ho nevolá; jen ubírá, co Bára smí.
+        'App\Domain\Rules\Actions\DisableRule' => $free,
         // Ukončení dohody (#1616): zakladatel u ticketu „Vždy s potvrzením“; změna vlastních pravidel parťáka jako potvrzení dohody.
         'App\Domain\Rules\Actions\EndRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,

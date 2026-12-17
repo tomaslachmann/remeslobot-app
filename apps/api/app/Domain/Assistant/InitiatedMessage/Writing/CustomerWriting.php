@@ -60,6 +60,16 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
 
     /**
+     * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
+     * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
+     * a po {@see facts()} bez chyby, ještě před kontrolou tvrzení. Odpověď platí, jen když kontrola vrátí návrh zprávy
+     * (`Draft`); s nálezem kontroly neodejde nic a karta nevznikne.
+     *
+     * @param  Target  $target
+     */
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
+
+    /**
      * Podklady kontroly tvrzení z volání pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`), ověřené
      * kódem, nebo text chyby pro model, když volání odkazuje na oporu, kterou tah nemá. Čte ve firmě tahu; běží až po
      * {@see refusal()}.

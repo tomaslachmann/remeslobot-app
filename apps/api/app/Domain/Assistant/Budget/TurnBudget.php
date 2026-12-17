@@ -18,8 +18,9 @@ use LogicException;
  *
  * Co strop vidí (`assistant_turns.cost_microusd`, #196): volání modelu tahu (kroky `model_reply` i `model_failure`)
  * a všechna volání stranou za práce tahu (kontrola tvrzení, koncept odpovědi zákazníkovi, odpověď v šuplíku, kontrola
- * diktátu, shoda místnosti, věta o změnách, kontrola částek na konci tahu, dočtení karantény před tahem), každé cenou
- * jako v útratě firmy, tedy u modelu mimo ceník (`ai.prices`) odhadem ({@see TurnSpendMeter}). Volání stranou strop
+ * diktátu, shoda místnosti, kontrola částek na konci tahu, dočtení karantény před tahem), každé cenou jako v útratě
+ * firmy, tedy u modelu mimo ceník (`ai.prices`) odhadem ({@see TurnSpendMeter}). Volání v jobech, které tah zařadí do
+ * fronty (třeba věta o změnách v `PrepareChangeSentence`), běží mimo práci tahu a do útraty tahu se nepočítají. Volání stranou strop
  * nezastaví: nástroje odpovědi, která strop vyčerpala, i konec tahu podle režimu doběhnou a další volání modelu tahu
  * už nepřijde. Počet volání v jedné odpovědi strop neomezuje: odpověď s mnoha voláními zaplatí strop tahu i firmy.
  *

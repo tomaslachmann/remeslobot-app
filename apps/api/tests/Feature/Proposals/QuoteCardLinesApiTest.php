@@ -201,6 +201,8 @@ it('neplatná sazba nepředběhne konflikt ani přijatou nabídku', function (Cl
 })->with([
     'zastaralá verze' => [fn ($test) => CompanyActions::run($test->company, new EditQuote($test->quote, 1, Quotes::content('Pokládka dlažby'))), 409, 'conflict'],
     'přijatá nabídka' => [function ($test) {
+        // I uložená položka se sazbou, kterou neplátce nesmí použít: přijatá nabídka položky neoceňuje.
+        CompanyActions::run($test->company, new RunStatement("update quote_lines set vat_code = 'standard' where revision_id in (select id from quote_revisions where quote_id = ?)", [$test->quote]));
         CompanyActions::run($test->company, new RunStatement('update quote_revisions set sent_at = now() where quote_id = ?', [$test->quote]));
         Quotes::setState($test->company, $test->quote, Quote::ACCEPTED);
     }, 422, 'quote_closed'],

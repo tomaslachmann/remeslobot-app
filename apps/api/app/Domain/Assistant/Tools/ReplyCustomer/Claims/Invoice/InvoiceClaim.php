@@ -32,7 +32,10 @@ use Illuminate\Support\Str;
  * úhrady nebo dobropisu „zbývá doplatit X“, u uhrazené, celé dobropisované i přeplacené faktury „doplatit už nic
  * nezbývá“. Bez úhrady jen částka a splatnost, tedy jediná částka. Celková částka a zbytek se nepletou (zakladatel
  * 17. 12. 2026 k „zbývá doplatit 16 860 Kč se splatností 28. prosince, k úhradě zbývá 12 860 Kč“: „Ano, opravit
- * v tomto PR (Doporučeno)“, #635). Položky dokladu říká sousední tvrzení `invoice_lines`.
+ * v tomto PR (Doporučeno)“, #635). Fráze je celá samostatná věta z kódu i s podmětem a číslem dokladu („Faktura
+ * 2026000013 je na …“): úvod modelu „zbývá doplatit {claim:1}“ vydával celkovou částku za zbytek (živá zkouška #2099,
+ * rozhodl orchestrátor), proto okolní text modelu význam částek měnit nemá. Položky dokladu říká sousední tvrzení
+ * `invoice_lines`.
  *
  * Bez opory tah nekončí: Bára dostane radu zjistit doklady nástrojem. Rada je pro neznámý i cizí doklad stejná, o cizím
  * nic neprozradí. Třída rizika jako u nabídky (`quote`) a ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
@@ -63,7 +66,7 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč, splatná 5. prosince“, a když už se platilo, i kolik zbývá doplatit. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Za {claim:n} doplní kód celou větu i s číslem faktury a tečkou, třeba „Faktura 2026000013 je na 8 470 Kč, splatná 5. prosince.“, a když už se platilo, i kolik zbývá doplatit. {claim:n} dej do textu jako samostatnou větu, ne doprostřed své. Částky, datum ani slova zbývá, doplatit či celkem kolem něj nepiš, jen pozdrav a případně další větu, třeba „Dobrý den. {claim:1}“'],
         ]);
     }
 
@@ -92,13 +95,14 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
             return null;
         }
         [$payment, , $outstanding] = $billed;
-        $phrase = SpokenAmount::of($payment->payable, $payment->currency).', splatná '.SpokenTime::date($payment->dueDate);
+        $sentence = 'Faktura '.$payment->documentNumber.' je na '.SpokenAmount::of($payment->payable, $payment->currency)
+            .', splatná '.SpokenTime::date($payment->dueDate);
 
-        return match (true) {
-            $outstanding <= 0 => $phrase.'; doplatit už nic nezbývá',
-            $outstanding < $payment->payable => $phrase.'; zbývá doplatit '.SpokenAmount::of($outstanding, $payment->currency),
-            default => $phrase,
-        };
+        return $sentence.match (true) {
+            $outstanding <= 0 => '; doplatit už nic nezbývá',
+            $outstanding < $payment->payable => '; zbývá doplatit '.SpokenAmount::of($outstanding, $payment->currency),
+            default => '',
+        }.'.';
     }
 
     /**

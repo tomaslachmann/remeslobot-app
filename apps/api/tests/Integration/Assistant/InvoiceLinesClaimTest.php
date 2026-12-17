@@ -48,7 +48,10 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
-const INVOICE_LINES_PHRASE = 'Pokládka podlahy (1 paušál, 9 930 Kč), Práce (8 h, 5 200 Kč)';
+// Fráze je celá věta z kódu i s číslem dokladu; model kolem ní píše jen pozdrav (živá zkouška #2099, rozhodl orchestrátor).
+const INVOICE_LINES_PHRASE = 'Na faktuře 2026000001 je: Pokládka podlahy (1 paušál, 9 930 Kč), Práce (8 h, 5 200 Kč).';
+
+const INVOICE_LINES_TOTAL = 'Faktura 2026000001 je na 15 130 Kč, splatná 19. listopadu';
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -93,7 +96,7 @@ afterEach(function () {
 it('položky faktury skládá kód z dokladu: opora kontroly nese položky, po schválení karty odejdou', function () {
     $id = ($this->invoice)();
 
-    [$model, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [$model, $room] = ($this->ask)('Dobrý den. {claim:1}', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
     $bodies = ($this->bodies)($room);
 
@@ -104,16 +107,16 @@ it('položky faktury skládá kód z dokladu: opora kontroly nese položky, po s
         ], 'phrase' => INVOICE_LINES_PHRASE,
     ])->and($bodies)->toHaveCount(2)
         ->and($bodies[0])->toEndWith(ReplyTurns::PENDING_TEXT)
-        ->and($bodies[1])->toBe('Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
+        ->and($bodies[1])->toBe('Dobrý den. '.INVOICE_LINES_PHRASE);
 });
 
 it('položky i částka v jedné odpovědi: obě fráze z dokladu', function () {
     $id = ($this->invoice)();
 
-    [, $room] = ($this->ask)('Faktura je na {claim:1}. Na faktuře je: {claim:2}.', [['kind' => InvoiceClaim::NAME, 'id' => $id], ['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [, $room] = ($this->ask)('Dobrý den. {claim:1} {claim:2}', [['kind' => InvoiceClaim::NAME, 'id' => $id], ['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
 
-    expect(($this->bodies)($room)[1])->toBe('Faktura je na 15 130 Kč, splatná 19. listopadu. Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
+    expect(($this->bodies)($room)[1])->toBe('Dobrý den. '.INVOICE_LINES_TOTAL.'. '.INVOICE_LINES_PHRASE);
 });
 
 it('plátce s cenou bez DPH v hotovosti: položky s DPH a zaokrouhlení dají částku faktury, jednotková cena bez DPH v opoře není', function () {
@@ -121,11 +124,11 @@ it('plátce s cenou bez DPH v hotovosti: položky s DPH a zaokrouhlení dají č
     // Pět položek ve dvou sazbách (DPH rozdělené po položkách), celkem 8 423,45 Kč, v hotovosti k úhradě 8 423 Kč.
     $id = ($this->invoice)([...GoldenTotals::all()['payer-net-split']['input'], 'payment_method' => 'cash']);
 
-    [$model, $room] = ($this->ask)('Faktura je na {claim:1}. Na faktuře je: {claim:2}.', [['kind' => InvoiceClaim::NAME, 'id' => $id], ['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [$model, $room] = ($this->ask)('{claim:1} {claim:2}', [['kind' => InvoiceClaim::NAME, 'id' => $id], ['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
     $support = ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1];
 
-    expect(($this->bodies)($room)[1])->toBe('Faktura je na 8 423 Kč, splatná 19. listopadu. Na faktuře je: Pokládka vinylu (12,5 m², 3 766,12 Kč), '
+    expect(($this->bodies)($room)[1])->toBe('Faktura 2026000001 je na 8 423 Kč, splatná 19. listopadu. Na faktuře 2026000001 je: Pokládka vinylu (12,5 m², 3 766,12 Kč), '
         .'Broušení parket (18 m², 3 026,01 Kč), Lišty (15 m, 767,75 Kč), Lak na parkety (8 l, 807,30 Kč), Doprava (2,5 km, 56,27 Kč), zaokrouhlení -0,45 Kč.')
         ->and($support['cash_rounding'])->toBe('-0,45 Kč')
         // „Pokládka je za 249 Kč za m²“ volným textem by kontrola neměla čím podepřít: jednotková cena bez DPH v opoře není.
@@ -136,10 +139,10 @@ it('plátce s cenou bez DPH v hotovosti: položky s DPH a zaokrouhlení dají č
 it('název položky s koncem řádku je ve zprávě jeden odstavec jako na tištěném dokladu', function () {
     $id = ($this->invoice)([...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'description' => "Pokládka podlahy\nvčetně lišt"]]]);
 
-    [, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [, $room] = ($this->ask)('Dobrý den. {claim:1}', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
 
-    expect(($this->bodies)($room)[1])->toBe('Na faktuře je: Pokládka podlahy včetně lišt (1 paušál, 9 930 Kč).');
+    expect(($this->bodies)($room)[1])->toBe('Dobrý den. Na faktuře 2026000001 je: Pokládka podlahy včetně lišt (1 paušál, 9 930 Kč).');
 });
 
 it('dlouhá faktura: ve zprávě prvních 8 položek a dovětek, že další jsou na faktuře, zaokrouhlení hotovosti už ne', function () {
@@ -147,11 +150,11 @@ it('dlouhá faktura: ve zprávě prvních 8 položek a dovětek, že další jso
     $lines = array_map(fn (int $n) => ['description' => "Položka {$n}", 'quantity' => '2.500', 'unit' => 'square_metre', 'unit_price' => 10010, 'vat_mode' => 'non_payer', 'vat_code' => null], range(1, 9));
     $id = ($this->invoice)([...CreditNotes::INVOICE, 'payment_method' => 'cash', 'lines' => $lines]);
 
-    [, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [, $room] = ($this->ask)('Dobrý den. {claim:1}', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
     $spoken = implode(', ', array_map(fn (int $n) => "Položka {$n} (2,5 m², 250,25 Kč)", range(1, 8)));
 
-    expect(($this->bodies)($room)[1])->toBe("Na faktuře je: {$spoken}, další položky najdete na faktuře.");
+    expect(($this->bodies)($room)[1])->toBe("Dobrý den. Na faktuře 2026000001 je: {$spoken}, další položky najdete na faktuře.");
 });
 
 it('faktura, kterou zákazník dostal, je známá i po části úhrady: položky odejdou rovnou', function () {
@@ -162,10 +165,10 @@ it('faktura, kterou zákazník dostal, je známá i po části úhrady: položky
     Outbound::dispatch('2026-11-09 10:05');
     expect(CompanyActions::run($this->scene->company, new RecordManualPayment($id, 500000), actor: $this->scene->tradesman())->ok())->toBeTrue();
 
-    [, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    [, $room] = ($this->ask)('Dobrý den. {claim:1}', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
 
     expect(Turns::steps($this->scene->company))->not->toContain('gate_decision:propose')
-        ->and(($this->bodies)($room))->toContain('Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
+        ->and(($this->bodies)($room))->toContain('Dobrý den. '.INVOICE_LINES_PHRASE);
 });
 
 it('karta s fakturou po schválení odejde: nezaplacená, po části úhrady i uhrazená, samotné invoice i s položkami', function (?int $paid, array $claims, string $draft, string $sent) {
@@ -188,14 +191,16 @@ it('karta s fakturou po schválení odejde: nezaplacená, po části úhrady i u
     expect(end($bodies))->toBe($sent)
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:propose');
 })->with([
-    'nezaplacená, invoice i položky' => [0, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Na faktuře je: {claim:1}. Faktura je na {claim:2}.', 'Na faktuře je: '.INVOICE_LINES_PHRASE.'. Faktura je na 15 130 Kč, splatná 19. listopadu.'],
-    'po části úhrady, invoice' => [400000, [InvoiceClaim::NAME], 'K faktuře {claim:1}.', 'K faktuře 15 130 Kč, splatná 19. listopadu; zbývá doplatit 11 130 Kč.'],
-    'po části úhrady, položky i invoice' => [400000, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Na faktuře je: {claim:1}. Faktura je na {claim:2}.', 'Na faktuře je: '.INVOICE_LINES_PHRASE.'. Faktura je na 15 130 Kč, splatná 19. listopadu; zbývá doplatit 11 130 Kč.'],
-    'uhrazená, invoice' => [null, [InvoiceClaim::NAME], 'Faktura je na {claim:1}.', 'Faktura je na 15 130 Kč, splatná 19. listopadu; doplatit už nic nezbývá.'],
+    'nezaplacená, invoice i položky' => [0, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Dobrý den. {claim:1} {claim:2}', 'Dobrý den. '.INVOICE_LINES_PHRASE.' '.INVOICE_LINES_TOTAL.'.'],
+    // Text živé zkoušky: dřív „k faktuře … vám ještě zbývá doplatit 16 860 Kč, splatná 28. prosince; zbývá doplatit 12 860 Kč.“
+    'po části úhrady, invoice' => [400000, [InvoiceClaim::NAME], 'Dobrý den. {claim:1}', 'Dobrý den. '.INVOICE_LINES_TOTAL.'; zbývá doplatit 11 130 Kč.'],
+    'po části úhrady, invoice s tečkou za místem' => [400000, [InvoiceClaim::NAME], 'Dobrý den. {claim:1}. Děkuji.', 'Dobrý den. '.INVOICE_LINES_TOTAL.'; zbývá doplatit 11 130 Kč. Děkuji.'],
+    'po části úhrady, položky i invoice' => [400000, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Dobrý den. {claim:1} {claim:2}', 'Dobrý den. '.INVOICE_LINES_PHRASE.' '.INVOICE_LINES_TOTAL.'; zbývá doplatit 11 130 Kč.'],
+    'uhrazená, invoice' => [null, [InvoiceClaim::NAME], 'Dobrý den. {claim:1}', 'Dobrý den. '.INVOICE_LINES_TOTAL.'; doplatit už nic nezbývá.'],
 ]);
 
 it('cizí doklad, dobropis ani koncept oporu nedají: rada zjistit doklady, o položkách nic neodejde', function (string $id) {
-    [$model, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]], ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
+    [$model, $room] = ($this->ask)('Dobrý den. {claim:1}', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]], ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
 
     expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN)
         ->and(($this->bodies)($room))->toHaveCount(1)

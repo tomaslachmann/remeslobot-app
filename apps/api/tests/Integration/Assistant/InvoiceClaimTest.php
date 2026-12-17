@@ -87,12 +87,17 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const INVOICE_CLAIM_PHRASE = '15 130 Kč, splatná 19. listopadu';
+const INVOICE_CLAIM_AMOUNT = '15 130 Kč, splatná 19. listopadu';
+
+// Fráze je celá věta z kódu i s číslem dokladu; model kolem ní píše jen pozdrav (živá zkouška #2099, rozhodl orchestrátor).
+const INVOICE_CLAIM_SENTENCE = 'Faktura 2026000001 je na '.INVOICE_CLAIM_AMOUNT;
+
+const INVOICE_CLAIM_PHRASE = INVOICE_CLAIM_SENTENCE.'.';
 
 const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět.';
 
 // Review #1933 L2: řemeslník z oznámení ví, co přesně odešlo.
-const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Faktura je na 15 130 Kč, splatná 19. listopadu.“';
+const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Dobrý den. Faktura 2026000001 je na 15 130 Kč, splatná 19. listopadu.“';
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -118,7 +123,7 @@ beforeEach(function () {
     // Zákazník z čísla `$phone` napíše a Bára odpoví větou s tvrzením `invoice` na doklad `$id`; vrátí [model, místnost].
     $this->ask = function (string $id, string $phone = '777123456', Reply ...$after): array {
         $room = (string) Rooms::sms($this->scene->company, $phone, 'Kolik mám zaplatit za tu fakturu?')->roomId;
-        $model = FakeModel::swap([ReplyTurns::call('Faktura je na {claim:1}.', [['kind' => 'invoice', 'invoice_id' => $id]]), ...($after === [] ? [ReplyTurns::checkPasses()] : $after)]);
+        $model = FakeModel::swap([ReplyTurns::call('Dobrý den. {claim:1}', [['kind' => 'invoice', 'invoice_id' => $id]]), ...($after === [] ? [ReplyTurns::checkPasses()] : $after)]);
         Turns::run($this->scene->company, $room);
 
         return [$model, $room];
@@ -160,7 +165,7 @@ it('faktura bez zakázky i u zakázky: odpověď jde na kartu, po schválení od
         'kind' => 'invoice', 'id' => $id, 'number' => '2026000001', 'state' => 'payable', 'total' => '15 130 Kč', 'outstanding' => '15 130 Kč', 'due_date' => '2026-11-19', 'phrase' => INVOICE_CLAIM_PHRASE,
     ])->and(Turns::steps($this->scene->company))->toContain('gate_decision:propose')
         ->and(Turns::handoffs($this->scene->company))->toBe([]);
-    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
+    ($this->sentAfterCard)($room, 'Dobrý den. '.INVOICE_CLAIM_PHRASE);
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
 
 it('s výchozími dohodami nové firmy odejde částka a splatnost rovnou: bez karty, řemeslník dostane oznámení s textem a krok je v deníku', function (bool $moved) {
@@ -174,7 +179,7 @@ it('s výchozími dohodami nové firmy odejde částka a splatnost rovnou: bez k
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify')->not->toContain('gate_decision:propose')
         ->and($bodies)->toHaveCount(1)
-        ->and($bodies[0])->toEndWith('Faktura je na '.INVOICE_CLAIM_PHRASE.'.')
+        ->and($bodies[0])->toEndWith('Dobrý den. '.INVOICE_CLAIM_PHRASE)
         ->and(HoldTurns::otherProposals($this->scene))->toBe([['notice', INVOICE_CLAIM_NOTICE]])
         ->and($steps)->toBe([$room]);
 })->with(['bez zakázky' => true, 'u zakázky' => false]);
@@ -189,7 +194,7 @@ it('po zákazu dohody o faktuře i s dohodou jen o penězích jde odpověď s fa
     [, $room] = ($this->ask)($id);
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify');
-    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.');
+    ($this->sentAfterCard)($room, 'Dobrý den. '.INVOICE_CLAIM_PHRASE);
 })->with([
     'výchozí dohoda o faktuře ukončená' => [fn (string $facts) => invoiceClaimEnd($facts)],
     'firma: o faktuře se nejdřív zeptej' => [fn (string $facts) => Rules::id(Rules::agree(test()->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => InvoiceFactsArea::NAME], supersedes: $facts))],
@@ -223,7 +228,7 @@ it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schv�
         ->and(array_column(Rules::allInEffect($this->scene->company, AutonomyKind::NAME, Rules::customer($this->scene->customerId)), 1))->toContain($agreement)
         ->and($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith($body);
 })->with([
-    'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'],
+    'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Dobrý den. '.INVOICE_CLAIM_PHRASE],
     'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce, splatnosti a položkách vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
 ]);
 
@@ -238,7 +243,7 @@ it('faktura, o které zákazníkovi zpráva odešla, je známý údaj: bez dohod
     $settle?->__invoke($id);
 
     [, $room] = ($this->ask)($id);
-    $answered = array_filter(($this->bodies)($room), fn (string $body): bool => str_contains($body, 'Faktura je na '.INVOICE_CLAIM_PHRASE));
+    $answered = array_filter(($this->bodies)($room), fn (string $body): bool => str_contains($body, INVOICE_CLAIM_PHRASE));
 
     expect(in_array('gate_decision:propose', Turns::steps($this->scene->company), true))->toBe(! $known)
         ->and(Turns::steps($this->scene->company))->not->toContain('gate_decision:execute_and_notify')
@@ -274,7 +279,7 @@ it('zákazník „mluvím jen já“: i s výchozími dohodami a se známou fakt
 
     // Tah v režimu „mluvím jen já“ jde na kartu sám; brána tvrzení nepovolí ani sama o sobě (mutace AutonomyRules::customer()).
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute_and_notify')
-        ->and(implode("\n", $replies))->not->toContain(INVOICE_CLAIM_PHRASE)
+        ->and(implode("\n", $replies))->not->toContain(INVOICE_CLAIM_AMOUNT)
         ->and(app(RiskPolicy::class)->decide(Actor::assistant($this->scene->company->id), InvoiceClaim::class, $this->scene->customerId)->verdict->value)->toBe('propose');
 })->with(['faktura bez zprávy' => false, 'známá faktura' => true]);
 
@@ -285,7 +290,7 @@ it('po úhradě nebo dobropisu fráze řekne celou částku a kolik zbývá dopl
 
     [, $room] = ($this->ask)($id);
 
-    ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.$rest.'.');
+    ($this->sentAfterCard)($room, 'Dobrý den. '.INVOICE_CLAIM_SENTENCE.$rest.'.');
 })->with([
     'část zaplacená' => [fn (string $id) => invoiceClaimPay($id, 500000), '; zbývá doplatit 10 130 Kč'],
     'část dobropisovaná, bez platby' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), '; zbývá doplatit 14 480 Kč'],

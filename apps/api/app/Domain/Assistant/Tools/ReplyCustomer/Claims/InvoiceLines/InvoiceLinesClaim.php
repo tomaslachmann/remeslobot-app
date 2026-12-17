@@ -35,6 +35,7 @@ use Illuminate\Support\Arr;
  * Patří do úzké oblasti faktur ({@see InInvoiceFactsArea}) se stejnou třídou rizika jako `invoice`: je to totéž sdělení
  * o faktuře (rozhodnutí výše). Známé je, když zákazník fakturu dostal ({@see InvoiceClaim::received()}): doklad je
  * neměnný, položky se platbami nemění. Dlouhý doklad zkrátí na {@see self::MAX_SPOKEN} položek a dovětek {@see self::MORE}.
+ * Fráze je celá samostatná věta z kódu i s číslem dokladu („Na faktuře 2026000013 je: …“), stejně jako u `invoice`.
  */
 final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
@@ -64,7 +65,7 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka, když chce slyšet, co na ní je. Do textu dej {claim:n}: doplní se položky faktury s množstvím a cenou, třeba „pokládka dlažby (12 m², 7 200 Kč), doprava (1 paušál, 800 Kč)“. Položky, množství ani ceny kolem {claim:n} nepiš, třeba „Na faktuře je: {claim:1}.“'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka, když chce slyšet, co na ní je. Za {claim:n} doplní kód celou větu i s číslem faktury a tečkou, třeba „Na faktuře 2026000013 je: pokládka dlažby (12 m², 7 200 Kč), doprava (1 paušál, 800 Kč).“ {claim:n} dej do textu jako samostatnou větu, ne doprostřed své. Položky, množství, ceny ani slova zbývá, doplatit či celkem kolem něj nepiš, jen pozdrav a případně další větu, třeba „Dobrý den. {claim:1}“'],
         ]);
     }
 
@@ -93,7 +94,8 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
         if ($document === null) {
             return null;
         }
-        $currency = IssuedPayment::of($document)->currency;
+        $payment = IssuedPayment::of($document);
+        $currency = $payment->currency;
         $lines = JobDocuments::lines($document, $currency);
         $rounding = self::rounding($document, $lines, $currency);
         // TODO(#292): zápis „množství jednotka“ sdílet s `PortalQuote::line()` (portál nabídky, cizí modul, review #2099 L2).
@@ -102,9 +104,9 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
             array_slice($lines, 0, self::MAX_SPOKEN),
         );
 
-        return implode(', ', $spoken)
+        return 'Na faktuře '.$payment->documentNumber.' je: '.implode(', ', $spoken)
             .(count($lines) > self::MAX_SPOKEN ? self::MORE : '')
-            .($rounding === null ? '' : self::ROUNDING.$rounding);
+            .($rounding === null ? '' : self::ROUNDING.$rounding).'.';
     }
 
     /** Zákazník fakturu dostal: položky dokladu se pak nemění. */

@@ -35,7 +35,8 @@ final class JobDocuments
 
     /** Jak smí Bára obsah dokladu říct zákazníkovi, sdílené popisy obou nástrojů. */
     public const string SAY_BY_CLAIM = 'Číslo slouží jen k rozpoznání dokladu. Částky, splatnost ani položky dokladu zákazníkovi sám nepiš: částku a splatnost řekni jen tvrzením invoice, '
-        .'položky jen tvrzením invoice_lines, hodnoty doplní kód. '
+        .'položky jen tvrzením invoice_lines. Za každé doplní kód celou větu i s číslem dokladu: dej ho jako samostatnou větu '
+        .'a částky ani slova zbývá, doplatit či celkem kolem něj nepiš. '
         .'Variabilní symbol ani číslo účtu sám neskládej ani neříkej.';
 
     /**

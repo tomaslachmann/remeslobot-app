@@ -9,8 +9,7 @@ namespace App\Domain\Documents\Totals;
  * Je to jediný tvar, ve kterém částka jde modelu, když ji má říct člověku (složka, záznamy Šuplíku, výsledky
  * nástrojů): holé haléře model čte jako koruny (#2059, „120 000 Kč“ u faktury na 1 200 Kč). Do nástroje posílá
  * částku jako číslo v téže jednotce, jak ji tady čte (`App\Domain\Units\Money\MoneyInput`).
- * TODO(#2068, #2069): zatím ceník, faktura a nabídka; ostatní nástroje mají vstup ještě v haléřích a výsledek
- * `calculate` nese haléře pod neutrálním jménem.
+ * TODO(#2068): platby a dobropis mají vstup ještě v haléřích.
  */
 final class SpokenAmount
 {

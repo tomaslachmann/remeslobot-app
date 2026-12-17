@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Čtecí nástroj `get_total` (#930, „kolik jsem letos vyfakturoval“): součet míry druhu nad záznamy
  * podle filtrů (CONTEXT: Součet záznamů). Sčítá registr ({@see RecordKinds::total()}), Bára nikdy; ona
- * dostane `{total_id, value, currency, count, phrase}`. Jak částku řekne, říká cesta odpovědi režimu:
+ * dostane `{total_id, phrase, currency, count}`, částku jen k vyslovení (#2069). Jak částku řekne, říká cesta odpovědi režimu:
  * v Šuplíku ukáže místem `{total:n}` v `answer_search`, které dosadí kód přepočtem; v rozhovoru ji řekne
  * jako `phrase` a odpověď jde řemeslníkovi až po kontrole částek proti výsledkům tahu (`TradesmanAnswerChannel`, #923, #1717).
  *
@@ -99,7 +99,7 @@ final readonly class GetTotalTool implements Free, SumsMoney
             }
 
             // Mezi zprávami může přijít platba: součet se v paměti nástrojů nepřehraje, Bára ho spočítá znovu (#1663).
-            return SourcedResult::of(self::NAME, [...$total->toArray(), 'phrase' => $total->phrase(), 'use' => self::USE])->inputOnly();
+            return SourcedResult::of(self::NAME, [...$total->toArray(), 'use' => self::USE])->inputOnly();
         });
     }
 

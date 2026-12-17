@@ -33,6 +33,8 @@ export const badgeKinds = {
   paid: badgeKind('Zaplaceno', 'checkCircle', colors.status.done),
   waitingForYou: badgeKind('Čeká na tebe', 'clock', colors.status.attention),
   overdue: badgeKind('Po splatnosti', 'warningTriangle', colors.status.attention),
+  /** Faktura, která čeká na úhradu a ještě není po splatnosti (návrh 11d): neutrální Plocha jako Koncept. */
+  waiting: badgeKind('Čeká', null, { background: colors.fill.surface, foreground: colors.text.ink }),
   draft: badgeKind('Koncept', null, { background: colors.fill.surface, foreground: colors.text.ink }),
   /** Rozdělaná zakázka v kapitole (návrh „Kapitola (zakázka)“): neutrální Plocha, popředí inkSoft (rozhodnutí manažera k #427). */
   inProgress: badgeKind('Rozdělaná', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),

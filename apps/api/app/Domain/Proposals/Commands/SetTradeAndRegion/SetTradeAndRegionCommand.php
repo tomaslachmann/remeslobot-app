@@ -11,9 +11,11 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\Proposals\Commands\AdoptRuleTemplates\RuleTemplatesOffer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
@@ -21,9 +23,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * ({@see SetTradeAndRegion}). Návrh zakládá nástroj `propose_trade_and_region`. Vstup nese celé výsledné znění obou údajů
  * a verzi firmy, kterou Bára viděla; novější zápis jinde proto zastaralou kartu nepřepíše, skončí konfliktem. Text
  * údajů je volný (kód mu nerozumí, ADR 0041), kód hlídá jen tvar a délku. Podpis zařízení příkaz nechce (zakladatel
- * 25. 11. 2026: žádná operace seznámení nechce podpis).
+ * 25. 11. 2026: žádná operace seznámení nechce podpis). Věta souhlasu pobídne Báru k výchozím dohodám oboru (#305).
  */
-final readonly class SetTradeAndRegionCommand implements ComposesText, LabelsKind
+final readonly class SetTradeAndRegionCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'set_trade_and_region';
 
@@ -32,7 +34,7 @@ final readonly class SetTradeAndRegionCommand implements ComposesText, LabelsKin
     /** Jak se údaj jmenuje na kartě. */
     private const array LABELS = ['trade' => 'obor', 'region' => 'region'];
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private RuleTemplatesOffer $offer) {}
 
     /** @return array<string, mixed> */
     public static function input(int $version, ?string $trade, ?string $region): array
@@ -90,6 +92,12 @@ final readonly class SetTradeAndRegionCommand implements ComposesText, LabelsKin
         }
 
         return $this->actions->run($actor, new SetTradeAndRegion($trade, $region, $version), $command->idempotencyKey);
+    }
+
+    /** Zapsaný obor firmy s nepřijatými výchozími dohodami pobídne Báru, ať je nabídne ({@see RuleTemplatesOffer}, #305). */
+    public function outcomeNote(Result $result): ?string
+    {
+        return $result->ok() ? $this->offer->note() : null;
     }
 
     /**

@@ -60,10 +60,39 @@ final readonly class RuleTemplates
         if ($templates === []) {
             throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
         }
+
+        return $this->withoutAdopted($templates, $this->adopted());
+    }
+
+    /**
+     * Obory, ze kterých firma z kontextu ještě něco nepotvrdila ({@see notAdopted()}), abecedně: z nich se dá výchozí
+     * dohody nabídnout. Prázdný seznam, když firma má všechno. Který z oborů je její, neví kód, ale model (ADR 0041).
+     *
+     * @return list<string>
+     */
+    public function tradesToOffer(): array
+    {
+        $adopted = $this->adopted();
+
+        return array_values(array_filter($this->trades(), fn (string $trade) => $this->withoutAdopted($this->ofTrade($trade), $adopted) !== []));
+    }
+
+    /** @return list<string> šablony (id), ze kterých firma z kontextu dohodu má, ať dnes platí, nebo ne */
+    private function adopted(): array
+    {
         /** @var list<object{origin_ref: string}> $rows */
         $rows = DB::select('select distinct origin_ref from rule_versions where origin = ? and origin_ref is not null', [RuleOrigin::Template->value]);
-        $adopted = array_column($rows, 'origin_ref');
 
+        return array_column($rows, 'origin_ref');
+    }
+
+    /**
+     * @param  list<RuleTemplate>  $templates
+     * @param  list<string>  $adopted
+     * @return list<RuleTemplate>
+     */
+    private function withoutAdopted(array $templates, array $adopted): array
+    {
         return array_values(array_filter($templates, fn (RuleTemplate $template) => ! in_array($template->id, $adopted, true)));
     }
 }

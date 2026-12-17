@@ -19,7 +19,8 @@ use App\Domain\Crystallization\Values\ValueKinds;
 /**
  * Převod výstupu `<Druh>Delta` ({@see DeltaSchema}), který už ověřil port, na {@see Delta}.
  * Klíče slotů ani `row_id`/`tmp_id` nepřekládá (to dělá jádro ve stabilizátoru), text přepisu
- * nečte. Zahodí jen to, co do doménových typů nejde:
+ * nečte. Každou hodnotu napřed převede z jednotky modelu do jednotky bloku ({@see ValueKinds::fromModel()},
+ * cena z korun na haléře), až pak ji ověří a přečte. Zahodí jen to, co do doménových typů nejde:
  *
  * - hodnota, kterou její druh neuzná (prázdné id…): {@see DiscardReason::InvalidValue}; slot uvedený
  *   víckrát je rozpor, který má přednost ({@see SlotEntries::repeated()}), takže jeho hodnoty se
@@ -89,7 +90,7 @@ final readonly class DeltaReader
 
         foreach ($changes as $change) {
             $slot = OutputFields::string($change, 'slot');
-            $value = OutputFields::object($change, 'value');
+            $value = $this->values->fromModel(OutputFields::object($change, 'value'));
 
             if (isset($repeated[$slot]) || $this->valid($value, $slot, $discarded)) {
                 $read[] = SlotChange::of($slot, $this->values->read($value));
@@ -144,7 +145,7 @@ final readonly class DeltaReader
         $slot = OutputFields::string($question, 'slot');
         $options = [];
 
-        foreach (OutputFields::objects($question, 'options') as $option) {
+        foreach (array_map($this->values->fromModel(...), OutputFields::objects($question, 'options')) as $option) {
             $value = $conflicting || $this->valid($option, $slot, $discarded) ? $this->values->read($option) : null;
 
             if ($value instanceof SlotValue) {
@@ -191,7 +192,7 @@ final readonly class DeltaReader
         $values = [];
 
         foreach ($entries as $entry) {
-            $byField[OutputFields::string($entry, 'field')][] = OutputFields::object($entry, 'value');
+            $byField[OutputFields::string($entry, 'field')][] = $this->values->fromModel(OutputFields::object($entry, 'value'));
         }
 
         foreach ($byField as $field => $fieldValues) {

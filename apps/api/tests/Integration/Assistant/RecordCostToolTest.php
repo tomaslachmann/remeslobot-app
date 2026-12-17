@@ -10,6 +10,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -42,7 +43,7 @@ beforeEach(function () {
     $this->call = fn (array $input = []): Reply => Reply::withToolCall(RecordCostTool::NAME, [
         'job_id' => $this->scene->jobId,
         'overhead' => false,
-        'total' => 200000,
+        'total' => 2000,
         'currency' => 'CZK',
         'description' => 'cesta k Novákovi',
         'purchased_on' => null,
@@ -115,7 +116,20 @@ it('částka mimo strict schéma se k nástroji nedostane a náklad nevznikne', 
         ->and(CompanyActions::count($this->scene->company, 'costs'))->toBe(0);
 })->with([
     'chybí částka' => [null],
-    'částka není v haléřích' => [20.5],
+    'částka textem' => ['2 000 Kč'],
+]);
+
+it('částku bere jako číslo, jak zní, a převede ji jednou na nejmenší jednotku měny (#2080)', function (int|float $said, string $currency, int $stored, string $spoken) {
+    $model = ($this->turn)('Přidej náklad.', [($this->call)(['total' => $said, 'currency' => $currency]), Reply::withText('Zapsáno.')]);
+
+    expect(($this->cost)())->toMatchArray(['total' => $stored, 'currency' => $currency])
+        ->and(ReplyTurns::results($model)[0][0])->toContain("částka {$spoken}.");
+})->with([
+    'koruny' => [380, 'CZK', 38000, '380 Kč'],
+    'koruny s haléři' => [1200.5, 'CZK', 120050, '1 200,50 Kč'],
+    'desetinná nula' => [1200.0, 'CZK', 120000, '1 200 Kč'],
+    'zápis desetinného čísla' => [0.29, 'CZK', 29, '0,29 Kč'],
+    'cizí měna' => [12.99, 'EUR', 1299, '12,99 EUR'],
 ]);
 
 it('neplatný vstup se nezapíše a výsledek vede Báru k opravě', function (array $input, string $reason) {
@@ -135,8 +149,9 @@ it('neplatný vstup se nezapíše a výsledek vede Báru k opravě', function (a
     'prázdný popis' => [['description' => ' '], 'Krátce popiš náklad'],
     'dlouhý popis' => [['description' => str_repeat('á', 201)], 'Krátce popiš náklad'],
     'nulová částka' => [['total' => 0], 'Částka musí být'],
-    'záporná částka' => [['total' => -1], 'Částka musí být'],
-    'částka nad mezí' => [['total' => RecordCost::MAX_AMOUNT + 1], 'Částka musí být'],
+    'záporná částka' => [['total' => -1], MoneyInput::INVALID],
+    'částka se třemi desetinnými místy' => [['total' => 2000.555], MoneyInput::INVALID],
+    'částka nad mezí' => [['total' => intdiv(RecordCost::MAX_AMOUNT, 100) + 1], MoneyInput::INVALID],
     'nejasná zakázka nebo režie' => [['job_id' => null], 'nebo jestli je to režie'],
     'zakázka i režie' => [['overhead' => true], 'nebo jestli je to režie'],
     'zakázka není vybraná' => [['job_id' => ''], RecordCostTool::NO_JOB],
@@ -183,7 +198,7 @@ it('jasná režie nemá zakázku a den nákupu se řídí pásmem firmy', functi
     Turns::startAt($now);
 
     ($this->turn)('Přidej náklad 500 Kč za telefon.', [
-        ($this->call)(['job_id' => null, 'overhead' => true, 'total' => 50000, 'description' => 'telefon']),
+        ($this->call)(['job_id' => null, 'overhead' => true, 'total' => 500, 'description' => 'telefon']),
         Reply::withText('Přidala jsem 500 Kč za telefon. Máš doklad?'),
     ]);
 

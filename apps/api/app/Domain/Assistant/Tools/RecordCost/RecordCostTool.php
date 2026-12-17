@@ -19,11 +19,12 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 
-/** Náklad z výslovného pokynu v rozhovoru řemeslníka (#1460). */
+/** Náklad z výslovného pokynu v rozhovoru řemeslníka (#1460). Částku bere jako číslo, jak zní ({@see MoneyInput}, #2080). */
 final readonly class RecordCostTool implements TurnTool
 {
     public const string NAME = 'record_cost';
@@ -37,6 +38,11 @@ final readonly class RecordCostTool implements TurnTool
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezapsal. Najdi zakázku přes search_records nebo se řemeslníka zeptej.';
 
+    /** Co je pole `total`; jednotku doplní {@see MoneyInput::schema()}. TODO(#746): změna textu pro model bez evalu. */
+    private const string TOTAL_MEANING = 'Částka, jak ji řekl řemeslník, v měně z currency.';
+
+    public const string INVALID_TOTAL = 'Náklad se nezapsal: '.MoneyInput::INVALID;
+
     public function __construct(private Actions $actions) {}
 
     public function name(): string
@@ -49,7 +55,7 @@ final readonly class RecordCostTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'job_id' => ['type' => ['string', 'null'], 'description' => 'ID jediné určité zakázky z kontextu nebo z výsledku search_records. Pro režii null.'],
             'overhead' => ['type' => 'boolean', 'description' => 'True jen při jasném výdaji bez zakázky (režie). Jinak false.'],
-            'total' => ['type' => 'integer', 'description' => 'Částka v nejmenší jednotce měny (2 000 Kč = 200000).'],
+            'total' => MoneyInput::schema(self::TOTAL_MEANING),
             'currency' => ['type' => 'string', 'description' => 'Kód měny ISO 4217 velkými písmeny (např. CZK).'],
             'description' => ['type' => 'string', 'description' => 'Krátký popis toho, za co řemeslník utratil, jeho slovy, do '.RecordCost::DESCRIPTION_LIMIT.' znaků.'],
             'purchased_on' => ['type' => ['string', 'null'], 'description' => 'Datum ve tvaru RRRR-MM-DD, pokud ho řekl, jinak null (aktuální den firmy).'],
@@ -87,7 +93,11 @@ final readonly class RecordCostTool implements TurnTool
         if (! $overhead && $jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
-        $total = is_int($input['total'] ?? null) ? $input['total'] : null;
+        // Převod jednou, u vstupu: náklad dál nese nejmenší jednotku měny.
+        $total = MoneyInput::minorUnits($input['total'] ?? null);
+        if ($total === null) {
+            return ToolOutcome::error(self::INVALID_TOTAL);
+        }
         $currency = self::text($input, 'currency');
         $description = self::text($input, 'description');
         $purchasedOn = self::text($input, 'purchased_on');
@@ -120,7 +130,7 @@ final readonly class RecordCostTool implements TurnTool
             return ToolOutcome::error(self::NO_JOB);
         }
 
-        if (! $result->ok() || $total === null || $currency === null) {
+        if (! $result->ok() || $currency === null) {
             return ToolOutcome::fromAction($result, 'Náklad se nezapsal. '.(string) $result->reason);
         }
 

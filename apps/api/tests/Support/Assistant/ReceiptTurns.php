@@ -126,13 +126,23 @@ final readonly class ReceiptTurns
         return $model;
     }
 
-    /** @param  array<string, mixed>  $fields */
+    /**
+     * Přečtená účtenka. Částky v `$fields` jsou v nejmenší jednotce měny jako v databázi, ať je testy porovnají
+     * se zapsaným nákladem; model je opíše jako číslo, jak zní (123450 → 1234.5, #2080).
+     *
+     * @param  array<string, mixed>  $fields
+     */
     public function receipt(array $fields = []): Reply
     {
-        return Reply::withText(json_encode([
+        $read = [
             'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
             'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        ];
+        foreach (['total', 'vat_amount'] as $amount) {
+            $read[$amount] = is_int($read[$amount]) ? $read[$amount] / 100 : $read[$amount];
+        }
+
+        return Reply::withText(json_encode($read, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     /** Náklad z věty bez dokladu; s `$job` false režie. */

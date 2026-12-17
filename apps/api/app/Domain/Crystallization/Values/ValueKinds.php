@@ -65,6 +65,33 @@ final class ValueKinds extends NamedRegistry
         return $this->get(OutputFields::string($data, 'kind'))->value($data);
     }
 
+    /**
+     * Objekt hodnoty z výstupu modelu v jednotce bloku ({@see ModelValueUnits}); druh bez vlastní jednotky beze změny.
+     * Volá se jen na hranici s modelem, před {@see valid()} a {@see read()}; odpověď mobilu jde rovnou do {@see read()}.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty, který prošel schématem
+     * @return array<string, mixed>
+     */
+    public function fromModel(array $data): array
+    {
+        $kind = $this->get(OutputFields::string($data, 'kind'));
+
+        return $kind instanceof ModelValueUnits ? $kind->fromModel($data) : $data;
+    }
+
+    /**
+     * Objekt hodnoty z bloku v jednotce, ve které ji model čte a vrací ({@see ModelValueUnits}).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function forModel(array $data): array
+    {
+        $kind = $this->get(OutputFields::string($data, 'kind'));
+
+        return $kind instanceof ModelValueUnits ? $kind->forModel($data) : $data;
+    }
+
     /** Odkaz na id z kontextu firmy, na který hodnota slotu odkazuje; `null` = neodkazuje. */
     public function reference(SlotValue $value): ?Reference
     {

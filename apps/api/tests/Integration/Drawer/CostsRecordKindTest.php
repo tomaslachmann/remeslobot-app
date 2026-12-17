@@ -131,8 +131,10 @@ it('„Které náklady nemají doklad?“: seznam nedoložených s cost_id, od n
             'subtitle' => $this->turns->jobTitle().', 2 000 Kč, bez dokladu',
             'date' => '2026-11-05T00:00:00+01:00',
             'status' => 'missing_receipt',
-            'cost' => ['cost_id' => $this->trip, 'total' => 200000, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->scene->jobId}"],
-        ]);
+            // Částku model čte jen v podtitulu k vyslovení (#2080); haléře nese řádek jen aplikaci.
+            'cost' => ['cost_id' => $this->trip, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->scene->jobId}"],
+        ])
+        ->and($page->items[1]->toArray()['cost']['total'] ?? null)->toBe(200000);
 });
 
 it('náklad s nejasnou částkou je ve výpisu k upřesnění a v součtu není', function () {
@@ -167,7 +169,7 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'description' => null,
         'supplier' => 'Hornbach',
         'purchased_on' => '2026-11-20',
-        'total' => 123450,
+        'total' => '1 234,50 Kč',
         'currency' => 'CZK',
         'vat_amount' => null,
         'origin' => 'receipt_photo',
@@ -176,6 +178,13 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'unclear' => [],
         'job' => "jobs/{$this->scene->jobId}",
     ])->and(($this->read)($this->phone))->toHaveKey('job', null);
+});
+
+it('přečtený náklad s nečitelnou měnou řekne částku jen číslem, ne jako koruny; cizí měna kódem', function () {
+    $unknown = ($this->receipt)('Lidl', '2026-11-15', 123450, null, false, ['currency']);
+
+    expect(($this->read)($unknown))->toMatchArray(['total' => '1 234,50', 'currency' => null, 'unclear' => ['currency']])
+        ->and(($this->read)($this->baumarkt))->toMatchArray(['total' => '40 EUR', 'currency' => 'EUR']);
 });
 
 it('hranice firmy: náklady cizí firmy nejde přečíst, sečíst ani najít', function () {
@@ -217,7 +226,7 @@ it('okraje součtu: konec období včetně, cizí měna jen s nejasnou částkou
         ->and(($this->ids)(($this->list)(['cost_state' => 'needs_clarification'])))->toContain($unknown)
         ->and(implode(' ', $eur->notes))->not->toContain('nejasnou částkou')->toContain('nejasnou měnou')
         // Druh bez poznámek (faktury) je ve výsledku get_total nemá.
-        ->and(array_keys(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner))->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+        ->and(array_keys(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner))->toArray()))->toBe(['total_id', 'phrase', 'currency', 'count']);
 });
 
 it('Hlídač bez uživatele náklady nečte ani nesčítá: odmítnutí s důvodem, ne prázdná stránka', function () {
@@ -239,7 +248,8 @@ it('tah: „Kolik jsem v listopadu utratil?“ sečte get_total a Bára řekne �
     $body = json_decode($text, true, 8, JSON_THROW_ON_ERROR)['body'];
 
     expect($error)->toBeFalse()
-        ->and($body)->toMatchArray(['value' => 373450, 'currency' => 'CZK', 'count' => 3, 'phrase' => '3 734,50 Kč'])
+        ->and($body)->toMatchArray(['currency' => 'CZK', 'count' => 3, 'phrase' => '3 734,50 Kč'])
+        ->and($body)->not->toHaveKey('value')
         ->and($body['notes'])->toHaveCount(3)
         ->and(array_column(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_assistant'), 1))
         ->toBe([['text' => 'V listopadu jsi utratil 3 734,50 Kč, bez nákladů v jiné měně a bez nejasné částky.']]);
@@ -311,7 +321,7 @@ it('plátce DPH: i nulový součet, a jiné druhy záznamů o DPH nic nedoplňuj
         // Náklad bez data do období nespadl (poznámka), věta o DPH je až za ním.
         ->and($empty->notes)->toHaveCount(2)
         ->and($empty->notes[1])->toContain('včetně DPH')
-        ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+        ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'phrase', 'currency', 'count']);
 });
 
 /** Odvozený fake: větu o součtu poskládá z výsledku nástroje, jak ho dostal v promptu, ne z textu testu. */

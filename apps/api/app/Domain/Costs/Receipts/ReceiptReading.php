@@ -6,13 +6,15 @@ use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Time\LocalDate;
 
 /**
  * Účtenka, jak ji přečetl model (#504): výstupní schéma ({@see self::schema()}) a jeho převod na
  * náklad. Čísla, datum a zakázku dává model ve struktuře; kód je jen validuje stejnými mezemi jako
  * akce ({@see RecordCost}) a co neprojde, nezahodí potichu, ale označí jako nejasné, aby se Bára
- * zeptala. Text účtenky kód nečte (ADR 0041).
+ * zeptala. Text účtenky kód nečte (ADR 0041). Částky model opisuje jako číslo, jak zní, i v cizí měně, a převádí je
+ * jen {@see MoneyInput} (#2080): dál jdou v nejmenší jednotce měny.
  *
  * Zakázku model vybírá jen z nabídnutých otevřených zakázek firmy; jiné ID je nejasná zakázka.
  * „Režie“ je účtenka, která k žádné zakázce nepatří (zakladatel 23. 11. 2026, #505).
@@ -57,9 +59,9 @@ final readonly class ReceiptReading
             'is_receipt' => ['type' => 'boolean', 'description' => 'Je na fotce doklad o nákupu (účtenka, paragon, faktura)?'],
             'supplier' => $nullable('string', 'Prodejce, jak je na dokladu; null, když ho nepřečteš jistě.'),
             'purchased_on' => $nullable('string', 'Den nákupu RRRR-MM-DD; null, když ho nepřečteš jistě.'),
-            'total' => $nullable('integer', 'Celková zaplacená částka v nejmenší jednotce měny (haléře, centy); null, když ji nepřečteš jistě.'),
+            'total' => MoneyInput::schema('Celková zaplacená částka, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
             'currency' => $nullable('string', 'Měna jako kód ISO 4217 (CZK, EUR); null, když ji nepoznáš.'),
-            'vat_amount' => $nullable('integer', 'DPH celkem v nejmenší jednotce měny, jen když je na dokladu čitelná; jinak null.'),
+            'vat_amount' => MoneyInput::schema('DPH celkem, jen když je na dokladu čitelná; jinak null.', nullable: true),
             'job' => ['type' => 'string', 'enum' => self::ASSIGNMENTS, 'description' => 'job: patří k jedné nabídnuté zakázce; overhead: k žádné zakázce (režie); unclear: nevíš.'],
             'job_id' => $nullable('string', 'ID nabídnuté zakázky, když job je job; jinak null.'),
         ]), StrictSchema::JSON_FLAGS);
@@ -67,7 +69,8 @@ final readonly class ReceiptReading
 
     /**
      * Přečtená účtenka z výstupu podle schématu; `null`, když výstup schématu typově neodpovídá.
-     * Částka nebo DPH, která není celé číslo (třeba desetinné), je jen nejasná částka.
+     * Částka nebo DPH, která nejde převést ({@see MoneyInput::minorUnits()}: víc než dvě desetinná místa, záporná), je jen
+     * nejasná částka.
      *
      * @param  array<string, mixed>  $fields
      * @param  list<string>  $offeredJobIds  otevřené zakázky firmy, které model dostal
@@ -103,16 +106,17 @@ final readonly class ReceiptReading
     }
 
     /**
-     * Částka a DPH podle mezí akce. DPH vyšší než částka je nejspíš špatně přečtená částka (koruny
-     * místo haléřů, useknutá číslice): částka jde k upřesnění a DPH se zahodí (orchestrátor 23. 11.,
+     * Částka a DPH podle mezí akce, převedené na nejmenší jednotku měny. DPH vyšší než částka je nejspíš špatně
+     * přečtená částka (useknutá číslice): částka jde k upřesnění a DPH se zahodí (orchestrátor 23. 11.,
      * review #1416 S1). Na DPH samotnou se Bára neptá, je jen „pokud čitelná“ a daň Bára neřeší.
      *
      * @return array{?int, ?int}
      */
     private static function amounts(mixed $total, mixed $vat): array
     {
-        $total = is_int($total) && RecordCost::acceptsAmounts($total, null) ? $total : null;
-        $vat = is_int($vat) && $vat >= 0 ? $vat : null;
+        $total = MoneyInput::minorUnits($total);
+        $total = $total !== null && RecordCost::acceptsAmounts($total, null) ? $total : null;
+        $vat = MoneyInput::minorUnits($vat);
         if ($total !== null && $vat !== null && ! RecordCost::acceptsAmounts($total, $vat)) {
             return [null, null];
         }

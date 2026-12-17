@@ -19,6 +19,7 @@ uses(TestCase::class);
 
 /** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
 const HELLER_KEY_EXCEPTIONS = [
+    'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'Část `app` záznamu faktury (#2066) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
     'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2069): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
     'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'detail faktury pro aplikaci (#2066): haléře jen v části `app` (AppOnly), model ji nedostane',
     'app/Http/Resources/Drawer/DrawerInvoiceResource.php' => 'API detailu faktury pro mobil (#2066); modelu nejde',
@@ -65,6 +66,10 @@ function oldMoneyUnitFields(array $schema, string $path = ''): array
 test('klíč *_hellers v aplikaci zůstal jen na místech ze seznamu', function () {
     $found = [];
     foreach (PhpFiles::under('app') as $path => $code) {
+        // HTTP odpovědi API pro mobil model nikdy nedostane; haléře tam podle #2059 zůstávají.
+        if (str_starts_with($path, 'app/Http/Resources/')) {
+            continue;
+        }
         if (preg_match_all('/[\'"]([a-z_]+_hellers)[\'"]/', PhpFiles::withoutComments($code), $keys) > 0) {
             $found[$path] = array_values(array_unique($keys[1]));
         }

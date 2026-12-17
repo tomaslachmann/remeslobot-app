@@ -12,6 +12,11 @@ use Illuminate\Support\Facades\DB;
  * takového názvu skončí porušením `companies_timezone_known` hned, i mimo model.
  * Kanonický IANA název dál hlídá `TimezoneCast` (ADR 0038); tady jde jen o to, co
  * databáze zná. Dat před pilotem není, kontrola nic nepřevádí.
+ *
+ * Kontrola se znovu vyhodnotí při obnově ze zálohy (pg_dump ji zapíše do tabulky,
+ * vyhodnotí se při COPY): když Postgres s jinou tzdata uložený název nezná, obnova
+ * `companies` a všeho s FK na firmu spadne. Před obnovou na jiném obrazu proto ověřit
+ * `select timezone from companies where not timezone_is_known(timezone)` (#119).
  */
 return new class extends Migration
 {

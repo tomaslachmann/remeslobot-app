@@ -4,8 +4,10 @@ namespace App\Domain\Rules\Kinds\InitiationWindow;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Support\Time\Timezone;
@@ -22,7 +24,7 @@ use InvalidArgumentException;
  * a převzetí zprávy. Pevnou zeď 22:00–06:00 dohoda neposune, drží ji tiché hodiny. Platí pro celou firmu; parametr
  * `week` je týden ve tvaru {@see WorkingHours} (ISO den => úseky [od, do]).
  */
-final readonly class InitiationWindowKind implements ComposesSentence, LocksBeforeAgreement
+final readonly class InitiationWindowKind implements ComposesSentence, DefaultsInCode, LocksBeforeAgreement
 {
     public const string NAME = 'initiation_window';
 
@@ -57,6 +59,12 @@ final readonly class InitiationWindowKind implements ComposesSentence, LocksBefo
     public function fallback(): ?string
     {
         return null;
+    }
+
+    /** Výchozí okno firmy ({@see InitiationWindow::default()}) větou dohody; pásmo tvar týdne neovlivní. */
+    public function withoutAgreement(): string
+    {
+        return $this->sentence(['week' => InitiationWindow::default(Timezone::fromName('UTC'))->toArray()]);
     }
 
     /** Okno je jedno pro celou firmu. */

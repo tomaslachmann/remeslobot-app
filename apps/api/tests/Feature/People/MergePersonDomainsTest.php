@@ -169,7 +169,7 @@ it('dvě vynucené dohody stejného druhu s jiným nastavením sloučení odmít
     $result = CompanyActions::run($company, new MergePersons($scene->customerId, $into), actor: Actor::tradesman($company->id, (string) Str::uuid7()));
 
     expect($result->rejectionCode(''))->toBe('merge_rule_conflict')
-        ->and($result->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, a slouč znovu.')
+        ->and($result->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.')
         ->and($result->data['kind'])->toBe('never_initiate')
         ->and([mergeRuleVersions($company, $scene->customerId), mergeRuleVersions($company, $into)])->toBe($before)
         ->and(People::count($company, 'person_merges'))->toBe(0)

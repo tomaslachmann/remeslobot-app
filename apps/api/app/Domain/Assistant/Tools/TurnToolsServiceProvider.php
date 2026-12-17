@@ -45,6 +45,7 @@ use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
+use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
@@ -227,6 +228,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RememberTool::class,
             ForgetMemoryTool::class,
             ProposeRuleTool::class,
+            EndRuleTool::class,
             ProposePersonMergeTool::class,
             RecordCostTool::class,
             RecordBusyTimeTool::class,

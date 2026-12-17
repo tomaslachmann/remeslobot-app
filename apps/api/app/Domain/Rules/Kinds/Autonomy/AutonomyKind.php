@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
+use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
@@ -33,7 +34,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence, ProvidesDefaults
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence, ProvidesDefaults
 {
     public const string NAME = 'autonomy';
 
@@ -44,6 +45,9 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     public const string ALONE = 'alone';
 
     public const array LEVELS = [self::ASK, self::DO_AND_TELL, self::ALONE];
+
+    /** Jediná definice úrovně bez dohody: brána ({@see AutonomyRules}) i karta ukončení dohody ({@see self::withoutAgreement()}). */
+    public const string WITHOUT_AGREEMENT = self::ASK;
 
     /** Věta podle úrovně; `%s` je „ve věcech o termínech“ nebo „ve všem“. TODO(#746): texty bez evalu. */
     private const array SENTENCES = [
@@ -108,6 +112,12 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     public function fallback(): ?string
     {
         return null;
+    }
+
+    /** Bez dohody se Bára zeptá; úroveň, která by jednat dovolila, by řekla větou. */
+    public function withoutAgreement(): ?string
+    {
+        return self::grants(self::WITHOUT_AGREEMENT) ? $this->sentence(['level' => self::WITHOUT_AGREEMENT]) : null;
     }
 
     public function stacks(): bool

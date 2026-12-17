@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -50,8 +51,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Když na stejném rozsahu už platí dohody téhož druhu, Bára je nejdřív dostane a posoudí, jestli
  * nová některou mění: pak ji navrhne jako nahrazení (`supersedes`) a karta řekne, kterou dohodu
- * nahrazuje; jinak pošle `none` (review #1265). TODO(#295): ukončení dohody bez náhrady (vypínač
- * v Šuplíku).
+ * nahrazuje; jinak pošle `none` (review #1265). Ukončení dohody bez náhrady je nástroj `end_rule` (#1616).
  *
  * Katalog jsou druhy, které kód nevynucuje (volná věta, tón), a vynucené druhy, které jdou navrhnout z věty
  * ({@see ParamsFromSentence}, #260 b3: nikdy nezahajuj, samostatnost, čas porad): jejich parametry pošle Bára v `params`
@@ -83,14 +83,14 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
     /** Na rozsahu už platí dohody téhož druhu (výpis nad tímhle textem). TODO(#746): změna textu pro model bez evalu. */
     public const string SAME_SCOPE = 'Nic se zatím nenavrhlo: pro stejné lidi už platí dohody stejného druhu (výše). '
         .'Když nová některou z nich mění nebo jí odporuje, navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. '
-        .'Když žádnou nemění, navrhni ji znovu se supersedes: none. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
+        .'Když žádnou nemění, navrhni ji znovu se supersedes: none. Když chce dohodu jen zrušit bez náhrady, navrhni její ukončení nástrojem '.EndRuleTool::NAME.'.';
 
     /**
      * Na rozsahu už platí dohoda druhu, který se nesčítá (tón, zákaz téže oblasti): nová by ji stejně vystřídala, proto
      * jen jako nahrazení, které karta řekne (review #1265 kolo 2, #1431 L1). TODO(#746): změna textu pro model bez evalu.
      */
     public const string SAME_SCOPE_SINGLE = 'Nic se zatím nenavrhlo: pro stejné lidi už platí dohoda (výše), se kterou nová platit nemůže. '
-        .'Nová ji nahradí: navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
+        .'Nová ji nahradí: navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. Když chce dohodu jen zrušit bez náhrady, navrhni její ukončení nástrojem '.EndRuleTool::NAME.'.';
 
     /** `supersedes`, když nová volná dohoda žádnou platnou nemění; u druhu, který se nesčítá, je to výpis. */
     public const string NO_REPLACEMENT = 'none';

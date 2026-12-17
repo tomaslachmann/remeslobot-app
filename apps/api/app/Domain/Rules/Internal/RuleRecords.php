@@ -90,8 +90,8 @@ final class RuleRecords
      * dohody s rozsahem z `$draft`. Verze zůstávají neměnné. Platí-li na cílovém rozsahu vynucená
      * dohoda stejného druhu se stejnými parametry, verze se jen ukončí a platí ta cílová. S jinými
      * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka. Dohoda sloučeného,
-     * jejíž verze se jen ukončí, skončí celá ({@see self::close()}).
-     * TODO(#1616): odmítnutí má nabídnout i ukončení jedné z dohod (nástroj a karta). Odporující dohody
+     * jejíž verze se jen ukončí, skončí celá ({@see self::close()}). Odmítnutí nabídne i ukončení jedné z dohod (Bára ho
+     * navrhne nástrojem `end_rule`, #1616). Odporující dohody
      * ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
      *
      * @throws Rejection `rule_version_not_current`, `merge_rule_conflict`
@@ -112,7 +112,7 @@ final class RuleRecords
             return;
         }
         if ($conflicting->same !== true) {
-            throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, a slouč znovu.', ['kind' => $old->kind]);
+            throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.', ['kind' => $old->kind]);
         }
         self::close($context, $rule, $old, $now);
     }

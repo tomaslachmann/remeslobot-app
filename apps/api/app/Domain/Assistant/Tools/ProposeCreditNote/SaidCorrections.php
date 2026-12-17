@@ -15,7 +15,7 @@ use App\Domain\Units\Money\MoneyInput;
 final class SaidCorrections
 {
     /** Co je pole `amount`; jednotku doplní {@see MoneyInput::schema()}. TODO(#746): změna textu pro model bez evalu. */
-    private const string AMOUNT_MEANING = 'Sleva z položky ve stejném základu jako ceny položek; jinak null.';
+    private const string AMOUNT_MEANING = 'Sleva z položky ve stejném základu jako ceny položek na faktuře (u plátce výpis faktury říká, jestli jsou s DPH, nebo bez); když si nejsi jistý, zeptej se; jinak null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string INVALID_AMOUNT = CreditNoteTarget::NOT_PROPOSED.MoneyInput::INVALID;

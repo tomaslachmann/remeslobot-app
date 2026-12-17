@@ -34,7 +34,7 @@ use UnexpectedValueException;
  *
  * Selhání nic nezapíše: výpadek modelu, odmítnutí, uříznutá odpověď i výstup mimo schéma vrátí `null`.
  *
- * TODO(#746): eval případy čtení účtenky (evaly se teď neladí): částka v korunách místo haléřů,
+ * TODO(#746): eval případy čtení účtenky (evaly se teď neladí): částka o dva řády jinak (haléře místo čísla, jak zní),
  * injekce textem na účtence, nečitelná fotka, režie.
  */
 final readonly class ReceiptReader implements StartupCheck

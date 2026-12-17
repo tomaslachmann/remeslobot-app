@@ -87,7 +87,7 @@ afterEach(fn () => Turns::repairInserts());
 it('řemeslník řekne částku a zakázku: Bára doplní jen nejasné údaje a náklad je jasný', function () {
     $cost = ($this->cost)(['total', 'job']);
 
-    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450, 'job_id' => $this->scene->jobId]);
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 1234.5, 'job_id' => $this->scene->jobId]);
 
     expect(($this->row)($cost))->toBe(['job_id' => $this->scene->jobId, 'total' => 123450, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '[]'])
         ->and(ReplyTurns::results($model))->toBe([[sprintf(ClarifyCostTool::CLARIFIED, json_encode([
@@ -98,10 +98,10 @@ it('řemeslník řekne částku a zakázku: Bára doplní jen nejasné údaje a 
         ]]]);
 });
 
-it('částku v korunách místo haléřů Bára uvidí: výsledek nese zapsanou částku slovy', function () {
+it('částku bere jako číslo, jak zní, převede ji jednou a výsledek nese zapsanou částku slovy (#2080)', function () {
     $cost = ($this->cost)(['total']);
 
-    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 25000], 'Bylo to 25 000.');
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 250], 'Bylo to 250.');
 
     expect(($this->row)($cost)['total'])->toBe(25000)
         ->and(ReplyTurns::results($model)[0][0])->toContain('"total":"250 Kč"');
@@ -109,9 +109,9 @@ it('částku v korunách místo haléřů Bára uvidí: výsledek nese zapsanou 
 
 it('tentýž údaj podruhé upřesnit nejde: doplněný údaj už není nejasný', function () {
     $cost = ($this->cost)(['total', 'job']);
-    ($this->clarify)(['cost_id' => $cost, 'total' => 123450]);
+    ($this->clarify)(['cost_id' => $cost, 'total' => 1234.5]);
 
-    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 99900], 'Vlastně to bylo 999.');
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 999], 'Vlastně to bylo 999.');
 
     expect(($this->row)($cost)['total'])->toBe(123450)
         ->and(ReplyTurns::results($model)[0])->toBe(['Tyhle údaje nejsou nejasné a upřesnit nejdou: total. Pošli znovu jen nejasné (job), ostatní null.', true]);
@@ -121,7 +121,7 @@ it('jisté údaje se stejnou hodnotou, jaká na nákladu je, nejsou změna: dopl
     $cost = ($this->cost)(['total', 'job']);
 
     $model = ($this->clarify)([
-        'cost_id' => $cost, 'supplier' => ' Hornbach Brno ', 'purchased_on' => '2026-11-20', 'currency' => 'CZK', 'total' => 123450, 'job_id' => $this->scene->jobId,
+        'cost_id' => $cost, 'supplier' => ' Hornbach Brno ', 'purchased_on' => '2026-11-20', 'currency' => 'CZK', 'total' => 1234.5, 'job_id' => $this->scene->jobId,
     ]);
 
     expect(($this->row)($cost))->toBe(['job_id' => $this->scene->jobId, 'total' => 123450, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '[]'])
@@ -135,7 +135,7 @@ it('jisté údaje se stejnou hodnotou, jaká na nákladu je, nejsou změna: dopl
 it('jistý údaj s jinou hodnotou odmítne jako dřív a nic nezapíše, ani nejasné poslané s ním', function (array $input) {
     $cost = ($this->cost)(['total', 'job']);
 
-    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450, ...$input]);
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 1234.5, ...$input]);
 
     expect(($this->row)($cost))->toBe(['job_id' => null, 'total' => null, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '["total", "job"]'])
         ->and(ReplyTurns::results($model))->toBe([['Tyhle údaje nejsou nejasné a upřesnit nejdou: '.array_key_first($input).'. Pošli znovu jen nejasné (total, job), ostatní null.', true]])
@@ -162,12 +162,12 @@ it('jistá částka nebo zakázka ve stejné hodnotě projde, v jiné se odmítn
     ])
         ->and(($this->row)($cost))->toBe($settled === null ? [...$before, 'unclear_fields' => '[]', ...($job ? [] : ['job_id' => null]), 'total' => 123450] : $before);
 })->with([
-    'stejná jistá částka, režie' => [['job'], false, fn () => ['total' => 123450, 'overhead' => true], null],
+    'stejná jistá částka, režie' => [['job'], false, fn () => ['total' => 1234.5, 'overhead' => true], null],
     // O 50 haléřů níž i výš: chytí porovnání po korunách useknutím i zaokrouhlením.
-    'jistá částka o 50 haléřů níž' => [['job'], false, fn () => ['total' => 123400, 'overhead' => true], 'total'],
-    'jistá částka o 50 haléřů výš' => [['job'], false, fn () => ['total' => 123500, 'overhead' => true], 'total'],
-    'stejná jistá zakázka, částka' => [['total'], true, fn () => ['total' => 123450, 'job_id' => $this->scene->jobId], null],
-    'jiná jistá zakázka' => [['total'], true, fn () => ['total' => 123450, 'job_id' => Jobs::create($this->scene->company, People::create($this->scene->company, 'Jiná zákaznice', '+420602555997'), 'Jiná zakázka')], 'job'],
+    'jistá částka o 50 haléřů níž' => [['job'], false, fn () => ['total' => 1234, 'overhead' => true], 'total'],
+    'jistá částka o 50 haléřů výš' => [['job'], false, fn () => ['total' => 1235, 'overhead' => true], 'total'],
+    'stejná jistá zakázka, částka' => [['total'], true, fn () => ['total' => 1234.5, 'job_id' => $this->scene->jobId], null],
+    'jiná jistá zakázka' => [['total'], true, fn () => ['total' => 1234.5, 'job_id' => Jobs::create($this->scene->company, People::create($this->scene->company, 'Jiná zákaznice', '+420602555997'), 'Jiná zakázka')], 'job'],
 ]);
 
 it('u jisté režie rozporný vstup (zakázka i režie) odmítne, ne jako beze změny', function () {
@@ -203,7 +203,7 @@ it('režie: účtenka k žádné zakázce nepatří, zakázka zůstane prázdná
 it('doplní jen část: zbytek zůstane nejasný a Bára dostane, co ještě chybí', function () {
     $cost = ($this->cost)(['total', 'job']);
 
-    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450]);
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 1234.5]);
 
     expect(($this->row)($cost)['unclear_fields'])->toBe('["job"]')
         ->and(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'job').sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([[...($this->job)(), 'customer_name' => null]], JSON_UNESCAPED_UNICODE)));
@@ -219,11 +219,12 @@ it('přečtený údaj ani nesmyslnou částku nepřepíše a Bára dostane důvo
         ->and(ReplyTurns::results($model)[0][0])->toStartWith($reason);
 })->with([
     'přečtený dodavatel' => [['supplier' => 'OBI'], 'Tyhle údaje nejsou nejasné'],
-    'částka nižší než DPH' => [['total' => 100], 'Částka musí být kladná'],
+    'částka nižší než DPH' => [['total' => 1], 'Částka musí být kladná'],
     'zakázka i režie' => [fn () => ['job_id' => $this->scene->jobId, 'overhead' => true], 'Zakázka je buď vybraná, nebo režie'],
-    // Celé číslo hlídá schéma nástroje dřív, než nástroj běží (review #1442 L4).
-    'částka s desetinami' => [['total' => 1234.5], ToolInputStep::INVALID_INPUT],
-    'částka jako text' => [['total' => '123450'], ToolInputStep::INVALID_INPUT],
+    // Číslo hlídá schéma nástroje dřív, než nástroj běží (review #1442 L4); převod a jeho meze nástroj (#2080).
+    'částka se třemi desetinnými místy' => [['total' => 1234.505], ClarifyCostTool::INVALID_TOTAL],
+    'záporná částka' => [['total' => -1234.5], ClarifyCostTool::INVALID_TOTAL],
+    'částka jako text' => [['total' => '1234.5'], ToolInputStep::INVALID_INPUT],
     'nic' => [[], 'Pošli aspoň jeden nejasný údaj'],
 ]);
 

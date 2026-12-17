@@ -36,7 +36,7 @@ final readonly class RecordRow
         public ?array $memory = null,
         /** @var array<string, mixed>|null údaje položky ceníku; co je jen pro aplikaci, je {@see AppOnly} */
         public ?array $priceListItem = null,
-        /** @var array<string, mixed>|null údaje nákladu pro model i aplikaci */
+        /** @var array<string, mixed>|null údaje nákladu; co je jen pro aplikaci, je {@see AppOnly} */
         public ?array $cost = null,
     ) {
         $this->kind = $address->kind;

@@ -9,7 +9,6 @@ namespace App\Domain\Documents\Totals;
  * Je to jediný tvar, ve kterém částka jde modelu, když ji má říct člověku (složka, záznamy Šuplíku, výsledky
  * nástrojů): holé haléře model čte jako koruny (#2059, „120 000 Kč“ u faktury na 1 200 Kč). Do nástroje posílá
  * částku jako číslo v téže jednotce, jak ji tady čte (`App\Domain\Units\Money\MoneyInput`).
- * TODO(#2080): náklady mají vstup ještě v haléřích.
  */
 final class SpokenAmount
 {
@@ -77,5 +76,14 @@ final class SpokenAmount
         $crowns = strrev(implode(' ', str_split(strrev((string) abs(intdiv($amount, 100))), 3)));
 
         return ($amount < 0 ? '-' : '').$crowns.($hellers === 0 ? '' : sprintf(',%02d', $hellers));
+    }
+
+    /**
+     * Částka k vyslovení v měně, jak ji známe: bez známé měny jen číslo ({@see self::number()}), aby se nevydávala
+     * za koruny; neznámá částka `null`. Sdílí ji účtenka a náklady.
+     */
+    public static function inCurrency(?int $amount, ?string $currency): ?string
+    {
+        return $amount === null ? null : ($currency === null ? self::number($amount) : self::of($amount, $currency));
     }
 }

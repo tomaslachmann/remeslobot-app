@@ -168,7 +168,7 @@ final class ReceiptOutcomeText
         $total = $receipt['total'] ?? null;
         $read = [
             'supplier' => $receipt['supplier'] ?? null, 'purchased_on' => $receipt['purchased_on'] ?? null,
-            'total' => $total === null ? null : ($currency === null ? SpokenAmount::number($total) : SpokenAmount::of($total, $currency)),
+            'total' => SpokenAmount::inCurrency($total, $currency),
         ];
         $read = json_encode($read, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
@@ -245,8 +245,7 @@ final class ReceiptOutcomeText
      */
     private static function data(array $cost): array
     {
-        $amount = fn (?int $amount): ?string => $amount === null ? null
-            : ($cost['currency'] === null ? SpokenAmount::number($amount) : SpokenAmount::of($amount, $cost['currency']));
+        $amount = fn (?int $amount): ?string => SpokenAmount::inCurrency($amount, $cost['currency']);
         $job = match (true) {
             $cost['job_id'] !== null => ['id' => $cost['job_id'], 'title' => $cost['job_title']],
             in_array('job', $cost['unclear'], true) => null,

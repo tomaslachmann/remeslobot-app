@@ -26,8 +26,6 @@ const HELLER_KEY_EXCEPTIONS = [
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
-    'record_cost' => ['total'], // TODO(#2080)
-    'clarify_cost' => ['total'], // TODO(#2080)
 ];
 
 /** Popis pole, který mluví o staré jednotce částky; věta {@see MoneyInput::UNIT} s protipříkladem („nikdy ne v haléřích“) se nepočítá. */

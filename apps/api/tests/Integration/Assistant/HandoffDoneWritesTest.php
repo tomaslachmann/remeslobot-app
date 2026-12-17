@@ -37,7 +37,7 @@ beforeEach(function () {
     $this->cost = Reply::withToolCall(RecordCostTool::NAME, [
         'job_id' => $this->scene->jobId,
         'overhead' => false,
-        'total' => 200000,
+        'total' => 2000,
         'currency' => 'CZK',
         'description' => 'cesta k Novákovi',
         'purchased_on' => null,

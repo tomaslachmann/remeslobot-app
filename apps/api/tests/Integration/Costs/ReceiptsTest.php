@@ -78,8 +78,8 @@ function receiptJob(Company $company, string $title = 'Koupelna Nováková', str
 function receiptReply(array $fields = []): Reply
 {
     return Reply::withText(json_encode([
-        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
-        'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
+        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 1234.5,
+        'currency' => 'CZK', 'vat_amount' => 214.25, 'job' => 'overhead', 'job_id' => null, ...$fields,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 }
 
@@ -160,10 +160,12 @@ it('co model nepřečte nebo čemu kód nevěří, je k upřesnění a údaj zů
     'zakázka vybraná bez ID' => [['job' => 'job', 'job_id' => null], ['job'], ['job_id' => null]],
     'neexistující den' => [['purchased_on' => '2026-02-30'], ['purchased_on'], ['purchased_on' => null]],
     'měna mimo ISO kód' => [['currency' => 'Kč'], ['currency'], ['currency' => null]],
-    'záporná částka' => [['total' => -100], ['total'], ['total' => null]],
+    'záporná částka' => [['total' => -1], ['total'], ['total' => null]],
     'nulová částka' => [['total' => 0, 'vat_amount' => 0], ['total'], ['total' => null]],
-    'částka nad strop' => [['total' => RecordCost::MAX_AMOUNT + 1, 'vat_amount' => null], ['total'], ['total' => null]],
-    'DPH vyšší než částka: k upřesnění je částka, DPH se zahodí' => [['total' => 12345, 'vat_amount' => 21425], ['total'], ['vat_amount' => null, 'total' => null]],
+    'částka nad strop' => [['total' => intdiv(RecordCost::MAX_AMOUNT, 100) + 1, 'vat_amount' => null], ['total'], ['total' => null]],
+    'částka se třemi desetinnými místy (#2080)' => [['total' => 1234.505, 'vat_amount' => null], ['total'], ['total' => null]],
+    'DPH se třemi desetinnými místy se zahodí, částka platí' => [['vat_amount' => 214.255], [], ['total' => 123450, 'vat_amount' => null]],
+    'DPH vyšší než částka: k upřesnění je částka, DPH se zahodí' => [['total' => 123.45, 'vat_amount' => 214.25], ['total'], ['vat_amount' => null, 'total' => null]],
     'nákup zítra' => [['purchased_on' => 'tomorrow'], ['purchased_on'], ['purchased_on' => null]],
     'dodavatel delší než 200 znaků' => [['supplier' => str_repeat('a', 201)], ['supplier'], ['supplier' => null]],
     'dodavatel mimo latinku' => [['supplier' => 'Епіцентр'], ['supplier'], ['supplier' => null]],

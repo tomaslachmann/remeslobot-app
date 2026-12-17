@@ -1180,6 +1180,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nastavení pro obrazovku Nastavení (#1648): obor, region, pracovní doba firmy i člena a výchozí místo člena
+         * @description Jen čtení, jen vlastní firma a vlastní člen: cizí firma je 404, cizí výchozí místo ani pracovní doba se
+         *     nevrátí. Čte každý uživatel firmy (role se nerozlišují). Jméno a hlas Báry dodá #457, oslovení a tykání
+         *     #1646; zápisy jdou jen přes Báru.
+         */
+        get: operations["companies.settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/memories/{memory}/forget": {
         parameters: {
             query?: never;
@@ -2671,6 +2693,38 @@ export interface components {
             status: "found" | "not_found" | "too_many" | "unavailable";
             total: number | null;
             matches: components["schemas"]["RegisteredBusinessResource"][];
+        };
+        /** MemberSettingsResource */
+        MemberSettingsResource: {
+            trade: string | null;
+            region: string | null;
+            timezone: string;
+            working_hours: {
+                company: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[];
+                member: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[] | null;
+                effective: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[];
+            };
+            home_base: {
+                address: string;
+            } | null;
         };
         /**
          * MemoryOrigin
@@ -5531,6 +5585,39 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `MemberSettingsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSettingsResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Odmítnutí s kódem (`code`). */
             422: {
                 headers: {

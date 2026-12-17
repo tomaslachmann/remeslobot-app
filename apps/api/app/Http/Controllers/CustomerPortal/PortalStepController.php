@@ -48,15 +48,22 @@ final readonly class PortalStepController
                 return $this->page($token, StepRejection::INVALID_TEXT, 422);
             }
         }
+        // Nepovinný důvod (odmítnutí nabídky): prázdný sem po ořezu přijde jako `null` a projde, vyplněný musí být čitelný.
+        $reason = $request->input('reason');
+        if ($reason !== null && ! CustomerMessageText::valid($reason)) {
+            return $this->page($token, StepRejection::INVALID_REASON, 422);
+        }
         $subject = $request->string('subject')->toString();
         // Rozepsaný platný text se po odmítnutí vrátí do formuláře své nabídky, ať se neztratí (jako na výloze).
-        $draft = $text === null ? [] : ['subject' => $subject, 'text' => $text];
+        $typed = $text ?? $reason;
+        $draft = $typed === null ? [] : ['subject' => $subject, 'text' => $typed];
         $input = new PortalStepInput(
             $subject,
             PortalStepInput::actionKey($key),
             $request->integer('version'),
             $during,
             $text,
+            $reason,
         );
         try {
             $result = $this->requests->run($token, $request->string('step')->toString(), $input);

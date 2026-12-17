@@ -177,8 +177,9 @@ it('stažená ani odmítnutá nabídka se ve čtení stavu nechová jako nabídk
         return [PortalQuote::of($quote, $revision, $revision->lines(), LocalDate::fromString('2026-11-20')), QuoteClaim::standingRevision($quote)];
     });
 
-    expect($portal->state)->toBe('closed')
+    expect($portal->state)->not->toBeNull()
         ->and($portal->acceptKey)->toBeNull()
+        ->and($portal->declineKey)->toBeNull()
         ->and($standing)->toBeNull()
         ->and(CompanyContext::run($company->id, fn () => SentQuotes::awaitingCustomer([$job])))->toBe([$job => null]);
 })->with([

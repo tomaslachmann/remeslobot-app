@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\PriceList\PriceListItem;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -104,7 +103,7 @@ it('součet mimo rozsah: okno projde, náhled je null a kód odmítnutí jde do 
     Log::spy();
     FakeModel::swap([
         DictationReplies::router('invoice', ['kind' => 'new_person', 'said' => 'Novák']),
-        DictationReplies::invoice(['new_rows' => [previewRow('t1', ['item' => P::free(), 'quantity' => P::quantity(2000), 'price' => P::price(intdiv(PriceListItem::MAX_PRICE, 100))])]]),
+        DictationReplies::invoice(['new_rows' => [previewRow('t1', ['item' => P::free(), 'quantity' => P::quantity(20000), 'price' => P::price(10_000_000_000_000)])]]),
     ]);
     $id = DictationApi::started($this, $this->token, $this->company);
     DictationApi::window($this, $this->token, $this->company, $id, 1, ['faktura Novák'])->assertOk();

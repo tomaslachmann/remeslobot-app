@@ -10,8 +10,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * (380 Kč = 380, 1 200,50 Kč = 1200.5). Mezi čtením a vstupem tak nic nepřepočítává a o řád se nesplete ani jedním
  * směrem. Kód dál počítá v nejmenší jednotce měny (haléře, centy): převod je jen tady, u vstupu nástroje.
  *
- * TODO(#2067, #2068, #2069): zatím platí jen pro ceník a diktát; faktura a nabídka, platby a dobropis, výpočet a náklady
- * mají vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
+ * TODO(#2067, #2068, #2069, #2080): zatím platí jen pro ceník a diktát; faktura a nabídka (#2067), platby a dobropis
+ * (#2068), výpočet (#2069) a náklady (#2080) mají vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
  *
  * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
  * proti schématu (`ToolInputStep`); tahle třída je druhá pojistka. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).
@@ -24,10 +24,16 @@ final class MoneyInput
     /** Rada modelu, když číslo nejde převést. TODO(#746): změna textu pro model bez evalu. */
     public const string INVALID = 'částka musí být číslo, jak ji říkáš (380 Kč → 380, 1 200,50 Kč → 1200.5), nejvýš se dvěma desetinnými místy. Pošli ji znovu takhle; když nevíš, jakou částku řemeslník myslel, zeptej se ho.';
 
-    /** Za touto mezí by desetinné číslo už nemuselo nést přesnou nejmenší jednotku (2^53). */
-    private const float LIMIT = 9007199254740991.0;
+    /**
+     * Za touto mezí (10^15 nejmenších jednotek, 10 bilionů Kč) desetinné číslo s haléři už nerozliší sousední haléře:
+     * chyba zápisu `x * 100` roste s velikostí čísla a nad mezí by převod mohl tiše vrátit sousední haléř.
+     */
+    private const float LIMIT = 1.0e15;
 
-    /** Odchylka od celé nejmenší jednotky, kterou má na svědomí jen zápis desetinného čísla (0.29 * 100 = 28.999…). */
+    /**
+     * Odchylka od celé nejmenší jednotky, kterou má na svědomí jen zápis desetinného čísla (0.29 * 100 = 28.999…), u malých
+     * částek; u velkých roste chyba zápisu s velikostí čísla, proto platí i relativní mez ({@see self::minorUnits()}).
+     */
     private const float EPSILON = 0.000001;
 
     /**
@@ -55,7 +61,7 @@ final class MoneyInput
         }
         $minor = (int) round($scaled);
 
-        return abs($scaled - $minor) > self::EPSILON ? null : $minor;
+        return abs($scaled - $minor) > max(self::EPSILON, abs($scaled) * PHP_FLOAT_EPSILON * 2) ? null : $minor;
     }
 
     /**

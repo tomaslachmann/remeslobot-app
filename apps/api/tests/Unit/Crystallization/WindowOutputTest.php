@@ -271,11 +271,13 @@ test('cenu, kterou na haléře převést nejde, převod zahodí jako invalid_val
     $read = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
         'changes' => [['slot' => $key, 'value' => priceOutput($said)]],
         'new_rows' => [['tmp_id' => 't1', 'values' => [['field' => 'price', 'value' => priceOutput($said)]]]],
+        'questions' => [['slot' => RowSlot::key('r2', 'price'), 'question' => 'Za kus?', 'options' => [priceOutput($said)]]],
     ]));
 
     expect($read->delta->changes)->toBe([])
         ->and($read->delta->newRows)->toEqual([new NewRow('t1', [])])
-        ->and(DictationRun::reasons($read->discarded))->toBe([$key.':invalid_value', RowSlot::newRowKey('t1', 'price').':invalid_value']);
+        ->and($read->delta->questions)->toEqual([new SlotQuestion(RowSlot::key('r2', 'price'), 'Za kus?', [])])
+        ->and(DictationRun::reasons($read->discarded))->toEqualCanonicalizing([$key.':invalid_value', RowSlot::newRowKey('t1', 'price').':invalid_value', RowSlot::key('r2', 'price').':invalid_value']);
 })->with([
     'záporná' => [-380],
     'tři desetinná místa' => [380.555],

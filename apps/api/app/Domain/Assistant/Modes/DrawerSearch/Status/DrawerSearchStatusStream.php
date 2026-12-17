@@ -6,6 +6,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
@@ -23,13 +24,13 @@ use Throwable;
  * stav, co Bára napsala, než sáhla po nástroji na hledání. Co napíše před odpovědí (`answer_search`), stav není:
  * nehledá už, skládá větu, a co si k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937).
  * Odpověď se nestreamuje, přijde celá. Prázdný text jako stav nezapíše; v obou případech zůstane stav předchozí.
- * Po `get_total` a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje, u navazujícího hledání
+ * Po `get_total`, po přečtení záznamu s penězi a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje, u navazujícího hledání
  * ({@see followsUp()}, #1734) vůbec: mohl by nést dřívější číslo z historie bez kontroly. Zápis stavu nesmí tah shodit, je to
  * jen průběh. Zapisuje režim (`$advance`), tady se jen rozhoduje, co je stav.
  */
 final readonly class DrawerSearchStatusStream
 {
-    public function __construct(private TurnJournal $journal, private DrawerSearchFollowUp $followUp) {}
+    public function __construct(private TurnJournal $journal, private DrawerSearchFollowUp $followUp, private MeasuredReads $measuredReads) {}
 
     /**
      * Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
@@ -67,19 +68,17 @@ final readonly class DrawerSearchStatusStream
     }
 
     /**
-     * Tah sečetl peníze, nebo mu `answer_search` neprošel: text mimo `answer_search` by obešel kontrolu
-     * věty i místa `{total:n}`. Číslice se ve větě nečtou (ADR 0041), rozhoduje jen, co se v tahu stalo.
+     * Tah sečetl peníze, přečetl záznam s penězi ({@see MeasuredReads}, #850: fakturu, jejíž částku může zopakovat), nebo
+     * mu `answer_search` neprošel: text mimo `answer_search` by obešel kontrolu věty i místa `{total:n}`. Číslice se ve větě nečtou (ADR 0041), rozhoduje jen, co se v tahu stalo.
      * Neprošel jakýmkoli druhem (#1733): formální chyba (místa, adresa záznamu) se ke kontrole nedostala, takže by ji
      * závěrečný text obešel stejně jako nález. Druh rozhoduje jen o pokusech ve švu, ne o tom, jestli text smí ven.
      * Registr rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích.
-     *
-     * TODO(#850): až druhy dostanou míry, má predikát hlídat i přečtený záznam s částkou.
      */
     public function unchecked(AssistantTurn $turn): bool
     {
         $steps = $this->journal->steps($turn);
 
-        return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0;
+        return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0 || $this->measuredReads->in($turn);
     }
 
     /** Navazuje hledání na dřívější odpověď ve vlákně? Pravidlo je jedno pro režim i kanál věty ({@see DrawerSearchFollowUp}). */

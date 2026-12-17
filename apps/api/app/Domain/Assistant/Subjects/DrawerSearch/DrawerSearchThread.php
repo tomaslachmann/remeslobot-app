@@ -89,12 +89,17 @@ final class DrawerSearchThread
         ])->all());
     }
 
-    /** Je pod odpovědí záznam druhu s mírou (peníze)? Druh, který registr nezná, se bere jako s mírou. */
+    /**
+     * Je pod odpovědí záznam druhu s penězi ({@see RecordKinds::carriesMoney()}, stejná definice jako kontrola po čtení,
+     * #850)? Druh, který registr nezná, se bere jako s penězi.
+     */
     private static function measured(DrawerSearch $search): bool
     {
+        $kinds = app(RecordKinds::class);
         foreach ($search->answer['records'] ?? [] as $record) {
+            $kind = is_string($record['kind'] ?? null) ? $record['kind'] : '';
             try {
-                if (app(RecordKinds::class)->get(is_string($record['kind'] ?? null) ? $record['kind'] : '')->measures() !== []) {
+                if ($kinds->find($kind) === null || $kinds->carriesMoney($kind)) {
                     return true;
                 }
             } catch (Throwable) {

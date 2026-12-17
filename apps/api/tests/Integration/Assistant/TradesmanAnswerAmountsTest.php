@@ -58,7 +58,7 @@ use Tests\TestCase;
  * | částka jen ve výsledku návrhového nástroje tohoto tahu (text karty) | oporu má, odpověď odejde |
  * | rozhovor tahu nejde obnovit | kontrola běží i bez paměti a součtu (raději navíc než bez ní) |
  * | Bára dopočítá částku z paměti a řekne ji | kód odpověď vrátí s radou přečíst stav znovu, Bára si stav přečte |
- * | tah bez paměti i bez součtu | kontrola neběží, odpověď jde proudem ({@see ConversationTotalsTest}) |
+ * | tah bez paměti, bez součtu i bez čtení záznamu s penězi | kontrola neběží, odpověď jde proudem ({@see ConversationTotalsTest}, {@see MeasuredReadsTest}) |
  */
 
 uses(CleanDatabase::class);
@@ -75,8 +75,9 @@ function amountsScene(TestCase $test): Appointments
     TradesmanTurns::scriptedChecks();
     TimeTravel::to($test, '2026-09-01 10:00');
 
-    $first = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [amountsList('call_first'), Reply::withText('Dluží ti Adam a Bedřich.')]);
-    expect(amountsChecks($first))->toBe([]);
+    // Výpis druhu, který se sčítá, nese peníze: už první odpověď jde přes kontrolu (#850).
+    $first = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [amountsList('call_first'), Reply::withText('Dluží ti Adam a Bedřich.'), ReplyTurns::checkPasses()]);
+    expect(amountsChecks($first))->toHaveCount(1);
     Turns::drainEvents();
     // Paměť přehrává jen dřívější tahy: druhá zpráva přijde o pár minut později.
     TimeTravel::to($test, '2026-09-01 10:04');

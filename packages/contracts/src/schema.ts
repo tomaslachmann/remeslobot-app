@@ -2025,8 +2025,7 @@ export interface components {
             issue_date: string | null;
             due_date: string | null;
             payable_hellers: number;
-            /** @description Zbývá zaplatit; záporné je přeplatek (zaplacená faktura opravená dobropisem), `billing_state` je pak `paid`. @var int */
-            outstanding_hellers: string;
+            outstanding_hellers: number;
             currency: string;
             vat_payer: boolean;
             billing_state: components["schemas"]["BillingState"];

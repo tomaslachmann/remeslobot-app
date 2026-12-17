@@ -9,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Hlavička faktury ze šuplíku pro aplikaci (#2066), jak ji přečetl druh záznamu ({@see InvoicesRecordKind::read()}).
- * Částky jsou celá čísla v haléřích, ty kreslí aplikace; Báře jdou ve tvaru k vyslovení a z jejího pohledu se sem
+ * Částky jsou celá čísla v haléřích, ty kreslí aplikace; `outstanding_hellers` je u přeplatku záporné (zaplacená faktura opravená dobropisem) a nevynuluje se; Báře jdou ve tvaru k vyslovení a z jejího pohledu se sem
  * nebere nic než adresy, číslo, odběratel, dny a stav. Co je jen pro aplikaci, je v bloku `app` záznamu.
  *
  * @property array{address: string, number: string, buyer: string|null, issue_date: string|null, due_date: string|null, billing_state: string, job: string|null, customer: string, app: array{payable_hellers: int, outstanding_hellers: int, currency: string, vat_payer: bool}} $resource
@@ -38,7 +38,7 @@ final class DrawerInvoiceResource extends JsonResource
             'due_date' => $invoice['due_date'],
             /** @var int */
             'payable_hellers' => $app['payable_hellers'],
-            /** Zbývá zaplatit; záporné je přeplatek (zaplacená faktura opravená dobropisem), `billing_state` je pak `paid`. @var int */
+            /** @var int */
             'outstanding_hellers' => $app['outstanding_hellers'],
             /** @var string */
             'currency' => $app['currency'],

@@ -6887,8 +6887,7 @@
                         "type": "integer"
                     },
                     "outstanding_hellers": {
-                        "type": "string",
-                        "description": "Zb\u00fdv\u00e1 zaplatit; z\u00e1porn\u00e9 je p\u0159eplatek (zaplacen\u00e1 faktura opraven\u00e1 dobropisem), `billing_state` je pak `paid`. @var int"
+                        "type": "integer"
                     },
                     "currency": {
                         "type": "string"

@@ -10,6 +10,8 @@ import { buttonVariants, type ButtonVariantName } from './buttonVariants';
 
 type Props = {
   label: string;
+  /** Popisek pro čtečku, když říká víc než vidí oko (které ze dvou stejných tlačítek); jinak `label`. */
+  accessibilityLabel?: string | undefined;
   onPress: () => void;
   variant?: ButtonVariantName;
   size?: ControlSize;
@@ -28,7 +30,7 @@ type Props = {
  * obsahu; přes celou šířku ho roztáhne rozvržení (akce dole na obrazovce). Při „pracuju“
  * zůstane popisek skrytý na svém místě, takže tlačítko nezmění šířku.
  */
-export function Button({ label, onPress, variant = 'primary', size = 'L', icon, disabled = false, busy = false, accessibilityHint, testOnly_pressed }: Props) {
+export function Button({ label, accessibilityLabel = label, onPress, variant = 'primary', size = 'L', icon, disabled = false, busy = false, accessibilityHint, testOnly_pressed }: Props) {
   const { shape, ...looks } = buttonVariants[variant];
   const form = buttonShapes[shape](size);
   const state = buttonAccessibilityState({ disabled, busy });
@@ -37,7 +39,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'L', icon, 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={state}
       disabled={state.disabled}

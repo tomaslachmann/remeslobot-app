@@ -61,7 +61,7 @@ beforeEach(function () {
         $jobs = ($this->openJobs)($result);
 
         return Reply::withToolCall(ClarifyCostTool::NAME, [
-            'cost_id' => $cost[1] ?? 'nevim', 'supplier' => null, 'purchased_on' => null, 'total' => 98760,
+            'cost_id' => $cost[1] ?? 'nevim', 'supplier' => null, 'purchased_on' => null, 'total' => 987.6,
             'currency' => null, 'job_id' => $jobs[0]['id'] ?? null, 'overhead' => false,
         ]);
     };
@@ -130,7 +130,7 @@ it('id z paměti, které náklad není: clarify_cost vrátí chybu se jménem č
 
         return Reply::withToolCall(ClarifyCostTool::NAME, [
             'cost_id' => $jobs[0]['id'] ?? 'nevim',
-            'supplier' => null, 'purchased_on' => null, 'total' => 98760, 'currency' => null, 'job_id' => null, 'overhead' => false,
+            'supplier' => null, 'purchased_on' => null, 'total' => 987.6, 'currency' => null, 'job_id' => null, 'overhead' => false,
         ]);
     });
 

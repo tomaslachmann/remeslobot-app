@@ -52,18 +52,18 @@ final readonly class CostCorrection
     }
 
     /**
-     * Opraví náklad a vrátí větu pro model. `$jobId` je zakázka z argumentu ověřená ve firmě tahu.
+     * Opraví náklad a vrátí větu pro model. `$total` je částka ze vstupu už v nejmenší jednotce měny (převádí ji
+     * {@see ClarifyCostTool}), `null` = neřekl. `$jobId` je zakázka z argumentu ověřená ve firmě tahu.
      *
      * @param  array<string, mixed>  $input
      */
-    public function run(array $input, ?string $jobId, ToolRun $run, Cost $cost): ToolOutcome
+    public function run(array $input, ?int $total, ?string $jobId, ToolRun $run, Cost $cost): ToolOutcome
     {
         $kept = self::uncorrectable($input, $jobId, $cost);
         if ($kept !== []) {
             return ToolOutcome::error(sprintf(self::NOT_CORRECTABLE, implode(', ', $kept)));
         }
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
-        $total = is_int($input['total'] ?? null) ? $input['total'] : null;
         if ($total === null && $text('description') === null && $text('purchased_on') === null) {
             return new ToolOutcome(sprintf(ClarifyCostTool::UNCHANGED, $this->data($run, $cost->id)));
         }

@@ -12,20 +12,35 @@ use Tests\TestCase;
 final class ItemDictations
 {
     /**
-     * Diktát položky ceníku s řádky `$rows` (každý pole → hodnota) ve dvou oknech. Vrátí odpověď konce.
+     * Diktát položky ceníku s řádky `$rows` (každý pole → hodnota) ve dvou oknech. Vrátí odpověď konce. Hodnoty řádků
+     * jsou, jak je drží blok (cena v haléřích); fake model cenu řekne v korunách, jak ji vrací model (#2059).
      *
      * @param  list<array<string, array<string, mixed>>>  $rows
      * @return TestResponse<Response>
      */
     public static function finished(TestCase $test, string $token, string $company, array $rows): TestResponse
     {
-        $newRows = array_map(fn (int $i, array $values) => ['tmp_id' => "t{$i}", 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => $value], array_keys($values), $values)], array_keys($rows), $rows);
+        $newRows = array_map(fn (int $i, array $values) => ['tmp_id' => "t{$i}", 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => self::said($value)], array_keys($values), $values)], array_keys($rows), $rows);
         FakeModel::swap([DictationReplies::router('item', null), DictationReplies::withRows('item', ['new_rows' => $newRows]), DictationReplies::withRows('item')]);
         $id = DictationApi::started($test, $token, $company);
         DictationApi::window($test, $token, $company, $id, 1, ['vinyl'])->assertJsonPath('outcome', 'processed');
         DictationApi::window($test, $token, $company, $id, 2, ['vinyl', 'za tři sta osmdesát za metr'])->assertJsonPath('outcome', 'processed');
 
         return DictationApi::finish($test, $token, $company, $id)->assertOk();
+    }
+
+    /**
+     * Hodnota bloku, jak ji vrací model: cena v korunách (38000 haléřů → 380, 38050 → 380.5). Převod je tu napsaný
+     * zvlášť, ne přes aplikaci, aby test chytil chybu převodu v ní.
+     *
+     * @param  array<string, mixed>  $value
+     * @return array<string, mixed>
+     */
+    private static function said(array $value): array
+    {
+        $amount = $value['amount'] ?? null;
+
+        return ($value['kind'] ?? null) === 'price' && is_int($amount) ? array_replace($value, ['amount' => $amount % 100 === 0 ? intdiv($amount, 100) : $amount / 100]) : $value;
     }
 
     /**

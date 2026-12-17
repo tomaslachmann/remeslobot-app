@@ -94,7 +94,7 @@ final readonly class UndeliveredResend
                 return $refusal($stop);
             }
 
-            return ['target' => $target, 'text' => $text, 'claims' => array_values($message->claims ?? []), 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
+            return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
         });
     }
 

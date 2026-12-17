@@ -106,7 +106,7 @@ beforeEach(function () {
     // Řemeslník řekne fakturu, Bára zavolá `propose_invoice`: vznikne koncept a čekající karta `issue_invoice`; vrátí ID konceptu.
     $this->proposeInvoice = function (string $job): string {
         $this->bank ??= Issuing::bankAccount($this->scene->company);
-        $lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
+        $lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]];
         FakeModel::swap([Reply::withToolCall(ProposeInvoiceTool::NAME, ['invoice_id' => null, 'version' => null, 'job_id' => $job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null], id: 'call_invoice'), Reply::withText('Máš to na kartě.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Fakturuj práci.']);
         TradesmanTurns::run($this->scene);
@@ -124,7 +124,7 @@ afterEach(fn () => Turns::repairInserts());
 
 it('koncept s čekající kartou k vystavení se smaže i s položkami a karta se stáhne', function () {
     Issuing::bankAccount($this->scene->company);
-    $lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]];
     $model = FakeModel::swap([
         Reply::withToolCall(ProposeInvoiceTool::NAME, ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null], id: 'call_invoice'),
         Reply::withToolCall(DiscardDraftTool::NAME, ($this->input)(['job_id' => $this->job]), id: 'call_discard'),

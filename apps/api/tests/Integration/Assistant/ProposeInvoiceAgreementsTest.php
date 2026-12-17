@@ -84,7 +84,7 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     $this->customer = Jobs::load($company, $this->job)->customer_person_id;
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
-    $this->lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $this->lines = [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]];
     $this->input = fn (array $input): array => ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
     // Dohoda řemeslníka u Nováka; vrátí ID verze.
     $this->agree = fn (string $sentence = 'Novák má splatnost vždycky 30 dní.'): string => Rules::id(Rules::agree($company, 'free', 'person', $this->customer, $sentence));
@@ -122,7 +122,7 @@ beforeEach(function () {
         DB::table('domain_events')->count(),
     ]);
     $this->issued = fn (string $job, PaymentMethod $method, int $days): string => tap(DocumentDrafts::create($company, job: $job), fn (string $id) => Issuing::run($company, Issuing::action($company, Issuing::draft($company, [Issuing::freeRow()], $id), payment: Issuing::terms($company, $method, $days))));
-    $this->more = fn (): array => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 50000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $this->more = fn (): array => [...$this->lines, ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null]];
     Turns::drainEvents();
 });
 

@@ -244,5 +244,5 @@ it('faktury se sčítají a spolu s náklady, platbami a dobropisy nesou peníze
     expect(app(RecordKinds::class)->measured('invoices'))->toBeTrue()
         ->and(app(RecordKinds::class)->measured('people'))->toBeFalse()
         ->and(app(RecordKinds::class)->measured('neznamy'))->toBeFalse()
-        ->and(array_map(fn (string $kind) => app(RecordKinds::class)->carriesMoney($kind), ['invoices', 'costs', 'payments', 'credit_notes', 'people', 'neznamy']))->toBe([true, true, true, true, false, false]);
+        ->and(array_map(fn (string $kind) => app(RecordKinds::class)->carriesMoney($kind), ['invoices', 'costs', 'payments', 'credit_notes', 'quotes', 'price_list', 'people', 'neznamy']))->toBe([true, true, true, true, true, false, false, false]);
 });

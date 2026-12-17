@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -35,6 +36,9 @@ use WeakMap;
  * a částky a platnost jsou z jejího snímku ({@see QuoteFacts}); `lapsed` říká, že odeslané nabídce uplynula platnost
  * ({@see QuoteRevision::lapsedOn()}), uložený stav se tím nemění.
  *
+ * Nabídka nese částky ({@see CarriesMoney}): tah, který ji přečetl, jde přes kontrolu částek (#850, rozhodnutí orchestrátora
+ * k review #2092: doklad s částkami, pravidlo jednou).
+ *
  * Nabídky čte jen vlastník jako ostatní peníze (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači
  * registr čtení odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákazník šuplík nečte vůbec.
  *
@@ -48,7 +52,7 @@ use WeakMap;
  *
  * @implements RecordKind<Quote>
  */
-final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
+final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, RecordKind
 {
     public const string NAME = 'quotes';
 

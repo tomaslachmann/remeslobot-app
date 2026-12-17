@@ -147,18 +147,19 @@ final readonly class ProposalExecutor implements Consumer
     }
 
     /**
-     * `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. Důvod
-     * stažení ({@see Proposal::$withdrawal}, třeba `invoice_changed`) jde do kroku jako `reason`: Bára ve složce uvidí, proč
-     * karta neodešla, ne jen „zahodila“ (živá zkouška #2074).
+     * `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. Kód důvodu
+     * stažení ({@see Proposal::$withdrawal}, třeba `invoice_changed`) jde do kroku jako `withdrawn_because`: Bára ve složce
+     * uvidí, proč karta zmizela, ne jen „zahodila“ (živá zkouška #2074). Ne `reason`: ten u kroku „zahodil“ k návrhu znamená,
+     * proč neprošel schválený příkaz ({@see FailedSteps::reason()}), a stažení by se četlo jako selhání.
      */
     private function withdrawn(Proposal $proposal): void
     {
-        $trace = array_filter(['successor_id' => $proposal->successorId(), 'reason' => $proposal->withdrawal['reason'] ?? null], fn (?string $value) => $value !== null);
+        $trace = array_filter(['successor_id' => $proposal->successorId(), 'withdrawn_because' => $proposal->withdrawal['reason'] ?? null], fn (?string $value) => $value !== null);
         $this->settle($proposal, Settlement::withdrawn(), $trace === [] ? null : $trace);
     }
 
     /**
-     * @param  array{successor_id?: string, reason?: string}|null  $trace
+     * @param  array{successor_id?: string, withdrawn_because?: string}|null  $trace
      * @param  array{step?: int}  $order  pořadí kroku příkazu, kterým provedení řetězu skončilo
      */
     private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null, array $order = []): void

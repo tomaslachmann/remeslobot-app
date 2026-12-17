@@ -125,7 +125,6 @@ use App\Domain\Assistant\StepLog\DirectWrites\HeldAppointment\HeldAppointmentSte
 use App\Domain\Assistant\StepLog\DirectWrites\RecordPerson\RecordPersonStep;
 use App\Domain\Assistant\StepLog\DirectWrites\UpdateJob\UpdateJobStep;
 use App\Domain\Assistant\StepLog\DirectWrites\UpdateJobContact\UpdateJobContactStep;
-use App\Domain\Assistant\Subjects\CompanionNotices\WithdrawCompanionNotices;
 use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
@@ -282,7 +281,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
         $this->app->tag([ChangeSentenceModel::class], StartupCheck::TAG);
 
-        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawCompanionNotices::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, UnsentReplyNotice::class, UndeliveredSkips::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, UnsentReplyNotice::class, UndeliveredSkips::class], EventsServiceProvider::CONSUMERS);
     }
 
     public function boot(): void

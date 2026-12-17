@@ -21,8 +21,6 @@ uses(TestCase::class);
 const HELLER_KEY_EXCEPTIONS = [
     'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'Část `app` záznamu faktury (#2066) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
     'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2069): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
-    'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'API mobilu (#2066): část `app` nese haléře, kreslí je aplikace; Báře jdou záznamy ve tvaru k vyslovení',
-    'app/Http/Resources/Drawer/DrawerInvoiceResource.php' => 'API mobilu (#2066): `payable_hellers` a `outstanding_hellers` čte aplikace, ne model',
 ];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */

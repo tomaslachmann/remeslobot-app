@@ -84,7 +84,7 @@ final readonly class QuoteMessageClaim implements TemplateClaim
     public function spokenQuote(): string
     {
         $job = $this->jobTitle === null ? '' : " k zakázce „{$this->jobTitle->text}“";
-        // TODO(#2059): po #2060 skládat částku s větou o dani jedním pravidlem se `SpokenAmount::payable()`.
+        // Totéž pravidlo jako `SpokenAmount::payable()` (#2059); tvrzení nese částku a větu o dani už rozložené.
         $amount = $this->payable === null || $this->tax === null ? '' : ' na '.SpokenAmount::of($this->payable).$this->tax->value;
 
         return 'nabídku'.$job.$amount;

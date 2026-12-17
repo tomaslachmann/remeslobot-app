@@ -39,6 +39,9 @@ use Illuminate\Database\Eloquent\Model;
  * TODO(#850): hledání číslem dokladu (dnes jménem zákazníka, od nejnovějšího, ne podle shody), filtr podle faktury.
  * TODO(#596): člen s právem na peníze.
  *
+ * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
+ * věty chybí), základ, daň a celkem, cena za jednotku u položek.
+ *
  * @implements RecordKind<Document>
  */
 final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
@@ -95,14 +98,13 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
             'issue_date' => $document->issue_date,
             'taxable_date' => $document->taxable_date,
             'correction_reason' => $document->correction_reason,
-            'payable_hellers' => $payment->payable,
-            'currency' => $payment->currency,
-            'totals' => $document->totals,
+            ...SpokenAmount::payableField($document->totals ?? [], $payment->currency),
+            'totals' => SpokenAmount::totals($document->totals ?? [], $payment->currency),
             'lines' => array_map(fn (object $line) => [
                 'name' => $line->name,
                 'quantity' => $line->quantity,
                 'unit' => $line->unit,
-                'unit_price_hellers' => $line->unit_price,
+                'unit_price' => SpokenAmount::of($line->unit_price, $payment->currency),
                 'vat_code' => $line->vat_code,
                 'vat_rate_bp' => $line->vat_rate_bp,
             ], DocumentLines::of($document)),

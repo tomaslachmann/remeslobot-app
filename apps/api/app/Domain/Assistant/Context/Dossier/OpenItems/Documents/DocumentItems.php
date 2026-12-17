@@ -10,6 +10,7 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
@@ -21,7 +22,10 @@ use Carbon\CarbonImmutable;
  * Hlídač druh záznamu `invoices` číst nesmí, proto jsou doklady tady (rozhodnutí orchestrátora v #1516).
  *
  * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment};
- * částky v haléřích tak, jak je dávají, nic se tu nepočítá ani nezaokrouhluje. Koncept, dobropis (stav nic) a
+ * nic se tu nepočítá ani nezaokrouhluje. Částky jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059):
+ * k úhradě s větou o dani (`payable`, chybí, když o dani nejde říct pravdivou větu, jako u nabídek), zbytek
+ * (`outstanding`, jen když je kladný: u přeplatku je jen `overpaid`, aby nezaznělo „zbývá -2 000 Kč“) a přeplatek
+ * jako peníze, které se platí nebo vrací, bez věty o dani. Koncept, dobropis (stav nic) a
  * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
  * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
  * firmy. Napřed otevřené doklady, pak přeplatky (limit nesmí vytlačit dnešní dluh), v obou od nejdřívější
@@ -64,8 +68,7 @@ final readonly class DocumentItems implements OpenItemSource
         $reminders = $this->reminders->of($ids, $limit);
 
         $items = array_map(fn (Document $document): array => [
-            ...self::facts($document, $balances[$document->id], $today),
-            ...(isset($overpaid[$document->id]) ? ['overpaid_hellers' => $overpaid[$document->id]] : []),
+            ...self::facts($document, $balances[$document->id], $today, $overpaid[$document->id] ?? null),
             ...(isset($payments[$document->id]) ? ['payments' => $payments[$document->id]] : []),
             ...(isset($reminders[$document->id]) ? ['reminders_sent' => $reminders[$document->id]] : []),
         ], $shown);
@@ -102,9 +105,10 @@ final readonly class DocumentItems implements OpenItemSource
 
     /**
      * @param  array{state: BillingState, outstanding: int}  $balance
+     * @param  int|null  $overpaid  kolik řemeslník zákazníkovi dluží v haléřích ({@see DocumentOverpayments}); `null` = nic
      * @return array<string, mixed>
      */
-    private static function facts(Document $document, array $balance, LocalDate $today): array
+    private static function facts(Document $document, array $balance, LocalDate $today, ?int $overpaid): array
     {
         $payment = IssuedPayment::of($document);
         $buyer = $document->buyer_snapshot['name'] ?? null;
@@ -117,11 +121,11 @@ final readonly class DocumentItems implements OpenItemSource
             'buyer' => is_string($buyer) ? $buyer : null,
             'issue_date' => $document->issue_date,
             'due_date' => (string) $payment->dueDate,
-            'payable_hellers' => $payment->payable,
-            'outstanding_hellers' => $balance['outstanding'],
-            'currency' => $payment->currency,
+            ...SpokenAmount::payableField($document->totals ?? [], $payment->currency),
+            ...($balance['outstanding'] > 0 ? ['outstanding' => SpokenAmount::of($balance['outstanding'], $payment->currency)] : []),
             'billing_state' => $balance['state']->value,
             ...($balance['state'] === BillingState::Overdue ? ['days_overdue' => intdiv($today->utcMidnight() - $payment->dueDate->utcMidnight(), 86400)] : []),
+            ...($overpaid === null ? [] : ['overpaid' => SpokenAmount::of($overpaid, $payment->currency)]),
         ];
     }
 }

@@ -22,6 +22,7 @@ use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -39,7 +40,14 @@ use Tests\Support\Rules;
  * | „urgovat už nemusíš“ | výpis platných dohod s ID, pak karta „Přestanu se řídit: …“; po ano dohoda neplatí, v Šuplíku není |
  * | nejasné, kterou dohodu myslí | výpis říká, ať se zeptá; karta nevznikne |
  * | mezitím nahrazena | karta neprojde (`rule_version_not_current`), nic se nezapíše |
- * | dohoda už neplatí nebo je to cizí ID | karta nevznikne, Bára ví proč |
+ * | dohoda už neplatí | karta nevznikne, Bára ví proč |
+ * | ID dohody jiné firmy | stejná odpověď jako neexistující, karta nevznikne |
+ * | osobní dohodu převezme firemní „jednej sama“ | karta i výsledek: „Pak platí: „…““ |
+ * | mezi osobní a firemní je dohoda pro zákazníky | převezme ta |
+ * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
+ * | osobní dohoda bez oblasti | převezmou ji firemní dohody oblastí, ve zbytku „Jinak se zeptám.“ |
+ * | okno zpráv (výchozí drží kód) | „Pak platí:“ výchozí okno větou dohody |
+ * | výpis | řádky říkají původ (výchozí `default`) a jestli dohodu vynucuje kód |
  * | dohoda se sama vypnula (#1219) | ve výpisu není, karta na ni nevznikne; čekající karta neprojde bez zápisu |
  * | sloučení odmítnuté kvůli dvěma dohodám (`merge_rule_conflict`) | odmítnutí nabídne ukončení; po ukončení jedné sloučení projde |
  * | žádná dohoda neplatí | Bára to řekne, karta nevznikne |
@@ -234,4 +242,88 @@ it('sloučení odmítnuté kvůli dvěma dohodám nabídne ukončení; po ukonč
         ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.')
         ->and(endState($this->scene, $own))->toBe('ended')
         ->and($merge()->outcome)->toBe(Outcome::Ok);
+});
+
+const END_REFUSED = EndRuleTool::NOT_PROPOSED.'Taková platná dohoda ve firmě není: mezitím skončila, nebo ji nahradila jiná. Platné dohody dostaneš z end_rule bez rule_version_id.';
+
+/** Dohoda o samostatnosti s úrovní `$level`, v oblasti `$area` (bez ní ve všem). */
+function endAutonomy(Appointments $scene, string $scopeType, ?string $scopeId, string $level, ?string $area, string $origin = 'sentence'): string
+{
+    $params = $area === null ? ['level' => $level] : ['level' => $level, 'area' => $area];
+
+    return Rules::id(Rules::agree($scene->company, 'autonomy', $scopeType, $scopeId, Rules::COMPOSED, $params, origin: $origin));
+}
+
+it('ID dohody jiné firmy: stejná odpověď jako neexistující dohoda, karta nevznikne', function () {
+    Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS);
+    $foreign = Rules::id(Rules::agree(Companies::create('Cizí firma'), 'free', 'company', null, 'Cizí firma: urguj denně.'));
+
+    $model = endCall($this->scene, [['rule_version_id' => Rules::refused($foreign)]]);
+
+    expect(endResults($model)[0])->toBe([END_REFUSED, true])
+        ->and(endCards($this->scene))->toBe([]);
+});
+
+it('osobní dohodu převezme firemní „jednej sama a dej vědět“: karta i výsledek to řeknou', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
+
+    $model = endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
+    [$card] = endCards($this->scene);
+
+    expect($card['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. Pak platí: „Ve věcech o termínech jednej sama a dej vědět.“')
+        ->and(endResults($model)[1])->toBe([CardInResults::said($card['payload']['text']), false]);
+});
+
+it('osobní dohodu převezme nejbližší obecnější vrstva: dohoda pro zákazníky před firemní', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    endAutonomy($this->scene, 'role', 'customer', 'alone', 'appointments');
+    $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
+
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Pak platí: „Ve věcech o termínech jednej sama.“');
+});
+
+it('firemní výchozí dohoda, nad kterou nic obecnějšího není: pak se Bára zeptá', function () {
+    $default = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+
+    endCall($this->scene, [[], ['rule_version_id' => $default]], 'Termíny mi už sama nepotvrzuj.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech jednej sama a dej vědět.“ Platí pro: celá firma. Pak se zeptám.');
+});
+
+it('osobní dohoda bez oblasti: převezmou ji firemní dohody oblastí, ve zbytku se Bára zeptá', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    endAutonomy($this->scene, 'company', null, 'alone', 'messages', 'default');
+    $own = endAutonomy($this->scene, 'person', $novak, 'ask', null);
+
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na všechno neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve všem se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. '
+        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
+});
+
+it('okno zpráv: po ukončení platí výchozí okno z kódu, karta ho řekne větou dohody', function () {
+    $window = Rules::id(Rules::agree($this->scene->company, 'initiation_window', 'company', null, Rules::COMPOSED, ['week' => [1 => [['09:00', '12:00']]]]));
+
+    endCall($this->scene, [[], ['rule_version_id' => $window]], 'Zákazníkům piš zase kdykoli přes den.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Zákazníkům sama piš jen po 09:00–12:00; jindy ne.“ Platí pro: celá firma. '
+        .'Pak platí: „Zákazníkům sama piš jen po 08:00–18:00, út 08:00–18:00, st 08:00–18:00, čt 08:00–18:00, pá 08:00–18:00; jindy ne.“');
+});
+
+it('výpis řekne, která dohoda je výchozí a která vynucená', function () {
+    $default = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'appointments', 'default');
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+
+    $model = endCall($this->scene, [[]]);
+    $rows = array_column(json_decode(explode("\n\n", endResults($model)[0][0], 2)[0], true)['body']['in_force'], null, 'id');
+
+    expect([$rows[$default]['origin'], $rows[$default]['enforced']])->toBe(['default', true])
+        ->and([$rows[$offers]['origin'], $rows[$offers]['enforced']])->toBe(['sentence', false]);
 });

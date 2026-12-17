@@ -27,14 +27,16 @@ use App\Support\Time\IsoTimeRange;
 
 /**
  * Ukončení dohody bez náhrady `end_rule(rule_version_id)` (#1616, zakladatel 25. 11. 2026: dohoda se ruší „Přes Báru
- * (Doporučeno)“, žádný vypínač ani formulář; karta „Vždy s potvrzením“). Řemeslník řekne „urgovat už nemusíš“ nebo
- * „u Nováka se mě zase ptej“, Bára vybere dohodu a z volání vznikne karta s odloženým příkazem {@see EndRuleCommand},
- * který po souhlasu ukončí dohodu ({@see EndRule}) za řemeslníka. Nic se nemaže.
+ * (Doporučeno)“, žádný vypínač ani formulář; karta „Vždy s potvrzením“). Řemeslník řekne „urgovat už nemusíš“, Bára
+ * vybere dohodu a z volání vznikne karta s odloženým příkazem {@see EndRuleCommand}, který po souhlasu ukončí dohodu
+ * ({@see EndRule}) za řemeslníka. Nic se nemaže. Karta, a s ní výsledek pro Báru, řekne i to, co bude platit potom.
+ * Chce-li řemeslník místo dohody jinou („u Nováka se mě zase ptej“), je to nová dohoda (`propose_rule` se `supersedes`):
+ * ukončení by pustilo obecnější dohodu.
  *
  * Kterou dohodu řemeslník myslí, posoudí model (ADR 0041): bez `rule_version_id` dostane platné dohody firmy s ID,
- * větou a pro koho platí (stejné řádky jako Šuplík, {@see RuleBook}), a když to z řemeslníkových slov není jasné,
- * zeptá se ho. Jen v režimu řemeslník: zákazník operaci nemá a Hlídač s nikým nemluví. Druhou kartu téže dohody,
- * dokud první čeká, nezaloží. Třída nástroje je zápis bez dopadu ven (`RaiseProposal`): zakládá jen kartu.
+ * větou, pro koho platí, původem (výchozí je `default`) a jestli ji vynucuje kód (stejné řádky jako Šuplík,
+ * {@see RuleBook}), a když to z řemeslníkových slov není jasné, zeptá se ho. Jen v režimu řemeslník: zákazník operaci
+ * nemá a Hlídač s nikým nemluví. Druhou kartu téže dohody, dokud první čeká, nezaloží. Třída nástroje je zápis bez dopadu ven (`RaiseProposal`): zakládá jen kartu.
  */
 final readonly class EndRuleTool implements TurnTool
 {
@@ -52,9 +54,10 @@ final readonly class EndRuleTool implements TurnTool
     private const string FAILED = 'Návrh nešel založit';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Když řemeslník řekne, že nějaká dohoda už neplatí a máš se jí přestat řídit („urgovat už nemusíš“, „u Nováka se mě zase ptej“), '
+    private const string DESCRIPTION = 'Když řemeslník řekne, že nějaká dohoda už neplatí a máš se jí přestat řídit („urgovat už nemusíš“), '
         .'navrhni mu její ukončení. Bez rule_version_id dostaneš dohody, které teď platí. Skončí až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE.' '
-        .'Když chce dohodu jen změnit, je to nová dohoda, která ji nahradí (propose_rule se supersedes), ne ukončení.';
+        .'Když chce dohodu jen změnit (třeba „u Nováka se mě zase ptej“), je to nová dohoda, která ji nahradí (propose_rule se supersedes), ne ukončení: '
+        .'po ukončení by platila obecnější dohoda.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"rule_version_id":{"type":"string","maxLength":120,"description":"id dohody z výpisu end_rule. Vynech, když výpis ještě nemáš."}'
@@ -118,6 +121,8 @@ final readonly class EndRuleTool implements TurnTool
             'id' => $entry->rule->versionId,
             'sentence' => $entry->rule->sentence,
             'applies_to' => $entry->scopeLabel,
+            'origin' => $entry->rule->origin?->value,
+            'enforced' => $entry->enforced,
             'valid_from' => $entry->rule->validFrom === null ? null : IsoTimeRange::instantIn($entry->rule->validFrom, $timezone),
         ], $entries);
 

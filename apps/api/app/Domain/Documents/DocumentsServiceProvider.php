@@ -18,6 +18,7 @@ use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
 use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\Subject\InvoiceReminderSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
@@ -76,8 +77,8 @@ final class DocumentsServiceProvider extends ServiceProvider
         // Připomínka platby faktury (#53) a její přeověření před odesláním: zaplacené se nepřipomíná.
         $this->app->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([InvoiceStillOpenRecheck::class], RoomsServiceProvider::RECHECKS);
-        // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007).
-        $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
+        $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 

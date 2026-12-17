@@ -11,7 +11,8 @@ use LogicException;
  * Tvrzení připomínky platby faktury (#53, CONTEXT: Tvrzení): číslo faktury, kolik na ní zbývá zaplatit, splatnost
  * a variabilní symbol. Číslo, splatnost a VS jsou z platebních údajů zapečetěného dokladu ({@see IssuedPayment}, týž
  * zdroj jako QR a zpráva po vystavení), zbývá ze stavu úhrady (`DocumentBilling`): po částečné platbě připomínka chce
- * jen zbytek (zakladatel 25. 11. 2026). Nikdy z textu modelu.
+ * jen zbytek (zakladatel 25. 11. 2026). VS jen u faktury placené na účet, týmž pravidlem jako tisk a QR
+ * ({@see IssuedPayment::paysToSupplierAccount()}). Nikdy z textu modelu.
  */
 final readonly class InvoiceReminderClaim implements TemplateClaim
 {
@@ -19,13 +20,13 @@ final readonly class InvoiceReminderClaim implements TemplateClaim
      * @param  int  $number  číslo faktury, jak je na dokladu (u faktury jen číslice, ADR 0048)
      * @param  int  $outstanding  zbývá zaplatit v haléřích (CZK)
      * @param  CarbonImmutable  $dueDate  den splatnosti (půlnoc UTC)
-     * @param  int  $variableSymbol  variabilní symbol: jen číslice bez úvodní nuly
+     * @param  int|null  $variableSymbol  variabilní symbol: jen číslice bez úvodní nuly; `null`, když se neplatí na účet
      */
     private function __construct(
         public int $number,
         public int $outstanding,
         public CarbonImmutable $dueDate,
-        public int $variableSymbol,
+        public ?int $variableSymbol,
     ) {}
 
     /**
@@ -41,6 +42,6 @@ final readonly class InvoiceReminderClaim implements TemplateClaim
             throw new LogicException('Připomínku platby jde složit jen z faktury v korunách s číselným číslem a VS, na které něco zbývá.');
         }
 
-        return new self($number, $outstanding, CarbonImmutable::parse((string) $payment->dueDate, 'UTC'), $symbol);
+        return new self($number, $outstanding, CarbonImmutable::parse((string) $payment->dueDate, 'UTC'), $payment->paysToSupplierAccount() ? $symbol : null);
     }
 }

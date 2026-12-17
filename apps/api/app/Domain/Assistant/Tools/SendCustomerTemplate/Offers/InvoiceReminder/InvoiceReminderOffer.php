@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
 
+use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
@@ -14,12 +15,16 @@ use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
  * položí sama (`ask_for_decision`); kód dny nepočítá. Tvrzení `invoice` je ID dokladu ze složky: musí to být vystavená
  * faktura zákazníka subjektu tahu, na které ke dni firmy ještě něco zbývá ({@see RemindableInvoice}); číslo, zbývá,
  * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
- * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene.
+ * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
+ * už jedna odešla ({@see DocumentReminders}), ji nabídka odmítne.
  */
 final readonly class InvoiceReminderOffer implements TemplateOffer
 {
     /** TODO(#746): text pro model bez evalu. */
     public const string NOT_OPEN = 'Doklad %s není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
+
+    /** TODO(#746): text pro model bez evalu. TODO(#1521): druhou a další připomínku přidá #1521. */
+    public const string ALREADY_SENT = 'K faktuře %s už první připomínka odešla; další připomínku zatím poslat nejde, nic neodešlo.';
 
     public function name(): string
     {
@@ -42,8 +47,11 @@ final readonly class InvoiceReminderOffer implements TemplateOffer
         $id = $ids['invoice'] ?? '';
         $document = $focus['person_id'] === null ? null : RemindableInvoice::find($id, $focus['person_id']);
         $claim = $document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()));
+        if ($document === null || $claim === null) {
+            return sprintf(self::NOT_OPEN, $id);
+        }
 
-        return $claim === null ? sprintf(self::NOT_OPEN, $id) : [$claim];
+        return app(DocumentReminders::class)->of([$document->id], 1) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
     }
 
     public function messageKey(array $ids, string $key): string

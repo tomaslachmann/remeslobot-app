@@ -13,19 +13,24 @@ use Illuminate\Support\Str;
  */
 final class ReminderMessageKey
 {
-    /** Bez podtržítka: konec klíče se hledá přes `like` a `_` by tam znamenal libovolný znak. */
     private const string MARKER = ':payment-reminder:';
+
+    /**
+     * Výraz SQL s ID faktury z klíče zprávy (prázdný u klíče bez značky). Nad ním je index `room_messages_payment_reminder_idx`
+     * (migrace `add_payment_reminder_index_to_room_messages`) pro zprávy se šablonou; výraz se nesmí měnit bez indexu.
+     */
+    public const string DOCUMENT_SQL = "split_part(idempotency_key, '".self::MARKER."', 2)";
 
     /** Klíč zprávy pod klíčem `$key` k faktuře `$documentId`. */
     public static function of(string $key, string $documentId): string
     {
-        return $key.self::suffix($documentId);
+        return $key.self::MARKER.self::keyed($documentId);
     }
 
-    /** Konec klíče každé připomínky faktury `$documentId`. */
-    public static function suffix(string $documentId): string
+    /** ID faktury `$documentId`, jak ho nese klíč (malými písmeny), pro hledání přes {@see self::DOCUMENT_SQL}. */
+    public static function keyed(string $documentId): string
     {
-        return self::MARKER.Str::lower($documentId);
+        return Str::lower($documentId);
     }
 
     /** Faktura, ke které připomínka podle klíče `$key` patří; `null`, když klíč není klíčem připomínky. */

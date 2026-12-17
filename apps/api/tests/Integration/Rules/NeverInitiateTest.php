@@ -41,7 +41,7 @@ use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
-use Tests\Support\Outbound\InvoiceReminderTemplate;
+use Tests\Support\Outbound\MoneyTopicTemplate;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -151,11 +151,11 @@ const INVOICE_REMINDER = 'Dobrý den, připomínám nezaplacenou fakturu za podl
 
 it('upomínka na fakturu na hranici: zákaz peněz ji odmítne agreement_forbids, zákaz termínů ji pustí', function (string $area, ?string $code, int $queued) {
     [$a, $customer] = outboxCustomer();
-    app()->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
+    app()->tag([MoneyTopicTemplate::class], RoomsServiceProvider::TEMPLATES);
     app()->forgetInstance(MessageTemplates::class);
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => $area]);
 
-    $result = Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']);
+    $result = Outbound::send($a, $customer['room'], new MoneyTopicTemplate, InitiatedBy::Assistant, $customer['input']);
 
     expect($result->data['code'] ?? null)->toBe($code)
         ->and(Outbound::outgoing($a, $customer['room']))->toHaveCount($queued);

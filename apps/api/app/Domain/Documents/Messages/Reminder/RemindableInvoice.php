@@ -27,12 +27,6 @@ final class RemindableInvoice
         return ($customerId === null ? $query : CustomerDocuments::of($query, $customerId))->first();
     }
 
-    /** Je doklad `$document` ke dni `$today` firmy otevřený? */
-    public static function open(Document $document, LocalDate $today): bool
-    {
-        return DocumentBilling::state($document, $today)->isOpen();
-    }
-
     /** Tvrzení připomínky dokladu `$document` se zbytkem ke dni `$today`, nebo `null`, když doklad otevřený není. */
     public static function claim(Document $document, LocalDate $today): ?InvoiceReminderClaim
     {

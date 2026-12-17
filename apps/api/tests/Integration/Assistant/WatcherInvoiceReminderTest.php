@@ -12,14 +12,20 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubjects;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -36,6 +42,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -46,7 +53,7 @@ use Tests\Support\Rules;
  * První připomínka platby faktury z myšlení (#53, story #1516 UC-1 krok 4b): Bára nad zakázkou pošle šablonu
  * `invoice_reminder` k faktuře ze složky. Šev 3 se slepým fake modelem nad podnětem, skutečná brána dohod a fronta
  * odchozích zpráv s hodinami databáze. Že se Bára napřed zeptá „zaplatil?“ a připomínku nabídne až po „ne, připomeň“,
- * měří eval (#1525). Faktura 12 400 Kč vystavená 5. 11. 2026 se splatností 19. 11.
+ * měří eval (#1525). Faktura 12 400 Kč placená na účet, vystavená 5. 11. 2026 se splatností 19. 11.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -54,7 +61,10 @@ use Tests\Support\Rules;
  * | řemeslník kartu schválí | připomínka odejde; klíč nese fakturu; složka ji ukáže v `reminders_sent` |
  * | zaplaceno 5 000 z 12 400 | text chce zbývajících 7 400 Kč |
  * | zaplaceno mezi kartou a schválením | zpráva se nezařadí |
- * | připomínka čeká na ráno, mezitím zaplaceno nebo dobropis na celou částku | stažená (`invoice_not_open`) |
+ * | připomínka čeká na ráno, mezitím zaplaceno celé nebo 5 000, nebo dobropis na celou částku | stažená (`invoice_not_open`) |
+ * | faktura placená v hotovosti | text bez VS (VS jen u platby na účet) |
+ * | předmět e-mailu | z kódu: „Faktura 2026000001 – připomenutí platby“ |
+ * | první připomínka už odešla, další den znovu | odmítnuto (`ALREADY_SENT`, další je #1521) |
  * | faktura zaplacená, jiného zákazníka, nebo dobropis místo faktury | odmítnuto (`NOT_OPEN`), nic neodešlo |
  * | dohoda „nikdy nezahajuj o penězích“ u zákazníka | připomínka neodejde |
  */
@@ -73,6 +83,7 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek podlahy');
     $this->tradesman = Proposals::tradesman($this->company);
     $this->job = DocumentDrafts::job($this->company);
+    Issuing::bankAccount($this->company);
     $this->invoice = invoiceReminderIssued($this->company, $this->job);
     $this->room = CreditNotes::room($this->company, $this->invoice);
 });
@@ -82,10 +93,14 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-function invoiceReminderIssued(mixed $company, string $job): string
+/** Vystavená faktura na 12 400 Kč u zakázky `$job` placená `$method` (výchozí na účet firmy); vrátí její ID. */
+function invoiceReminderIssued(mixed $company, string $job, PaymentMethod $method = PaymentMethod::Cashless): string
 {
     $id = DocumentDrafts::create($company, job: $job);
-    expect(CompanyActions::run($company, new IssueDocumentContent($id, lumpSum: INVOICE_REMINDER_PAYABLE))->ok())->toBeTrue();
+    $draft = DocumentDrafts::content(lumpSum: INVOICE_REMINDER_PAYABLE);
+    $totals = DocumentTotals::compute([new LineItem('1.000', INVOICE_REMINDER_PAYABLE, 'non_payer')], 'net', $draft->taxableDate, $method, new VatRateSchedule([]));
+    $content = new DocumentContent($draft->lines, $totals, 'net', $draft->taxableDate, Issuing::terms($company, $method));
+    expect(CompanyActions::run($company, new IssueDocumentContent($id, content: $content))->ok())->toBeTrue();
 
     return $id;
 }
@@ -158,6 +173,7 @@ it('řemeslník kartu schválí: připomínka odejde, klíč nese fakturu a slo�
         ->and($sent->body)->toEndWith(INVOICE_REMINDER_TEXT)
         ->and(mb_strtolower((string) $sent->body))->not->toContain('upomínk')
         ->and(ReminderMessageKey::documentId((string) $sent->idempotency_key))->toBe(Str::lower($this->invoice))
+        ->and(CompanyContext::run($this->company->id, fn (): string => app(TemplateSubjects::class)->get(InvoiceReminderTemplate::NAME)->of($sent)))->toBe('Faktura 2026000001 – připomenutí platby')
         ->and($item['reminders_sent'] ?? null)->toBe([[
             'message_id' => $sent->id,
             'template' => InvoiceReminderTemplate::NAME,
@@ -204,6 +220,7 @@ it('připomínka čeká na ráno a faktura se mezitím uzavře: neodejde', funct
         ->and(Outbound::message($this->company, $queued[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('invoice_not_open');
 })->with([
     'řemeslník zapíše platbu' => [fn ($test) => invoiceReminderPaid($test->company, $test->tradesman, $test->invoice)],
+    'řemeslník zapíše 5 000: zpráva chce starý zbytek' => [fn ($test) => invoiceReminderPaid($test->company, $test->tradesman, $test->invoice, 500000)],
     'dobropis na celou částku' => [fn ($test) => expect(CreditNotes::issue($test->company, $test->invoice, [CreditNotes::amount(1, INVOICE_REMINDER_PAYABLE)], -INVOICE_REMINDER_PAYABLE)->ok())->toBeTrue()],
 ]);
 
@@ -254,4 +271,37 @@ it('dohoda „nikdy nezahajuj o penězích“ u zákazníka: připomínka neodej
     Outbound::dispatch('2026-11-23 09:05');
 
     expect(array_filter(invoiceReminders($this->company, $this->room), fn (RoomMessage $message) => $message->status === OutboundStatus::Sent))->toBe([]);
+});
+
+it('faktura placená v hotovosti: připomínka je bez VS, ten je jen u platby na účet', function () {
+    GrantedAreas::install();
+    $cash = invoiceReminderIssued($this->company, $this->job, PaymentMethod::Cash);
+    Outbound::at('2026-11-23 09:00');
+
+    invoiceReminderThought($this->company, $this->job, $cash);
+
+    expect(invoiceReminderCards($this->company)[0]->payload['command']['input']['reply']['text'] ?? null)
+        ->toBe('Posílám jen připomínku k faktuře 2026000002 na 12 400 Kč se splatností 19. listopadu. Pokud už je zaplaceno, děkujeme a zprávu prosím neřešte.');
+});
+
+it('předmět zprávy bez klíče připomínky je jen „Připomenutí platby“', function () {
+    $message = new RoomMessage;
+    $message->idempotency_key = 'test:other';
+
+    expect(CompanyContext::run($this->company->id, fn (): string => app(TemplateSubjects::class)->get(InvoiceReminderTemplate::NAME)->of($message)))->toBe('Připomenutí platby');
+});
+
+it('první připomínka už odešla: další den ji nabídka znovu nepošle a model se dozví proč (další je #1521)', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-23 09:00');
+    invoiceReminderThought($this->company, $this->job, $this->invoice);
+    invoiceReminderApprove($this->company, $this->tradesman);
+    Outbound::dispatch('2026-11-23 09:05');
+    Outbound::at('2026-11-24 09:00');
+
+    $model = invoiceReminderThought($this->company, $this->job, $this->invoice);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(InvoiceReminderOffer::ALREADY_SENT, $this->invoice))
+        ->and(invoiceReminders($this->company, $this->room))->toHaveCount(1)
+        ->and(invoiceReminderCards($this->company))->toHaveCount(1);
 });

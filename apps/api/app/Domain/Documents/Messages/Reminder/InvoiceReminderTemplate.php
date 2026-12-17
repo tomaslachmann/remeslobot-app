@@ -57,9 +57,10 @@ final readonly class InvoiceReminderTemplate extends MessageTemplate
     {
         $invoice = $claims->get(InvoiceReminderClaim::class);
         $due = SpokenTime::date(LocalDate::fromString($invoice->dueDate->format('Y-m-d')));
+        $symbol = $invoice->variableSymbol === null ? '' : ", VS {$invoice->variableSymbol}";
 
         // Pozdrav přidá až převzetí (#720).
         return "Posílám jen připomínku k faktuře {$invoice->number} na ".SpokenAmount::of($invoice->outstanding)
-            ." se splatností {$due}, VS {$invoice->variableSymbol}. Pokud už je zaplaceno, děkujeme a zprávu prosím neřešte.";
+            ." se splatností {$due}{$symbol}. Pokud už je zaplaceno, děkujeme a zprávu prosím neřešte.";
     }
 }

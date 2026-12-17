@@ -6,8 +6,7 @@ use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Připomínky k dokladům složky, které zákazníkovi odešly nebo mohly odejít ({@see OutboundStatus::left()}): kdy
@@ -29,16 +28,13 @@ final readonly class DocumentReminders
             return [];
         }
         // Klíč nese ID malými písmeny; klíčem se vrátí ID dokladu, jak ho dal volající.
-        $byDocument = array_combine(array_map(Str::lower(...), $documentIds), $documentIds);
+        $byDocument = array_combine(array_map(ReminderMessageKey::keyed(...), $documentIds), $documentIds);
         $messages = RoomMessage::query()
             ->where('direction', MessageDirection::Outbound->value)
             ->whereNotNull('template')
             ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::left()))
-            ->where(function (Builder $keys) use ($byDocument): void {
-                foreach (array_keys($byDocument) as $id) {
-                    $keys->orWhere('room_messages.idempotency_key', 'like', '%'.ReminderMessageKey::suffix($id));
-                }
-            })
+            // Přes index nad ID faktury z klíče (#53, review #2074 L4).
+            ->whereIn(DB::raw(ReminderMessageKey::DOCUMENT_SQL), array_keys($byDocument))
             ->orderBy('created_at')->orderBy('id')
             ->get();
         $reminders = [];

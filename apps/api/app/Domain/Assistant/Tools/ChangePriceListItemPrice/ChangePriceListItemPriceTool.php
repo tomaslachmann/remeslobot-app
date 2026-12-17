@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
@@ -34,8 +35,8 @@ use App\Domain\Units\Money\MoneyInput;
  *
  * Jednotka a sazba se nemění: jiná jednotka je jiná položka (`add_price_list_item`). Nová karta téže položky nahradí
  * čekající (`$replacing = ['item_id']`); totéž volání znovu nechá stejnou čekající kartu. Kterou z víc podobných
- * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. Jen v režimu
- * řemeslník.
+ * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. V režimu
+ * řemeslník a při myšlení Hlídače, kterému opakovanou řečenou cenu ukáže postřeh {@see SaidPrices} (#1224); karta je táž.
  *
  * TODO(#746): případ v eval sadě (změna ceny větou, dvě podobné položky, stejná cena).
  */
@@ -106,7 +107,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

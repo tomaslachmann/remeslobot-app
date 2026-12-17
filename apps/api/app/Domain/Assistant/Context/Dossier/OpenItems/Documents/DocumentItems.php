@@ -7,7 +7,6 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
-use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -91,12 +90,8 @@ final readonly class DocumentItems implements OpenItemSource
      */
     private function issued(array $focus): array
     {
-        $query = Document::query()->where('state', Document::ISSUED);
-        if ($focus['job_id'] !== null) {
-            $query->where('job_id', $focus['job_id']);
-        } elseif ($focus['person_id'] !== null) {
-            CustomerDocuments::of($query, $focus['person_id']);
-        } elseif (! isset($focus['company_wide'])) {
+        $query = FocusDocuments::of($focus, Document::query()->where('state', Document::ISSUED));
+        if ($query === null) {
             return [];
         }
 

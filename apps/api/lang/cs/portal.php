@@ -1,6 +1,6 @@
 <?php
 
-// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274), vystaveného dokladu (#278), podepsaného předávacího protokolu (#1579; odkaz na PDF a „připravuje se“ sdílí s dokladem; odkaz na PDF nabídky #2009 je totéž `portal.document.pdf`, „připravuje se“ u nabídky není). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274) a odmítnutí (#1542), vystaveného dokladu (#278), podepsaného předávacího protokolu (#1579; odkaz na PDF a „připravuje se“ sdílí s dokladem; odkaz na PDF nabídky #2009 je totéž `portal.document.pdf`, „připravuje se“ u nabídky není). Karta podle stavu termínu, skončený termín podle stavu a důvodu
 // konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.
@@ -41,10 +41,17 @@ return [
         'state' => [
             'accepted' => 'Nabídku jste přijali.',
             'lapsed' => 'Platnost nabídky uplynula. Napište prosím řemeslníkovi, pošle vám novou.',
+            'declined' => 'Nabídka je odmítnutá. Napište prosím řemeslníkovi, když budete chtít novou.',
             'closed' => 'Nabídka už neplatí.',
         ],
         'accept' => [
             'send' => 'Přijímám',
+        ],
+        'decline' => [
+            'open' => 'Odmítám',
+            'question' => 'Opravdu chcete nabídku odmítnout? Řemeslník se to dozví.',
+            'reason' => 'Proč nabídku odmítáte? (nepovinné)',
+            'send' => 'Ano, odmítám nabídku',
         ],
         'question' => [
             'title' => 'Máte k nabídce dotaz?',
@@ -91,7 +98,9 @@ return [
         'job_closed' => 'Zakázka už je uzavřená. Napište prosím řemeslníkovi.',
         'invalid_text' => 'Dotaz se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
         'quote_changed' => 'Nabídka se mezitím změnila. Podívejte se prosím na novou verzi.',
-        'quote_not_awaiting_acceptance' => 'Nabídku už nejde přijmout. Napište prosím řemeslníkovi.',
+        'quote_not_awaiting_acceptance' => 'Na nabídku už nejde odpovědět. Napište prosím řemeslníkovi.',
+        'invalid_reason' => 'Důvod se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
+        'quote_decline_reason_too_long' => 'Důvod je moc dlouhý. Zkraťte ho prosím.',
         'quote_withdrawn' => 'Nabídka už neplatí, řemeslník ji stáhl. Napište mu prosím.',
         'question_not_received' => 'Dotaz se nepodařilo odeslat. Napište prosím řemeslníkovi.',
     ],

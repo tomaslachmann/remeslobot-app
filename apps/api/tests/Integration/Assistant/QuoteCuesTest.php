@@ -26,6 +26,7 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
@@ -67,6 +68,7 @@ use Tests\Support\Rules;
  * | přijatá nabídka | ze složky zmizí |
  * | stažená nabídka | ze složky zmizí, podnět z `quote.withdrawn` |
  * | ztracená zakázka odmítne nabídku | `quote.declined` ve složce od řemeslníka, ne od zákazníka |
+ * | zákazník odmítl v portálu s důvodem / bez důvodu (#1542) | `quote.declined` od `customer_link` s `customer_words` / bez klíče |
  * | nabídka jiné firmy | ve složce není |
  * | zákazník otevřel verzi 1, řemeslník poslal verzi 2 (25 m², 8 750 Kč) | ve složce verze 2 s částkou verze 2 a `opened_revision_no: 1`; v `quote_changes` každé odeslání s částkou své verze a druhé od řemeslníka |
  * | tah po odeslání nabídky řemeslníkem | Bára si nastaví návrat (`revisit_at`), nikomu nic nepíše; složka řekne, že odeslal řemeslník |
@@ -214,6 +216,22 @@ it('ztracená zakázka odmítne nabídku: složka řekne, že to byl řemeslník
         ->and(array_map(fn (array $row) => [$row['event'], $row['by']], $changes))->toBe([['quote.sent', 'system'], ['quote.declined', 'tradesman']])
         ->and(quoteCueItems($this->company, 'job', $this->job))->toBe([]);
 });
+
+it('zákazník odmítl v portálu: Bára ve složce vidí odmítnutí od zákazníka a jeho důvod jako slova zákazníka, bez důvodu klíč chybí', function (?string $reason) {
+    $revision = Quotes::revision($this->company, $this->quote)->id;
+    expect(app(Actions::class)->run(quoteCueCustomer($this->company, $this->job), new DeclineQuote($this->quote, $revision, $reason, 2))->ok())->toBeTrue()
+        ->and(quoteCueTypes($this->company, $this->job))->toBe(['quote.sent', 'quote.declined']);
+
+    $model = FakeModel::swap([ReplyTurns::silent()]);
+    app(AssistantTurns::class)->run($this->company->id, 'job', $this->job, AssistantMode::Watcher);
+    $changes = Dossiers::of($this->company, 'job', $this->job)['observations'][QuoteChanges::NAME];
+    $words = $reason === null ? [] : ['customer_words' => $reason];
+
+    expect($model->prompts()[0]->system)->toContain('"event":"quote.declined","by":"customer_link","revision_no":1,"payable":"7 000 Kč"')
+        ->and(array_map(fn (array $row) => array_intersect_key($row, ['event' => 1, 'customer_words' => 1]), $changes))
+        ->toBe([['event' => 'quote.sent'], ['event' => 'quote.declined', ...$words]])
+        ->and(str_contains($model->prompts()[0]->system, '"customer_words":"Je to na nás moc drahé."'))->toBe($reason !== null);
+})->with(['s důvodem' => ['Je to na nás moc drahé.'], 'bez důvodu' => [null]]);
 
 it('nabídka jiné firmy ve složce není', function () {
     $other = Companies::create('Dvořák okna');

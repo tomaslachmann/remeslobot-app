@@ -2,6 +2,7 @@
 
 namespace App\Domain\Units\Money;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
@@ -9,9 +10,6 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * k vyslovení ({@see SpokenAmount}, „380 Kč“) a posílá je zpátky jako číslo v téže jednotce, jak částku čte a říká
  * (380 Kč = 380, 1 200,50 Kč = 1200.5). Mezi čtením a vstupem tak nic nepřepočítává a o řád se nesplete ani jedním
  * směrem. Kód dál počítá v nejmenší jednotce měny (haléře, centy): převod je jen tady, u vstupu nástroje.
- *
- * TODO(#2068): zatím platí pro ceník, fakturu a nabídku, výpočet, náklady a diktát; platby a dobropis mají vstup ještě
- * v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
  *
  * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
  * proti schématu (`ToolInputStep`); tahle třída je druhá pojistka. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).
@@ -72,5 +70,11 @@ final class MoneyInput
     public static function number(int $minorUnits): int|float
     {
         return $minorUnits / 100; // PHP dělí celá čísla beze zbytku na celé číslo: 38000 → 380, ne 380.0
+    }
+
+    /** Pole `$name` s částkou jako kus JSON schématu skládaného z řetězců (`"amount":{…}`), stejné jako {@see self::schema()}. */
+    public static function field(string $name, string $meaning, bool $nullable = false): string
+    {
+        return json_encode($name, StrictSchema::JSON_FLAGS).':'.json_encode(self::schema($meaning, $nullable), StrictSchema::JSON_FLAGS);
     }
 }

@@ -196,7 +196,7 @@ it('táž čekající karta (sloučení lidí, platba): výsledek nese její id 
     foreach ([$first, $second, $job] as $known) {
         BlindFake::knows($known, 'příprava testu');
     }
-    $payment = ['job_id' => $job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false];
+    $payment = ['job_id' => $job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false];
 
     $model = ToolMemories::say($this->scene, 'Slouč je a Horák dal tisícovku.',
         Reply::withToolCall(ProposePersonMergeTool::NAME, ['from_person_id' => $first, 'into_person_id' => $second], id: 'merge_1'),

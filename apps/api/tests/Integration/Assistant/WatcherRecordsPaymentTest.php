@@ -111,7 +111,8 @@ function paymentThought(Company $company, string $subjectId, array $replies, str
     return $model;
 }
 
-function paymentOnAnswer(?string $job, string $card, ?int $amount = null, string $id = 'call_pay', ?string $person = null): Reply
+/** Volání `record_payment_on_answer`; `$amount` je částka, jak ji model říká (5 000 Kč = 5000), `null` celý zbytek. */
+function paymentOnAnswer(?string $job, string $card, int|float|null $amount = null, string $id = 'call_pay', ?string $person = null): Reply
 {
     return Reply::withToolCall(RecordPaymentOnAnswerTool::NAME, ['card_id' => $card, 'job_id' => $job === null ? null : "jobs/{$job}", 'person_id' => $person === null ? null : "people/{$person}", 'document_number' => null, 'amount' => $amount], id: $id);
 }
@@ -146,7 +147,7 @@ function answerPayments(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('payments')->get()->all());
 }
 
-it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platby z odpovědi, bez souhlasu nic; po souhlasu platba za řemeslníka s časem odpovědi', function (?int $amount, string $rest, int $outstanding, string $subjectType) {
+it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platby z odpovědi, bez souhlasu nic; po souhlasu platba za řemeslníka s časem odpovědi', function (int|float|null $amount, ?int $hellers, string $rest, int $outstanding, string $subjectType) {
     $subjectId = $subjectType === 'job' ? $this->job : $this->room;
     $question = paymentQuestion($this->company, $subjectId, $subjectType);
     $this->travel(5)->minutes();
@@ -160,7 +161,7 @@ it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platb
         ->and($card['status'])->toBe('pending')
         ->and($card['subject_type'])->toBe($subjectType)
         ->and($card['payload']['text'])->toEndWith("k dokladu {$this->number}? {$rest}")
-        ->and($card['payload']['command']['input'])->toEqual(['document_id' => $this->invoice, 'amount' => $amount, 'told_at' => answeredAt($this->company, $question), 'message_id' => $question])
+        ->and($card['payload']['command']['input'])->toEqual(['document_id' => $this->invoice, 'amount' => $hellers, 'told_at' => answeredAt($this->company, $question), 'message_id' => $question])
         ->and(answerPayments($this->company))->toBe([]);
 
     expect(Proposals::answer($this->company, $this->tradesman, $card['id'], ['decision' => 'approve'])->ok())->toBeTrue();
@@ -171,15 +172,26 @@ it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platb
         ->and(CarbonImmutable::parse($payment->told_at)->utc()->toAtomString())->toBe(answeredAt($this->company, $question))
         ->and(CompanyContext::run($this->company->id, fn () => DocumentBilling::outstanding(DocumentDrafts::load($this->company, $this->invoice))))->toBe($outstanding);
 })->with([
-    'celé, otázka nad zakázkou' => [null, 'Doklad tím bude uhrazený.', 0, 'job'],
-    'jen 5 000, otázka nad místností zákazníka' => [500000, 'Zbude zaplatit 7 400 Kč.', 740000, 'room'],
+    'celé, otázka nad zakázkou' => [null, null, 'Doklad tím bude uhrazený.', 0, 'job'],
+    'jen 5 000, otázka nad místností zákazníka' => [5000, 500000, 'Zbude zaplatit 7 400 Kč.', 740000, 'room'],
+    'jen 5 000,50 jako 5000.5 (#2068)' => [5000.5, 500050, 'Zbude zaplatit 7 399,50 Kč.', 739950, 'job'],
 ]);
+
+it('neplatná částka z odpovědi kartu nezaloží a neznamená celý zbytek (#2068)', function (float|int $said) {
+    $question = paymentQuestion($this->company, $this->job);
+    paymentAnswer($this->company, $this->tradesman, $question);
+
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, $said), ReplyTurns::silent()]);
+
+    expect(paymentAnswerResult($model))->toBe([PaymentTarget::INVALID_AMOUNT, true])
+        ->and(paymentAnswerCards($this->company))->toBe([]);
+})->with(['záporná' => [-5000], 'víc než dvě desetinná místa' => [5000.555]]);
 
 it('„poslal 15 000“ při zbytku 12 400: karta nevznikne a výsledek radí zeptat se zpět', function () {
     $question = paymentQuestion($this->company, $this->job);
     paymentAnswer($this->company, $this->tradesman, $question);
 
-    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 1500000), ReplyTurns::silent()]);
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 15000), ReplyTurns::silent()]);
 
     expect(paymentAnswerResult($model))->toBe([sprintf(PaymentTarget::OVERPAID, SpokenAmount::of(PAYMENT_ANSWER_INVOICE)), true])
         ->and(paymentAnswerCards($this->company))->toBe([]);
@@ -212,7 +224,7 @@ it('z téže odpovědi jiná částka, když karta platby už čeká: druhá nev
     $question = paymentQuestion($this->company, $this->job);
     paymentAnswer($this->company, $this->tradesman, $question);
 
-    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 500000), paymentOnAnswer($this->job, $question, 300000, 'call_pay_other'), ReplyTurns::silent()]);
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 5000), paymentOnAnswer($this->job, $question, 3000, 'call_pay_other'), ReplyTurns::silent()]);
 
     expect(paymentAnswerCards($this->company))->toHaveCount(1)
         ->and(paymentAnswerResult($model, 1))->toBe([sprintf(PendingPayments::WAITING_ON_ANSWER, $this->number, SpokenAmount::of(500000)), true]);
@@ -310,10 +322,10 @@ it('karta z myšlení čeká a řemeslník pak v rozhovoru řekne „poslal 5 00
     TradesmanTurns::install();
     $question = paymentQuestion($this->company, $this->job);
     paymentAnswer($this->company, $this->tradesman, $question);
-    paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 500000), ReplyTurns::silent()]);
+    paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 5000), ReplyTurns::silent()]);
     $scene = new Appointments($this->company, $this->tradesman, $this->person, $this->job);
 
-    $model = TradesmanTurns::ask($scene, 'Novák poslal 5 000.', [Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 500000, 'another_instalment' => false], id: 'call_said'), Reply::withText('Platbu už máš ke schválení, je to další splátka?')]);
+    $model = TradesmanTurns::ask($scene, 'Novák poslal 5 000.', [Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 5000, 'another_instalment' => false], id: 'call_said'), Reply::withText('Platbu už máš ke schválení, je to další splátka?')]);
     Turns::drainEvents();
 
     expect(paymentAnswerResult($model))->toBe([sprintf(PendingPayments::ALREADY_PENDING, $this->number, SpokenAmount::of(500000)), true])

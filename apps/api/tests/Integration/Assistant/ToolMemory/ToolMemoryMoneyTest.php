@@ -208,7 +208,7 @@ it('platba po výběru dokladu: record_payment s job_id a číslem dokladu z pam
 
 it('karta platby z dřívější zprávy: blok paměti nese vstup record_payment, ne text karty se zbytkem (#1685)', function () {
     ($this->invoice)(237500);
-    $first = ToolMemories::say($this->scene, 'Horák mi dal tisícovku.', Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false]));
+    $first = ToolMemories::say($this->scene, 'Horák mi dal tisícovku.', Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false]));
     TimeTravel::to($this, '2026-11-23 10:04');
 
     $remembered = null;
@@ -221,6 +221,6 @@ it('karta platby z dřívější zprávy: blok paměti nese vstup record_payment
     $cardId = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [RecordPaymentCommand::NAME])->value('id'));
 
     expect(ReplyTurns::results($first)[0][0])->toContain('Zbude zaplatit 1 375 Kč')
-        ->and($remembered['input'])->toMatchArray(['job_id' => $this->job, 'amount' => 100000])
+        ->and($remembered['input'])->toMatchArray(['job_id' => $this->job, 'amount' => 1000])
         ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER_INPUT_ONLY.' '.sprintf(ToolOutcome::CARD_ID, $cardId));
 });

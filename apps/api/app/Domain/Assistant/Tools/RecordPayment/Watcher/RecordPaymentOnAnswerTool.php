@@ -55,11 +55,6 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
         .'Vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám. Když řemeslník částku neřekl („zaplatil“, „celé“), pošli amount null, to je celý zbytek dokladu; jinak částku jen z jeho odpovědi, nic nedopočítávej. '
         .'Platba se nezapíše hned, řemeslník ji potvrdí sám: neoznamuj mu ji a na platbu se ho znovu neptej. Když platbu zapsat nejde, výsledek řekne proč.';
 
-    private const string SCHEMA = '{"type":"object","properties":{'
-        .'"card_id":{"type":"string","description":"id tvé otázky ze settled_cards, na kterou řemeslník odpověděl."},'
-        .PaymentTarget::JOB_FIELD.','.PaymentTarget::PERSON_FIELD.','.PaymentTarget::DOCUMENT_NUMBER_FIELD.','.PaymentTarget::AMOUNT_FIELD
-        .'},"required":["card_id","job_id","document_number","amount"]}';
-
     public function __construct(private RecordPaymentCommand $command) {}
 
     public function name(): string
@@ -69,7 +64,11 @@ final readonly class RecordPaymentOnAnswerTool implements FollowsTradesmanAnswer
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, self::SCHEMA);
+        // Pole částky skládá {@see PaymentTarget::amountField()} za běhu, proto schéma není konstanta.
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'
+            .'"card_id":{"type":"string","description":"id tvé otázky ze settled_cards, na kterou řemeslník odpověděl."},'
+            .PaymentTarget::JOB_FIELD.','.PaymentTarget::PERSON_FIELD.','.PaymentTarget::DOCUMENT_NUMBER_FIELD.','.PaymentTarget::amountField()
+            .'},"required":["card_id","job_id","document_number","amount"]}');
     }
 
     public function riskType(): string

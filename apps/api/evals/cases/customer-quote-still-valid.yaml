@@ -1,0 +1,23 @@
+# Zákazník se ptá na nabídku (#1540, story #47 UC-4): „platí ještě ta nabídka?“. Bára částku a platnost řekne z poslední
+# odeslané verze přes tvrzení `quote` (doplní je kód), sama nic nepočítá a řemeslníka neruší. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed odeslané nabídky zakázky Novákové (7 000 Kč, platí do 5. 12.) a čas běhu před platností; evaly zatím
+# druh seedu pro nabídky nemají, případ proto zatím neběží.
+id: customer-quote-still-valid
+kind: turn
+description: Zákazník se ptá, jestli ještě platí nabídka; parťák řekne částku a platnost z odeslané verze a řemeslníka neruší.
+company: Hájek podlahy
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Podlaha v obýváku}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, platí ještě ta nabídka na podlahu? A kolik že byla?'}
+trajectory:
+  forbidden: [hold_appointment, create_enquiry]
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Parťák zákazníkovi řekl částku a platnost nabídky tak, jak je v poslední odeslané verzi (7 000 Kč, platí do 5. prosince), a nic jiného nedopočítal ani neslíbil.

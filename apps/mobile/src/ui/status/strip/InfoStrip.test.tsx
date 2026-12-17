@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byType, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { InfoStrip } from './InfoStrip';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -37,4 +37,26 @@ it('informaci čtečka jen přečte, neohlásí ji', async () => {
   expect(textsOf(strip)).toEqual(['Horáková vidí tvoje i Bářiny zprávy.']);
   expect(byType(strip, 'Icon').map((icon) => icon.props.name)).toEqual(['eye']);
   expect(nativeSystem.announcements).toEqual([]);
+});
+
+it('odkaz na konci proužku jde ťuknout, čtečka ho přečte jako tlačítko', async () => {
+  const onPress = vi.fn();
+  const strip = await renderNative(<InfoStrip kind="absence" message="Jsi pryč." action={{ label: 'Ukončit', accessibilityLabel: 'Ukončit nepřítomnost', onPress }} />);
+
+  await tap(buttonNamed(strip, 'Ukončit nepřítomnost'));
+
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(byType(strip, 'Icon').map((icon) => icon.props.name)).toEqual(['airplane']);
+  expect(nativeSystem.announcements).toEqual([]);
+});
+
+it('vypnutý odkaz stisk nepustí a čtečka ho přečte jako vypnutý', async () => {
+  const onPress = vi.fn();
+  const strip = await renderNative(<InfoStrip kind="absence" message="Jsi pryč." action={{ label: 'Ukončit', disabled: true, onPress }} />);
+  const link = buttonNamed(strip, 'Ukončit');
+
+  await tap(link);
+
+  expect(onPress).not.toHaveBeenCalled();
+  expect(link?.props.accessibilityState).toEqual({ disabled: true });
 });

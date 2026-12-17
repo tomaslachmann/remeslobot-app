@@ -15,6 +15,8 @@ import { Aura } from '@/ui/identity/aura/Aura';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '@/ui/theme';
+import { absenceTexts } from './absence/absenceTexts';
+import { useAbsence } from './absence/useAbsence';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
@@ -53,7 +55,7 @@ function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
   const signals = useSignatureSignals(focused);
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
@@ -70,6 +72,8 @@ function Conversation({ userId, companyId }: Props) {
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
   const { shownText, waiting, onChangeText, submit, sendText } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
+  // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
+  const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
@@ -128,7 +132,17 @@ function Conversation({ userId, companyId }: Props) {
           <ConversationHeader
             baraState={rows.some(speaking) ? 'speaking' : quietState}
             action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: openDrawer }}
+            subtitle={absence ? absenceTexts.subtitle(absence) : undefined}
           />
+          {absence ? (
+            <View style={styles.absence}>
+              <InfoStrip
+                kind="absence"
+                message={absenceTexts.strip(absence)}
+                action={{ label: absenceTexts.end, accessibilityLabel: absenceTexts.endLabel, hint: absenceTexts.endHint, disabled: ending, onPress: () => void end() }}
+              />
+            </View>
+          ) : null}
           {pages === null ? (
             <View style={styles.center}>
               {loading ? (
@@ -206,6 +220,7 @@ const styles = StyleSheet.create({
   pinned: { position: 'absolute', top: PIN_INSET, left: spacing.l, right: spacing.l, zIndex: 1 },
   previous: { alignSelf: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   previousLine: { ...typography.callout, ...textColorStyle(colors.text.inkSoft) },
+  absence: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   error: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s },
 });

@@ -4,16 +4,11 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\CardLines\CardLineEditor;
-use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\Predecessors;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
-use LogicException;
 
 /**
  * Čekající karta, jejíž položky řemeslník upravil ({@see CardLineEditor}, #1490), se stáhne s důvodem
@@ -35,12 +30,8 @@ final readonly class ReplaceEditedCard implements Action, Free
     {
         $next = $this->replacement;
         $prior = Predecessors::lock($this->predecessorId, $next, 'Nahraď jen čekající kartu ze stejného subjektu.');
-        $withdrawn = Decisions::withdraw($context, $prior->id, ProposalStatus::Pending, ActorKind::Assistant);
-        // Důvod stažení patří k témuž příkazu: vyřízení karty ho přečte ({@see WithdrawalReasons}). Za koho karta
-        // odešla, říká aktér akce (parťák za uživatele), ne volající.
-        $for = $context->actor->assistsUser() ? (string) $context->actor->id : throw new LogicException('Upravenou kartu stahuje parťák za uživatele.');
-        $withdrawal = [...$this->withdrawal, 'for' => $for];
-        Proposal::query()->whereKey($prior->id)->update(['withdrawal' => json_encode($withdrawal, JSON_THROW_ON_ERROR)]);
+        // Důvod stažení patří k témuž příkazu: vyřízení karty ho přečte ({@see WithdrawalReasons}).
+        $withdrawn = (new WithdrawProposal($prior->id, withdrawal: $this->withdrawal))->handle($context);
 
         return $next === null ? $withdrawn : $next->insert($context, $prior);
     }

@@ -10,12 +10,12 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
- * Upomínka na fakturu jen pro testy dohody „nikdy nezahajuj“ (#260): šablona s tématem peněz, kterou zatím žádná
- * skutečná šablona nemá. Tvrzení nevyžaduje; registruje ji test.
+ * Zahajovaná šablona s tématem peněz jen pro testy dohody „nikdy nezahajuj“ (#260): bez tvrzení, takže test
+ * nepotřebuje vystavenou fakturu jako skutečná připomínka platby (`Documents\Messages\Reminder`, #53). Registruje ji test.
  */
-final readonly class InvoiceReminderTemplate extends MessageTemplate
+final readonly class MoneyTopicTemplate extends MessageTemplate
 {
-    public const string NAME = 'test_invoice_reminder';
+    public const string NAME = 'test_money_topic';
 
     public function name(): string
     {
@@ -23,7 +23,7 @@ final readonly class InvoiceReminderTemplate extends MessageTemplate
     }
 
     /**
-     * Oblast zpráv: testovací upomínka; téma peněz říká `topic()`.
+     * Oblast zpráv jako skutečná připomínka platby; téma peněz říká `topic()`.
      *
      * @return class-string<TemplateArea>
      */

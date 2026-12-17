@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\CustomerCard;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Result;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\InitiatedBy;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Karta se zprávou zákazníkovi z rozhovoru s řemeslníkem: věta, komu zpráva půjde, a výsledek založení pro model. Jedno
+ * místo pro obě cesty, ať karta zní a chová se stejně: znění z věty řemeslníka (`draft_customer_message`, #631) i vlastní
+ * text Báry ke schválení (`write_customer`, #2072).
+ *
+ * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
+ * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
+ * volání modelu ani druhá kontrola není: řemeslník schvaluje přesně to znění. Zpráva je Bářina (obsah {@see OwnTextReply})
+ * s původem `tradesman`: po souhlasu odejde hned, v noci karta nabídne „Ráno v …“. Model dostane výsledek, ne mechaniku:
+ * zpráva čeká na souhlas a nic neodešlo. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
+ *
+ * Bere se z kontejneru až při volání (`TurnTools` žije celý běh workeru).
+ */
+final readonly class CustomerCard
+{
+    /** TODO(#746): nový text pro model bez evalu. */
+    public const string PENDING = 'Zpráva čeká na jeho souhlas, zákazníkovi zatím nic neodešlo. Řekni mu jednou větou, co jsi zákazníkovi připravila a že odejde, až ji potvrdí.';
+
+    /** Začátek výsledku, když karta s vlastním textem nevznikla; za ním je důvod. */
+    public const string NOT_PENDING = 'Zprávu ke schválení se nepodařilo připravit, nic neodešlo';
+
+    /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
+    private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
+
+    /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
+    private const string UNNAMED = 'zákazník';
+
+    public function __construct(private AssistantPersonas $personas, private Proposals $proposals, private Actions $actions) {}
+
+    /**
+     * Věta karty firmy `$companyId`: příjemce z částí `$recipient` (jméno, kontakt; chybějící vynechá, bez žádné
+     * „zákazník“) a za ním `$via`, kudy zpráva půjde, když ji někdo určil.
+     *
+     * @param  list<string|null>  $recipient
+     */
+    public function sentence(string $companyId, array $recipient, ?string $via = null): string
+    {
+        $gender = $this->personas->of($companyId)->gender;
+        $parts = array_filter($recipient, fn (?string $part) => $part !== null);
+
+        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via])));
+    }
+
+    /** Výsledek založení karty `$raised` firmy `$companyId`, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */
+    public function raised(string $companyId, Result $raised, string $ready, string $failed): ToolOutcome
+    {
+        $outcome = ToolOutcome::ofProposal($raised, $ready, $failed);
+
+        return $outcome->proposalId === null ? $outcome : $outcome->touching(...$this->recipient($companyId, $outcome->proposalId));
+    }
+
+    /**
+     * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
+     * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
+     * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty stejně jako u `draft_customer_message`:
+     * text psaný s představením pro ten kanál odejde jím, ne výchozím.
+     *
+     * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
+     */
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic): ToolOutcome
+    {
+        $companyId = $run->turn->companyId;
+        $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->display_name);
+        $wish = app(ChannelWish::class);
+        $deferral = new Deferral(
+            new SubjectRef(RoomSubject::NAME, $room),
+            $this->sentence($companyId, [$name], $wish->words($call)),
+            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call)),
+        );
+
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING, self::NOT_PENDING);
+    }
+
+    /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */
+    public function replayedOwnText(ToolRun $run): ?ToolOutcome
+    {
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+
+        return $raised === null ? null : $this->raised($run->turn->companyId, $raised, self::PENDING, self::NOT_PENDING);
+    }
+
+    /**
+     * Komu karta jde, podle karty samotné: obnovený tah příjemce znovu nehledá.
+     *
+     * @return list<RecordAddress>
+     */
+    private function recipient(string $companyId, string $proposalId): array
+    {
+        return CompanyContext::run($companyId, function () use ($proposalId): array {
+            $card = Proposal::query()->find($proposalId);
+            $customer = $card === null ? null : ($this->proposals->customerRoomsOf([$card])[$card->id]['customer'] ?? null);
+
+            return $customer === null ? [] : PersonTargets::addresses([$customer]);
+        });
+    }
+}

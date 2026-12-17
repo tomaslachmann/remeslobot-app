@@ -76,16 +76,16 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
         'revision_no' => 1,
         'has_unsent_changes' => false,
         'valid_until' => '2026-12-05',
-        'currency' => 'CZK',
-        'payable_hellers' => 700000,
+        'payable' => '7 000 Kč',
         'decline_reason_given' => false,
         'customer_name' => 'Jan Novák',
     ])
         ->and($read['lines'])->toBe([[
-            'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price_hellers' => 35000,
+            'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => '350 Kč',
             'vat_code' => null, 'vat_rate_bp' => 0, 'origin' => 'said',
         ]])
-        ->and($read['totals']['payable'])->toBe(700000);
+        ->and($read['totals'])->toBe(['base' => '7 000 Kč', 'vat' => '0 Kč', 'total' => '7 000 Kč'])
+        ->and($read)->not->toHaveKey('payable_hellers');
 
     $declined = ($this->read)($this->declined);
     expect($declined['state'])->toBe('declined')

@@ -4,7 +4,6 @@ namespace App\Domain\Quotes;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Time\LocalDate;
@@ -120,14 +119,11 @@ final class QuoteRevision extends Model
 
     /**
      * Částka k úhradě ze snímku verze, jak ji čte člověk, s větou o dani („8 470 Kč s DPH“); `null` = verze
-     * částku nemá, nebo o dani nejde říct pravdivou větu ({@see TaxNote::of()}). Sdílí ji parťák i portál.
+     * částku nemá, nebo o dani nejde říct pravdivou větu ({@see SpokenAmount::payable()}). Sdílí ji parťák i portál.
      */
     public function spokenPayable(): ?string
     {
-        $payable = $this->totals['payable'] ?? null;
-        $taxNote = TaxNote::kind($this->totals);
-
-        return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $this->currency).$taxNote->value : null;
+        return SpokenAmount::payable($this->totals, $this->currency);
     }
 
     /** @return list<array<string, mixed>> */

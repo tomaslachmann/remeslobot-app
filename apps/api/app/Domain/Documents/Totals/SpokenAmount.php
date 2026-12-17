@@ -5,6 +5,12 @@ namespace App\Domain\Documents\Totals;
 /**
  * Částka v haléřích, jak ji čte člověk: „8 470 Kč“, „8 470,50 Kč“. Haléře jen když jsou, nic se
  * nezaokrouhluje (zakladatel 10. 11. 2026: „Haléře jen když jsou“).
+ *
+ * Je to jediný tvar, ve kterém částka jde modelu, když ji má říct člověku (složka, záznamy Šuplíku, výsledky
+ * nástrojů): holé haléře model čte jako koruny (#2059, „120 000 Kč“ u faktury na 1 200 Kč). Do nástroje posílá
+ * částku jako číslo v téže jednotce, jak ji tady čte (`App\Domain\Units\Money\MoneyInput`).
+ * TODO(#2067, #2068, #2069): zatím jen ceník; ostatní nástroje mají vstup ještě v haléřích a některé výsledky nástrojů
+ * nesou haléře pod neutrálním jménem (koncept faktury, součty nabídky, `calculate`).
  */
 final class SpokenAmount
 {
@@ -14,6 +20,54 @@ final class SpokenAmount
     public static function of(int $amount, string $currency = 'CZK'): string
     {
         return self::number($amount).' '.(self::SYMBOLS[$currency] ?? $currency);
+    }
+
+    /**
+     * Částka k úhradě ze součtů dokladu nebo verze nabídky (tvar {@see ComputedTotals::toArray()}) s větou o dani
+     * („8 470 Kč s DPH“); `null` = součty částku nemají, nebo o dani nejde říct pravdivou větu ({@see TaxNote::kind()}):
+     * chybějící údaj u peněz se neřekne, stejně jako chybějící částka. Sdílí ji nabídka i doklad.
+     *
+     * @param  array<string, mixed>  $totals
+     */
+    public static function payable(array $totals, string $currency): ?string
+    {
+        $payable = $totals['payable'] ?? null;
+        $taxNote = TaxNote::kind($totals);
+
+        return is_int($payable) && $taxNote !== null ? self::of($payable, $currency).$taxNote->value : null;
+    }
+
+    /**
+     * Pole `payable` pro model z {@see self::payable()}; bez pravdivé věty o dani klíč chybí (ne `null`, to by model
+     * mohl číst jako „nic k úhradě“). Sdílí ho složka i záznamy Šuplíku.
+     *
+     * @param  array<string, mixed>  $totals
+     * @return array{payable?: string}
+     */
+    public static function payableField(array $totals, string $currency): array
+    {
+        $payable = self::payable($totals, $currency);
+
+        return $payable === null ? [] : ['payable' => $payable];
+    }
+
+    /**
+     * Základ, daň a celkem ze součtů (tvar {@see ComputedTotals::toArray()}) ve tvaru k vyslovení, pro detail
+     * nabídky a dobropisu v Šuplíku; co součty nemají jako celé číslo, chybí.
+     *
+     * @param  array<string, mixed>  $totals
+     * @return array<string, string>
+     */
+    public static function totals(array $totals, string $currency): array
+    {
+        $spoken = [];
+        foreach (['base', 'vat', 'total'] as $key) {
+            if (is_int($totals[$key] ?? null)) {
+                $spoken[$key] = self::of($totals[$key], $currency);
+            }
+        }
+
+        return $spoken;
     }
 
     /** Jen číslo: „8 470“, „8 470,50“ (dolní mez rozpětí „7 000–9 100 Kč“). */

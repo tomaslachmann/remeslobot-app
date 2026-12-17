@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 
 /**
  * Zpráva ze šablony z myšlení (karta „navrhni“ u `send_customer_template`, #227): `text` je šablona vykreslená
@@ -43,5 +44,11 @@ final readonly class TemplateReply implements ReplyContent
     public function delivery(ApprovedCommand $command, array $reply): array
     {
         return app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply);
+    }
+
+    /** Šablona z myšlení je zpráva parťáka; čí je, říká původ jako u napsané odpovědi. */
+    public function writtenByTradesman(MessageOrigin $origin): bool
+    {
+        return $origin->writtenByTradesman();
     }
 }

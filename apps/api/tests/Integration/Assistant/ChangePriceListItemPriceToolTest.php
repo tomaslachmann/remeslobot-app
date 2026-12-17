@@ -52,7 +52,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | čekající karta téže položky, jiná cena | nová karta nahradí čekající | beze změny |
  * | čeká karta položky A, pak změna ceny položky B | karta A dál čeká, vznikne karta B | beze změny |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového | beze změny |
- * | zákaznický rozhovor, Hlídač | nástroj nemá (ToolCatalogTest) | nic |
+ * | zákaznický rozhovor | nástroj nemá (ToolCatalogTest) | nic |
+ * | večerní porada Hlídače, opakovaná řečená cena na fakturách (#1224) | karta stejným nástrojem, viz BriefingSaidPriceOfferTest | beze změny |
  */
 
 uses(CleanDatabase::class);

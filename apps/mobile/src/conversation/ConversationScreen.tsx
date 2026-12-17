@@ -73,7 +73,7 @@ function Conversation({ userId, companyId }: Props) {
   const { shownText, waiting, onChangeText, submit, sendText } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
-  const { absence, ending, end } = useAbsence(pages?.[0], sendText, refreshToday);
+  const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],

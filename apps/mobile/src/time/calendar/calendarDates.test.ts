@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, dayBefore, daysApart, daysBetween, daysOfMonth, dayTitle, longDate, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDateOf, spokenDays, spokenRange } from './calendarDates';
+import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, dayBefore, daysApart, daysBetween, daysOfMonth, dayTitle, longDate, mondayIndex, monthShortYear, monthTitle, rangeTitle, shortDateOf, spokenAppointmentRange, spokenDate, spokenDays, spokenRange } from './calendarDates';
 
 it('čas i den čte ze zápisu serveru v pásmu firmy, ne v pásmu telefonu', () => {
   expect(clockOf('2026-11-09T07:05:00+01:00')).toBe('7:05');
@@ -80,5 +80,5 @@ it('den před návratem je poslední den nepřítomnosti, i přes konec měsíce
   expect(dayBefore('2026-11-07').date).toBe('2026-11-06');
   expect(dayBefore('2026-12-01').date).toBe('2026-11-30');
   expect(dayBefore('2027-01-01').date).toBe('2026-12-31');
-  expect(spokenDateOf(dayBefore('2026-11-07'))).toBe('pátku 6. listopadu');
+  expect(shortDateOf(dayBefore('2026-11-07'))).toBe('pátku 6. 11.');
 });

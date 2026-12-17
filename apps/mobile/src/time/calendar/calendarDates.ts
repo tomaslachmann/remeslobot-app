@@ -56,8 +56,10 @@ const dateIn =
 /** Datum slovy pro čtečku („pátek 30. října“). */
 export const spokenDate = dateIn(weekdays);
 
-/** Datum slovy v druhém pádě po „do“ a „od“ („pátku 6. listopadu“). */
-export const spokenDateOf = dateIn(weekdaysOf);
+const spokenDateOf = dateIn(weekdaysOf);
+
+/** Den v druhém pádě a datum číslem po „do“ a „od“ („pátku 6. 11.“), jak je píše návrh. */
+export const shortDateOf = (day: CalendarDay) => `${weekdaysOf[day.weekday]} ${shortDate(day)}`;
 
 /** Rozsah dnů slovy pro čtečku („od pondělí 26. října do neděle 1. listopadu“); jeden den jen jako ten den. */
 export const spokenDays = (from: string, to: string) => (from === to ? spokenDate(calendarDay(from)) : `od ${spokenDateOf(calendarDay(from))} do ${spokenDateOf(calendarDay(to))}`);

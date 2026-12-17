@@ -1,33 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
+import type { ConversationDay } from '@/conversation/conversationSource';
 import { COME_BACK_MESSAGE } from './absenceTexts';
 
 /**
  * Nepřítomnost v rozhovoru (#1608): pruh nahoře, dokud ji server hlásí (`absence` dne z #1607). „Ukončit“
- * pošle Báře větu „Už jsem zpátky“ (stejnou cestou jako lišta, `send`) a nepřítomnost ukončí Bára; do její odpovědi je
- * tlačítko vypnuté, ať neodejde druhá zpráva. Po odpovědi se dnešek načte znovu: ukončená nepřítomnost
- * pruh smaže, neukončená (Bára se třeba doptala) tlačítko zase pustí. Zpráva, která neodešla, tlačítko pustí hned.
+ * pošle Báře větu „Už jsem zpátky“ (stejnou cestou jako lišta, `send`) a nepřítomnost ukončí Bára. Tlačítko je
+ * vypnuté do konce jejího tahu (`endedTurns` z `useConversation`, konec ohlásí `done` i `error`): tah, který běžel už
+ * při klepnutí, se nepočítá. Po konci tahu se dnešek načte znovu: ukončená nepřítomnost pruh smaže, neukončená
+ * (Bára se doptala) tlačítko pustí. Zpráva, která neodešla, tlačítko pustí hned. Zámek je `ref`, ne stav: dvě klepnutí
+ * v jednom snímku pošlou jednu zprávu.
  */
-export function useAbsence(today: ConversationDay | undefined, send: (text: string) => Promise<boolean>, refreshToday: () => Promise<unknown>) {
-  const [waitingFor, setWaitingFor] = useState<number | null>(null);
+export function useAbsence(
+  today: ConversationDay | undefined,
+  turns: { ended: ReadonlySet<string>; live: ReadonlySet<string> },
+  send: (text: string) => Promise<boolean>,
+  refreshToday: () => Promise<unknown>,
+) {
+  // Tahy, které při klepnutí už byly vidět (živé i skončené); `null`: nic se neukončuje.
+  const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
+  const locked = useRef(false);
   const refreshing = useRef(false);
-  const entries: readonly ConversationEntry[] = today?.entries ?? [];
-  const newestAnswer = entries.findLast((entry) => entry.author === 'assistant')?.seq ?? 0;
+  const answered = known !== null && [...turns.ended].some((turn) => !known.has(turn));
 
   useEffect(() => {
-    if (waitingFor === null || newestAnswer <= waitingFor || refreshing.current) return;
+    if (!answered || refreshing.current) return;
     refreshing.current = true;
     void refreshToday().finally(() => {
       refreshing.current = false;
-      setWaitingFor(null);
+      locked.current = false;
+      setKnown(null);
     });
-  }, [newestAnswer, refreshToday, waitingFor]);
+  }, [answered, refreshToday]);
 
   const end = async () => {
-    if (waitingFor !== null) return;
-    setWaitingFor(newestAnswer);
-    if (!(await send(COME_BACK_MESSAGE))) setWaitingFor(null);
+    if (locked.current) return;
+    locked.current = true;
+    setKnown(new Set([...turns.ended, ...turns.live]));
+    if (!(await send(COME_BACK_MESSAGE))) {
+      locked.current = false;
+      setKnown(null);
+    }
   };
 
-  return { absence: today?.absence ?? null, ending: waitingFor !== null, end };
+  return { absence: today?.absence ?? null, ending: known !== null, end };
 }

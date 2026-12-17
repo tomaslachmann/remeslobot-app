@@ -118,9 +118,21 @@ final readonly class ClaimText
             return true;
         }
         // Hodiny z fráze, tedy z vlastního výstupu SpokenTime („8:00 nebo 10:00“), ne z textu Báry.
-        $hours = array_filter(explode(' ', str_replace(',', ' ', $phrase)), fn (string $word): bool => str_contains($word, ':'));
+        $hours = array_filter(explode(' ', str_replace(',', ' ', $phrase)), self::isHour(...));
 
         return $daysOutside === [] && array_filter($hours, fn (string $hour): bool => self::containsWhole($outside, $hour)) !== [];
+    }
+
+    /**
+     * Je slovo fráze hodina ve tvaru {@see SpokenTime} („8:00“): číslice před i za jedinou dvojtečkou, čteno po znacích.
+     * Dvojtečka ve frázi bez času („Na faktuře 2026000001 je: …“, název položky „Materiál: dlažba“) hodina není
+     * (review #2099 3. kola L1).
+     */
+    private static function isHour(string $word): bool
+    {
+        $parts = explode(':', rtrim($word, '.'));
+
+        return count($parts) === 2 && ctype_digit($parts[0]) && ctype_digit($parts[1]);
     }
 
     /** Text bez zástupných míst, malými písmeny. */

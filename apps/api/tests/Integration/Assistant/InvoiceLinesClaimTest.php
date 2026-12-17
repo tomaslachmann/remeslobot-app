@@ -145,6 +145,15 @@ it('název položky s koncem řádku je ve zprávě jeden odstavec jako na tišt
     expect(($this->bodies)($room)[1])->toBe('Dobrý den. Na faktuře 2026000001 je: Pokládka podlahy včetně lišt (1 paušál, 9 930 Kč).');
 });
 
+it('dvojtečka ve větě položek ani v názvu položky není hodina: text s „je:“ kolem místa odejde (review #2099 3. kola L1)', function () {
+    $id = ($this->invoice)([...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'description' => 'Etapa 2: dlažba']]]);
+
+    [, $room] = ($this->ask)('Na faktuře je: {claim:1} Etapa 2: hotová.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    ($this->approve)();
+
+    expect(($this->bodies)($room)[1])->toBe('Na faktuře je: Na faktuře 2026000001 je: Etapa 2: dlažba (1 paušál, 9 930 Kč). Etapa 2: hotová.');
+});
+
 it('dlouhá faktura: ve zprávě prvních 8 položek a dovětek, že další jsou na faktuře, zaokrouhlení hotovosti už ne', function () {
     // Devět položek po 250,25 Kč v hotovosti: celkem 2 252,25 Kč, zaokrouhlení -0,25 Kč by bez všech položek nic nedoplnilo.
     $lines = array_map(fn (int $n) => ['description' => "Položka {$n}", 'quantity' => '2.500', 'unit' => 'square_metre', 'unit_price' => 10010, 'vat_mode' => 'non_payer', 'vat_code' => null], range(1, 9));

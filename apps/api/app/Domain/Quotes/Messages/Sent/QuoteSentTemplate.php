@@ -5,15 +5,12 @@ namespace App\Domain\Quotes\Messages\Sent;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
-use App\Support\Time\LocalDate;
-use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 
 /**
@@ -87,11 +84,10 @@ final readonly class QuoteSentTemplate extends MessageTemplate
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         $claim = $claims->get(QuoteMessageClaim::class);
-        $until = $claim->validUntil;
+        $until = $claim->spokenUntil();
         $url = PortalMessageLink::PLACEHOLDER;
-        $job = $claim->jobTitle === null ? '' : " k zakázce „{$claim->jobTitle->text}“";
-        $quote = 'nabídku'.$job.($claim->payable === null || $claim->tax === null ? '' : ' na '.SpokenAmount::of($claim->payable).$claim->tax->value);
-        $sent = $until === null ? "Posílám vám {$quote}." : "Posílám vám {$quote}, platí do ".SpokenTime::date(LocalDate::fromString($until->format('Y-m-d'))).'.';
+        $quote = $claim->spokenQuote();
+        $sent = $until === null ? "Posílám vám {$quote}." : "Posílám vám {$quote}, platí do {$until}.";
 
         return "{$sent} Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
     }

@@ -76,6 +76,16 @@ abstract readonly class MessageTemplate implements Named
         return $this->area();
     }
 
+    /**
+     * Co zpráva je, pro oznámení řemeslníkovi o šabloně, kterou Bára zahájila sama (#56; zakladatel 17. 12. 2026: „Jméno
+     * a co udělala (Doporučeno)“): krátké pojmenování ve 4. pádě bez rodu („připomenutí nabídky“). Výchozí obecné
+     * „zprávu“; šablona, která chce oznámení věcnější, ho řekne sama.
+     */
+    public function noticeLabel(): string
+    {
+        return 'zprávu';
+    }
+
     /** Šablona mluví za řemeslníka; v režimu „mluvím jen já“ smí jen ta, která předává. */
     public function allowedWhenSilent(): bool
     {

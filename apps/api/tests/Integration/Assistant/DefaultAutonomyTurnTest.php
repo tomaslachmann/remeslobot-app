@@ -254,6 +254,7 @@ function templateAreasBeforeExplicit(): array
         'invoice_reminder' => ['messages', 'money', 'propose', ['execute', 'propose']],
         'quote_sent' => [null, 'money', null, ['execute']],
         'quote_accept_link' => [null, 'money', null, ['execute']],
+        'quote_follow_up' => [null, 'money', null, ['execute']],
         'handover_protocol_sent' => [null, 'messages', null, ['execute']],
         'handoff' => ['messages', 'messages', 'propose', ['execute']],
         'reply_pending' => ['messages', 'messages', 'propose', ['execute']],

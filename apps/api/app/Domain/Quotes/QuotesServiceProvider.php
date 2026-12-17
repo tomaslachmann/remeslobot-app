@@ -18,10 +18,13 @@ use App\Domain\Quotes\Files\Retention\QuotePdfRetention;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkSubject;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
+use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpSubject;
+use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Messages\Sent\QuoteSentSubject;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Pdf\RenderSentQuotes;
+use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -33,8 +36,9 @@ final class QuotesServiceProvider extends ServiceProvider
             QuotePdfRendered::class, QuotePdfRenderFailed::class], EventsServiceProvider::TYPES);
         $this->app->tag([QuotePdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([RenderSentQuotes::class], EventsServiceProvider::CONSUMERS);
-        $this->app->tag([QuoteSentTemplate::class, QuoteAcceptLinkTemplate::class], RoomsServiceProvider::TEMPLATES);
-        $this->app->tag([QuoteSentSubject::class, QuoteAcceptLinkSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        $this->app->tag([QuoteSentTemplate::class, QuoteAcceptLinkTemplate::class, QuoteFollowUpTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([QuoteSentSubject::class, QuoteAcceptLinkSubject::class, QuoteFollowUpSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        $this->app->tag([QuoteStillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);
         $this->app->tag([QuoteSentAttachment::class], RoomsServiceProvider::TEMPLATE_ATTACHMENTS);
         $this->app->tag([DeclineQuotesOfLostJob::class], JobsServiceProvider::STATUS_FOLLOWERS);
     }

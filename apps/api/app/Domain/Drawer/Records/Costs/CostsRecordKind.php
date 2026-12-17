@@ -119,9 +119,9 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             'description' => $cost->description,
             'supplier' => $cost->supplier,
             'purchased_on' => $cost->purchased_on,
-            'total' => self::spoken($cost, $cost->total),
+            'total' => SpokenAmount::inCurrency($cost->total, $cost->currency),
             'currency' => $cost->currency,
-            'vat_amount' => self::spoken($cost, $cost->vat_amount),
+            'vat_amount' => SpokenAmount::inCurrency($cost->vat_amount, $cost->currency),
             'origin' => $cost->origin->value,
             'receipt' => $cost->file_id !== null,
             'cost_state' => self::stateOf($cost),
@@ -270,12 +270,6 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
                 'job' => self::jobAddress($cost),
             ],
         );
-    }
-
-    /** Částka nákladu k vyslovení; bez známé měny jen číslo (jako výsledek `read_receipt`), nejasná `null`. */
-    private static function spoken(Cost $cost, ?int $amount): ?string
-    {
-        return $amount === null ? null : ($cost->currency === null ? SpokenAmount::number($amount) : SpokenAmount::of($amount, $cost->currency));
     }
 
     /** Stav nákladu stejně, jak ho zúží filtr `cost_state` ve {@see filtered()}. */

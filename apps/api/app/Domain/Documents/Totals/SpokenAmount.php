@@ -79,4 +79,13 @@ final class SpokenAmount
 
         return ($amount < 0 ? '-' : '').$crowns.($hellers === 0 ? '' : sprintf(',%02d', $hellers));
     }
+
+    /**
+     * Částka k vyslovení v měně, jak ji známe: bez známé měny jen číslo ({@see self::number()}), aby se nevydávala
+     * za koruny; neznámá částka `null`. Sdílí ji účtenka a náklady.
+     */
+    public static function inCurrency(?int $amount, ?string $currency): ?string
+    {
+        return $amount === null ? null : ($currency === null ? self::number($amount) : self::of($amount, $currency));
+    }
 }

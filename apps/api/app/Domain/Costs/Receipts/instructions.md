@@ -7,6 +7,7 @@ Vrať jen tato pole:
 - `total`: celková zaplacená částka jako číslo, jak je na dokladu, v jeho měně (1 234,50 Kč je 1234.5, 12,99 € je 12.99). Null, když ji nepřečteš jistě.
 - `currency`: měna jako kód ISO 4217 (CZK, EUR). Null, když ji nepoznáš.
 - `vat_amount`: DPH celkem jako číslo, jak je na dokladu, jen když je na dokladu výslovně uvedená. Jinak null. Nic nedopočítávej.
+- U `total` i `vat_amount` oddělovač tisíců (mezeru i tečku) vynech: 12.500 Kč je 12500. Desetinná část je jen to, co je na dokladu haléře nebo centy (12.99 $ je 12.99).
 - `job` a `job_id`: ke které zakázce nákup patří.
   - `job` s `job_id` jedné zakázky z `open_jobs`, jen když je to jasné z kontextu: třeba řemeslník je dnes jen u jedné zakázky, nákup je z doby a místa jejího termínu, nebo doklad zakázku či adresu výslovně uvádí.
   - `overhead` s `job_id` null, když nákup zjevně k žádné zakázce nepatří (palivo do auta firmy, nářadí, telefon).

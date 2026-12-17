@@ -180,6 +180,13 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
     ])->and(($this->read)($this->phone))->toHaveKey('job', null);
 });
 
+it('přečtený náklad s nečitelnou měnou řekne částku jen číslem, ne jako koruny; cizí měna kódem', function () {
+    $unknown = ($this->receipt)('Lidl', '2026-11-15', 123450, null, false, ['currency']);
+
+    expect(($this->read)($unknown))->toMatchArray(['total' => '1 234,50', 'currency' => null, 'unclear' => ['currency']])
+        ->and(($this->read)($this->baumarkt))->toMatchArray(['total' => '40 EUR', 'currency' => 'EUR']);
+});
+
 it('hranice firmy: náklady cizí firmy nejde přečíst, sečíst ani najít', function () {
     $other = Appointments::scene(phone: '602999888');
     $foreign = recordCostOf($other, new RecordCost(CostOrigin::Spoken, null, $other->jobId, null, '2026-11-10', 999900, 'CZK', null, [], 'cesta k Novákovi'));

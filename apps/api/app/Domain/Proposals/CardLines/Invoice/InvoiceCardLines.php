@@ -5,22 +5,18 @@ namespace App\Domain\Proposals\CardLines\Invoice;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
+use App\Domain\Proposals\CardLines\Replacement\CardReplacement;
 use App\Domain\Proposals\CardLines\RevisedCard;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Types\Approval\ApprovalPayload;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Withdrawals\CardEdit\CardEditWithdrawal;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
@@ -30,15 +26,14 @@ use LogicException;
  * zastaralá verze je konflikt, vystavený doklad a neplatná položka nebo sazba odmítnutí akce. Stejné položky nic
  * nezapíšou a karta zůstane.
  *
- * Po zápisu se karta nahradí ({@see ReplaceEditedCard}): čekající karta se stáhne s důvodem „nahrazená úpravou
- * řemeslníka“ ({@see CardEditWithdrawal}, #2055) a nad novou verzí konceptu vznikne nástupce se stejnými platebními
- * podmínkami, výchozím kanálem zákazníka ({@see InvoiceCardInput}) a na stejném subjektu; původní souhlas propadne.
- * Kartu stahuje a zakládá parťák za řemeslníka jako v rozhovoru (stáhnout návrh smí jen parťák). Když koncept teď vystavit nejde (`preview.blockers`), nová karta nevznikne a výsledek nese
+ * Po zápisu se karta nahradí ({@see CardReplacement}, {@see ReplaceEditedCard}): nad novou verzí konceptu vznikne
+ * nástupce se stejnými platebními podmínkami, výchozím kanálem zákazníka ({@see InvoiceCardInput}) a na stejném
+ * subjektu; původní souhlas propadne. Když koncept teď vystavit nejde (`preview.blockers`), nová karta nevznikne a výsledek nese
  * důvody. Karta, kterou řemeslník mezitím vyřídil, vrátí odmítnutí a zápis položek se vrátí s ní (jedna transakce).
  */
 final readonly class InvoiceCardLines implements CardLineEditor
 {
-    public function __construct(private Actions $actions, private IssueInvoiceCommand $command) {}
+    public function __construct(private Actions $actions, private CardReplacement $cards, private IssueInvoiceCommand $command) {}
 
     public function name(): string
     {
@@ -72,34 +67,19 @@ final readonly class InvoiceCardLines implements CardLineEditor
         if (! $revised->ok()) {
             return RevisedCard::failed($action, $revised);
         }
-        // Verze z výsledku zápisu, ne z konceptu: opakování po zásahu mezi pokusy vrátí verzi i kartu téhož pokusu.
-        $version = is_int($revised->data['version'] ?? null) ? $revised->data['version'] : throw new LogicException('Úprava konceptu nevrátila verzi.');
-        $assistant = Actor::assistantFor((string) $tradesman->companyId, (string) $tradesman->id);
+        $version = CardReplacement::version($revised);
         [$method, $dueDays, $account] = InvoiceCardInput::termsOf(data_get($card->payload, 'command.input')) ?? throw new LogicException('Uložená karta faktury nemá platební podmínky.');
         $next = InvoiceCardInput::of($draft->refresh(), $method, $dueDays, $account, InvoiceCardInput::defaultChannel($draft));
         /** @var list<array{code: string, reason: string}> $blockers */
         $blockers = $next['preview']['blockers'] ?? [];
         // Stažení nese důvod: Bára dostane záznam o úpravě v rozhovoru řemeslníka (#2055), nová karta odkaz na starou.
-        $withdrawal = CardEditWithdrawal::of($blockers);
         if ($blockers !== []) {
-            self::assertOk($this->actions->run($assistant, new ReplaceEditedCard($card->id, $withdrawal), "{$idempotencyKey}:withdraws:{$card->id}"));
+            $this->cards->withdraw($tradesman, $card, $blockers, $idempotencyKey);
 
             return RevisedCard::revised($action, $version, null, $blockers);
         }
-        $payload = ApprovalPayload::of((string) $this->command->text($next), new CommandCall(IssueInvoiceCommand::NAME, $next));
-        $raise = new RaiseProposal(ApprovalType::NAME, $card->subject_type, $card->subject_id, $payload, "{$idempotencyKey}:card");
-        $raised = $this->actions->run($assistant, new ReplaceEditedCard($card->id, $withdrawal, $raise), $raise->idempotencyKey);
-        self::assertOk($raised);
-        $proposalId = $raised->data['proposal_id'] ?? null;
+        $proposalId = $this->cards->replace($tradesman, $card, (string) $this->command->text($next), new CommandCall(IssueInvoiceCommand::NAME, $next), $idempotencyKey);
 
-        return RevisedCard::revised($action, $version, is_string($proposalId) ? $proposalId : throw new LogicException('Založení karty nevrátilo její ID.'));
-    }
-
-    /** @throws Rejection neúspěch kroku po zápisu položek, ať se zápis vrátí */
-    private static function assertOk(Result $result): void
-    {
-        if (! $result->ok()) {
-            throw new Rejection($result->rejectionCode($result->outcome->value), (string) $result->reason);
-        }
+        return RevisedCard::revised($action, $version, $proposalId);
     }
 }

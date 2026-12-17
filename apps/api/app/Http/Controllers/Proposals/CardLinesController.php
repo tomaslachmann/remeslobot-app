@@ -16,7 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Úprava položek konceptu přímo z čekající karty (#1490): řemeslník přepíše číslo na kartě a aplikace pošle všechny
+ * Úprava položek konceptu přímo z čekající karty (faktura #1490, nabídka #1536): řemeslník přepíše číslo na kartě a aplikace pošle všechny
  * položky karty. Co karta upravit dovolí, určí modul podle příkazu karty ({@see CardLineEditors}).
  */
 final class CardLinesController extends Controller
@@ -28,8 +28,10 @@ final class CardLinesController extends Controller
      * původní souhlas propadne a aplikace načte novou kartu z výpisu návrhů. Položky beze změny nic nezapíšou a karta
      * zůstane. Zastaralá verze (položky mezitím změnila Bára nebo jiný telefon) je 409: aplikace načte aktuální kartu.
      * Karta, na které položky upravit nejde, je `lines_not_editable`; vyřízená karta `already_decided`; přidaná nebo
-     * odebraná položka `lines_count_changed`; vystavená faktura `document_already_issued`; sazba, kterou firma nesmí
-     * použít, `vat_code_not_applicable` nebo `vat_rate_not_found`; jiné neplatné hodnoty položky kódem úpravy konceptu.
+     * odebraná položka `lines_count_changed`; vystavená faktura `document_already_issued`; přijatá nabídka `quote_closed`;
+     * nabídka, kterou by po úpravě nešlo poslat, kódem odmítnutí karty (např. `quote_validity_lapsed`) a nic se nezapíše;
+     * sazba, kterou firma nesmí použít, `vat_code_not_applicable` nebo `vat_rate_not_found`; jiné neplatné hodnoty
+     * položky kódem úpravy konceptu.
      * Cizí nebo neznámá karta je 404. Opakování se stejným `Idempotency-Key` vrátí tentýž výsledek.
      *
      * @throws Rejection

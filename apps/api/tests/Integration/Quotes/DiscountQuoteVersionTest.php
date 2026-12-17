@@ -257,7 +257,7 @@ it('druhá sleva po odeslané první: verze ze zlevněných cen, starší čekaj
     Rooms::sms($this->company, '+420777123456', 'A nešlo by to ještě levněji?');
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $quote]])]);
     Turns::run($this->company, $this->room);
-    $second = discountVersionProposals($this->company, 'question')->last()->id;
+    $second = discountVersionProposals($this->company, 'question')->firstWhere('status', ProposalStatus::Pending)->id;
     expect(Proposals::load($this->company, $older->id)->status)->toBe(ProposalStatus::Pending);
 
     discountVersionAnswer($this->company, $second, ['option' => 'Po slevě 10 %: 5 985 Kč']);
@@ -269,7 +269,8 @@ it('druhá sleva po odeslané první: verze ze zlevněných cen, starší čekaj
         ->and(array_column(Quotes::lines($this->company, $quote), 'unit_price'))->toBe([29925])
         ->and(Proposals::load($this->company, $older->id)->status)->toBe(ProposalStatus::Withdrawn)
         ->and($cards)->toHaveCount(2)
-        ->and($cards->last()->status)->toBe(ProposalStatus::Pending);
+        // Čas testu stojí, karty mají stejný okamžik vzniku: novou pozná podle ID.
+        ->and($cards->firstWhere('id', '!==', $older->id)?->status)->toBe(ProposalStatus::Pending);
 });
 
 it('přijatá zlevněná nabídka: faktura i další úprava nabídky vezmou snížené ceny', function () {

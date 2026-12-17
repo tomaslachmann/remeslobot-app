@@ -13,8 +13,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * TODO(#2068, #2069): zatím platí pro ceník, fakturu a nabídku; platby a dobropis, výpočet, náklady a diktát mají
  * vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
  *
- * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Nástroje nejsou strict, takže text místo
- * čísla odmítne až tahle třída. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).
+ * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
+ * proti schématu (`ToolInputStep`); tahle třída je druhá pojistka. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).
  */
 final class MoneyInput
 {

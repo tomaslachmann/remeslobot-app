@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Users\Methods\SignInMethods;
+use App\Http\Controllers\AccessGrants\AccessGrantController;
 use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
@@ -79,6 +80,14 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/contacts/key', [ContactController::class, 'key'])->whereUuid('company')->name('contacts.key');
         Route::get('/companies/{company}/contacts', [ContactController::class, 'state'])->whereUuid('company')->name('contacts.state');
         Route::put('/companies/{company}/contacts', [ContactController::class, 'sync'])->whereUuid('company')->middleware('idempotent')->name('contacts.sync');
+        // Přístupy (#77): stav druhů, udělení, „Teď ne“ a odebrání.
+        Route::get('/companies/{company}/access-grants', [AccessGrantController::class, 'index'])->whereUuid('company')->name('companies.access-grants.index');
+        Route::put('/companies/{company}/access-grants/{kind}/grant', [AccessGrantController::class, 'grant'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.access-grants.grant');
+        Route::put('/companies/{company}/access-grants/{kind}/decline', [AccessGrantController::class, 'decline'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.access-grants.decline');
+        Route::delete('/companies/{company}/access-grants/{kind}', [AccessGrantController::class, 'revoke'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.access-grants.revoke');
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
         // Přehled účtu (#1630): tarif, minuty, útrata modelu, stav firmy; jen čtení.
         Route::get('/companies/{company}/account', AccountOverviewController::class)->whereUuid('company')->name('companies.account');

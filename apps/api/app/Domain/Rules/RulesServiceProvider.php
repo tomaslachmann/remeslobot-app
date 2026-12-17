@@ -5,6 +5,8 @@ namespace App\Domain\Rules;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Proposals\Commands\AdoptRuleTemplates\AdoptRuleTemplatesCommand;
+use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -27,7 +29,7 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu a typy událostí. Dohody jsou zároveň
+ * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu, typy událostí a karta šablon oboru. Dohody jsou zároveň
  * oprávnění: povolení oblastí pro bránu (`AreaPermissions`) čte z dohod o samostatnosti (#1446).
  */
 final class RulesServiceProvider extends ServiceProvider
@@ -49,5 +51,7 @@ final class RulesServiceProvider extends ServiceProvider
 
         $this->app->tag([RuleAgreed::class, RuleEnded::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonScopeMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        // Karta výchozích dohod oboru při seznámení (#305).
+        $this->app->tag([AdoptRuleTemplatesCommand::class], ProposalsServiceProvider::COMMANDS);
     }
 }

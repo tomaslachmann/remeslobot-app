@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\ReadTimezoneAndRename;
 use Tests\Support\Actions\SetRawTimezone;
@@ -59,10 +60,11 @@ it('chybějící pásmo je srozumitelná chyba', function () {
     new Company(['timezone' => null]);
 })->throws(InvalidArgumentException::class, 'Časové pásmo chybí.');
 
-// Přečtená hodnota je platné pásmo, jen se zastaralým názvem: zápis ji uloží kanonicky,
-// stejně jako kdyby přišla jako text. Odmítnout ji by nic nechránilo.
+// Přečtená hodnota je platné pásmo, jen s názvem, který není kanonický (alias UTC, který
+// databáze zná): zápis ji uloží kanonicky, stejně jako kdyby přišla jako text. Odmítnout
+// ji by nic nechránilo.
 it('přiřazené pásmo Timezone se vždy uloží kanonicky, i zpět do téže firmy', function () {
-    $id = companyWithStoredTimezone('Europe/Kiev');
+    $id = companyWithStoredTimezone('Etc/UTC');
     $same = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
     $read = $same->timezone;
     $same->timezone = $read;
@@ -70,16 +72,16 @@ it('přiřazené pásmo Timezone se vždy uloží kanonicky, i zpět do téže f
     $other = Companies::create('Novák instalace');
     $other->timezone = $read;
 
-    expect($same->getDirty())->toBe(['timezone' => 'Europe/Kyiv'])
-        ->and($new->getAttributes()['timezone'])->toBe('Europe/Kyiv')
-        ->and($other->getDirty())->toBe(['timezone' => 'Europe/Kyiv']);
+    expect($same->getDirty())->toBe(['timezone' => 'UTC'])
+        ->and($new->getAttributes()['timezone'])->toBe('UTC')
+        ->and($other->getDirty())->toBe(['timezone' => 'UTC']);
 });
 
 it('přečtené pásmo a změna jiného atributu nechá pásmo mimo změny', function () {
-    $id = companyWithStoredTimezone('Europe/Kiev');
+    $id = companyWithStoredTimezone('Etc/UTC');
     $company = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
 
-    expect($company->timezone->name)->toBe('Europe/Kiev');
+    expect($company->timezone->name)->toBe('Etc/UTC');
 
     $company->name = 'Hájek a syn';
 
@@ -99,8 +101,25 @@ it('uložené pásmo se přečte beze změny a model se tím nezmění', functio
     expect($company->timezone->name)->toBe($timezone)
         ->and($company->getDirty())->toBe([]);
 })->with([
-    'zpětně kompatibilní název' => 'Europe/Kiev',
-    'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
+    'kanonický název' => 'Europe/Prague',
+    'alias, který databáze zná' => 'Etc/UTC',
+]);
+
+// Den firmy počítá SQL (`at time zone`) u útraty, událostí, briefingů i dokladů: název,
+// se kterým databáze neumí počítat, nesmí do sloupce ani mimo model (#791).
+it('databáze odmítne pásmo, se kterým neumí počítat', function (string $timezone) {
+    $id = Companies::create('Hájek podlahy')->id;
+
+    expect(fn () => app(Actions::class)->run(Actor::system($id), new SetRawTimezone($timezone)))
+        ->toThrow(QueryException::class, 'companies_timezone_known');
+
+    $stored = CompanyContext::run($id, fn () => DB::table('companies')->where('id', $id)->value('timezone'));
+
+    expect($stored)->toBe('Europe/Prague');
+})->with([
+    'zpětně kompatibilní název, který Postgres v obrazu nezná' => 'Europe/Kiev',
+    'název, který databáze pásem už nezná' => 'Canada/East-Saskatchewan',
+    'neexistující pásmo' => 'Mars/Olympus_Mons',
 ]);
 
 it('uložená zkratka místo pásma je při čtení chyba, ne tichý výpočet bez letního času', function () {
@@ -110,12 +129,12 @@ it('uložená zkratka místo pásma je při čtení chyba, ne tichý výpočet b
 })->throws(UnexpectedValueException::class, 'CET');
 
 it('jiná změna firmy po přečtení pásma ho při uložení nepřepíše', function () {
-    $id = companyWithStoredTimezone('Europe/Kiev');
+    $id = companyWithStoredTimezone('Etc/UTC');
 
     $result = app(Actions::class)->run(Actor::system($id), new ReadTimezoneAndRename('Hájek a syn'));
     $row = CompanyContext::run($id, fn () => DB::table('companies')->where('id', $id)->first(['name', 'timezone']));
 
-    expect($result->data)->toBe(['timezone' => 'Europe/Kiev'])
+    expect($result->data)->toBe(['timezone' => 'Etc/UTC'])
         ->and($row?->name)->toBe('Hájek a syn')
-        ->and($row?->timezone)->toBe('Europe/Kiev');
+        ->and($row?->timezone)->toBe('Etc/UTC');
 });

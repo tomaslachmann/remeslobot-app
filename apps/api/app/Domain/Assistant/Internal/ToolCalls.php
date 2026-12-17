@@ -2,10 +2,10 @@
 
 namespace App\Domain\Assistant\Internal;
 
-use App\Domain\Assistant\Budget\TurnSpendMeter;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\TurnSpendMeter;
 use App\Domain\Assistant\Context\ToolCallTally;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;

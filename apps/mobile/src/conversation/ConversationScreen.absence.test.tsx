@@ -20,7 +20,7 @@ afterEach(unmountAll);
 // Den návratu je den po posledním dnu: návrat v sobotu 7. 11. znamená „pryč do pátku 6. 11.“.
 const away: NonNullable<ConversationDay['absence']> = { id: 'absence-1', first_day: '2026-11-04', return_date: '2026-11-07' };
 const STRIP = 'Jsi pryč do pátku 6. 11.';
-const SAID = 'Už jsem zpátky, ukonči mi nepřítomnost.';
+const SAID = 'Už jsem zpátky';
 
 const END = absenceTexts.endLabel;
 

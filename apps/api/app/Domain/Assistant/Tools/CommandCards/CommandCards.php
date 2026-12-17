@@ -15,6 +15,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\PendingApprovals;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -113,14 +114,7 @@ final readonly class CommandCards
      */
     public static function pending(SubjectRef $subject, string $command, array $inputIn): Collection
     {
-        $query = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', $command);
-        foreach ($inputIn as $field => $values) {
-            $query->whereIn("payload->command->input->{$field}", $values);
-        }
-
-        return $query->orderBy('created_at')->get();
+        return PendingApprovals::ofCommand($subject, $command, $inputIn);
     }
 
     /**

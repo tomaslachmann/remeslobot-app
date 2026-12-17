@@ -117,7 +117,7 @@ it('karta jiné odeslané nabídky téhož zákazníka čekající kartu nenahra
 
 it('úprava nabídky přes draft_quote stáhne zastaralou kartu stažení a nová karta vznikne nad novou verzí', function () {
     ($this->call)(($this->withdraw)());
-    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 30000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $lines = [['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => 'square_metre', 'unit_price' => 300, 'price_list_item_id' => null, 'vat_code' => null]];
 
     [[$edited, $editError]] = ($this->call)([DraftQuoteTool::NAME, ['quote_id' => $this->quote, 'job_id' => null, 'name' => null, 'person_id' => null, 'lines' => $lines, 'valid_days' => null]]);
     $afterEdit = ($this->cards)();

@@ -23,6 +23,7 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -81,8 +82,8 @@ beforeEach(function () {
     BlindFake::knows($this->job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání, test ten krok vynechává');
     BlindFake::knows($this->customer, 'zákazník zakázky z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
     $this->lines = [
-        ['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => null],
-        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1800000, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Dlažba', 'quantity' => '12', 'unit' => 'square_metre', 'unit_price' => 1400, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 18000, 'price_list_item_id' => null, 'vat_code' => null],
     ];
     // Řemeslník napíše větu a Bára zavolá nástroj s každým vstupem; vrátí výsledky nástroje [text, chyba].
     $this->call = function (array ...$inputs): array {
@@ -120,10 +121,23 @@ it('podle jména s jednou otevřenou zakázkou vznikne koncept nabídky; Bára d
 
     expect($error)->toBeFalse()
         ->and($text)->toEndWith(DraftQuoteTool::DRAFTED)
-        ->and([$body['version'], $body['revision_no'], $body['valid_until'], $body['totals']['payable']])->toBe([1, 1, ($this->until)(30), 3480000])
+        ->and([$body['version'], $body['revision_no'], $body['valid_until']])->toBe([1, 1, ($this->until)(30)])
+        ->and($body['totals'])->toBe(['base' => '34 800 Kč', 'vat' => '0 Kč', 'total' => '34 800 Kč'])
         ->and($body['payable_said'])->toStartWith('34 800 Kč')
         ->and(($this->quotes)())->toBe([['job' => $this->job, 'state' => Quote::DRAFT, 'version' => 1, 'revisions' => [[1, false, ($this->until)(30), 3480000]]]])
         ->and($body['quote_id'])->toBe(CompanyContext::run($this->scene->company->id, fn () => Quote::query()->value('id')));
+});
+
+it('cena s haléři jako číslo, jak zní: verze nese haléře přesně; víc desetinných míst se odmítne', function () {
+    $this->lines = [[...$this->lines[0], 'quantity' => '1', 'unit_price' => 1400.5]];
+    [[$text, $error]] = ($this->call)([]);
+
+    expect($error)->toBeFalse()
+        ->and(($this->body)($text)['payable_said'])->toStartWith('1 400,50 Kč')
+        ->and(($this->quotes)()[0]['revisions'][0][3])->toBe(140050);
+
+    $this->lines = [[...$this->lines[0], 'unit_price' => 1400.505]];
+    expect(($this->call)([])[0])->toBe([QuoteJob::NOT_DRAFTED.'Položka 1: '.MoneyInput::INVALID, true]);
 });
 
 it('zákazník se dvěma otevřenými zakázkami: nic se nezapíše, Bára dostane výpis a zeptá se', function () {
@@ -174,7 +188,7 @@ it('zákazník bez otevřené zakázky: nic se nezapíše, Bára řekne, že zak
 it('úprava konceptu přepíše koncept a posune verzi nabídky; bez valid_days platnost zůstane', function () {
     $quote = ($this->drafted)();
 
-    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
 
     expect($error)->toBeFalse()
         ->and(($this->body)($text))->toMatchArray(['quote_id' => $quote, 'version' => 2, 'revision_no' => 1, 'valid_until' => ($this->until)(30)])
@@ -184,7 +198,7 @@ it('úprava konceptu přepíše koncept a posune verzi nabídky; bez valid_days 
 it('další věta bez quote_id zapíše do rozpracovaného konceptu zakázky, druhá nabídka nevznikne', function () {
     $quote = ($this->drafted)();
 
-    [[$text, $error]] = ($this->call)(['lines' => [[...$this->lines[0], 'unit_price' => 130000]]]);
+    [[$text, $error]] = ($this->call)(['lines' => [[...$this->lines[0], 'unit_price' => 1300]]]);
 
     expect($error)->toBeFalse()
         ->and(($this->body)($text))->toMatchArray(['quote_id' => $quote, 'version' => 2, 'revision_no' => 1])
@@ -209,7 +223,7 @@ it('úprava odeslané nabídky je nová verze konceptu; odeslaná zůstane', fun
     $quote = ($this->drafted)();
     expect(Quotes::run($this->scene->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
 
-    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => 14, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'valid_days' => 14, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
 
     expect($error)->toBeFalse()
         ->and(($this->body)($text)['revision_no'])->toBe(2)
@@ -222,7 +236,7 @@ it('úprava přijaté nabídky se odmítne a Bára nabídne novou nabídku', fun
     Quotes::setState($this->scene->company, $quote, Quote::ACCEPTED);
     $before = ($this->quotes)();
 
-    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
+    [[$text, $error]] = ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
 
     expect([$text, $error])->toBe([DraftQuoteTool::CLOSED, true])
         ->and(($this->quotes)())->toBe($before);
@@ -233,7 +247,7 @@ it('věta bez quote_id nesáhne na přijatou nabídku s neodeslanou verzí a zal
     $quote = ($this->drafted)();
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     $sent = Quotes::revision($company, $quote)->id;
-    ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 130000], $this->lines[1]]]);
+    ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
     // Rozpracovaná verze přijetí odeslané nebrání (AcceptQuote); přijme zákazník přes odkaz zakázky.
     $links = app(PortalLinks::class);
     $token = $links->issue(Rules::tradesman($company), $this->job, $this->customer);
@@ -298,7 +312,7 @@ it('neplatná platnost nebo položka: nic se nezapíše, Bára dostane důvod', 
 })->with([
     'nula dní' => [['valid_days' => 0], QuoteValidity::INVALID_DAYS],
     'přes rok' => [['valid_days' => 366], QuoteValidity::INVALID_DAYS],
-    'volná položka bez jednotky' => [['lines' => [['name' => 'Dlažba', 'quantity' => '12', 'unit' => null, 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => null]]], QuoteJob::NOT_DRAFTED.'Položka 1: '],
+    'volná položka bez jednotky' => [['lines' => [['name' => 'Dlažba', 'quantity' => '12', 'unit' => null, 'unit_price' => 1400, 'price_list_item_id' => null, 'vat_code' => null]]], QuoteJob::NOT_DRAFTED.'Položka 1: '],
     'žádná položka' => [['lines' => []], QuoteJob::NOT_DRAFTED.'Pošli aspoň jednu položku.'],
 ]);
 

@@ -10,8 +10,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * (380 Kč = 380, 1 200,50 Kč = 1200.5). Mezi čtením a vstupem tak nic nepřepočítává a o řád se nesplete ani jedním
  * směrem. Kód dál počítá v nejmenší jednotce měny (haléře, centy): převod je jen tady, u vstupu nástroje.
  *
- * TODO(#2067, #2068, #2069): zatím platí jen pro ceník; faktura a nabídka, platby a dobropis, výpočet, náklady a diktát
- * mají vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
+ * TODO(#2068, #2069): zatím platí pro ceník, fakturu a nabídku; platby a dobropis, výpočet, náklady a diktát mají
+ * vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
  *
  * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
  * proti schématu (`ToolInputStep`); tahle třída je druhá pojistka. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).

@@ -38,7 +38,7 @@ use WeakMap;
  * Nabídky čte jen vlastník jako ostatní peníze (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači
  * registr čtení odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákazník šuplík nečte vůbec.
  *
- * TODO(#850): hledání řadí od nejnovější, ne podle shody (stejně jako u faktur).
+ * TODO(#1516): hledání řadí od nejnovější, ne podle shody (stejně jako u faktur).
  * TODO(#1542): důvod odmítnutí je volný text zákazníka a druhy záznamů nemají označení textu od zákazníka, takže
  * detail ho nevrací, jen `decline_reason_given`. TODO(#596): člen s právem na peníze. TODO(#297): nabídku
  * anonymizovaného člověka vyřadit, až bude sloupec.

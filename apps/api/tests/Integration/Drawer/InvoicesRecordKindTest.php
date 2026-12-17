@@ -215,6 +215,13 @@ it('faktura se najde celým číslem dokladu, i číslem, které má faktura jin
         ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000001'), $kinds->query('invoices', ['billing_state' => 'paid']), $this->asOwner))))->toBe([]);
 });
 
+it('číslo nad rozsah pořadí dokladu (telefon, účet, překlep) nic nenajde a hledání nespadne, ani napříč druhy (review #2092 B1)', function () {
+    expect(($this->search)('+420777123456')->count)->toBe(0)
+        ->and(($this->search)('2900123456')->count)->toBe(0)
+        ->and(($this->search)('1234567890123456789012345')->count)->toBe(0)
+        ->and(($this->in)(fn (RecordKinds $kinds) => array_sum(array_map(fn (string $kind): int => $kinds->search(new TextQuery('+420777123456'), $kinds->query($kind), $this->asOwner)->count, $kinds->names()))))->toBe(0);
+});
+
 it('filtruje období vystavení a splatnosti, i v součtu amount_due', function () {
     test()->travelTo(Appointments::at('2026-12-01 10:00'));
     $december = ($this->issue)(DocumentDrafts::create($this->company, job: $this->novak), 50000);
@@ -232,8 +239,9 @@ it('filtruje období vystavení a splatnosti, i v součtu amount_due', function 
         ->and($total(['person_id' => $this->novakPerson, 'due_to' => '2026-11-19']))->toMatchObject(['value' => 257500, 'count' => 2]);
 });
 
-it('faktury se sčítají, proto tah, který je přečetl, jde přes kontrolu částek (#850)', function () {
+it('faktury se sčítají a spolu s náklady, platbami a dobropisy nesou peníze, proto tah, který je přečetl, jde přes kontrolu částek (#850)', function () {
     expect(app(RecordKinds::class)->measured('invoices'))->toBeTrue()
         ->and(app(RecordKinds::class)->measured('people'))->toBeFalse()
-        ->and(app(RecordKinds::class)->measured('neznamy'))->toBeFalse();
+        ->and(app(RecordKinds::class)->measured('neznamy'))->toBeFalse()
+        ->and(array_map(fn (string $kind) => app(RecordKinds::class)->carriesMoney($kind), ['invoices', 'costs', 'payments', 'credit_notes', 'people', 'neznamy']))->toBe([true, true, true, true, false, false]);
 });

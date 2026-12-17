@@ -11,6 +11,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\Payment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
+use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -44,7 +45,7 @@ use WeakMap;
  *
  * @implements RecordKind<Payment>
  */
-final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
+final readonly class PaymentsRecordKind implements CarriesMoney, OwnerOnly, RecordKind
 {
     public const string NAME = 'payments';
 

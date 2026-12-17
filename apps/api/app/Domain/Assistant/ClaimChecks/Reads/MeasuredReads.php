@@ -12,9 +12,10 @@ use Illuminate\Contracts\Container\Container;
 use JsonException;
 
 /**
- * Přečetl tah záznam s penězi (#850, poznámka z review #958)? Záznam druhu, který se sčítá ({@see RecordKinds::measured()},
- * faktura), nese částky, které může Bára zopakovat i bez `get_total`; taková věta jde přes kontrolu částek stejně jako
- * po součtu. Rozhoduje, co v tahu nástroje doopravdy vrátily: adresy záznamů ve výsledcích volání, která v tomto tahu
+ * Přečetl tah záznam s penězi (#850, poznámka z review #958)? Záznam druhu, který nese peníze ({@see RecordKinds::carriesMoney()}:
+ * faktura, náklad, platba, dobropis), nese částky, které může Bára zopakovat i bez `get_total`; taková věta jde přes
+ * kontrolu částek stejně jako po součtu. Tah, který nejde obnovit, kontrolou projde taky: raději kontrola navíc než
+ * bez ní (stejně jako rozhovor, review #2092 L5). Rozhoduje, co v tahu nástroje doopravdy vrátily: adresy záznamů ve výsledcích volání, která v tomto tahu
  * skončila bez chyby ({@see TurnRestore::succeeded()}), ne číslice v textu (ADR 0041). Adresa záznamu je strukturovaný
  * identifikátor `druh/uuid`; jiný text pod klíčem `address` (adresa místa) se přeskočí. Paměť nástrojů z dřívějších
  * tahů tu není: tu hlídá kanál sám (`ToolMemoryBlock`).
@@ -30,9 +31,13 @@ final readonly class MeasuredReads
 
     public function in(AssistantTurn $turn): bool
     {
+        $restore = $this->container->make(TurnRestore::class);
+        if ($restore->prompt($turn) === null) {
+            return true;
+        }
         $kinds = $this->container->make(RecordKinds::class);
-        foreach ($this->container->make(TurnRestore::class)->succeeded($turn) as [, $result]) {
-            if ($this->carriesMeasured($result, $kinds)) {
+        foreach ($restore->succeeded($turn) as [, $result]) {
+            if ($this->carriesMoney($result, $kinds)) {
                 return true;
             }
         }
@@ -40,7 +45,7 @@ final readonly class MeasuredReads
         return false;
     }
 
-    private function carriesMeasured(ToolResult $result, RecordKinds $kinds): bool
+    private function carriesMoney(ToolResult $result, RecordKinds $kinds): bool
     {
         // Za výsledkem nástroje může po prázdném řádku stát, co se Báře vybavilo, a rada jádra (`ToolCalls`); výsledek
         // sám je JSON na jednom řádku.
@@ -52,18 +57,18 @@ final readonly class MeasuredReads
         if (! is_array($decoded)) {
             return false;
         }
-        $measured = false;
-        array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$measured, $kinds): void {
-            $measured = $measured || ($key === self::ADDRESS && is_string($value) && self::measuredAddress($value, $kinds));
+        $money = false;
+        array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$money, $kinds): void {
+            $money = $money || ($key === self::ADDRESS && is_string($value) && self::moneyAddress($value, $kinds));
         });
 
-        return $measured;
+        return $money;
     }
 
-    private static function measuredAddress(string $address, RecordKinds $kinds): bool
+    private static function moneyAddress(string $address, RecordKinds $kinds): bool
     {
         try {
-            return $kinds->measured(RecordAddress::parse($address)->kind);
+            return $kinds->carriesMoney(RecordAddress::parse($address)->kind);
         } catch (Rejection) {
             return false;
         }

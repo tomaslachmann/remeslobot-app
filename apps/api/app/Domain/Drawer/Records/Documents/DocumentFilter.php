@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class DocumentFilter
 {
+    /** Největší pořadí dokladu: sloupec `documents.number` je `integer`. Větší číslo (telefon, účet) doklad být nemůže. */
+    private const int MAX_NUMBER = 2147483647;
+
     /**
      * @param  Builder<Document>  $documents
      * @return Builder<Document>
@@ -53,7 +56,8 @@ final class DocumentFilter
     /**
      * Vystavené doklady, jejichž vytištěné číslo je přesně text ({@see IssuedPayment::numberOf()}). Číslo je strukturovaný
      * identifikátor, ne jazyk; jeho tvar zná jen typ dokladu, proto se načtou jen doklady, jejichž pořadí je číselná
-     * koncovka textu, a celé číslo porovná typ.
+     * koncovka textu, a celé číslo porovná typ. Koncovka nad rozsah sloupce pořadím být nemůže a delší koncovka je
+     * vždy aspoň tak velká, proto tam hledání končí (číslo nad `integer` by shodilo celý dotaz, review #2092 B1).
      *
      * @return list<string>
      */
@@ -62,7 +66,7 @@ final class DocumentFilter
         $suffixes = [];
         for ($length = 1; $length <= strlen($text->text); $length++) {
             $suffix = substr($text->text, -$length);
-            if (! ctype_digit($suffix)) {
+            if (! ctype_digit($suffix) || (int) $suffix > self::MAX_NUMBER) {
                 break;
             }
             $suffixes[] = (int) $suffix;

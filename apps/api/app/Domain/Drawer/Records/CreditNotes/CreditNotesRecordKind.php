@@ -12,6 +12,7 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
+use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -44,7 +45,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @implements RecordKind<Document>
  */
-final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
+final readonly class CreditNotesRecordKind implements CarriesMoney, OwnerOnly, RecordKind
 {
     public const string NAME = 'credit_notes';
 

@@ -26,7 +26,6 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
-use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -210,11 +209,16 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
         if (is_string($state)) {
             $this->billing->onlyIn($records, BillingState::from($state));
         }
-        // Den vystavení i splatnost jsou dny bez času (`Y-m-d`), meze se porovnají jako dny.
-        foreach ([[FilterSchema::FROM, 'issue_date', '>='], [FilterSchema::TO, 'issue_date', '<='], [self::DUE_FROM, 'due_date', '>='], [self::DUE_TO, 'due_date', '<=']] as [$field, $column, $operator]) {
-            $day = $query->filter($field);
-            if (is_string($day)) {
-                $records->where($column, $operator, (string) LocalDate::fromString($day));
+        // Den vystavení i splatnost jsou dny bez času (`Y-m-d`); meze obou období převede sdílené {@see RecordQuery::period()},
+        // `$until` je už začátek dne po konci.
+        $timezone = Company::current()->timezone;
+        foreach ([[FilterSchema::FROM, FilterSchema::TO, 'issue_date'], [self::DUE_FROM, self::DUE_TO, 'due_date']] as [$fromField, $toField, $column]) {
+            [$from, $until] = $query->period($timezone, $fromField, $toField);
+            if ($from !== null) {
+                $records->where($column, '>=', $from->setTimezone($timezone->name)->toDateString());
+            }
+            if ($until !== null) {
+                $records->where($column, '<', $until->setTimezone($timezone->name)->toDateString());
             }
         }
 

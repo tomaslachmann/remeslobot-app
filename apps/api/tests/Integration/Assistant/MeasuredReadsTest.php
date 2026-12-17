@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -8,7 +9,10 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Drawer\Records\Payments\PaymentsRecordKind;
 use App\Domain\Drawer\Searches\DrawerSearchState;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\DrawerTotals;
@@ -17,17 +21,20 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Drawer\SummedRecordKind;
 
 /*
  * Kontrola věty po přečtení záznamu s penězi (#850, poznámka z review #958): tah, který přečetl záznam druhu, který se
- * sčítá (faktura), může částku zopakovat i bez `get_total`; věta proto jde přes kontrolu proti datům stejně jako po
+ * sčítá (faktura), nebo druhu se značkou peněz (platba, dobropis; review #2092 S1), může částku zopakovat i bez `get_total`; věta proto jde přes kontrolu proti datům stejně jako po
  * součtu. Nad testovacím druhem s mírou; že se faktury sčítají, hlídá `InvoicesRecordKindTest`.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | rozhovor: Bára přečte faktury a v odpovědi zopakuje částku | odpověď jde přes kontrolu, oporou je výsledek čtení |
  * | rozhovor: kontrola v částce najde nález | Bára dostane výtku a opravená odpověď odejde |
+ * | rozhovor: Bára přečte platby (nesčítají se, ale nesou peníze) | odpověď jde přes kontrolu |
  * | rozhovor: Bára čte jen lidi | kontrola neběží |
  * | Šuplík: po přečtení faktur závěrečný text místo answer_search | do Šuplíku nejde, řemeslník dostane větu, ať to zkusí jinak |
  * | Šuplík: po přečtení faktur věta přes answer_search jen s lidmi pod ní | jde přes kontrolu |
@@ -98,6 +105,19 @@ it('rozhovor: částku, kterou kontrola nenajde v datech, Bára opraví a řemes
     expect($model->remaining())->toBe(0)
         ->and(measuredReadsChecks($model))->toHaveCount(2)
         ->and(measuredReadsAnswers($scene))->toBe(['Adam ti dluží 12 100 Kč.']);
+});
+
+it('rozhovor: odpověď po přečtení plateb jde přes kontrolu, i když se platby nesčítají (review #2092 S1)', function () {
+    $scene = measuredReadsConversation();
+    $invoice = DocumentDrafts::create($scene->company, job: $scene->jobId);
+    expect(CompanyActions::run($scene->company, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue()
+        ->and(CompanyActions::run($scene->company, new RecordManualPayment($invoice, 100000), actor: Actor::tradesman($scene->company->id, $scene->workerId))->ok())->toBeTrue();
+
+    $model = TradesmanTurns::ask($scene, 'Kolik mi zaplatil Adam?', [measuredReadsList(PaymentsRecordKind::NAME), Reply::withText('Adam ti zaplatil 1 000 Kč.'), ReplyTurns::checkPasses()]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(measuredReadsChecks($model))->toHaveCount(1)
+        ->and(measuredReadsAnswers($scene))->toBe(['Adam ti zaplatil 1 000 Kč.']);
 });
 
 it('rozhovor: tah, který četl jen lidi, kontrolu neplatí', function () {

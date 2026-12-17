@@ -183,6 +183,15 @@ final class RecordKinds extends NamedRegistry
         return ($this->find($kind)?->measures() ?? []) !== [];
     }
 
+    /**
+     * Nesou záznamy druhu `$kind` peníze? Druh, který se sčítá, vždy; jinak druh se značkou {@see CarriesMoney}
+     * (platby, dobropisy). Neznámý druh ne.
+     */
+    public function carriesMoney(string $kind): bool
+    {
+        return $this->measured($kind) || $this->find($kind) instanceof CarriesMoney;
+    }
+
     protected function kind(): string
     {
         return 'Druh záznamu';

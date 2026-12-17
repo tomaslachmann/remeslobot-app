@@ -8,11 +8,13 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\BillingState;
@@ -404,9 +406,10 @@ it('částka jako číslo, jak zní (#2068): na kartě v haléřích; neplatná 
     'celé číslo s nulami 1200.0' => [1200.0, 120000, null],
     'nula' => [0, null, PaymentTarget::NOT_RECORDED.'Zaplacená částka musí být kladná.'],
     'záporná' => [-1200, null, PaymentTarget::INVALID_AMOUNT],
-    'text místo čísla' => ['1200', null, PaymentTarget::INVALID_AMOUNT],
+    // Text a pravdivostní hodnotu zastaví už kontrola schématu v bráně, i ta je chyba, ne celý zbytek.
+    'text místo čísla' => ['1200', null, ToolInputStep::INVALID_INPUT.' /amount: The data (string) must match the type: number, null'],
     'víc než dvě desetinná místa' => [1200.555, null, PaymentTarget::INVALID_AMOUNT],
-    'pravdivostní hodnota' => [true, null, PaymentTarget::INVALID_AMOUNT],
+    'pravdivostní hodnota' => [true, null, ToolInputStep::INVALID_INPUT.' /amount: The data (boolean) must match the type: number, null'],
 ]);
 
 it('bez pole amount se platba nezapíše: chybějící částka není celý zbytek (#2068)', function () {
@@ -416,7 +419,16 @@ it('bez pole amount se platba nezapíše: chybějící částka není celý zbyt
     TradesmanTurns::run($this->scene);
     Turns::drainEvents();
 
-    expect(paymentResult($model))->toBe([PaymentTarget::MISSING_AMOUNT, true])
+    // Volání mimo bránu (pojistka nástroje): bez amount taky rada, ne celý zbytek.
+    $said = (string) Str::uuid7();
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Novák zaplatil.'], entryId: $said);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, $said, 'test-1', CarbonImmutable::now());
+    $call = new ToolCall('call_direct', RecordPaymentTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'another_instalment' => false]));
+    $direct = app(RecordPaymentTool::class)->defer($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId)));
+
+    expect(paymentResult($model))->toBe([ToolInputStep::INVALID_INPUT.' /: The required properties (amount) are missing', true])
+        ->and($direct)->toBeInstanceOf(ToolOutcome::class)
+        ->and([$direct->text, $direct->isError])->toBe([PaymentTarget::INVALID_AMOUNT, true])
         ->and(paymentCards($this->scene))->toBe([]);
 });
 

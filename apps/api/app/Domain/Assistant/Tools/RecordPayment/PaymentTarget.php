@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\RecordPayment;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -48,9 +49,6 @@ final class PaymentTarget
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string INVALID_AMOUNT = self::NOT_RECORDED.MoneyInput::INVALID;
-
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string MISSING_AMOUNT = self::NOT_RECORDED.'chybí amount: pošli částku, jak ji řekl řemeslník, nebo null, když zaplatil celý zbytek dokladu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
@@ -184,14 +182,15 @@ final class PaymentTarget
 
     /**
      * Haléře zaplacené částky; `null` jen výslovně poslané (celý zbytek dokladu). Co nejde převést, nebo chybí, je rada
-     * modelu, nikdy `null`: to by tiše zapsalo celý zbytek (#2068).
+     * modelu, nikdy `null`: to by tiše zapsalo celý zbytek (#2068). Text místo čísla a chybějící pole zastaví už
+     * kontrola schématu v bráně ({@see ToolInputStep}); tady je pojistka pro volání mimo ni.
      *
      * @param  array<string, mixed>  $input
      */
     private static function amount(array $input): int|null|ToolOutcome
     {
         if (! array_key_exists('amount', $input)) {
-            return ToolOutcome::error(self::MISSING_AMOUNT);
+            return ToolOutcome::error(self::INVALID_AMOUNT);
         }
         if ($input['amount'] === null) {
             return null;

@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
@@ -333,19 +334,20 @@ it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: Bára se d
         ->and(($this->credits)())->toBe([]);
 })->with(['nikdo' => [false], 'cizí firma' => [true]]);
 
-it('sleva z položky jako číslo, jak zní (#2068): na kartě v haléřích; neplatná částka kartu ani koncept nezaloží', function (mixed $said, ?int $card, ?string $payable) {
+it('sleva z položky jako číslo, jak zní (#2068): na kartě v haléřích; neplatná částka kartu ani koncept nezaloží', function (mixed $said, ?int $card, ?string $payable, ?string $refusal = null) {
     ($this->issueInvoice)();
 
     [$result] = ($this->call)(['corrections' => [['line' => 1, 'quantity' => null, 'amount' => $said]]]);
     $cards = ($this->cards)();
 
-    expect($result)->toBe($card === null ? [SaidCorrections::INVALID_AMOUNT, true] : [($this->pending)($payable), false])
+    expect($result)->toBe($card === null ? [$refusal, true] : [($this->pending)($payable), false])
         ->and(array_map(fn (array $card) => $card['payload']['command']['input']['corrections'][0]['amount'], $cards))->toBe($card === null ? [] : [$card])
         ->and(($this->credits)())->toBe($card === null ? [] : [Document::DRAFT]);
 })->with([
     '500 Kč jako 500' => [500, 50000, '-500 Kč'],
     '500,50 Kč jako 500.5' => [500.5, 50050, '-500,50 Kč'],
-    'záporná' => [-500, null, null],
-    'text místo čísla' => ['500', null, null],
-    'víc než dvě desetinná místa' => [500.555, null, null],
+    'záporná' => [-500, null, null, SaidCorrections::INVALID_AMOUNT],
+    // Text zastaví už kontrola schématu v bráně, i ta je chyba.
+    'text místo čísla' => ['500', null, null, ToolInputStep::INVALID_INPUT.' /corrections/0/amount: The data (string) must match the type: number, null'],
+    'víc než dvě desetinná místa' => [500.555, null, null, SaidCorrections::INVALID_AMOUNT],
 ]);

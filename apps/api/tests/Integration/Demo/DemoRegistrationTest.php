@@ -127,7 +127,9 @@ it('druhé přihlášení ukázková data nezdvojí ani další den', function (
     $this->travelTo(CarbonImmutable::parse('2026-11-10 08:15', 'UTC'));
     SignIns::phone($this, $this->phone, [])->assertOk();
 
-    expect(DemoCompany::records($account['company']))->toBe($first);
+    // Nové přihlášení je nové zařízení (#515): přibude jen jedno oznámení v rozhovoru (1 vyvolání a 1 událost), ukázková data ne.
+    $second = DemoCompany::records($account['company']);
+    expect($second)->toBe([...$first, 'invocations' => $first['invocations'] + 1, 'events' => $first['events'] + 1]);
 });
 
 it('selhání ukázky shodí celou registraci a nenechá účet napůl', function (string $failing) {

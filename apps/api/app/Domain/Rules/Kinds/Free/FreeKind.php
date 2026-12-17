@@ -3,7 +3,7 @@
 namespace App\Domain\Rules\Kinds\Free;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Kinds\SelfDisables;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
@@ -19,9 +19,9 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * je o něčem jiném. Co si odporuje, posoudí model: ve složce každá nese, od kdy platí, a u rozporu
  * platí novější. Novou větu, která starou na stejném rozsahu mění, navrhne Bára jako její nahrazení
  * (`supersedes` v `propose_rule`, #261); ukončení bez náhrady přinese vypínač v Šuplíku (#295).
- * Bez dohody neplatí nic.
+ * Bez dohody neplatí nic. Jako jediný druh se sama vypne po třech zahozených krocích ({@see SelfDisables}, #1219).
  */
-final readonly class FreeKind implements RuleKind
+final readonly class FreeKind implements SelfDisables
 {
     public const string NAME = 'free';
 

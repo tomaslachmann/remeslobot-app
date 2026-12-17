@@ -201,6 +201,7 @@ return [
         'device.platform' => 'platforma zařízení',
         'platform' => 'platforma',
         'push_token' => 'token pro oznámení',
+        'signed_in_at' => 'čas přihlášení zařízení',
         'signing_public_key' => 'podpisový klíč zařízení',
         'gender' => 'rod',
         'short_name' => 'krátké jméno',

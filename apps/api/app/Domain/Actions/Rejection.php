@@ -12,8 +12,8 @@ use RuntimeException;
  *
  * Text v `reason` ukazuje mobil řemeslníkovi, proto mu tyká, kde ho oslovuje (vize v4: „vyká
  * zákazníkům, tyká Frantovi“, #364); text, který může dostat i zákazník, je neosobní.
- * TODO(#303): jestli se po volbě „Vykej“ v seznámení přepnou i systémové texty, rozhodne
- * zakladatel; do té doby tykají vždy.
+ * Po „vykej mi“ (#1646) vyká jen parťák: systémové texty tykají dál a oslovení člena je nemění
+ * (rozhodnutí orchestrátora 25. 11. 2026).
  */
 class Rejection extends RuntimeException
 {

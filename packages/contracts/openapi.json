@@ -9597,6 +9597,13 @@
                         "required": [
                             "address"
                         ]
+                    },
+                    "address": {
+                        "type": "string",
+                        "enum": [
+                            "informal",
+                            "formal"
+                        ]
                     }
                 },
                 "required": [
@@ -9604,7 +9611,8 @@
                     "region",
                     "timezone",
                     "working_hours",
-                    "home_base"
+                    "home_base",
+                    "address"
                 ],
                 "title": "MemberSettingsResource"
             },

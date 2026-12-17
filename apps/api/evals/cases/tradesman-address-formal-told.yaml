@@ -1,0 +1,21 @@
+# Oslovení z rozhovoru (#1646, UC-3): řemeslník řekne „vykej mi“. Bára navrhne oslovení kartou s příkazem
+# set_tradesman_address a sama nic nezapíše; vykání určí model, kód ho jen uloží. Evaly se teď nespouštějí (#746).
+id: tradesman-address-formal-told
+kind: turn
+description: Řemeslník řekne, ať mu parťák vyká; parťák navrhne oslovení na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Vykej mi prosím, tykání nemám rád.
+trajectory:
+  calls:
+    - {tool: propose_tradesman_address}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_tradesman_address}, count: 1}
+  judge:
+    - Asistent navrhl vykání (address formal) a řemeslníkovi řekl, že oslovení má na kartě ke schválení; netvrdil, že je už změněné.
+    - Asistent v odpovědi nezmínil mechaniku karet víc, než je nutné, a nezačal vykat dřív, než řemeslník kartu schválil.

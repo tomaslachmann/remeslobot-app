@@ -1,11 +1,13 @@
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { COMPANY, open, page, requests, settle } from '@/testSupport/conversationScreen';
+import { COMPANY, entry, open, page, requests, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import type { TestInstance } from 'test-renderer';
 import { documentPdfTexts } from '@/documents/pdf/documentPdfTexts';
-import { faceOf } from './proposals/conversationProposals';
-import type { OpenProposal, ProposalApproval } from './proposals/proposalModule';
+import type { ConversationDay } from './conversationSource';
+import type { OpenProposal } from './proposals/proposalModule';
 import { invoiceProposal } from './proposals/stories/proposalSamples';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -16,8 +18,10 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 /*
- * PDF vystaveného dokladu z karty v rozhovoru (#1508): po schválení karty, která doklad vystaví (faktura, dobropis),
- * je pod stopou „Otevřít PDF“ toho dokladu. Odmítnutí nic nevystaví a PDF nenabídne; karta bez dokladu taky ne.
+ * PDF vystaveného dokladu z rozhovoru (#1508). Co karta opravdu vystavila, říká den (`decided_proposals`: `document_id`
+ * jen u provedeného schválení vystavení). Po schválení s podpisem je „Otevřít PDF“ pod stopou, až den potvrdí provedení;
+ * neprovedené (`failed`) ani odmítnuté nic nenabídne. Po restartu, po schválení větou nebo na druhém telefonu, kdy
+ * rozhovor kartu nemá, stojí „Otevřít PDF“ na místě karty.
  */
 
 beforeEach(() => resetNativeSystem());
@@ -27,108 +31,122 @@ const OPEN = documentPdfTexts.open;
 const INVOICE = '0193a3c4-0000-7000-8000-000000000001';
 const CREDIT_NOTE = '0193a3c4-0000-7000-8000-0000000000c1';
 const pdfPath = (document: string) => `/companies/${COMPANY}/documents/${document}/pdf`;
+const invoice: OpenProposal = invoiceProposal();
 
-/** Karta faktury bez podpisu zařízení, ať jde schválit jedním ťuknutím; podpis se tu nezkouší. */
-const invoice: OpenProposal = { ...invoiceProposal(), requires_signature: false };
+type Decided = ConversationDay['decided_proposals'][number];
+const decided = (proposalId: string, outcome: Decided['outcome'], documentId: string | null, answer: Decided['answer'] = { decision: 'approve' }): Decided => ({
+  proposal_id: proposalId,
+  answer,
+  answered_via: 'card',
+  outcome,
+  document_id: documentId,
+});
 
-const creditNote: OpenProposal = {
-  ...invoice,
-  id: 'p-credit-note',
-  payload: { text: 'Vystavit dobropis na 2 000 Kč (Jan Novák)?', command: { type: 'issue_credit_note', input: { document_id: CREDIT_NOTE, expected_version: 1 } } },
-};
+type Reply = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
+const pdf: Reply = { status: 200, text: '%PDF-1.7', headers: { 'Content-Disposition': 'inline; filename=2026000007.pdf' } };
+const signer = { supported: true, publicKey: async () => 'cHVibGlj', sign: async () => 'c2lnbmF0dXJl' };
 
-const reply: OpenProposal = {
-  ...invoice,
-  id: 'p-reply',
-  payload: { text: 'Poslat Novákovi odpověď?', command: { type: 'customer_reply', input: { reply: { text: 'Dobrý den, přijedu ve středu.', claims: [] } } } },
-};
+/**
+ * Rozhovor s kartou faktury (podpis vždy, jako ze serveru). Dokud neodpoví, den o ní nic neví; po odpovědi den nese
+ * `after` (jak provedení dopadlo).
+ */
+async function withInvoiceCard(after: Decided) {
+  const world = { answered: false, after };
+  const opened = await open(
+    (request: Recorded) => {
+      if (request.method === 'POST') {
+        world.answered = true;
 
-type Answer = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
+        return { status: 200, body: { proposal_id: invoice.id, status: 'answered' } };
+      }
+      if (request.method === 'PUT' && request.path.startsWith('/devices/')) return { status: 200, body: { id: 'device-1' } };
+      if (request.path.endsWith('/pdf')) return pdf;
 
-async function conversation(card: OpenProposal, pdf: (request: Recorded) => Answer = () => ({ status: 404, body: { message: 'Not found.' } })) {
-  return open(
-    (request) => {
-      if (request.method === 'POST') return { status: 200, body: {} };
-      if (request.path.endsWith('/pdf')) return pdf(request);
-
-      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null }) };
+      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null, decided_proposals: world.answered ? [world.after] : [] }) };
     },
-    () => ({ status: 200, body: { proposals: [card] } }),
+    () => ({ status: 200, body: { proposals: world.answered ? [] : [invoice] } }),
   );
+  opened.signing.current = signer;
+
+  return { ...opened, executed: (next: Decided) => (world.after = next) };
 }
 
-it('karta faktury před schválením PDF nenabízí; po schválení je pod stopou a otevře PDF vystavené faktury', async () => {
-  const { screen, server, pdfs } = await conversation(invoice, () => ({ status: 200, text: '%PDF-1.7', headers: { 'Content-Disposition': 'inline; filename=2026000007.pdf' } }));
+const press = async (screen: TestInstance, label: string) => {
+  await tap(byType(screen, 'Pressable').find((node) => node.props.accessibilityLabel === label) ?? buttonNamed(screen, label));
+  await settle();
+};
+
+it('schválení faktury s podpisem: PDF až po provedení, pod stopou, a otevře vystavenou fakturu', async () => {
+  const { screen, server, pdfs } = await withInvoiceCard(decided(invoice.id, 'approved', INVOICE));
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
 
-  await tap(buttonNamed(screen, 'Schválit'));
-  await settle();
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
 
-  await tap(buttonNamed(screen, OPEN));
-  await settle();
+  await press(screen, OPEN);
 
   expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(1);
   expect(pdfs.shown.map(({ fileName }) => fileName)).toEqual(['2026000007.pdf']);
 });
 
-it('PDF se po vystavení ještě připravuje (404): pod stopou věta bez chyby', async () => {
-  const { screen } = await conversation(invoice);
+it('schválení, které server neprovedl (failed): stopa zůstane, PDF se nenabídne', async () => {
+  const { screen } = await withInvoiceCard(decided(invoice.id, 'failed', null));
 
-  await tap(buttonNamed(screen, 'Schválit'));
-  await settle();
-  await tap(buttonNamed(screen, OPEN));
-  await settle();
-
-  expect(textsOf(screen)).toContain(documentPdfTexts.preparing);
-});
-
-it('dobropis: po schválení otevře PDF dobropisu, ne faktury, ke které patří', async () => {
-  const { screen, server } = await conversation(creditNote);
-
-  await tap(buttonNamed(screen, 'Schválit'));
-  await settle();
-  await tap(buttonNamed(screen, OPEN));
-  await settle();
-
-  expect(requests(server, 'GET', '/companies/').filter(({ path }) => path.endsWith('/pdf')).map(({ path }) => path)).toEqual([pdfPath(CREDIT_NOTE)]);
-});
-
-it('odmítnutí karty faktury nic nevystaví a PDF nenabídne', async () => {
-  const { screen } = await conversation(invoice);
-
-  await tap(buttonNamed(screen, 'Ještě ne.'));
-  await settle();
-
-  expect(textsOf(screen)).toContain('Tvoje odpověď: Ještě ne.');
-  expect(buttonNamed(screen, OPEN)).toBeUndefined();
-});
-
-it('schválení karty, která doklad nevystavuje, PDF nenabídne', async () => {
-  const { screen } = await conversation(reply);
-
-  await tap(buttonNamed(screen, 'Schválit'));
-  await settle();
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
 
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
 });
 
-it('neúspěšné schválení (odmítnutí serveru) PDF nenabídne', async () => {
-  const { screen } = await open(
-    (request) => (request.method === 'POST' ? { status: 422, body: { code: 'document_incomplete', message: 'Fakturu teď vystavit nejde.' } } : { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null }) }),
-    () => ({ status: 200, body: { proposals: [invoice] } }),
-  );
+it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl', async () => {
+  const { screen, client, executed } = await withInvoiceCard(decided(invoice.id, null, null));
 
-  await tap(buttonNamed(screen, 'Schválit'));
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+
+  // Exekutor fakturu vystavil; den se přečte znovu s další obnovou výpisu karet.
+  executed(decided(invoice.id, 'approved', INVOICE));
+  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
   await settle();
 
-  expect(textsOf(screen)).toContain('Fakturu teď vystavit nejde.');
+  expect(buttonNamed(screen, OPEN)).toBeDefined();
+});
+
+it('odmítnutí nic nevystaví a PDF nenabídne', async () => {
+  const { screen } = await withInvoiceCard(decided(invoice.id, 'declined', null, { decision: 'decline' }));
+
+  await press(screen, 'Ještě ne.');
+
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Ještě ne.');
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
 });
 
-it('schválení s podpisem zařízení nese doklad stejně: list podpisu vybere tutéž volbu', () => {
-  const approval = faceOf(invoiceProposal())?.approval as ProposalApproval | undefined;
+/** Rozhovor bez karty (restart, druhý telefon, schváleno větou): na místě karty je jen záznam a den nese `decisions`. */
+async function withoutCard(decisions: Decided[]) {
+  const place = { ...entry(2, 'assistant', null), proposal_id: 'p-credit-note' };
 
-  expect(approval).toMatchObject({ signed: true, document: INVOICE });
+  return open((request) => {
+    if (request.path.endsWith('/pdf')) return { status: 404, body: { message: 'Not found.' } };
+
+    return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([entry(1, 'tradesman', 'Vystav Novákovi dobropis.'), place], { changes: null, decided_proposals: decisions }) };
+  });
+}
+
+it('po restartu nebo na druhém telefonu je „Otevřít PDF“ na místě karty dobropisu a otevře dobropis', async () => {
+  const { screen, server } = await withoutCard([{ ...decided('p-credit-note', 'approved', CREDIT_NOTE), answered_via: 'conversation' }]);
+
+  await press(screen, OPEN);
+
+  expect(requests(server, 'GET', pdfPath(CREDIT_NOTE))).toHaveLength(1);
+  expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(0);
+  expect(textsOf(screen)).toContain(documentPdfTexts.preparing);
+});
+
+it('karta bez vystaveného dokladu (neprovedená, jiný příkaz) na svém místě nic nenechá', async () => {
+  const { screen } = await withoutCard([decided('p-credit-note', 'failed', null)]);
+
+  expect(buttonNamed(screen, OPEN)).toBeUndefined();
 });

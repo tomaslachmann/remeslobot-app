@@ -11,6 +11,7 @@ import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
 import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
+import { issuedDocumentRow, issuedDocumentsOf, type IssuedDocumentRow } from '@/conversation/proposals/issued/issuedDocuments';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
@@ -22,6 +23,7 @@ import type { ReaderGender } from '@/session/useReaderGender';
 import { AssistantRow } from './assistant/AssistantRow';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
+import { sentencesBeforeBlocks } from './sentencesBeforeBlocks';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
 export type RowBase = {
@@ -58,7 +60,7 @@ export type ProposalRow = RowBase & { readonly view: 'proposal'; readonly propos
 /** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
 export type CardRow = BlockRow | ProposalRow;
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow | SupersededTraceRow;
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow | SupersededTraceRow | IssuedDocumentRow;
 
 /** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
 const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
@@ -90,6 +92,8 @@ export type RowActions = {
   readonly cardLinks: CardLinks;
   /** Rychlé odpovědi pod větou Báry (#1817): `pending` je odpověď, která právě odchází (nabídka je skrytá). */
   readonly quickReplies: QuickReplyActions;
+  /** „Otevřít PDF“ dokladu, který karta vystavila (#1508); `null`, když žádný nevystavila. */
+  readonly issuedPdf: (proposalId: string) => ReactElement | null;
 };
 
 /** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
@@ -116,7 +120,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} arriving={fresh} />
   ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks }) => (
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
     <ProposalCard
       proposal={proposal}
       state={proposals.stateOf(proposal.id)}
@@ -128,9 +132,11 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       reader={reader}
       reply={replyAttachment(proposal)}
       cardLinks={cardLinks}
+      issuedPdf={issuedPdf(proposal.id)}
     />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
+  issuedDocument: ({ proposalId }, _speaking, { issuedPdf }) => issuedPdf(proposalId) ?? <></>,
 };
 
 /** Řádek pohledem z registru `rowViews`. */
@@ -142,27 +148,6 @@ export function renderRow<View extends ConversationRow['view']>(
   const view: RowView<View> = rowViews[row.view];
 
   return view(row, speaking, actions);
-}
-
-/**
- * Záznamy dne v pořadí na obrazovce. Server ukládá blok dřív než větu (nástroj běží před koncem
- * tahu), ale Bára nejdřív mluví a kartu podá pod větou: blok jde za poslední větu svého tahu.
- */
-function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly ConversationEntry[] {
-  const lastSentence = new Map<string, number>();
-  entries.forEach((entry, index) => {
-    if (entry.turn_id !== null && entry.author === 'assistant' && entry.text !== null) lastSentence.set(entry.turn_id, index);
-  });
-  const placeOf = (entry: ConversationEntry, index: number) => {
-    const sentence = entry.turn_id === null || entry.text !== null ? undefined : lastSentence.get(entry.turn_id);
-
-    return sentence !== undefined && sentence > index ? sentence + 0.5 : index;
-  };
-
-  return entries
-    .map((entry, index) => ({ entry, place: placeOf(entry, index) }))
-    .sort((a, b) => a.place - b.place)
-    .map(({ entry }) => entry);
 }
 
 /**
@@ -181,7 +166,8 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * nemá, podle času. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
  * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla ve streamu a které neskončily, po výpadku
  * i ty, jejichž konci nejde věřit. Nahrazená otázka dne má stopu podle času nahrazení, ve dni, kam ji
- * zařadil server; otázka s kartou (i složenou do stopy) druhou nemá.
+ * zařadil server; otázka s kartou (i složenou do stopy) druhou nemá. Záznam karty, která vystavila doklad a kterou
+ * rozhovor nemá, dá „Otevřít PDF“ (#1508).
  */
 export function conversationRows(
   pages: readonly ConversationDay[],
@@ -232,6 +218,7 @@ export function conversationRows(
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
   // Kopie: `entryRows` z `shown` vyřazuje návrhy, které našly svůj záznam.
   const onCards = new Set(shown.keys());
+  const issued = issuedDocumentsOf(pages);
   const proposalRowOf = (proposal: OpenProposal, turnId: string | null, seq?: number): ProposalRow => ({
     key: proposalRowKey(proposal.id),
     view: 'proposal',
@@ -254,6 +241,9 @@ export function conversationRows(
 
       return [proposalRowOf(proposal, entry.turn_id, entry.seq)];
     }
+
+    // Karta, která doklad vystavila a v rozhovoru už není (restart, druhý telefon), nechá na svém místě PDF (#1508).
+    if (entry.proposal_id !== null && !onCards.has(entry.proposal_id) && issued.has(entry.proposal_id)) return [issuedDocumentRow(entry, entry.proposal_id)];
 
     return entry.block !== null && isKnownBlock(entry.block) ? [blockRowOf(entry, entry.block, today)] : [];
   };

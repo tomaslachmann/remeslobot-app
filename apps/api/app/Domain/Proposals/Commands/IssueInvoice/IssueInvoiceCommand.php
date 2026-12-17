@@ -20,6 +20,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
+use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -58,7 +59,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'issue_invoice';
 
@@ -153,6 +154,14 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
 
         return $issued.$this->message->note($invoice, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
+    }
+
+    /** Vystavený doklad je koncept ze vstupu karty (#1508). */
+    public function issuedDocument(array $input): ?string
+    {
+        $id = $input['document_id'] ?? null;
+
+        return is_string($id) && $id !== '' ? strtolower($id) : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void

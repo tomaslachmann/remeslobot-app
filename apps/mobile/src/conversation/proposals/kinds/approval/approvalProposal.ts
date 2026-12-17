@@ -3,7 +3,7 @@ import { proposalPerson, type ProposalPerson } from '@/conversation/proposals/cu
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { appointmentFace } from './appointment/appointmentFace';
-import { issuedDocument, type CommandFace } from './commandFace';
+import type { CommandFace } from './commandFace';
 import { documentFace } from './document/documentFace';
 import { invoiceFace } from './invoice/invoiceFace';
 
@@ -22,7 +22,6 @@ const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPer
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', invoiceFace],
-  ['issue_credit_note', issuedDocument],
   ['chain', appointmentFace],
   ['send_quote', (input) => documentFace(input, proposalTexts.quote)],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
@@ -60,12 +59,11 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
  * Karta termínu od řemeslníka (nabídka, přesun, zrušení: řetěz `chain`) ukáže komu, čas a znění zprávy (#1600).
- * Karta, jejíž schválení vystaví doklad (faktura, dobropis), nese jeho ID ve schválení (`document`, #1508): po schválení jde ze stopy otevřít PDF.
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false, document } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal)) ?? {};
+  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal)) ?? {};
   const sentence = text ?? ownSentence;
   if (sentence === undefined) return null;
   const { approval, replies } = choicesFrom(
@@ -85,7 +83,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
         ...card,
       },
     },
-    ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }), ...(document === undefined ? {} : { document }) } } : {}),
+    ...(approval ? { approval: { ...(signed ? signedApproval(approval) : approval), ...(unavailable === undefined ? {} : { unavailable }) } } : {}),
     ...(toCustomer ? { toCustomer } : {}),
     replies,
   };

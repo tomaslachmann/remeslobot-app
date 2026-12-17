@@ -1,4 +1,4 @@
-import { useContext, useMemo, type ComponentRef, type Ref } from 'react';
+import { useMemo, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
@@ -17,7 +17,6 @@ import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
 import { approvalProposal } from './kinds/approval/approvalProposal';
-import { IssuedDocumentPdf, type IssuedDocument } from './issued/issuedDocumentPdf';
 import { CardLinesContext, type CardLine } from './lines/cardLines';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
@@ -97,8 +96,6 @@ export type ProposalState = {
   readonly failure: string | null;
   /** Návrh je vyřízený: věta, která po něm v rozhovoru zůstane. */
   readonly outcome: string | null;
-  /** Doklad, který vyřízení vystavilo (#1508): pod stopou jde otevřít jeho PDF. */
-  readonly issued?: IssuedDocument;
 };
 
 /** Prvek karty, na který může přejít čtečka. */
@@ -122,6 +119,8 @@ type Props = {
   readonly reply?: CardReplyAttachment | undefined;
   /** Karty v rozhovoru, na které návrh odkazuje (#1726). Bez něj se odkazy neukážou. */
   readonly cardLinks?: CardLinks | undefined;
+  /** „Otevřít PDF“ dokladu, který vyřízená karta vystavila (#1508): stojí pod stopou. */
+  readonly issuedPdf?: ReactNode;
 };
 
 /** Odkazy na jiné karty v rozhovoru: je karta v načteném rozhovoru, a posun k ní. */
@@ -132,7 +131,9 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
- * Vyřízený návrh se složí do stopy; vystavil-li doklad, je pod stopou „Otevřít PDF“ (#1508). Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
+ * Vyřízený návrh se složí do stopy.
+ * Pod stopou karty, která vystavila doklad, je „Otevřít PDF“ (`issuedPdf`, #1508).
+ * Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
  * sám (#804). Nic neposílá, jen přejde na obrazovku, takže nečeká na signál ani na rozběhlou odpověď
  * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
@@ -153,10 +154,9 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
-  const IssuedPdf = useContext(IssuedDocumentPdf);
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
@@ -165,7 +165,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
     return (
       <View style={styles.proposal}>
         <Widget kind="trace" content={{ text: state.outcome }} />
-        {state.issued && IssuedPdf ? <IssuedPdf {...state.issued} /> : null}
+        {issuedPdf}
       </View>
     );
   if (face === null) return null;

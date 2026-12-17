@@ -1,4 +1,3 @@
-import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 
 /**
@@ -13,12 +12,4 @@ export type CommandFace = {
   readonly unavailable?: string;
   /** Schválení pošle zákazníkovi zprávu řemeslníkovým jménem (#1038): karta pak u zákazníka se zákazem kontaktu upozorní. */
   readonly toCustomer?: boolean;
-  /** Doklad, který schválení vystaví (#1508): po schválení jde z karty otevřít jeho PDF. */
-  readonly document?: string;
 };
-
-/**
- * Doklad, který příkaz vystaví: koncept `document_id` se vystavením nemění na jiný záznam, takže je to i ID vystaveného
- * dokladu (faktura i dobropis). Bez čitelného ID karta PDF nenabídne.
- */
-export const issuedDocument = ({ document_id: id }: ProposalAnswer): Pick<CommandFace, 'document'> => (typeof id === 'string' && id !== '' ? { document: id } : {});

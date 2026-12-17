@@ -19,7 +19,7 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
-import { IssuedDocumentPdf } from './proposals/issued/issuedDocumentPdf';
+import { issuedDocumentsOf } from './proposals/issued/issuedDocuments';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
 import { SignatureSheet } from './proposals/signature/SignatureSheet';
@@ -92,6 +92,13 @@ function Conversation({ userId, companyId }: Props) {
     has: (proposalId: string) => rows.some(({ key }) => key === proposalRowKey(proposalId)),
     open: (proposalId: string) => pinned.goToRow(proposalRowKey(proposalId)),
   };
+  // Doklady, které karty načtených dnů vystavily (#1508): pod stopou karty nebo na jejím místě „Otevřít PDF“.
+  const issued = useMemo(() => issuedDocumentsOf(pages ?? []), [pages]);
+  const issuedPdf = (proposalId: string) => {
+    const documentId = issued.get(proposalId);
+
+    return documentId === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={documentId} />;
+  };
   const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
@@ -137,33 +144,31 @@ function Conversation({ userId, companyId }: Props) {
                   <PinnedCard message={pinned.message} hint={conversationTexts.pinnedCard.hint} onPress={pinned.goToCard} />
                 </View>
               ) : null}
-              <IssuedDocumentPdf.Provider value={OpenDocumentPdf}>
-                <FlatList
-                  {...startAtNewest}
-                  onScrollBeginDrag={() => {
-                    startAtNewest.onScrollBeginDrag();
-                    pinned.stopGoingToCard();
-                  }}
-                  style={[styles.fill, startAtNewest.style]}
-                  data={rows}
-                  keyExtractor={(row) => row.key}
-                  renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies })}
-                  extraData={quickReplies.busy}
-                  ListHeaderComponent={
-                    previous ? (
-                      <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
-                        <Text style={styles.previousLine}>{previous.line}</Text>
-                      </Pressable>
-                    ) : undefined
-                  }
-                  contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
-                  keyboardShouldPersistTaps="handled"
-                  maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-                  viewabilityConfig={seenViewability}
-                  onViewableItemsChanged={onViewableItemsChanged}
-                  onScrollToIndexFailed={pinned.onScrollToIndexFailed}
-                />
-              </IssuedDocumentPdf.Provider>
+              <FlatList
+                {...startAtNewest}
+                onScrollBeginDrag={() => {
+                  startAtNewest.onScrollBeginDrag();
+                  pinned.stopGoingToCard();
+                }}
+                style={[styles.fill, startAtNewest.style]}
+                data={rows}
+                keyExtractor={(row) => row.key}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies, issuedPdf })}
+                extraData={quickReplies.busy}
+                ListHeaderComponent={
+                  previous ? (
+                    <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
+                      <Text style={styles.previousLine}>{previous.line}</Text>
+                    </Pressable>
+                  ) : undefined
+                }
+                contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
+                keyboardShouldPersistTaps="handled"
+                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                viewabilityConfig={seenViewability}
+                onViewableItemsChanged={onViewableItemsChanged}
+                onScrollToIndexFailed={pinned.onScrollToIndexFailed}
+              />
             </View>
           )}
           {problem ? (

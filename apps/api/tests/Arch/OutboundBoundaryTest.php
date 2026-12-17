@@ -195,8 +195,9 @@ arch('schválenou odpověď skládá jen příkaz customer_reply')
     ->expect(ApprovedReply::class)
     ->toOnlyBeUsedIn([CustomerReplyCommand::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
 
-// Název zakázky ve zprávě o nabídce je text schválený řemeslníkem (#2004): bere ho jen zpráva o nabídce ze schválené
-// karty a nese ho jen její tvrzení. Jinde by šel do tvrzení text bez schválení.
+// Název zakázky ve zprávě o nabídce je text schválený řemeslníkem (#2004): vzniká jen ze schválené karty, nebo z uložené
+// zprávy o nabídce, která ho z ní už nesla (připomenutí, #56), a nese ho jen tvrzení nabídky. Jinde by šel do tvrzení
+// text bez schválení.
 arch('název zakázky schválený řemeslníkem používá jen zpráva o nabídce')
     ->expect(ApprovedJobTitle::class)
     ->toOnlyBeUsedIn([QuoteSentMessage::class, QuoteMessageClaim::class, 'Tests']);

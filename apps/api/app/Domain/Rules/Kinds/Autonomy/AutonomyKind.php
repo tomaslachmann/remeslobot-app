@@ -29,8 +29,9 @@ use LogicException;
  * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
  * ptá podle zákazníka, ne podle zakázky.
  *
- * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy. Rozlišuje je vlastní
- * text zákazníkovi (#2023): při `do_and_tell` dostane řemeslník oznámení, při `alone` ne.
+ * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy. Rozlišuje je oznámení
+ * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
+ * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
 final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence, ProvidesDefaults
 {

@@ -52,7 +52,7 @@ final readonly class InitiatedDelivery
         }
         [$content, $key] = $reply !== null
             ? [$reply->initiated(), $callKey]
-            : [$this->templates->render((string) $outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
+            : [$this->templates->renderWith((string) $outcome->template, $outcome->templateLink, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
         $via = $reply->via ?? CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
         $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, via: $via, reachableOnly: $via !== null);
 

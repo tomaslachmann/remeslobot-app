@@ -36,7 +36,28 @@ it('co není částka v korunách s nejvýš dvěma desetinnými místy, nepřev
     'nekonečno' => [INF],
     'není číslo' => [NAN],
     'za mezí přesnosti' => [1.0e14],
+    'těsně za mezí přesnosti (10 bilionů Kč a haléř)' => [10000000000000.01],
     'záporná za mezí přesnosti' => [-1.0e14],
+]);
+
+it('číslo pro model se převede zpátky na tytéž haléře, i u velkých částek (blok diktátu, #2081)', function (int $minor, int|float $number) {
+    expect(MoneyInput::number($minor))->toBe($number)
+        ->and(MoneyInput::minorUnits(MoneyInput::number($minor)))->toBe($minor);
+})->with([
+    'jeden haléř' => [1, 0.01],
+    'koruny s haléři' => [38050, 380.5],
+    'celé koruny' => [38000, 380],
+    'pod 20 mil. Kč' => [1999999999, 19999999.99],
+    'přes 100 mil. Kč' => [12345678901, 123456789.01],
+    'přes 10 mld. Kč' => [1234567890123, 12345678901.23],
+    'přes 1 bilion Kč' => [123456789012345, 1234567890123.45],
+    'na mezi přesnosti (10 bilionů Kč)' => [1000000000000000, 10000000000000],
+    // Tyhle haléře pevná odchylka 1e-6 neuznala (chyba zápisu double roste s velikostí čísla).
+    'přes 269 mil. Kč' => [26944808610, 269448086.1],
+    'přes 1 mld. Kč' => [121606219484, 1216062194.84],
+    'přes 74 mld. Kč' => [7456078907032, 74560789070.32],
+    'přes 330 mld. Kč' => [33041547961315, 330415479613.15],
+    'přes 5 bilionů Kč' => [517171862478265, 5171718624782.65],
 ]);
 
 it('pole s částkou má typ číslo a jednotku stejnou všude', function () {

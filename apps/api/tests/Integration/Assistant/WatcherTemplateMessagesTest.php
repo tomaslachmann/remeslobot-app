@@ -114,7 +114,7 @@ function templateCards(Company $company): array
     return CompanyContext::run($company->id, fn () => Proposal::query()->orderBy('created_at')->get()->all());
 }
 
-it('neutrální připomenutí domluveného termínu: jedna zpráva s původem assistant a oznámením AI, bez ptaní', function () {
+it('neutrální připomenutí domluveného termínu: jedna zpráva s původem assistant a oznámením AI, bez ptaní; řemeslník dostane oznámení (#56)', function () {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     $room = sceneRoom($scene);
@@ -130,9 +130,8 @@ it('neutrální připomenutí domluveného termínu: jedna zpráva s původem as
         ->and($outbound)->toHaveCount(1)
         ->and($outbound[0]['body'])->toStartWith(AiDisclosure::text($sent['message']->persona))
         ->and($outbound[0]['body'])->toContain('s vámi počítáme')
-        ->and(templateCards($scene->company))->toBe([])
-        ->and($decision->kind)->toBe(DecisionKind::Acted)
-        ->and($decision->proposal_id)->toBeNull();
+        ->and(array_map(fn (Proposal $card) => [$card->type, $card->id], templateCards($scene->company)))->toBe([['notice', $decision->proposal_id]])
+        ->and($decision->kind)->toBe(DecisionKind::Acted);
 });
 
 /** Myslící tah, který připomene termín `$appointment`; ověří, že ho nástroj odmítl a zákazník nic nedostal. */
@@ -166,7 +165,7 @@ it('neutrální šablona s domluveným termínem, který už začal: odmítnuto 
     refusedReminder($scene, $appointment);
 })->with(['začíná právě teď' => '2026-11-09 11:00', 'běží půl hodiny' => '2026-11-09 11:30']);
 
-it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní', function () {
+it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní, s oznámením (#56)', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
 
@@ -178,7 +177,7 @@ it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslní
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReceiptConfirmationTemplate::NAME)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
-        ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])
+        ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question', 'notice'])
         ->and(templateDecisions($company)[0]->kind)->toBe(DecisionKind::Acted);
 });
 

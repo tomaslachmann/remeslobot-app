@@ -22,9 +22,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Do kontextu jde celý potvrzený ceník a všichni lidé se jménem (bez sloučených, #1113), bez stropu (zakladatel k #25:
  * „neco orezavat mi neprijde dobre“); velká firma tím přesáhne velikost vrstvy 4 z návrhu §1.6.
- * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je v haléřích,
- * jako ji model sám vrací.
- * TODO(#2069): cena k vyslovení a výstup diktátu v jednotce `MoneyInput`, oboje naráz (díl Diktát).
+ * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je k vyslovení
+ * ({@see PriceListItem::spokenUnitPrice()}, „350 Kč/m²“); model ji vrací jako číslo v téže jednotce (`MoneyInput`, #2059).
  * TODO(#527): hledání v ceníku a mezi lidmi pro velké firmy.
  */
 final readonly class DictationContext
@@ -39,7 +38,7 @@ final readonly class DictationContext
             PersonMerge::withoutMerged(Person::query())->whereNotNull('display_name')->orderByDesc('updated_at')->orderBy('id')
                 ->get(['id', 'display_name'])->map(fn (Person $person) => ['person_id' => $person->id, 'name' => $person->display_name])->all(),
             PriceListItem::confirmed()->orderByDesc('updated_at')->orderBy('id')
-                ->get(['id', 'name', 'unit', 'unit_price'])->map(fn (PriceListItem $item) => ['item_id' => $item->id, 'name' => $item->name, 'unit' => $item->unit->value, 'unit_price_hellers' => $item->unit_price])->all(),
+                ->get(['id', 'name', 'unit', 'unit_price', 'currency'])->map(fn (PriceListItem $item) => ['item_id' => $item->id, 'name' => $item->name, 'unit' => $item->unit->value, 'unit_price' => $item->spokenUnitPrice()])->all(),
         ]);
         $context = ['people' => $people, 'price_list' => $items];
 

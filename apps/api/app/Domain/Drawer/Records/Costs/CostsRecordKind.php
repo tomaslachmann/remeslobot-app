@@ -8,6 +8,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostTotals;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Measure;
@@ -36,7 +37,8 @@ use Illuminate\Database\Eloquent\Model;
  * Kolik je utraceno, sečte kód mírou `spent` přes sdílený {@see CostTotals}: vždy jedna měna (z filtru, jinak
  * CZK), cizí měny se do CZK nesčítají a náklad s nejasnou částkou do součtu nevstoupí; obojí součet řekne
  * v poznámkách. U plátce DPH (stav firmy v okamžiku dotazu) poznámka řekne, že částka je včetně DPH (#1687).
- * Daň ani odpočet nepočítá.
+ * Daň ani odpočet nepočítá. Částky jdou modelu jen ve tvaru k vyslovení ({@see SpokenAmount}, #2080); řádek nese
+ * nejmenší jednotku měny jen aplikaci.
  *
  * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505: „Jen vlastník“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákaznický režim čtecí nástroje šuplíku nemá.
@@ -117,9 +119,9 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             'description' => $cost->description,
             'supplier' => $cost->supplier,
             'purchased_on' => $cost->purchased_on,
-            'total' => $cost->total,
+            'total' => SpokenAmount::inCurrency($cost->total, $cost->currency),
             'currency' => $cost->currency,
-            'vat_amount' => $cost->vat_amount,
+            'vat_amount' => SpokenAmount::inCurrency($cost->vat_amount, $cost->currency),
             'origin' => $cost->origin->value,
             'receipt' => $cost->file_id !== null,
             'cost_state' => self::stateOf($cost),
@@ -261,7 +263,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             self::stateOf($cost),
             cost: [
                 'cost_id' => $cost->id,
-                'total' => $cost->total,
+                'total' => new AppOnly($cost->total),
                 'currency' => $cost->currency,
                 'receipt' => $cost->file_id !== null,
                 'unclear' => $cost->unclear_fields,

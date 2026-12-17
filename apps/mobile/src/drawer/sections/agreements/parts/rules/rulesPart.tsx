@@ -1,7 +1,7 @@
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
-import { dayOf } from '../../../jobs/detail/jobDates';
+import { dayOf } from '@/time/calendar/dayOf';
 import type { AgreementsPart, AgreementsPartProps, DrawerAgreements } from '../../agreementsParts';
 import { agreementsTexts } from '../../agreementsTexts';
 

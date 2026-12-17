@@ -28,7 +28,6 @@ use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 
@@ -86,7 +85,7 @@ final readonly class AddPriceListItemTool implements TurnTool
             'properties' => [
                 'name' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Název položky v základním tvaru, třeba „Kotvení lišt“.'],
                 'unit' => ['type' => 'string', 'enum' => Unit::values(), 'description' => 'Jednotka, za kterou cena platí.'],
-                'unit_price' => MoneyInput::schema('Cena za jednotku, jak ji řemeslník řekl.'),
+                'unit_price' => ['type' => 'integer', 'description' => 'Cena za jednotku v haléřích, jak ji řemeslník řekl (40 Kč = 4000).'],
                 'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
             ],
             'required' => ['name', 'unit', 'unit_price', 'vat_code'],
@@ -118,10 +117,7 @@ final readonly class AddPriceListItemTool implements TurnTool
     {
         $name = is_string($call->input['name'] ?? null) ? $call->input['name'] : '';
         $unit = is_string($call->input['unit'] ?? null) ? $call->input['unit'] : '';
-        $price = MoneyInput::minorUnits($call->input['unit_price'] ?? null);
-        if ($price === null) {
-            return ToolOutcome::error(self::NOT_ADDED.MoneyInput::INVALID);
-        }
+        $price = is_int($call->input['unit_price'] ?? null) ? $call->input['unit_price'] : -1;
         $saidVat = is_string($call->input['vat_code'] ?? null) ? $call->input['vat_code'] : null;
         $vat = $saidVat ?? CompanyContext::run($run->turn->companyId, fn (): ?string => DefaultVatCode::for(Company::current()->vat_payer));
         // Celý vstup zápisu je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.

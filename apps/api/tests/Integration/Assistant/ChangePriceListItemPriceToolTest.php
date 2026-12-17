@@ -14,7 +14,6 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -76,7 +75,7 @@ beforeEach(function () {
     Turns::drainEvents();
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->change = function (array $input, string $said = 'Vinyl už beru za 380.'): array {
-        $call = ['price_list_item_id' => $this->vinyl, 'unit_price' => 380, ...$input];
+        $call = ['price_list_item_id' => $this->vinyl, 'unit_price' => 38000, ...$input];
         $id = RecordAddress::idOf($call['price_list_item_id']);
         if ($id !== null) {
             BlindFake::knows($id, 'položka ceníku z přípravy testu (i neznámá nebo cizí schválně); Bára ji v rozhovoru najde přes search_records, test ten krok vynechává');
@@ -128,7 +127,7 @@ it('po souhlasu s podpisem platí nová cena s původem z rozhovoru; jednotka, s
 it('jiná jednotka než m²: karta nese jednotku položky', function () {
     $id = ($this->confirmed)('Montáž', 'hour', 55000);
 
-    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 600], 'Montáž už je za 600 na hodinu.');
+    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 60000], 'Montáž už je za 600 na hodinu.');
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Montáž“ z 550 Kč na 600 Kč za h?'), false]);
 });
@@ -151,7 +150,7 @@ it('položku, kterou ve firmě nenajde, nezmění: Bára dostane, ať ji najde a
 it('nepotvrzenou položku nezmění a Bára dostane proč', function () {
     $id = CompanyActions::string(PriceList::add($this->scene->company, 'Lišty', 'metre', 4000, 'standard', actor: $this->scene->tradesman())->data['item_id'] ?? null, 'Položka nevznikla.');
 
-    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 50]);
+    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 5000]);
 
     expect($result)->toBe([ChangePriceListItemPriceTool::NOT_CHANGED.sprintf(ChangePriceListItemPriceTool::UNCONFIRMED, 'Lišty', '40 Kč/m'), true])
         ->and(($this->cards)())->toBe([]);
@@ -167,7 +166,7 @@ it('vyřazenou položku nezmění a Bára dostane, že je vyřazená, ne že če
         ->and(($this->cards)())->toBe([]);
 });
 
-it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', function (int|float $price, string $said) {
+it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', function (int $price, string $said) {
     $before = ($this->items)();
 
     $result = ($this->change)(['unit_price' => $price]);
@@ -176,27 +175,14 @@ it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', fu
         ->and(($this->items)())->toBe($before)
         ->and(($this->cards)())->toBe([]);
 })->with([
-    'stejná cena' => [350, sprintf(ChangePriceListItemPriceTool::SAME_PRICE, 'Pokládka vinylu', '350 Kč/m²')],
-    'záporná cena' => [-1, MoneyInput::INVALID],
-    'víc než dvě desetinná místa' => [380.555, MoneyInput::INVALID],
-]);
-
-it('cena s haléři jako číslo, jak zní: karta nese haléře přesně', function (int|float $said, int $hellers, string $text) {
-    $result = ($this->change)(['unit_price' => $said], 'Vinyl už beru za 380,50.');
-    [$card] = ($this->cards)();
-
-    expect($result)->toBe([CardInResults::said($text), false])
-        ->and($card['payload']['command']['input']['unit_price'])->toBe($hellers);
-})->with([
-    'desetinné číslo' => [380.5, 38050, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380,50 Kč za m²?'],
-    'desetinné číslo s nepřesným zápisem v počítači' => [0.29, 29, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 0,29 Kč za m²?'],
-    'celé číslo s nulami' => [380.0, 38000, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?'],
+    'stejná cena' => [35000, sprintf(ChangePriceListItemPriceTool::SAME_PRICE, 'Pokládka vinylu', '350 Kč/m²')],
+    'záporná cena' => [-100, 'Pole unit_price musí být celé číslo od nuly.'],
 ]);
 
 it('jiná cena téže položky: nová karta nahradí čekající', function () {
     ($this->change)([]);
 
-    $result = ($this->change)(['unit_price' => 390], 'Ne, za 390.');
+    $result = ($this->change)(['unit_price' => 39000], 'Ne, za 390.');
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 390 Kč za m²?', ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['unit_price'], $card['outcome']], ($this->cards)()))
@@ -217,7 +203,7 @@ it('totéž volání znovu nic nového nezaloží: stejná čekající karta', f
 it('stejná cena, když čeká karta téže položky s jinou cenou: kartu stáhne, ať nejde omylem podepsat', function () {
     ($this->change)([]);
 
-    $result = ($this->change)(['unit_price' => 350], 'Ne, nech to za 350.');
+    $result = ($this->change)(['unit_price' => 35000], 'Ne, nech to za 350.');
 
     expect($result)->toBe([sprintf(ChangePriceListItemPriceTool::WITHDRAWN, 'Pokládka vinylu', '350 Kč/m²'), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
@@ -229,7 +215,7 @@ it('změna jiné položky čekající kartu nenahradí: karta vinylu čeká dál
     ($this->change)([]);
     [$vinyl] = ($this->cards)();
 
-    ($this->change)(['price_list_item_id' => $assembly, 'unit_price' => 600], 'Montáž už je za 600 na hodinu.');
+    ($this->change)(['price_list_item_id' => $assembly, 'unit_price' => 60000], 'Montáž už je za 600 na hodinu.');
     $cards = ($this->cards)();
 
     expect(array_map(fn (array $card) => [$card['payload']['command']['input']['item_id'], $card['outcome']], $cards))

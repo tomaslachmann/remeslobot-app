@@ -67,13 +67,13 @@ it('detail nese fakturu, ke které patří, položky, součty a důvod opravy z 
         'address' => "credit_notes/{$this->credit}",
         'invoice' => "invoices/{$this->invoice}",
         'job' => "jobs/{$this->job}",
-        'payable_hellers' => -10000,
-        'currency' => 'CZK',
+        'payable' => '-100 Kč',
         'correction_reason' => CreditNotes::REASON,
     ])
-        ->and($read['totals']['payable'])->toBe(-10000)
+        ->and($read['totals'])->toBe(['base' => '-100 Kč', 'vat' => '0 Kč', 'total' => '-100 Kč'])
         ->and($read['lines'])->not->toBeEmpty()
-        ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price_hellers', 'vat_rate_bp']);
+        ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price', 'vat_rate_bp'])
+        ->and($read)->not->toHaveKeys(['payable_hellers', 'currency']);
 });
 
 it('dobropis na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {

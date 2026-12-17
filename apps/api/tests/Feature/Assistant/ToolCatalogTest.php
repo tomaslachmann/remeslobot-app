@@ -120,6 +120,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Odpověď řemeslníka na otázku „soukromý i zákazník“ zapíše `answer_contact_question` (#1571), jen v režimu řemeslník; zákazník o kontaktech řemeslníka neví.
  * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
  * Předávací protokol z věty řemeslníka připraví a upraví `draft_handover_protocol` (#1578), jen v režimu řemeslník.
+ * Ukončení dohody bez náhrady navrhuje `end_rule` (#1616), jen v režimu řemeslník; zákazník operaci nemá.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -143,6 +144,7 @@ const MODE_TOOLS = [
         'draft_customer_message',
         'draft_handover_protocol',
         'draft_quote',
+        'end_rule',
         'forget_memory',
         'get_day_schedule',
         'get_free_time',

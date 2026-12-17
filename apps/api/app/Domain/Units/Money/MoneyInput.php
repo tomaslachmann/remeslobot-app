@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domain\Units\Money;
+
+use App\Domain\Documents\Totals\SpokenAmount;
+
+/**
+ * Částka, kterou model posílá do nástroje (#2059): jedna definice jednotky vstupu. Model čte částky jen ve tvaru
+ * k vyslovení ({@see SpokenAmount}, „380 Kč“) a posílá je zpátky jako číslo v téže jednotce, jak částku čte a říká
+ * (380 Kč = 380, 1 200,50 Kč = 1200.5). Mezi čtením a vstupem tak nic nepřepočítává a o řád se nesplete ani jedním
+ * směrem. Kód dál počítá v nejmenší jednotce měny (haléře, centy): převod je jen tady, u vstupu nástroje.
+ *
+ * TODO(#2067, #2068, #2069): zatím platí jen pro ceník; faktura a nabídka, platby a dobropis, výpočet, náklady a diktát
+ * mají vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
+ *
+ * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
+ * proti schématu (`ToolInputStep`); tahle třída je druhá pojistka. Desetinné číslo je tu jen na hranici s modelem, modul dokladů ho nezná (ADR 0039).
+ */
+final class MoneyInput
+{
+    /** Jednotka vstupu, stejná ve všech polích s částkou. TODO(#746): změna textu pro model bez evalu. */
+    public const string UNIT = 'Částka jako číslo ve stejné jednotce, v jaké ji vidíš a říkáš (u Kč koruny, u cizí měny její jednotka), s desetinnou tečkou a nejvýš dvěma desetinnými místy: 380 Kč → 380, 1 200,50 Kč → 1200.5. Nikdy ne v haléřích: 380 Kč není 38000.';
+
+    /** Rada modelu, když číslo nejde převést. TODO(#746): změna textu pro model bez evalu. */
+    public const string INVALID = 'částka musí být číslo, jak ji říkáš (380 Kč → 380, 1 200,50 Kč → 1200.5), nejvýš se dvěma desetinnými místy. Pošli ji znovu takhle; když nevíš, jakou částku řemeslník myslel, zeptej se ho.';
+
+    /** Za touto mezí by desetinné číslo už nemuselo nést přesnou nejmenší jednotku (2^53). */
+    private const float LIMIT = 9007199254740991.0;
+
+    /** Odchylka od celé nejmenší jednotky, kterou má na svědomí jen zápis desetinného čísla (0.29 * 100 = 28.999…). */
+    private const float EPSILON = 0.000001;
+
+    /**
+     * Schéma pole s částkou: číslo (s `$nullable` i `null`) a popis „co to je“ doplněný o jednotku {@see self::UNIT}.
+     *
+     * @return array{type: 'number'|list<string>, description: string}
+     */
+    public static function schema(string $meaning, bool $nullable = false): array
+    {
+        return ['type' => $nullable ? ['number', 'null'] : 'number', 'description' => $meaning.' '.self::UNIT];
+    }
+
+    /**
+     * Nejmenší jednotka měny (haléře, centy) z čísla ve vstupu nástroje; `null`, když to není nezáporné číslo s nejvýš
+     * dvěma desetinnými místy. Záporná částka do žádného vstupu nástroje nepatří (ceny, platby, náklady, slevy).
+     */
+    public static function minorUnits(mixed $value): ?int
+    {
+        if (! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+        $scaled = $value * 100;
+        if (! is_finite($scaled) || $scaled < 0 || $scaled > self::LIMIT) {
+            return null;
+        }
+        $minor = (int) round($scaled);
+
+        return abs($scaled - $minor) > self::EPSILON ? null : $minor;
+    }
+}

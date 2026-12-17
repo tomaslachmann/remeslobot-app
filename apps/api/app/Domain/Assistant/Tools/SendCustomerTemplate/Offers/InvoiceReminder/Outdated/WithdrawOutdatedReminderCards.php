@@ -24,7 +24,6 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Str;
 
 /**
  * Faktura se změnila (zapsaná nebo stornovaná platba, vystavený dobropis) a čekající karta s připomínkou její platby
@@ -57,7 +56,9 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         if ($invoice === null) {
             return;
         }
-        $for = in_array($event->actorKind, [ActorKind::Tradesman->value, ActorKind::Assistant->value], true) ? $event->actorId : null;
+        // Kdo změnu zapsal, je aktér události; za uživatele jedná podle jediného pravidla aktéra.
+        $author = new Actor(ActorKind::from($event->actorKind), $event->companyId, $event->actorId);
+        $for = $author->actsForUser() ? $author->id : null;
         foreach ($this->pending($invoice) as $card) {
             /** @var array<string, mixed> $reply hledání karet výš hlídá odpověď se šablonou */
             $reply = data_get($card->payload, 'command.input.reply');
@@ -92,7 +93,8 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', CustomerReplyCommand::NAME)
             ->where('payload->command->input->reply->template', InvoiceReminderTemplate::NAME)
-            ->whereIn('payload->command->input->reply->ids->invoice', array_values(array_unique([$invoice, Str::lower($invoice)])))
+            // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
+            ->where('payload->command->input->reply->ids->invoice', $invoice)
             ->orderBy('created_at')->get();
     }
 

@@ -12,9 +12,12 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\InvoiceChangedWithdrawal;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\WithdrawOutdatedReminderCards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
@@ -24,6 +27,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -35,6 +39,7 @@ use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
@@ -70,6 +75,9 @@ use Tests\Support\Rules;
  * | karta čeká, řemeslník zapíše celou platbu | karta stažená s důvodem `invoice_changed` (`settled`); nová nevznikne (`NOT_OPEN`) |
  * | karta čeká, zaplacená je jiná faktura | karta čeká dál |
  * | karta vznikla už se zbytkem po platbě, kterou log ještě nezpracoval | karta čeká dál (text sedí) |
+ * | karta se zbytkem po platbě čeká, řemeslník platbu stornuje | karta stažená, `invoice_changed` s celou částkou |
+ * | řemeslník kartu schválí dřív, než log zpracuje platbu | log doběhne, karta schválená bez stažení, nic neodejde |
+ * | táž událost zpracovaná podruhé | jedno stažení, jeden záznam v rozhovoru |
  * | připomínka čeká na ráno, mezitím zaplaceno celé nebo 5 000, nebo dobropis na celou částku | stažená (`invoice_not_open`) |
  * | faktura placená v hotovosti | text bez VS (VS jen u platby na účet) |
  * | předmět e-mailu | z kódu: „Faktura 2026000001 – připomenutí platby“ |
@@ -115,10 +123,13 @@ function invoiceReminderIssued(mixed $company, string $job, PaymentMethod $metho
     return $id;
 }
 
-/** Ruční platba vlastníka k faktuře; `null` = celý zbytek. */
-function invoiceReminderPaid(mixed $company, string $tradesman, string $invoice, ?int $amount = null): void
+/** Ruční platba vlastníka k faktuře; `null` = celý zbytek. Vrátí ID platby. */
+function invoiceReminderPaid(mixed $company, string $tradesman, string $invoice, ?int $amount = null): string
 {
-    expect(CompanyActions::run($company, new RecordManualPayment($invoice, $amount), actor: Actor::tradesman($company->id, $tradesman))->ok())->toBeTrue();
+    $paid = CompanyActions::run($company, new RecordManualPayment($invoice, $amount), actor: Actor::tradesman($company->id, $tradesman));
+    expect($paid->ok())->toBeTrue();
+
+    return (string) $paid->data['payment_id'];
 }
 
 /** Myslící tah nad zakázkou, který pošle připomínku k dokladu `$document`; vrátí model. */
@@ -424,4 +435,46 @@ it('karta vznikla už se zbytkem po platbě, kterou log ještě nezpracoval: če
 
     expect($card->status)->toBe(ProposalStatus::Pending)
         ->and($card->payload['command']['input']['reply']['text'] ?? null)->toBe(str_replace('na 12 400 Kč', 'na 7 400 Kč', INVOICE_REMINDER_TEXT));
+});
+
+it('karta se zbytkem po platbě čeká a řemeslník platbu stornuje: karta se stáhne s celou částkou', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-23 09:00');
+    $payment = invoiceReminderPaid($this->company, $this->tradesman, $this->invoice, 500000);
+    invoiceReminderThought($this->company, $this->job, $this->invoice);
+    invoiceReminderConsume();
+
+    expect(CompanyActions::run($this->company, new ReversePayment($payment), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+    invoiceReminderConsume();
+    $card = Proposals::load($this->company, invoiceReminderCards($this->company)[0]->id);
+
+    expect($card->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($card->withdrawal['facts'] ?? null)->toEqual(['invoice' => '2026000001', 'outstanding' => '12 400 Kč']);
+});
+
+it('řemeslník kartu schválí dřív, než log zpracuje platbu: log doběhne, karta je schválená a nic neodejde', function () {
+    $card = invoiceReminderCardAfter($this, function ($test) {
+        invoiceReminderPaid($test->company, $test->tradesman, $test->invoice, 500000);
+        Proposals::answer($test->company, $test->tradesman, invoiceReminderCards($test->company)[0]->id, ['decision' => 'approve']);
+    });
+
+    expect($card->status)->toBe(ProposalStatus::Answered)
+        ->and($card->withdrawal)->toBeNull()
+        ->and(invoiceReminders($this->company, $this->room))->toBe([])
+        ->and(app(EventConsumers::class)->run())->toBe(0);
+});
+
+it('táž událost platby zpracovaná podruhé kartu znovu nestahuje a nic nezdvojí', function () {
+    $payment = null;
+    $card = invoiceReminderCardAfter($this, function ($test) use (&$payment) {
+        $payment = invoiceReminderPaid($test->company, $test->tradesman, $test->invoice, 500000);
+    });
+    $event = CompanyContext::run($this->company->id, fn () => app(EventLog::class)->latest(PaymentRecorded::class, (string) $payment));
+
+    CompanyContext::run($this->company->id, fn () => app(WithdrawOutdatedReminderCards::class)->handle($event));
+    invoiceReminderConsume();
+
+    expect($card->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('idempotency_key', 'like', 'invoice_changed:%')->count()))->toBe(1)
+        ->and(invoiceReminderOutcomeEntries($this->company, (string) $card->withdrawal['for']))->toBe([$card->id]);
 });

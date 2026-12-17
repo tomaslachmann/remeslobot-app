@@ -98,7 +98,7 @@ it('zápis bez odpovědi: věta o něm je na kartě předání (platba s částk
         // Oznámení „proveď a oznam“ není karta k rozhodnutí.
         ->and($payload)->not->toHaveKey('waiting_cards');
 })->with([
-    'platba' => [RecordPaymentTool::NAME, fn (string $job) => ['job_id' => $job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false], 'Platba 1 000 Kč je zapsaná k dokladu č. '],
+    'platba' => [RecordPaymentTool::NAME, fn (string $job) => ['job_id' => $job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false], 'Platba 1 000 Kč je zapsaná k dokladu č. '],
     'paměť' => [RememberTool::NAME, fn () => ['subject' => 'none', 'kind' => 'fact', 'text' => 'Klíče jsou pod rohožkou.', 'affects_customer_or_money' => false, 'about_money' => false], 'Jedna věc je zapamatovaná.'],
 ]);
 
@@ -108,7 +108,7 @@ it('platba bez povolené oblasti peníze je karta ke schválení: věta o zapsan
     BlindFake::knows($job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání, test ten krok vynechává');
     CompanyActions::run($this->scene->company, new IssueDocumentContent(DocumentDrafts::create($this->scene->company, job: $job), lumpSum: 500000));
 
-    $payload = ($this->failedTurn)([Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false], id: 'call_pay')]);
+    $payload = ($this->failedTurn)([Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'amount' => 1000, 'another_instalment' => false], id: 'call_pay')]);
 
     expect($payload)->not->toHaveKey('done_writes')
         ->and($payload['waiting_cards'])->toHaveCount(1)

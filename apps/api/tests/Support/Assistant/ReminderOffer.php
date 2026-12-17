@@ -11,9 +11,8 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use Tests\Support\Outbound\ReminderTemplate;
 
 /**
- * Upomínka v katalogu myšlení jen pro testy: slibující šablona v oblasti zpráv (`messages`) bez tvrzení
- * ({@see ReminderTemplate}). TODO(#53): skutečnou upomínku a její nabídku myšlení přinese #53, pak test
- * přejde na ni a tahle nabídka zmizí.
+ * Slibující šablona v oblasti zpráv (`messages`) v katalogu myšlení jen pro testy: bez tvrzení ({@see ReminderTemplate}),
+ * takže test nepotřebuje vystavenou fakturu jako skutečná připomínka platby (`InvoiceReminderOffer`, #53).
  */
 final readonly class ReminderOffer implements TemplateOffer
 {

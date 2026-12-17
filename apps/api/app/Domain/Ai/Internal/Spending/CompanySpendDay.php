@@ -43,9 +43,8 @@ final class CompanySpendDay extends Model
     {
         $companyId = CompanyContext::active(Connections::LOG);
 
-        // TODO(#791): `at time zone` zatím bere surový `companies.timezone`. Přechod na kanonický
-        // název mění cestu peněz, proto se dělá samostatně; starší název pásma, který Postgres
-        // nezná, zápis hlasitě shodí (22023), den se tiše neposune. Rozbor je v #791.
+        // `at time zone` bere uložený `companies.timezone`; že s ním databáze umí počítat,
+        // hlídá při zápisu kontrola `companies_timezone_known` (#791).
         DB::connection(Connections::LOG)->insert(<<<'SQL'
             insert into company_spend_days as spend
                 (company_id, local_date, mode, cost_microusd, estimated_calls, unknown_usage_calls, recovered_call_ids)

@@ -28,7 +28,7 @@ final class InvoiceLines
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string LISTING = 'Položky faktury %s%s: %s.%s%s Pošli propose_credit_note znovu s corrections podle toho, co řekl řemeslník, '
         .'všechny opravy, které mají platit, v jednom volání: line je číslo položky, quantity o kolik jednotek méně (text, třeba "1"), '
-        .'nebo amount sleva z položky v haléřích ve stejném základu jako ceny položek.';
+        .'nebo amount sleva z položky jako číslo, jak ji říkáš (500 Kč → 500), ve stejném základu jako ceny položek.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s, u položek je, co po nich zbývá. Než navrhneš další, řekni to řemeslníkovi, ať neopravuje totéž dvakrát.';

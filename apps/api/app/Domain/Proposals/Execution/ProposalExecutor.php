@@ -146,15 +146,19 @@ final readonly class ProposalExecutor implements Consumer
         return is_int($step) ? $step : throw new LogicException("Událost {$event->id} nemá krok příkazu.");
     }
 
-    /** `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. */
+    /**
+     * `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. Důvod
+     * stažení ({@see Proposal::$withdrawal}, třeba `invoice_changed`) jde do kroku jako `reason`: Bára ve složce uvidí, proč
+     * karta neodešla, ne jen „zahodila“ (živá zkouška #2074).
+     */
     private function withdrawn(Proposal $proposal): void
     {
-        $successor = $proposal->successorId();
-        $this->settle($proposal, Settlement::withdrawn(), $successor === null ? null : ['successor_id' => $successor]);
+        $trace = array_filter(['successor_id' => $proposal->successorId(), 'reason' => $proposal->withdrawal['reason'] ?? null], fn (?string $value) => $value !== null);
+        $this->settle($proposal, Settlement::withdrawn(), $trace === [] ? null : $trace);
     }
 
     /**
-     * @param  array{successor_id: string}|null  $trace
+     * @param  array{successor_id?: string, reason?: string}|null  $trace
      * @param  array{step?: int}  $order  pořadí kroku příkazu, kterým provedení řetězu skončilo
      */
     private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null, array $order = []): void

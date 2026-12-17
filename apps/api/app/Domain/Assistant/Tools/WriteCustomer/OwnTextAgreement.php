@@ -17,7 +17,9 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
  * - Jinak rozhoduje povolení oblasti zpráv ({@see AreaPermissions}); má-li dohodu i oblast tématu zprávy a je přísnější
  *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}).
- * - Oznámení řemeslníkovi jen při úrovni „udělá a dá vědět“, ne „sama“.
+ * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
+ *   text odejde jen při „udělá a dá vědět“ nebo „sama“; neutrální šablona (#56) odejde i bez dohody nebo při „zeptej se“
+ *   (rozhodnutí 5. 11. 2026), a řemeslník se pak o ní dozví.
  *
  * Povolení se čte přes port brány (v testech ho zastoupí fake), úroveň z dohod: jen ta rozliší „sama“ od „dá vědět“,
  * chybějící dohodu od „zeptej se“ a přísnější téma.
@@ -55,11 +57,11 @@ final readonly class OwnTextAgreement
         return $level === null || AutonomyKind::grants($level) ? null : self::ASKS;
     }
 
-    /** Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? */
+    /** Má řemeslník po odeslání dostat oznámení, komu a co Bára napsala? Ano, ledaže předává jeho slova nebo dohoda říká „sama“. */
     public function tells(ToolRun $run, string $room, ?string $personId, ?string $topic): bool
     {
         return ! $this->relaysMember($run, $room)
-            && $this->autonomy->agreedLevel($run->actor(), InitiatedText::class, $personId, $topic) === AutonomyKind::DO_AND_TELL;
+            && $this->autonomy->agreedLevel($run->actor(), InitiatedText::class, $personId, $topic) !== AutonomyKind::ALONE;
     }
 
     private function relaysMember(ToolRun $run, string $room): bool

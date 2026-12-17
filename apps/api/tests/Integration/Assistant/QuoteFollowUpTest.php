@@ -12,12 +12,14 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -44,6 +46,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -85,6 +88,8 @@ use Tests\Support\Rules;
  * | zpráva s odkazem k nabídce neodešla | nic neodejde, `NO_LINK` |
  * | šablona bez částky a platnosti | text bez nich; předmět e-mailu „Připomenutí nabídky“ |
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
+ * | výchozí dohody jako po registraci / peníze „zeptej se“ | řemeslník dostane oznámení s textem připomenutí |
+ * | dohoda o zprávách „sama“ | připomenutí odejde, oznámení ne |
  * | šablona s odkazem kartou (`defer`) | selže (`LogicException`): schválení karty odkaz nepředá |
  */
 
@@ -150,6 +155,26 @@ function followUpThought(Company $company, string $job, string $quote): FakeMode
     app(AssistantTurns::class)->run($company->id, 'job', $job, AssistantMode::Watcher);
 
     return $model;
+}
+
+/** Výchozí dohody nové firmy jako při registraci; s `$changes` (oblast => úroveň) je pak nahradí pro celou firmu. */
+function followUpAgreements(Company $company, array $changes = []): void
+{
+    $ids = [];
+    foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
+        $ids[(string) $agreement->params['area']] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
+    }
+    // Změna až po zápisu výchozí dohody: verze, která v tutéž chvíli vznikla i skončila, neprojde.
+    Outbound::at('2026-11-23 10:01');
+    foreach ($changes as $area => $level) {
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area], supersedes: $ids[$area] ?? null));
+    }
+}
+
+/** @return list<array{string, mixed}> druh a text karet firmy */
+function followUpCards(Company $company): array
+{
+    return array_map(fn ($card) => [$card->type, $card->payload['text'] ?? null], Outbound::proposals($company));
 }
 
 /** @return list<RoomMessage> připomenutí nabídky v místnosti */
@@ -306,3 +331,19 @@ it('šablonu s odkazem kartou poslat nejde: schválení by odkaz nepředalo', fu
     expect(fn () => app(SendCustomerTemplateTool::class)->defer($call, new ToolRun($turn, TurnKey::call($turn->id, 9, 0), Actor::assistant($this->company->id))))
         ->toThrow(LogicException::class, 'Šablonu quote_follow_up s odkazem kartou poslat nejde');
 });
+
+it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, jako o vlastní zprávě Báry', function (array $changes, bool $told) {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    followUpAgreements($this->company, $changes);
+
+    followUpThought($this->company, $this->job, $quote);
+    [$queued] = followUps($this->company, $this->room);
+    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), $queued->body);
+
+    expect($queued->body)->toEndWith(FOLLOW_UP_TEXT)
+        ->and(followUpCards($this->company))->toBe($told ? [['notice', $notice]] : []);
+})->with([
+    'výchozí dohody jako po registraci' => [[], true],
+    'peníze „zeptej se“' => [['money' => 'ask'], true],
+    'zprávy „sama“' => [['messages' => 'alone'], false],
+]);

@@ -3,6 +3,9 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Notice;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\PendingNotice;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -24,6 +27,19 @@ final readonly class TemplateNotice
     public const array SENT = ['Zákazníkovi jsem bez ptaní napsala (oblast máš povolenou): „%s“', 'Zákazníkovi jsem bez ptaní napsal (oblast máš povolenou): „%s“'];
 
     public function __construct(private CustomerPersonas $personas) {}
+
+    /**
+     * Oznámení o šabloně, kterou Bára zahájila sama bez brány „proveď a oznam“ (neutrální šablona, #56), když ho dohoda
+     * chce: totéž pravidlo jako u vlastního textu ({@see OwnTextAgreement::tells()}; zakladatel 17. 12. 2026 „Obojí řídí
+     * dohoda (Doporučeno)“). Zprávu do místnosti `$room` zákazníka `$personId` s tématem `$topic` zařazenou pod klíčem
+     * `$key` řekne až jádro tahu po předání ({@see queued()}); `null`, když oznámení nemá být.
+     */
+    public function pending(ToolRun $run, ?string $room, ?string $personId, ?string $topic, string $key): ?PendingNotice
+    {
+        return $room !== null && app(OwnTextAgreement::class)->tells($run, $room, $personId, $topic)
+            ? new PendingNotice(fn (): string => $this->queued($run->turn, $key), null)
+            : null;
+    }
 
     /** Oznámení o zprávě s textem `$text`. */
     public function told(AssistantTurn $turn, string $text): string

@@ -21,6 +21,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
+use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
@@ -31,6 +32,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -57,7 +59,8 @@ use LogicException;
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (TODO(#58) samostatnost).
  * Při „proveď a oznam“ dostane řemeslník oznámení s textem zprávy ({@see TemplateNotice}), ale až po předání režimem
  * ({@see ToolOutcome::$noticeAfterHandOver}): zprávu, kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí.
- * Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
+ * Neutrální šablona jde bránou bez „proveď a oznam“; oznámení po předání dostane podle dohody jako vlastní text Báry
+ * ({@see TemplateNotice::pending()}, #56). Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
  * `customer_reply` ({@see self::defer()}, obsah {@see TemplateReply}): řemeslník vidí text zprávy, po schválení se
  * tvrzení ověří znovu a zpráva odejde s původem `assistant`. Zprávu skládá {@see TemplateDraft} stejně pro provedení,
  * kartu i schválení.
@@ -191,7 +194,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         $key = CompanyContext::run($turn->companyId, fn (): string => $offer->messageKey($ids, TurnKey::template($run->idempotencyKey)));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
-            return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true);
+            return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true, pendingNotice: $this->pending($run, $offer, $key));
         }
         $already = $this->guards->already($turn);
         if ($already !== null) {
@@ -201,7 +204,20 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return CompanyContext::run($turn->companyId, function () use ($run, $turn, $offer, $ids, $key): ToolOutcome {
             $draft = $this->draft($run, $offer, $ids);
 
-            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link']);
+            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link'], pendingNotice: $this->pending($run, $offer, $key));
+        });
+    }
+
+    /**
+     * Oznámení po předání, když šablona odejde bez „proveď a oznam“ (neutrální, brána ji provede): podle dohody jako
+     * vlastní text ({@see TemplateNotice::pending()}). Při „proveď a oznam“ ho brána nahradí vlastním, nezdvojí se.
+     */
+    private function pending(ToolRun $run, TemplateOffer $offer, string $key): ?PendingNotice
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($run, $offer, $key): ?PendingNotice {
+            $focus = $this->drafts->reachableFocus($run);
+
+            return $this->notice->pending($run, $focus['room_id'] ?? null, $focus['person_id'] ?? null, CustomerStop::topicOf($offer->name()), $key);
         });
     }
 

@@ -7,7 +7,10 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
 /**
- * Úzká oblast: částka a splatnost faktury, kterou firma zákazníkovi vystavila, řečená v odpovědi na jeho dotaz.
+ * Úzká oblast: částka, splatnost a položky faktury, kterou firma zákazníkovi vystavila, řečené v odpovědi na jeho
+ * dotaz. Položky (tvrzení `invoice_lines`, #635) sem patří rozhodnutím zakladatele 17. 12. 2026 („Kontrolované sdělení
+ * o faktuře umí říct i položky (název, množství, cena doplní kód).“); věta dohody je proto říká (review #2099 S3,
+ * rozhodl orchestrátor).
  * Zakladatel 11. 12. 2026 (#1930): „Vlastní úzká dohoda o fakturách (Doporučeno)“, ne celá oblast peněz
  * ({@see MoneyArea}), která zůstává bez výchozí dohody. Žádná šablona sem nepatří a akce taky ne; na potvrzení, dokud
  * řemeslník oblast nepovolí, jako ostatní oblasti. Nová firma ji má povolenou výchozí dohodou.
@@ -23,12 +26,13 @@ final readonly class InvoiceFactsArea implements ConfirmUntilGranted, TemplateAr
 
     public function about(): string
     {
-        return 'o částce a splatnosti vystavené faktury';
+        return 'o částce, splatnosti a položkách vystavené faktury';
     }
 
     /**
-     * Jen tvrzení o vystavené faktuře v odpovědi zákazníkovi ({@see InInvoiceFactsArea}). Zařadit sem další typ (platbu,
-     * vystavení dokladu) potřebuje rozhodnutí zakladatele: výchozí dohoda nové firmy by ho pustila bez ptaní.
+     * Jen tvrzení o vystavené faktuře v odpovědi zákazníkovi ({@see InInvoiceFactsArea}): částka a splatnost (`invoice`)
+     * a položky (`invoice_lines`, rozhodnutí výše). Zařadit sem další typ (platbu, vystavení dokladu) potřebuje
+     * rozhodnutí zakladatele: výchozí dohoda nové firmy by ho pustila bez ptaní; věta {@see about()} pak musí říct i jeho.
      */
     public function markers(): array
     {

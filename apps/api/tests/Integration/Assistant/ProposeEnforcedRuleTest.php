@@ -223,7 +223,7 @@ it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne 
     $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'alone', 'area' => 'invoice_facts']]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
-        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o částce a splatnosti vystavené faktury jednej sama.“ Platí pro: celá firma.');
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama.“ Platí pro: celá firma.');
 });
 
 it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne „nic se nemění“', function (string $kind, array $params, string $sentence) {
@@ -400,7 +400,7 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     // Oblast zpráv deklaruje vlastní text, který Bára zahajuje sama (#2023).
     expect($declared)->toBe(['appointments', 'invoice_facts', 'messages'])
         ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
-        ->toContain('jen tyhle oblasti: appointments = věci o termínech, invoice_facts = věci o částce a splatnosti vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy.')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy.')
         // Upomínky a jiné šablony zpráv dohoda nepustí (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
         ->toContain('Ostatní (ceny, vystavení faktury, platby, upomínky a jiné šablony zpráv a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {

@@ -89,14 +89,14 @@ afterEach(fn () => Turns::repairInserts());
 
 it('„ta cesta byla za 2 500, ne 2 000“ s cost_id z paměti opraví tentýž náklad a událost nese starou částku', function () {
     ToolMemories::say($this->scene, 'Zapiš cestu k Novákovi 2 000 Kč.', Reply::withToolCall(RecordCostTool::NAME, [
-        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 200000, 'currency' => 'CZK', 'description' => 'cesta k Novákovi', 'purchased_on' => null,
+        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 2000, 'currency' => 'CZK', 'description' => 'cesta k Novákovi', 'purchased_on' => null,
     ]));
     TimeTravel::to($this, '2026-11-23 10:03');
 
     $model = ToolMemories::say($this->scene, 'Ta cesta byla za 2 500, ne 2 000.', function (Prompt $prompt): Reply {
         preg_match('~cost_id ([0-9a-f-]{36})~', ToolMemories::remembered($prompt, RecordCostTool::NAME)['result'], $cost);
 
-        return Reply::withToolCall(ClarifyCostTool::NAME, ($this->input)($cost[1] ?? 'nevim', ['total' => 250000]));
+        return Reply::withToolCall(ClarifyCostTool::NAME, ($this->input)($cost[1] ?? 'nevim', ['total' => 2500]));
     });
     $id = $this->turns->costIds()[0];
 
@@ -134,7 +134,7 @@ it('oprava na stejnou hodnotu nic nezmění a nic nezapíše', function (array $
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'version' => 1])
         ->and(($this->corrected)())->toBe([]);
 })->with([
-    'stejná částka' => [['total' => 200000]],
+    'stejná částka' => [['total' => 2000]],
     'stejný popis a den' => [['description' => 'cesta k Novákovi', 'purchased_on' => '2026-11-23']],
     'jen stejná měna z paměti' => [['currency' => 'czk']],
 ]);
@@ -162,7 +162,7 @@ it('dodavatele, měnu ani jinou zakázku jistého nákladu nezmění a řekne, c
         BlindFake::knows($input['job_id'], 'jiná zakázka firmy, kterou řemeslník řekl; Bára ji má z hledání, test ten krok vynechává');
     }
 
-    $outcome = ($this->correct)($cost, ['total' => 250000, ...$input]);
+    $outcome = ($this->correct)($cost, ['total' => 2500, ...$input]);
 
     expect([$outcome->text, $outcome->isError])->toBe([sprintf(CostCorrection::NOT_CORRECTABLE, $fields), true])
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'job_id' => $job ? $this->scene->jobId : null, 'version' => 1]);
@@ -187,9 +187,9 @@ it('jistě přečtený údaj účtenky z fotky neopraví, ani popis u účtenky 
         ->and(($this->row)($cost))->toMatchArray(['description' => null, 'purchased_on' => '2026-11-20', 'version' => 1])
         ->and(($this->corrected)())->toBe([]);
 })->with([
-    'částka' => [[], ['total' => 150000]],
+    'částka' => [[], ['total' => 1500]],
     'den nákupu' => [[], ['purchased_on' => '2026-11-21']],
-    'částka se stejným dodavatelem z paměti' => [[], ['supplier' => ' Hornbach Brno ', 'currency' => 'czk', 'overhead' => true, 'total' => 150000]],
+    'částka se stejným dodavatelem z paměti' => [[], ['supplier' => ' Hornbach Brno ', 'currency' => 'czk', 'overhead' => true, 'total' => 1500]],
     'popis' => [[], ['description' => 'materiál na koupelnu']],
 ]);
 
@@ -212,8 +212,8 @@ it('obnovené upřesnění vezme hotové upřesnění, i když náklad už nejas
     $cost = ($this->photoCost)(['total']);
     $run = RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner);
 
-    $first = ($this->correct)($cost, ['total' => 123450], fn () => $run);
-    $again = ($this->correct)($cost, ['total' => 123450], fn () => $run);
+    $first = ($this->correct)($cost, ['total' => 1234.5], fn () => $run);
+    $again = ($this->correct)($cost, ['total' => 1234.5], fn () => $run);
 
     expect($first->text)->toStartWith('Náklad je upřesněný.')
         ->and($again->text)->toBe($first->text)
@@ -226,7 +226,7 @@ it('náklad z věty s doloženou fotkou jde opravit; od účtenky se pak liší'
     $file = $this->turns->png('doklad-k-ceste');
     CompanyActions::run($this->scene->company, new AttachCostReceipt($cost, $file, 210000, 'CZK', 200000, 'CZK'), actor: $this->scene->tradesman());
 
-    $outcome = ($this->correct)($cost, ['total' => 250000]);
+    $outcome = ($this->correct)($cost, ['total' => 2500]);
 
     expect($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Náklad je opravený.')->toContain('"total":"2 500 Kč"')
@@ -237,8 +237,8 @@ it('obnovený tah vezme hotovou opravu a podruhé nic nezapíše', function () {
     $cost = $this->turns->spoken(200000);
     $run = RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner);
 
-    $first = ($this->correct)($cost, ['total' => 250000], fn () => $run);
-    $again = ($this->correct)($cost, ['total' => 250000], fn () => $run);
+    $first = ($this->correct)($cost, ['total' => 2500], fn () => $run);
+    $again = ($this->correct)($cost, ['total' => 2500], fn () => $run);
 
     expect($again->text)->toBe($first->text)
         ->and($again->isError)->toBeFalse()
@@ -252,7 +252,7 @@ it('neznámý nebo zrušený náklad je chyba nástroje s radou, kde cost_id naj
     $unknown = (string) Str::uuid7();
     BlindFake::knows($unknown, 'test chyby: id, které ve firmě není');
 
-    expect([($this->correct)($cost, ['total' => 250000])->text, ($this->correct)($unknown, ['total' => 250000])->text])->toBe([ClarifyCostTool::NOT_FOUND, ClarifyCostTool::NOT_FOUND])
+    expect([($this->correct)($cost, ['total' => 2500])->text, ($this->correct)($unknown, ['total' => 2500])->text])->toBe([ClarifyCostTool::NOT_FOUND, ClarifyCostTool::NOT_FOUND])
         ->and(ClarifyCostTool::NOT_FOUND)->toContain(RecordCostTool::NAME, 'list_records')
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000]);
 });
@@ -262,7 +262,7 @@ it('náklad změněný mezi načtením a opravou: pravdivá věta o souběhu, ne
     $stale = CompanyContext::run($this->scene->company->id, fn (): Cost => Cost::query()->findOrFail($cost));
     ($this->correct)($cost, ['description' => 'cesta do Brna']);
 
-    $outcome = app(CostCorrection::class)->run(['total' => 250000], null, RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner), $stale);
+    $outcome = app(CostCorrection::class)->run(['total' => 2500], 250000, null, RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner), $stale);
 
     expect([$outcome->text, $outcome->isError])->toBe([CostCorrection::CONFLICT, true])
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'description' => 'cesta do Brna', 'version' => 2]);
@@ -276,7 +276,7 @@ it('náklad cizí firmy nástroj nenajde a nic na něm nezmění', function () {
     $cost = CompanyActions::string($recorded->data['cost_id'] ?? null, 'Náklad cizí firmy se nezapsal.');
     BlindFake::knows($cost, 'test chyby: náklad jiné firmy, model ho nemá odkud znát');
 
-    $outcome = ($this->correct)($cost, ['total' => 250000]);
+    $outcome = ($this->correct)($cost, ['total' => 2500]);
     $row = (array) CompanyContext::run($foreign->company->id, fn () => DB::table('costs')->where('id', $cost)->first(['total', 'version']));
 
     expect([$outcome->text, $outcome->isError])->toBe([ClarifyCostTool::NOT_FOUND, true])

@@ -30,8 +30,6 @@ const OLD_UNIT_TOOL_FIELDS = [
     'record_payment_on_answer' => ['amount'], // TODO(#2068)
     'propose_credit_note' => ['corrections.amount'], // TODO(#2068)
     'calculate' => ['amounts'], // TODO(#2069)
-    'record_cost' => ['total'], // TODO(#2069)
-    'clarify_cost' => ['total'], // TODO(#2069)
 ];
 
 /** Popis pole, který mluví o staré jednotce částky; věta {@see MoneyInput::UNIT} s protipříkladem („nikdy ne v haléřích“) se nepočítá. */

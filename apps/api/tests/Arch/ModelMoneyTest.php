@@ -2,6 +2,8 @@
 
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Crystallization\Values\ValueKind;
+use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Units\Money\MoneyInput;
 use Tests\Support\Arch\PhpFiles;
 use Tests\TestCase;
@@ -20,7 +22,6 @@ uses(TestCase::class);
 /** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
 const HELLER_KEY_EXCEPTIONS = [
     'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'Část `app` záznamu faktury (#2066) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
-    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2081): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
 ];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
@@ -85,6 +86,19 @@ test('vstup nástroje s částkou ve staré jednotce (haléře) zůstal jen u n�
     ksort($expected);
 
     expect($found)->toBe($expected);
+});
+
+test('hodnota výstupu diktátu nemá částku ve staré jednotce (haléře)', function () {
+    $found = [];
+    foreach (app(ValueKinds::class)->all() as $kind) {
+        /** @var ValueKind $kind */
+        $fields = oldMoneyUnitFields(['properties' => $kind->properties()]);
+        if ($fields !== []) {
+            $found[$kind->name()] = $fields;
+        }
+    }
+
+    expect($found)->toBe([]);
 });
 
 test('kontrola staré jednotky umí selhat: číslo s haléři v popisu najde i ve vnořené položce', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Units\Money;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
@@ -56,5 +57,11 @@ final class MoneyInput
         $minor = (int) round($scaled);
 
         return abs($scaled - $minor) > self::EPSILON ? null : $minor;
+    }
+
+    /** Pole `$name` s částkou jako kus JSON schématu skládaného z řetězců (`"amount":{…}`), stejné jako {@see self::schema()}. */
+    public static function field(string $name, string $meaning, bool $nullable = false): string
+    {
+        return json_encode($name, StrictSchema::JSON_FLAGS).':'.json_encode(self::schema($meaning, $nullable), StrictSchema::JSON_FLAGS);
     }
 }

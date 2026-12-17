@@ -54,14 +54,18 @@ final readonly class AbsenceHappenings implements OpenItemSource
         }
         $since = CarbonImmutable::parse(min(array_column($returned, 'first_day')), $timezone->name)->utc();
         $found = [];
+        $rooms = [];
         foreach ($this->rows->of($this->jobs->open(self::JOBS), $now) as $jobId => $job) {
             $about = ['job_id' => $jobId, 'customer_name' => $job['customer_name'] ?? null];
             foreach ($this->changes->of([...$focus, 'job_id' => $jobId], $since, $timezone, self::PER_JOB) as $change) {
                 $found[] = ['kind' => 'appointment_change', ...$about, ...$change];
             }
-            foreach (is_string($job['room_id'] ?? null) ? $this->timeline->since($job['room_id'], $jobId, $since, self::PER_JOB) : [] as $message) {
+            // Zprávy místnosti zákazníka (ne kapitoly zakázky: příchozí zpráva zakázku mít nemusí), každá místnost jednou.
+            $room = $job['room_id'] ?? null;
+            foreach (is_string($room) && ! in_array($room, $rooms, true) ? $this->timeline->since($room, null, $since, self::PER_JOB) : [] as $message) {
                 $found[] = ['kind' => 'message', ...$about, ...HistoryEnvelope::of($message, $timezone), ...Dossier::shortened('body', $message->body)];
             }
+            $rooms[] = is_string($room) ? $room : '';
         }
         usort($found, fn (array $a, array $b) => strcmp(self::at($a), self::at($b)));
 

@@ -8,6 +8,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Rooms;
 
 /*
  * Co se stalo za nepřítomnost (#1610): v den návratu nese složka firmy změny termínů a zprávy zákazníků u otevřených zakázek
@@ -39,6 +40,12 @@ it('v den návratu nese složka firmy uvolněný termín za nepřítomnosti, i s
 
     expect(array_column($rows, 'event'))->toContain('appointment.released')
         ->and(collect($rows)->firstWhere('event', 'appointment.released'))->toMatchArray(['kind' => 'appointment_change', 'by' => 'customer_link', 'reason' => 'declined', 'job_id' => $this->scene->jobId]);
+});
+
+it('v den návratu nese i zprávu zákazníka za nepřítomnosti', function () {
+    Rooms::sms($this->scene->company, null, 'Barvu rámů necháme bílou.', roomPersonId: $this->scene->customerId);
+
+    expect(array_column(array_filter(($this->happened)('2026-11-12 07:00'), fn (array $row) => $row['kind'] === 'message'), 'body'))->toContain('Barvu rámů necháme bílou.');
 });
 
 it('během nepřítomnosti, ve složce zakázky a ve složce cizí firmy nic není', function () {

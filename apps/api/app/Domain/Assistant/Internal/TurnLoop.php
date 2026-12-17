@@ -56,8 +56,8 @@ use InvalidArgumentException;
  *
  * Před každým voláním modelu tahu smyčka čte útratu tahu proti stropu útraty tahu režimu ({@see TurnBudget}, #1273):
  * po vyčerpání se model tahu už nezavolá (vynucenou odpověď hlídá {@see TurnAnswer}) a tah skončí zálohou
- * {@see FallbackReason::TurnBudget}. Volání stranou (kontroly tvrzení, volání z nástrojů) strop nevidí a běží dál,
- * viz {@see TurnBudget}.
+ * {@see FallbackReason::TurnBudget}. Útrata tahu počítá i volání stranou (kontroly tvrzení, volání z nástrojů, #196);
+ * ta strop nezastaví a doběhnou, viz {@see TurnBudget}.
  *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
  * ({@see self::fallBack()}) a důvod zůstane v deníku tahu (`assistant_turns.fallback_reason`): řemeslník dostane

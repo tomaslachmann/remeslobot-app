@@ -143,7 +143,22 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
-    /** Kolik tah zatím stál v mikro-USD (`cost_microusd`, součet jeho volání modelu): strop útraty tahu (#1273). */
+    /**
+     * Připíše k útratě tahu, co stálo volání mimo krok tahu: volání stranou a odhad volání tahu mimo ceník
+     * (`TurnSpendMeter`, #196). Tokeny a model tahu nemění: ty patří jen volání modelu tahu.
+     */
+    public function addSpend(AssistantTurn $turn, int $microUsd): void
+    {
+        if ($microUsd <= 0) {
+            return;
+        }
+        $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)->whereKey($turn->id)->increment('cost_microusd', $microUsd));
+    }
+
+    /**
+     * Kolik tah zatím stál v mikro-USD (`cost_microusd`): volání modelu tahu, volání stranou uvnitř tahu a odhad
+     * volání mimo ceník (#196); strop útraty tahu (#1273).
+     */
     public function spent(AssistantTurn $turn): int
     {
         $cost = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('cost_microusd'));

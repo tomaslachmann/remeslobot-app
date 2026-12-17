@@ -16,12 +16,12 @@ use LogicException;
  * každým voláním modelu tahu; vyčerpaný strop ukončí tah zálohou {@see FallbackReason::TurnBudget}. Hlídá se před
  * voláním, takže tah smí strop přetáhnout o cenu posledního volání.
  *
- * Co strop vidí: součet volání modelu tahu (`assistant_turns.cost_microusd`, kroky `model_reply` i `model_failure`).
- * Co nevidí: volání stranou uvnitř tahu (kontrola tvrzení, koncept odpovědi zákazníkovi, odpověď v šuplíku, kontrola
- * diktátu, shoda místnosti, věta o změnách). Ta jdou pod svůj účel do útraty firmy a jejích stropů a běží i po
- * vyčerpání stropu tahu (nástroje odpovědi, která strop vyčerpala, i konec tahu podle režimu). Volání mimo ceník
- * (`ai.prices`) má v tahu cenu 0, ne odhad jako v útratě firmy: odhad je ve vnitřku modulu `Ai`.
- * TODO(#196): započítat do stropu tahu volání stranou a odhad volání mimo ceník.
+ * Co strop vidí (`assistant_turns.cost_microusd`, #196): volání modelu tahu (kroky `model_reply` i `model_failure`)
+ * a všechna volání stranou za práce tahu (kontrola tvrzení, koncept odpovědi zákazníkovi, odpověď v šuplíku, kontrola
+ * diktátu, shoda místnosti, věta o změnách, kontrola částek na konci tahu, dočtení karantény před tahem), každé cenou
+ * jako v útratě firmy, tedy u modelu mimo ceník (`ai.prices`) odhadem ({@see TurnSpendMeter}). Volání stranou strop
+ * nezastaví: nástroje odpovědi, která strop vyčerpala, i konec tahu podle režimu doběhnou a další volání modelu tahu
+ * už nepřijde. Počet volání v jedné odpovědi strop neomezuje: odpověď s mnoha voláními zaplatí strop tahu i firmy.
  *
  * Strop patří k režimu podle jeho jména v konfiguraci (`assistant.turn_budget.modes`, jinak výchozí), bez větvení
  * podle druhu. Výši po režimech nenavrhujeme od stolu: vezme se z `cost_microusd` po zkoušce fáze 2.

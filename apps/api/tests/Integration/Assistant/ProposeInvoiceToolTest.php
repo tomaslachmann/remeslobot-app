@@ -27,6 +27,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -102,7 +103,7 @@ beforeEach(function () {
     BlindFake::knows($this->vinyl, 'položka ceníku z přípravy testu; Bára ji má z čtení ceníku, test ten krok vynechává');
     $this->lines = [
         ['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $this->vinyl, 'vat_code' => null],
-        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null],
     ];
     // Řemeslník napíše větu a Bára zavolá nástroj s každým vstupem; vrátí výsledky nástroje [text, chyba].
     $this->call = function (array ...$inputs): array {
@@ -212,7 +213,7 @@ it('zákazník s víc zakázkami: nic se nezaloží, Bára dostane nabídku otev
 it('čekající koncept téže zakázky se použije a nová karta nahradí starou', function () {
     Issuing::bankAccount($this->scene->company);
     ($this->call)([]);
-    $this->lines[1]['unit_price'] = 1500000;
+    $this->lines[1]['unit_price'] = 15000;
 
     [$result] = ($this->call)(['job_id' => $this->job, 'name' => null]);
 
@@ -288,6 +289,8 @@ it('neplatná položka koncept ani kartu nezaloží a Bára dostane důvod s č�
     'neznámá položka ceníku' => [fn ($test) => [...$test->lines[0], 'price_list_item_id' => (string) Str::uuid7()], 'v ceníku firmy ji nenajdu'],
     'jiná jednotka než v ceníku' => [fn ($test) => [...$test->lines[0], 'unit' => 'piece'], 'Jiná jednotka je jiná položka'],
     'nulové množství' => [fn ($test) => [...$test->lines[1], 'quantity' => '0'], 'Množství musí být kladné'],
+    'řečená cena položky ceníku s třemi desetinnými místy' => [fn ($test) => [...$test->lines[0], 'unit_price' => 380.555], MoneyInput::INVALID],
+    'záporná řečená cena volné položky' => [fn ($test) => [...$test->lines[1], 'unit_price' => -350], MoneyInput::INVALID],
 ]);
 
 it('cizí firma: zakázku ani zákazníka nevidí a nic nezmění', function (Closure $input, array $said) {
@@ -384,14 +387,14 @@ it('zmizení volné položky i jedné ze dvou položek stejného názvu se hlás
 
     expect($text)->toContain(sprintf(ReplacedLines::SAID, $said));
 })->with([
-    'volná položka nahrazená jinou' => [[['Práce', 1200000], ['Doprava', 80000]], [['Práce', 1200000], ['Materiál', 50000]], 'Doprava, 1 paušál × 800 Kč'],
-    'dvě etapy stejného názvu' => [[['Práce', 1200000], ['Práce', 900000]], [['Práce', 1200000]], 'Práce, 1 paušál × 9 000 Kč'],
+    'volná položka nahrazená jinou' => [[['Práce', 12000], ['Doprava', 800]], [['Práce', 12000], ['Materiál', 500]], 'Doprava, 1 paušál × 800 Kč'],
+    'dvě etapy stejného názvu' => [[['Práce', 12000], ['Práce', 9000]], [['Práce', 12000]], 'Práce, 1 paušál × 9 000 Kč'],
 ]);
 
 it('upravená cena téže položky není zmizení', function () {
     Issuing::bankAccount($this->scene->company);
     ($this->call)([]);
-    $this->lines[0]['unit_price'] = 40000;
+    $this->lines[0]['unit_price'] = 400;
 
     [$result] = ($this->call)([]);
 
@@ -449,8 +452,8 @@ it('řečená cena u položky ceníku platí; rovná ceníku je cena ceníku', f
     expect($result)->toBe([($this->pending)($payable), false])
         ->and(($this->drafts)()[0]['lines'][0])->toBe([$origin, false]);
 })->with([
-    'jiná než v ceníku' => [40000, 2000000, 'said'],
-    'rovná ceníku' => [35000, 1900000, 'price_list'],
+    'jiná než v ceníku' => [400, 2000000, 'said'],
+    'rovná ceníku' => [350, 1900000, 'price_list'],
 ]);
 
 it('plátce: řečená sazba u položky ceníku přebije sazbu ceníku', function () {

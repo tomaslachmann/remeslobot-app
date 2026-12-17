@@ -53,6 +53,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | potvrzená, jiná cena a k tomu název | dostane, ať pošle napřed jen cenu | beze změny |
  * | potvrzená, nic se nemění | dostane, že to tak už je | beze změny |
  * | čeká karta úpravy nebo ceny téže položky, pak „ne, nech to, jak to je“ | čekající kartu stáhne a dostane, že položka zůstává (review #2108 S1) | beze změny |
+ * | čeká karta přejmenování i karta ceny, pak „cenu nech“ / „název nech“ / „nech to celé“ | stáhne jen kartu ceny / jen kartu názvu / obě (review #2108 S5) | beze změny |
+ * | potvrzená položka s nesedící sazbou (po změně plátcovství), jen jiná cena | karta změny ceny se sazbou, jak je, a Bára dostane, ať sazbu nabídne opravit po schválení ceny (review #2108 S4) | do souhlasu beze změny |
  * | změna sazby (řečená nebo kvůli plátcovství) | výsledek pro model řekne, že se mění i sazba (review #2108 L4) | – |
  * | potvrzená, název a jednotka jiné nevyřazené položky | dostane, že ji už v ceníku má | beze změny |
  * | plátce, potvrzená položka bez sazby (po změně plátcovství), bez řečené sazby | karta s výchozí sazbou | do souhlasu beze změny |
@@ -280,4 +282,41 @@ it('úprava zpět na podobu, kterou položka má: čekající kartu změny též
 })->with([
     'karta úpravy názvu' => [EditConfirmedPriceListItemCommand::NAME, ['name' => 'Vinyl'], ['name' => 'Pokládka vinylu']],
     'karta změny ceny' => [ChangePriceListItemPriceCommand::NAME, ['unit_price' => 380], ['unit_price' => 350]],
+]);
+
+it('položka s nesedící sazbou a jen jiná cena: karta ceny a Bára dostane, ať sazbu opraví až po ní', function (bool $payerBefore) {
+    PriceList::vatPayer($this->scene->company, $payerBefore);
+    $id = ($this->confirmed)(vat: $payerBefore ? 'standard' : null);
+    PriceList::vatPayer($this->scene->company, ! $payerBefore);
+
+    $result = ($this->edit)($id, ['unit_price' => 380], 'Vinyl už beru za 380.');
+    $again = ($this->edit)($id, ['unit_price' => 380], 'Vinyl je za 380.');
+
+    expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', suffix: EditPriceListItemTool::VAT_AFTER_PRICE), false])
+        ->and($again[1])->toBeFalse()
+        ->and(array_column(($this->cards)(ChangePriceListItemPriceCommand::NAME), 'outcome'))->toBe([null])
+        ->and(($this->cards)(EditConfirmedPriceListItemCommand::NAME))->toBe([]);
+})->with([
+    'neplátce se stal plátcem' => [false],
+    'plátce se stal neplátcem' => [true],
+]);
+
+it('úprava zpět stáhne jen karty toho, co se vrací: přejmenování a cena čekají každá zvlášť', function (array $back, array $withdrawn) {
+    $id = ($this->confirmed)();
+    ($this->edit)($id, ['name' => 'Vinyl'], 'Přejmenuj to na Vinyl.');
+    ($this->edit)($id, ['unit_price' => 380], 'A dej tam 380.');
+
+    $result = ($this->edit)($id, $back, 'Ne, tohle nech.');
+    $outcomes = [
+        EditConfirmedPriceListItemCommand::NAME => array_column(($this->cards)(EditConfirmedPriceListItemCommand::NAME), 'outcome'),
+        ChangePriceListItemPriceCommand::NAME => array_column(($this->cards)(ChangePriceListItemPriceCommand::NAME), 'outcome'),
+    ];
+
+    expect($result)->toBe([sprintf(EditPriceListItemTool::WITHDRAWN, 'Pokládka vinylu', '350 Kč/m²'), false])
+        ->and($outcomes)->toBe($withdrawn)
+        ->and(($this->items)()[0])->toBe(['Pokládka vinylu', 'square_metre', 35000, 'standard', PriceListItemState::Confirmed]);
+})->with([
+    'cenu nech' => [['unit_price' => 350], [EditConfirmedPriceListItemCommand::NAME => [null], ChangePriceListItemPriceCommand::NAME => [SettlementOutcome::Withdrawn->value]]],
+    'název nech' => [['name' => 'Pokládka vinylu'], [EditConfirmedPriceListItemCommand::NAME => [SettlementOutcome::Withdrawn->value], ChangePriceListItemPriceCommand::NAME => [null]]],
+    'nech to celé' => [[], [EditConfirmedPriceListItemCommand::NAME => [SettlementOutcome::Withdrawn->value], ChangePriceListItemPriceCommand::NAME => [SettlementOutcome::Withdrawn->value]]],
 ]);

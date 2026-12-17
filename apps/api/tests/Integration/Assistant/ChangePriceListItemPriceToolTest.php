@@ -22,7 +22,6 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
@@ -36,7 +35,7 @@ use Tests\Support\Signatures\DeviceKey;
 /*
  * Změna ceny položky ceníku myšlením Hlídače (#1551, #1224) přes šev tahu s fake modelem: Bára zavolá
  * `change_price_list_item_price` s položkou a novou cenou, kód založí kartu „Změnit v ceníku…?“ s podpisem existujícím
- * příkazem. Řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2, EditPriceListItemPriceTest). Kterou z podobných položek řemeslník myslí a že se u dvou doptá, měří eval (TODO(#746)); kód odmítne jen
+ * příkazem. Řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2, EditPriceListItemToolTest). Kterou z podobných položek řemeslník myslí a že se u dvou doptá, měří eval (TODO(#746)); kód odmítne jen
  * položku, kterou ve firmě nenajde.
  *
  * | Situace | Bára | Ceník |
@@ -60,7 +59,6 @@ use Tests\Support\Signatures\DeviceKey;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    TradesmanTurns::install();
     $this->scene = Appointments::scene();
     PriceList::vatPayer($this->scene->company, true);
     // Skutečný klíč zařízení řemeslníka: podepíše potvrzení položky v přípravě i souhlas s kartou.

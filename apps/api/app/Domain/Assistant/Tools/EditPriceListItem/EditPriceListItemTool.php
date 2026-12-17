@@ -19,8 +19,6 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Company\Company;
-use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\CorrectPriceListItem;
@@ -46,9 +44,7 @@ use App\Support\Tenancy\CompanyContext;
  * zakladatel 8. 12. 2026); samotnou novou cenu potvrzené položky kartou změny ceny ({@see PriceChangeProposal}, tentýž
  * příkaz jako `change_price_list_item_price` Hlídače, review #2108 S2: řemeslník má na položku jeden nástroj).
  *
- * Sazba: řečená, jinak ta, co položka má, když sedí k plátcovství firmy; plátce bez sazby dostane výchozí sazbu firmy,
- * neplátce žádnou (rozhodnutí implementace #525: položka po změně plátcovství se opraví i bez řečené sazby a karta
- * novou sazbu ukáže). Jen v režimu řemeslník.
+ * Novou podobu položky skládá {@see ItemShape}. Jen v režimu řemeslník.
  *
  * TODO(#746): případ v eval sadě (oprava jednotky nepotvrzené, sazba potvrzené, změna plátcovství).
  */
@@ -68,10 +64,13 @@ final readonly class EditPriceListItemTool implements TurnTool
     public const string CHANGED_MEANWHILE = 'položka se mezitím změnila. Najdi ji znovu a zavolej nástroj ještě jednou.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WITHDRAWN = 'Položka ceníku se nemění: položka „%s“ už takhle v ceníku je (%s). Čekající kartu se změnou téže položky jsem stáhla, ať ji řemeslník omylem neschválí; řekni mu, že položka zůstává, jak je, a nic dalšího nenavrhuj.';
+    public const string WITHDRAWN = 'Položka ceníku se v tom nemění: položka „%s“ už takhle v ceníku je (%s). Čekající kartu s touhle změnou jsem stáhla, ať ji řemeslník omylem neschválí; řekni mu, že to zůstává, jak je, a nic dalšího k tomu nenavrhuj. Jiné čekající karty téže položky platí dál.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string VAT_CHANGES = 'Mění se i sazba DPH položky; řekni řemeslníkovi, jakou teď bude mít.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string VAT_AFTER_PRICE = 'Sazba DPH téhle položky k plátcovství firmy nesedí a změna ceny ji neopraví; až řemeslník cenu schválí, nabídni mu, že sazbu opravíš (úprava bez ceny).';
 
     private const string FAILED = 'Návrh nešel založit';
 
@@ -149,30 +148,23 @@ final readonly class EditPriceListItemTool implements TurnTool
         if ($item === null) {
             return ToolOutcome::error(self::NOT_EDITED.ChangePriceListItemPriceTool::NOT_FOUND);
         }
-        $shape = CompanyContext::run($run->turn->companyId, fn (): array => self::shape($item, $call->input, $price));
-        $outcome = $item->state === PriceListItemState::Unconfirmed ? $this->corrected($call, $run, $item, $shape) : $this->proposed($call, $run, $item, $shape);
+        $shape = CompanyContext::run($run->turn->companyId, fn (): ItemShape => ItemShape::of($item, $call->input, $price));
 
-        // Sazbu může změnit i kód (nesedí k plátcovství): Bára ji má řemeslníkovi říct sama (review #2108 L4).
-        return ! $outcome->isError && $shape['vat_code'] !== $item->vat_code ? $outcome->saying($outcome->text.' '.self::VAT_CHANGES) : $outcome;
+        return $item->state === PriceListItemState::Unconfirmed ? $this->corrected($call, $run, $item, $shape) : $this->proposed($call, $run, $item, $shape);
     }
 
-    /**
-     * Nepotvrzená položka: oprava hned a nová karta „Uložit do ceníku?“, která čekající kartu téže položky nahradí.
-     *
-     * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
-     */
-    private function corrected(ToolCall $call, ToolRun $run, PriceListItem $item, array $shape): ToolOutcome
+    /** Nepotvrzená položka: oprava hned a nová karta „Uložit do ceníku?“, která čekající kartu téže položky nahradí. */
+    private function corrected(ToolCall $call, ToolRun $run, PriceListItem $item, ItemShape $shape): ToolOutcome
     {
         // Celý vstup opravy je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.
-        $key = InvocationKeys::fromMessage('price_list_correction', $run->turn->lastInput(), $item->id, hash('sha256', $shape['name']), $shape['unit'], (string) $shape['unit_price'], $shape['vat_code'] ?? 'none');
-        $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape['name'], $shape['unit'], $shape['unit_price'], $shape['vat_code']), $key);
+        $key = InvocationKeys::fromMessage('price_list_correction', $run->turn->lastInput(), $item->id, hash('sha256', $shape->name), $shape->unit, (string) $shape->unitPrice, $shape->vatCode ?? 'none');
+        $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape->name, $shape->unit, $shape->unitPrice, $shape->vatCode), $key);
         if (! $corrected->ok() && ($corrected->data['code'] ?? null) !== 'correction_unchanged') {
             return ToolOutcome::error(self::NOT_EDITED.($corrected->reason ?? self::CHANGED_MEANWHILE));
         }
         $version = is_int($corrected->data['version'] ?? null) ? $corrected->data['version'] : $item->version;
-        $input = ['item_id' => $item->id, 'expected_version' => $version, 'vat_code' => $shape['vat_code']];
-
-        return $this->cards->raise($call, $run, function () use ($input, $run): Deferral|ToolOutcome {
+        $input = ['item_id' => $item->id, 'expected_version' => $version, 'vat_code' => $shape->vatCode];
+        $outcome = $this->cards->raise($call, $run, function () use ($input, $run): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
                 $this->confirm->validate($input, $subject);
@@ -182,20 +174,21 @@ final readonly class EditPriceListItemTool implements TurnTool
 
             return new Deferral($subject, (string) $this->confirm->text($input), new CommandCall(ConfirmPriceListItemCommand::NAME, $input));
         }, self::FAILED, self::REPLACING, cardInResult: true);
+
+        return self::noted($outcome, $shape->vatCode !== $item->vat_code ? self::VAT_CHANGES : '');
     }
 
     /**
      * Potvrzená položka: karta „Změnit v ceníku…?“ s podpisem. Když se úprava vrátí na podobu, kterou položka už má,
-     * čekající karty změny téže položky (úprava i cena) se stáhnou, ať nejdou omylem podepsat (review #2108 S1,
+     * čekající karty téže položky s tím, co se vrací, se stáhnou, ať nejdou omylem podepsat (review #2108 S1 a S5,
      * stejně jako změna ceny v review #1835 S1).
-     *
-     * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
      */
-    private function proposed(ToolCall $call, ToolRun $run, PriceListItem $item, array $shape): ToolOutcome
+    private function proposed(ToolCall $call, ToolRun $run, PriceListItem $item, ItemShape $shape): ToolOutcome
     {
         $withdraw = [];
-        $outcome = $this->cards->raise($call, $run, function () use ($item, $shape, $run, &$withdraw): Deferral|ToolOutcome {
-            return $this->editCard($item, $shape, $run, $withdraw);
+        $note = '';
+        $outcome = $this->cards->raise($call, $run, function () use ($item, $shape, $run, &$withdraw, &$note): Deferral|ToolOutcome {
+            return $this->editCard($item, $shape, $run, $withdraw, $note);
         }, self::FAILED, self::REPLACING, cardInResult: true);
         $said = sprintf(self::WITHDRAWN, $item->name, $item->spokenUnitPrice());
         $withdrawn = null;
@@ -206,29 +199,33 @@ final readonly class EditPriceListItemTool implements TurnTool
             }
         }
 
-        return $withdrawn ?? $outcome;
+        return $withdrawn ?? self::noted($outcome, $note);
     }
 
     /**
      * Karta úpravy potvrzené položky. Samotná nová cena ve stejné jednotce jde kartou změny ceny ({@see PriceChangeProposal},
-     * jediná cesta změny ceny, review #2108 S2); nová cena spolu s názvem nebo sazbou jednou kartou nejde, doménové
-     * operace jsou dvě. Bez změny zapíše do `$withdraw` čekající karty změny téže položky. Volá se ve firmě tahu.
+     * jediná cesta změny ceny, review #2108 S2) a sazbu nechá, jakou položka má, i když nesedí: změna ceny sazbu nehlídá,
+     * kdežto úprava nesedící sazbu odmítne, proto napřed cena a oprava sazby po ní (S4). Nová cena spolu s názvem nebo sazbou jednou kartou nejde, doménové operace jsou dvě.
+     * Bez změny zapíše do `$withdraw` čekající karty toho, co Bára poslala (nic = všechny). Do `$note` větu pro model
+     * navíc. Volá se ve firmě tahu.
      *
-     * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
      * @param  list<string>  $withdraw
      */
-    private function editCard(PriceListItem $item, array $shape, ToolRun $run, array &$withdraw): Deferral|ToolOutcome
+    private function editCard(PriceListItem $item, ItemShape $shape, ToolRun $run, array &$withdraw, string &$note): Deferral|ToolOutcome
     {
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $sameUnit = $shape['unit'] === $item->unit->value;
-        $newPrice = $sameUnit && $shape['unit_price'] !== $item->unit_price;
+        $sameUnit = $shape->unit === $item->unit->value;
+        $newPrice = $sameUnit && $shape->unitPrice !== $item->unit_price;
+        if ($newPrice && ! $shape->saidVat && $shape->name === $item->name) {
+            return $this->priceCard($item, $shape, $subject, $note);
+        }
         $input = [
             'item_id' => $item->id,
             'expected_version' => $item->version,
-            'name' => $shape['name'],
-            'unit' => $shape['unit'],
-            'vat_code' => $shape['vat_code'],
-            'unit_price' => $sameUnit || ! $shape['said_price'] ? null : $shape['unit_price'],
+            'name' => $shape->name,
+            'unit' => $shape->unit,
+            'vat_code' => $shape->vatCode,
+            'unit_price' => $sameUnit || ! $shape->saidPrice ? null : $shape->unitPrice,
         ];
         try {
             $this->edit->validate($input, $subject);
@@ -237,48 +234,40 @@ final readonly class EditPriceListItemTool implements TurnTool
                 return ToolOutcome::error(self::NOT_EDITED.$rejection->getMessage());
             }
             if ($newPrice) {
-                return $this->priceCard($item, $shape['unit_price'], $subject);
+                return $this->priceCard($item, $shape, $subject, $note);
             }
-            $pending = fn (string $command): array => CommandCards::pending($subject, $command, ['item_id' => [$item->id]])->map(fn (Proposal $card): string => $card->id)->all();
-            $withdraw = [...$pending(EditConfirmedPriceListItemCommand::NAME), ...$pending(ChangePriceListItemPriceCommand::NAME)];
+            $returning = array_keys(array_filter([ChangePriceListItemPriceCommand::NAME => $shape->saidPrice, EditConfirmedPriceListItemCommand::NAME => $shape->saidOther]));
+            foreach ($returning === [] ? [EditConfirmedPriceListItemCommand::NAME, ChangePriceListItemPriceCommand::NAME] : $returning as $command) {
+                array_push($withdraw, ...CommandCards::pending($subject, $command, ['item_id' => [$item->id]])->map(fn (Proposal $card): string => $card->id)->all());
+            }
 
             return ToolOutcome::error(self::NOT_EDITED.sprintf(self::UNCHANGED, $item->name, $item->spokenUnitPrice()));
         }
         if ($newPrice) {
             return ToolOutcome::error(self::NOT_EDITED.self::PRICE_WITH_MORE);
         }
+        $note = $shape->vatCode !== $item->vat_code ? self::VAT_CHANGES : '';
 
         return new Deferral($subject, (string) $this->edit->text($input), new CommandCall(EditConfirmedPriceListItemCommand::NAME, $input));
     }
 
-    /** Karta změny ceny potvrzené položky, nebo proč nevznikla. Volá se ve firmě tahu. */
-    private function priceCard(PriceListItem $item, int $price, SubjectRef $subject): Deferral|ToolOutcome
+    /**
+     * Karta změny ceny potvrzené položky, nebo proč nevznikla; sazbu nechá, jakou položka má. Když k plátcovství nesedí,
+     * do `$note` dá, ať ji Bára nabídne opravit po schválení ceny (review #2108 S4). Volá se ve firmě tahu.
+     */
+    private function priceCard(PriceListItem $item, ItemShape $shape, SubjectRef $subject, string &$note): Deferral|ToolOutcome
     {
+        $note = $shape->vatFits ? '' : self::VAT_AFTER_PRICE;
         try {
-            return $this->price->of($item, $price, $subject);
+            return $this->price->of($item, $shape->unitPrice, $subject);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_EDITED.$rejection->getMessage());
         }
     }
 
-    /**
-     * Celá nová podoba položky: řečené hodnoty, jinak ty, co položka má. Sazba řečená, jinak sazba položky, když sedí
-     * k plátcovství firmy, jinak výchozí sazba firmy. Volá se ve firmě tahu.
-     *
-     * @param  array<string, mixed>  $said
-     * @return array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}
-     */
-    private static function shape(PriceListItem $item, array $said, ?int $price): array
+    /** Výsledek s větou `$note` navíc (sazba, review #2108 L4 a S4); chyba a prázdná věta beze změny. */
+    private static function noted(ToolOutcome $outcome, string $note): ToolOutcome
     {
-        $payer = Company::current()->vat_payer;
-        $saidVat = is_string($said['vat_code'] ?? null) ? $said['vat_code'] : null;
-
-        return [
-            'name' => is_string($said['name'] ?? null) ? trim($said['name']) : $item->name,
-            'unit' => is_string($said['unit'] ?? null) ? $said['unit'] : $item->unit->value,
-            'unit_price' => $price ?? $item->unit_price,
-            'vat_code' => $saidVat ?? ($item->fitsVatPayer($payer) ? $item->vat_code : DefaultVatCode::for($payer)),
-            'said_price' => $price !== null,
-        ];
+        return $outcome->isError || $note === '' ? $outcome : $outcome->saying($outcome->text.' '.$note);
     }
 }

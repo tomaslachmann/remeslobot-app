@@ -32,4 +32,10 @@ final readonly class CueSubject
     {
         return new self(self::JOB, $jobId);
     }
+
+    /** Celá firma: subjekt je firma sama, jeho ID je ID firmy. */
+    public static function company(string $companyId): self
+    {
+        return new self(self::COMPANY, $companyId);
+    }
 }

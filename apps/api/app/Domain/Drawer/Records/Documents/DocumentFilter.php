@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records\Documents;
 
 use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
@@ -12,9 +13,9 @@ use App\Domain\People\PersonSearch;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Zúžení dokladů (faktury, dobropisy, doklady plateb) podle zákazníka a zakázky z filtrů dotazu a podle jména
- * zákazníka z textu. Zákazník dokladu je zákazník jeho zakázky ({@see JobFilter}), nebo člověk, na kterého doklad
- * zní bez zakázky ({@see CustomerDocuments}, #1879).
+ * Zúžení dokladů (faktury, dobropisy, doklady plateb) podle zákazníka a zakázky z filtrů dotazu a podle textu: jména
+ * zákazníka, odběratele ze snímku a čísla dokladu (#850). Zákazník dokladu je zákazník jeho zakázky ({@see JobFilter}),
+ * nebo člověk, na kterého doklad zní bez zakázky ({@see CustomerDocuments}, #1879).
  */
 final class DocumentFilter
 {
@@ -33,14 +34,44 @@ final class DocumentFilter
     }
 
     /**
-     * Doklady, jejichž zákazník vyhovuje textu (jméno nebo krátké jméno).
+     * Doklady, kterým odpovídá text: jméno nebo krátké jméno zákazníka, jméno odběratele ze snímku vystavení (zákazník
+     * se mohl mezitím přejmenovat, faktura zní na fakturační jméno) nebo celé číslo dokladu, jak je vytištěné.
      *
      * @param  Builder<Document>  $documents
      * @return Builder<Document>
      */
-    public static function ofCustomerMatching(Builder $documents, TextQuery $text): Builder
+    public static function matching(Builder $documents, TextQuery $text): Builder
     {
+        $buyers = Document::query()->fromSub(Document::query()->select(['id', 'company_id', 'buyer_snapshot->name as buyer_name']), 'documents');
+
         return $documents->where(fn (Builder $owned) => JobFilter::ofCustomerMatching($owned, $text)
-            ->orWhereIn('person_id', $text->apply(Person::query(), PersonSearch::COLUMNS)->select('id')));
+            ->orWhereIn('person_id', $text->apply(Person::query(), PersonSearch::COLUMNS)->select('id'))
+            ->orWhereIn('id', $text->apply($buyers, ['buyer_name'])->select('id'))
+            ->orWhereIn('id', self::numbered($text)));
+    }
+
+    /**
+     * Vystavené doklady, jejichž vytištěné číslo je přesně text ({@see IssuedPayment::numberOf()}). Číslo je strukturovaný
+     * identifikátor, ne jazyk; jeho tvar zná jen typ dokladu, proto se načtou jen doklady, jejichž pořadí je číselná
+     * koncovka textu, a celé číslo porovná typ.
+     *
+     * @return list<string>
+     */
+    private static function numbered(TextQuery $text): array
+    {
+        $suffixes = [];
+        for ($length = 1; $length <= strlen($text->text); $length++) {
+            $suffix = substr($text->text, -$length);
+            if (! ctype_digit($suffix)) {
+                break;
+            }
+            $suffixes[] = (int) $suffix;
+        }
+        if ($suffixes === []) {
+            return [];
+        }
+        $candidates = Document::query()->where('state', Document::ISSUED)->whereIn('number', array_values(array_unique($suffixes)))->get();
+
+        return array_values(array_map(fn (Document $document): string => $document->id, $candidates->filter(fn (Document $document) => IssuedPayment::numberOf($document) === $text->text)->all()));
     }
 }

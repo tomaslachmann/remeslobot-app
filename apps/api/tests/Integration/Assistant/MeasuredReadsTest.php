@@ -1,0 +1,152 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Drawer\Searches\DrawerSearchState;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\DrawerSearches;
+use Tests\Support\Assistant\DrawerTotals;
+use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Drawer\SummedRecordKind;
+
+/*
+ * Kontrola věty po přečtení záznamu s penězi (#850, poznámka z review #958): tah, který přečetl záznam druhu, který se
+ * sčítá (faktura), může částku zopakovat i bez `get_total`; věta proto jde přes kontrolu proti datům stejně jako po
+ * součtu. Nad testovacím druhem s mírou; že se faktury sčítají, hlídá `InvoicesRecordKindTest`.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | rozhovor: Bára přečte faktury a v odpovědi zopakuje částku | odpověď jde přes kontrolu, oporou je výsledek čtení |
+ * | rozhovor: kontrola v částce najde nález | Bára dostane výtku a opravená odpověď odejde |
+ * | rozhovor: Bára čte jen lidi | kontrola neběží |
+ * | Šuplík: po přečtení faktur závěrečný text místo answer_search | do Šuplíku nejde, řemeslník dostane větu, ať to zkusí jinak |
+ * | Šuplík: po přečtení faktur věta přes answer_search jen s lidmi pod ní | jde přes kontrolu |
+ * | Šuplík: Bára čte jen lidi a odpoví závěrečným textem | projde jako dosud |
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+function measuredReadsConversation(): Appointments
+{
+    ['scene' => $scene] = RecordTools::scene();
+    SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
+    app()->forgetInstance(TurnTools::class);
+    TradesmanTurns::install();
+    TradesmanTurns::scriptedChecks();
+
+    return $scene;
+}
+
+function measuredReadsList(string $kind): Reply
+{
+    return Reply::withToolCall(ListRecordsTool::NAME, ['kind' => $kind], id: 'call_list');
+}
+
+function measuredReadsSearch(string $kind): Reply
+{
+    return Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => [$kind]], id: 'call_search');
+}
+
+/** @return list<Prompt> */
+function measuredReadsChecks(FakeModel $model): array
+{
+    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
+}
+
+/** @return list<string> */
+function measuredReadsAnswers(Appointments $scene): array
+{
+    return array_values(array_map(fn (array $entry) => $entry[1]['text'], array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === TextAssistantKind::NAME)));
+}
+
+it('rozhovor: odpověď s částkou po přečtení záznamů s penězi jde přes kontrolu a oporou je výsledek čtení', function () {
+    $scene = measuredReadsConversation();
+    $model = TradesmanTurns::ask($scene, 'Kolik mi dluží Adam?', [measuredReadsList(SummedRecordKind::NAME), Reply::withText('Adam ti dluží 12 100 Kč.'), ReplyTurns::checkPasses()]);
+
+    [$check] = measuredReadsChecks($model);
+    $message = ReplyTurns::firstMessage($check);
+    $subject = json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR);
+
+    expect($model->remaining())->toBe(0)
+        ->and(array_column($subject['results'], 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and($subject['results'][0]['result'])->toContain('Adam Novák')
+        ->and(measuredReadsAnswers($scene))->toBe(['Adam ti dluží 12 100 Kč.']);
+});
+
+it('rozhovor: částku, kterou kontrola nenajde v datech, Bára opraví a řemeslník dostane opravenou odpověď', function () {
+    $scene = measuredReadsConversation();
+    $model = TradesmanTurns::ask($scene, 'Kolik mi dluží Adam?', [
+        measuredReadsList(SummedRecordKind::NAME),
+        Reply::withText('Adam ti dluží 99 999 Kč.'),
+        ReplyTurns::checkFinds('99 999 Kč'),
+        Reply::withText('Adam ti dluží 12 100 Kč.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(measuredReadsChecks($model))->toHaveCount(2)
+        ->and(measuredReadsAnswers($scene))->toBe(['Adam ti dluží 12 100 Kč.']);
+});
+
+it('rozhovor: tah, který četl jen lidi, kontrolu neplatí', function () {
+    $scene = measuredReadsConversation();
+    $model = TradesmanTurns::ask($scene, 'Koho mám v adresáři?', [measuredReadsList('people'), Reply::withText('Máš tam Adama a Bedřicha.')]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(measuredReadsChecks($model))->toBe([])
+        ->and(measuredReadsAnswers($scene))->toBe(['Máš tam Adama a Bedřicha.']);
+});
+
+it('Šuplík: závěrečný text po přečtení záznamů s penězi kontrolu neobejde a do Šuplíku nejde', function () {
+    ['scene' => $scene] = DrawerTotals::scene();
+    $id = DrawerSearches::ask($scene, 'Kolik mi dluží Adam?');
+    $model = FakeModel::swap([measuredReadsSearch(SummedRecordKind::NAME), Reply::withText('Adam ti dluží 12 100 Kč.')]);
+
+    DrawerSearches::runTurn($scene);
+
+    $search = DrawerSearches::of($scene, $id);
+
+    expect($model->remaining())->toBe(0)
+        ->and(DrawerTotals::checks($model))->toBe([])
+        ->and($search->state)->toBe(DrawerSearchState::Failed)
+        ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
+});
+
+it('Šuplík: věta po přečtení záznamů s penězi jde přes kontrolu, i když jsou pod ní jen lidé', function () {
+    ['scene' => $scene] = DrawerTotals::scene();
+    $id = DrawerSearches::ask($scene, 'Kolik mi dluží Adam?');
+    $adam = 'people/'.DrawerTotals::personId($scene, 'Adam Novák');
+    $model = FakeModel::swap([measuredReadsSearch(SummedRecordKind::NAME), DrawerTotals::answer('Adam ti dluží 12 100 Kč.', [$adam]), ReplyTurns::checkPasses()]);
+
+    DrawerSearches::runTurn($scene);
+
+    expect($model->remaining())->toBe(0)
+        ->and(DrawerTotals::checks($model))->toHaveCount(1)
+        ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('Adam ti dluží 12 100 Kč.');
+});
+
+it('Šuplík: tah, který četl jen lidi, odpoví závěrečným textem jako dosud', function () {
+    ['scene' => $scene] = DrawerTotals::scene();
+    $id = DrawerSearches::ask($scene, 'Kdo je Adam?');
+    $model = FakeModel::swap([measuredReadsSearch('people'), Reply::withText('Adam Novák je tvůj zákazník.')]);
+
+    DrawerSearches::runTurn($scene);
+
+    $search = DrawerSearches::of($scene, $id);
+
+    expect($model->remaining())->toBe(0)
+        ->and($search->state)->toBe(DrawerSearchState::Done)
+        ->and($search->answer['sentence'])->toBe('Adam Novák je tvůj zákazník.');
+});

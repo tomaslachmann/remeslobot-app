@@ -33,10 +33,10 @@ use Illuminate\Database\Eloquent\Model;
  * řádek i míry faktur. Oba druhy jsou jeden agregát `Document` rozlišený `doc_type`.
  *
  * Číslo a částka jsou z {@see IssuedPayment}, položky a součty z uloženého dokladu; nic se nepočítá znovu. Hledá se
- * podle jména zákazníka, filtruje se podle zákazníka a zakázky ({@see DocumentFilter}). Doklady jen vlastník
+ * podle jména zákazníka, odběratele ze snímku a čísla dokladu, filtruje se podle zákazníka a zakázky ({@see DocumentFilter}). Doklady jen vlastník
  * (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
  *
- * TODO(#850): hledání číslem dokladu (dnes jménem zákazníka, od nejnovějšího, ne podle shody), filtr podle faktury.
+ * TODO(#1516): hledání od nejnovějšího, ne podle shody; filtr podle faktury.
  * TODO(#596): člen s právem na peníze.
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
@@ -73,7 +73,7 @@ final readonly class CreditNotesRecordKind implements OwnerOnly, RecordKind
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        $found = DocumentFilter::apply(DocumentFilter::ofCustomerMatching($records, $text), $query)->orderByDesc('issued_at')->orderByDesc('id');
+        $found = DocumentFilter::apply(DocumentFilter::matching($records, $text), $query)->orderByDesc('issued_at')->orderByDesc('id');
 
         return $query->top($found, fn (Document $document) => $this->row($document));
     }

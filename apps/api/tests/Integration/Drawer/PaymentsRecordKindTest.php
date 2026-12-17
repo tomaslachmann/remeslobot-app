@@ -126,7 +126,7 @@ it('platba na fakturu na člověka bez zakázky nese jeho adresu jako zákazník
         ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->dvorak]);
 });
 
-it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jménem zákazníka', function () {
+it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jménem zákazníka i číslem faktury (#850)', function () {
     expect(($this->ids)(($this->list)(['state' => 'reversed'])))->toBe([$this->second])
         ->and(($this->ids)(($this->list)(['state' => 'active'])))->toBe([$this->dvorak, $this->first])
         ->and(($this->ids)(($this->list)(['document_id' => $this->dvorakInvoice])))->toBe([$this->dvorak])
@@ -136,6 +136,7 @@ it('filtruje stav storna, fakturu, zakázku, zákazníka a období a hledá jmé
         ->and(($this->ids)(($this->list)(['from' => '2026-11-08'])))->toBe([$this->dvorak, $this->second])
         ->and(($this->ids)(($this->search)('Dvořák')))->toBe([$this->dvorak])
         ->and(($this->ids)(($this->search)('novak')))->toBe([$this->second, $this->first])
+        ->and(($this->ids)(($this->search)('2026000002')))->toBe([$this->dvorak])
         ->and(($this->search)('xyzzy')->count)->toBe(0);
 });
 

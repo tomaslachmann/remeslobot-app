@@ -63,8 +63,11 @@ beforeEach(function () {
     $this->ids = fn (RecordPage $page): array => array_map(fn (RecordRow $row) => $row->address->id, $page->items);
 });
 
-it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stavem úhrady; přečtená faktura nese adresy zakázky a zákazníka', function () {
+it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stavem úhrady; přečtená faktura nese adresy zakázky, zákazníka a plateb a pečeť', function () {
     $listed = ($this->list)();
+    $read = ($this->read)($this->partly);
+    $payment = ($this->in)(fn () => DB::table('payment_allocations')->where('document_id', $this->partly)->value('payment_id'));
+    $seal = ($this->in)(fn () => DB::table('documents')->where('id', $this->partly)->value('seal_hash'));
 
     expect(($this->ids)($listed))->toBe([$this->paid, $this->untouched, $this->partly])
         ->and($listed->count)->toBe(3)
@@ -73,7 +76,8 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             ['Faktura 2026000002', 'Jan Novák, 1 200 Kč, zbývá 1 200 Kč, splatnost 2026-11-19', 'payable', '2026-11-05T10:01:00+01:00'],
             ['Faktura 2026000001', 'Jan Novák, 2 375 Kč, zbývá 1 375 Kč, splatnost 2026-11-19', 'payable', '2026-11-05T10:00:00+01:00'],
         ])
-        ->and(($this->read)($this->partly))->toBe([
+        ->and($seal)->toBeString()->toHaveLength(64)
+        ->and($read)->toBe([
             'address' => "invoices/{$this->partly}",
             'number' => '2026000001',
             'type' => 'invoice',
@@ -85,6 +89,8 @@ it('vlastník vidí faktury s odběratelem, číslem, částkou, zbytkem a stave
             'billing_state' => 'payable',
             'job' => "jobs/{$this->novak}",
             'customer' => "people/{$this->novakPerson}",
+            'payments' => ["payments/{$payment}"],
+            'seal' => $seal,
             'app' => ['payable_hellers' => 237500, 'outstanding_hellers' => 137500, 'currency' => 'CZK', 'vat_payer' => false],
         ]);
 });
@@ -95,7 +101,7 @@ it('model dostane fakturu bez bloku pro aplikaci: částky v haléřích jsou je
     expect($forModel)->not->toHaveKey('app')->and($forModel['number'] ?? null)->toBe('2026000001');
 });
 
-it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {
+it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem, i jménem odběratele ze snímku (#1879, #850)', function () {
     $person = People::create($this->company, 'Petr Svoboda', '+420777100300');
     PersonDocuments::move($this->company, $this->untouched, $person);
 
@@ -104,7 +110,9 @@ it('faktura na člověka bez zakázky nese jeho adresu jako zákazníka a najde 
         ->and(($this->ids)(($this->list)(['person_id' => $person])))->toBe([$this->untouched])
         ->and(($this->ids)(($this->list)(['person_id' => $this->novakPerson])))->toBe([$this->partly])
         ->and(($this->ids)(($this->search)('Svoboda')))->toBe([$this->untouched])
-        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->partly]);
+        // Faktura převedená na Svobodu zní ve snímku vystavení pořád na Jana Nováka, a tak se najde i jeho jménem (#850).
+        ->and(($this->ids)(($this->search)('novak')))->toBe([$this->untouched, $this->partly])
+        ->and(($this->read)($this->untouched)['buyer'] ?? null)->toBe('Jan Novák');
 });
 
 it('faktura na jiného člověka bez zakázky se ve výpisu podle person_id neobjeví (#1879)', function () {
@@ -193,3 +201,39 @@ it('člen ani Hlídač faktury nečtou: výpis, hledání, čtení i součet jso
     expect(fn () => ($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $as)))->toThrow(Rejection::class, 'Finance vidí jen vlastník')
         ->and(($this->list)()->count)->toBe(3);
 })->with(['člen', 'Hlídač']);
+
+it('faktura se najde celým číslem dokladu, i číslem, které má faktura jiné firmy, jen ve své firmě; neúplné číslo nic nenajde', function () {
+    $other = Companies::create('Novák instalace');
+    Companies::addMember($other, $this->owner);
+    $foreign = DocumentDrafts::create($other);
+    expect(CompanyActions::run($other, new IssueDocumentContent($foreign, lumpSum: 10000))->ok())->toBeTrue();
+
+    expect(($this->ids)(($this->search)('2026000002')))->toBe([$this->untouched])
+        ->and(($this->ids)(($this->search)('2026000001')))->toBe([$this->partly])
+        ->and(($this->search)('000002')->count)->toBe(0)
+        ->and(($this->search)('2026000009')->count)->toBe(0)
+        ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000001'), $kinds->query('invoices', ['billing_state' => 'paid']), $this->asOwner))))->toBe([]);
+});
+
+it('filtruje období vystavení a splatnosti, i v součtu amount_due', function () {
+    test()->travelTo(Appointments::at('2026-12-01 10:00'));
+    $december = ($this->issue)(DocumentDrafts::create($this->company, job: $this->novak), 50000);
+    test()->travelTo(Appointments::at('2026-12-02 10:00'));
+    $total = fn (array $filters) => ($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', $filters, $this->asOwner));
+
+    expect(($this->ids)(($this->list)(['from' => '2026-11-06'])))->toBe([$december])
+        ->and(($this->ids)(($this->list)(['to' => '2026-11-05'])))->toBe([$this->paid, $this->untouched, $this->partly])
+        ->and(($this->ids)(($this->list)(['from' => '2026-11-05', 'to' => '2026-11-05'])))->toBe([$this->paid, $this->untouched, $this->partly])
+        ->and(($this->ids)(($this->list)(['due_from' => '2026-11-20'])))->toBe([$december])
+        ->and(($this->ids)(($this->list)(['due_to' => '2026-11-19'])))->toBe([$this->paid, $this->untouched, $this->partly])
+        ->and(($this->list)(['due_from' => '2026-11-20', 'due_to' => '2026-12-14'])->count)->toBe(0)
+        ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('Novák'), $kinds->query('invoices', ['from' => '2026-12-01']), $this->asOwner))))->toBe([$december])
+        ->and($total(['person_id' => $this->novakPerson, 'from' => '2026-12-01']))->toMatchObject(['value' => 50000, 'count' => 1])
+        ->and($total(['person_id' => $this->novakPerson, 'due_to' => '2026-11-19']))->toMatchObject(['value' => 257500, 'count' => 2]);
+});
+
+it('faktury se sčítají, proto tah, který je přečetl, jde přes kontrolu částek (#850)', function () {
+    expect(app(RecordKinds::class)->measured('invoices'))->toBeTrue()
+        ->and(app(RecordKinds::class)->measured('people'))->toBeFalse()
+        ->and(app(RecordKinds::class)->measured('neznamy'))->toBeFalse();
+});

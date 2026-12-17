@@ -177,6 +177,12 @@ final class RecordKinds extends NamedRegistry
             : null;
     }
 
+    /** Sčítá se druh `$kind` (má míry pro `get_total`)? Jeho záznamy nesou peníze. Neznámý druh ne. */
+    public function measured(string $kind): bool
+    {
+        return ($this->find($kind)?->measures() ?? []) !== [];
+    }
+
     protected function kind(): string
     {
         return 'Druh záznamu';

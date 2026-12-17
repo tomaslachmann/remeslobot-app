@@ -188,7 +188,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         foreach ($addresses as $address) {
             $row = $this->kinds->row($address, $actor) ?? throw new Rejection('record_missing', sprintf(self::MISSING, $address));
             $records[$row->address->toString()] ??= $row->toArray();
-            $measured = $measured || $this->kinds->get($row->kind)->measures() !== [];
+            $measured = $measured || $this->kinds->measured($row->kind);
         }
 
         return [$records, $measured];

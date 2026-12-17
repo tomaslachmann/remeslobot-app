@@ -34,12 +34,13 @@ use WeakMap;
  * Druh záznamu `payments` (#850): platby (CONTEXT: Platba), které řemeslník zapsal ({@see RecordManualPayment})
  * a případně stornoval. Platba se nemaže ani nemění, jen stornuje, proto výpis ukazuje i stornované se stavem
  * `reversed`; do zaplaceného na faktuře se nepočítají ({@see InvoicesRecordKind}); stornovanou definuje {@see Payment::whereReversed()}, tu samou mají součty v {@see ActiveAllocations}. Filtruje se podle zákazníka, zakázky
- * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle jména zákazníka dokladu.
+ * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle dokladu, na který šla
+ * ({@see DocumentFilter::matching()}: jméno zákazníka, odběratel ze snímku, číslo dokladu).
  * Řádek i detail jsou z platby a jejích alokací ({@see PaymentFacts}); nic se nepočítá znovu. Částky jdou modelu
  * ve tvaru k vyslovení ({@see SpokenAmount}, #2059), ne v haléřích.
  *
  * Platby jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
- * TODO(#850): platby z banky a párování, až zdroj `bank` bude zapisovat. TODO(#596): člen s právem na peníze.
+ * TODO(#1527): platby z banky a párování, až zdroj `bank` bude zapisovat. TODO(#596): člen s právem na peníze.
  *
  * @implements RecordKind<Payment>
  */
@@ -102,7 +103,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        $found = $this->filtered($records->whereIn('id', Payment::idsAllocatedTo(DocumentFilter::ofCustomerMatching(Document::query(), $text))), $query)->orderByDesc('paid_on')->orderByDesc('id');
+        $found = $this->filtered($records->whereIn('id', Payment::idsAllocatedTo(DocumentFilter::matching(Document::query(), $text))), $query)->orderByDesc('paid_on')->orderByDesc('id');
 
         return $query->top($found, fn (Payment $payment) => $this->row($payment));
     }

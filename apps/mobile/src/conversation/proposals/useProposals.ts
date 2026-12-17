@@ -47,8 +47,8 @@ export type ProposalCards = {
   readonly revise: (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false;
 };
 
-/** Věta o výsledku úpravy: nová karta, nebo důvody, proč koncept teď vystavit nejde. */
-const revisedOutcome = ({ blockers }: RevisedCard) => (blockers.length === 0 ? proposalTexts.invoice.edit.saved : proposalTexts.invoice.edit.blocked(blockers.map(({ reason }) => reason).join(' ')));
+/** Věta o výsledku úpravy: nová karta, nebo důvody, proč doklad teď vystavit ani poslat nejde (faktura i nabídka). */
+const revisedOutcome = ({ blockers }: RevisedCard) => (blockers.length === 0 ? proposalTexts.lines.edit.saved : proposalTexts.lines.edit.blocked(blockers.map(({ reason }) => reason).join(' ')));
 
 /**
  * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru
@@ -222,7 +222,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.
   const revise = useCallback(
     (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => {
-      const edit = proposalTexts.invoice.edit;
+      const edit = proposalTexts.lines.edit;
       // Označení nese i obsah úpravy: opakování téže nese stejný klíč, jiné položky jsou nová akce.
       const choice: ProposalChoice = { label: JSON.stringify([edit.save, expectedVersion, lines]), send: (_target, requestKey) => source.reviseLines(proposal, expectedVersion, lines, requestKey) };
       // Táž karta (položky beze změny) zůstává; jinak se stará složí do stopy a nová přijde z výpisu.

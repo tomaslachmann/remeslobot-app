@@ -49,8 +49,6 @@ use Illuminate\Support\Str;
  *
  * Třída nástroje je založení nabídky (volné za uživatele, zákazník nikdy). Jen v režimu řemeslník; vlastníka od člena
  * nástroj nerozlišuje.
- *
- * @phpstan-import-type StoredLine from DraftLine
  */
 final readonly class DraftQuoteTool implements TurnTool
 {
@@ -207,7 +205,7 @@ final readonly class DraftQuoteTool implements TurnTool
         $content = $priced->quoteContent($validUntil);
         $command = $quote === null ? new CreateQuote($job->id, $content) : new EditQuote($quote->id, $quote->version, $content);
 
-        return [$command, $current === null ? [] : self::linesOf($current), $priced->lines];
+        return [$command, $current === null ? [] : DraftLines::ofRevision($current), $priced->lines];
     }
 
     /** Výsledek zápisu pro model: nabídka, verze a součty z uložené verze, nebo důvod odmítnutí. */
@@ -230,20 +228,6 @@ final readonly class DraftQuoteTool implements TurnTool
         $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(fn (mixed $position) => is_int($position) ? (string) $position : '', $estimated)));
 
         return new ToolOutcome($listed->text."\n\n".self::DRAFTED.($intoDraft ? self::INTO_DRAFT : '').$vat.$replaced, actionInvocationId: $result->invocationId);
-    }
-
-    /**
-     * Položky verze `$revision` jako položky konceptu, pro výčet zmizelých ({@see ReplacedLines}): řádky z jediného
-     * čtení položek verze ({@see QuoteRevision::lines()}) převede {@see DraftLine::fromRow()} jako u konceptu faktury.
-     *
-     * @return list<DraftLine>
-     */
-    private static function linesOf(QuoteRevision $revision): array
-    {
-        /** @var list<StoredLine> $rows `quote_lines` mají sloupce položky konceptu se stejnými typy */
-        $rows = $revision->lines();
-
-        return array_map(DraftLine::fromRow(...), $rows);
     }
 
     /** `quote_id` z volání jako UUID malými písmeny, nebo `null`. */

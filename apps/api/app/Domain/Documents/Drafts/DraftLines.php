@@ -13,6 +13,7 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\QuoteRevision;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 
@@ -81,6 +82,21 @@ final readonly class DraftLines
         $rows = DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')
             ->get(['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'])
             ->map(fn (object $row) => (array) $row)->values()->all();
+
+        return array_map(DraftLine::fromRow(...), $rows);
+    }
+
+    /**
+     * Položky verze nabídky `$revision` v pořadí jako položky konceptu: řádky z jediného čtení položek verze
+     * ({@see QuoteRevision::lines()}) převede {@see DraftLine::fromRow()} jako u konceptu faktury (úprava větou #1529
+     * i na kartě #1536).
+     *
+     * @return list<DraftLine>
+     */
+    public static function ofRevision(QuoteRevision $revision): array
+    {
+        /** @var list<StoredLine> $rows `quote_lines` mají sloupce položky konceptu se stejnými typy */
+        $rows = $revision->lines();
 
         return array_map(DraftLine::fromRow(...), $rows);
     }

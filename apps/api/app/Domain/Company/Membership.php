@@ -3,6 +3,7 @@
 namespace App\Domain\Company;
 
 use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Location\GeoPoint;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToCompany;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * Členství uživatele ve firmě s rolí vlastník nebo člen (CONTEXT: Členství). Verzi (`version`)
- * posouvá jen `SetHomeBase`; přijetí pozvání ji nemění.
+ * posouvají jen `SetHomeBase` a `SetTradesmanAddress`; přijetí pozvání ji nemění.
  *
  * @property string $id
  * @property string $company_id
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
  * @property string|null $home_base_place_id
  * @property float|null $home_base_latitude
  * @property float|null $home_base_longitude
+ * @property TradesmanAddress $address_form oslovení člena, výchozí tykání (#1646)
  */
 final class Membership extends Model
 {
@@ -111,6 +113,7 @@ final class Membership extends Model
         return [
             'role' => MembershipRole::class,
             'state' => MembershipState::class,
+            'address_form' => TradesmanAddress::class,
             'version' => 'integer',
             'home_base_latitude' => 'float',
             'home_base_longitude' => 'float',

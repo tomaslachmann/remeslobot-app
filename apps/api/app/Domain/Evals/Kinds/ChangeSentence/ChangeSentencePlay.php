@@ -37,7 +37,7 @@ final readonly class ChangeSentencePlay
     public function run(ChangeSentenceCase $case, CallLedger $calls): RunResult
     {
         $variants = $case->sentenceVariants();
-        // Oslovení zatím nejde nastavit ve firmě (TODO(#303)), případ ho určí za ni.
+        // Oslovení je u člena (#1646); případ ho určí napevno, ať se věta vyhodnotí v tykání i vykání.
         $this->container->instance(AssistantPersonas::class, new FixedAddressPersonas($this->container->make(CompanyAssistantPersonas::class), $case->address));
 
         try {

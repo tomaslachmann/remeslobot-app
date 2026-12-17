@@ -119,7 +119,7 @@ final class RuleRecords
 
     /**
      * Ukončí dohodu bez náhrady (#1616): platná verze `$versionId` dostane konec `valid_during`, dohoda přejde do
-     * `ended` a přestane platit všude, kde se dohody čtou ({@see RulesInEffect}). ID verze je očekávaná verze jako
+     * `$state` (`ended`, u samovypnutí `disabled_auto`, #1219) a přestane platit všude, kde se dohody čtou ({@see RulesInEffect}). ID verze je očekávaná verze jako
      * `supersedes` u nahrazení: mezitím nahrazená nebo jinak ukončená verze je konflikt a nic se nezapíše. Zámky
      * jako zápis (druh, rozsah, řádek), ať ukončení nemění platné okno mimo zámek čtenářů druhu.
      *
@@ -127,7 +127,7 @@ final class RuleRecords
      *
      * @throws Rejection `rule_already_ended`, `rule_version_not_current`
      */
-    public static function terminate(ActionContext $context, string $versionId): array
+    public static function terminate(ActionContext $context, string $versionId, RuleState $state = RuleState::Ended): array
     {
         $old = AggregateLookup::find(RuleVersion::class, $versionId);
         $kind = app(RuleKinds::class)->get($old->kind);
@@ -136,22 +136,23 @@ final class RuleRecords
         $now = CarbonImmutable::now();
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
 
-        if ($rule->state === RuleState::Ended) {
+        // Skončená i samovypnutá dohoda (`disabled_auto`, #1219) už neplatí, nezměnila se.
+        if ($rule->state !== RuleState::Active) {
             throw new Rejection('rule_already_ended', 'Tahle dohoda už skončila.');
         }
-        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+        if (! self::open($old->id)) {
             throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí, mezitím se změnila.');
         }
-        self::close($context, $rule, $old, $now);
+        self::close($context, $rule, $old, $now, $state);
 
         return ['rule_id' => $rule->id, 'rule_version_id' => $old->id, 'version' => $rule->version];
     }
 
-    /** Ukončí dohodu celou: její platná verze skončí, stav `ended`, událost `rule.ended`. */
-    private static function close(ActionContext $context, Rule $rule, RuleVersion $old, CarbonImmutable $now): void
+    /** Ukončí dohodu celou: její platná verze skončí, stav `$state`, událost `rule.ended`. */
+    private static function close(ActionContext $context, Rule $rule, RuleVersion $old, CarbonImmutable $now, RuleState $state = RuleState::Ended): void
     {
         self::end($rule, $old, $now);
-        $rule->update(['state' => RuleState::Ended]);
+        $rule->update(['state' => $state]);
         $context->record(RuleEnded::class, $rule->id, ['rule_version_id' => $old->id, 'kind' => $old->kind, 'scope_type' => $old->scope_type]);
     }
 

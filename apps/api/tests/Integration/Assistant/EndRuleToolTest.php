@@ -1,15 +1,20 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\People\Actions\MergePersons;
 use App\Domain\Proposals\Commands\EndRule\EndRuleCommand;
+use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Book\RuleBook;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
@@ -35,6 +40,8 @@ use Tests\Support\Rules;
  * | nejasné, kterou dohodu myslí | výpis říká, ať se zeptá; karta nevznikne |
  * | mezitím nahrazena | karta neprojde (`rule_version_not_current`), nic se nezapíše |
  * | dohoda už neplatí nebo je to cizí ID | karta nevznikne, Bára ví proč |
+ * | dohoda se sama vypnula (#1219) | ve výpisu není, karta na ni nevznikne; čekající karta neprojde bez zápisu |
+ * | sloučení odmítnuté kvůli dvěma dohodám (`merge_rule_conflict`) | odmítnutí nabídne ukončení; po ukončení jedné sloučení projde |
  * | žádná dohoda neplatí | Bára to řekne, karta nevznikne |
  * | stejná karta podruhé | čeká jedna |
  * | zákazník | nástroj nemá |
@@ -182,4 +189,49 @@ it('zákazník nástroj nemá; nástroj jen zakládá kartu', function () {
 
     expect($tool->modes())->toBe([AssistantMode::Tradesman])
         ->and(ToolClasses::of($tool))->toBe('write_internal');
+});
+
+it('dohoda, která se sama vypnula: ve výpisu není a karta na ni nevznikne', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+    $tone = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům vykám.'));
+    CompanyActions::run($this->scene->company, new DisableRule($offers));
+
+    $model = endCall($this->scene, [[], ['rule_version_id' => Rules::refused($offers)]]);
+    [$listing, $refused] = endResults($model);
+
+    expect(endState($this->scene, $offers))->toBe('disabled_auto')
+        ->and(Rules::listed($listing[0]))->toBe([$tone])
+        ->and($refused)->toBe([EndRuleTool::NOT_PROPOSED.'Taková platná dohoda ve firmě není: mezitím skončila, nebo ji nahradila jiná. Platné dohody dostaneš z end_rule bez rule_version_id.', true])
+        ->and(endCards($this->scene))->toBe([]);
+});
+
+it('čekající karta na dohodu, která se mezitím sama vypnula, po „ano“ neprojde a nic nezapíše', function () {
+    $offers = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, END_OFFERS));
+    endCall($this->scene, [[], ['rule_version_id' => $offers]]);
+    CompanyActions::run($this->scene->company, new DisableRule($offers));
+
+    endAnswer($this->scene);
+
+    expect(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', EndRule::class)->sole()))
+        ->outcome->toBe('rejected')
+        ->reason->toBe('Tahle dohoda už skončila.')
+        ->and(endState($this->scene, $offers))->toBe('disabled_auto')
+        ->and(CompanyActions::events($this->scene->company, 'rule.ended'))->toHaveCount(1);
+});
+
+it('sloučení odmítnuté kvůli dvěma dohodám nabídne ukončení; po ukončení jedné přes end_rule sloučení projde', function () {
+    $company = $this->scene->company;
+    $into = People::create($company, 'Jana Horáková', '+420602000111');
+    Rules::agree($company, 'never_initiate', 'person', $this->scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    $own = Rules::id(Rules::agree($company, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => false]));
+    $merge = fn () => CompanyActions::run($company, new MergePersons($this->scene->customerId, $into), actor: Actor::tradesman($company->id, (string) Str::uuid7()));
+
+    $refused = $merge();
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'Tak u Horákové tu dohodu zruš.');
+    endAnswer($this->scene);
+
+    expect($refused->rejectionCode(''))->toBe('merge_rule_conflict')
+        ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.')
+        ->and(endState($this->scene, $own))->toBe('ended')
+        ->and($merge()->outcome)->toBe(Outcome::Ok);
 });

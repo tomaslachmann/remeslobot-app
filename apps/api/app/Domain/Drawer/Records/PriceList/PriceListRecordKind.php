@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records\PriceList;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\NothingToExclude;
@@ -111,8 +112,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             'address' => $address->toString(),
             'name' => $item->name,
             'unit' => $item->unit->value,
-            'unit_price_hellers' => $item->unit_price,
-            'currency' => $item->currency,
+            'unit_price' => SpokenAmount::of($item->unit_price, $item->currency),
             'vat_code' => $item->vat_code,
             'state' => $item->state->value,
             'origin' => $item->origin->value,

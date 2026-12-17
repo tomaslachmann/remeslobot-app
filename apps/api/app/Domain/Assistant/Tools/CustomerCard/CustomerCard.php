@@ -75,18 +75,19 @@ final readonly class CustomerCard
     }
 
     /**
-     * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení.
+     * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
+     * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->display_name);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($companyId, [$name]),
-            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null, OwnTextReply::NAME),
+            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME),
         );
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING, self::NOT_PENDING);

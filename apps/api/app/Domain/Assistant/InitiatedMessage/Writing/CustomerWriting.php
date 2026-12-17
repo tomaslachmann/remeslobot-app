@@ -61,8 +61,9 @@ interface CustomerWriting extends Named
 
     /**
      * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
-     * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()}
-     * bez důvodu.
+     * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
+     * a po {@see facts()} bez chyby, ještě před kontrolou tvrzení. Odpověď platí, jen když kontrola vrátí návrh zprávy
+     * (`Draft`); s nálezem kontroly neodejde nic a karta nevznikne.
      *
      * @param  Target  $target
      */

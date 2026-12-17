@@ -168,7 +168,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return new ToolOutcome($writing->queued(), endsTurn: $writing->endsTurn(), pendingNotice: $writing->notice($call, $run, $this->topic($call)));
         }
         $card = app(CustomerCard::class);
-        $already = $card->replayedOwnText($run) ?? $writing->already($run);
+        // Karta pod klíčem volání vzniká jen v tahu řemeslníka; u Hlídače je to jeden dotaz, který nic nenajde.
+        $already = $writing->already($run) ?? $card->replayedOwnText($run);
         if ($already !== null) {
             return $already;
         }
@@ -184,7 +185,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
         // Souhlas řemeslníka: týž ověřený text jde na kartu, nic neodchází (#2072).
         return $approval
-            ? $card->ownText($call, $run, $room, $target['person_id'], $verdict->draft->text)
+            ? $card->ownText($call, $run, $room, $target['person_id'], $verdict->draft->text, $this->topic($call))
             : new ToolOutcome(
                 $writing->queued(),
                 reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)),

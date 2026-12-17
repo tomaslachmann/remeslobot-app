@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\ReachableRoom;
@@ -39,7 +40,8 @@ use LogicException;
  * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva z vlastní iniciativy narazí na
  * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
- * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty).
+ * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
+ * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
@@ -72,6 +74,9 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
 
+    /** Druhé volání témuž zákazníkovi, když první zpráva tahu čeká na souhlas (#2072). */
+    public const string ALREADY_PENDING = 'Tomuhle zákazníkovi jsi v tomhle tahu už připravila zprávu a ta čeká na souhlas řemeslníka, zákazníkovi zatím nic neodešlo a druhá zpráva neodejde. Řekni řemeslníkovi, co jsi připravila a že to odejde, až to potvrdí; co chceš doplnit, řekni mu taky.';
+
     public const string AFTER_CANDIDATES = 'Nic neodešlo. Sedí-li jeho věta na jediného kandidáta, pošli to znovu s jeho person_id. Když je jich víc nebo věta nesedí, zeptej se řemeslníka, koho myslí.';
 
     public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
@@ -85,6 +90,12 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `draft_customer_message`). */
     private const int CANDIDATES = 5;
+
+    /** Text ke každému kódu obsloužení zákazníka v tahu ({@see TradesmanStops::handedTo()}). */
+    private const array HANDED = [
+        TradesmanStops::HANDED_MESSAGE => self::ALREADY,
+        TradesmanStops::HANDED_CARD => self::ALREADY_PENDING,
+    ];
 
     /** Text ke každému kódu zákazu ({@see TradesmanStops::forbidden()}). */
     private const array REFUSALS = [
@@ -164,8 +175,9 @@ final readonly class TradesmanWriting implements CustomerWriting
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
         $room = $target['room_id'];
-        if ($this->stops->handedTo($run, $room)) {
-            return self::ALREADY;
+        $handed = $this->stops->handedTo($run, $room);
+        if ($handed !== null) {
+            return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;

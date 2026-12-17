@@ -27,8 +27,8 @@ interface ReplyContent extends Named
     public function validate(array $reply, ?string $replyTo): void;
 
     /**
-     * Proč schválená odpověď neodejde, protože to, o co se opírá, mezitím přestalo platit, nebo `null`.
-     * Příkaz pak vrátí odmítnutí `claims_changed` s tímto důvodem.
+     * Proč schválená odpověď neodejde, protože to, o co se opírá, mezitím přestalo platit (u vlastního textu Báry i pravidlo
+     * zákazníka, které ho zastaví, #2072), nebo `null`. Příkaz pak vrátí odmítnutí `claims_changed` s tímto důvodem.
      *
      * @param  array<string, mixed>  $reply
      */

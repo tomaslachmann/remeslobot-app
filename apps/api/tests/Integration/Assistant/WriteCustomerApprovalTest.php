@@ -30,6 +30,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -59,11 +60,11 @@ use Tests\Support\Rules;
  * | vlastní iniciativa ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
  * | kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
- * | druhé volání témuž zákazníkovi po kartě v tahu | `ALREADY`, druhá karta nevznikne |
+ * | druhé volání témuž zákazníkovi po kartě v tahu | `ALREADY_PENDING` (nic neodešlo, čeká na souhlas), druhá karta nevznikne |
  * | obnovený tah po kartě | `PENDING`, druhá karta nevznikne, model se nevolá |
  * | schválená karta, první kontakt (zákazník bez místnosti) | po představení z výsledku odejde přesně schválené znění s oznámením AI a firmou; autor parťák, původ `tradesman` |
  * | schválení ve 23:00 | odejde hned (tiché hodiny ani noční zeď původ `tradesman` nedrží), karta nabízí „Ráno v …“ |
- * | zákaz kontaktu až mezi kartou a schválením | odejde jako dnes každá schválená karta s původem `tradesman` (zákaz drží jen zprávy, které Bára zahajuje sama) |
+ * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ až mezi kartou a schválením | nic neodejde, karta skončí „neprovedeno“ s důvodem pravidla a Bára se řemeslníkovi ozve (zákaz se ruší změnou pravidla, ne schválením karty) |
  */
 
 uses(CleanDatabase::class);
@@ -174,7 +175,7 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
         ->and($card->subject_id)->toBe($novakova['room'])
         ->and($card->payload['text'])->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command'])->toEqualCanonicalizing(['type' => CustomerReplyCommand::NAME, 'input' => [
-            'initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => WCA_TEXT], 'reply_to_input_id' => null, 'content' => OwnTextReply::NAME,
+            'initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => WCA_TEXT, 'topic' => 'messages'], 'reply_to_input_id' => null, 'content' => OwnTextReply::NAME,
         ]])
         ->and(wcaSent($this->scene))->toBe([])
         ->and(wcaAnswer($this->scene))->toBe(WCA_ANSWER);
@@ -236,8 +237,9 @@ it('po kartě v tahu druhé volání témuž zákazníkovi neodejde ani nezalož
 
     $model = wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), wcaWrite('call_again', ['text' => 'Ještě jednou prosím o ty fotky.']), Reply::withText(WCA_ANSWER)]);
 
-    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING, false], [TradesmanWriting::ALREADY, true]])
-        ->and(wcaCards($this->scene))->toHaveCount(1);
+    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING, false], [TradesmanWriting::ALREADY_PENDING, true]])
+        ->and(wcaCards($this->scene))->toHaveCount(1)
+        ->and(wcaSent($this->scene))->toBe([]);
 });
 
 it('obnovený tah po kartě: výsledek PENDING, druhá karta nevznikne a model se nevolá', function () {
@@ -295,16 +297,23 @@ it('schválení ve 23:00: zpráva odejde hned a karta nabízí „Ráno v …“
         ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
 });
 
-it('zákaz kontaktu až mezi kartou a schválením: schválená zpráva odejde jako každá karta s původem řemeslníka', function () {
+it('zákaz kontaktu, „nikdy nezahajuj“ nebo „mluvím jen já“ až mezi kartou a schválením: nic neodejde, karta neprovedena a Bára se ozve', function (Closure $forbid, string $reason) {
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
     wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
-    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    [$card] = wcaCards($this->scene);
+    $forbid($this->scene, $novakova['person']);
 
-    wcaApprove($this->scene, wcaCards($this->scene)[0]);
+    $settled = wcaApprove($this->scene, $card);
     Outbound::dispatch('2026-11-09 10:20');
-    $sent = wcaSent($this->scene);
+    $discarded = CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('proposal_id', $card->id)->where('kind', 'discarded')->first());
 
-    expect($sent)->toHaveCount(1)
-        ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
-});
+    expect($settled->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($discarded?->result['reason'])->toStartWith($reason)
+        ->and(wcaSent($this->scene))->toBe([]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $this->scene->workerId);
+})->with([
+    'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.'],
+    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: '],
+    '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
+]);

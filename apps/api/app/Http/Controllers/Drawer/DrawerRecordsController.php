@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Drawer;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -12,6 +13,7 @@ use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
+use App\Http\Resources\Drawer\DrawerInvoiceResource;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerPersonResource;
 use App\Http\Resources\Drawer\DrawerRecordPageResource;
@@ -103,6 +105,28 @@ final class DrawerRecordsController extends Controller
             ?? throw new LogicException('Čtení člověka nevrátilo adresu člověka.');
 
         return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
+    }
+
+    /**
+     * Hlavička faktury: číslo, odběratel, částka k úhradě a zbývající, stav úhrady, plátcovství dodavatele a adresy
+     * zakázky a zákazníka.
+     *
+     * Čte ji jen vlastník firmy (finance, zakladatel 9. 11. 2026); člen dostane odmítnutí `records_owner_only`.
+     * Jen vystavené faktury; koncept, jiný druh dokladu, doklad jiné firmy i neexistující ID jsou 404.
+     * `payable_hellers` je částka k úhradě a `outstanding_hellers` zbývá zaplatit (záporné je přeplatek: zaplacená faktura opravená dobropisem, stav je pak `paid`), obojí v haléřích v měně
+     * `currency`; `vat_payer` je, zda byl dodavatel plátcem DPH při vystavení.
+     * `billing_state` je `payable` k úhradě, `overdue` po splatnosti, `paid` uhrazená, `none` bez částky k úhradě; `due_date` a `issue_date`
+     * jsou dny. `job` je adresa zakázky (`null` u faktury bez zakázky), `customer` adresa člověka.
+     *
+     * @throws Rejection
+     */
+    public function invoice(string $company, string $invoice): DrawerInvoiceResource
+    {
+        // Odmítnutí registru je tu jen „vlastník čte finance“ (adresu skládá kód), proto jde k aplikaci jako 422.
+        $record = $this->kinds->read((new RecordAddress(InvoicesRecordKind::NAME, strtolower($invoice)))->toString(), $this->reader($company))
+            ?? throw new NotFoundHttpException;
+
+        return new DrawerInvoiceResource($record);
     }
 
     /**

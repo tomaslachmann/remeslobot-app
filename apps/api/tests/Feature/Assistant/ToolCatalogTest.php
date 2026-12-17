@@ -103,6 +103,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Místnost člověka, kde řemeslník píše sám, otevře `open_person_room` (#1992) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
+ * Výchozí dohody oboru při seznámení navrhne kartou `propose_rule_templates` (#305), jen v režimu řemeslník.
  * Na čekající kartu odpoví Bára za řemeslníka podle jeho věty `answer_card` (#1604, #1809), jen v režimu řemeslník.
  * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
@@ -165,6 +166,7 @@ const MODE_TOOLS = [
         'propose_invoice',
         'propose_person_merge',
         'propose_rule',
+        'propose_rule_templates',
         'propose_trade_and_region',
         'propose_working_hours',
         'read_receipt',

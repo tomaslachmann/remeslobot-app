@@ -13,7 +13,6 @@ use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Database\TransactionLock;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Řemeslník jedním „ano“ potvrdí výchozí dohody svého oboru (#262, ADR 0044; zakladatel 21. 11. 2026: šablona se
@@ -25,8 +24,9 @@ use Illuminate\Support\Facades\DB;
  * „muze to uziovatel zakazat“, a #1616 „šablonu po ukončení znovu nenabízet“.
  * Potvrzuje jen řemeslník; změna pravidel parťáka je vždy na potvrzení.
  *
- * TODO(#305): seznámení ukáže šablony oboru firmy a potvrzení předá sem; obor firmy (`companies.trade`, volný text)
- * klíči šablony (`flooring`) přiřadí seznámení, kód ho nečte.
+ * Při seznámení šablony ukáže karta `adopt_rule_templates` (#305), kterou založí Bára nástrojem
+ * `propose_rule_templates`; obor firmy (`companies.trade`, volný text) klíči šablony (`flooring`) přiřadí ona, kód ho
+ * nečte (ADR 0041).
  */
 final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, ConcernsNoCustomer
 {
@@ -44,33 +44,16 @@ final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, Concer
             throw new Rejection('tradesman_only', 'Dohodu potvrzuje jen řemeslník.');
         }
         TransactionLock::acquire('rule_templates_adopt', $context->companyId().':'.$this->trade);
-        $templates = app(RuleTemplates::class)->ofTrade($this->trade);
-        if ($templates === []) {
+        $templates = app(RuleTemplates::class);
+        if ($templates->ofTrade($this->trade) === []) {
             throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
         }
-        $adopted = $this->templatesAdopted();
         $added = [];
-        foreach ($templates as $template) {
-            if (in_array($template->id, $adopted, true)) {
-                continue;
-            }
+        foreach ($templates->notAdopted($this->trade) as $template) {
             $agree = new AgreeRule($template->kind, $template->scopeType, null, $template->sentence, RuleOrigin::Template->value, $template->params, originRef: $template->id);
             $added[] = RuleRecords::agree($context, RuleDraft::from($agree, $context->companyId()))['rule_version_id'];
         }
 
         return ['rule_version_ids' => $added];
-    }
-
-    /**
-     * Šablony, ze kterých firma z kontextu kdy potvrdila dohodu, ať dnes platí, nebo ji ukončila či nahradila.
-     *
-     * @return list<string>
-     */
-    private function templatesAdopted(): array
-    {
-        /** @var list<object{origin_ref: string}> $rows */
-        $rows = DB::select('select distinct origin_ref from rule_versions where origin = ? and origin_ref is not null', [RuleOrigin::Template->value]);
-
-        return array_column($rows, 'origin_ref');
     }
 }

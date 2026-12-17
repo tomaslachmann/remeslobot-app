@@ -447,7 +447,7 @@ it('nástroj nabízí zákaznická tvrzení s jedním identifikátorem ve spole�
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $branches = $schema['properties']['claims']['items']['anyOf'];
     // Společná větev `{kind, id}` nese od #1965 i dohodu (`agreement`): vlastní větev by přetáhla rozpočet strict schémat.
-    $kinds = ['info', 'slot', 'appointment', 'accepted_time', 'quote', 'invoice', 'dated_topic', 'corrects_message', 'agreement'];
+    $kinds = ['info', 'slot', 'appointment', 'accepted_time', 'quote', 'invoice', 'invoice_lines', 'dated_topic', 'corrects_message', 'agreement'];
     $shared = array_values(array_filter($branches, fn (array $branch) => $branch['required'] === ['kind', 'id']));
     $violations = fn (array $claim) => SchemaValidator::violations($definition->parametersSchema, json_encode(['text' => 'Odpověď.', 'claims' => [$claim], 'channel' => null, 'waiting_reply_stands' => null], JSON_THROW_ON_ERROR));
 

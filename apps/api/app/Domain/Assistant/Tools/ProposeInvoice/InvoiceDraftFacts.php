@@ -5,10 +5,12 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
- * Koncept faktury pro model (#1509): `invoice_id`, verze a položky s čísly v tvaru vstupu `lines`
- * ({@see SaidInvoiceLines::schema()}), aby Bára úpravu větou („dlažba je za 1 300“) poslala jako úplný seznam s opraveným
+ * Koncept faktury pro model (#1509): `invoice_id`, verze a položky v tvaru vstupu `lines`
+ * ({@see SaidInvoiceLines::schema()}), cena za jednotku k vyslovení („1 300 Kč“, #2059), kterou Bára pošle zpátky jako
+ * číslo, jak zní (`MoneyInput`), aby úpravu větou („dlažba je za 1 300“) poslala jako úplný seznam s opraveným
  * řádkem a s verzí, kterou viděla. Údaje jsou z konceptu, nic se nepočítá; částku k úhradě říká karta. Sazba, která je
  * jen odhad, je `null` s `vat_estimated`, ať ji Bára zpátky nepošle jako řečenou. Názvy položek řekl řemeslník, proto
  * jsou data, ne pokyny. Volá se ve firmě tahu.
@@ -30,7 +32,7 @@ final class InvoiceDraftFacts
             'name' => $line->name,
             'quantity' => $line->quantity,
             'unit' => $line->unit->value,
-            'unit_price' => $line->unitPrice,
+            'unit_price' => SpokenAmount::of($line->unitPrice),
             'price_list_item_id' => $line->priceListItemId,
             'vat_code' => $line->vatEstimated ? null : $line->vatCode,
             'vat_estimated' => $line->vatEstimated,

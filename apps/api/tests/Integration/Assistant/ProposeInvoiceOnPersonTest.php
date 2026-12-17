@@ -41,6 +41,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -74,8 +75,9 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    // Pondělí dopoledne: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“).
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Pondělí dopoledne na hodinách PHP i databáze: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“);
+    // odchozí fronta bere čas z `app_clock()`, takže holé `travelTo` v noci nestačí (tiché hodiny).
+    Outbound::at('2026-11-09 10:00');
     PriceList::acceptSignatures();
     app()->forgetInstance(DeferredCommands::class);
     TradesmanTurns::install();
@@ -90,7 +92,7 @@ beforeEach(function () {
     // Eva píše SMS: má místnost, kudy jí fakturu poslat.
     Proposals::room($company, '+420777000111');
     BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
-    $this->lines = [['name' => 'Zaměření', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 200000, 'price_list_item_id' => null, 'vat_code' => null]];
+    $this->lines = [['name' => 'Zaměření', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 2000, 'price_list_item_id' => null, 'vat_code' => null]];
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->call = function (array $input): array {
         $call = ['invoice_id' => null, 'version' => null, 'job_id' => null, 'name' => 'Eva Malá', 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $this->lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
@@ -112,7 +114,10 @@ beforeEach(function () {
     Turns::drainEvents();
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 it('zákazník bez zakázky: koncept na člověka a karta, která fakturu po souhlasu vystaví a pošle SMS', function () {
     $result = ($this->call)([]);
@@ -146,7 +151,7 @@ it('without_job s job_id: nic se nezaloží a Bára dostane, ať pošle job_id n
 
 it('druhá faktura témuž člověku použije čekající koncept na něj a nová karta nahradí starou', function () {
     ($this->call)([]);
-    $this->lines[0]['unit_price'] = 250000;
+    $this->lines[0]['unit_price'] = 2500;
 
     $result = ($this->call)([]);
 

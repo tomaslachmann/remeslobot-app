@@ -19,16 +19,15 @@ uses(TestCase::class);
 
 /** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
 const HELLER_KEY_EXCEPTIONS = [
-    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2069): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
+    'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'Část `app` záznamu faktury (#2066) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
+    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2081): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
 ];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
-    'propose_invoice' => ['lines.unit_price'], // TODO(#2067)
-    'draft_quote' => ['lines.unit_price'], // TODO(#2067)
     'calculate' => ['amounts'], // TODO(#2069)
-    'record_cost' => ['total'], // TODO(#2069)
-    'clarify_cost' => ['total'], // TODO(#2069)
+    'record_cost' => ['total'], // TODO(#2080)
+    'clarify_cost' => ['total'], // TODO(#2080)
 ];
 
 /** Popis pole, který mluví o staré jednotce částky; věta {@see MoneyInput::UNIT} s protipříkladem („nikdy ne v haléřích“) se nepočítá. */
@@ -61,6 +60,10 @@ function oldMoneyUnitFields(array $schema, string $path = ''): array
 test('klíč *_hellers v aplikaci zůstal jen na místech ze seznamu', function () {
     $found = [];
     foreach (PhpFiles::under('app') as $path => $code) {
+        // HTTP odpovědi API pro mobil model nikdy nedostane; haléře tam podle #2059 zůstávají.
+        if (str_starts_with($path, 'app/Http/Resources/')) {
+            continue;
+        }
         if (preg_match_all('/[\'"]([a-z_]+_hellers)[\'"]/', PhpFiles::withoutComments($code), $keys) > 0) {
             $found[$path] = array_values(array_unique($keys[1]));
         }

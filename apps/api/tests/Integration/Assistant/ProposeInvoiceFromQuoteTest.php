@@ -154,7 +154,7 @@ it('quote_id spolu s položkami, upravovanou fakturou nebo bez zakázky: nic se 
     expect(($this->call)(['quote_id' => $quote, ...$input]))->toBe([QuoteInvoice::EXCLUSIVE, true])
         ->and(($this->drafts)())->toBe($before)->and(($this->cards)())->toBe([]);
 })->with([
-    'lines' => [['lines' => [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 100000, 'price_list_item_id' => null, 'vat_code' => null]]]],
+    'lines' => [['lines' => [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1000, 'price_list_item_id' => null, 'vat_code' => null]]]],
     'invoice_id' => [['invoice_id' => 'draft', 'version' => 1]],
     'without_job' => [['without_job' => true]],
 ]);

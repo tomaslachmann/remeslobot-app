@@ -24,6 +24,7 @@ use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
@@ -217,7 +218,6 @@ final readonly class DraftQuoteTool implements TurnTool
         }
         $revisionId = $result->data['revision_id'] ?? null;
         $revision = QuoteRevision::query()->whereKey(is_string($revisionId) ? $revisionId : '')->firstOrFail();
-        $totals = $revision->totals;
         $estimated = array_column(array_filter($revision->lines(), fn (array $line) => ($line['vat_estimated'] ?? false) === true), 'position');
         $listed = SourcedResult::of(self::NAME, [
             'quote_id' => $revision->quote_id,
@@ -225,7 +225,7 @@ final readonly class DraftQuoteTool implements TurnTool
             'revision_no' => $revision->revision_no,
             'valid_until' => $revision->valid_until,
             'payable_said' => $revision->spokenPayable(),
-            'totals' => ['base' => $totals['base'] ?? null, 'vat' => $totals['vat'] ?? null, 'total' => $totals['total'] ?? null, 'payable' => $totals['payable'] ?? null],
+            'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
         ]);
         $vat = $estimated === [] ? '' : sprintf(self::ESTIMATED, implode(', ', array_map(fn (mixed $position) => is_int($position) ? (string) $position : '', $estimated)));
 

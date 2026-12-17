@@ -1,0 +1,94 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Push\Gateways\PushGateways;
+use App\Domain\Users\AccessTokens;
+use App\Domain\Users\Actions\RegisterDevice;
+use App\Domain\Users\Devices\AnnounceNewDevice;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+use Tests\Support\Http\IdempotencyKey;
+use Tests\Support\Push\FakePushGateway;
+use Tests\Support\Users\SignIns;
+
+/*
+ * Oznámení o novém zařízení (#515): když přibude zařízení vedle jiných, uživatel dostane oznámení do
+ * svého rozhovoru a push na ostatní zařízení (port PushDevices, falešná brána); nové zařízení push
+ * nedostane. První zařízení ani nové přihlášení na známém zařízení se neoznamují.
+ */
+
+/** @return list<array{type: string, subject_type: string, subject_id: string, payload: array<string, mixed>}> */
+function deviceNotices(string $companyId): array
+{
+    return CompanyContext::run($companyId, fn () => Proposal::query()->orderBy('created_at')->get()
+        ->filter(fn (Proposal $proposal) => ($proposal->payload['text'] ?? null) === AnnounceNewDevice::TEXT)
+        ->map(fn (Proposal $proposal) => ['type' => $proposal->type, 'subject_type' => $proposal->subject_type, 'subject_id' => $proposal->subject_id, 'payload' => $proposal->payload])
+        ->values()->all());
+}
+
+beforeEach(function () {
+    $this->ios = new FakePushGateway('ios');
+    $this->android = new FakePushGateway('android');
+    app()->instance(PushGateways::class, new PushGateways([$this->ios, $this->android]));
+    $this->phone = SignIns::freshPhone();
+    $this->phoneA = SignIns::device();
+    $this->tokenA = (string) SignIns::phone($this, $this->phone, device: $this->phoneA)->assertCreated()->json('token');
+    $this->userId = (string) app(AccessTokens::class)->userId($this->tokenA);
+    $this->companyId = (string) $this->withToken($this->tokenA)->getJson('/api/me')->json('companies.0.id');
+    $this->withToken($this->tokenA)->putJson("/api/devices/{$this->phoneA['id']}", ['platform' => 'ios', 'push_token' => 'apns-a'], IdempotencyKey::header())->assertOk();
+});
+
+it('první zařízení se neoznamuje', function () {
+    expect(deviceNotices($this->companyId))->toBe([])
+        ->and($this->ios->sent)->toBe([]);
+});
+
+it('nové zařízení oznámí do rozhovoru uživatele a pushem na ostatní zařízení', function () {
+    SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
+
+    expect(deviceNotices($this->companyId))->toBe([[
+        'type' => 'notice', 'subject_type' => 'conversation', 'subject_id' => $this->userId, 'payload' => ['text' => AnnounceNewDevice::TEXT],
+    ]]);
+    expect($this->ios->sent)->toHaveCount(1)
+        ->and($this->ios->sent[0]['token'])->toBe('apns-a')
+        ->and($this->ios->sent[0]['message']->title)->toBe(AnnounceNewDevice::TITLE)
+        ->and($this->ios->sent[0]['message']->body)->toBe(AnnounceNewDevice::TEXT)
+        ->and($this->ios->sent[0]['message']->category)->toBe('notice')
+        ->and($this->ios->sent[0]['message']->actions)->toBe([['id' => 'acknowledge', 'title' => 'Beru na vědomí']])
+        ->and($this->android->sent)->toBe([]);
+});
+
+it('nové přihlášení na známém zařízení se neoznamuje, ani vedle jiného zařízení', function () {
+    $phoneB = SignIns::device('android');
+    SignIns::phone($this, $this->phone, [], $phoneB)->assertOk();
+
+    SignIns::phone($this, $this->phone, [], $phoneB)->assertOk();
+    SignIns::phone($this, $this->phone, [], $this->phoneA)->assertOk();
+
+    expect(deviceNotices($this->companyId))->toHaveCount(1)
+        ->and($this->ios->sent)->toHaveCount(1);
+});
+
+it('jediné zařízení po odhlášení se na novém telefonu neoznamuje', function () {
+    $this->withToken($this->tokenA)->deleteJson('/api/auth/token')->assertNoContent();
+
+    SignIns::phone($this, $this->phone, [], SignIns::device())->assertOk();
+
+    expect(deviceNotices($this->companyId))->toBe([]);
+});
+
+it('opakování jobu druhé oznámení nezaloží a push nese stejný klíč sloučení', function () {
+    $newDevice = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($newDevice, 'android', 'fcm-nove'));
+    $job = new AnnounceNewDevice($this->userId, $newDevice, (string) Str::uuid7());
+
+    app()->call([$job, 'handle']);
+    app()->call([$job, 'handle']);
+
+    expect(deviceNotices($this->companyId))->toHaveCount(1)
+        ->and(array_column($this->ios->sent, 'token'))->toBe(['apns-a', 'apns-a'])
+        ->and($this->ios->sent[0]['message']->collapseKey)->toBe($this->ios->sent[1]['message']->collapseKey)
+        ->and($this->android->sent)->toBe([]);
+});

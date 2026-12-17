@@ -18,7 +18,8 @@ use OpenSSLAsymmetricKey;
  * Vektory pro telefon jsou v `packages/contracts/signatures/device-signature.json`.
  *
  * Platí klíč kteréhokoli zařízení uživatele. Odhlášené zařízení se smaže i s klíčem, takže jeho
- * podpis neprojde. Podepisuje jen člověk: parťák ani systém zařízení nemají. Ověření vrací zařízení,
+ * podpis neprojde. Podepisuje jen člověk, řemeslník ve firmě nebo uživatel ve vlastní akci účtu
+ * (odhlášení cizího zařízení, #515): parťák ani systém zařízení nemají. Ověření vrací zařízení,
  * jehož klíč podpis ověřil, a otisk toho klíče ({@see SigningDevice}, #516).
  */
 final class DeviceSignatures implements SignatureVerifier
@@ -31,7 +32,7 @@ final class DeviceSignatures implements SignatureVerifier
     public function verify(Actor $actor, RequiresSignature $action, ?string $signature): ?SigningDevice
     {
         $decoded = base64_decode((string) $signature, true);
-        if ($actor->kind !== ActorKind::Tradesman || $actor->id === null || $decoded === false || $decoded === '') {
+        if (! in_array($actor->kind, [ActorKind::Tradesman, ActorKind::User], true) || $actor->id === null || $decoded === false || $decoded === '') {
             return null;
         }
         $message = $action->signedMessage($actor);

@@ -179,7 +179,7 @@ it('čekající nabídka: Bára připomene částku, platnost a týž odkaz; zpr
         ->and(Outbound::zulu($queued->valid_until))->toBe('2026-12-05 23:00')
         ->and($sent->status)->toBe(OutboundStatus::Sent)
         ->and($sent->body)->toEndWith(FOLLOW_UP_TEXT)
-        ->and([$queued->claims, (new QuoteFollowUpSubject)->of($queued)])->toBe([[], 'Připomenutí nabídky'])
+        ->and([$queued->claims, (new QuoteFollowUpSubject)->of($queued)])->toBe([null, 'Připomenutí nabídky'])
         ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== Prompt::PURPOSE_TURN))->toBe([]);
 });
 

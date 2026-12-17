@@ -15,6 +15,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\QuoteChanges\QuoteChanges;
 use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\EndedVisitItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Calendar\AbsenceItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
@@ -32,11 +33,13 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
+use App\Domain\Assistant\Modes\Watcher\Cues\AbsenceReturn\AbsenceReturnCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\CollisionRetries\CollisionRetries;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\AbsenceReturn\AbsenceReturnGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject\ClosedSubjectGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CollisionRetry\CollisionRetryGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
@@ -106,11 +109,11 @@ final class WatcherServiceProvider extends ServiceProvider
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
         // `FollowUpPendingGuard` až za stropy, těsně před `CustomerStepGuard`: podnět po předané odpovědi počká na navazující tah
         // (#1218), ale stropy ho posoudí dřív. Jeho odklad zapíše `batched_at`, a před stropy by je obešel (review #1375 k2, S1).
-        $this->app->tag([CollisionRetryGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([CollisionRetryGuard::class, AbsenceReturnGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, FollowUpPendingGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class], AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, AbsenceItems::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);
@@ -125,7 +128,7 @@ final class WatcherServiceProvider extends ServiceProvider
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

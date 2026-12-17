@@ -12,4 +12,6 @@ enum CueDropReason: string
     case CollisionSettled = 'collision_settled';
     /** Poslední pokus o kartu srážky, když karta pořád není: řemeslník dostane oznámení (#352, část 4c). */
     case CollisionUnresolved = 'collision_unresolved';
+    /** Podnět dne návratu z nepřítomnosti, která byla ukončena nebo na kterou navazuje další (#1610). */
+    case AbsenceNotEnding = 'absence_not_ending';
 }

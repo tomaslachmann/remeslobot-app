@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules\Templates;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Rules\RuleOrigin;
 use Illuminate\Support\Facades\DB;
 
@@ -46,16 +47,23 @@ final readonly class RuleTemplates
     /**
      * Šablony oboru, ze kterých firma z kontextu ještě nikdy dohodu nepotvrdila, v pořadí oboru. Šablona, ze které
      * dohodu firma má, ať dnes platí, nebo ji ukončila či nahradila, mezi nimi není: potvrzení ji nezdvojí ani neobnoví
-     * (#1616 „šablonu po ukončení znovu nenabízet“). Stejný výběr ukáže karta i zapíše potvrzení.
+     * (#1616 „šablonu po ukončení znovu nenabízet“). Stejný výběr ukáže karta i zapíše potvrzení. Šablony čte dřív
+     * než dohody firmy, ať pořadí čtení sedí se zámkem potvrzení.
      *
      * @return list<RuleTemplate>
+     *
+     * @throws Rejection `rule_template_not_found`, když obor žádnou šablonu nemá
      */
     public function notAdopted(string $trade): array
     {
+        $templates = $this->ofTrade($trade);
+        if ($templates === []) {
+            throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
+        }
         /** @var list<object{origin_ref: string}> $rows */
         $rows = DB::select('select distinct origin_ref from rule_versions where origin = ? and origin_ref is not null', [RuleOrigin::Template->value]);
         $adopted = array_column($rows, 'origin_ref');
 
-        return array_values(array_filter($this->ofTrade($trade), fn (RuleTemplate $template) => ! in_array($template->id, $adopted, true)));
+        return array_values(array_filter($templates, fn (RuleTemplate $template) => ! in_array($template->id, $adopted, true)));
     }
 }

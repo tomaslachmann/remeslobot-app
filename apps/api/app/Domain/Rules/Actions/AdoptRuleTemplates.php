@@ -44,12 +44,8 @@ final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, Concer
             throw new Rejection('tradesman_only', 'Dohodu potvrzuje jen řemeslník.');
         }
         TransactionLock::acquire('rule_templates_adopt', $context->companyId().':'.$this->trade);
-        $templates = app(RuleTemplates::class);
-        if ($templates->ofTrade($this->trade) === []) {
-            throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
-        }
         $added = [];
-        foreach ($templates->notAdopted($this->trade) as $template) {
+        foreach (app(RuleTemplates::class)->notAdopted($this->trade) as $template) {
             $agree = new AgreeRule($template->kind, $template->scopeType, null, $template->sentence, RuleOrigin::Template->value, $template->params, originRef: $template->id);
             $added[] = RuleRecords::agree($context, RuleDraft::from($agree, $context->companyId()))['rule_version_id'];
         }

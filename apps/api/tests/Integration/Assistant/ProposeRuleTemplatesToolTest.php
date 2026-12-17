@@ -9,7 +9,9 @@ use App\Domain\Rules\Actions\AdoptRuleTemplates;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardInResults;
@@ -17,6 +19,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
@@ -34,6 +37,9 @@ use Tests\Support\Rules;
  * | firma má celou šablonu | karta nevznikne a model ví proč |
  * | obor bez šablony | karta nevznikne, model dostane obory, které šablonu mají |
  * | stejný návrh podruhé | druhá karta nevznikne, čeká ta první |
+ * | návrh po schválené kartě | karta nevznikne, dohody ze šablony se nezdvojí |
+ * | šablonu potvrdila jiná firma | karta nabídne celou šablonu, souhlas zapíše všechny čtyři |
+ * | šablona oboru přibude mezi kartou a souhlasem | souhlas zapíše šablonu, jak je při souhlasu (známý okraj) |
  */
 
 uses(CleanDatabase::class);
@@ -125,4 +131,42 @@ it('stejný návrh podruhé druhou kartu nezaloží', function () {
 
     expect($cards)->toHaveCount(1)
         ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text'], ProposeDecision::PENDING), false]);
+});
+
+it('po schválené kartě další návrh kartu nezaloží a dohody ze šablony se nezdvojí', function () {
+    ($this->propose)('flooring');
+    ($this->answer)('approve');
+
+    $again = ($this->propose)('flooring');
+
+    expect($again)->toBe(['Nic se nenavrhlo: Výchozí dohody tohohle oboru už firma má, i ty, které řemeslník mezitím ukončil nebo upravil.', true])
+        ->and(($this->cards)())->toHaveCount(1)
+        ->and(($this->fromTemplates)())->toHaveCount(4);
+});
+
+it('šablona potvrzená v jiné firmě kartu ani zápis neovlivní', function () {
+    $other = Companies::create('Novák podlahy');
+    CompanyActions::run($other, new AdoptRuleTemplates('flooring'), actor: Rules::tradesman($other));
+
+    ($this->propose)('flooring');
+    ($this->answer)('approve');
+
+    expect(($this->cards)()[0]['payload']['text'])->toBe(($this->card)($this->sentences))
+        ->and(array_column(($this->fromTemplates)(), 'origin_ref'))->toEqualCanonicalizing($this->ids);
+});
+
+it('šablona, která přibude mezi kartou a souhlasem, se zapíše se souhlasem', function () {
+    ($this->propose)('flooring');
+    // Sdílenou tabulku šablon úklid nečistí, proto se řádek po testu smaže.
+    $added = (string) Str::uuid7();
+    DB::connection(Connections::OWNER)->table('rule_templates')->insert(['id' => $added, 'trade' => 'flooring', 'kind' => 'free', 'scope_type' => 'company', 'params' => '{}', 'canonical_sentence' => 'Pátá.', 'position' => 99]);
+
+    try {
+        ($this->answer)('approve');
+
+        expect(($this->cards)()[0]['payload']['text'])->toBe(($this->card)($this->sentences))
+            ->and(array_column(($this->fromTemplates)(), 'origin_ref'))->toEqualCanonicalizing([...$this->ids, $added]);
+    } finally {
+        DB::connection(Connections::OWNER)->table('rule_templates')->where('id', $added)->delete();
+    }
 });

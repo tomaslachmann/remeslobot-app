@@ -94,9 +94,6 @@ final readonly class AdoptRuleTemplatesCommand implements ComposesText, LabelsKi
     {
         PayloadFields::only($input, ['trade'], [], 'invalid_payload');
         $trade = PayloadFields::text($input, 'trade', 'invalid_payload');
-        if ($this->templates->ofTrade($trade) === []) {
-            throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
-        }
         $templates = $this->templates->notAdopted($trade);
         if ($templates === []) {
             throw new Rejection('rule_templates_adopted', 'Výchozí dohody tohohle oboru už firma má, i ty, které řemeslník mezitím ukončil nebo upravil.');

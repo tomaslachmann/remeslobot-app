@@ -61,6 +61,7 @@ final readonly class AbsenceHappenings implements OpenItemSource
                 $found[] = ['kind' => 'appointment_change', ...$about, ...$change];
             }
             // Zprávy místnosti zákazníka (ne kapitoly zakázky: příchozí zpráva zakázku mít nemusí), každá místnost jednou.
+            // `job_id` u zprávy je proto jen první zakázka zákazníka, i když se zpráva může týkat jiné jeho zakázky.
             $room = $job['room_id'] ?? null;
             foreach (is_string($room) && ! in_array($room, $rooms, true) ? $this->timeline->since($room, null, $since, self::PER_JOB) : [] as $message) {
                 $found[] = ['kind' => 'message', ...$about, ...HistoryEnvelope::of($message, $timezone), ...Dossier::shortened('body', $message->body)];

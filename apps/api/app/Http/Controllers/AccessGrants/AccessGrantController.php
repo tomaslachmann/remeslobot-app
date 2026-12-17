@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 /**
  * Přístupy přihlášeného uživatele (#77) pro kartu nabídky (#1635) a vypínače v Účtu (#1636). Přístup
  * telefonu (oznámení, kalendář, kontakty) patří uživateli, přesměrování hovorů celé firmě. Stav `none`
- * = ještě nenabídnutý ani neudělený; `snoozed_until` jen u `declined` („Teď ne“ na 14 dní). Cizí firma je 404,
+ * = ještě nenabídnutý ani neudělený; `snoozed_until` jen u `declined` a `revoked` (klid 14 dní po „Teď ne“ i po odebrání). Cizí firma je 404,
  * neznámý druh 422 `unknown_access_kind`.
  */
 final class AccessGrantController extends Controller

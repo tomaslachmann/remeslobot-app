@@ -101,9 +101,10 @@ it('odebrání přístupu ke kontaktům ho označí „odebráno“ a smaže has
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64), str_repeat('b', 64)], [], 0));
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk();
+    $this->freezeTime();
 
     $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/contacts", [], IdempotencyKey::header())->assertOk()
-        ->assertExactJson(['kind' => 'contacts', 'state' => 'revoked', 'snoozed_until' => null]);
+        ->assertExactJson(['kind' => 'contacts', 'state' => 'revoked', 'snoozed_until' => now()->addDays(14)->utc()->toIso8601ZuluString()]);
 
     $contacts = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => [
         'hashes' => DB::table('contact_hashes')->count(),
@@ -196,16 +197,29 @@ it('cizí firma je 404 a do záznamu jiné firmy se nedostane', function () {
         ->and(CompanyContext::run($other, fn () => DB::table('access_grants')->count()))->toBe(0);
 });
 
-it('odebraný přístup Bára znovu nenabídne, řemeslník si ho zapne sám', function () {
+it('po odebrání se Bára na přístup 14 dní neptá, pak ho smí nabídnout znovu', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk();
+    $this->freezeTime();
+    $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/calendar", [], IdempotencyKey::header())->assertOk();
+
+    $this->travel(10)->days();
+    $quiet = accessOffer($company, $user->id, 'calendar');
+    expect($quiet->rejectionCode('rejected'))->toBe(OfferAccess::SNOOZED)
+        ->and($quiet->reason)->toBe('Na tenhle přístup se zatím nemám ptát.')
+        ->and(accessGrantRow($company, 'calendar')['state'])->toBe('revoked');
+
+    $this->travel(5)->days();
+    expect(accessOffer($company, $user->id, 'calendar')->data)->toBe(['kind' => 'calendar', 'state' => 'offered', 'snoozed_until' => null]);
+});
+
+it('řemeslník si odebraný přístup zapne sám i během klidu', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk();
     $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/calendar", [], IdempotencyKey::header())->assertOk();
 
-    $offer = accessOffer($company, $user->id, 'calendar');
-    expect($offer->rejectionCode('rejected'))->toBe(OfferAccess::REVOKED)
-        ->and(accessGrantRow($company, 'calendar')['state'])->toBe('revoked');
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk()
-        ->assertJsonPath('state', 'granted');
+        ->assertExactJson(['kind' => 'calendar', 'state' => 'granted', 'snoozed_until' => null]);
 });
 
 it('udělení po „Teď ne“ zruší odložení', function () {

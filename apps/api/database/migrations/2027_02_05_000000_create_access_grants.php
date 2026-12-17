@@ -26,7 +26,7 @@ return new class extends Migration
             $table->timestampsTz();
         });
         $kind = Named::PATTERN;
-        DB::statement("alter table access_grants add check (kind ~ '{$kind}'), add check (state in ('offered', 'granted', 'declined', 'revoked')), add check ((state = 'declined') = (snoozed_until is not null))");
+        DB::statement("alter table access_grants add check (kind ~ '{$kind}'), add check (state in ('offered', 'granted', 'declined', 'revoked')), add check ((state in ('declined', 'revoked')) = (snoozed_until is not null))");
         DB::statement('create unique index access_grants_holder_unique on access_grants (company_id, kind, user_id) nulls not distinct');
         CompanyTable::enableRls('access_grants');
     }

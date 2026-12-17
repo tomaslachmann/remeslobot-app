@@ -29,10 +29,16 @@ final class AccessGrants
 
     public const string REVOKED = 'revoked';
 
-    /** „Teď ne“: dva týdny se parťák na týž přístup neptá (spec #1, příběh 19; zakladatel 3. 11. 2026 v #77). */
+    /**
+     * Klid po „Teď ne“ i po odebrání: dva týdny se parťák na týž přístup neptá (spec #1, příběh 19; zakladatel
+     * 3. 11. 2026 v #77; po odebrání zakladatel 17. 12. 2026 v PR #2097: „Sloučit, ale Bára smí nabídnout znovu“).
+     */
     public const int SNOOZE_DAYS = 14;
 
     public const string USER_REQUIRED = 'access_user_required';
+
+    /** Stavy, po kterých se parťák {@see SNOOZE_DAYS} dní na přístup neptá. */
+    public const array QUIET = [self::DECLINED, self::REVOKED];
 
     public function __construct(private AccessKinds $kinds) {}
 
@@ -78,20 +84,20 @@ final class AccessGrants
         TransactionLock::acquire('access_grants', CompanyContext::active());
     }
 
-    /** Platí ještě „Teď ne“ u druhu? */
+    /** Platí ještě klid po „Teď ne“ nebo po odebrání? Odložení nesou jen stavy z {@see QUIET}. */
     public static function snoozed(string $kind, ?string $holder): bool
     {
-        return self::row($kind, $holder)->where('state', self::DECLINED)->where('snoozed_until', '>', now())->exists();
+        return self::row($kind, $holder)->where('snoozed_until', '>', now())->exists();
     }
 
     /**
-     * Zapíše stav druhu (založí řádek, nebo přepíše dosavadní) a vrátí ho. Odložení nese jen `declined`.
+     * Zapíše stav druhu (založí řádek, nebo přepíše dosavadní) a vrátí ho. Odložení nesou jen stavy z {@see QUIET}.
      *
      * @return array{kind: string, state: string, snoozed_until: string|null}
      */
     public static function write(ActionContext $context, string $kind, ?string $holder, string $state): array
     {
-        $snoozedUntil = $state === self::DECLINED ? now()->addDays(self::SNOOZE_DAYS) : null;
+        $snoozedUntil = in_array($state, self::QUIET, true) ? now()->addDays(self::SNOOZE_DAYS) : null;
         $values = ['state' => $state, 'snoozed_until' => $snoozedUntil, 'updated_at' => now()];
         if (self::row($kind, $holder)->exists()) {
             self::row($kind, $holder)->update($values);

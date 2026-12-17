@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\CardLines\Invoice;
+namespace App\Domain\Proposals\CardLines\Lines;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
@@ -9,7 +9,7 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Units\Unit;
 
 /**
- * Položky konceptu faktury z úpravy na kartě (#1490): karta ukazuje u položky název, množství, jednotku, cenu za
+ * Položky konceptu dokladu z úpravy na kartě (faktura #1490, nabídka #1536): karta ukazuje u položky název, množství, jednotku, cenu za
  * jednotku a sazbu, řemeslník je přepíše a aplikace pošle všechny položky karty v jejich pořadí. Původ a odkaz do
  * ceníku karta nenese, ty zůstanou z položky konceptu na stejném místě. Tvar a meze hodnot (název, kladné množství,
  * cena v mezích, sazba, kterou firma smí použít) tady nikdo neověřuje: ověří je úprava konceptu
@@ -19,7 +19,7 @@ use App\Domain\Units\Unit;
  * cena (`said`); jiná jednotka je jiná položka, takže odkaz do ceníku odpadne. Sazba z karty je sazba, kterou řemeslník
  * viděl a poslal: odhad zůstane, jen když se sazba nezměnila a odhadem byla.
  */
-final class EditedInvoiceLines
+final class EditedCardLines
 {
     public const string COUNT_CHANGED = 'lines_count_changed';
 

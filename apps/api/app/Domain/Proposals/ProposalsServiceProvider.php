@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\Invoice\InvoiceCardLines;
+use App\Domain\Proposals\CardLines\Quote\QuoteCardLines;
 use App\Domain\Proposals\Commands\AddBankAccount\AddBankAccountCommand;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
@@ -134,8 +135,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 
-        // Úprava položek z karty (#1490); modul nabídky přibude s #1536.
-        $this->app->tag([InvoiceCardLines::class], CardLineEditors::TAG);
+        // Úprava položek z karty: faktura (#1490), nabídka (#1536).
+        $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);
         // Důvody stažení karty, které Bára má v rozhovoru (#2055).
         $this->app->tag([CardEditWithdrawal::class], WithdrawalReasons::TAG);
 

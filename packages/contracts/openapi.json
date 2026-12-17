@@ -524,7 +524,7 @@
         "/companies/{company}/proposals/{proposal}/lines": {
             "put": {
                 "operationId": "companies.proposals.lines.update",
-                "description": "Polo\u017eky zap\u00ed\u0161e tat\u00e1\u017e \u00faprava konceptu jako \u00faprava v\u011btou a \u010dekaj\u00edc\u00ed karta se nahrad\u00ed novou nad novou verz\u00ed konceptu:\np\u016fvodn\u00ed souhlas propadne a aplikace na\u010dte novou kartu z v\u00fdpisu n\u00e1vrh\u016f. Polo\u017eky beze zm\u011bny nic nezap\u00ed\u0161ou a karta\nz\u016fstane. Zastaral\u00e1 verze (polo\u017eky mezit\u00edm zm\u011bnila B\u00e1ra nebo jin\u00fd telefon) je 409: aplikace na\u010dte aktu\u00e1ln\u00ed kartu.\nKarta, na kter\u00e9 polo\u017eky upravit nejde, je `lines_not_editable`; vy\u0159\u00edzen\u00e1 karta `already_decided`; p\u0159idan\u00e1 nebo\nodebran\u00e1 polo\u017eka `lines_count_changed`; vystaven\u00e1 faktura `document_already_issued`; sazba, kterou firma nesm\u00ed\npou\u017e\u00edt, `vat_code_not_applicable` nebo `vat_rate_not_found`; jin\u00e9 neplatn\u00e9 hodnoty polo\u017eky k\u00f3dem \u00fapravy konceptu.\nCiz\u00ed nebo nezn\u00e1m\u00e1 karta je 404. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tent\u00fd\u017e v\u00fdsledek.",
+                "description": "Polo\u017eky zap\u00ed\u0161e tat\u00e1\u017e \u00faprava konceptu jako \u00faprava v\u011btou a \u010dekaj\u00edc\u00ed karta se nahrad\u00ed novou nad novou verz\u00ed konceptu:\np\u016fvodn\u00ed souhlas propadne a aplikace na\u010dte novou kartu z v\u00fdpisu n\u00e1vrh\u016f. Polo\u017eky beze zm\u011bny nic nezap\u00ed\u0161ou a karta\nz\u016fstane. Kdy\u017e doklad po \u00faprav\u011b te\u010f vystavit ani poslat nejde (faktura bez \u00fa\u010dtu firmy, nab\u00eddka s uplynulou\nplatnost\u00ed), polo\u017eky se zap\u00ed\u0161ou, karta se jen st\u00e1hne a odpov\u011b\u010f nese d\u016fvody v `blockers` bez nov\u00e9 karty.\nZastaral\u00e1 verze (polo\u017eky mezit\u00edm zm\u011bnila B\u00e1ra nebo jin\u00fd telefon) je 409: aplikace na\u010dte aktu\u00e1ln\u00ed kartu.\nKarta, na kter\u00e9 polo\u017eky upravit nejde, je `lines_not_editable`; vy\u0159\u00edzen\u00e1 karta `already_decided`; p\u0159idan\u00e1 nebo\nodebran\u00e1 polo\u017eka `lines_count_changed`; vystaven\u00e1 faktura `document_already_issued`; p\u0159ijat\u00e1 nab\u00eddka `quote_closed`;\nsazba, kterou firma nesm\u00ed pou\u017e\u00edt, `vat_code_not_applicable` nebo `vat_rate_not_found`; jin\u00e9 neplatn\u00e9 hodnoty\npolo\u017eky k\u00f3dem \u00fapravy konceptu.\nCiz\u00ed nebo nezn\u00e1m\u00e1 karta je 404. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tent\u00fd\u017e v\u00fdsledek.",
                 "summary": "Polo\u017eky konceptu upraven\u00e9 na kart\u011b",
                 "tags": [
                     "CardLines"
@@ -3779,6 +3779,54 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/settings": {
+            "get": {
+                "operationId": "companies.settings",
+                "description": "Jen \u010dten\u00ed, jen vlastn\u00ed firma a vlastn\u00ed \u010dlen: ciz\u00ed firma je 404, ciz\u00ed v\u00fdchoz\u00ed m\u00edsto ani pracovn\u00ed doba se\nnevr\u00e1t\u00ed. \u010cte ka\u017ed\u00fd u\u017eivatel firmy (role se nerozli\u0161uj\u00ed). Jm\u00e9no a hlas B\u00e1ry dod\u00e1 #457, osloven\u00ed a tyk\u00e1n\u00ed\n#1646; z\u00e1pisy jdou jen p\u0159es B\u00e1ru.",
+                "summary": "Nastaven\u00ed pro obrazovku Nastaven\u00ed (#1648): obor, region, pracovn\u00ed doba firmy i \u010dlena a v\u00fdchoz\u00ed m\u00edsto \u010dlena",
+                "tags": [
+                    "MemberSettings"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`MemberSettingsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberSettingsResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
                     },
                     "422": {
                         "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
@@ -9405,6 +9453,160 @@
                     "matches"
                 ],
                 "title": "LookupResource"
+            },
+            "MemberSettingsResource": {
+                "type": "object",
+                "properties": {
+                    "trade": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "region": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "timezone": {
+                        "type": "string"
+                    },
+                    "working_hours": {
+                        "type": "object",
+                        "properties": {
+                            "company": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "day": {
+                                            "type": "integer"
+                                        },
+                                        "ranges": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "from": {
+                                                        "type": "string"
+                                                    },
+                                                    "to": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "from",
+                                                    "to"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "day",
+                                        "ranges"
+                                    ]
+                                }
+                            },
+                            "member": {
+                                "type": [
+                                    "array",
+                                    "null"
+                                ],
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "day": {
+                                            "type": "integer"
+                                        },
+                                        "ranges": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "from": {
+                                                        "type": "string"
+                                                    },
+                                                    "to": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "from",
+                                                    "to"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "day",
+                                        "ranges"
+                                    ]
+                                }
+                            },
+                            "effective": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "day": {
+                                            "type": "integer"
+                                        },
+                                        "ranges": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "from": {
+                                                        "type": "string"
+                                                    },
+                                                    "to": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "from",
+                                                    "to"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "day",
+                                        "ranges"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "company",
+                            "member",
+                            "effective"
+                        ]
+                    },
+                    "home_base": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "address": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "address"
+                        ]
+                    }
+                },
+                "required": [
+                    "trade",
+                    "region",
+                    "timezone",
+                    "working_hours",
+                    "home_base"
+                ],
+                "title": "MemberSettingsResource"
             },
             "MemoryOrigin": {
                 "type": "string",

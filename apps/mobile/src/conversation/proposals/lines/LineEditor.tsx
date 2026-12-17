@@ -8,7 +8,7 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { vatCodes, type CardLine, type VatCode } from './cardLines';
 
-const texts = proposalTexts.invoice.edit;
+const texts = proposalTexts.lines.edit;
 
 type Props = {
   readonly line: CardLine;

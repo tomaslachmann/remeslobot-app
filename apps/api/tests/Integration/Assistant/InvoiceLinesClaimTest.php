@@ -42,6 +42,7 @@ use Tests\Support\Rooms;
  * | položky i částka v jedné odpovědi (`invoice_lines` + `invoice`) | obě fráze z dokladu |
  * | víc než 8 položek | prvních 8 a „, další položky najdete na faktuře“, bez zaokrouhlení hotovosti |
  * | faktura, kterou zákazník dostal, i po části úhrady | známý údaj: odejde rovnou (položky se platbami nemění) |
+ * | karta s `invoice` (i s položkami) u faktury nezaplacené, po části úhrady, uhrazené | po schválení odejde text karty |
  * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept | nic: rada zjistit doklady nástrojem |
  */
 
@@ -166,6 +167,32 @@ it('faktura, kterou zákazník dostal, je známá i po části úhrady: položky
     expect(Turns::steps($this->scene->company))->not->toContain('gate_decision:propose')
         ->and(($this->bodies)($room))->toContain('Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
 });
+
+it('karta s fakturou po schválení odejde: nezaplacená, po části úhrady i uhrazená, samotné invoice i s položkami', function (?int $paid, array $claims, string $draft, string $sent) {
+    // Živá zkouška PR #2099: karta s `invoice` u částečně zaplacené faktury se po schválení zahodila („Údaj ve schválené
+    // odpovědi už neplatí.“); schválení znovu složí text z aktuálních frází a musí dát přesně text karty.
+    // Nezaplacenou fakturu zákazník nedostal (jinak by byla známá a odešla bez karty); ostatní dostal a pak se platilo.
+    Outbound::at('2026-11-09 10:00');
+    $id = ($this->invoice)();
+    if ($paid !== 0) {
+        $document = DocumentDrafts::load($this->scene->company, $id);
+        app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($this->scene->company), $document, 'sms', IssuedMessageKey::of($document), false);
+        Outbound::dispatch('2026-11-09 10:05');
+        expect(CompanyActions::run($this->scene->company, new RecordManualPayment($id, $paid), actor: $this->scene->tradesman())->ok())->toBeTrue();
+    }
+
+    [, $room] = ($this->ask)($draft, array_map(fn (string $kind) => ['kind' => $kind, 'id' => $id], $claims));
+    ($this->approve)();
+    $bodies = ($this->bodies)($room);
+
+    expect(end($bodies))->toBe($sent)
+        ->and(Turns::steps($this->scene->company))->toContain('gate_decision:propose');
+})->with([
+    'nezaplacená, invoice i položky' => [0, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Na faktuře je: {claim:1}. Faktura je na {claim:2}.', 'Na faktuře je: '.INVOICE_LINES_PHRASE.'. Faktura je na 15 130 Kč, splatná 19. listopadu.'],
+    'po části úhrady, invoice' => [400000, [InvoiceClaim::NAME], 'K faktuře {claim:1}.', 'K faktuře 15 130 Kč, splatná 19. listopadu; zbývá doplatit 11 130 Kč.'],
+    'po části úhrady, položky i invoice' => [400000, [InvoiceLinesClaim::NAME, InvoiceClaim::NAME], 'Na faktuře je: {claim:1}. Faktura je na {claim:2}.', 'Na faktuře je: '.INVOICE_LINES_PHRASE.'. Faktura je na 15 130 Kč, splatná 19. listopadu; zbývá doplatit 11 130 Kč.'],
+    'uhrazená, invoice' => [null, [InvoiceClaim::NAME], 'Faktura je na {claim:1}.', 'Faktura je na 15 130 Kč, splatná 19. listopadu; doplatit už nic nezbývá.'],
+]);
 
 it('cizí doklad, dobropis ani koncept oporu nedají: rada zjistit doklady, o položkách nic neodejde', function (string $id) {
     [$model, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]], ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());

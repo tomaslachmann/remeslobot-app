@@ -121,7 +121,7 @@ final class SaidInvoiceLines
         $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
         $saidVat = $prices->vatPayer ? $saidVat : null;
         if ($reference !== null) {
-            // TODO(#525): řádek konceptu odkazující na vyřazenou položku má při úpravě větou držet svou cenu (jako
+            // TODO(#524): řádek konceptu odkazující na vyřazenou položku má při úpravě větou držet svou cenu (jako
             // `DraftLines::assertItemsExist` a `QuoteContent`), ne odmítnout celou úpravu jako neznámou položku.
             $item = $prices->item($reference) ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
             if (! $item->matchesUnit($unit?->value)) {

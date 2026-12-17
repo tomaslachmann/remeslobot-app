@@ -14,6 +14,7 @@ use App\Domain\PriceList\Events\PriceListItemEdited;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\PriceList\Revision\PriceListItemRevision;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -26,7 +27,8 @@ use App\Support\Json\CanonicalJson;
  * v nové jednotce (`unit_price_required`), aby se položka tiše nepřecenila (40 Kč/m by se stalo 40 Kč/m²). Cena bez
  * změny jednotky je `unit_price_not_allowed`. Stejná podoba není změna: bez události a bez posunu verze (`unchanged`).
  *
- * Řádky odeslaných nabídek a vystavených dokladů mají vlastní snímek a úprava na ně nesahá.
+ * Řádky odeslaných nabídek a vystavených dokladů mají vlastní snímek a úprava na ně nesahá. Z rozhovoru vede sem karta
+ * „Změnit v ceníku?“ (příkaz `edit_confirmed_price_list_item`, {@see self::fromApproved()}).
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
@@ -43,6 +45,7 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
         public string $unit,
         public ?string $vatCode,
         public ?int $unitPrice,
+        public ?string $approvedMessage = null,
     ) {}
 
     /** Přímá úprava: zařízení podepisuje obsah akce. */
@@ -52,12 +55,42 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
     }
 
     /**
+     * Úprava ze schváleného návrhu: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde přenést na jinou
+     * položku ani podobu; zvenku zprávu souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku návrhu.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{item_id: string, expected_version: int, name: string, unit: string, vat_code: string|null, unit_price: int|null} $input */
+        $input = $command->input;
+
+        return new self($input['item_id'], $input['expected_version'], $input['name'], $input['unit'], $input['vat_code'], $input['unit_price'], $command->signedMessage());
+    }
+
+    /**
      * @throws Rejection `not_a_member`, `item_retired`, `item_unconfirmed`, `unit_price_required`,
      *                   `unit_price_not_allowed`, odmítnutí {@see PriceListItemRevision::of()}, `price_list_item_exists`
      */
     public function handle(ActionContext $context): array
     {
         $item = PriceListItem::lockForChange($context, $this->itemId, $this->expectedVersion);
+        $revision = $this->revisionOf($item);
+        if ($revision === null) {
+            return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::UNCHANGED];
+        }
+        $revision->apply($context, $item, PriceListItemEdited::class);
+
+        return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::EDITED];
+    }
+
+    /**
+     * Nová podoba položky `$item`, nebo `null`, když ji položka už má. Stejnou kontrolu dělá akce i návrh
+     * `edit_confirmed_price_list_item`, aby neproveditelný návrh nečekal na souhlas.
+     *
+     * @throws Rejection `item_retired`, `item_unconfirmed`, `unit_price_required`, `unit_price_not_allowed`,
+     *                   odmítnutí {@see PriceListItemRevision::of()}
+     */
+    public function revisionOf(PriceListItem $item): ?PriceListItemRevision
+    {
         $item->assertNotRetired();
         if ($item->state === PriceListItemState::Unconfirmed) {
             throw new Rejection('item_unconfirmed', 'Položka ještě není potvrzená: oprav ji bez podpisu.');
@@ -70,17 +103,13 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
             throw new Rejection('unit_price_not_allowed', 'Cenu bez změny jednotky měň změnou ceny.');
         }
         $revision = PriceListItemRevision::of($this->name, $this->unit, $this->unitPrice ?? $item->unit_price, $this->vatCode);
-        if (! $revision->changes($item)) {
-            return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::UNCHANGED];
-        }
-        $revision->apply($context, $item, PriceListItemEdited::class);
 
-        return ['item_id' => $item->id, 'version' => $item->version, 'outcome' => self::EDITED];
+        return $revision->changes($item) ? $revision : null;
     }
 
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
+        return $this->approvedMessage ?? CanonicalJson::encode([
             'action' => 'edit_confirmed_price_list_item',
             'company_id' => strtolower($actor->companyId ?? ''),
             'item_id' => strtolower($this->itemId),

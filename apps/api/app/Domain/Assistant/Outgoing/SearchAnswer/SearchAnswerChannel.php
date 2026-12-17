@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
+use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
@@ -50,6 +51,7 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
         private TurnJournal $journal,
         private AssistantPersonas $personas,
         private DrawerSearchFollowUp $followUp,
+        private MeasuredReads $measuredReads,
     ) {}
 
     public function name(): string
@@ -90,13 +92,13 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
     }
 
     /**
-     * Věta s penězi (pod ní je druh, který se sčítá, použila součet, nebo tah sečetl peníze přes {@see GetTotalTool}),
-     * nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchFollowUp}). První hledání bez peněz
+     * Věta s penězi (pod ní je druh, který se sčítá, použila součet, tah sečetl peníze přes {@see GetTotalTool}, nebo
+     * přečetl záznam s penězi, {@see MeasuredReads}, #850), nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchFollowUp}). První hledání bez peněz
      * jde bez kontroly.
      */
     public function checks(AssistantTurn $turn, Draft $draft): bool
     {
-        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->followUp->of($turn);
+        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->measuredReads->in($turn) || $this->followUp->of($turn);
     }
 
     /**

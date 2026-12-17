@@ -225,7 +225,7 @@ final readonly class CustomerDelivery
             return new Result(Outcome::Ok, null, ['spared' => true]);
         }
 
-        $rendered = $link === null ? $this->templates->render($template, ...$claims) : $this->templates->renderLinked($template, $link, ...$claims);
+        $rendered = $this->templates->renderWith($template, $link, ...$claims);
         $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
 
         return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);

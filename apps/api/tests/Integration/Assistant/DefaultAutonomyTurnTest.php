@@ -253,6 +253,7 @@ function templateAreasBeforeExplicit(): array
         'credit_note_issued' => [null, 'money', null, ['execute']],
         'quote_sent' => [null, 'money', null, ['execute']],
         'quote_accept_link' => [null, 'money', null, ['execute']],
+        'quote_follow_up' => [null, 'money', null, ['execute']],
         'handover_protocol_sent' => [null, 'messages', null, ['execute']],
         'handoff' => ['messages', 'messages', 'propose', ['execute']],
         'reply_pending' => ['messages', 'messages', 'propose', ['execute']],

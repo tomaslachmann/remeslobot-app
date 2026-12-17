@@ -2,13 +2,16 @@
 
 namespace App\Domain\Crystallization\Values\Price;
 
+use App\Domain\Crystallization\Values\ModelValueUnits;
 use App\Domain\Crystallization\Values\StructuredValue;
+use App\Domain\Units\Money\MoneyInput;
 
 /**
- * Řečená cena v haléřích a její vztah k řádku. Vztah určuje jen tohle pole, nikdy předložky
- * v textu; `unclear` je otázka (návrh §3.4).
+ * Řečená cena a její vztah k řádku. Vztah určuje jen tohle pole, nikdy předložky v textu; `unclear` je otázka
+ * (návrh §3.4). Blok, mobil a výpočty drží částku v haléřích (celé číslo); model ji čte a vrací jako číslo v korunách
+ * podle {@see MoneyInput} (#2059), převod je jen na hranici s modelem ({@see ModelValueUnits}).
  */
-final readonly class PriceValue extends StructuredValue
+final readonly class PriceValue extends StructuredValue implements ModelValueUnits
 {
     public const string NAME = 'price';
 
@@ -21,6 +24,9 @@ final readonly class PriceValue extends StructuredValue
     /** Vztah ceny k řádku: za jednotku, za celý řádek, nejasné. */
     public const array RELATIONS = [self::PER_UNIT, self::PER_LINE, 'unclear'];
 
+    /** Pole s částkou. */
+    private const string AMOUNT = 'amount';
+
     /**
      * Je cena `$price` (`SlotValue::$data`) cena ceníku `$listUnitPrice`? Jen cena za jednotku v téže výši; cena za
      * celý řádek se s cenou ceníku za jednotku neporovnává. Jediné místo toho pravidla: podle něj se u položky ceníku
@@ -30,7 +36,7 @@ final readonly class PriceValue extends StructuredValue
      */
     public static function isListPrice(?array $price, int $listUnitPrice): bool
     {
-        return ($price['relation'] ?? null) === self::PER_UNIT && ($price['amount'] ?? null) === $listUnitPrice;
+        return ($price['relation'] ?? null) === self::PER_UNIT && ($price[self::AMOUNT] ?? null) === $listUnitPrice;
     }
 
     public function name(): string
@@ -41,8 +47,27 @@ final readonly class PriceValue extends StructuredValue
     public function properties(): array
     {
         return [
-            'amount' => ['type' => 'integer', 'description' => 'částka v haléřích'],
+            self::AMOUNT => MoneyInput::schema('Řečená cena.'),
             'relation' => ['type' => 'string', 'enum' => self::RELATIONS],
         ];
+    }
+
+    /** Částka v bloku je celé číslo v haléřích; schéma pustí i desetinné číslo, protože model posílá koruny. */
+    public function valid(array $data): bool
+    {
+        return parent::valid($data) && is_int($data[self::AMOUNT] ?? null);
+    }
+
+    /** Koruny od modelu na haléře; co převést nejde (záporné, víc desetinných míst), je `null` a {@see valid()} ho neuzná. */
+    public function fromModel(array $data): array
+    {
+        return array_replace($data, [self::AMOUNT => MoneyInput::minorUnits($data[self::AMOUNT] ?? null)]);
+    }
+
+    public function forModel(array $data): array
+    {
+        $amount = $data[self::AMOUNT] ?? null;
+
+        return is_int($amount) ? array_replace($data, [self::AMOUNT => MoneyInput::number($amount)]) : $data;
     }
 }

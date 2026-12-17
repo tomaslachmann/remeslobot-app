@@ -10,7 +10,7 @@ use Tests\Support\Companies;
 use Tests\Support\PriceList;
 
 /*
- * Kontext okna diktátu (#25, TODO z #268): potvrzené položky s `item_id`, jednotkou a cenou. Jen
+ * Kontext okna diktátu (#25, TODO z #268): potvrzené položky s `item_id`, jednotkou a cenou k vyslovení (#2059). Jen
  * na jejich id smí hodnota od modelu odkazovat; nepotvrzená položka v kontextu není. Bez stropu:
  * zakladatel „neco orezavat mi neprijde dobre“, hledání pro velké firmy řeší #527.
  */
@@ -31,7 +31,7 @@ it('kontext nese potvrzené položky s id, jednotkou a cenou a jejich id jsou zn
     [$prompt, $known] = app(DictationContext::class)->of($a->id);
 
     expect(dictationContextJson($prompt)['price_list'])->toBe([
-        ['item_id' => $confirmed, 'name' => 'Pokládka vinylu', 'unit' => 'square_metre', 'unit_price_hellers' => 35000],
+        ['item_id' => $confirmed, 'name' => 'Pokládka vinylu', 'unit' => 'square_metre', 'unit_price' => '350 Kč/m²'],
     ])
         ->and($known->has(new Reference(ItemValue::NAME, $confirmed)))->toBeTrue()
         ->and($known->has(new Reference(ItemValue::NAME, $unconfirmed)))->toBeFalse()

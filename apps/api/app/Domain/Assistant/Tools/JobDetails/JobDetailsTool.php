@@ -41,11 +41,10 @@ final readonly class JobDetailsTool implements Free, TurnTool
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
-        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady) i s obsahem: '
-        .'totals (základ, DPH, celkem), payable (k úhradě), outstanding (kolik zbývá po platbách a dobropisech), due_date (splatnost) a lines (položky s názvem, množstvím, jednotkou a jednotkovou cenou). '
+        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady) i s obsahem: '.JobDocuments::CONTENT.' '
         .'Stav lapsed označuje nabídku po platnosti. Stav none označuje doklad bez vlastní úhrady. '
         .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id jen z id dokladu s doc_type invoice. '
-        .'Číslo slouží jen k rozpoznání dokladu. Částky ani splatnost dokladu zákazníkovi sám nepiš, řekni je jen tvrzením invoice: hodnoty doplní kód. Variabilní symbol ani číslo účtu sám neskládej ani neříkej.';
+        .JobDocuments::SAY_BY_CLAIM;
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
@@ -76,6 +75,7 @@ final readonly class JobDetailsTool implements Free, TurnTool
         return null;
     }
 
+    // TODO(#1019): telefon nemá reply_customer ani kontrolu, a přece by viděl obsah dokladů; rozhodnout, jestli tam patří.
     public function modes(): array
     {
         return [AssistantMode::Customer, AssistantMode::Phone];
@@ -101,7 +101,7 @@ final readonly class JobDetailsTool implements Free, TurnTool
                 ...CustomerJobs::facts($job),
                 'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($company->timezone), Appointment::ofJob($job->id)->get()->all()),
                 'quotes' => SentQuotes::factsOfJob($job->id, $today),
-                'documents' => JobDocuments::of($job->id, $today),
+                'documents' => JobDocuments::ofJob($job->id, $today),
             ]);
         });
     }

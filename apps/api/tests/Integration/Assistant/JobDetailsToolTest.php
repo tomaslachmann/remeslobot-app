@@ -193,13 +193,15 @@ it('částka faktury z get_job_details napsaná volným textem bez tvrzení: kon
     Turns::run($scene->company, $room);
     $checks = ReplyTurns::checkCalls($model);
 
-    // Bára částku z nástroje viděla, kontrola ji v podkladech nemá: výsledek čtecího nástroje oporu nedává.
+    // Bára částku z nástroje viděla, kontrola ji nikde mimo text odpovědi nedostane: výsledek čtecího nástroje oporu nedává.
     expect(RecordingDecision::output('call_details')->text)->toContain('15 130 Kč')
         ->and($checks)->toHaveCount(2);
     foreach ($checks as $check) {
         $input = ReplyTurns::checkInput($check);
+        unset($input['reply']);
         expect($input['claims'])->toBe([])
-            ->and(json_encode($input['facts'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('15 130')->not->toContain('2026-11-19');
+            ->and(json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('15 130')->not->toContain('2026-11-19');
     }
+    // Že nic neodejde, dává tu nález ze skriptu fake kontroly; živě to ověřuje orchestrátor.
     expect(implode("\n", array_column(Turns::outbound($scene->company, $room), 'body')))->not->toContain('15 130');
 });

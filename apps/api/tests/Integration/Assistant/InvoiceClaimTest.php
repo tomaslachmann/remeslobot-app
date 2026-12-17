@@ -82,7 +82,7 @@ use Tests\Support\Rules;
  * | mezi kartou a schválením přišla platba | odpověď neodejde |
  * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept, vymyšlené nebo neplatné id | nic: rada zjistit doklady nástrojem |
  * | kontaktní osoba zakázky se ptá na fakturu zakázky, i s výchozími dohodami | nic, stejná rada |
- * | `list_documents_without_job` | jen doklady zákazníka místnosti bez zakázky, bez částky |
+ * | `list_documents_without_job` | jen doklady zákazníka místnosti bez zakázky, i s obsahem jako `get_job_details` (#635) |
  */
 
 uses(CleanDatabase::class);
@@ -355,7 +355,7 @@ it('kontaktní osoba zakázky se ptá na fakturu zakázky: nic, stejná rada, i 
         ->and(($this->bodies)($room)[0])->toEndWith('Kterou fakturu myslíte?');
 });
 
-it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez zakázky, bez částky', function () {
+it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez zakázky, i s obsahem jako get_job_details (#635)', function () {
     $own = ($this->invoice)(moved: true);
     ($this->invoice)();
     $other = $this->scene->otherCustomer();
@@ -368,9 +368,21 @@ it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez za
     $outcome = RecordingDecision::output('call_documents');
 
     expect($outcome->isError)->toBeFalse()
-        ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'])->toBe(['documents' => [
-            ['id' => $own, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'payable'],
-        ]]);
+        ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'])->toBe(['documents' => [[
+            'id' => $own,
+            'doc_type' => 'invoice',
+            'number' => '2026000001',
+            'state' => 'payable',
+            'totals' => ['base' => '15 130 Kč', 'vat' => '0 Kč', 'total' => '15 130 Kč'],
+            'payable' => '15 130 Kč',
+            'outstanding' => '15 130 Kč',
+            'due_date' => '2026-11-19',
+            'lines' => [
+                ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč'],
+                ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+            ],
+        ]]])
+        ->and($outcome->text)->not->toContain(GoldenDocuments::ACCOUNT['number']);
 });
 
 /** Firma scény `$scene` dostane výchozí dohody nové firmy jako při registraci; vrátí ID verze výchozí dohody o faktuře. */

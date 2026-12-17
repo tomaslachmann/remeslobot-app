@@ -11,23 +11,43 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;
 
 /**
- * Vystavené doklady zakázky pro `get_job_details` i s obsahem (#635): zákazníkova vlastní faktura před ním není tajná
- * (zakladatel 25. 11. 2026: „to neni idealni - zakaznik muze videt svoji fakturu.“), takže Bára vidí, co má zákazník
- * na papíře. K tvaru {@see DocumentBilling::issuedFactsOfJob()} přidá základ, DPH a celkem, částku k úhradě s větou
- * o dani, zbytek po platbách a dobropisech, splatnost a položky. Částky jsou ve tvaru k vyslovení ({@see SpokenAmount}),
- * zapečetěné ze snímku dokladu ({@see IssuedPayment}, {@see DocumentLines}); stav i zbytek jsou z jednoho čtení
- * {@see DocumentBilling::balances()}, nic se tu nepočítá. Doklad bez vlastní úhrady (stav `none`, dobropis) zbytek
- * nemá: jeho nula by se četla jako „zaplaceno“. Variabilní symbol ani účet sem nepatří. Co Bára zákazníkovi
- * o penězích řekne, jde dál jen přes tvrzení `invoice`. Volá se v kontextu firmy zakázky.
+ * Vystavené doklady zákazníka pro model i s obsahem (#635): u zakázky v `get_job_details` ({@see ofJob()}), bez zakázky
+ * v `list_documents_without_job` ({@see of()}), stejné pravidlo pro obě cesty. Zákazníkova vlastní faktura před ním
+ * není tajná (zakladatel 25. 11. 2026: „to neni idealni - zakaznik muze videt svoji fakturu.“), takže Bára vidí, co má
+ * zákazník na papíře. K tvaru {@see DocumentBilling::issuedFacts()} přidá základ, DPH a celkem, částku k úhradě s větou
+ * o dani, zbytek po platbách a dobropisech (záporný je přeplatek), splatnost a položky. Částky jsou ve tvaru
+ * k vyslovení ({@see SpokenAmount}), zapečetěné ze snímku dokladu ({@see IssuedPayment}, {@see DocumentLines}); stav
+ * i zbytek jsou z jednoho čtení {@see DocumentBilling::balances()}, nic se tu nepočítá. Doklad bez vlastní úhrady (stav
+ * `none`, dobropis) zbytek nemá: jeho nula by se četla jako „zaplaceno“. Variabilní symbol ani účet sem nepatří. Co
+ * Bára zákazníkovi o penězích řekne, jde dál jen přes tvrzení `invoice`. Které doklady (a jen zákazníka místnosti)
+ * vybírá volající. Volá se v kontextu firmy dokladů.
+ *
+ * TODO(#850): sjednotit převod obsahu dokladu (totals, payable, lines) s `CreditNotesRecordKind::read()` po sloučení #2092.
  */
 final class JobDocuments
 {
+    /** Popis obsahu dokladu pro model, sdílený popisy obou nástrojů. */
+    public const string CONTENT = 'totals (základ, DPH, celkem), payable (k úhradě), outstanding (kolik zbývá po platbách a dobropisech; záporný je přeplatek), '
+        .'due_date (splatnost) a lines (položky s názvem, množstvím, jednotkou a jednotkovou cenou).';
+
+    /** Jak smí Bára obsah dokladu říct zákazníkovi, sdílené popisy obou nástrojů. */
+    public const string SAY_BY_CLAIM = 'Číslo slouží jen k rozpoznání dokladu. Částky ani splatnost dokladu zákazníkovi sám nepiš, řekni je jen tvrzením invoice: hodnoty doplní kód. '
+        .'Variabilní symbol ani číslo účtu sám neskládej ani neříkej.';
+
     /**
      * @return list<array<string, mixed>>
      */
-    public static function of(string $jobId, LocalDate $today): array
+    public static function ofJob(string $jobId, LocalDate $today): array
     {
-        $documents = DocumentBilling::issuedForJobs([$jobId]);
+        return self::of(DocumentBilling::issuedForJobs([$jobId]), $today);
+    }
+
+    /**
+     * @param  list<Document>  $documents  vystavené doklady zákazníka místnosti
+     * @return list<array<string, mixed>>
+     */
+    public static function of(array $documents, LocalDate $today): array
+    {
         $balances = DocumentBilling::balances($documents, $today);
 
         return array_map(

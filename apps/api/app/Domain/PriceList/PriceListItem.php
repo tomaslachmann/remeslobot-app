@@ -181,7 +181,13 @@ final class PriceListItem extends Model
     /** Cena v jednotce položky, jak ji čte člověk: „350 Kč/m²“. Jediné místo toho tvaru. */
     public function spokenUnitPrice(): string
     {
-        return SpokenAmount::of($this->unit_price, $this->currency).'/'.$this->unit->label();
+        return self::spokenPrice($this->unit_price, $this->currency, $this->unit);
+    }
+
+    /** Totéž pro cenu `$price` v haléřích za jednotku `$unit` (cena z dokladu, ne z ceníku). */
+    public static function spokenPrice(int $price, string $currency, Unit $unit): string
+    {
+        return SpokenAmount::of($price, $currency).'/'.$unit->label();
     }
 
     /**

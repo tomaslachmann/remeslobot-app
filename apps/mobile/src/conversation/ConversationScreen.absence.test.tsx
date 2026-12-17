@@ -19,8 +19,8 @@ afterEach(unmountAll);
 
 // Den návratu je den po posledním dnu: návrat v sobotu 7. 11. znamená „pryč do pátku 6. 11.“.
 const away: NonNullable<ConversationDay['absence']> = { id: 'absence-1', first_day: '2026-11-04', return_date: '2026-11-07' };
-const STRIP = 'Jsi pryč do pátku 6. 11..';
-const SAID = 'Už jsem zpátky';
+const STRIP = 'Jsi pryč do pátku 6. 11.';
+const SAID = 'Už jsem zpátky, ukonči mi nepřítomnost.';
 
 const END = absenceTexts.endLabel;
 
@@ -171,4 +171,26 @@ it('zpráva z lišty právě letí: ťuknutí na „Ukončit“ nic nepošle a t
 
   expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(1);
   expect(buttonNamed(screen, END)?.props.accessibilityState).toEqual({ disabled: false });
+});
+
+it('nepřítomnost, kterou Bára ukončila po napsané větě, pruh po konci tahu smaže; bez tlačítka', async () => {
+  const { screen, socket, back, server } = await conversation();
+  expect(textsOf(screen)).toContain(STRIP);
+
+  back();
+  await act(async () => socket.emit(turnDone('turn-9')));
+  await settle();
+
+  expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(0);
+  expect(textsOf(screen)).not.toContain(STRIP);
+});
+
+it('pruh se po konci tahu načte znovu, ale bez pruhu se nic nenačítá', async () => {
+  const { socket, server } = await open(() => ({ status: 200, body: page([entry(1, 'assistant', 'Dobré ráno.')]) }));
+  const before = requests(server, 'GET', DAY_PATH).length;
+
+  await act(async () => socket.emit(turnDone('turn-9')));
+  await settle();
+
+  expect(requests(server, 'GET', DAY_PATH)).toHaveLength(before);
 });

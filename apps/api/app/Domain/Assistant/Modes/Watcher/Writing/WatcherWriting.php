@@ -40,7 +40,7 @@ final readonly class WatcherWriting implements CustomerWriting
     public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id ani name nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'Smíš předat i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
-        .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš znovu jiným kanálem v channel.';
+        .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš sama znovu jiným kanálem v channel.';
 
     /** Text ke kódu odmítnutí dohody o zprávách ({@see OwnTextAgreement::refusal()}). */
     private const array AGREEMENT = [OwnTextAgreement::ASKS => OwnTextAgreement::ASK_FIRST, OwnTextAgreement::UNAGREED => OwnTextAgreement::NO_AGREEMENT];

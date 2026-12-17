@@ -10,20 +10,20 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
-use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Čtecí nástroj subjektu `get_job_details(job_id)` (#345, část 4c): stav jedné
- * zakázky zákazníka tahu, její termíny, odeslané nabídky a vystavené doklady. Zakázka má tvar jako
+ * zakázky zákazníka tahu, její termíny, odeslané nabídky a vystavené doklady i s obsahem ({@see JobDocuments}, #635). Zakázka má tvar jako
  * v nástroji `list_open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
  * model zná z `open_jobs` v kontextu tahu (#1197) nebo z `list_open_jobs`.
  *
@@ -41,10 +41,11 @@ final readonly class JobDetailsTool implements Free, TurnTool
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
-        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady). '
+        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady) i s obsahem: '
+        .'totals (základ, DPH, celkem), payable (k úhradě), outstanding (kolik zbývá po platbách a dobropisech), due_date (splatnost) a lines (položky s názvem, množstvím, jednotkou a jednotkovou cenou). '
         .'Stav lapsed označuje nabídku po platnosti. Stav none označuje doklad bez vlastní úhrady. '
         .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id jen z id dokladu s doc_type invoice. '
-        .'Číslo slouží jen k rozpoznání dokladu. Částku, splatnost, variabilní symbol ani číslo účtu sám neskládej ani neříkej. Tyto údaje doplňuje kód přes tvrzení.';
+        .'Číslo slouží jen k rozpoznání dokladu. Částky ani splatnost dokladu zákazníkovi sám nepiš, řekni je jen tvrzením invoice: hodnoty doplní kód. Variabilní symbol ani číslo účtu sám neskládej ani neříkej.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
@@ -100,7 +101,7 @@ final readonly class JobDetailsTool implements Free, TurnTool
                 ...CustomerJobs::facts($job),
                 'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($company->timezone), Appointment::ofJob($job->id)->get()->all()),
                 'quotes' => SentQuotes::factsOfJob($job->id, $today),
-                'documents' => DocumentBilling::issuedFactsOfJob($job->id, $today),
+                'documents' => JobDocuments::of($job->id, $today),
             ]);
         });
     }

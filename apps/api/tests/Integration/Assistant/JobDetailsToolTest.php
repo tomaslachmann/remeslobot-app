@@ -27,6 +27,29 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
+/**
+ * Vystavená faktura `CreditNotes::INVOICE` v `get_job_details` i s obsahem (#635): částky ve tvaru k vyslovení, bez účtu a VS.
+ *
+ * @return array<string, mixed>
+ */
+function jobDetailsInvoice(string $id, string $state, string $outstanding): array
+{
+    return [
+        'id' => $id,
+        'doc_type' => 'invoice',
+        'number' => '2026000001',
+        'state' => $state,
+        'totals' => ['base' => '15 130 Kč', 'vat' => '0 Kč', 'total' => '15 130 Kč'],
+        'payable' => '15 130 Kč',
+        'outstanding' => $outstanding,
+        'due_date' => '2026-11-19',
+        'lines' => [
+            ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč'],
+            ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+        ],
+    ];
+}
+
 beforeEach(function () {
     Turns::registerTestModules();
     Proposals::registerTestModules();
@@ -45,7 +68,7 @@ beforeEach(function () {
     };
 });
 
-it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez platebních údajů', function () {
+it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a obsahem, bez účtu (#635)', function () {
     $scene = Appointments::scene();
     $company = $scene->company;
     $quote = CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
@@ -56,7 +79,7 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
     $invoice = DocumentDrafts::create($company, job: $scene->jobId);
     DocumentDrafts::create($company, job: $scene->jobId);
     GoldenDocuments::billedBuyer($company, $invoice);
-    $issued = GoldenDocuments::issue($company, $invoice, CreditNotes::INVOICE);
+    GoldenDocuments::issue($company, $invoice, CreditNotes::INVOICE);
 
     $otherJob = Jobs::create($company, $scene->customerId, 'Vedlejší zakázka');
     $otherQuote = CompanyActions::run($company, new CreateQuote($otherJob, Quotes::content()))->data['quote_id'];
@@ -75,11 +98,10 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
                 'has_address' => false,
                 'appointments' => [],
                 'quotes' => [['id' => $quote, 'number' => 1, 'state' => 'sent']],
-                'documents' => [['id' => $invoice, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'payable']],
+                'documents' => [jobDetailsInvoice($invoice, 'payable', '15 130 Kč')],
             ],
         ])
         ->and($outcome->text)->not->toContain('1513000')
-        ->and($outcome->text)->not->toContain((string) $issued->due_date)
         ->and($outcome->text)->not->toContain(GoldenDocuments::ACCOUNT['number']);
 });
 
@@ -125,7 +147,7 @@ it('poslední den platnosti je nabídka odeslaná a další den má stav lapsed'
         ]);
 });
 
-it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splatnosti', function () {
+it('dobropis nemá vlastní úhradu ani zbytek a faktura po stornu platby je znovu po splatnosti se zbytkem po dobropisu', function () {
     $scene = Appointments::scene();
     $company = $scene->company;
     $invoice = DocumentDrafts::create($company, job: $scene->jobId);
@@ -148,7 +170,36 @@ it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splat
     $outcome = ($this->readDetails)($scene, $scene->jobId);
     expect($outcome->isError)->toBeFalse()
         ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body']['documents'])->toBe([
-            ['id' => $invoice, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'overdue'],
-            ['id' => $creditId, 'doc_type' => 'credit_note', 'number' => 'D2026000001', 'state' => 'none'],
+            jobDetailsInvoice($invoice, 'overdue', '14 480 Kč'),
+            // Dobropis vlastní úhradu nemá: zbytek chybí, jeho nula by se četla jako „zaplaceno“.
+            ['id' => $creditId, 'doc_type' => 'credit_note', 'number' => 'D2026000001', 'state' => 'none', 'totals' => ['base' => '-650 Kč', 'vat' => '0 Kč', 'total' => '-650 Kč'], 'payable' => '-650 Kč', 'due_date' => '2026-11-23', 'lines' => [
+                ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+            ]],
         ]);
+});
+
+it('částka faktury z get_job_details napsaná volným textem bez tvrzení: kontrola pro ni nemá oporu a k zákazníkovi neodejde (#635)', function () {
+    $scene = Appointments::scene();
+    $invoice = DocumentDrafts::create($scene->company, job: $scene->jobId);
+    GoldenDocuments::billedBuyer($scene->company, $invoice);
+    GoldenDocuments::issue($scene->company, $invoice, CreditNotes::INVOICE);
+    $room = (string) Rooms::sms($scene->company, '777123456', 'Kolik mám zaplatit za fakturu?')->roomId;
+    $model = FakeModel::swap([
+        Reply::withToolCall(JobDetailsTool::NAME, ['job_id' => $scene->jobId], id: 'call_details'),
+        ReplyTurns::call('Faktura je na 15 130 Kč se splatností 19. listopadu.'), ReplyTurns::checkFinds('15 130 Kč'),
+        ReplyTurns::call('Faktura je na 15 130 Kč.', [], 'call_second'), ReplyTurns::checkFinds('15 130 Kč'),
+    ]);
+
+    Turns::run($scene->company, $room);
+    $checks = ReplyTurns::checkCalls($model);
+
+    // Bára částku z nástroje viděla, kontrola ji v podkladech nemá: výsledek čtecího nástroje oporu nedává.
+    expect(RecordingDecision::output('call_details')->text)->toContain('15 130 Kč')
+        ->and($checks)->toHaveCount(2);
+    foreach ($checks as $check) {
+        $input = ReplyTurns::checkInput($check);
+        expect($input['claims'])->toBe([])
+            ->and(json_encode($input['facts'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('15 130')->not->toContain('2026-11-19');
+    }
+    expect(implode("\n", array_column(Turns::outbound($scene->company, $room), 'body')))->not->toContain('15 130');
 });

@@ -19,7 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Čtecí nástroj zákazníka `list_documents_without_job()` (#1919): vystavené doklady přímo na zákazníka tahu bez
- * zakázky (ADR 0002) v tvaru dokladů z `get_job_details` ({@see DocumentBilling::issuedFactsForPerson()}): id, typ,
+ * zakázky (ADR 0002) v tvaru dokladů z `get_job_details` bez obsahu ({@see DocumentBilling::issuedFactsForPerson()}): id, typ,
  * tištěné číslo a stav úhrady, bez částky. Částku a splatnost zákazníkovi řekne jen tvrzení `invoice` v
  * `reply_customer`, které je skládá kód. Doklady jeho zakázek jsou v `get_job_details`.
  *

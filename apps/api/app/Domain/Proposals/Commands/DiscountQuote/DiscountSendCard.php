@@ -31,7 +31,7 @@ final readonly class DiscountSendCard
     private const string UNSENDABLE = 'Sleva se do nabídky nezapsala, nabídku by nešlo poslat. %s';
 
     /** Proč se sleva nezapsala, když starší čekající odeslání téže nabídky mezitím vyřídil řemeslník (celá věta). */
-    private const string SETTLED = 'Sleva se do nabídky nezapsala, odeslání nabídky jste mezitím vyřídil.';
+    private const string SETTLED = 'Sleva se do nabídky nezapsala, odeslání nabídky se mezitím vyřídilo.';
 
     public function __construct(private Actions $actions, private QuoteSentMessage $message) {}
 

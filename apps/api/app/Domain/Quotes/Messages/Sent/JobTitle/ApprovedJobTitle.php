@@ -13,7 +13,8 @@ use App\Domain\Rooms\RoomMessage;
  * z uložené zprávy, která ho z něj už nesla ({@see self::recorded()}). Spolu
  * s názvem v náhledu karty ({@see ProposedJobTitle}) je to jediný text, který smí nést tvrzení šablony
  * ({@see QuoteMessageClaim}); `OutboundBoundaryTest` ho pouští jménem a Arch hlídá, kdo ho používá. Bez schválení
- * řemeslníkem (karta bez názvu, odeslání bez karty) název ve zprávě není.
+ * řemeslníkem (karta bez názvu, odeslání bez karty) název ve zprávě není, ledaže ho zpráva bez karty přebírá z uložené
+ * schválené zprávy o nabídce (připomenutí nabídky, #56).
  */
 final readonly class ApprovedJobTitle
 {

@@ -2,7 +2,11 @@
 
 namespace App\Domain\Assistant\Context\Dossier;
 
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\ToneBrief;
+use App\Domain\Proposals\CitedAgreements;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
@@ -12,6 +16,8 @@ use App\Domain\Rules\RuleTarget;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 
 /**
  * Dohody s řemeslníkem, které pro subjekt platí (ADR 0044, Dohody): věty, kterými se Bára řídí. Nejsou
@@ -19,10 +25,11 @@ use Carbon\CarbonImmutable;
  * tón ({@see ToneBrief}, {@see RuleSource::cite()}): „dohoda řemeslníka“ a pokyn, co z ní plyne.
  * Volných dohod platí víc najednou a jsou tu všechny ({@see RulesInEffect::all()}, #261), u ostatních
  * druhů jen ta nejkonkrétnější. Řádky jdou od nejkonkrétnějšího rozsahu a každý nese, od kdy platí:
- * u rozporu platí konkrétnější rozsah, na stejném rozsahu novější (ADR 0044, review #1262). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
+ * u rozporu platí konkrétnější rozsah, na stejném rozsahu novější (ADR 0044, review #1262). Řádek nese ID verze jako
+ * v tahu zákazníka: krok z myšlení podle dohody na ni odkáže (`agreement_id`, #1219). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
  * z `CompanyContext::run()` volajícího.
  */
-final readonly class DossierAgreements
+final readonly class DossierAgreements implements CitedAgreements
 {
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string HEADING = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta pro konkrétnější rozsah '
@@ -46,7 +53,7 @@ final readonly class DossierAgreements
         }
 
         return implode("\n", [self::HEADING, ...array_map(
-            fn (RuleInEffect $rule) => '- ('.$rule->source->label().', rozsah '.$rule->scopeType.self::since($rule, $timezone).'): '
+            fn (RuleInEffect $rule) => "- id {$rule->versionId} (".$rule->source->label().', rozsah '.$rule->scopeType.self::since($rule, $timezone).'): '
                 .$rule->source->cite($rule->sentence, self::FOLLOW),
             $agreements,
         )]);
@@ -68,6 +75,32 @@ final readonly class DossierAgreements
             array_merge(...array_map(fn (string $kind) => $this->rules->all($kind, $target, $at), $kinds)),
             fn (RuleInEffect $rule) => $rule->source === RuleSource::Agreement,
         ));
+    }
+
+    /**
+     * Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára ve složce `$subject` dostává ({@see self::inEffect()} pro cíl
+     * složky, teď). `$subject` je subjekt složky tahu, nebo subjekt karty, jehož složka je složka podnětu; subjekt bez
+     * složky (rozhovor řemeslníka) odkaz nemá.
+     */
+    public function cited(SubjectRef $subject, string $versionId): ?RuleInEffect
+    {
+        if (! Str::isUuid($versionId)) {
+            return null;
+        }
+        $folder = app(DossierSubjects::class)->find($subject->type) === null
+            ? app(ProposalSubjects::class)->find($subject->type)?->cueSubject($subject->id)
+            : $subject;
+        $dossier = $folder === null ? null : app(DossierSubjects::class)->find($folder->type);
+        if ($folder === null || $dossier === null) {
+            return null;
+        }
+        try {
+            $rules = $this->inEffect($dossier->focus($folder->id)['rule_target'], CarbonImmutable::now());
+        } catch (ModelNotFoundException) {
+            return null;
+        }
+
+        return array_values(array_filter($rules, fn (RuleInEffect $rule) => $rule->versionId === strtolower($versionId)))[0] ?? null;
     }
 
     private static function since(RuleInEffect $rule, Timezone $timezone): string

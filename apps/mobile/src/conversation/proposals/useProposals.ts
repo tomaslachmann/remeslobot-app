@@ -84,6 +84,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const lastSeq = useRef(newestSeq);
   const lastOpen = useRef<readonly OpenProposal[]>([]);
   const saidOutcomes = useRef(new Set<string>());
+  // Karty, které odsud vyřídil a o jejichž provedení den ještě neví (#1508); viz efekt níž.
+  const awaitingOutcome = useRef(new Set<string>());
 
   useEffect(() => {
     const previous = lastSeq.current;
@@ -115,7 +117,23 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (pending.current.get(proposal.id)?.running) verdicts.current.set(proposal.id, outcome);
     else setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current));
   }, []);
-  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt, reader);
+  const awaitOutcome = useCallback((proposalId: string) => void awaitingOutcome.current.add(proposalId), []);
+  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt, awaitOutcome, reader);
+
+  // Provedení vyřízené karty běží na serveru na pozadí; co z něj vzešlo (vystavený doklad, #1508), nese až den
+  // (`decided_proposals`). S novým záznamem nebo obnovou výpisu se den přečte znovu, dokud o každé takové kartě neví, jak dopadla.
+  // Karta, kterou dnešek nenese (vyřízená před půlnocí), se dál nečeká: dnešek se o ní nedozví (doklad přinese včerejšek po restartu).
+  useEffect(() => {
+    if (awaitingOutcome.current.size === 0) return;
+    void supersededToday().then(
+      ({ decided }) =>
+        awaitingOutcome.current.forEach((id) => {
+          const decision = decided.find(({ proposal_id: proposalId }) => proposalId === id);
+          if (decision === undefined || decision.outcome !== null) awaitingOutcome.current.delete(id);
+        }),
+      () => undefined,
+    );
+  }, [newestSeq, open.dataUpdatedAt, supersededToday]);
 
   // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
   // Po návratu se řadí za rozběhlou řeč a poslední věta z překrytí za něj (`useSentenceAnnouncement`).
@@ -154,7 +172,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send, answer }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
@@ -166,6 +184,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         const outcome = outcomeOf(result);
         if (outcome === null) update(proposal.id, IDLE);
         else settle(proposal, outcome);
+        // Jen odpověď (úprava položek kartu nevyřizuje).
+        if (answer !== undefined) awaitOutcome(proposal.id);
         void client.invalidateQueries({ queryKey: key });
 
         return true;
@@ -196,7 +216,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         verdicts.current.delete(proposal.id);
       }
     },
-    [client, explainVanished, key, newUuid, settle, source, update],
+    [awaitOutcome, client, explainVanished, key, newUuid, settle, source, update],
   );
 
   // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.

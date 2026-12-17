@@ -20,6 +20,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
+use App\Domain\Proposals\Commands\IssuesDocument;
+use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -58,8 +60,10 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {
+    use IssuesDraftInPlace;
+
     public const string NAME = 'issue_invoice';
 
     /** Text karty s kanálem, kterým faktura po vystavení odejde (slovo kanálu z modulu kanálu). */

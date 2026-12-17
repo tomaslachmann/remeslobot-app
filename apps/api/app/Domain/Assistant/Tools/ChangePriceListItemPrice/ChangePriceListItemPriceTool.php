@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
@@ -34,8 +35,8 @@ use App\Domain\Units\Money\MoneyInput;
  *
  * Jednotka a sazba se nemění: jiná jednotka je jiná položka (`add_price_list_item`). Nová karta téže položky nahradí
  * čekající (`$replacing = ['item_id']`); totéž volání znovu nechá stejnou čekající kartu. Kterou z víc podobných
- * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. Jen v režimu
- * řemeslník.
+ * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. V režimu
+ * řemeslník a při myšlení Hlídače, kterému opakovanou řečenou cenu ukáže postřeh {@see SaidPrices} (#1224); karta je táž.
  *
  * TODO(#746): případ v eval sadě (změna ceny větou, dvě podobné položky, stejná cena).
  */
@@ -65,6 +66,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne novou cenu za jednotku u potvrzené položky ceníku firmy, když ti ji řemeslník výslovně řekl. '
         .'Platit začne až po jeho souhlasu s kartou „Změnit v ceníku?“; do té doby platí stará cena. '.CardAnswerHints::IN_PHONE_SIGNED.' '
+        .'Při myšlení ji navrhni i bez jeho věty, když ve složce vidíš, že na fakturách opakovaně říká jinou cenu položky, než je v ceníku (`observations.said_prices`). '
         .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
         .'Položku najdi přes search_records (druh price_list) a pošli její ID; když sedí víc položek (třeba stejná věc v m² a v m), zeptej se, kterou myslí. '
         .'Jednotku ani sazbu DPH nástroj nemění: když řekl cenu za jinou jednotku, než má položka, je to jiná položka (add_price_list_item).';
@@ -106,7 +108,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

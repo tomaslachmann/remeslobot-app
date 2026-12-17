@@ -11,6 +11,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\DeclinedOffers\DeclinedOff
 use App\Domain\Assistant\Context\Dossier\Observations\JobBriefEdits\JobBriefEdits;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\Observations\QuoteChanges\QuoteChanges;
+use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\EndedVisitItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
@@ -108,7 +109,7 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
-        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class], self::OBSERVATIONS);
+        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);

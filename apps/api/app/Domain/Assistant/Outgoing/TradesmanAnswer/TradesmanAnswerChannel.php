@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Outgoing\TradesmanAnswer;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
@@ -30,8 +31,9 @@ use App\Support\Tenancy\CompanyContext;
  * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve slovech řemeslníka z rozhovoru, který
  * tah dostal, nebo ve stálé paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Paměť nástrojů
  * z dřívějších tahů ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
- * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), a v tahu, jehož rozhovor
- * nesl blok paměti nástrojů ({@see ToolMemory}): jen tam může mít Bára částku, kterou si v tahu nepřečetla. Paměť
+ * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), v tahu, který přečetl
+ * záznam s penězi ({@see MeasuredReads}, #850: částku z faktury může zopakovat špatně), a v tahu, jehož rozhovor nesl
+ * blok paměti nástrojů ({@see ToolMemory}): tam může mít Bára částku, kterou si v tahu nepřečetla. Paměť
  * nástrojů i stálou paměť bere z obnoveného rozhovoru tahu, ne novým čtením: co si Bára v tahu zapsala nebo smazala,
  * na tom, co viděla, nic nemění. Rozhovor, který nejde obnovit, kontrolu spustí (raději kontrola navíc než bez ní).
  */
@@ -53,6 +55,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
         private TurnRestore $restore,
         private CheckFacts $facts,
         private TradesmanWords $words,
+        private MeasuredReads $measuredReads,
     ) {}
 
     public function name(): string
@@ -95,7 +98,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     {
         $prompt = $this->restore->prompt($turn);
 
-        return $this->totals->summed($turn) || $prompt === null || ToolMemoryBlock::in($prompt);
+        return $this->totals->summed($turn) || $prompt === null || ToolMemoryBlock::in($prompt) || $this->measuredReads->in($turn);
     }
 
     /**

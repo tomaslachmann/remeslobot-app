@@ -31,6 +31,9 @@ final readonly class CalculateTool implements Free, SumsMoney
 
     private const string USE = 'Vypočetl to kód, ty nic nepřepočítávej ani nezaokrouhluj. Částka tak, jak se řekne, je v phrase; smíš ji říct.';
 
+    /** Rada modelu u záporné částky: rozdíl je operace, ne znaménko. TODO(#746): změna textu pro model bez evalu. */
+    public const string NEGATIVE = 'Nic se nespočítalo: částky zadávej kladné, jak zní; odečíst jde jen operací subtract (první minus druhá).';
+
     private Tool $definition;
 
     public function __construct(private CalculationOperations $operations)
@@ -92,6 +95,9 @@ final readonly class CalculateTool implements Free, SumsMoney
         }
         if ($amounts === null || $amounts === []) {
             return ToolOutcome::error('amounts musí být neprázdný seznam částek.');
+        }
+        if (array_filter($said, fn (mixed $value) => (is_int($value) || is_float($value)) && $value < 0) !== []) {
+            return ToolOutcome::error(self::NEGATIVE);
         }
         if (in_array(null, $amounts, true)) {
             return ToolOutcome::error('Nic se nespočítalo: '.MoneyInput::INVALID);

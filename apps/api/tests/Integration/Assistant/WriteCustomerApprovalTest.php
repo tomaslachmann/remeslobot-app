@@ -19,6 +19,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\AuthorKind;
@@ -64,6 +65,7 @@ use Tests\Support\Rules;
  * | obnovený tah po kartě | `PENDING`, druhá karta nevznikne, model se nevolá |
  * | schválená karta, první kontakt (zákazník bez místnosti) | po představení z výsledku odejde přesně schválené znění s oznámením AI a firmou; autor parťák, původ `tradesman` |
  * | schválení ve 23:00 | odejde hned (tiché hodiny ani noční zeď původ `tradesman` nedrží), karta nabízí „Ráno v …“ |
+ * | ZNÁMÁ MEZERA (TODO #2064): schválení ve 23:00 s „Ráno v …“, zákaz kontaktu v noci | ráno zpráva odejde (převzetí podle původu `tradesman` zákaz nedrží); test dokládá dnešní stav, ne žádoucí chování |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ až mezi kartou a schválením | nic neodejde, karta skončí „neprovedeno“ s důvodem pravidla a Bára se řemeslníkovi ozve (zákaz se ruší změnou pravidla, ne schválením karty) |
  */
 
@@ -153,10 +155,13 @@ function wcaAnswer(Appointments $scene): ?string
     return $answers === [] ? null : end($answers)[1]['text'] ?? null;
 }
 
-/** Řemeslník schválí kartu `$card`, exekutor ji provede a doběhnou i následky (výsledek karty v rozhovoru); vrátí kartu po provedení. */
-function wcaApprove(Appointments $scene, Proposal $card): Proposal
+/**
+ * Řemeslník schválí kartu `$card` (s `$morning` volbou „Ráno v …“), exekutor ji provede a doběhnou i následky (výsledek karty
+ * v rozhovoru); vrátí kartu po provedení.
+ */
+function wcaApprove(Appointments $scene, Proposal $card, bool $morning = false): Proposal
 {
-    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve', ...($morning ? [OffersMorning::ANSWER => true] : [])]);
     do {
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);
@@ -319,3 +324,21 @@ it('zákaz kontaktu, „nikdy nezahajuj“ nebo „mluvím jen já“ až mezi k
     '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: '],
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
 ]);
+
+it('ZNÁMÁ MEZERA (TODO #2064): zákaz kontaktu mezi schválením s „Ráno v …“ a ranním odesláním zprávu nezastaví', function () {
+    wcaAsks($this->scene);
+    $novakova = wcaNovakova($this->scene);
+    Outbound::at('2026-11-09 23:00');
+    wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+
+    $approved = wcaApprove($this->scene, wcaCards($this->scene)[0], morning: true);
+    Outbound::dispatch('2026-11-09 23:05');
+    [$held] = wcaSent($this->scene);
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-10 08:05');
+
+    // Dnešní stav, ne žádoucí chování: až pojistka bude i při převzetí, tenhle test se obrátí.
+    expect($approved->outcome)->toBe(SettlementOutcome::Approved)
+        ->and($held->held_until)->not->toBeNull()
+        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
+});

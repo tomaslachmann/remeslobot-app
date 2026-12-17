@@ -41,7 +41,14 @@ final readonly class OwnTextReply implements ReplyContent
         }
     }
 
-    /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
+    /**
+     * Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru.
+     *
+     * TODO(#2064): pravidla drží jen v okamžiku schválení. Zpráva schválená s volbou „Ráno v …“ čeká ve frontě s původem
+     * `tradesman` a převzetí (`ClaimMessage`) podle něj zákaz kontaktu, „nikdy nezahajuj“ ani „mluvím jen já“ nedrží, takže
+     * zákaz, který přijde mezi schválením a ranním odesláním, ji nezastaví. Pojistka patří k zařazení a převzetí (příznak
+     * zprávy podobný `allowed_when_silent`); rozhodne zakladatel u #2064 (review #2077, kolo 2).
+     */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;

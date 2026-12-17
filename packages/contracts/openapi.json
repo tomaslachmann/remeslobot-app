@@ -1470,6 +1470,158 @@
                 }
             }
         },
+        "/devices": {
+            "get": {
+                "operationId": "devices.index",
+                "summary": "Za\u0159\u00edzen\u00ed p\u0159ihl\u00e1\u0161en\u00e9ho u\u017eivatele (#515): platforma, kdy se na n\u011bm naposledy p\u0159ihl\u00e1sil (`signed_in_at`, na sekundy), posledn\u00ed\npou\u017eit\u00ed (`last_used_at`, `null` = za\u0159\u00edzen\u00ed bez p\u0159ihl\u00e1\u0161en\u00ed) a `current` u za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek\np\u0159i\u0161el. Jen vlastn\u00ed za\u0159\u00edzen\u00ed, od nejnov\u011bj\u0161\u00edho. Nic nezapisuje",
+                "tags": [
+                    "Devices"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "devices": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "platform": {
+                                                        "type": "string"
+                                                    },
+                                                    "signed_in_at": {
+                                                        "type": "string"
+                                                    },
+                                                    "last_used_at": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "current": {
+                                                        "type": "boolean"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "platform",
+                                                    "signed_in_at",
+                                                    "last_used_at",
+                                                    "current"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "devices"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/{device}/sign-out": {
+            "post": {
+                "operationId": "devices.sign-out",
+                "description": "V\u017edy s podpisem tohoto za\u0159\u00edzen\u00ed: za\u0159\u00edzen\u00ed podepisuje bajty UTF-8 kanonick\u00e9ho JSON (RFC 8785)\n`{\"action\": \"sign_out_device\", \"device_id\", \"signed_in_at\", \"user_id\"}`, kde `device_id` je odhla\u0161ovan\u00e9\nza\u0159\u00edzen\u00ed (mal\u00fdmi p\u00edsmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel; vektor je\nv `packages/contracts/signatures/device-sign-out.json`. Po nov\u00e9m p\u0159ihl\u00e1\u0161en\u00ed na za\u0159\u00edzen\u00ed star\u00fd podpis neplat\u00ed.\nBez podpisu nebo s neplatn\u00fdm podpisem `rejected_signature`. Za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek p\u0159i\u0161el, touto\ncestou nejde (`current_device`); to je `DELETE /auth/token`. Za\u0159\u00edzen\u00ed, kter\u00e9 u\u017e odhl\u00e1\u0161en\u00e9 je (nebo ho\nu\u017eivatel nem\u00e1), nic nezm\u011bn\u00ed a odpov\u011b\u010f je `signed_out: false`.",
+                "summary": "Odhl\u00e1s\u00ed jin\u00e9 za\u0159\u00edzen\u00ed u\u017eivatele, typicky ztracen\u00fd telefon (#515): sma\u017ee jeho p\u0159ihl\u00e1\u0161en\u00ed i podpisov\u00fd kl\u00ed\u010d",
+                "tags": [
+                    "Devices"
+                ],
+                "parameters": [
+                    {
+                        "name": "device",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignOutDeviceRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "signed_out": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "signed_out"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/dictations": {
             "post": {
                 "operationId": "companies.dictations.start",
@@ -11164,6 +11316,29 @@
                     "device"
                 ],
                 "title": "SignInRequest"
+            },
+            "SignOutDeviceRequest": {
+                "type": "object",
+                "description": "Odhl\u00e1\u0161en\u00ed jin\u00e9ho za\u0159\u00edzen\u00ed (#515): vznik za\u0159\u00edzen\u00ed ze seznamu a podpis za\u0159\u00edzen\u00ed, ze kter\u00e9ho u\u017eivatel\nodhla\u0161uje. Bez podpisu po\u017eadavek projde validac\u00ed a akce ho odm\u00edtne s d\u016fvodem (`rejected_signature`).",
+                "properties": {
+                    "signed_in_at": {
+                        "type": "string",
+                        "description": "`signed_in_at` za\u0159\u00edzen\u00ed p\u0159esn\u011b tak, jak ho vr\u00e1til seznam za\u0159\u00edzen\u00ed.",
+                        "maxLength": 64
+                    },
+                    "signature": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Podpis zpr\u00e1vy kl\u00ed\u010dem tohoto za\u0159\u00edzen\u00ed (ECDSA P-256 se SHA-256, DER v base64).",
+                        "maxLength": 256
+                    }
+                },
+                "required": [
+                    "signed_in_at"
+                ],
+                "title": "SignOutDeviceRequest"
             },
             "StartDrawerSearchRequest": {
                 "type": "object",

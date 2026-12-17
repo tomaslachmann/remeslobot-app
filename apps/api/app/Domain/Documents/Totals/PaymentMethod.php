@@ -28,10 +28,8 @@ enum PaymentMethod: string
      * o jednotku. Faktura má zaokrouhlení nejvýš polovinu jednotky, dobropis jako rozdíl dvou zaokrouhlení
      * (`DocumentTotals::correction()`) skoro celou; přesné pravidlo typu dokladu je `DocumentType::payableFits()`.
      *
-     * TODO(#47): mez platí jen pro nezápornou fakturu před opravou i po ní. Až faktura ponese slevu jako zápornou
-     * položku (volby slevy z #64 nad verzí nabídky), mohou mít obě zaokrouhlení opačné znaménko a rozdíl je přesně
-     * jednotka: hotově +200,00 a −99,50 Kč (k úhradě 101 Kč), dobropis celé první položky má k úhradě −201 Kč při
-     * součtu −200 Kč. Pak mez u dobropisu musí být `<=` nebo strop na celou fakturu.
+     * Mez platí pro nezápornou fakturu před opravou i po ní; zápornou položku faktura nemá, ani sleva z nabídky ne
+     * (snižuje ceny položek, #1537).
      *
      * @throws Rejection když je rozdíl mimo rozsah částky ({@see ExactAmount})
      */

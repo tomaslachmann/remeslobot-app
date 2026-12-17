@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\AccessGrants\AccessGrantsServiceProvider;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
@@ -57,6 +58,7 @@ return [
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,
     ContactsServiceProvider::class,
+    AccessGrantsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
     CustomerPortalServiceProvider::class,

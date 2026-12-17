@@ -35,6 +35,13 @@ function approvedActionClasses(): array
     $bankAccounts = ['always_confirm', 'confirm_until_granted', 'customer_never'];
 
     return [
+        // Přístupy (#77): „Teď ne“ přístup nemění, parťák ho za uživatele smí sám; zákazník nikdy.
+        'App\Domain\AccessGrants\Actions\DeclineAccess' => $people,
+        // Udělení a odebrání přístupu je změna přístupů parťáka: vždy na potvrzení (CONTEXT: Třída rizika; review PR #2097).
+        'App\Domain\AccessGrants\Actions\GrantAccess' => ['always_confirm', 'customer_never'],
+        // Nabídka přístupu je jen otázka řemeslníkovi bez dopadu ven; porada ji dělá sama za sebe (#77).
+        'App\Domain\AccessGrants\Actions\OfferAccess' => $free,
+        'App\Domain\AccessGrants\Actions\RevokeAccess' => ['always_confirm', 'customer_never'],
         // Zákazník přijme čas, který řemeslník sám schválil (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“).
         'App\Domain\Appointments\Actions\AcceptOfferedTime' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,

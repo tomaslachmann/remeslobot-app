@@ -66,18 +66,6 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string REPLACED = ' Nahrazená karta měla i opravy, které v nové nejsou: %s. Jestli mají platit i ty, pošli propose_credit_note znovu se všemi opravami najednou.';
 
-    private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":["string","null"],"description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu); null, když faktura zakázku nemá."},'
-        .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho faktury. Jinak null."},'
-        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo faktury, když je vystavených faktur víc; jinak null."},'
-        .'"corrections":{"type":["array","null"],"description":"Opravené položky faktury; null = vypiš mi položky faktury.","items":{"type":"object","properties":{'
-        .'"line":{"type":"integer","minimum":1,"description":"Číslo položky z výpisu faktury."},'
-        .'"quantity":{"type":["string","null"],"description":"O kolik jednotek položky méně, jako text (\"1\", \"0.5\"); jinak null."},'
-        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Sleva z položky v haléřích (100 Kč = 10000); jinak null."}'
-        .'},"required":["line","quantity","amount"],"additionalProperties":false}},'
-        .'"reason":{"type":"string","maxLength":1000,"description":"Důvod opravy slovy řemeslníka, třeba „Účtováno o hodinu víc.“"}'
-        .'},"required":["job_id","document_number","corrections","reason"]}';
-
     public function __construct(private CommandCards $cards, private Actions $actions, private IssueCreditNoteCommand $command) {}
 
     public function name(): string
@@ -87,7 +75,18 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, self::SCHEMA);
+        // Pole slevy skládá {@see SaidCorrections::amountField()} za běhu, proto schéma není konstanta.
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'
+            .'"job_id":{"type":["string","null"],"description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu); null, když faktura zakázku nemá."},'
+            .'"person_id":{"type":["string","null"],"description":"ID nebo adresa zákazníka (people/…) z výsledku hledání, když job_id je null; nástroj projde všechny jeho faktury. Jinak null."},'
+            .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo faktury, když je vystavených faktur víc; jinak null."},'
+            .'"corrections":{"type":["array","null"],"description":"Opravené položky faktury; null = vypiš mi položky faktury.","items":{"type":"object","properties":{'
+            .'"line":{"type":"integer","minimum":1,"description":"Číslo položky z výpisu faktury."},'
+            .'"quantity":{"type":["string","null"],"description":"O kolik jednotek položky méně, jako text (\"1\", \"0.5\"); jinak null."},'
+            .SaidCorrections::amountField()
+            .'},"required":["line","quantity","amount"],"additionalProperties":false}},'
+            .'"reason":{"type":"string","maxLength":1000,"description":"Důvod opravy slovy řemeslníka, třeba „Účtováno o hodinu víc.“"}'
+            .'},"required":["job_id","document_number","corrections","reason"]}');
     }
 
     public function riskType(): string
@@ -136,6 +135,10 @@ final readonly class ProposeCreditNoteTool implements TurnTool
             return CompanyContext::run($company, fn () => InvoiceLines::listing($invoice, $waiting));
         }
         // Opravy a částka napřed: neproveditelný dobropis koncept nezaloží.
+        $corrections = SaidCorrections::toMinorUnits($corrections);
+        if ($corrections instanceof ToolOutcome) {
+            return $corrections;
+        }
         $credit = CompanyContext::run($company, fn () => InvoiceLines::exhausted($invoice) ?? self::credit($invoice, $corrections, $call->input['reason'] ?? null));
         if ($credit instanceof ToolOutcome) {
             return $credit;

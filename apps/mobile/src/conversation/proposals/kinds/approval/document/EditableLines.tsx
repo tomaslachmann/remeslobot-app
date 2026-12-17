@@ -35,7 +35,7 @@ export function EditableLines({ figures, sections, editable }: Props) {
       sections={sections}
       lineEdit={{
         onPress: (index) => setOpen(open === index ? null : index),
-        hint: proposalTexts.invoice.edit.hint,
+        hint: proposalTexts.lines.edit.hint,
         disabled: editing.busy,
         editing: open,
         editor: line ? <LineEditor key={`editor-${open}`} line={line} busy={editing.busy} onSave={(next) => void save(next)} onCancel={() => setOpen(null)} /> : <></>,

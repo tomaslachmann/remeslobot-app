@@ -2,7 +2,7 @@
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Drafts\DraftLine;
-use App\Domain\Proposals\CardLines\Invoice\EditedInvoiceLines;
+use App\Domain\Proposals\CardLines\Lines\EditedCardLines;
 use App\Domain\Units\Unit;
 
 /*
@@ -35,7 +35,7 @@ function editedCardLine(array $changes = []): array
 }
 
 it('převede hodnoty z karty a podrží původ a odkaz do ceníku podle toho, co se změnilo', function (array $changes, array $expected) {
-    $line = EditedInvoiceLines::of([editedListedLine()], [editedCardLine($changes)])[0];
+    $line = EditedCardLines::of([editedListedLine()], [editedCardLine($changes)])[0];
 
     expect([$line->origin, $line->priceListItemId, $line->unit, $line->unitPrice, $line->quantity])->toBe($expected);
 })->with([
@@ -46,7 +46,7 @@ it('převede hodnoty z karty a podrží původ a odkaz do ceníku podle toho, co
 
 it('odhad sazby zůstane jen u nezměněné sazby', function (?string $vat, bool $estimated) {
     $stored = new DraftLine('baterie', '2', Unit::Piece, 140000, 'standard', 'said', null, true);
-    $line = EditedInvoiceLines::of([$stored], [['name' => 'baterie', 'quantity' => '2', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => $vat]])[0];
+    $line = EditedCardLines::of([$stored], [['name' => 'baterie', 'quantity' => '2', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => $vat]])[0];
 
     expect([$line->vatCode, $line->vatEstimated])->toBe([$vat, $estimated]);
 })->with([
@@ -55,13 +55,13 @@ it('odhad sazby zůstane jen u nezměněné sazby', function (?string $vat, bool
 ]);
 
 it('jiný počet položek odmítne', function () {
-    EditedInvoiceLines::of([editedListedLine()], [editedCardLine(), editedCardLine()]);
+    EditedCardLines::of([editedListedLine()], [editedCardLine(), editedCardLine()]);
 })->throws(Rejection::class, 'Na kartě jde položky jen upravit. Přidat nebo odebrat položku jde větou.');
 
 it('pozná, jestli úprava něco mění', function (array $changes, bool $changed) {
     $stored = [editedListedLine()];
 
-    expect(EditedInvoiceLines::changes($stored, EditedInvoiceLines::of($stored, [editedCardLine($changes)])))->toBe($changed);
+    expect(EditedCardLines::changes($stored, EditedCardLines::of($stored, [editedCardLine($changes)])))->toBe($changed);
 })->with([
     'stejné hodnoty (20 a 20.000)' => [[], false],
     'jiný název' => [['name' => 'Pokládka vinylu v kuchyni'], true],

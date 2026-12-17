@@ -149,7 +149,12 @@ export const proposalTexts = {
     iban: 'IBAN',
     estimatedRate: 'U položky je sazba DPH jen odhad. Než fakturu schválíš, potvrď sazbu.',
     unreadable: 'Náhled faktury tahle verze aplikace neumí přečíst. Aktualizuj aplikaci.',
-    /** Přepsání ceny, množství a sazby přímo na kartě (#1510): volby agenta, ke kontrole zakladatelem. */
+  },
+  /**
+   * Přepsání ceny, množství a sazby přímo na kartě dokladu (faktura #1510, nabídka #1536): volby agenta, ke kontrole
+   * zakladatelem. `blocked`: položky zapsané, ale doklad teď vystavit ani poslat nejde.
+   */
+  lines: {
     edit: {
       hint: 'Ťuknutím přepíšeš cenu, množství nebo sazbu.',
       price: 'Cena za jednotku v Kč',
@@ -162,7 +167,7 @@ export const proposalTexts = {
       invalidQuantity: 'Napiš množství, třeba 24 nebo 12,5.',
       saved: 'Položky upravené, karta nahrazená novou.',
       conflict: 'Položky se mezitím změnily. Ukazuju aktuální kartu.',
-      blocked: (reasons: string) => `Položky upravené. Fakturu zatím nejde vystavit: ${reasons}`,
+      blocked: (reasons: string) => `Položky upravené. Doklad zatím nejde poslat: ${reasons}`,
     },
   },
   /**

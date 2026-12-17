@@ -4,6 +4,7 @@ use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Quote;
@@ -28,7 +29,8 @@ use Tests\Support\Quotes;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | řemeslník přepíše cenu řádku na kartě | 200; nová verze konceptu tou samou akcí jako úprava větou (`EditQuote`), částky přepočítané, stará karta stažená, nová karta „Poslat nabídku?“ s podpisem na stejném subjektu ji nahradí (`supersedes_id`) |
+ * | řemeslník přepíše cenu řádku na kartě | 200; nová verze konceptu tou samou akcí jako úprava větou (`EditQuote`), částky přepočítané, stará karta stažená s důvodem `card_edit` (záznam pro Báru, #2055), nová karta „Poslat nabídku?“ s podpisem na stejném subjektu ji nahradí (`supersedes_id`) |
+ * | karta „Poslat nabídku?“ ze slevy (v rozhovoru řemeslníka) | 200; nová karta v tomtéž rozhovoru |
  * | stejný požadavek znovu (stejný klíč) | tentýž výsledek, žádná třetí karta |
  * | položky beze změny | 200 s toutéž kartou a verzí, nic se nezapíše |
  * | mezitím nabídku upravila Bára (zastaralá verze) | 409 `conflict`, karta i verze Báry zůstanou |
@@ -36,7 +38,9 @@ use Tests\Support\Quotes;
  * | přidaná položka | 422 `lines_count_changed` |
  * | sazba, kterou firma nesmí použít (neplátce se sazbou) | 422 `vat_code_not_applicable`, nic se nezmění |
  * | přijatá nabídka | 422 `quote_closed`, i když verzi přijetí posunulo |
- * | platnost mezitím uplynula (nabídku by nešlo poslat) | 422 `quote_validity_lapsed`, zápis verze i stažení karty se vrátí |
+ * | zastaralá verze nebo přijatá nabídka a k tomu neplatná sazba | 409, nebo `quote_closed`: konečný stav a konflikt mají přednost před odmítnutím položky |
+ * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
+ * | platnost mezitím uplynula (nabídku by nešlo poslat) | 200 jako u faktury: položky zapsané, karta jen stažená s důvody, nová nevznikne, odpověď nese `blockers` |
  * | karta cizí firmy | 404, nic se nezmění |
  */
 
@@ -44,17 +48,20 @@ const QUOTE_CARD_LINES_PATH = '/companies/{company}/proposals/{proposal}/lines';
 
 beforeEach(function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
-    ['token' => $this->token, 'company' => $id] = CompanyDetailsApi::owner($this);
+    ['token' => $this->token, 'company' => $id, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->userId = $user->id;
     $this->company = Companies::find($id);
     $this->quote = Quotes::create($this->company);
     $this->until = $this->company->today()->plusDays(30);
     CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->until, $this->quote]));
     $this->room = Proposals::room($this->company);
-    $this->card = function (): string {
+    $this->card = function (?string $conversation = null): string {
         $preview = CompanyContext::run($this->company->id, fn (): array => app(QuoteSentCardPreview::class)->of(Quote::query()->findOrFail($this->quote), 'sms'));
-        $input = ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...$preview]];
+        $command = ['command' => ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $this->quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...$preview]]]];
 
-        return Proposals::approval($this->company, $this->room, ['type' => SendQuoteCommand::NAME, 'input' => $input], text: null);
+        return $conversation === null
+            ? Proposals::approval($this->company, $this->room, $command['command'], text: null)
+            : Proposals::id(Proposals::raise($this->company, 'approval', $command, $conversation, subjectType: ConversationSubject::NAME));
     };
     $this->lines = fn (int $price = 40000, ?string $vat = null): array => [['name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => $price, 'vat_code' => $vat]];
 });
@@ -87,6 +94,7 @@ it('přepsaná cena: nová verze, přepočtená částka a nová karta k odeslá
     expect($response->json())->toBe(['version' => 2, 'proposal_id' => $new, 'blockers' => []])
         ->and($new)->not->toBe($old)
         ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and([Proposals::load($this->company, $old)->withdrawal['reason'] ?? null, Proposals::load($this->company, $old)->withdrawal['facts'] ?? null])->toBe(['card_edit', []])
         ->and([$card->status, $card->requires_signature, $card->subject_id, $card->supersedes_id])->toBe([ProposalStatus::Pending, true, $this->room, $old])
         ->and([$card->payload['command']['type'], $input['expected_version'], $input['channel'], $input['preview']['payable'], $input['preview']['lines'][0]['unit_price']])->toBe([SendQuoteCommand::NAME, 2, 'sms', 800000, 40000])
         ->and($card->payload['text'])->toStartWith('Poslat nabídku na 8 000 Kč (Jan Novák, +420 777 123 456)')
@@ -162,15 +170,55 @@ it('přijatá nabídka: 422 quote_closed, i když přijetí posunulo verzi', fun
     expect(quoteCardLinesStored($this))->toBe([[35000, 'said']]);
 });
 
-it('platnost mezitím uplynula: 422, zápis verze i stažení karty se vrátí', function () {
+it('karta ze slevy v rozhovoru řemeslníka: nová karta vznikne v tomtéž rozhovoru', function () {
+    $old = ($this->card)($this->userId);
+
+    $new = (string) quoteCardLinesRequest($this, $old, 1, ($this->lines)())->assertOk()->json('proposal_id');
+    $card = Proposals::load($this->company, $new);
+
+    expect([$card->subject_type, $card->subject_id, $card->supersedes_id])->toBe([ConversationSubject::NAME, $this->userId, $old])
+        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Withdrawn);
+});
+
+it('karta mezitím odmítnutá: 422 already_decided a zápis položek se vrátí', function (int $price) {
+    $old = ($this->card)();
+    Proposals::answer($this->company, $this->userId, $old, ['decision' => 'decline']);
+
+    quoteCardLinesRequest($this, $old, 1, ($this->lines)($price))->assertUnprocessable()->assertJsonPath('code', 'already_decided');
+
+    expect(quoteCardLinesStored($this))->toBe([[35000, 'said']])
+        ->and(Quotes::load($this->company, $this->quote)->version)->toBe(1);
+})->with([
+    'změněné položky' => [40000],
+    'položky beze změny' => [35000],
+]);
+
+it('neplatná sazba nepředběhne konflikt ani přijatou nabídku', function (Closure $arrange, int $status, string $code) {
+    $old = ($this->card)();
+    $arrange($this);
+
+    quoteCardLinesRequest($this, $old, 1, ($this->lines)(40000, 'standard'))->assertStatus($status)->assertJsonPath('code', $code);
+})->with([
+    'zastaralá verze' => [fn ($test) => CompanyActions::run($test->company, new EditQuote($test->quote, 1, Quotes::content('Pokládka dlažby'))), 409, 'conflict'],
+    'přijatá nabídka' => [function ($test) {
+        CompanyActions::run($test->company, new RunStatement('update quote_revisions set sent_at = now() where quote_id = ?', [$test->quote]));
+        Quotes::setState($test->company, $test->quote, Quote::ACCEPTED);
+    }, 422, 'quote_closed'],
+]);
+
+it('platnost mezitím uplynula: položky zapsané, karta jen stažená a odpověď nese důvod jako u faktury', function () {
     $old = ($this->card)();
     CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->company->today()->plusDays(-1), $this->quote]));
 
-    quoteCardLinesRequest($this, $old, 1, ($this->lines)())->assertUnprocessable()->assertJsonPath('code', 'quote_validity_lapsed');
+    $response = quoteCardLinesRequest($this, $old, 1, ($this->lines)())->assertOk();
+    $withdrawn = Proposals::load($this->company, $old);
 
-    expect(quoteCardLinesStored($this))->toBe([[35000, 'said']])
-        ->and(Quotes::load($this->company, $this->quote)->version)->toBe(1)
-        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
+    ApiContract::matches($response, 'PUT', QUOTE_CARD_LINES_PATH);
+    expect([$response->json('version'), $response->json('proposal_id'), array_column($response->json('blockers'), 'code')])->toBe([2, null, ['quote_validity_lapsed']])
+        ->and(quoteCardLinesStored($this))->toBe([[40000, 'said']])
+        ->and($withdrawn->status)->toBe(ProposalStatus::Withdrawn)
+        ->and([$withdrawn->withdrawal['reason'] ?? null, array_column($withdrawn->withdrawal['facts']['blockers'] ?? [], 'code')])->toBe(['card_edit', ['quote_validity_lapsed']])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(1);
 });
 
 it('karta cizí firmy: 404 a nic se nezmění', function () {

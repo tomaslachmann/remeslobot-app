@@ -10,6 +10,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
+use App\Domain\Proposals\CardLines\Lines\EditedCardLines;
 use App\Domain\Proposals\CardLines\Replacement\CardReplacement;
 use App\Domain\Proposals\CardLines\RevisedCard;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
@@ -22,14 +23,14 @@ use LogicException;
 
 /**
  * Úprava položek konceptu faktury z karty „Vystavit a poslat“ (`issue_invoice`, #1490). Položky z karty převede
- * {@see EditedInvoiceLines} a zapíše je tatáž akce jako faktura z věty a úprava větou ({@see ReviseInvoiceDraft}, #1487):
+ * {@see EditedCardLines} a zapíše je tatáž akce jako faktura z věty a úprava větou ({@see ReviseInvoiceDraft}, #1487):
  * zastaralá verze je konflikt, vystavený doklad a neplatná položka nebo sazba odmítnutí akce. Stejné položky nic
  * nezapíšou a karta zůstane.
  *
  * Po zápisu se karta nahradí ({@see CardReplacement}, {@see ReplaceEditedCard}): nad novou verzí konceptu vznikne
  * nástupce se stejnými platebními podmínkami, výchozím kanálem zákazníka ({@see InvoiceCardInput}) a na stejném
- * subjektu; původní souhlas propadne. Když koncept teď vystavit nejde (`preview.blockers`), nová karta nevznikne a výsledek nese
- * důvody. Karta, kterou řemeslník mezitím vyřídil, vrátí odmítnutí a zápis položek se vrátí s ní (jedna transakce).
+ * subjektu; původní souhlas propadne. Když koncept teď vystavit nejde (`preview.blockers`), karta se jen stáhne, položky
+ * zůstanou zapsané a výsledek nese důvody (jedno pravidlo s nabídkou). Karta, kterou řemeslník mezitím vyřídil, vrátí odmítnutí a zápis položek se vrátí s ní (jedna transakce).
  */
 final readonly class InvoiceCardLines implements CardLineEditor
 {
@@ -48,10 +49,10 @@ final readonly class InvoiceCardLines implements CardLineEditor
         // Zastaralá verze je konflikt dřív než ostatní pravidla: jiný počet položek nad změněným konceptem (Bára mezitím
         // položku přidala) pošle akci uložené položky a ta vrátí konflikt, ať aplikace načte aktuální kartu (review #1986 S2).
         $stale = $expectedVersion !== $draft->version && count($lines) !== count($stored);
-        $edited = $stale ? $stored : EditedInvoiceLines::of($stored, $lines);
+        $edited = $stale ? $stored : EditedCardLines::of($stored, $lines);
         $action = new ReviseInvoiceDraft($draft->id, $expectedVersion, $edited);
         // Vyřízená karta jde dál: odmítne ji až stažení a zápis se vrátí.
-        if ($expectedVersion === $draft->version && $card->status === ProposalStatus::Pending && ! EditedInvoiceLines::changes($stored, $edited)) {
+        if ($expectedVersion === $draft->version && $card->status === ProposalStatus::Pending && ! EditedCardLines::changes($stored, $edited)) {
             return RevisedCard::revised($action, $draft->version, $card->id);
         }
 
@@ -72,14 +73,7 @@ final readonly class InvoiceCardLines implements CardLineEditor
         $next = InvoiceCardInput::of($draft->refresh(), $method, $dueDays, $account, InvoiceCardInput::defaultChannel($draft));
         /** @var list<array{code: string, reason: string}> $blockers */
         $blockers = $next['preview']['blockers'] ?? [];
-        // Stažení nese důvod: Bára dostane záznam o úpravě v rozhovoru řemeslníka (#2055), nová karta odkaz na starou.
-        if ($blockers !== []) {
-            $this->cards->withdraw($tradesman, $card, $blockers, $idempotencyKey);
 
-            return RevisedCard::revised($action, $version, null, $blockers);
-        }
-        $proposalId = $this->cards->replace($tradesman, $card, (string) $this->command->text($next), new CommandCall(IssueInvoiceCommand::NAME, $next), $idempotencyKey);
-
-        return RevisedCard::revised($action, $version, $proposalId);
+        return $this->cards->settle($tradesman, $card, $action, $version, $blockers, (string) $this->command->text($next), new CommandCall(IssueInvoiceCommand::NAME, $next), $idempotencyKey);
     }
 }

@@ -4,11 +4,13 @@ namespace App\Domain\Proposals\CardLines\Replacement;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
+use App\Domain\Proposals\CardLines\RevisedCard;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -20,6 +22,8 @@ use LogicException;
  * Nahrazení čekající karty po zápisu položek z karty ({@see CardLineEditor}): jedno místo pro všechny moduly (faktura
  * #1490, nabídka #1536). Karta se stáhne s důvodem „nahrazená úpravou řemeslníka“ ({@see CardEditWithdrawal}, #2055)
  * a nad novou verzí vznikne nástupce na stejném subjektu ({@see ReplaceEditedCard}); původní souhlas propadne.
+ * Když nástupci něco brání (fakturu nejde vystavit, nabídku poslat), karta se jen stáhne a výsledek nese důvody;
+ * položky zůstanou zapsané. Pravidlo je jedno pro všechny doklady ({@see self::settle()}), moduly dodají jen důvody.
  * Kartu stahuje a zakládá parťák za řemeslníka jako v rozhovoru (stáhnout návrh smí jen parťák). Neúspěch kroku
  * vyhodí, ať se s ním vrátí i zápis položek (modul běží v jedné transakci).
  */
@@ -39,31 +43,27 @@ final readonly class CardReplacement
     }
 
     /**
-     * Karta `$card` se jen stáhne, nástupce nevznikne: vystavení brání `$blockers`.
+     * Karta `$card` po zápisu položek akcí `$action` do verze `$version`: když nástupci brání `$blockers`, jen se
+     * stáhne a výsledek nese důvody; jinak ji nahradí karta schválení s textem `$text` a příkazem `$call` na stejném
+     * subjektu. Kartu, kterou by příkaz odmítl, založení odmítne stejným ověřením příkazu jako v rozhovoru.
      *
      * @param  list<array{code: string, reason: string}>  $blockers
      *
-     * @throws Rejection
+     * @throws Rejection neúspěch stažení nebo založení, ať se zápis položek vrátí
      */
-    public function withdraw(Actor $tradesman, Proposal $card, array $blockers, string $idempotencyKey): void
+    public function settle(Actor $tradesman, Proposal $card, ExpectsVersion $action, int $version, array $blockers, string $text, CommandCall $call, string $idempotencyKey): RevisedCard
     {
-        self::assertOk($this->actions->run(self::assistant($tradesman), new ReplaceEditedCard($card->id, CardEditWithdrawal::of($blockers)), "{$idempotencyKey}:withdraws:{$card->id}"));
-    }
+        if ($blockers !== []) {
+            self::assertOk($this->actions->run(self::assistant($tradesman), new ReplaceEditedCard($card->id, CardEditWithdrawal::of($blockers)), "{$idempotencyKey}:withdraws:{$card->id}"));
 
-    /**
-     * Karta `$card` se nahradí kartou schválení s textem `$text` a příkazem `$call` na stejném subjektu; vrátí ID nové
-     * karty. Kartu, kterou by příkaz odmítl, založení odmítne stejným ověřením příkazu jako v rozhovoru.
-     *
-     * @throws Rejection
-     */
-    public function replace(Actor $tradesman, Proposal $card, string $text, CommandCall $call, string $idempotencyKey): string
-    {
+            return RevisedCard::revised($action, $version, null, $blockers);
+        }
         $raise = new RaiseProposal(ApprovalType::NAME, $card->subject_type, $card->subject_id, ApprovalPayload::of($text, $call), "{$idempotencyKey}:card");
         $raised = $this->actions->run(self::assistant($tradesman), new ReplaceEditedCard($card->id, CardEditWithdrawal::of([]), $raise), $raise->idempotencyKey);
         self::assertOk($raised);
         $proposalId = $raised->data['proposal_id'] ?? null;
 
-        return is_string($proposalId) ? $proposalId : throw new LogicException('Založení karty nevrátilo její ID.');
+        return RevisedCard::revised($action, $version, is_string($proposalId) ? $proposalId : throw new LogicException('Založení karty nevrátilo její ID.'));
     }
 
     private static function assistant(Actor $tradesman): Actor

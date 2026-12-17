@@ -55,7 +55,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string MESSAGE_IDS = 'tradesman_message_ids';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Co mu předáváš z jeho slov (cenu, termín, co slíbil), opři v tradesman_message_ids o jeho zprávy z tohoto tahu. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Co mu předáváš z jeho slov (cenu, termín, co slíbil), opři v tradesman_message_ids o jeho zprávy z tohoto tahu. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
     public const string ON_INSTRUCTION_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když ti v tomhle rozhovoru výslovně řekl, ať zákazníkovi napíšeš nebo se ho zeptáš: zpráva odejde hned i večer. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
 
@@ -68,9 +68,6 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string REFUSED = 'Zákazník nechce, abys mu psala, nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
-
-    /** `%s` místnost a věta o představení ({@see TradesmanStops::opening()}). */
-    public const string OPENING = 'Nic neodešlo: zákazníkovi z místnosti %s píšeš poprvé. %s Pošli zprávu znovu takhle.';
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
 
@@ -168,9 +165,9 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Druhá zpráva témuž zákazníkovi v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“ a nakonec
-     * představení při prvním kontaktu, které platí pro odeslání i kartu. Tiché hodiny, strop a dohoda zprávu neodmítnou,
-     * jen ji pošlou ke schválení ({@see needsApproval()}).
+     * Druhá zpráva témuž zákazníkovi v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“. Představení
+     * hlídá nástroj pro všechny režimy stejně (`OpeningCheck`) a platí pro odeslání i kartu. Tiché hodiny, strop a dohoda
+     * zprávu neodmítnou, jen ji pošlou ke schválení ({@see needsApproval()}).
      */
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
@@ -184,7 +181,13 @@ final readonly class TradesmanWriting implements CustomerWriting
         }
         $code = $this->stops->forbidden($room, $topic);
 
-        return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+        return $code === null ? null : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+    }
+
+    /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */
+    public function openingInContext(): bool
+    {
+        return false;
     }
 
     /**

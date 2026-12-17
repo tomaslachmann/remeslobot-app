@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Unsent;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnNotice;
-use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
@@ -18,9 +17,8 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
@@ -55,7 +53,7 @@ final readonly class UnsentReplyNotice implements Consumer
         private Proposals $proposals,
         private EventLog $log,
         private WithdrawalQuestions $questions,
-        private CustomerPersonas $personas,
+        private FirstContact $firstContact,
     ) {}
 
     public function name(): string
@@ -79,14 +77,47 @@ final readonly class UnsentReplyNotice implements Consumer
         $told = is_string($key) ? Proposal::query()->where('type', NoticeType::NAME)->where('idempotency_key', TurnKey::notice($key))
             ->where('status', '!=', ProposalStatus::Withdrawn->value)->first() : null;
 
-        if ($message === null || $told === null || $this->carded($change, $message)) {
+        if ($message === null || ! is_string($key) || $told === null || $this->carded($change, $message)) {
             return;
         }
-        $correction = "{$told->idempotency_key}:unsent";
+        $correction = self::key($key);
         RaisedProposal::require(
             $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, $told->subject_type, $told->subject_id, ['text' => sprintf(self::TEXT, $this->quote($message))], $correction)),
             "Oznámení o odpovědi, která nedošla ({$correction})",
         );
+    }
+
+    /**
+     * Zprávy z `$messages`, o kterých řemeslník už dostal tohle oznámení (a nikdo ho nestáhl), podle ID zprávy: složka
+     * nedoručených zpráv je označí, ať mu je Bára neoznamuje podruhé (review #2070 S4). Čte ve firmě volajícího.
+     *
+     * @param  list<RoomMessage>  $messages
+     * @return array<string, true>
+     */
+    public static function told(array $messages): array
+    {
+        $keys = [];
+        foreach ($messages as $message) {
+            if (is_string($message->idempotency_key)) {
+                $keys[self::key($message->idempotency_key)] = $message->id;
+            }
+        }
+        $raised = $keys === [] ? [] : Proposal::query()->where('type', NoticeType::NAME)->whereIn('idempotency_key', array_keys($keys))
+            ->where('status', '!=', ProposalStatus::Withdrawn->value)->pluck('idempotency_key')->all();
+        $told = [];
+        foreach ($raised as $raisedKey) {
+            if (is_string($raisedKey) && isset($keys[$raisedKey])) {
+                $told[$keys[$raisedKey]] = true;
+            }
+        }
+
+        return $told;
+    }
+
+    /** Klíč oznámení „nedošla“ ke zprávě pod klíčem volání `$messageKey`: z klíče prvního oznámení ({@see TurnKey::notice()}). */
+    public static function key(string $messageKey): string
+    {
+        return TurnKey::notice($messageKey).':unsent';
     }
 
     /**
@@ -123,14 +154,11 @@ final readonly class UnsentReplyNotice implements Consumer
 
     /**
      * Text odpovědi, jak ho citovalo první oznámení (text odpovědi po kontrole, se kterým se zpráva zařadila): tělo zprávy
-     * bez představení AI, které jí přidalo až převzetí ({@see ClaimMessage}). Když se persona mezi převzetím a teď změnila,
-     * cituje celé tělo, jak odešlo.
+     * bez představení AI, které jí přidalo až převzetí ({@see FirstContact::withoutDisclosure()}).
      */
     private function quote(RoomMessage $message): string
     {
-        $opening = AiDisclosure::text($this->personas->of($message->company_id)).' ';
-
-        return $message->ai_disclosure && str_starts_with($message->body, $opening) ? substr($message->body, strlen($opening)) : $message->body;
+        return $this->firstContact->withoutDisclosure($message);
     }
 
     /** Zpráva k zákazníkovi nedošla a nedojde, a nevrátil ji řemeslník sám. */

@@ -267,17 +267,18 @@ it('bez pravdivé věty o dani stránka neřekne žádnou částku, ani u polož
     'režim, který registr nezná' => ['neznamy', false],
 ]);
 
-it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se „Přijímám“ nenabízí', function (string $state, ?string $validUntil, ?string $shown) {
+it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se „Přijímám“ ani „Odmítám“ nenabízí', function (string $state, ?string $validUntil, ?string $shown) {
     $quote = portalQuoteOf($state, validUntil: $validUntil);
 
     expect($quote->state)->toBe($shown)
         ->and($quote->acceptKey !== null)->toBe($shown === null)
+        ->and($quote->declineKey !== null)->toBe($shown === null)
         ->and($quote->acceptKey)->not->toBe($quote->questionKey);
 })->with([
     'čeká' => [Quote::SENT, '2026-11-20', null],
     'po platnosti' => [Quote::SENT, '2026-11-19', 'lapsed'],
     'přijatá i po platnosti' => [Quote::ACCEPTED, '2026-11-19', 'accepted'],
-    'odmítnutá' => [Quote::DECLINED, null, 'closed'],
+    'odmítnutá' => [Quote::DECLINED, null, 'declined'],
     'prošlá' => [Quote::EXPIRED, null, 'closed'],
     'stažená' => [Quote::WITHDRAWN, '2026-11-20', 'closed'],
 ]);

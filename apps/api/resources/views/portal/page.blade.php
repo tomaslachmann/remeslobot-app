@@ -1,4 +1,5 @@
 @use('App\Http\Input\CustomerMessageText')
+@use('App\Domain\Quotes\Actions\DeclineQuote')
 <!doctype html>
 <html lang="cs">
 <head>
@@ -21,7 +22,7 @@
         @foreach ($page->appointments as $appointment)
             @include('portal.appointment', ['appointment' => $appointment])
         @endforeach
-        {{-- Nabídky (#274): obsah poslední odeslané verze, dotaz a přijetí. Formuláře jdou POST bez `action`
+        {{-- Nabídky (#274): obsah poslední odeslané verze, dotaz, přijetí a odmítnutí (#1542). Formuláře jdou POST bez `action`
              na tutéž adresu, token v HTML není (ADR 0047). Přijetí nese verzi, kterou stránka ukázala, a je jeden
              krok bez kódu (ADR 0005). PDF zobrazené verze (#2009) je dotaz na tutéž adresu jako u dokladu; bez hotového PDF se neukáže nic. --}}
         @foreach ($page->quotes as $quote)
@@ -49,6 +50,22 @@
                         <input type="hidden" name="key" value="{{ $quote->acceptKey }}">
                         <button type="submit">{{ __('portal.quote.accept.send') }}</button>
                     </form>
+                @endif
+                {{-- „Odmítám“ (#1542): potvrzovací dotaz bez skriptu, formulář s nepovinným důvodem se ukáže až po rozbalení. --}}
+                @if ($quote->declineKey !== null)
+                    @php($declineDraft = ($draft['subject'] ?? null) === $quote->revisionId ? $draft['text'] : null)
+                    <details{{ $declineDraft !== null ? ' open' : '' }}>
+                        <summary>{{ __('portal.quote.decline.open') }}</summary>
+                        <form method="post">
+                            <input type="hidden" name="step" value="decline">
+                            <input type="hidden" name="subject" value="{{ $quote->revisionId }}">
+                            <input type="hidden" name="key" value="{{ $quote->declineKey }}">
+                            <p>{{ __('portal.quote.decline.question') }}</p>
+                            <label for="decline-{{ $quote->declineKey }}">{{ __('portal.quote.decline.reason') }}</label>
+                            <textarea id="decline-{{ $quote->declineKey }}" name="reason" maxlength="{{ DeclineQuote::REASON_LIMIT }}">{{ $declineDraft ?? '' }}</textarea>
+                            <button type="submit">{{ __('portal.quote.decline.send') }}</button>
+                        </form>
+                    </details>
                 @endif
                 <h3>{{ __('portal.quote.question.title') }}</h3>
                 <form method="post">

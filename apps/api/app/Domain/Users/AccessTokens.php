@@ -43,7 +43,7 @@ final readonly class AccessTokens
             throw SignInRejected::fromResult($result);
         }
         if (($result->data['announce'] ?? false) === true) {
-            dispatch(new AnnounceNewDevice($userId, $device->id, $tokenId))->afterCommit();
+            dispatch(new AnnounceNewDevice($userId, $device->id, $tokenId, $device->platform->value))->afterCommit();
         }
 
         return $token;

@@ -1,11 +1,14 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Users\AccessTokens;
+use App\Domain\Users\Actions\SignOutOtherDevice;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\Contracts;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Signatures\DeviceKey;
 use Tests\Support\Users\SignIns;
@@ -121,6 +124,35 @@ it('starý podpis neodhlásí telefon, který se se stejným ID přihlásil znov
     signOutDevice($this, $this->tokenA, $this->phoneB['id'], $body)->assertOk()->assertExactJson(['signed_out' => false]);
 
     $this->withToken($again)->getJson('/api/me')->assertOk();
+});
+
+it('nové přihlášení na známém zařízení posune signed_in_at a starý podpis už ho neodhlásí', function () {
+    $body = ($this->signedSignOut)($this->phoneB['id']);
+    $this->travel(1)->seconds();
+    $again = (string) SignIns::phone($this, $this->phone, [], $this->phoneB)->assertOk()->json('token');
+
+    expect(listedDevices($this, $this->tokenA)[$this->phoneB['id']]['signed_in_at'])->not->toBe($body['signed_in_at'])
+        ->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/');
+    signOutDevice($this, $this->tokenA, $this->phoneB['id'], $body)->assertOk()->assertExactJson(['signed_out' => false]);
+    $this->withToken($again)->getJson('/api/me')->assertOk();
+});
+
+it('podepsat smí klíč kteréhokoli zařízení uživatele, i odhlašovaného', function () {
+    $keyB = DeviceKey::generate($this->phoneB['id']);
+    $this->withToken($this->tokenB)->putJson("/api/devices/{$this->phoneB['id']}", ['platform' => 'android', 'push_token' => null, 'signing_public_key' => $keyB->public], IdempotencyKey::header())->assertOk();
+
+    signOutDevice($this, $this->tokenA, $this->phoneB['id'], ($this->signedSignOut)($this->phoneB['id'], key: $keyB))
+        ->assertOk()->assertExactJson(['signed_out' => true]);
+});
+
+it('podepsaná zpráva odpovídá vektoru pro telefon', function () {
+    /** @var array{vectors: list<array{user_id: string, device_id: string, signed_in_at: string, signed_message: string}>} $file */
+    $file = json_decode(Contracts::read('signatures/device-sign-out.json'), true, flags: JSON_THROW_ON_ERROR);
+
+    foreach ($file['vectors'] as $vector) {
+        expect((new SignOutOtherDevice(strtoupper($vector['device_id']), $vector['signed_in_at'], null))->signedMessage(Actor::user($vector['user_id'])))
+            ->toBe($vector['signed_message']);
+    }
 });
 
 it('cizí zařízení se nedá vypsat ani odhlásit', function () {

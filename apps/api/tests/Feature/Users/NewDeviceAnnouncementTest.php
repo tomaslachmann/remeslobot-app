@@ -7,8 +7,11 @@ use App\Domain\Push\Gateways\PushGateways;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RegisterDevice;
 use App\Domain\Users\Devices\AnnounceNewDevice;
+use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
+use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Push\FakePushGateway;
 use Tests\Support\Users\SignIns;
@@ -19,11 +22,13 @@ use Tests\Support\Users\SignIns;
  * nedostane. První zařízení ani nové přihlášení na známém zařízení se neoznamují.
  */
 
+const NEW_DEVICE_TEXT = 'K tvému účtu se přihlásilo nové zařízení (Android). Jestli o něm nevíš, odhlas ho v Účtu v části Zařízení.';
+
 /** @return list<array{type: string, subject_type: string, subject_id: string, payload: array<string, mixed>}> */
 function deviceNotices(string $companyId): array
 {
     return CompanyContext::run($companyId, fn () => Proposal::query()->orderBy('created_at')->get()
-        ->filter(fn (Proposal $proposal) => ($proposal->payload['text'] ?? null) === AnnounceNewDevice::TEXT)
+        ->filter(fn (Proposal $proposal) => $proposal->type === 'notice' && $proposal->subject_type === 'conversation')
         ->map(fn (Proposal $proposal) => ['type' => $proposal->type, 'subject_type' => $proposal->subject_type, 'subject_id' => $proposal->subject_id, 'payload' => $proposal->payload])
         ->values()->all());
 }
@@ -49,12 +54,12 @@ it('nové zařízení oznámí do rozhovoru uživatele a pushem na ostatní zař
     SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
 
     expect(deviceNotices($this->companyId))->toBe([[
-        'type' => 'notice', 'subject_type' => 'conversation', 'subject_id' => $this->userId, 'payload' => ['text' => AnnounceNewDevice::TEXT],
+        'type' => 'notice', 'subject_type' => 'conversation', 'subject_id' => $this->userId, 'payload' => ['text' => NEW_DEVICE_TEXT],
     ]]);
     expect($this->ios->sent)->toHaveCount(1)
         ->and($this->ios->sent[0]['token'])->toBe('apns-a')
-        ->and($this->ios->sent[0]['message']->title)->toBe(AnnounceNewDevice::TITLE)
-        ->and($this->ios->sent[0]['message']->body)->toBe(AnnounceNewDevice::TEXT)
+        ->and($this->ios->sent[0]['message']->title)->toBe('Nové zařízení')
+        ->and($this->ios->sent[0]['message']->body)->toBe(NEW_DEVICE_TEXT)
         ->and($this->ios->sent[0]['message']->category)->toBe('notice')
         ->and($this->ios->sent[0]['message']->actions)->toBe([['id' => 'acknowledge', 'title' => 'Beru na vědomí']])
         ->and($this->android->sent)->toBe([]);
@@ -82,7 +87,7 @@ it('jediné zařízení po odhlášení se na novém telefonu neoznamuje', funct
 it('opakování jobu druhé oznámení nezaloží a push nese stejný klíč sloučení', function () {
     $newDevice = (string) Str::uuid7();
     app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($newDevice, 'android', 'fcm-nove'));
-    $job = new AnnounceNewDevice($this->userId, $newDevice, (string) Str::uuid7());
+    $job = new AnnounceNewDevice($this->userId, $newDevice, (string) Str::uuid7(), 'android');
 
     app()->call([$job, 'handle']);
     app()->call([$job, 'handle']);
@@ -91,4 +96,24 @@ it('opakování jobu druhé oznámení nezaloží a push nese stejný klíč slo
         ->and(array_column($this->ios->sent, 'token'))->toBe(['apns-a', 'apns-a'])
         ->and($this->ios->sent[0]['message']->collapseKey)->toBe($this->ios->sent[1]['message']->collapseKey)
         ->and($this->android->sent)->toBe([]);
+});
+
+it('uživatel ve dvou firmách dostane oznámení v každé a push jednou', function () {
+    $second = Companies::create('Druhá firma');
+    Companies::addMember($second, UserContext::run($this->userId, fn () => User::query()->findOrFail($this->userId)));
+
+    SignIns::phone($this, $this->phone, [], SignIns::device('android'))->assertOk();
+
+    expect(deviceNotices($this->companyId))->toHaveCount(1)
+        ->and(deviceNotices($second->id))->toHaveCount(1)
+        ->and($this->ios->sent)->toHaveCount(1);
+});
+
+it('platforma bez názvu je věta bez závorky', function () {
+    $newDevice = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($newDevice, 'android', null));
+
+    app()->call([new AnnounceNewDevice($this->userId, $newDevice, (string) Str::uuid7(), 'neznama'), 'handle']);
+
+    expect(deviceNotices($this->companyId)[0]['payload'])->toBe(['text' => 'K tvému účtu se přihlásilo nové zařízení. Jestli o něm nevíš, odhlas ho v Účtu v části Zařízení.']);
 });

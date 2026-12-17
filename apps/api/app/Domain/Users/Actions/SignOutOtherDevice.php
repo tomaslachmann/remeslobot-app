@@ -17,9 +17,10 @@ use App\Support\Json\CanonicalJson;
  * (rozhodnutí orchestrátora v ticketu). Zařízení, ze kterého požadavek přišel, se touto cestou neodhlašuje
  * (`current_device`): to je obyčejné odhlášení `DELETE /auth/token`.
  *
- * Podpis váže uživatele, zařízení a jeho vznik (`signed_in_at` ze seznamu zařízení): zařízení, které se
- * mezitím odhlásilo a znovu přihlásilo se stejným ID, je jiné přihlášení a starý podpis ho neodhlásí.
- * Zařízení, které už není (odhlášené, cizí, jiný vznik), nic nemění a výsledek je `signed_out: false`.
+ * Podpis váže uživatele, zařízení a jeho poslední přihlášení (`signed_in_at` ze seznamu zařízení, na sekundy,
+ * {@see OwnDevices}): po novém přihlášení na zařízení (i se stejným ID, i bez odhlášení) starý podpis neplatí.
+ * Podepsat smí klíč kteréhokoli zařízení uživatele, i odhlašovaného. Zařízení, které už není (odhlášené, cizí)
+ * nebo se mezitím přihlásilo znovu, nic nemění a výsledek je `signed_out: false`.
  */
 final readonly class SignOutOtherDevice implements RequiresSignature, UserAction
 {

@@ -19,7 +19,7 @@ use Illuminate\Http\Request;
 final class DevicesController extends Controller
 {
     /**
-     * Zařízení přihlášeného uživatele (#515): platforma, kdy se na něm přihlásil (`signed_in_at`), poslední
+     * Zařízení přihlášeného uživatele (#515): platforma, kdy se na něm naposledy přihlásil (`signed_in_at`, na sekundy), poslední
      * použití (`last_used_at`, `null` = zařízení bez přihlášení) a `current` u zařízení, ze kterého požadavek
      * přišel. Jen vlastní zařízení, od nejnovějšího. Nic nezapisuje.
      */
@@ -35,7 +35,8 @@ final class DevicesController extends Controller
      *
      * Vždy s podpisem tohoto zařízení: zařízení podepisuje bajty UTF-8 kanonického JSON (RFC 8785)
      * `{"action": "sign_out_device", "device_id", "signed_in_at", "user_id"}`, kde `device_id` je odhlašované
-     * zařízení (malými písmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` přihlášený uživatel.
+     * zařízení (malými písmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` přihlášený uživatel; vektor je
+     * v `packages/contracts/signatures/device-sign-out.json`. Po novém přihlášení na zařízení starý podpis neplatí.
      * Bez podpisu nebo s neplatným podpisem `rejected_signature`. Zařízení, ze kterého požadavek přišel, touto
      * cestou nejde (`current_device`); to je `DELETE /auth/token`. Zařízení, které už odhlášené je (nebo ho
      * uživatel nemá), nic nezmění a odpověď je `signed_out: false`.

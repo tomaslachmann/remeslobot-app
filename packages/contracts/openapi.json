@@ -1473,7 +1473,7 @@
         "/devices": {
             "get": {
                 "operationId": "devices.index",
-                "summary": "Za\u0159\u00edzen\u00ed p\u0159ihl\u00e1\u0161en\u00e9ho u\u017eivatele (#515): platforma, kdy se na n\u011bm p\u0159ihl\u00e1sil (`signed_in_at`), posledn\u00ed\npou\u017eit\u00ed (`last_used_at`, `null` = za\u0159\u00edzen\u00ed bez p\u0159ihl\u00e1\u0161en\u00ed) a `current` u za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek\np\u0159i\u0161el. Jen vlastn\u00ed za\u0159\u00edzen\u00ed, od nejnov\u011bj\u0161\u00edho. Nic nezapisuje",
+                "summary": "Za\u0159\u00edzen\u00ed p\u0159ihl\u00e1\u0161en\u00e9ho u\u017eivatele (#515): platforma, kdy se na n\u011bm naposledy p\u0159ihl\u00e1sil (`signed_in_at`, na sekundy), posledn\u00ed\npou\u017eit\u00ed (`last_used_at`, `null` = za\u0159\u00edzen\u00ed bez p\u0159ihl\u00e1\u0161en\u00ed) a `current` u za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek\np\u0159i\u0161el. Jen vlastn\u00ed za\u0159\u00edzen\u00ed, od nejnov\u011bj\u0161\u00edho. Nic nezapisuje",
                 "tags": [
                     "Devices"
                 ],
@@ -1545,7 +1545,7 @@
         "/devices/{device}/sign-out": {
             "post": {
                 "operationId": "devices.sign-out",
-                "description": "V\u017edy s podpisem tohoto za\u0159\u00edzen\u00ed: za\u0159\u00edzen\u00ed podepisuje bajty UTF-8 kanonick\u00e9ho JSON (RFC 8785)\n`{\"action\": \"sign_out_device\", \"device_id\", \"signed_in_at\", \"user_id\"}`, kde `device_id` je odhla\u0161ovan\u00e9\nza\u0159\u00edzen\u00ed (mal\u00fdmi p\u00edsmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel.\nBez podpisu nebo s neplatn\u00fdm podpisem `rejected_signature`. Za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek p\u0159i\u0161el, touto\ncestou nejde (`current_device`); to je `DELETE /auth/token`. Za\u0159\u00edzen\u00ed, kter\u00e9 u\u017e odhl\u00e1\u0161en\u00e9 je (nebo ho\nu\u017eivatel nem\u00e1), nic nezm\u011bn\u00ed a odpov\u011b\u010f je `signed_out: false`.",
+                "description": "V\u017edy s podpisem tohoto za\u0159\u00edzen\u00ed: za\u0159\u00edzen\u00ed podepisuje bajty UTF-8 kanonick\u00e9ho JSON (RFC 8785)\n`{\"action\": \"sign_out_device\", \"device_id\", \"signed_in_at\", \"user_id\"}`, kde `device_id` je odhla\u0161ovan\u00e9\nza\u0159\u00edzen\u00ed (mal\u00fdmi p\u00edsmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel; vektor je\nv `packages/contracts/signatures/device-sign-out.json`. Po nov\u00e9m p\u0159ihl\u00e1\u0161en\u00ed na za\u0159\u00edzen\u00ed star\u00fd podpis neplat\u00ed.\nBez podpisu nebo s neplatn\u00fdm podpisem `rejected_signature`. Za\u0159\u00edzen\u00ed, ze kter\u00e9ho po\u017eadavek p\u0159i\u0161el, touto\ncestou nejde (`current_device`); to je `DELETE /auth/token`. Za\u0159\u00edzen\u00ed, kter\u00e9 u\u017e odhl\u00e1\u0161en\u00e9 je (nebo ho\nu\u017eivatel nem\u00e1), nic nezm\u011bn\u00ed a odpov\u011b\u010f je `signed_out: false`.",
                 "summary": "Odhl\u00e1s\u00ed jin\u00e9 za\u0159\u00edzen\u00ed u\u017eivatele, typicky ztracen\u00fd telefon (#515): sma\u017ee jeho p\u0159ihl\u00e1\u0161en\u00ed i podpisov\u00fd kl\u00ed\u010d",
                 "tags": [
                     "Devices"

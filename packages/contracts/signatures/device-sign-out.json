@@ -1,0 +1,12 @@
+{
+  "description": "Podpis odhlášení jiného zařízení (SignOutOtherDevice, POST /devices/{device}/sign-out, #515). Zařízení, ze kterého uživatel odhlašuje, podepisuje bajty UTF-8 signed_message = kanonický JSON (RFC 8785, viz jcs.json) {action, device_id, signed_in_at, user_id}: action je vždy \"sign_out_device\", device_id odhlašované zařízení malými písmeny, signed_in_at přesně hodnota ze seznamu GET /devices (poslední přihlášení na zařízení, na sekundy), user_id přihlášený uživatel malými písmeny. Algoritmus a tvar klíče a podpisu popisuje device-signature.json.",
+  "vectors": [
+    {
+      "name": "odhlášení ztraceného telefonu",
+      "user_id": "0195f3a2-7c41-7d2e-9b8a-3f1c2d4e5a60",
+      "device_id": "0195f3a2-8d10-7a44-8e21-6b7c8d9e0f12",
+      "signed_in_at": "2026-12-17T08:30:05Z",
+      "signed_message": "{\"action\":\"sign_out_device\",\"device_id\":\"0195f3a2-8d10-7a44-8e21-6b7c8d9e0f12\",\"signed_in_at\":\"2026-12-17T08:30:05Z\",\"user_id\":\"0195f3a2-7c41-7d2e-9b8a-3f1c2d4e5a60\"}"
+    }
+  ]
+}

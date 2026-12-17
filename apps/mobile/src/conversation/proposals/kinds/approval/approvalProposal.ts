@@ -1,5 +1,6 @@
 import { customerMessageContent } from '@/conversation/proposals/customer/message/customerMessageCard';
 import { proposalPerson, type ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import { editableOf } from '@/conversation/proposals/lines/cardLines';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { appointmentFace } from './appointment/appointmentFace';
@@ -23,7 +24,7 @@ const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPer
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', invoiceFace],
   ['chain', appointmentFace],
-  ['send_quote', (input) => documentFace(input, proposalTexts.quote)],
+  ['send_quote', (input) => documentFace(input, proposalTexts.quote, editableOf(input))],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
 

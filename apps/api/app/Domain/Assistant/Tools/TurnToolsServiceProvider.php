@@ -79,6 +79,7 @@ use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ProposeRuleTemplates\ProposeRuleTemplatesTool;
 use App\Domain\Assistant\Tools\ProposeTradeAndRegion\ProposeTradeAndRegionTool;
+use App\Domain\Assistant\Tools\ProposeTradesmanAddress\ProposeTradesmanAddressTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
@@ -273,6 +274,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             AnswerSearchTool::class,
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
+            ProposeTradesmanAddressTool::class,
             ProposeRuleTemplatesTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));

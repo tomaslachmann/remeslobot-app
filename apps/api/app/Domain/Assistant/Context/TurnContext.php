@@ -21,6 +21,8 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use LogicException;
@@ -83,7 +85,7 @@ final readonly class TurnContext
             stablePrefix: [
                 PrefixSegment::short(self::constitution()),
                 PrefixSegment::short($this->modeLayer($mode)),
-                PrefixSegment::long($this->company($context, $turn)),
+                PrefixSegment::long($this->company($context, $turn, $mode->actor($turn)->id)),
                 ...$this->standingMemory($turn),
             ],
             mode: $mode->name(),
@@ -161,11 +163,11 @@ final readonly class TurnContext
             : rtrim($mode->instructions())."\n".$notice.($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
     }
 
-    private function company(ModeContext $context, AssistantTurn $turn): string
+    private function company(ModeContext $context, AssistantTurn $turn, ?string $userId): string
     {
         $company = Company::query()->findOrFail($turn->companyId);
 
-        return implode("\n\n", [$this->companyBrief($company), $this->tone->company($turn->startedAt), ...$context->company]);
+        return implode("\n\n", [$this->companyBrief($company, $userId), $this->tone->company($turn->startedAt), ...$context->company]);
     }
 
     /**
@@ -201,11 +203,23 @@ final readonly class TurnContext
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */
-    public function companyBrief(Company $company): string
+    public function companyBrief(Company $company, ?string $userId = null): string
     {
         $facts = [...CompanyLine::lines($company->name), ...self::tradeLines(TradesmanProfile::of($company))];
 
-        return ($facts === [] ? '' : implode("\n", $facts)."\n\n").PersonaBrief::of($this->personas->of($company->id));
+        return ($facts === [] ? '' : implode("\n", $facts)."\n\n").PersonaBrief::of($this->persona($company->id, $userId));
+    }
+
+    /**
+     * Persona firmy; když tah vede člen (`$userId`, #1646), oslovuje ho podle jeho členství, ne podle vlastníka firmy.
+     * Čte v kontextu firmy z `CompanyContext::run()` volajícího.
+     */
+    private function persona(string $companyId, ?string $userId): AssistantPersona
+    {
+        $persona = $this->personas->of($companyId);
+        $address = Membership::addressOf($userId);
+
+        return $address === null ? $persona : $persona->addressing($address);
     }
 
     /**

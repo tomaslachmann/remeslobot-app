@@ -135,11 +135,26 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesTex
         if (! DocumentCardPreview::matches(array_diff_key($input['preview'], ['unsent' => true]), $this->preview->of($quote, is_string($input['channel'] ?? null) ? $input['channel'] : null))) {
             throw new Rejection(self::CODE, 'Položky, součty a znění zprávy na kartě nesedí s nabídkou.');
         }
-        SendQuote::assertSendable($revision);
-        $lapsed = self::lapsed($revision);
-        if ($lapsed !== null) {
-            throw $lapsed;
+        $unsendable = self::unsendable($revision);
+        if ($unsendable !== null) {
+            throw $unsendable;
         }
+    }
+
+    /**
+     * Obchodní důvod, proč verzi `$revision` teď poslat nejde (už odeslaná, odhad sazby DPH, uplynulá platnost), nebo
+     * `null`. Jedno místo pro založení karty i pro úpravu položek na kartě (`QuoteCardLines`, důvody `blockers`);
+     * technická odmítnutí (tvar vstupu, verze, subjekt) sem nepatří.
+     */
+    public static function unsendable(QuoteRevision $revision): ?Rejection
+    {
+        try {
+            SendQuote::assertSendable($revision);
+        } catch (Rejection $rejection) {
+            return $rejection;
+        }
+
+        return self::lapsed($revision);
     }
 
     public function requiresSignature(): bool

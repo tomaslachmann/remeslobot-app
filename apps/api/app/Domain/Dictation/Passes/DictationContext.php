@@ -5,6 +5,8 @@ namespace App\Domain\Dictation\Passes;
 use App\Domain\Assistant\Context\CompanyLine;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Crystallization\References\KnownReferences;
 use App\Domain\Crystallization\Values\Item\ItemValue;
@@ -13,6 +15,7 @@ use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 
 /**
  * Kontext firmy pro okno diktátu (vrstva 4, návrh §1.2 a §3.2): firma ({@see CompanyLine}), persona parťáka
@@ -45,7 +48,7 @@ final readonly class DictationContext
         return [
             implode("\n\n", [
                 ...CompanyLine::lines($name),
-                PersonaBrief::of($this->personas->of($companyId)),
+                PersonaBrief::of($this->persona($companyId)),
                 "Kontext firmy:\n".json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]),
             new KnownReferences([
@@ -53,5 +56,14 @@ final readonly class DictationContext
                 ItemValue::NAME => array_column($items, 'item_id'),
             ]),
         ];
+    }
+
+    /** Persona oslovuje člena, který diktuje (uživatel z kontextu), jinak vlastníka firmy (#1646). */
+    private function persona(string $companyId): AssistantPersona
+    {
+        $persona = $this->personas->of($companyId);
+        $address = CompanyContext::run($companyId, fn () => Membership::addressOf(UserContext::current()));
+
+        return $address === null ? $persona : $persona->addressing($address);
     }
 }

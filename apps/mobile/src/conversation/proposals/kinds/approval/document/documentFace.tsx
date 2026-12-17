@@ -1,6 +1,7 @@
 import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
 import { documentFigures, isAmount, objectOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
-import { DocumentLines } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
+import { EditableLines } from '@/conversation/proposals/kinds/approval/document/EditableLines';
+import type { EditableCardLines } from '@/conversation/proposals/lines/cardLines';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { countForm } from '@/text/countForm';
@@ -18,9 +19,10 @@ export type DocumentFaceTexts = {
  * sazbou, rekapitulace DPH a částka z `preview` vstupu karty (`DocumentCardPreview` na serveru), tedy to, co potvrzovací
  * list před podpisem ukáže přesně, a znění zprávy zákazníkovi (`preview.message`), je-li ho co ukázat (#2011). Částky jsou z API, karta nic nepočítá. Náhled, který tahle verze aplikace nepřečte,
  * karta neukáže a schválit nejde: souhlas s něčím, co nejde přečíst, nesmí být na jedno ťuknutí. Položka s odhadnutou
- * sazbou je označená a je-li pro příkaz uvedený důvod (`estimatedRate`), schválení vypne.
+ * sazbou je označená a je-li pro příkaz uvedený důvod (`estimatedRate`), schválení vypne. Karta příkazu, jehož
+ * položky jde upravit (`editable`, „Poslat nabídku?“ #1536), je ťuknutím otevře k přepsání jako karta faktury.
  */
-export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts): CommandFace {
+export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts, editable?: EditableCardLines): CommandFace {
   const preview = objectOf(input.preview);
   const payable = preview?.payable;
   const figures = preview && isAmount(payable) ? documentFigures(preview, payable) : undefined;
@@ -34,7 +36,7 @@ export function documentFace(input: ProposalAnswer, texts: DocumentFaceTexts): C
       // Znění zprávy je ze serveru, tatáž věta, která odejde (#2011); karta ho jen ukáže, nic neskládá.
       ...(message === undefined ? {} : { text: { title: proposalTexts.document.message, body: message } }),
       spoken: texts.spoken(recipient, countForm(figures.lines.length, proposalTexts.document.items), value),
-      rows: [<DocumentLines key="lines" figures={figures} sections={[]} />],
+      rows: [<EditableLines key="lines" figures={figures} sections={[]} editable={editable} />],
       total: { label: texts.payable, value },
     },
     ...(texts.estimatedRate !== undefined && figures.lines.some(({ estimated }) => estimated) ? { unavailable: texts.estimatedRate } : {}),

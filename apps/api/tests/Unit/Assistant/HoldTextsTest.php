@@ -12,7 +12,7 @@ use Carbon\CarbonImmutable;
 /*
  * Zpráva řemeslníkovi o podržení termínu (#345) mluví v rodě parťáka, stejně jako oznámení AI
  * (review #404, L7): výchozí Bára v ženském, parťák v mužském rodě v mužském. Řemeslníka oslovuje
- * podle persony (#398): výchozí tykání, vykání z volby „Vykej.“ (TODO(#303)). Věta podle stavu
+ * podle persony (#398): výchozí tykání, vykání, když si ho řemeslník řekne (#1646). Věta podle stavu
  * termínu, srážky a o nové poptávce; podle druhu termínu se neliší.
  */
 

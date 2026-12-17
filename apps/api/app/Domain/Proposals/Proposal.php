@@ -86,13 +86,13 @@ final class Proposal extends Model
         return ['requested_by' => $request['requested_by'], 'requested_at' => $request['requested_at'], 'said' => $request['said']];
     }
 
-    /** Přímý předchůdce, kterého návrh nahradil; `null`, když nikoho nenahradil. */
     /** Složka, proti které se odkaz na dohodu ověřil (#1219, review #2090 S1); karta bez odkazu žádnou nemá. */
     public function citedIn(): ?SubjectRef
     {
         return $this->rule_subject_type === null || $this->rule_subject_id === null ? null : new SubjectRef($this->rule_subject_type, $this->rule_subject_id);
     }
 
+    /** Přímý předchůdce, kterého návrh nahradil; `null`, když nikoho nenahradil. */
     public function predecessor(): ?self
     {
         return $this->supersedes_id === null ? null : self::query()->find($this->supersedes_id);

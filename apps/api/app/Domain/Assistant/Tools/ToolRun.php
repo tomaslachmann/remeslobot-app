@@ -54,7 +54,7 @@ final readonly class ToolRun
     public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null, ?string $groupKey = null): RaiseProposal
     {
         $agreement = self::agreement($call);
-        $folder = $agreement === null ? null : $this->folder($subject);
+        $folder = $agreement === null ? null : $this->folder();
 
         return new RaiseProposal(
             type: $type,
@@ -74,13 +74,13 @@ final readonly class ToolRun
 
     /**
      * Složka, ve které Bára dohody k odkazu dostala (review #2090 S1): složka subjektu tahu (myšlení nad zakázkou, místností,
-     * firmou), ne subjektu karty `$card`; karta šablony stojí nad místností i v tahu nad zakázkou a dohoda rozsahu zakázky by
-     * se jinak neuznala. Rozhovor řemeslníka vlastní složku nemá, tam platí složka subjektu karty. Subjekt tahu je při
-     * přehrání týž, vstup akce se nezmění.
+     * firmou), ne subjektu karty; karta šablony stojí nad místností i v tahu nad zakázkou a dohoda rozsahu zakázky by se jinak
+     * neuznala. Rozhovor řemeslníka vlastní složku nemá: `null` a {@see RaiseProposal} ověří proti složce karty. Subjekt tahu
+     * je při přehrání týž, vstup akce se nezmění.
      */
-    private function folder(SubjectRef $card): SubjectRef
+    private function folder(): ?SubjectRef
     {
-        return app(DossierSubjects::class)->find($this->turn->subjectType) === null ? $card : new SubjectRef($this->turn->subjectType, $this->turn->subjectId);
+        return app(DossierSubjects::class)->find($this->turn->subjectType) === null ? null : new SubjectRef($this->turn->subjectType, $this->turn->subjectId);
     }
 
     /**

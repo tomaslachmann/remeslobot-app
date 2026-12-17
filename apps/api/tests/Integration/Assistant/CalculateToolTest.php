@@ -133,7 +133,7 @@ it('neplatný vstup vrátí modelu chybu s větou, co opravit (schéma hlídá t
     'množství v exponentu' => [['operation' => 'multiply', 'amounts' => [100], 'quantity' => '1e3'], 'desetinné číslo'],
     'žádné částky' => [['operation' => 'sum', 'amounts' => []], 'neprázdný seznam'],
     'dělení nulou' => [['operation' => 'divide', 'amounts' => [100], 'quantity' => '0.0'], 'Nulou dělit nejde'],
-    'přetečení přes nástroj' => [['operation' => 'multiply', 'amounts' => [90000000000000], 'quantity' => '999999'], 'moc velký'],
+    'přetečení výsledku přes nástroj (vstup pod mezí, výsledek ne)' => [['operation' => 'multiply', 'amounts' => [9000000000000], 'quantity' => '999999'], 'moc velký'],
 ]);
 
 it('záporný rozdíl se řekne se znaménkem', function () {

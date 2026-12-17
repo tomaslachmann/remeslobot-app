@@ -21,7 +21,7 @@ final readonly class MemberSettingsSnapshot
         public WorkingWeek $companyWeek,
         public ?WorkingWeek $memberWeek,
         public ?HomeBase $homeBase,
-    public TradesmanAddress $address,
+        public TradesmanAddress $address,
     ) {}
 
     /** Týden, podle kterého se členovi nabízí čas: jeho vlastní nahrazuje firemní. */

@@ -129,6 +129,17 @@ final class PriceListItem extends Model
     public static function assertUnique(ActionContext $context, string $name, Unit $unit, ?string $except = null): void
     {
         TransactionLock::acquire('price_list_item', "{$context->companyId()}:{$unit->value}:{$name}");
+        self::assertFree($name, $unit, $except);
+    }
+
+    /**
+     * Kontrola unikátu bez zámku pro návrh, který akci teprve založí (karta úpravy): neproveditelný návrh nečeká na
+     * souhlas. Souběh rozhodne až {@see self::assertUnique()} v akci.
+     *
+     * @throws Rejection `price_list_item_exists` s `item_id` existující položky
+     */
+    public static function assertFree(string $name, Unit $unit, ?string $except = null): void
+    {
         $existing = self::query()->where('name', $name)->where('unit', $unit)
             ->where('state', '!=', PriceListItemState::Retired)
             ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))
@@ -136,6 +147,15 @@ final class PriceListItem extends Model
         if ($existing !== null) {
             throw new Rejection('price_list_item_exists', 'Tuhle položku se stejnou jednotkou už v ceníku máš.', ['item_id' => $existing]);
         }
+    }
+
+    /**
+     * Sedí sazba položky k plátcovství firmy? Plátce bez sazby a neplátce se sazbou (po změně plátcovství, #525) cenu
+     * zákazníkovi nedají, dokud řemeslník sazbu neopraví; stejné pravidlo jako {@see self::assertVatCode()}.
+     */
+    public function fitsVatPayer(bool $vatPayer): bool
+    {
+        return ($this->vat_code !== null) === $vatPayer;
     }
 
     /**

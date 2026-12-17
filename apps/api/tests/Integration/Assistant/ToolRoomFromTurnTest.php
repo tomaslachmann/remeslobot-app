@@ -87,6 +87,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
+    // Jen režim řemeslníka (#525): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'edit_price_list_item' => ['name', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],
     // Jen režim řemeslníka (#1616): ID platné dohody firmy tahu (RLS); místnost ani zákazníka neurčuje, karta jde do rozhovoru tahu.
     'end_rule' => ['rule_version_id'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
@@ -193,6 +195,8 @@ const TOOL_ARGUMENTS = [
     'resend_document' => ['channel', 'document_id'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
+    // Jen režim řemeslníka (#525): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'retire_price_list_item' => ['price_list_item_id'],
     // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů, bez ní
     // mezi platbami dokladů zákazníka z `person_id` (#1904); karta jde na subjekt tahu.
     'reverse_payment' => ['document_number', 'job_id', 'payment_id', 'person_id'],

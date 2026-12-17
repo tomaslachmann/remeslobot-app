@@ -23,6 +23,7 @@ use Tests\Support\PriceList;
  * | firma s údaji potvrzenými z registru | `company_details: register`, `ico: true`; obor a region nese prompt jinde (`companyBrief`), tady nejsou |
  * | firma bez údaje o zápisu v rejstříku / s ním (#1473) | `registry_entry: false` / `true`; doptání je #1474 |
  * | firma s jedním nevýchozím účtem (#1557) | `bank_accounts: 1`, `default_bank_account: false`; firma B účet firmy A nevidí; čísla účtů tu nejsou |
+ * | po změně plátcovství potvrzené položky bez sazby (plátce) nebo se sazbou (neplátce) (#525) | `price_list_vat_mismatch` je jejich počet; nepotvrzené se nepočítají |
  */
 
 uses(CleanDatabase::class);
@@ -42,8 +43,8 @@ it('počítá jen potvrzený ceník a lidi vlastní firmy', function () {
     $ofA = Dossiers::of($a, CueSubject::COMPANY, $a->id)['who']['known_so_far'];
     $ofB = Dossiers::of($b, CueSubject::COMPANY, $b->id)['who']['known_so_far'];
 
-    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false, 'bank_accounts' => 1, 'default_bank_account' => false])
-        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false]);
+    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false, 'bank_accounts' => 1, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0])
+        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0]);
 });
 
 it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná IČO', function () {
@@ -55,5 +56,19 @@ it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná 
     ]);
 
     expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['known_so_far'])
-        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true, 'bank_accounts' => 0, 'default_bank_account' => false]);
+        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0]);
 });
+
+it('po změně plátcovství počítá potvrzené položky, kterým nesedí sazba', function (bool $payerAfter, int $mismatch) {
+    $company = Companies::create('Hájek podlahy');
+    PriceList::acceptSignatures();
+    PriceList::confirmedItem($company, 'Pokládka vinylu');
+    PriceList::confirmedItem($company, 'Lišty');
+    PriceList::item($company, 'Prahy');
+    PriceList::vatPayer($company, $payerAfter);
+
+    expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['known_so_far']['price_list_vat_mismatch'])->toBe($mismatch);
+})->with([
+    'neplátce zůstal neplátcem' => [false, 0],
+    'neplátce se stal plátcem' => [true, 2],
+]);

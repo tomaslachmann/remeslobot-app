@@ -18,11 +18,14 @@ use App\Domain\PriceList\PriceListItem;
  *
  * `bank_accounts` a `default_bank_account` (#1557) říkají, kolik účtů firma má a jestli má výchozí: bez něj faktura
  * převodem neprojde. Čísla účtů tu nejsou, ty Bára přečte nástrojem `list_bank_accounts`.
+ *
+ * `price_list_vat_mismatch` (#525) je počet potvrzených položek, kterým po změně plátcovství nesedí sazba
+ * ({@see PriceListItem::fitsVatPayer()}): zákazník je neuslyší a Bára nabídne opravu sazby (`edit_price_list_item`).
  */
 final readonly class KnownSoFar
 {
     /**
-     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool}
+     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool, price_list_vat_mismatch: int}
      */
     public function of(Company $company): array
     {
@@ -35,6 +38,7 @@ final readonly class KnownSoFar
             'registry_entry' => $company->registry_entry !== null,
             'bank_accounts' => BankAccount::live()->count(),
             'default_bank_account' => BankAccount::defaultAccount() !== null,
+            'price_list_vat_mismatch' => PriceListItem::confirmed()->where(fn ($query) => $company->vat_payer ? $query->whereNull('vat_code') : $query->whereNotNull('vat_code'))->count(),
         ];
     }
 }

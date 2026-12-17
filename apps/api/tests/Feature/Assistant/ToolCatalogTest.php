@@ -76,6 +76,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
  * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551), v režimu řemeslník a při myšlení Hlídače (#1224).
+ * Položku ceníku opraví (nepotvrzenou hned, potvrzenou kartou s podpisem) `edit_price_list_item` a vyřadí kartou s podpisem `retire_price_list_item` (#525), jen v režimu řemeslník.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
  * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
@@ -145,6 +146,7 @@ const MODE_TOOLS = [
         'draft_customer_message',
         'draft_handover_protocol',
         'draft_quote',
+        'edit_price_list_item',
         'end_rule',
         'forget_memory',
         'get_day_schedule',
@@ -182,6 +184,7 @@ const MODE_TOOLS = [
         'remember',
         'reschedule_appointment',
         'resend_document',
+        'retire_price_list_item',
         'reverse_payment',
         'search_business_register',
         'search_records',

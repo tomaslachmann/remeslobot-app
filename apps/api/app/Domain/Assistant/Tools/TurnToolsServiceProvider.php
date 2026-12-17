@@ -45,6 +45,7 @@ use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
+use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
@@ -129,6 +130,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
+use App\Domain\Assistant\Tools\RetirePriceListItem\RetirePriceListItemTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -252,6 +254,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeBankAccountTool::class,
             AddPriceListItemTool::class,
             ChangePriceListItemPriceTool::class,
+            EditPriceListItemTool::class,
+            RetirePriceListItemTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,

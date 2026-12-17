@@ -49,8 +49,8 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_FOUND = 'tuhle položku v ceníku firmy nemám. Najdi ji přes search_records (druh price_list) a pošli její ID; když jich je víc, zeptej se řemeslníka, kterou myslí.';
 
-    /** TODO(#746): změna textu pro model bez evalu. TODO(#525): nabídnout opravu nepotvrzené položky, až bude nástroj. */
-    public const string UNCONFIRMED = 'položka „%s“ ještě není v ceníku potvrzená (čeká za %s), cenu jí tímhle nezměním. Řekni to řemeslníkovi.';
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string UNCONFIRMED = 'položka „%s“ ještě není v ceníku potvrzená (čeká za %s). Cenu jí oprav přes edit_price_list_item.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAME_PRICE = 'položka „%s“ už v ceníku za %s je. Řekni řemeslníkovi, že to tak už je.';

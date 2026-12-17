@@ -65,6 +65,6 @@ final class MoneyInput
      */
     public static function number(int $minorUnits): int|float
     {
-        return $minorUnits % 100 === 0 ? intdiv($minorUnits, 100) : $minorUnits / 100;
+        return $minorUnits / 100; // PHP dělí celá čísla beze zbytku na celé číslo: 38000 → 380, ne 380.0
     }
 }

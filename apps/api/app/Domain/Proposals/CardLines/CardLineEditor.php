@@ -10,7 +10,7 @@ use App\Support\Registry\Named;
 /**
  * Úprava položek „konceptu s položkami“ přímo z čekající karty (#1490; zakladatel 25. 11. 2026: „Větou i přímo na
  * kartě“). Jméno modulu je typ odloženého příkazu karty, nad jejímž konceptem úprava běží (koncept faktury z karty
- * `issue_invoice`; nabídka později #1536). Jádro modul jen najde podle typu příkazu karty ({@see CardLineEditors}),
+ * `issue_invoice`, nabídka z karty `send_quote` #1536). Jádro modul jen najde podle typu příkazu karty ({@see CardLineEditors}),
  * podle druhu se nevětví.
  *
  * Modul zapíše položky tutéž akcí, jakou je zapisuje Bára (žádná druhá cesta zápisu ani druhé ověřování), a čekající

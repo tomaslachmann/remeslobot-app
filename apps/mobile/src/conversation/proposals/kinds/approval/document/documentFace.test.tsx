@@ -1,7 +1,10 @@
+import { act } from 'react';
+import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byType, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { CardLine } from '@/conversation/proposals/lines/cardLines';
 import type { OpenProposal, ProposalAnswer, ProposalChoice, ProposalOf } from '@/conversation/proposals/proposalModule';
 import { SignatureSheet } from '@/conversation/proposals/signature/SignatureSheet';
 import { quoteProposal, resendDocumentProposal } from '@/conversation/proposals/stories/proposalSamples';
@@ -121,4 +124,33 @@ it('součet je v kartě jednou: celý náhled neopakuje „Celkem“, když je s
   expect(shown).toEqual(expect.arrayContaining(['Základ', 'DPH celkem']));
   expect(shown).not.toContain('Celkem');
   expect(shown.filter((text) => text === '9 075 Kč')).toHaveLength(1);
+});
+
+type Revise = (proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false;
+
+const showEditable = (proposal: OpenProposal, revise: Revise) =>
+  renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={() => undefined} onReviseLines={revise} onOpenRoom={() => undefined} />);
+const rowOf = (card: TestInstance, name: string) => byType(card, 'Pressable').find((node) => String(node.props.accessibilityLabel).startsWith(name));
+const priceField = (card: TestInstance) => byType(card, 'TextInput').find((node) => node.props.accessibilityLabel === 'Cena za jednotku v Kč');
+
+it('položku karty nabídky jde přepsat jako na faktuře: odejdou všechny položky v haléřích s verzí nabídky z karty (#1536)', async () => {
+  const revise = vi.fn<Revise>(async () => true);
+  const card = await showEditable(quoteProposal(), revise);
+
+  await tap(rowOf(card, 'Pokládka vinylu'));
+  await act(async () => priceField(card)?.props.onChangeText('400'));
+  await tap(buttonNamed(card, 'Uložit'));
+
+  expect(revise).toHaveBeenCalledWith(expect.objectContaining({ id: 'p-quote' }), 1, [
+    { name: 'Pokládka vinylu', quantity: '20.0000', unit: 'square_metre', unit_price: 40000, vat_code: 'standard' },
+    { name: 'Doprava', quantity: '1.0000', unit: 'lump_sum', unit_price: 50000, vat_code: 'standard' },
+  ]);
+});
+
+it('karta opětovného poslání položky upravit nedovolí: položka není k ťuknutí a pole nemá', async () => {
+  const card = await showEditable(resendDocumentProposal(), vi.fn<Revise>(async () => true));
+
+  expect(shownOf(card)).toContain('Pokládka vinylu');
+  expect(rowOf(card, 'Pokládka vinylu')?.props.onPress).toBeUndefined();
+  expect(priceField(card)).toBeUndefined();
 });

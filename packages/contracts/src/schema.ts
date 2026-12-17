@@ -131,10 +131,13 @@ export interface paths {
          * Položky konceptu upravené na kartě
          * @description Položky zapíše tatáž úprava konceptu jako úprava větou a čekající karta se nahradí novou nad novou verzí konceptu:
          *     původní souhlas propadne a aplikace načte novou kartu z výpisu návrhů. Položky beze změny nic nezapíšou a karta
-         *     zůstane. Zastaralá verze (položky mezitím změnila Bára nebo jiný telefon) je 409: aplikace načte aktuální kartu.
+         *     zůstane. Když doklad po úpravě teď vystavit ani poslat nejde (faktura bez účtu firmy, nabídka s uplynulou
+         *     platností), položky se zapíšou, karta se jen stáhne a odpověď nese důvody v `blockers` bez nové karty.
+         *     Zastaralá verze (položky mezitím změnila Bára nebo jiný telefon) je 409: aplikace načte aktuální kartu.
          *     Karta, na které položky upravit nejde, je `lines_not_editable`; vyřízená karta `already_decided`; přidaná nebo
-         *     odebraná položka `lines_count_changed`; vystavená faktura `document_already_issued`; sazba, kterou firma nesmí
-         *     použít, `vat_code_not_applicable` nebo `vat_rate_not_found`; jiné neplatné hodnoty položky kódem úpravy konceptu.
+         *     odebraná položka `lines_count_changed`; vystavená faktura `document_already_issued`; přijatá nabídka `quote_closed`;
+         *     sazba, kterou firma nesmí použít, `vat_code_not_applicable` nebo `vat_rate_not_found`; jiné neplatné hodnoty
+         *     položky kódem úpravy konceptu.
          *     Cizí nebo neznámá karta je 404. Opakování se stejným `Idempotency-Key` vrátí tentýž výsledek.
          */
         put: operations["companies.proposals.lines.update"];
@@ -1169,6 +1172,28 @@ export interface paths {
          *     `null`, dokud ho účet nemá.
          */
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nastavení pro obrazovku Nastavení (#1648): obor, region, pracovní doba firmy i člena a výchozí místo člena
+         * @description Jen čtení, jen vlastní firma a vlastní člen: cizí firma je 404, cizí výchozí místo ani pracovní doba se
+         *     nevrátí. Čte každý uživatel firmy (role se nerozlišují). Jméno a hlas Báry dodá #457, oslovení a tykání
+         *     #1646; zápisy jdou jen přes Báru.
+         */
+        get: operations["companies.settings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2668,6 +2693,40 @@ export interface components {
             status: "found" | "not_found" | "too_many" | "unavailable";
             total: number | null;
             matches: components["schemas"]["RegisteredBusinessResource"][];
+        };
+        /** MemberSettingsResource */
+        MemberSettingsResource: {
+            trade: string | null;
+            region: string | null;
+            timezone: string;
+            working_hours: {
+                company: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[];
+                member: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[] | null;
+                effective: {
+                    day: number;
+                    ranges: {
+                        from: string;
+                        to: string;
+                    }[];
+                }[];
+            };
+            home_base: {
+                address: string;
+            } | null;
+            /** @enum {string} */
+            address: "informal" | "formal";
         };
         /**
          * MemoryOrigin
@@ -5528,6 +5587,39 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `MemberSettingsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSettingsResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Odmítnutí s kódem (`code`). */
             422: {
                 headers: {

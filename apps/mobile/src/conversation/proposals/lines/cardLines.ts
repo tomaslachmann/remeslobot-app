@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import { unitCatalog, type components, type Unit } from '@remeslobot/contracts';
 import { objectOf, objectsOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
+import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 
 /** Položka karty, jak ji server bere při úpravě (`CardLinesRequest` z kontraktu). */
 export type CardLine = components['schemas']['CardLinesRequest']['lines'][number];
@@ -31,6 +32,20 @@ export function cardLinesOf(preview: unknown): readonly CardLine[] | undefined {
   );
 
   return lines?.every((line) => line !== undefined) && lines.length > 0 ? (lines as CardLine[]) : undefined;
+}
+
+/** Položky karty ve tvaru pro server a verze, nad kterou je karta (`expected_version` ve vstupu karty). */
+export type EditableCardLines = { readonly lines: readonly CardLine[]; readonly expectedVersion: number };
+
+/**
+ * Položky a verze, které karta při úpravě pošle serveru (faktura #1490, nabídka #1536); bez verze nebo čitelných
+ * položek se karta neupravuje.
+ */
+export function editableOf(input: ProposalAnswer): EditableCardLines | undefined {
+  const lines = cardLinesOf(input.preview);
+  const version = input.expected_version;
+
+  return lines !== undefined && typeof version === 'number' && Number.isInteger(version) ? { lines, expectedVersion: version } : undefined;
 }
 
 /** Tytéž položky, jen položka `index` je nahrazená. */

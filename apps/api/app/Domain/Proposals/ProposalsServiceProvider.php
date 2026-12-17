@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\Invoice\InvoiceCardLines;
+use App\Domain\Proposals\CardLines\Quote\QuoteCardLines;
 use App\Domain\Proposals\Commands\AddBankAccount\AddBankAccountCommand;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
@@ -48,6 +49,7 @@ use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCom
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
+use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
@@ -125,7 +127,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, CancelForTradesmanCommand::class, EndedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, EndRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, SetCompanyDetailsFromRegisterCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, RemoveJobContactCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
-        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class], self::COMMANDS);
+        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class], self::COMMANDS);
         $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, DiscountQuoteCommand::class, ResendDocumentCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class], self::QUESTION_CONTENTS);
@@ -134,8 +136,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 
-        // Úprava položek z karty (#1490); modul nabídky přibude s #1536.
-        $this->app->tag([InvoiceCardLines::class], CardLineEditors::TAG);
+        // Úprava položek z karty: faktura (#1490), nabídka (#1536).
+        $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);
         // Důvody stažení karty, které Bára má v rozhovoru (#2055).
         $this->app->tag([CardEditWithdrawal::class], WithdrawalReasons::TAG);
 

@@ -3,22 +3,25 @@
 namespace App\Domain\Company\Persona;
 
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Persona do #75: jméno z `companies.assistant_name` (výchozí „Bára“), rod vždy žena.
  * Sloupec s rodem zatím není; žena odpovídá výchozímu jménu (moje rozhodnutí, implementace).
- * Řemeslníkovi tyká (vize-v4 §5.1 „tyká Frantovi“, #398).
- *
- * TODO(#303): oslovení z volby „Tykej.“ / „Vykej.“ v seznámení (mock
- * `docs/design/bara/Remeslobot - Bára.dc.html:2050, 2066`) místo pevného tykání.
+ * Oslovení řemeslníka je u člena (`memberships.address_form`, #1646; výchozí tykání, vize-v4 §5.1 „tyká Frantovi“):
+ * tady se čte nejstaršímu aktivnímu vlastníku; tah řemeslníka ho přepíše oslovením svého člena
+ * (`AssistantPersona::addressing()`).
  */
 final readonly class CompanyAssistantPersonas implements AssistantPersonas
 {
     public function of(string $companyId): AssistantPersona
     {
-        $name = CompanyContext::run($companyId, fn () => Company::query()->whereKey($companyId)->value('assistant_name'));
+        return CompanyContext::run($companyId, function () use ($companyId) {
+            $name = Company::query()->whereKey($companyId)->value('assistant_name');
+            $owner = Membership::eldestOwnerMembership($companyId);
 
-        return new AssistantPersona(is_string($name) ? $name : 'Bára', AssistantGender::Female, TradesmanAddress::Informal);
+            return new AssistantPersona(is_string($name) ? $name : 'Bára', AssistantGender::Female, $owner === null ? TradesmanAddress::Informal : $owner->address_form);
+        });
     }
 }

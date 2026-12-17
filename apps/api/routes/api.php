@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
+use App\Http\Controllers\Company\MemberSettingsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
@@ -89,6 +90,8 @@ Route::middleware('user')->group(function () {
         Route::delete('/companies/{company}/access-grants/{kind}', [AccessGrantController::class, 'revoke'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.access-grants.revoke');
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
+        // Nastavení firmy a člena pro aplikaci (#1648); zápisy jdou jen přes Báru.
+        Route::get('/companies/{company}/settings', MemberSettingsController::class)->whereUuid('company')->name('companies.settings');
         // Přehled účtu (#1630): tarif, minuty, útrata modelu, stav firmy; jen čtení.
         Route::get('/companies/{company}/account', AccountOverviewController::class)->whereUuid('company')->name('companies.account');
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).

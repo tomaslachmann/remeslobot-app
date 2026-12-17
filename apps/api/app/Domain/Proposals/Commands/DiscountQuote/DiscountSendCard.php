@@ -30,6 +30,9 @@ final readonly class DiscountSendCard
     /** Proč se sleva nezapsala, když kartu k odeslání nejde založit; na konci důvod odmítnutí. */
     private const string UNSENDABLE = 'Sleva se do nabídky nezapsala, nabídku by nešlo poslat. %s';
 
+    /** Proč se sleva nezapsala, když starší čekající odeslání téže nabídky mezitím vyřídil řemeslník (celá věta). */
+    private const string SETTLED = 'Sleva se do nabídky nezapsala, odeslání nabídky jste mezitím vyřídil.';
+
     public function __construct(private Actions $actions, private QuoteSentMessage $message) {}
 
     /**
@@ -56,12 +59,15 @@ final readonly class DiscountSendCard
         // odeslání odmítlo, založení odmítne stejným ověřením příkazu `send_quote` (platnost, stav nabídky, kanál).
         $proposals = app(Proposals::class);
         foreach ($waiting as $old) {
-            self::assertOk($proposals->withdraw($bara, $old->id, "{$key}:replaces:{$old->id}"));
+            $withdrawn = $proposals->withdraw($bara, $old->id, "{$key}:replaces:{$old->id}");
+            if (! $withdrawn->ok()) {
+                throw new Rejection($withdrawn->rejectionCode('rejected'), self::SETTLED);
+            }
         }
         self::assertOk($proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key)));
     }
 
-    /** @throws Rejection */
+    /** @throws Rejection když kartu k odeslání nejde založit; za větou důvod odmítnutí */
     private static function assertOk(Result $result): void
     {
         if (! $result->ok()) {

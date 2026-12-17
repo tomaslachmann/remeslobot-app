@@ -55,7 +55,9 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; odpověď jde zákazníkovi až po zápisu |
- * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř; jinak zůstane a volba ukazuje tutéž částku jako verze |
+ * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř a cena zůstane mezi 0 a původní cenou (položka za 0 Kč ani levná položka nezdraží); jinak zůstane a volba ukazuje tutéž částku jako verze |
+ * | množství s desetinami (2,5 m², 0,5 h) | volba i verze vyjdou stejně, rozdíl nese položka, u které vyjde |
+ * | zákazník nabídku mezi kartou a ťuknutím odmítl | verze se slevou vznikne a karta k odeslání taky: sleva je odpověď na odmítnutí |
  * | souhlas s kartou s podpisem | odejde verze se slevou |
  * | bez slevy, vlastní slova | nabídka se nemění, karta k odeslání nevznikne |
  * | odešla nová verze, karta slevy čeká | karta slevy se stáhne |
@@ -172,6 +174,9 @@ it('nová verze vyjde přesně na částku z volby: DPH po sazbách, ceny s dan�
     'hotově se zaokrouhlí na koruny, rozdíl 20 m² nenese' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35050, 'non_payer', null]], payment: PaymentMethod::Cash), 'Po slevě 5 %: 6 660 Kč', 666000, [33298]],
     'tři položky po 333,33 Kč' => [fn () => discountVersionContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), 'Po slevě 5 %: 949,98 Kč', 94998, [31666, 31666, 31666]],
     'rozdíl haléře nese první položka, u které vyjde' => [fn () => discountVersionContent([['Montáž', '3.000', 33333, 'non_payer', null], ['Doprava', '1.000', 10001, 'non_payer', null]]), 'Po slevě 5 %: 1 045 Kč', 104500, [31666, 9502]],
+    'položka za 0 Kč rozdíl nenese' => [fn () => discountVersionContent([['Doprava', '1.000', 0, 'non_payer', null], ['Pokládka vinylu', '20.000', 35011, 'non_payer', null]]), 'Po slevě 5 %: 6 652 Kč', 665200, [0, 33260]],
+    'levná položka nezdraží' => [fn () => discountVersionContent([['Pokládka vinylu', '20.000', 35011, 'non_payer', null], ['Hmoždinka', '1.000', 100, 'non_payer', null]]), 'Po slevě 5 %: 6 652,95 Kč', 665295, [33260, 95]],
+    'množství s desetinami' => [fn () => discountVersionContent([['Pokládka vinylu', '2.500', 35011, 'non_payer', null], ['Práce', '0.500', 45033, 'non_payer', null]]), 'Po slevě 5 %: 1 045,43 Kč', 104543, [33260, 42786]],
 ]);
 
 it('bez slevy nebo vlastními slovy se nabídka nemění a karta k odeslání nevznikne', function (array $answer, int $relayed) {
@@ -231,6 +236,19 @@ it('nabídku se slevou by nešlo poslat: verze nevznikne, karta předání skon�
     'platnost mezitím uplynula' => [fn (object $t) => $t->travelTo(CarbonImmutable::parse('2026-12-06 10:00', 'Europe/Prague')), 'Sleva se do nabídky nezapsala, nabídku by nešlo poslat. Platnost nabídky už uplynula.'],
     'zákazník mezitím nabídku přijal' => [fn (object $t, string $quote) => Quotes::setState($t->company, $quote, Quote::ACCEPTED), 'Schválenou nabídku už nelze upravit. Vícepráce patří do nové nabídky.'],
 ]);
+
+it('zákazník nabídku mezi kartou a ťuknutím odmítl: verze se slevou i karta k odeslání vzniknou', function () {
+    [$quote, $card] = discountVersionCard($this->company, $this->room);
+    Quotes::setState($this->company, $quote, Quote::DECLINED);
+
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+
+    $revision = Quotes::revision($this->company, $quote);
+    expect($revision->revision_no)->toBe(2)
+        ->and($revision->totals['payable'])->toBe(665000)
+        ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Answered)
+        ->and(discountVersionSendCards($this->company))->toHaveCount(1);
+});
 
 it('přehrání příkazu po zápisu verze: druhé ok, jedna verze a jedna karta k odeslání', function () {
     [$quote] = discountVersionCard($this->company, $this->room);

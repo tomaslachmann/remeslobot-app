@@ -26,11 +26,12 @@ use ValueError;
  * Sleva sníží cenu za jednotku každé položky (half-up v haléřích); položky, množství a sazby zůstanou, záporná položka
  * slevy není (zakladatel 17. 12. 2026: „Snížit ceny položek (Doporučeno)“). Rozdíl proti slevě z částky každé položky,
  * který vznikne zaokrouhlením ceny za jednotku, nese v každé skupině rekapitulace (režim a kód sazby) první položka,
- * u které to jde na haléř přesně ({@see self::carrying()}); když to nejde u žádné (každá má množství, jehož násobkem
- * rozdíl není), rozdíl zůstane a sleva se od přesného procenta liší o ty haléře. Rekapitulaci, DPH i zaokrouhlení
- * hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi jeho kontrolami
- * a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže nulová sleva dá přesně
- * součty, které zákazník dostal.
+ * u které to jde na haléř přesně a cena za jednotku zůstane mezi 0 a původní cenou ({@see self::carrying()}): žádná
+ * položka po slevě nezdraží a položka za 0 Kč cenu nedostane. Když to nejde u žádné (každá má množství, jehož násobkem
+ * rozdíl není, nebo by zdražila), rozdíl zůstane a sleva se od přesného procenta liší o ty haléře. Rekapitulaci, DPH
+ * i zaokrouhlení hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi jeho
+ * kontrolami a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže nulová sleva
+ * dá přesně součty, které zákazník dostal.
  */
 final class DiscountedTotals
 {
@@ -91,9 +92,11 @@ final class DiscountedTotals
     private static function discounted(array $rows, int $discountBp): array
     {
         $lines = [];
+        $original = [];
         $groups = [];
         foreach ($rows as $index => $row) {
             $line = self::line($row);
+            $original[$index] = $line->unitPrice;
             $item = $line->forTotals();
             $lines[$index] = self::priced($line, self::lowered($line->unitPrice, $discountBp));
             $key = "{$item->vatMode}|{$item->vatCode}";
@@ -102,7 +105,7 @@ final class DiscountedTotals
         }
         foreach ($groups as $group) {
             foreach ($group['residue'] === 0 ? [] : $group['lines'] as $index) {
-                $carried = self::carrying($lines[$index], $group['residue']);
+                $carried = self::carrying($lines[$index], $group['residue'], $original[$index]);
                 if ($carried !== null) {
                     $lines[$index] = $carried;
                     break;
@@ -115,11 +118,11 @@ final class DiscountedTotals
 
     /**
      * Položka `$line` s cenou za jednotku, při které je její částka přesně o `$residue` vyšší, nebo `null`, když taková
-     * cena není (množství, jehož násobkem rozdíl není) nebo by byla záporná.
+     * cena není (množství, jehož násobkem rozdíl není) nebo by byla záporná či vyšší než původní cena `$originalPrice`.
      *
      * @throws Rejection
      */
-    private static function carrying(QuoteLine $line, int $residue): ?QuoteLine
+    private static function carrying(QuoteLine $line, int $residue, int $originalPrice): ?QuoteLine
     {
         $target = ExactAmount::sum([$line->forTotals()->amount(), $residue]);
         /** @var numeric-string $quantity tvar ověřil `forTotals()` */
@@ -131,7 +134,7 @@ final class DiscountedTotals
         $price = ExactAmount::mulDiv($target, 1000, $thousandths);
         foreach ([$price, $price - 1, $price + 1] as $candidate) {
             $carried = self::priced($line, $candidate);
-            if ($candidate >= 0 && $carried->forTotals()->amount() === $target) {
+            if ($candidate >= 0 && $candidate <= $originalPrice && $carried->forTotals()->amount() === $target) {
                 return $carried;
             }
         }

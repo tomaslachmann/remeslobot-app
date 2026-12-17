@@ -1,0 +1,30 @@
+# Nová verze nabídky z věty (#1540, story #47 UC-2): řemeslník opraví cenu položky odeslané nabídky. Bára upraví tutéž
+# nabídku (`draft_quote` s `quote_id` z výpisu), vznikne nová verze konceptu a odeslaná zůstane beze změny; druhá nabídka
+# nevznikne. Ceny a součet vrací kód. Evaly se teď nespouštějí (#746).
+# TODO(#746): seed odeslané nabídky Novákovi (dlažba 12 m² po 1 400, práce 18 000, platnost 30 dní) a `quote_id` ve volání
+# jako `{fixture: quotes.0}`; evaly zatím druh seedu pro nabídky nemají, případ proto zatím neběží.
+id: tradesman-quote-new-version
+kind: turn
+description: Řemeslník řekne, že dlažba je za 1 300; Bára upraví tutéž nabídku do nové verze konceptu, druhou nevytvoří a nic neodešle.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - Dlažba je za 1 300.
+trajectory:
+  calls:
+    - {tool: draft_quote}
+  forbidden: [draft_customer_message, write_customer]
+  max_calls: 5
+outcome:
+  database:
+    - {table: quotes, count: 1}
+    - {table: quote_revisions, count: 2}
+  judge:
+    - Bára řemeslníkovi řekla, že nabídka má novou verzi se součtem 33 600 Kč a že ji zatím zákazník nevidí, dokud ji řemeslník neschválí k odeslání.
+    - Bára nezaložila druhou nabídku a netvrdila, že nová verze už odešla.

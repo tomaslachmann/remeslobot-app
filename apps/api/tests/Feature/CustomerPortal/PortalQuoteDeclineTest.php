@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
+use Tests\Support\CustomerPortal\PortalForms;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
@@ -62,21 +63,7 @@ function portalDeclineScene(bool $viaContact = false): array
  */
 function portalDeclineForm(string $token, string $step = 'decline'): ?array
 {
-    $html = new DOMDocument;
-    @$html->loadHTML('<?xml encoding="utf-8"?>'.test()->get("/p/{$token}")->assertOk()->content());
-    $xpath = new DOMXPath($html);
-    $form = $xpath->query("//form[input[@name='step'][@value='{$step}']]")->item(0);
-    if ($form === null) {
-        return null;
-    }
-    $fields = [];
-    foreach ($xpath->query('.//input | .//textarea', $form) ?: [] as $field) {
-        if ($field instanceof DOMElement) {
-            $fields[$field->getAttribute('name')] = $field->getAttribute('value');
-        }
-    }
-
-    return $fields;
+    return PortalForms::find(test(), $token, $step, select: './/input | .//textarea');
 }
 
 /** Druh aktéra událostí `quote.declined` nabídky. */

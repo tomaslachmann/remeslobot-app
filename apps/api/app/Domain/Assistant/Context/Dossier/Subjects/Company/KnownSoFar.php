@@ -38,7 +38,7 @@ final readonly class KnownSoFar
             'registry_entry' => $company->registry_entry !== null,
             'bank_accounts' => BankAccount::live()->count(),
             'default_bank_account' => BankAccount::defaultAccount() !== null,
-            'price_list_vat_mismatch' => PriceListItem::confirmed()->where(fn ($query) => $company->vat_payer ? $query->whereNull('vat_code') : $query->whereNotNull('vat_code'))->count(),
+            'price_list_vat_mismatch' => PriceListItem::confirmedVatMismatch($company->vat_payer)->count(),
         ];
     }
 }

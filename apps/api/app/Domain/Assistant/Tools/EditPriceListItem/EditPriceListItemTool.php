@@ -13,6 +13,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
+use App\Domain\Assistant\Tools\ChangePriceListItemPrice\PriceChangeProposal;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -26,8 +27,11 @@ use App\Domain\PriceList\Actions\CorrectPriceListItem;
 use App\Domain\PriceList\Actions\EditConfirmedPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
+use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Units\Money\MoneyInput;
 use App\Domain\Units\Unit;
@@ -39,7 +43,8 @@ use App\Support\Tenancy\CompanyContext;
  * položku kód opraví hned ({@see CorrectPriceListItem}, zakladatel 25. 11. 2026: „nepotvrzenou položku Bára opraví sama
  * a dá novou kartu „Uložit do ceníku?““) a založí novou kartu „Uložit do ceníku?“, která čekající kartu téže položky
  * nahradí. Potvrzenou jen navrhne kartou „Změnit v ceníku?“ s Face ID ({@see EditConfirmedPriceListItemCommand},
- * zakladatel 8. 12. 2026); cenu potvrzené položky beze změny jednotky mění {@see ChangePriceListItemPriceTool}.
+ * zakladatel 8. 12. 2026); samotnou novou cenu potvrzené položky kartou změny ceny ({@see PriceChangeProposal}, tentýž
+ * příkaz jako `change_price_list_item_price` Hlídače, review #2108 S2: řemeslník má na položku jeden nástroj).
  *
  * Sazba: řečená, jinak ta, co položka má, když sedí k plátcovství firmy; plátce bez sazby dostane výchozí sazbu firmy,
  * neplátce žádnou (rozhodnutí implementace #525: položka po změně plátcovství se opraví i bez řečené sazby a karta
@@ -54,13 +59,19 @@ final readonly class EditPriceListItemTool implements TurnTool
     public const string NOT_EDITED = 'Položka ceníku se nezměnila: ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string CONFIRMED_PRICE = 'cenu potvrzené položky beze změny jednotky měň přes change_price_list_item_price.';
+    public const string PRICE_WITH_MORE = 'novou cenu a k tomu název nebo sazbu potvrzené položky jednou kartou nezměníš. Pošli napřed jen cenu; název nebo sazbu pošli, až řemeslník kartu s cenou schválí.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string UNCHANGED = 'položka „%s“ už takhle v ceníku je (%s). Řekni řemeslníkovi, že to tak už je.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string CHANGED_MEANWHILE = 'položka se mezitím změnila. Najdi ji znovu a zavolej nástroj ještě jednou.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string WITHDRAWN = 'Položka ceníku se nemění: položka „%s“ už takhle v ceníku je (%s). Čekající kartu se změnou téže položky jsem stáhla, ať ji řemeslník omylem neschválí; řekni mu, že položka zůstává, jak je, a nic dalšího nenavrhuj.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string VAT_CHANGES = 'Mění se i sazba DPH položky; řekni řemeslníkovi, jakou teď bude mít.';
 
     private const string FAILED = 'Návrh nešel založit';
 
@@ -72,7 +83,8 @@ final readonly class EditPriceListItemTool implements TurnTool
         .'Pošli jen to, co se mění, ostatní null. Položku najdi přes search_records (druh price_list) a pošli její ID; když sedí víc položek, zeptej se, kterou myslí. '
         .'Položku, která čeká na potvrzení, opravíš hned a řemeslník dostane novou kartu „Uložit do ceníku?“. '
         .'U potvrzené položky začne změna platit až po jeho souhlasu s kartou „Změnit v ceníku?“. '.CardAnswerHints::IN_PHONE_SIGNED.' '
-        .'Cenu potvrzené položky beze změny jednotky měň přes change_price_list_item_price; se změnou jednotky pošli i cenu v nové jednotce. '
+        .'Novou cenu potvrzené položky ve stejné jednotce pošli samotnou; název nebo sazbu k ní pošli, až řemeslník schválí cenu. Se změnou jednotky pošli i cenu v nové jednotce. '
+        .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
         .'Když known_so_far.price_list_vat_mismatch není nula, některým potvrzeným položkám nesedí sazba DPH k plátcovství firmy a zákazník jejich cenu neuslyší: nabídni řemeslníkovi, že sazbu opravíš.';
 
     public function __construct(
@@ -80,6 +92,7 @@ final readonly class EditPriceListItemTool implements TurnTool
         private CommandCards $cards,
         private ConfirmPriceListItemCommand $confirm,
         private EditConfirmedPriceListItemCommand $edit,
+        private PriceChangeProposal $price,
     ) {}
 
     public function name(): string
@@ -137,10 +150,19 @@ final readonly class EditPriceListItemTool implements TurnTool
             return ToolOutcome::error(self::NOT_EDITED.ChangePriceListItemPriceTool::NOT_FOUND);
         }
         $shape = CompanyContext::run($run->turn->companyId, fn (): array => self::shape($item, $call->input, $price));
-        if ($item->state !== PriceListItemState::Unconfirmed) {
-            return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->editCard($item, $shape, $run), self::FAILED, self::REPLACING, cardInResult: true);
-        }
+        $outcome = $item->state === PriceListItemState::Unconfirmed ? $this->corrected($call, $run, $item, $shape) : $this->proposed($call, $run, $item, $shape);
 
+        // Sazbu může změnit i kód (nesedí k plátcovství): Bára ji má řemeslníkovi říct sama (review #2108 L4).
+        return ! $outcome->isError && $shape['vat_code'] !== $item->vat_code ? $outcome->saying($outcome->text.' '.self::VAT_CHANGES) : $outcome;
+    }
+
+    /**
+     * Nepotvrzená položka: oprava hned a nová karta „Uložit do ceníku?“, která čekající kartu téže položky nahradí.
+     *
+     * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
+     */
+    private function corrected(ToolCall $call, ToolRun $run, PriceListItem $item, array $shape): ToolOutcome
+    {
         // Celý vstup opravy je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.
         $key = InvocationKeys::fromMessage('price_list_correction', $run->turn->lastInput(), $item->id, hash('sha256', $shape['name']), $shape['unit'], (string) $shape['unit_price'], $shape['vat_code'] ?? 'none');
         $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape['name'], $shape['unit'], $shape['unit_price'], $shape['vat_code']), $key);
@@ -150,21 +172,56 @@ final readonly class EditPriceListItemTool implements TurnTool
         $version = is_int($corrected->data['version'] ?? null) ? $corrected->data['version'] : $item->version;
         $input = ['item_id' => $item->id, 'expected_version' => $version, 'vat_code' => $shape['vat_code']];
 
-        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->card($this->confirm, $input, $item, $run), self::FAILED, self::REPLACING, cardInResult: true);
+        return $this->cards->raise($call, $run, function () use ($input, $run): Deferral|ToolOutcome {
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            try {
+                $this->confirm->validate($input, $subject);
+            } catch (Rejection $rejection) {
+                return ToolOutcome::error(self::NOT_EDITED.$rejection->getMessage());
+            }
+
+            return new Deferral($subject, (string) $this->confirm->text($input), new CommandCall(ConfirmPriceListItemCommand::NAME, $input));
+        }, self::FAILED, self::REPLACING, cardInResult: true);
     }
 
     /**
-     * Karta úpravy potvrzené položky. Řečená cena se stejnou jednotkou je změna ceny jiným nástrojem; stejná cena jako
-     * v ceníku změna není. Volá se ve firmě tahu.
+     * Potvrzená položka: karta „Změnit v ceníku…?“ s podpisem. Když se úprava vrátí na podobu, kterou položka už má,
+     * čekající karty změny téže položky (úprava i cena) se stáhnou, ať nejdou omylem podepsat (review #2108 S1,
+     * stejně jako změna ceny v review #1835 S1).
      *
      * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
      */
-    private function editCard(PriceListItem $item, array $shape, ToolRun $run): Deferral|ToolOutcome
+    private function proposed(ToolCall $call, ToolRun $run, PriceListItem $item, array $shape): ToolOutcome
     {
-        $sameUnit = $shape['unit'] === $item->unit->value;
-        if ($sameUnit && $shape['unit_price'] !== $item->unit_price) {
-            return ToolOutcome::error(self::NOT_EDITED.self::CONFIRMED_PRICE);
+        $withdraw = [];
+        $outcome = $this->cards->raise($call, $run, function () use ($item, $shape, $run, &$withdraw): Deferral|ToolOutcome {
+            return $this->editCard($item, $shape, $run, $withdraw);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
+        $said = sprintf(self::WITHDRAWN, $item->name, $item->spokenUnitPrice());
+        $withdrawn = null;
+        foreach ($withdraw as $cardId) {
+            $withdrawn = $this->cards->withdrawn($run, $cardId, $said);
+            if ($withdrawn?->isError === true) {
+                return $withdrawn;
+            }
         }
+
+        return $withdrawn ?? $outcome;
+    }
+
+    /**
+     * Karta úpravy potvrzené položky. Samotná nová cena ve stejné jednotce jde kartou změny ceny ({@see PriceChangeProposal},
+     * jediná cesta změny ceny, review #2108 S2); nová cena spolu s názvem nebo sazbou jednou kartou nejde, doménové
+     * operace jsou dvě. Bez změny zapíše do `$withdraw` čekající karty změny téže položky. Volá se ve firmě tahu.
+     *
+     * @param  array{name: string, unit: string, unit_price: int, vat_code: string|null, said_price: bool}  $shape
+     * @param  list<string>  $withdraw
+     */
+    private function editCard(PriceListItem $item, array $shape, ToolRun $run, array &$withdraw): Deferral|ToolOutcome
+    {
+        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        $sameUnit = $shape['unit'] === $item->unit->value;
+        $newPrice = $sameUnit && $shape['unit_price'] !== $item->unit_price;
         $input = [
             'item_id' => $item->id,
             'expected_version' => $item->version,
@@ -173,27 +230,35 @@ final readonly class EditPriceListItemTool implements TurnTool
             'vat_code' => $shape['vat_code'],
             'unit_price' => $sameUnit || ! $shape['said_price'] ? null : $shape['unit_price'],
         ];
-
-        return $this->card($this->edit, $input, $item, $run);
-    }
-
-    /**
-     * Karta příkazu `$command` se vstupem `$input` k položce `$item`, nebo proč nevznikla. Volá se ve firmě tahu.
-     *
-     * @param  array<string, mixed>  $input
-     */
-    private function card(ConfirmPriceListItemCommand|EditConfirmedPriceListItemCommand $command, array $input, PriceListItem $item, ToolRun $run): Deferral|ToolOutcome
-    {
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         try {
-            $command->validate($input, $subject);
+            $this->edit->validate($input, $subject);
         } catch (Rejection $rejection) {
-            return ToolOutcome::error(self::NOT_EDITED.($rejection->reasonCode === EditConfirmedPriceListItem::UNCHANGED
-                ? sprintf(self::UNCHANGED, $item->name, $item->spokenUnitPrice())
-                : $rejection->getMessage()));
+            if ($rejection->reasonCode !== EditConfirmedPriceListItem::UNCHANGED) {
+                return ToolOutcome::error(self::NOT_EDITED.$rejection->getMessage());
+            }
+            if ($newPrice) {
+                return $this->priceCard($item, $shape['unit_price'], $subject);
+            }
+            $pending = fn (string $command): array => CommandCards::pending($subject, $command, ['item_id' => [$item->id]])->map(fn (Proposal $card): string => $card->id)->all();
+            $withdraw = [...$pending(EditConfirmedPriceListItemCommand::NAME), ...$pending(ChangePriceListItemPriceCommand::NAME)];
+
+            return ToolOutcome::error(self::NOT_EDITED.sprintf(self::UNCHANGED, $item->name, $item->spokenUnitPrice()));
+        }
+        if ($newPrice) {
+            return ToolOutcome::error(self::NOT_EDITED.self::PRICE_WITH_MORE);
         }
 
-        return new Deferral($subject, (string) $command->text($input), new CommandCall($command->name(), $input));
+        return new Deferral($subject, (string) $this->edit->text($input), new CommandCall(EditConfirmedPriceListItemCommand::NAME, $input));
+    }
+
+    /** Karta změny ceny potvrzené položky, nebo proč nevznikla. Volá se ve firmě tahu. */
+    private function priceCard(PriceListItem $item, int $price, SubjectRef $subject): Deferral|ToolOutcome
+    {
+        try {
+            return $this->price->of($item, $price, $subject);
+        } catch (Rejection $rejection) {
+            return ToolOutcome::error(self::NOT_EDITED.$rejection->getMessage());
+        }
     }
 
     /**

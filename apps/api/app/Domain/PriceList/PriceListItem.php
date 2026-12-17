@@ -159,6 +159,16 @@ final class PriceListItem extends Model
     }
 
     /**
+     * Potvrzené položky, kterým sazba k plátcovství nesedí: totéž pravidlo jako {@see self::fitsVatPayer()} nad dotazem.
+     *
+     * @return Builder<self>
+     */
+    public static function confirmedVatMismatch(bool $vatPayer): Builder
+    {
+        return self::confirmed()->when($vatPayer, fn (Builder $query) => $query->whereNull('vat_code'), fn (Builder $query) => $query->whereNotNull('vat_code'));
+    }
+
+    /**
      * Cena od nuly do {@see self::MAX_PRICE}; stejnou mez hlídá CHECK
      * `price_list_items_unit_price_check`.
      */

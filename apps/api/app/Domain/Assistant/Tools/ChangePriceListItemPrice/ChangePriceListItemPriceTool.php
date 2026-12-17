@@ -19,11 +19,9 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\PriceListItem;
-use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
-use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Units\Money\MoneyInput;
 
 /**
@@ -35,8 +33,9 @@ use App\Domain\Units\Money\MoneyInput;
  *
  * Jednotka a sazba se nemění: jiná jednotka je jiná položka (`add_price_list_item`). Nová karta téže položky nahradí
  * čekající (`$replacing = ['item_id']`); totéž volání znovu nechá stejnou čekající kartu. Kterou z víc podobných
- * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. V režimu
- * řemeslník a při myšlení Hlídače, kterému opakovanou řečenou cenu ukáže postřeh {@see SaidPrices} (#1224); karta je táž.
+ * položek řemeslník myslí, se Bára doptá sama (popis nástroje), kód jen odmítne položku, kterou nenajde. Jen
+ * při myšlení Hlídače, kterému opakovanou řečenou cenu ukáže postřeh {@see SaidPrices} (#1224); řemeslník mění cenu přes
+ * `edit_price_list_item` (nástroj na entitu, review #2108 S2) a karta je táž ({@see PriceChangeProposal}).
  *
  * TODO(#746): případ v eval sadě (změna ceny větou, dvě podobné položky, stejná cena).
  */
@@ -50,7 +49,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
     public const string NOT_FOUND = 'tuhle položku v ceníku firmy nemám. Najdi ji přes search_records (druh price_list) a pošli její ID; když jich je víc, zeptej se řemeslníka, kterou myslí.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string UNCONFIRMED = 'položka „%s“ ještě není v ceníku potvrzená (čeká za %s). Cenu jí oprav přes edit_price_list_item.';
+    public const string UNCONFIRMED = 'položka „%s“ ještě není v ceníku potvrzená (čeká za %s), cenu jí tímhle nezměním. Řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAME_PRICE = 'položka „%s“ už v ceníku za %s je. Řekni řemeslníkovi, že to tak už je.';
@@ -70,7 +69,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
         .'Položku najdi přes search_records (druh price_list) a pošli její ID; když sedí víc položek (třeba stejná věc v m² a v m), zeptej se, kterou myslí. '
         .'Jednotku ani sazbu DPH nástroj nemění: když řekl cenu za jinou jednotku, než má položka, je to jiná položka (add_price_list_item).';
 
-    public function __construct(private CommandCards $cards, private ChangePriceListItemPriceCommand $change) {}
+    public function __construct(private CommandCards $cards, private PriceChangeProposal $proposal) {}
 
     public function name(): string
     {
@@ -107,7 +106,7 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman, AssistantMode::Watcher];
+        return [AssistantMode::Watcher];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -144,9 +143,8 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
             return ToolOutcome::error(self::NOT_CHANGED.sprintf(self::UNCONFIRMED, $item->name, $item->spokenUnitPrice()));
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $input = ['item_id' => $item->id, 'expected_version' => $item->version, 'unit_price' => $price, 'origin' => PriceListItemOrigin::Conversation->value];
         try {
-            $this->change->validate($input, $subject);
+            return $this->proposal->of($item, $price, $subject);
         } catch (Rejection $rejection) {
             if ($rejection->reasonCode !== 'price_unchanged') {
                 return ToolOutcome::error(self::NOT_CHANGED.$rejection->getMessage());
@@ -156,7 +154,5 @@ final readonly class ChangePriceListItemPriceTool implements TurnTool
 
             return ToolOutcome::error(self::NOT_CHANGED.sprintf(self::SAME_PRICE, $item->name, $item->spokenUnitPrice()));
         }
-
-        return new Deferral($subject, (string) $this->change->text($input), new CommandCall(ChangePriceListItemPriceCommand::NAME, $input));
     }
 }

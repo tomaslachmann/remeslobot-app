@@ -24,6 +24,7 @@ use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -33,9 +34,9 @@ use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
 /*
- * Změna ceny položky ceníku z věty řemeslníka (#1551) přes šev tahu s fake modelem: Bára zavolá
+ * Změna ceny položky ceníku myšlením Hlídače (#1551, #1224) přes šev tahu s fake modelem: Bára zavolá
  * `change_price_list_item_price` s položkou a novou cenou, kód založí kartu „Změnit v ceníku…?“ s podpisem existujícím
- * příkazem. Kterou z podobných položek řemeslník myslí a že se u dvou doptá, měří eval (TODO(#746)); kód odmítne jen
+ * příkazem. Řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2, EditPriceListItemPriceTest). Kterou z podobných položek řemeslník myslí a že se u dvou doptá, měří eval (TODO(#746)); kód odmítne jen
  * položku, kterou ve firmě nenajde.
  *
  * | Situace | Bára | Ceník |
@@ -52,7 +53,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | čekající karta téže položky, jiná cena | nová karta nahradí čekající | beze změny |
  * | čeká karta položky A, pak změna ceny položky B | karta A dál čeká, vznikne karta B | beze změny |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového | beze změny |
- * | zákaznický rozhovor | nástroj nemá (ToolCatalogTest) | nic |
+ * | zákaznický rozhovor a rozhovor řemeslníka | nástroj nemá (ToolCatalogTest) | nic |
  * | večerní porada Hlídače, opakovaná řečená cena na fakturách (#1224) | karta stejným nástrojem, viz BriefingSaidPriceOfferTest | beze změny |
  */
 
@@ -75,14 +76,15 @@ beforeEach(function () {
     };
     $this->vinyl = ($this->confirmed)('Pokládka vinylu', 'square_metre', 35000);
     Turns::drainEvents();
-    // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
-    $this->change = function (array $input, string $said = 'Vinyl už beru za 380.'): array {
+    // Hlídač se nad podnětem zamyslí a zavolá nástroj; vrátí výsledek nástroje [text, chyba].
+    $this->change = function (array $input): array {
         $call = ['price_list_item_id' => $this->vinyl, 'unit_price' => 380, ...$input];
         $id = RecordAddress::idOf($call['price_list_item_id']);
         if ($id !== null) {
             BlindFake::knows($id, 'položka ceníku z přípravy testu (i neznámá nebo cizí schválně); Bára ji v rozhovoru najde přes search_records, test ten krok vynechává');
         }
-        $model = TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall(ChangePriceListItemPriceTool::NAME, $call, id: 'call_price'), Reply::withText('Hotovo.')]);
+        WatcherThoughts::cue($this->scene);
+        $model = WatcherThoughts::think($this->scene, Reply::withToolCall(ChangePriceListItemPriceTool::NAME, $call, id: 'call_price'));
         Turns::drainEvents();
         [$text, $error] = ReplyTurns::results($model)[0];
 
@@ -129,7 +131,7 @@ it('po souhlasu s podpisem platí nová cena s původem z rozhovoru; jednotka, s
 it('jiná jednotka než m²: karta nese jednotku položky', function () {
     $id = ($this->confirmed)('Montáž', 'hour', 55000);
 
-    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 600], 'Montáž už je za 600 na hodinu.');
+    $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 600]);
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Montáž“ z 550 Kč na 600 Kč za h?'), false]);
 });
@@ -183,7 +185,7 @@ it('stejná cena nebo cena mimo meze: karta nevznikne a Bára dostane proč', fu
 ]);
 
 it('cena s haléři jako číslo, jak zní: karta nese haléře přesně', function (int|float $said, int $hellers, string $text) {
-    $result = ($this->change)(['unit_price' => $said], 'Vinyl už beru za 380,50.');
+    $result = ($this->change)(['unit_price' => $said]);
     [$card] = ($this->cards)();
 
     expect($result)->toBe([CardInResults::said($text), false])
@@ -197,7 +199,7 @@ it('cena s haléři jako číslo, jak zní: karta nese haléře přesně', funct
 it('jiná cena téže položky: nová karta nahradí čekající', function () {
     ($this->change)([]);
 
-    $result = ($this->change)(['unit_price' => 390], 'Ne, za 390.');
+    $result = ($this->change)(['unit_price' => 390]);
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 390 Kč za m²?', ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['unit_price'], $card['outcome']], ($this->cards)()))
@@ -209,7 +211,7 @@ it('totéž volání znovu nic nového nezaloží: stejná čekající karta', f
     ($this->change)([]);
     $before = [($this->items)(), ($this->cards)()];
 
-    $result = ($this->change)([], 'Vinyl je za 380, jak jsem říkal.');
+    $result = ($this->change)([]);
 
     expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?'), false])
         ->and([($this->items)(), ($this->cards)()])->toBe($before);
@@ -218,7 +220,7 @@ it('totéž volání znovu nic nového nezaloží: stejná čekající karta', f
 it('stejná cena, když čeká karta téže položky s jinou cenou: kartu stáhne, ať nejde omylem podepsat', function () {
     ($this->change)([]);
 
-    $result = ($this->change)(['unit_price' => 350], 'Ne, nech to za 350.');
+    $result = ($this->change)(['unit_price' => 350]);
 
     expect($result)->toBe([sprintf(ChangePriceListItemPriceTool::WITHDRAWN, 'Pokládka vinylu', '350 Kč/m²'), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
@@ -230,7 +232,7 @@ it('změna jiné položky čekající kartu nenahradí: karta vinylu čeká dál
     ($this->change)([]);
     [$vinyl] = ($this->cards)();
 
-    ($this->change)(['price_list_item_id' => $assembly, 'unit_price' => 600], 'Montáž už je za 600 na hodinu.');
+    ($this->change)(['price_list_item_id' => $assembly, 'unit_price' => 600]);
     $cards = ($this->cards)();
 
     expect(array_map(fn (array $card) => [$card['payload']['command']['input']['item_id'], $card['outcome']], $cards))

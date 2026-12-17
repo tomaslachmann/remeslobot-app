@@ -4,7 +4,7 @@ import type { RecordKindModule } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
 
 /** Stav úhrady faktury ze serveru (`BillingState`); stav, který aplikace nezná, slovo vpravo nemá. */
-const billing = (status: string | null): RowTrailing | undefined => {
+export const billingTrailing = (status: string | null): RowTrailing | undefined => {
   if (status === 'paid') return { kind: 'badge', badge: 'paid' };
   if (status === 'overdue') return { kind: 'badge', badge: 'overdue' };
   if (status === 'payable') return { kind: 'value', text: drawerTexts.documents.payable };
@@ -20,5 +20,5 @@ const billing = (status: string | null): RowTrailing | undefined => {
 export const invoiceRecordKind: RecordKindModule = {
   kind: 'invoices',
   detailHref: (companyId, { address }) => ({ pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: companyId, document: recordId(address) } }),
-  trailing: ({ status }) => billing(status),
+  trailing: ({ status }) => billingTrailing(status),
 };

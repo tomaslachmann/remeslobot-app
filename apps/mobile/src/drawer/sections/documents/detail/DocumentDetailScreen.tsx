@@ -13,6 +13,8 @@ import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { documentsSection } from '../documentsSection';
 import { documentSteps } from './documentSteps';
+import { InvoiceStatus, invoiceLead, invoiceTitle } from './invoiceHeader';
+import { useInvoice, type Invoice, type InvoiceState } from './useInvoice';
 import { useDocumentStory, type DocumentStoryState } from './useDocumentStory';
 
 const texts = drawerTexts.documents.detail;
@@ -25,12 +27,13 @@ type ScreenProps = {
 
 /**
  * Detail vystaveného dokladu `documentId` firmy `companyId` (#292, návrh 34e): hlavička, pečeť „Tohle se už nemění“
- * (až když se doklad načetl), příběh dokladu a PDF a Sdílet odkaz do portálu. TODO(#2066): hlavička s číslem, zákazníkem a částkou
- * z čtení dokladu podle ID; do té doby obecný nadpis „Doklad“ a v adrese jen ID. „Doklady“ vede do
+ * (až když se příběh načetl), příběh dokladu a PDF a Sdílet odkaz do portálu. Hlavička (číslo, odběratel, částka, splatnost, stav
+ * úhrady) je z čtení faktury podle ID (#2066); v adrese je jen ID, dokud se nenačte, je nadpis „Doklad“. „Doklady“ vede do
  * přihrádky Doklady, výsledek hledání (`origin`) vrací pilulka „Hledání“ jako u ostatních detailů.
  */
 export function DocumentDetailScreen({ companyId, documentId, origin }: ScreenProps) {
   const story = useDocumentStory(companyId, documentId);
+  const invoice = useInvoice(companyId, documentId);
   const [now] = useState(() => new Date());
   const { back } = useRecordExits(companyId, origin, documentsSection, texts.back);
 
@@ -41,11 +44,11 @@ export function DocumentDetailScreen({ companyId, documentId, origin }: ScreenPr
     </>
   );
 
-  return <DocumentDetailView title={texts.fallbackTitle} story={story} year={now.getFullYear()} back={back} actions={actions} />;
+  return <DocumentDetailView invoice={invoice} story={story} year={now.getFullYear()} back={back} actions={actions} />;
 }
 
 type ViewProps = {
-  title: string;
+  invoice: InvoiceState;
   story: DocumentStoryState;
   year: number;
   back: RecordBack;
@@ -54,13 +57,19 @@ type ViewProps = {
 };
 
 /** Podoba detailu nad daty odkudkoli (obrazovka, Storybook); příběh se čte, PDF a Sdílet jsou akce nad dokladem. */
-export function DocumentDetailView({ title, story, year, back, actions }: ViewProps) {
-  const { data, loading, failure, retry } = story;
+export function DocumentDetailView({ invoice, story, year, back, actions }: ViewProps) {
+  const { data, loading } = story;
+  const failure = story.failure ?? invoice.failure;
+  const retry = () => {
+    if (story.failure !== null) story.retry();
+    if (invoice.failure !== null) invoice.retry();
+  };
+  const header = invoice.data;
   const steps = data === null ? [] : documentSteps(data, year);
 
   return (
     <DrawerPage>
-      <PageHeader title={title} back={back} />
+      <PageHeader {...headerOf(header, year)} title={invoiceTitle(header)} back={back} />
       {data === null ? null : <InfoStrip kind="info" message={texts.seal} />}
       <View style={styles.actions}>{actions}</View>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -70,6 +79,14 @@ export function DocumentDetailView({ title, story, year, back, actions }: ViewPr
       {data === null ? null : steps.length === 0 ? <Text style={styles.note}>{texts.emptyStory}</Text> : <ChapterSteps steps={steps} />}
     </DrawerPage>
   );
+}
+
+/** Stav úhrady nad nadpisem a věta pod ním; faktura, která se ještě nenačetla, hlavičku nedoplňuje. */
+function headerOf(invoice: Invoice | null, year: number): { above?: ReactNode; lead?: string } {
+  if (invoice === null) return {};
+  const lead = invoiceLead(invoice, year);
+
+  return { above: <InvoiceStatus invoice={invoice} />, ...(lead === undefined ? {} : { lead }) };
 }
 
 const styles = StyleSheet.create({

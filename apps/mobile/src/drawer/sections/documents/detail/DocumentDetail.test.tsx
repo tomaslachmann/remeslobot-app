@@ -29,10 +29,26 @@ afterEach(async () => {
 
 const DOCUMENT = '0192f0c1-7a3e-7000-8000-0000000000d1';
 const STORY_PATH = `/companies/${COMPANY}/documents/${DOCUMENT}/story`;
+const INVOICE_PATH = `/companies/${COMPANY}/drawer/records/invoices/${DOCUMENT}`;
 const LINKS_PATH = `/companies/${COMPANY}/portal-links`;
 const URL = 'https://portal.example/p/abc123';
 const SHARE = 'Sdílet odkaz';
 const BACK = 'Zpět na doklady';
+
+const invoice = {
+  address: `invoices/${DOCUMENT}`,
+  number: '2026000042',
+  buyer: 'Jan Svoboda',
+  issue_date: '2026-10-29',
+  due_date: '2026-11-12',
+  payable_hellers: 1513000,
+  outstanding_hellers: 513000,
+  currency: 'CZK',
+  vat_payer: true,
+  billing_state: 'payable',
+  job: null,
+  customer: 'people/p-1',
+};
 
 const step = (kind: string, at: string) => ({ kind, at, channel: null, document_id: null });
 const story = { steps: [step('issued', '2026-10-29T15:07:00+01:00'), step('sent', '2026-10-29T15:12:00+01:00'), step('opened', '2025-12-30T10:00:00+01:00'), step('something_new', '2026-11-02T09:12:00+01:00')] };
@@ -52,15 +68,21 @@ async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin
   return { ...fake, screen };
 }
 
-const serving = (request: Recorded): Reply => (request.path === LINKS_PATH ? { status: 200, body: { url: URL } } : { status: 200, body: story });
+const serving = (request: Recorded): Reply => {
+  if (request.path === LINKS_PATH) return { status: 200, body: { url: URL } };
 
-it('čte příběh dokladu a ukáže obecný nadpis, pečeť a kroky odshora nejnovější s dnem a časem; neznámý krok vynechá', async () => {
+  return { status: 200, body: request.path === INVOICE_PATH ? invoice : story };
+};
+
+it('čte fakturu i příběh a ukáže hlavičku (stav, číslo, odběratel, částky, splatnost), pečeť a kroky odshora nejnovější s dnem a časem; neznámý krok vynechá', async () => {
   const { screen, server } = await open(serving);
 
-  expect(server.requests.map(({ method, path }) => [method, path])).toEqual([['GET', STORY_PATH]]);
+  expect(server.requests.map(({ method, path }) => [method, path]).sort()).toEqual([['GET', STORY_PATH], ['GET', INVOICE_PATH]]);
   expect(textsOf(screen)).toEqual([
     'Doklady',
-    'Doklad',
+    'Čeká',
+    'Faktura 2026000042',
+    'Jan Svoboda · 15 130 Kč · zbývá 5 130 Kč · splatnost 12. 11.',
     'Tohle se už nemění',
     'Otevřít PDF',
     SHARE,
@@ -75,11 +97,12 @@ it('čte příběh dokladu a ukáže obecný nadpis, pečeť a kroky odshora nej
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Vystaveno, hotovo 29. 10. 15:07');
 });
 
-it('v adrese ani v hlavičce není nic o zákazníkovi: nadpis je „Doklad“ a pečeť je až po načtení příběhu', async () => {
+it('dokud se nic nenačetlo, je nadpis „Doklad“ bez částek a pečeť není', async () => {
   const { screen } = await open(() => new Promise<Reply>(() => undefined));
 
   expect(textsOf(screen)).not.toContain('Tohle se už nemění');
   expect(textsOf(screen)).toContain('Doklad');
+  expect(textsOf(screen)).not.toContain('Faktura 2026000042');
 });
 
 it('neexistující nebo cizí doklad (404): pečeť se neukáže, věta serveru a „Zkusit znovu“; PDF a Sdílet zůstávají', async () => {
@@ -97,7 +120,7 @@ it('otevřený z výsledku hledání nese pilulku „Hledání“', async () => 
 });
 
 it('odmítnutí serveru při sdílení (422) ukáže jeho větu pod tlačítkem a nic se nesdílí', async () => {
-  const { screen, links } = await open((request) => (request.path === LINKS_PATH ? { status: 422, body: { code: 'portal_link_expired', message: 'Odkaz by zákazníkovi už nic neukázal.' } } : { status: 200, body: story }));
+  const { screen, links } = await open((request) => (request.path === LINKS_PATH ? { status: 422, body: { code: 'portal_link_expired', message: 'Odkaz by zákazníkovi už nic neukázal.' } } : serving(request)));
 
   await tap(buttonNamed(screen, SHARE));
   await settle();
@@ -130,14 +153,14 @@ it('když sdílení selže, řekne to věta pod tlačítkem a příběh zůstáv
 });
 
 it('příběh bez kroků to řekne větou', async () => {
-  const { screen } = await open(() => ({ status: 200, body: { steps: [] } }));
+  const { screen } = await open((request) => (request.path === STORY_PATH ? { status: 200, body: { steps: [] } } : serving(request)));
 
   expect(textsOf(screen)).toContain('Zatím se s dokladem nic dalšího nestalo.');
 });
 
 it('když se příběh nenačte, řekne to větou a „Zkusit znovu“ čte znovu; PDF a Sdílet zůstávají, pečeť přijde s příběhem', async () => {
   let calls = 0;
-  const { screen, server } = await open(() => (++calls === 1 ? 'network' : { status: 200, body: story }));
+  const { screen, server } = await open((request) => (++calls === 1 ? 'network' : serving(request)));
 
   expect(textsOf(screen)).not.toContain('Tohle se už nemění');
   expect(buttonNamed(screen, SHARE)).toBeDefined();
@@ -156,4 +179,18 @@ it('pilulka zpět vede do přihrádky Doklady téže firmy; jen jednou', async (
   await tap(buttonNamed(screen, BACK));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: 'documents' } } }]);
+});
+
+it('zaplacená faktura s přeplatkem a bez odběratele a splatnosti říká jen to, co má', async () => {
+  const { screen } = await open((request) => (request.path === INVOICE_PATH ? { status: 200, body: { ...invoice, buyer: null, due_date: null, billing_state: 'paid', outstanding_hellers: -20000 } } : serving(request)));
+
+  expect(textsOf(screen)).toContain('Zaplaceno');
+  expect(textsOf(screen)).toContain('15 130 Kč · přeplatek 200 Kč');
+});
+
+it('odmítnutí čtení faktury 422 `records_owner_only` řekne větu serveru a PDF i Sdílet zůstávají', async () => {
+  const { screen } = await open((request) => (request.path === INVOICE_PATH ? { status: 422, body: { code: 'records_owner_only', message: 'Finance vidí jen vlastník firmy.' } } : serving(request)));
+
+  expect(textsOf(screen)).toContain('Finance vidí jen vlastník firmy.');
+  expect(buttonNamed(screen, SHARE)).toBeDefined();
 });

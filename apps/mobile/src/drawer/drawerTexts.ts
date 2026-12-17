@@ -217,6 +217,10 @@ export const drawerTexts = {
       back: 'Zpět na doklady',
       loading: 'Načítám příběh dokladu',
       fallbackTitle: 'Doklad',
+      invoice: (number: string) => `Faktura ${number}`,
+      due: (day: string) => `splatnost ${day}`,
+      remaining: (amount: string) => `zbývá ${amount}`,
+      overpaid: (amount: string) => `přeplatek ${amount}`,
       /** Pečeť vystaveného dokladu (návrh 34e, ticket #292). */
       seal: 'Tohle se už nemění',
       story: 'Příběh dokladu',

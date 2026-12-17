@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
@@ -14,6 +15,7 @@ use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteSending;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
 use App\Domain\Assistant\Tools\ProposeCreditNote\InvoiceLines;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ProposeCreditNote\SaidCorrections;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
@@ -236,7 +238,7 @@ it('druhá oprava jiné položky ve druhé zprávě: Bára dostane opravy nahraz
     ($this->issueInvoice)();
     ($this->call)(['corrections' => [CreditNotes::quantity(2, '1')]]);
 
-    [$replaced, $listing] = ($this->call)(['corrections' => [CreditNotes::amount(1, 50000)]], []);
+    [$replaced, $listing] = ($this->call)(['corrections' => [CreditNotes::amount(1, 500)]], []);
 
     expect($replaced[0])->toEndWith(sprintf(ProposeCreditNoteTool::REPLACED, 'položka 2 o 1 h'))
         ->and($listing)->toBe([sprintf(InvoiceLines::LISTING, '2026000001', '', '1. Pokládka podlahy, 1 paušál × 9 930 Kč; 2. Práce, 8 h × 650 Kč', '', sprintf(InvoiceLines::WAITING, 'položka 1 sleva 500 Kč')), false])
@@ -299,7 +301,7 @@ it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty,
     ($this->issueInvoice)();
     ($this->call)(['corrections' => [CreditNotes::quantity(2, '1')]]);
 
-    [$result] = ($this->call)(['corrections' => [CreditNotes::amount(1, 50000), CreditNotes::quantity(2, '1.000')]]);
+    [$result] = ($this->call)(['corrections' => [CreditNotes::amount(1, 500), CreditNotes::quantity(2, '1.000')]]);
 
     expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-1 150 Kč', '').$this->sends, false])
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
@@ -331,3 +333,23 @@ it('bez zakázky i bez zákazníka, nebo se zákazníkem jiné firmy: Bára se d
         ->and(($this->cards)())->toBe([])
         ->and(($this->credits)())->toBe([]);
 })->with(['nikdo' => [false], 'cizí firma' => [true]]);
+
+it('sleva z položky jako číslo, jak zní (#2068): na kartě v haléřích; neplatná částka kartu ani koncept nezaloží', function (mixed $said, ?int $card, ?string $payable, ?string $refusal = null) {
+    ($this->issueInvoice)();
+
+    [$result] = ($this->call)(['corrections' => [['line' => 1, 'quantity' => null, 'amount' => $said]]]);
+    $cards = ($this->cards)();
+
+    expect($result)->toBe($card === null ? [$refusal, true] : [($this->pending)($payable), false])
+        ->and(array_map(fn (array $card) => $card['payload']['command']['input']['corrections'][0]['amount'], $cards))->toBe($card === null ? [] : [$card])
+        ->and(($this->credits)())->toBe($card === null ? [] : [Document::DRAFT]);
+})->with([
+    '500 Kč jako 500' => [500, 50000, '-500 Kč'],
+    '500,50 Kč jako 500.5' => [500.5, 50050, '-500,50 Kč'],
+    // Nulu (schéma už nemá minimum) zastaví obsah dobropisu, ne tiché „bez slevy“.
+    'nula' => [0, null, null, CreditNoteTarget::NOT_PROPOSED.'Oprava musí částku položky snížit.'],
+    'záporná' => [-500, null, null, SaidCorrections::INVALID_AMOUNT],
+    // Text zastaví už kontrola schématu v bráně, i ta je chyba.
+    'text místo čísla' => ['500', null, null, ToolInputStep::INVALID_INPUT.' /corrections/0/amount: The data (string) must match the type: number, null'],
+    'víc než dvě desetinná místa' => [500.555, null, null, SaidCorrections::INVALID_AMOUNT],
+]);

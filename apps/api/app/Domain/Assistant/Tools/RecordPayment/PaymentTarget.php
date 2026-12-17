@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\RecordPayment;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -19,6 +20,7 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\UserContext;
 use Closure;
 
@@ -41,7 +43,11 @@ final class PaymentTarget
 
     public const string DOCUMENT_NUMBER_FIELD = '"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když je víc dokladů k úhradě; jinak null."}';
 
-    public const string AMOUNT_FIELD = '"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}';
+    /** Co je pole `amount`; jednotku doplní {@see MoneyInput::schema()}. TODO(#746): změna textu pro model bez evalu. */
+    private const string AMOUNT_MEANING = 'Zaplacená částka, jak ji řekl řemeslník; null = zaplatil celý zbytek dokladu.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string INVALID_AMOUNT = self::NOT_RECORDED.MoneyInput::INVALID;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
@@ -71,6 +77,12 @@ final class PaymentTarget
     private const string REST = 'Na dokladu zbývá zaplatit %s.';
 
     private const string SETTLED = 'Doklad je uhrazený.';
+
+    /** Pole schématu `amount`, které čte {@see self::said()}: částka, jak zní ({@see MoneyInput}, #2068), nebo `null`. */
+    public static function amountField(): string
+    {
+        return MoneyInput::field('amount', self::AMOUNT_MEANING, nullable: true);
+    }
 
     /**
      * Platba ze zprávy řemeslníka, na kterou tah odpovídá: okamžik i klíč platby jsou z ní.
@@ -107,14 +119,17 @@ final class PaymentTarget
         if (! $document instanceof Document) {
             return $document;
         }
-        $amount = $call->input['amount'] ?? null;
+        $amount = self::amount($call->input);
+        if ($amount instanceof ToolOutcome) {
+            return $amount;
+        }
         try {
-            RecordManualPayment::allocatable($document, is_int($amount) ? $amount : null);
+            RecordManualPayment::allocatable($document, $amount);
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::refusal($rejection));
         }
 
-        return ['document_id' => $document->id, 'amount' => is_int($amount) ? $amount : null, ...$said()];
+        return ['document_id' => $document->id, 'amount' => $amount, ...$said()];
     }
 
     /** Rada modelu k odmítnutí platby. */
@@ -162,6 +177,25 @@ final class PaymentTarget
         return JobDocumentChoice::pick($open, $number) ?? ToolOutcome::error(JobDocumentChoice::named($number)
             ? sprintf(self::UNKNOWN, is_scalar($number) ? (string) $number : '?', $listed)
             : sprintf(self::WHICH, $listed));
+    }
+
+    /**
+     * Haléře zaplacené částky; `null` jen výslovně poslané (celý zbytek dokladu). Co nejde převést, nebo chybí, je rada
+     * modelu, nikdy `null`: to by tiše zapsalo celý zbytek (#2068). Text místo čísla a chybějící pole zastaví už
+     * kontrola schématu v bráně ({@see ToolInputStep}); tady je pojistka pro volání mimo ni.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function amount(array $input): int|null|ToolOutcome
+    {
+        if (! array_key_exists('amount', $input)) {
+            return ToolOutcome::error(self::INVALID_AMOUNT);
+        }
+        if ($input['amount'] === null) {
+            return null;
+        }
+
+        return MoneyInput::minorUnits($input['amount']) ?? ToolOutcome::error(self::INVALID_AMOUNT);
     }
 
     /** Zpráva řemeslníka, na kterou tah odpovídá: platba je z ní, i její čas. */

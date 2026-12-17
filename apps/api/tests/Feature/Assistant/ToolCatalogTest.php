@@ -122,6 +122,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
  * Předávací protokol z věty řemeslníka připraví a upraví `draft_handover_protocol` (#1578), jen v režimu řemeslník.
  * Ukončení dohody bez náhrady navrhuje `end_rule` (#1616), jen v režimu řemeslník; zákazník operaci nemá.
+ * Dvojice jméno a hlas nabídne `offer_assistant_pairs` a zapíše `choose_assistant_pair` (#1649), jen v režimu řemeslník; zákazník nic nevybírá.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -138,6 +139,7 @@ const MODE_TOOLS = [
         'cancel_mistaken_appointment',
         'change_job_status',
         'change_price_list_item_price',
+        'choose_assistant_pair',
         'clarify_cost',
         'close_handoff',
         'create_job',
@@ -160,6 +162,7 @@ const MODE_TOOLS = [
         'list_visits',
         'name_person',
         'offer_appointment',
+        'offer_assistant_pairs',
         'open_person_room',
         'propose_bank_account',
         'propose_billing_details',

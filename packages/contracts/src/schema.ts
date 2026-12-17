@@ -1809,6 +1809,26 @@ export interface components {
             /** @constant */
             status: "answered";
         };
+        /** AssistantPairsBlock */
+        AssistantPairsBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "assistant_pairs";
+            slots: {
+                pairs: {
+                    /** @enum {string} */
+                    key: "bara" | "eva" | "tomas" | "petr";
+                    name: string;
+                    /** @enum {string} */
+                    gender: "female" | "male";
+                    voice: string;
+                    description: string;
+                    sample_url: string | null;
+                }[];
+            };
+        };
         /** BankAccountResource */
         BankAccountResource: {
             number: string;
@@ -1953,7 +1973,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;

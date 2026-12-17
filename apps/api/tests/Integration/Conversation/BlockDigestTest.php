@@ -96,6 +96,12 @@ function blockBriefCases(): array
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['n' => 1, 'day' => 'úterý', 'start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
         ],
         // Týdenní shrnutí: věta, o kom a adresa, aby šlo „to s tím psem“ zapomenout; u dohody věta a pro koho; původ, ID a čas ne.
+        'nabídka dvojic jméno a hlas' => [
+            'assistant_pairs',
+            ['pairs' => [['key' => 'tomas', 'name' => 'Tomáš', 'gender' => 'male', 'voice' => 'mužský hlas', 'description' => 'klidný, hluboký', 'sample_url' => null], ['key' => 'eva', 'name' => 'Eva', 'gender' => 'female', 'voice' => 'ženský hlas', 'description' => 'rázná, rychlá', 'sample_url' => null]]],
+            ['pairs' => ['tomas', 'eva']],
+        ],
+        // Týdenní shrnutí: věta, o kom a adresa, aby šlo „to s tím psem“ zapomenout; u dohody věta
         'co se naučila' => [
             'learned_week',
             ['memories' => [['address' => 'memories/0192f0c1-7a3e-7000-8000-000000000001', 'text' => 'Zvonit dvakrát, mají psa.', 'about' => 'Jana Nováková', 'origin' => 'said', 'remembered_at' => '2026-11-09T09:00:00+01:00']],

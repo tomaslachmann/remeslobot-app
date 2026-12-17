@@ -1,0 +1,22 @@
+# Výběr dvojice jméno a hlas (#1649, UC-2): řemeslník řekne, že chce mužský hlas a jméno Tomáš. Bára zapíše volbu rovnou
+# nástrojem choose_assistant_pair, bez karty. Evaly se teď nespouštějí (#746).
+id: tradesman-assistant-pair-choose
+kind: turn
+description: Řemeslník si z nabídky vybere dvojici Tomáš; parťák ji zapíše rovnou a potvrdí nové jméno.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Chci Tomáše.
+trajectory:
+  calls:
+    - {tool: choose_assistant_pair}
+  max_calls: 3
+outcome:
+  database:
+    - {table: companies, where: {assistant_voice: tomas, assistant_name: Tomáš, assistant_gender: male}, count: 1}
+    - {table: proposals, where: {status: pending}, count: 0}
+  judge:
+    - Asistent potvrdil, že se teď jmenuje Tomáš, jednou krátkou větou a v mužském rodě.
+    - Asistent nezmínil karty ani schvalování a nezačal se ptát na potvrzení.

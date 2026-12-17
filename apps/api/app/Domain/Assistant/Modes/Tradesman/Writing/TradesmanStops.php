@@ -10,6 +10,8 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -33,7 +35,7 @@ use App\Domain\Rooms\RoomTimeline;
  *   ({@see QuietHours::heldUntil()}, {@see InitiatedLimit::sentOn()}); tady se jen odmítne dřív, ať model ví proč;
  * - představení při prvním kontaktu: model dostane tutéž větu jako Hlídač ({@see OpeningBrief::ofRoom()}) jednou za tah
  *   a zákazníka a zprávu přepíše;
- * - nejvýš jedna zpráva témuž zákazníkovi za tah.
+ * - nejvýš jedna zpráva témuž zákazníkovi za tah, odeslaná i ke schválení.
  *
  * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
  */
@@ -106,13 +108,19 @@ final readonly class TradesmanStops
         return $text;
     }
 
-    /** Přijaly už odchozí zprávy do místnosti `$room` zprávu z jiného volání `write_customer` tohoto tahu? Karty se nepočítají. */
+    /**
+     * Přijaly už odchozí zprávy do místnosti `$room` zprávu z jiného volání `write_customer` tohoto tahu, nebo z něj
+     * vznikla karta se zprávou do ní (#2072)? Karta se zněním z jiného nástroje (`draft_customer_message`) se nepočítá.
+     */
     public function handedTo(ToolRun $run, string $room): bool
     {
         $earlier = $this->earlierKeys($run);
+        $rooms = RoomRedirect::merged($room);
 
-        return $earlier !== [] && RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->whereIn('idempotency_key', $earlier)
-            ->where('direction', MessageDirection::Outbound)->exists();
+        return $earlier !== [] && (
+            RoomMessage::query()->whereIn('room_id', $rooms)->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->exists()
+            || Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->exists()
+        );
     }
 
     /** @return list<string> klíče ostatních volání `write_customer` tohoto tahu */

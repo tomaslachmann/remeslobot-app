@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\CustomerReply\Contents;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Support\Registry\Named;
 use Carbon\CarbonImmutable;
 
@@ -12,7 +13,7 @@ use Carbon\CarbonImmutable;
  * Obsah odpovědi na kartě `customer_reply` (#227): co odpověď nese a co se s ním děje při ověření karty, při
  * schválení a po odeslání. Druh je v obsahu návrhu (`content`), takže ho kryje otisk; příkaz
  * ({@see CustomerReplyCommand}) obsah jen najde v registru a nevětví se. Druh neurčuje původ zprávy:
- * původ dál rozhoduje tah návrhu.
+ * původ dál rozhoduje tah návrhu; jen řekne, jestli je text řemeslníkův ({@see writtenByTradesman()}).
  */
 interface ReplyContent extends Named
 {
@@ -42,4 +43,11 @@ interface ReplyContent extends Named
      * @return array{key: string, valid_until: CarbonImmutable|null}
      */
     public function delivery(ApprovedCommand $command, array $reply): array;
+
+    /**
+     * Je schválený text zprávou řemeslníka (jeho jméno, bez oznámení AI, #1211), když zpráva jde s původem `$origin`?
+     * Napsaná odpověď a šablona se řídí původem ({@see MessageOrigin::writtenByTradesman()}); vlastní text Báry je vždy
+     * její, i na pokyn řemeslníka (#2072).
+     */
+    public function writtenByTradesman(MessageOrigin $origin): bool;
 }

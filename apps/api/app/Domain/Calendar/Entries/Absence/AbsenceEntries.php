@@ -3,6 +3,7 @@
 namespace App\Domain\Calendar\Entries\Absence;
 
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
 use App\Domain\Company\Company;
@@ -24,6 +25,12 @@ final readonly class AbsenceEntries implements CalendarEntryKind
     public function name(): string
     {
         return 'absence';
+    }
+
+    /** Zrušená nepřítomnost je podnět: řemeslník je zpátky dřív, nebo ji mění (#1610). */
+    public function cancellationWakesAssistant(): bool
+    {
+        return true;
     }
 
     public function entries(string $membershipId, TimeRange $range, Timezone $timezone): array
@@ -60,6 +67,58 @@ final readonly class AbsenceEntries implements CalendarEntryKind
     public function notEndedBy(string $membershipId, LocalDate $day): Collection
     {
         return $this->active($membershipId)->whereRaw("during && daterange(?::date, null, '[)')", [(string) $day])->get();
+    }
+
+    /**
+     * Kdo z členů je pryč dnes (`returns_today: false`), nebo se dnes vrátil (`returns_today: true`), pro složku myšlení
+     * (#1610). Den návratu je konec řetězu překrývajících se a navazujících nepřítomností ({@see Absence::returnFrom()}),
+     * `first_day` první nepřítomnost řetězu, která dne dosahuje. Ukončená nepřítomnost nikoho nevrací ani nedrží.
+     *
+     * @return list<array{first_day: string, return_date: string, returns_today: bool}>
+     */
+    public function around(LocalDate $today): array
+    {
+        $yesterday = $today->previous();
+        $found = [];
+        foreach ($this->activeFrom($yesterday)->groupBy('membership_id') as $rows) {
+            $days = array_values($rows->map(fn (MemberAbsence $row) => $row->absence())->all());
+            $stays = Absence::returnFrom($days, $today) !== null;
+            $day = $stays ? $today : $yesterday;
+            $first = $rows->first(fn (MemberAbsence $row) => $row->absence()->includes($day));
+            $return = Absence::returnFrom($days, $day);
+            if ($first !== null && $return !== null && ($stays || $return->compare($today) === 0)) {
+                $found[] = ['first_day' => $first->first_day, 'return_date' => (string) $return, 'returns_today' => ! $stays];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Je den návratu téhle nepřítomnosti opravdu návrat? Ne, když byla ukončena, nebo když člen ten den pořád drží
+     * jiná (navazující) nepřítomnost: skutečný návrat je pak až konec té druhé (#1610).
+     */
+    public function returnsOnItsDay(string $absenceId): bool
+    {
+        $absence = MemberAbsence::query()->whereKey($absenceId)->first();
+        if ($absence === null || $absence->state !== MemberAbsence::ACTIVE) {
+            return false;
+        }
+        $return = LocalDate::fromString($absence->return_date);
+
+        // Dvě nepřítomnosti téhož člena se stejným návratem dají jeden podnět: ten s nejmenším ID.
+        return ! $this->active($absence->membership_id)->get()->contains(fn (MemberAbsence $row) => $row->absence()->includes($return)
+            || ($row->id !== $absence->id && $row->return_date === $absence->return_date && $row->id < $absence->id));
+    }
+
+    /**
+     * Trvající nepřítomnosti všech členů firmy, které zasahují do dne `$day` nebo po něm.
+     *
+     * @return Collection<int, MemberAbsence>
+     */
+    private function activeFrom(LocalDate $day): Collection
+    {
+        return MemberAbsence::query()->where('state', MemberAbsence::ACTIVE)->whereRaw("during && daterange(?::date, null, '[)')", [(string) $day])->orderByRaw('lower(during)')->get();
     }
 
     /** @return Builder<MemberAbsence> */

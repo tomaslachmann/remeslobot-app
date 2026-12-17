@@ -19,3 +19,16 @@ it.each(orbStateNames)('čtečka přečte Báru ve stavu %s jednou, koule uvnit�
 
   expect(readableOf(presence).map((node) => node.props.accessibilityLabel)).toEqual([`Bára, ${orbStates[state].word}`]);
 });
+
+it('Bára, která mlčí, může místo slova stavu říct podtitul; čtečka přečte i ten', async () => {
+  const presence = await renderNative(<BaraPresence state="silent" restingWord="jsi pryč do pátku" />);
+
+  expect(textsOf(presence)).toEqual(['Bára', 'jsi pryč do pátku']);
+  expect(readableOf(presence).map((node) => node.props.accessibilityLabel)).toEqual(['Bára, jsi pryč do pátku']);
+});
+
+it('když Bára mluví, podtitul ustoupí: stav má vždy své slovo', async () => {
+  const presence = await renderNative(<BaraPresence state="speaking" restingWord="jsi pryč do pátku" />);
+
+  expect(textsOf(presence)).toEqual(['Bára', orbStates.speaking.word]);
+});

@@ -7,7 +7,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 
 /**
- * Persona firmy s oslovením z případu `change_sentence`; v aplikaci volba zatím není (TODO(#303)).
+ * Persona firmy s oslovením z případu `change_sentence`; aplikace ho čte z členství, případ ho pro vyhodnocení věty určí napevno (#1646).
  */
 final readonly class FixedAddressPersonas implements AssistantPersonas
 {

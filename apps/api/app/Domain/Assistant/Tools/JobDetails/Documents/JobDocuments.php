@@ -9,6 +9,7 @@ use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -23,7 +24,8 @@ use LogicException;
  * Bára zákazníkovi o penězích řekne, jde dál jen přes tvrzení `invoice`. Které doklady (a jen zákazníka místnosti)
  * vybírá volající. Volá se v kontextu firmy dokladů.
  *
- * TODO(#850): sjednotit převod obsahu dokladu (totals, payable, lines) s `CreditNotesRecordKind::read()` po sloučení #2092.
+ * TODO(#292): sjednotit převod obsahu dokladu (totals, payable, lines) s `CreditNotesRecordKind::read()` v Šuplíku, jehož
+ * položky dnes nesou sazbu DPH místo ceny celé položky (review #2099 L4).
  */
 final class JobDocuments
 {
@@ -78,9 +80,10 @@ final class JobDocuments
     }
 
     /**
-     * Položky vystaveného dokladu v pořadí, jediný převod pro výstup nástrojů i tvrzení `invoice_lines`: název, množství
+     * Položky vystaveného dokladu v pořadí, jediný převod pro výstup nástrojů Báry i tvrzení `invoice_lines`: název
+     * (jeden odstavec jako na tištěném dokladu, konce řádků z diktátu jsou mezery, review #2099 L1), množství
      * (desetinný řetězec sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní
-     * u plátce, takže položky dají dohromady částku dokladu). Částky ve tvaru k vyslovení, nic se nepočítá.
+     * u plátce, takže položky dají dohromady částku dokladu před zaokrouhlením hotovosti). Částky ve tvaru k vyslovení, nic se nepočítá.
      *
      * @return list<array{name: string, quantity: string, unit: string, unit_price: string, total: string}>
      */
@@ -92,7 +95,7 @@ final class JobDocuments
             $total = data_get($document->totals, "lines.{$index}.total");
 
             return [
-                'name' => $line->name,
+                'name' => Str::squish($line->name),
                 'quantity' => $line->quantity,
                 'unit' => $line->unit,
                 'unit_price' => SpokenAmount::of($line->unit_price, $currency),

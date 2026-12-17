@@ -12,9 +12,11 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InInvoiceFactsArea;
 use App\Domain\Units\Quantity\Quantity;
 use App\Domain\Units\Unit;
+use Illuminate\Support\Arr;
 
 /**
  * Tvrzení `invoice_lines` (#635): Bára zákazníkovi řekne položky jeho vystavené faktury. Zakladatel 17. 12. 2026
@@ -23,7 +25,12 @@ use App\Domain\Units\Unit;
  * položky, a dá id faktury; název, množství s jednotkou a cenu položky doplní kód z dokladu ({@see JobDocuments::lines()},
  * týž převod jako výstup nástrojů). Oporu dá právě to, co ji dá tvrzení `invoice` ({@see InvoiceClaim::support()}):
  * vystavená faktura zákazníka místnosti s vlastní úhradou; cizí doklad, dobropis ani koncept ne. Opora nese položky,
- * takže kontrola odpovědi zmínku o nich nezadrží.
+ * takže kontrola odpovědi zmínku o nich nezadrží; nese ale jen to, co fráze říká (název, množství, jednotka, cena celé
+ * položky, zaokrouhlení), ne jednotkovou cenu: ta je u plátce s cenou bez DPH bez daně a kontrola by pustila volnou
+ * větu „600 Kč za m²“, ze které si zákazník spočítá jinou částku (review #2099 S2).
+ *
+ * U hotovosti je částka faktury zaokrouhlená (tvrzení `invoice` říká částku k úhradě), takže za celým seznamem položek
+ * zazní i zaokrouhlení ze snímku součtů, když není nulové: položky pak dají dohromady částku faktury (review #2099 S1).
  *
  * Patří do úzké oblasti faktur ({@see InInvoiceFactsArea}) se stejnou třídou rizika jako `invoice`: je to totéž sdělení
  * o faktuře (rozhodnutí výše). Známé je, když zákazník fakturu dostal ({@see InvoiceClaim::received()}): doklad je
@@ -37,6 +44,9 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
     public const int MAX_SPOKEN = 8;
 
     public const string MORE = ', další položky najdete na faktuře';
+
+    /** Před zaokrouhlením hotovosti ze snímku součtů, třeba „, zaokrouhlení -0,45 Kč“. */
+    public const string ROUNDING = ', zaokrouhlení ';
 
     public function __construct(private InvoiceClaim $invoice) {}
 
@@ -66,8 +76,15 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
         }
 
         $payment = IssuedPayment::of($document);
+        $lines = JobDocuments::lines($document, $payment->currency);
+        $rounding = self::rounding($document, $lines, $payment->currency);
 
-        return ['id' => $document->id, 'number' => $payment->documentNumber, 'lines' => JobDocuments::lines($document, $payment->currency)];
+        return [
+            'id' => $document->id,
+            'number' => $payment->documentNumber,
+            'lines' => array_map(fn (array $line): array => Arr::except($line, ['unit_price']), $lines),
+            ...($rounding === null ? [] : ['cash_rounding' => $rounding]),
+        ];
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string
@@ -76,13 +93,18 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
         if ($document === null) {
             return null;
         }
-        $lines = JobDocuments::lines($document, IssuedPayment::of($document)->currency);
+        $currency = IssuedPayment::of($document)->currency;
+        $lines = JobDocuments::lines($document, $currency);
+        $rounding = self::rounding($document, $lines, $currency);
+        // TODO(#292): zápis „množství jednotka“ sdílet s `PortalQuote::line()` (portál nabídky, cizí modul, review #2099 L2).
         $spoken = array_map(
             fn (array $line): string => $line['name'].' ('.Quantity::fromDecimal($line['quantity'])->spoken().' '.Unit::from($line['unit'])->label().', '.$line['total'].')',
             array_slice($lines, 0, self::MAX_SPOKEN),
         );
 
-        return implode(', ', $spoken).(count($lines) > self::MAX_SPOKEN ? self::MORE : '');
+        return implode(', ', $spoken)
+            .(count($lines) > self::MAX_SPOKEN ? self::MORE : '')
+            .($rounding === null ? '' : self::ROUNDING.$rounding);
     }
 
     /** Zákazník fakturu dostal: položky dokladu se pak nemění. */
@@ -105,6 +127,19 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
     public function endsTurnWithoutSupport(): bool
     {
         return false;
+    }
+
+    /**
+     * Zaokrouhlení hotovosti ze snímku součtů ve tvaru k vyslovení, když není nulové a zazní všechny položky (jen pak
+     * dají dohromady částku faktury); jinak `null`.
+     *
+     * @param  list<array<string, string>>  $lines
+     */
+    private static function rounding(Document $document, array $lines, string $currency): ?string
+    {
+        $rounding = $document->totals['cash_rounding'] ?? 0;
+
+        return is_int($rounding) && $rounding !== 0 && count($lines) <= self::MAX_SPOKEN ? SpokenAmount::of($rounding, $currency) : null;
     }
 
     /**

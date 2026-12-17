@@ -89,7 +89,7 @@ uses(CleanDatabase::class);
 
 const INVOICE_CLAIM_PHRASE = '15 130 Kč, splatná 19. listopadu';
 
-const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce a splatnosti vystavené faktury jednej sama a dej vědět.';
+const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět.';
 
 // Review #1933 L2: řemeslník z oznámení ví, co přesně odešlo.
 const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Faktura je na 15 130 Kč, splatná 19. listopadu.“';
@@ -224,7 +224,7 @@ it('řemeslník dohodu o faktuře řekne větou: karta s větou dohody, po schv�
         ->and($bodies)->toHaveCount(1)->and($bodies[0])->toEndWith($body);
 })->with([
     'bez dohody: udělej a řekni' => [false, AutonomyKind::DO_AND_TELL, INVOICE_CLAIM_AGREEMENT, 'Faktura je na '.INVOICE_CLAIM_PHRASE.'.'],
-    'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce a splatnosti vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
+    'výchozí dohoda: zeptej se' => [true, AutonomyKind::ASK, 'Ve věcech o částce, splatnosti a položkách vystavené faktury se nejdřív zeptej.', ReplyTurns::PENDING_TEXT],
 ]);
 
 // Zpráva s fakturou jde skutečnou odchozí frontou: odejde až po okně na vrácení, proto hodiny PHP i databáze (#756 A5).

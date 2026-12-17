@@ -12,6 +12,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -22,6 +23,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
+use Tests\Support\Documents\GoldenTotals;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -34,11 +36,13 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „co je na faktuře?“, bez dohod | karta; po schválení věta s položkami z dokladu, opora kontroly nese položky |
+ * | „co je na faktuře?“, bez dohod | karta; po schválení věta s položkami z dokladu, opora kontroly nese položky bez jednotkové ceny |
+ * | plátce s cenou bez DPH v hotovosti | ceny položek s DPH a zaokrouhlení: dají dohromady částku z `invoice`; jednotková cena v opoře není |
+ * | název položky s koncem řádku | jeden odstavec jako na tištěném dokladu |
  * | položky i částka v jedné odpovědi (`invoice_lines` + `invoice`) | obě fráze z dokladu |
- * | víc než 8 položek | prvních 8 a „, další položky najdete na faktuře“ |
+ * | víc než 8 položek | prvních 8 a „, další položky najdete na faktuře“, bez zaokrouhlení hotovosti |
  * | faktura, kterou zákazník dostal, i po části úhrady | známý údaj: odejde rovnou (položky se platbami nemění) |
- * | cizí doklad (jiný zákazník, jiná firma), dobropis | nic: rada zjistit doklady nástrojem |
+ * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept | nic: rada zjistit doklady nástrojem |
  */
 
 uses(CleanDatabase::class);
@@ -94,8 +98,8 @@ it('položky faktury skládá kód z dokladu: opora kontroly nese položky, po s
 
     expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe([
         'kind' => InvoiceLinesClaim::NAME, 'id' => $id, 'number' => '2026000001', 'lines' => [
-            ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'total' => '9 930 Kč'],
-            ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'total' => '5 200 Kč'],
+            ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'total' => '9 930 Kč'],
+            ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'total' => '5 200 Kč'],
         ], 'phrase' => INVOICE_LINES_PHRASE,
     ])->and($bodies)->toHaveCount(2)
         ->and($bodies[0])->toEndWith(ReplyTurns::PENDING_TEXT)
@@ -111,13 +115,40 @@ it('položky i částka v jedné odpovědi: obě fráze z dokladu', function () 
     expect(($this->bodies)($room)[1])->toBe('Faktura je na 15 130 Kč, splatná 19. listopadu. Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
 });
 
-it('dlouhá faktura: ve zprávě prvních 8 položek a dovětek, že další jsou na faktuře', function () {
-    $lines = array_map(fn (int $n) => ['description' => "Položka {$n}", 'quantity' => '2.500', 'unit' => 'square_metre', 'unit_price' => 10000, 'vat_mode' => 'non_payer', 'vat_code' => null], range(1, 9));
-    $id = ($this->invoice)([...CreditNotes::INVOICE, 'lines' => $lines]);
+it('plátce s cenou bez DPH v hotovosti: položky s DPH a zaokrouhlení dají částku faktury, jednotková cena bez DPH v opoře není', function () {
+    CompanyActions::run($this->scene->company, new RunStatement("update companies set dic = 'CZ12345678', vat_payer = true where id = ?", [$this->scene->company->id]));
+    // Pět položek ve dvou sazbách (DPH rozdělené po položkách), celkem 8 423,45 Kč, v hotovosti k úhradě 8 423 Kč.
+    $id = ($this->invoice)([...GoldenTotals::all()['payer-net-split']['input'], 'payment_method' => 'cash']);
+
+    [$model, $room] = ($this->ask)('Faktura je na {claim:1}. Na faktuře je: {claim:2}.', [['kind' => InvoiceClaim::NAME, 'id' => $id], ['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    ($this->approve)();
+    $support = ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1];
+
+    expect(($this->bodies)($room)[1])->toBe('Faktura je na 8 423 Kč, splatná 19. listopadu. Na faktuře je: Pokládka vinylu (12,5 m², 3 766,12 Kč), '
+        .'Broušení parket (18 m², 3 026,01 Kč), Lišty (15 m, 767,75 Kč), Lak na parkety (8 l, 807,30 Kč), Doprava (2,5 km, 56,27 Kč), zaokrouhlení -0,45 Kč.')
+        ->and($support['cash_rounding'])->toBe('-0,45 Kč')
+        // „Pokládka je za 249 Kč za m²“ volným textem by kontrola neměla čím podepřít: jednotková cena bez DPH v opoře není.
+        ->and(json_encode($support, JSON_UNESCAPED_UNICODE))->not->toContain('249 Kč')
+        ->and(array_keys($support['lines'][0]))->toBe(['name', 'quantity', 'unit', 'total']);
+});
+
+it('název položky s koncem řádku je ve zprávě jeden odstavec jako na tištěném dokladu', function () {
+    $id = ($this->invoice)([...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'description' => "Pokládka podlahy\nvčetně lišt"]]]);
 
     [, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
     ($this->approve)();
-    $spoken = implode(', ', array_map(fn (int $n) => "Položka {$n} (2,5 m², 250 Kč)", range(1, 8)));
+
+    expect(($this->bodies)($room)[1])->toBe('Na faktuře je: Pokládka podlahy včetně lišt (1 paušál, 9 930 Kč).');
+});
+
+it('dlouhá faktura: ve zprávě prvních 8 položek a dovětek, že další jsou na faktuře, zaokrouhlení hotovosti už ne', function () {
+    // Devět položek po 250,25 Kč v hotovosti: celkem 2 252,25 Kč, zaokrouhlení -0,25 Kč by bez všech položek nic nedoplnilo.
+    $lines = array_map(fn (int $n) => ['description' => "Položka {$n}", 'quantity' => '2.500', 'unit' => 'square_metre', 'unit_price' => 10010, 'vat_mode' => 'non_payer', 'vat_code' => null], range(1, 9));
+    $id = ($this->invoice)([...CreditNotes::INVOICE, 'payment_method' => 'cash', 'lines' => $lines]);
+
+    [, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]]);
+    ($this->approve)();
+    $spoken = implode(', ', array_map(fn (int $n) => "Položka {$n} (2,5 m², 250,25 Kč)", range(1, 8)));
 
     expect(($this->bodies)($room)[1])->toBe("Na faktuře je: {$spoken}, další položky najdete na faktuře.");
 });
@@ -136,7 +167,7 @@ it('faktura, kterou zákazník dostal, je známá i po části úhrady: položky
         ->and(($this->bodies)($room))->toContain('Na faktuře je: '.INVOICE_LINES_PHRASE.'.');
 });
 
-it('cizí doklad ani dobropis oporu nedají: rada zjistit doklady, o položkách nic neodejde', function (string $id) {
+it('cizí doklad, dobropis ani koncept oporu nedají: rada zjistit doklady, o položkách nic neodejde', function (string $id) {
     [$model, $room] = ($this->ask)('Na faktuře je: {claim:1}.', [['kind' => InvoiceLinesClaim::NAME, 'id' => $id]], ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
 
     expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN)
@@ -151,5 +182,11 @@ it('cizí doklad ani dobropis oporu nedají: rada zjistit doklady, o položkách
         BlindFake::knows($credit->data['document_id'], 'dobropis z přípravy testu');
 
         return $credit->data['document_id'];
+    }],
+    'koncept faktury zákazníka' => [function () {
+        $draft = DocumentDrafts::create($this->scene->company, job: $this->scene->jobId);
+        BlindFake::knows($draft, 'koncept z přípravy testu');
+
+        return $draft;
     }],
 ]);

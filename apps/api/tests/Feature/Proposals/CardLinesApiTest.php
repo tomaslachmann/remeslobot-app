@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
+use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
+use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -97,6 +99,23 @@ it('přepsaná cena: položka upravená, verze posunutá, nová karta s přepoč
     $open = CompanyContext::run($this->company->id, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'))['open_proposals'] ?? [];
     expect(array_column($open, 'id'))->toBe([$new])
         ->and([$open[0]['payload']['command']['input']['payable'], $open[0]['payload']['command']['input']['preview']['lines'][0]['unit_price']])->toBe([300000, 150000]);
+});
+
+it('táž položka z karty v haléřích (API mobilu) a od modelu jako číslo, jak zní, dá stejný koncept i částku', function () {
+    $old = ($this->card)();
+    cardLinesRequest($this, $old, DocumentDrafts::load($this->company, $this->draft)->version, ($this->lines)(150050))->assertOk();
+
+    [$fromCard, $fromModel] = CompanyContext::run($this->company->id, function (): array {
+        $prices = CompanyPrices::current([]);
+        $said = SaidInvoiceLines::from([['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 1500.5, 'price_list_item_id' => null, 'vat_code' => null]]);
+
+        return array_map(fn (array $lines) => DraftLines::priced($lines, $prices, $prices->taxableDate, PaymentMethod::Cash), [DraftLines::of(DocumentDrafts::load($this->company, $this->draft)), $said]);
+    });
+
+    expect($fromModel->lines)->toEqual($fromCard->lines)
+        ->and($fromModel->content())->toEqual($fromCard->content())
+        ->and($fromModel->totals->toArray())->toBe($fromCard->totals->toArray())
+        ->and($fromCard->totals->toArray()['payable'])->toBe(300100);
 });
 
 it('opakovaný požadavek se stejným klíčem vrátí tentýž výsledek a třetí kartu nezaloží', function () {

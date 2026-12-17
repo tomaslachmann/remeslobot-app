@@ -183,16 +183,16 @@ final readonly class TradesmanWriting implements CustomerWriting
         return $code === null ? null : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
     }
 
-    /**
-     * Jeho zprávy z tohoto tahu, na které volání odkázalo, s příjemcem zprávy ({@see TradesmanSaid}); z kontejneru až při
-     * volání jako pravidla výš.
-     */
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */
     public function openingInContext(): bool
     {
         return false;
     }
 
+    /**
+     * Jeho zprávy z tohoto tahu, na které volání odkázalo, s příjemcem zprávy ({@see TradesmanSaid}); z kontejneru až při
+     * volání jako pravidla výš.
+     */
     public function facts(ToolCall $call, ToolRun $run, array $target): array|string
     {
         $ids = $call->input[self::MESSAGE_IDS] ?? [];

@@ -9,7 +9,6 @@ use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
-use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
@@ -20,23 +19,21 @@ use InvalidArgumentException;
 use ValueError;
 
 /**
- * Součty verze nabídky po slevě (#64): jediné místo, kde se sleva z nabídky počítá. Budoucí příkaz slevy musí
- * počítat touto metodou, aby řemeslník zapsal přesně částku, kterou viděl ve volbě.
+ * Součty a obsah verze nabídky po slevě (#64, #1537): jediné místo, kde se sleva z nabídky počítá. Volby na kartě
+ * slevy ({@see self::of()}) i nová verze se slevou ({@see self::content()}) vycházejí z týchž položek, takže řemeslník
+ * zapíše přesně částku, kterou viděl ve volbě.
  *
- * Sleva zmenší částku každé položky (half-up v haléřích) a položka zůstane ve své sazbě DPH; rekapitulaci, DPH
- * i zaokrouhlení hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi
- * jeho kontrolami a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže
- * nulová sleva dá přesně součty, které zákazník dostal.
- *
- * Nová verze se slevou (#1537, zakladatel 25. 11. 2026: „Nová verze a karta (Doporučeno)“) nese položky verze beze změny
- * a slevu jako zápornou položku „Sleva 10 %“ za každou skupinu rekapitulace ({@see self::content()}). DPH se počítá ze
- * součtu skupiny ({@see DocumentTotals}), takže záporná položka ve výši slevy skupiny dá přesně součty {@see self::of()}.
+ * Sleva sníží cenu za jednotku každé položky (half-up v haléřích); položky, množství a sazby zůstanou, záporná položka
+ * slevy není (zakladatel 17. 12. 2026: „Snížit ceny položek (Doporučeno)“). Rozdíl proti slevě z částky každé položky,
+ * který vznikne zaokrouhlením ceny za jednotku, nese v každé skupině rekapitulace (režim a kód sazby) první položka,
+ * u které to jde na haléř přesně ({@see self::carrying()}); když to nejde u žádné (každá má množství, jehož násobkem
+ * rozdíl není), rozdíl zůstane a sleva se od přesného procenta liší o ty haléře. Rekapitulaci, DPH i zaokrouhlení
+ * hotovosti udělá {@see DocumentTotals}. Položky převádí {@see QuoteLine::forTotals()} se všemi jeho kontrolami
+ * a sazby jsou ze snímku verze (`quote_lines.vat_rate_bp`), ne z dnešní tabulky sazeb, takže nulová sleva dá přesně
+ * součty, které zákazník dostal.
  */
 final class DiscountedTotals
 {
-    /** Původ záporné položky slevy: slevu zvolil řemeslník, je to jeho řečená cena. */
-    private const string DISCOUNT_ORIGIN = 'said';
-
     /**
      * @param  int  $discountBp  sleva v setinách procenta, 0 až 10000
      *
@@ -51,7 +48,7 @@ final class DiscountedTotals
         try {
             $date = LocalDate::fromString($revision->taxable_date);
             $payment = PaymentMethod::from($revision->payment_method);
-            $lines = array_map(fn (array $row): LineItem => self::discounted(self::line($row)->forTotals(), $discountBp), $rows);
+            $lines = array_map(fn (QuoteLine $line): LineItem => $line->forTotals(), self::discounted($rows, $discountBp));
         } catch (InvalidArgumentException|ValueError) {
             throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');
         }
@@ -60,10 +57,9 @@ final class DiscountedTotals
     }
 
     /**
-     * Obsah nové verze se slevou `$discountBp` z verze `$revision`: její položky ve stejném pořadí a za každou skupinu
-     * rekapitulace (režim a kód sazby) záporná položka paušálem ve výši slevy té skupiny, tedy rozdílu součtů položek
-     * po slevě ({@see self::discounted()}) a před ní; skupina se slevou nula položku nedostane. Den plnění, platnost,
-     * základ ceny a způsob platby zůstávají z verze, aby sazby a zaokrouhlení vyšly stejně jako ve volbě.
+     * Obsah nové verze se slevou `$discountBp` z verze `$revision`: tytéž položky ve stejném pořadí se sníženou cenou za
+     * jednotku. Den plnění, platnost, základ ceny a způsob platby zůstávají z verze, aby sazby a zaokrouhlení vyšly
+     * stejně jako ve volbě.
      *
      * @param  int  $discountBp  sleva v setinách procenta, 1 až 10000
      *
@@ -74,23 +70,8 @@ final class DiscountedTotals
         if ($discountBp < 1 || $discountBp > PriceBasis::WHOLE_BP) {
             throw new Rejection('invalid_discount', 'Sleva do nabídky je od 1 do 10000 setin procenta.');
         }
-        $lines = [];
-        $groups = [];
         try {
-            foreach ($revision->lines() as $row) {
-                $line = self::line($row, ($row['vat_estimated'] ?? false) === true);
-                $item = $line->forTotals();
-                $key = "{$item->vatMode}|{$item->vatCode}";
-                $groups[$key] ??= ['mode' => $item->vatMode, 'code' => $item->vatCode, 'amount' => 0];
-                $groups[$key]['amount'] = ExactAmount::sum([$groups[$key]['amount'], self::discounted($item, $discountBp)->amount(), -$item->amount()]);
-                $lines[] = $line;
-            }
-            $name = 'Sleva '.SpokenPercent::of($discountBp);
-            foreach ($groups as $group) {
-                if ($group['amount'] !== 0) {
-                    $lines[] = new QuoteLine($name, '1', Unit::LumpSum, $group['amount'], $group['mode'], $group['code'], self::DISCOUNT_ORIGIN);
-                }
-            }
+            $lines = self::discounted($revision->lines(), $discountBp);
             $payment = PaymentMethod::from($revision->payment_method);
         } catch (InvalidArgumentException|ValueError) {
             throw new Rejection('invalid_quote_revision', 'Verzi nabídky nejde přečíst pro výpočet.');
@@ -99,10 +80,75 @@ final class DiscountedTotals
         return new QuoteContent($lines, $revision->price_basis, $revision->taxable_date, $revision->valid_until, $payment);
     }
 
-    /** @throws Rejection */
-    private static function discounted(LineItem $line, int $discountBp): LineItem
+    /**
+     * Položky `$rows` se sníženou cenou za jednotku a s rozdílem zaokrouhlení na jedné položce každé skupiny.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<QuoteLine>
+     *
+     * @throws Rejection|InvalidArgumentException|ValueError
+     */
+    private static function discounted(array $rows, int $discountBp): array
     {
-        return new LineItem('1', ExactAmount::mulDiv($line->amount(), PriceBasis::WHOLE_BP - $discountBp, PriceBasis::WHOLE_BP), $line->vatMode, $line->vatCode);
+        $lines = [];
+        $groups = [];
+        foreach ($rows as $index => $row) {
+            $line = self::line($row);
+            $item = $line->forTotals();
+            $lines[$index] = self::priced($line, self::lowered($line->unitPrice, $discountBp));
+            $key = "{$item->vatMode}|{$item->vatCode}";
+            $groups[$key]['lines'][] = $index;
+            $groups[$key]['residue'] = ExactAmount::sum([$groups[$key]['residue'] ?? 0, self::lowered($item->amount(), $discountBp), -$lines[$index]->forTotals()->amount()]);
+        }
+        foreach ($groups as $group) {
+            foreach ($group['residue'] === 0 ? [] : $group['lines'] as $index) {
+                $carried = self::carrying($lines[$index], $group['residue']);
+                if ($carried !== null) {
+                    $lines[$index] = $carried;
+                    break;
+                }
+            }
+        }
+
+        return array_values($lines);
+    }
+
+    /**
+     * Položka `$line` s cenou za jednotku, při které je její částka přesně o `$residue` vyšší, nebo `null`, když taková
+     * cena není (množství, jehož násobkem rozdíl není) nebo by byla záporná.
+     *
+     * @throws Rejection
+     */
+    private static function carrying(QuoteLine $line, int $residue): ?QuoteLine
+    {
+        $target = ExactAmount::sum([$line->forTotals()->amount(), $residue]);
+        /** @var numeric-string $quantity tvar ověřil `forTotals()` */
+        $quantity = $line->quantity;
+        $thousandths = (int) bcmul($quantity, '1000', 0);
+        if ($thousandths <= 0) {
+            return null;
+        }
+        $price = ExactAmount::mulDiv($target, 1000, $thousandths);
+        foreach ([$price, $price - 1, $price + 1] as $candidate) {
+            $carried = self::priced($line, $candidate);
+            if ($candidate >= 0 && $carried->forTotals()->amount() === $target) {
+                return $carried;
+            }
+        }
+
+        return null;
+    }
+
+    /** @throws Rejection */
+    private static function lowered(int $amount, int $discountBp): int
+    {
+        return ExactAmount::mulDiv($amount, PriceBasis::WHOLE_BP - $discountBp, PriceBasis::WHOLE_BP);
+    }
+
+    /** Položka `$line` s cenou za jednotku `$unitPrice`, jinak beze změny. */
+    private static function priced(QuoteLine $line, int $unitPrice): QuoteLine
+    {
+        return new QuoteLine($line->name, $line->quantity, $line->unit, $unitPrice, $line->vatMode, $line->vatCode, $line->origin, $line->priceListItemId, $line->vatEstimated);
     }
 
     /**
@@ -112,12 +158,12 @@ final class DiscountedTotals
      *
      * @throws InvalidArgumentException|ValueError
      */
-    private static function line(array $row, bool $vatEstimated = false): QuoteLine
+    private static function line(array $row): QuoteLine
     {
         $vatCode = $row['vat_code'] ?? null;
         $item = $row['price_list_item_id'] ?? null;
 
-        return new QuoteLine(self::text($row, 'name'), self::text($row, 'quantity'), Unit::from(self::text($row, 'unit')), self::number($row, 'unit_price'), self::text($row, 'vat_mode'), is_string($vatCode) ? $vatCode : null, self::text($row, 'origin'), is_string($item) ? $item : null, $vatEstimated);
+        return new QuoteLine(self::text($row, 'name'), self::text($row, 'quantity'), Unit::from(self::text($row, 'unit')), self::number($row, 'unit_price'), self::text($row, 'vat_mode'), is_string($vatCode) ? $vatCode : null, self::text($row, 'origin'), is_string($item) ? $item : null, ($row['vat_estimated'] ?? false) === true);
     }
 
     /**

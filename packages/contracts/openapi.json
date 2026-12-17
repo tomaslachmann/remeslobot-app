@@ -2445,6 +2445,62 @@
                 }
             }
         },
+        "/companies/{company}/drawer/records/invoices/{invoice}": {
+            "get": {
+                "operationId": "companies.drawer.records.invoices.show",
+                "description": "\u010cte ji jen vlastn\u00edk firmy (finance, zakladatel 9. 11. 2026); \u010dlen dostane odm\u00edtnut\u00ed `records_owner_only`.\nJen vystaven\u00e9 faktury; koncept, jin\u00fd druh dokladu, doklad jin\u00e9 firmy i neexistuj\u00edc\u00ed ID jsou 404.\n`payable_hellers` je \u010d\u00e1stka k \u00fahrad\u011b a `outstanding_hellers` zb\u00fdv\u00e1 zaplatit (z\u00e1porn\u00e9 je p\u0159eplatek: zaplacen\u00e1 faktura opraven\u00e1 dobropisem, stav je pak `paid`), oboj\u00ed v hal\u00e9\u0159\u00edch v m\u011bn\u011b\n`currency`; `vat_payer` je, zda byl dodavatel pl\u00e1tcem DPH p\u0159i vystaven\u00ed.\n`billing_state` je `payable` k \u00fahrad\u011b, `overdue` po splatnosti, `paid` uhrazen\u00e1, `none` bez \u010d\u00e1stky k \u00fahrad\u011b; `due_date` a `issue_date`\njsou dny. `job` je adresa zak\u00e1zky (`null` u faktury bez zak\u00e1zky), `customer` adresa \u010dlov\u011bka.",
+                "summary": "Hlavi\u010dka faktury: \u010d\u00edslo, odb\u011bratel, \u010d\u00e1stka k \u00fahrad\u011b a zb\u00fdvaj\u00edc\u00ed, stav \u00fahrady, pl\u00e1tcovstv\u00ed dodavatele a adresy\nzak\u00e1zky a z\u00e1kazn\u00edka",
+                "tags": [
+                    "DrawerRecords"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "invoice",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerInvoiceResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerInvoiceResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/searches": {
             "post": {
                 "operationId": "companies.drawer.searches.start",
@@ -5376,6 +5432,17 @@
                 ],
                 "title": "BankAccountResource"
             },
+            "BillingState": {
+                "type": "string",
+                "description": "Stav \u00fahrady (CONTEXT: Stav \u00fahrady): jak je na tom doklad nebo zak\u00e1zka s pen\u011bzi. Odvozuje se z vystaven\u00fdch doklad\u016f, alokac\u00ed plateb a dobropis\u016f ({@see DocumentBilling}), nikdy se nezapisuje. \u010c\u00e1ste\u010dn\u011b zaplacen\u00fd doklad je d\u00e1l \u201ek \u00fahrad\u011b\u201c se zbytkem (tabulka test\u016f #52); samostatn\u00fd stav pro \u010d\u00e1ste\u010dnou \u00fahradu CONTEXT nem\u00e1.\n| |\n|---|\n| `none` <br/> Nic k \u00fahrad\u011b: koncept, dobropis (vlastn\u00ed \u00fahradu nem\u00e1), nebo zak\u00e1zka bez vystaven\u00e9ho dokladu. |\n| `payable` <br/> K \u00fahrad\u011b: zb\u00fdv\u00e1 zaplatit a splatnost je\u0161t\u011b neuplynula. |\n| `overdue` <br/> Po splatnosti: zb\u00fdv\u00e1 zaplatit a den splatnosti u\u017e minul. |\n| `paid` <br/> Uhrazeno: alokace a dobropisy pokryly celou \u010d\u00e1stku k \u00fahrad\u011b (i s p\u0159eplatkem). |",
+                "enum": [
+                    "none",
+                    "payable",
+                    "overdue",
+                    "paid"
+                ],
+                "title": "BillingState"
+            },
             "BusinessAddressResource": {
                 "type": "object",
                 "properties": {
@@ -6788,6 +6855,74 @@
                     "next_cursor"
                 ],
                 "title": "DrawerDayPageResource"
+            },
+            "DrawerInvoiceResource": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "number": {
+                        "type": "string"
+                    },
+                    "buyer": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "issue_date": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "due_date": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "payable_hellers": {
+                        "type": "integer"
+                    },
+                    "outstanding_hellers": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "vat_payer": {
+                        "type": "boolean"
+                    },
+                    "billing_state": {
+                        "$ref": "#/components/schemas/BillingState"
+                    },
+                    "job": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "customer": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "address",
+                    "number",
+                    "buyer",
+                    "issue_date",
+                    "due_date",
+                    "payable_hellers",
+                    "outstanding_hellers",
+                    "currency",
+                    "vat_payer",
+                    "billing_state",
+                    "job",
+                    "customer"
+                ],
+                "title": "DrawerInvoiceResource"
             },
             "DrawerJobResource": {
                 "type": "object",

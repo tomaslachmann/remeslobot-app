@@ -2315,12 +2315,14 @@ export interface components {
                 payable_hellers: number | null;
                 currency: string;
             }[];
-            /** @description příběh od nejstaršího kroku; druhů může přibýt, neznámý mobil přeskočí */
+            /** @description příběh od nejstaršího kroku, `by` říká, kdo krok provedl (odmítnutí zákazníkem × řemeslníkem při ztrátě zakázky); druhů může přibýt, neznámý mobil přeskočí */
             story: {
                 /** @enum {string} */
                 kind: "created" | "edited" | "sent" | "accepted" | "declined" | "withdrawn";
                 at: string;
                 revision_no: number | null;
+                /** @enum {string} */
+                by: "customer" | "tradesman" | "system";
             }[];
         };
         /** DrawerRecordPageResource */

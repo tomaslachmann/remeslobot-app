@@ -1,9 +1,17 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Quotes\Actions\AcceptQuote;
+use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
@@ -13,7 +21,9 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Quotes;
+use Tests\Support\Rules;
 
 /*
  * Druh `quotes` (#1535): detail nese všechny verze (číslo, částka, odesláno, přijato) a příběh z událostí `Quote*`;
@@ -79,4 +89,71 @@ it('výpis jde zúžit obdobím vzniku nabídky, oba dny včetně', function () 
         ->and($ids(['from' => '2026-10-16']))->toBe([$november])
         ->and($ids(['to' => '2026-10-14']))->toBe([])
         ->and($ids([]))->toBe([$november, $october]);
+});
+
+/** Zákazník přes odkaz zakázky nabídky odpoví na verzi 1 (přijme / odmítne); vrátí zakázku. */
+function answeredQuote(object $test, string $phone, Closure $answer): string
+{
+    $quote = Quotes::create($test->company, $phone);
+    expect(Quotes::run($test->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $job = Quotes::load($test->company, $quote)->job_id;
+    $links = app(PortalLinks::class);
+    $token = $links->issue(Rules::tradesman($test->company), $job, Jobs::load($test->company, $job)->customer_person_id);
+    $customer = CompanyContext::run($test->company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+    expect(app(Actions::class)->run($customer, $answer($quote, Quotes::revision($test->company, $quote)->id))->ok())->toBeTrue();
+
+    return $quote;
+}
+
+it('příběh má krok přijetí zákazníkem a odmítnutí zákazníkem, u odmítnutí s důvodem jen v detailu jako slova zákazníka', function () {
+    $accepted = answeredQuote($this, '777111111', fn (string $quote, string $revision) => new AcceptQuote($quote, $revision, 2));
+    $declined = answeredQuote($this, '777222222', fn (string $quote, string $revision) => new DeclineQuote($quote, $revision, 'Moc drahé.', 2));
+
+    // Vytvoření a odeslání jdou v testech akcí bez uživatele (aktér systém); rozhoduje poslední krok.
+    $steps = fn (string $id) => array_slice(array_map(fn (array $step) => [$step['kind'], $step['by']], ($this->read)($id)['story']), 2);
+
+    expect($steps($accepted))->toBe([['accepted', 'customer']])
+        ->and($steps($declined))->toBe([['declined', 'customer']])
+        ->and(($this->read)($declined)['decline_customer_words'])->toBe('Moc drahé.')
+        ->and(json_encode(($this->read)($declined)['story']))->not->toContain('drahé')
+        ->and(($this->read)($accepted)['revisions'][0]['accepted'])->toBeTrue();
+});
+
+it('odmítnutí při ztrátě zakázky je v příběhu od řemeslníka, ne od zákazníka', function () {
+    $quote = Quotes::create($this->company);
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $job = Quotes::load($this->company, $quote)->job_id;
+    $tradesman = Rules::tradesman($this->company);
+    expect(Jobs::run($this->company, new AdvanceJobStatus($job, JobStatus::Lost, CloseReason::Price), actor: $tradesman)->ok())->toBeTrue();
+
+    expect(array_slice(array_map(fn (array $step) => [$step['kind'], $step['by']], ($this->read)($quote)['story']), 2))->toBe([['declined', 'tradesman']]);
+});
+
+it('verze bez částky ve snímku má payable null a koncept sent_at null', function () {
+    $quote = Quotes::create($this->company);
+    CompanyActions::run($this->company, new RunStatement("update quote_revisions set totals = '{}' where quote_id = ?", [$quote]));
+
+    expect(($this->read)($quote)['revisions'])->toBe([['revision_no' => 1, 'payable' => null, 'sent_at' => null, 'accepted' => false, 'app' => ['payable_hellers' => null, 'currency' => 'CZK']]]);
+});
+
+it('model dostane verze bez bloku app: žádné haléře ani měna', function () {
+    $quote = Quotes::create($this->company);
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+
+    $forModel = ($this->in)(fn (RecordKinds $kinds) => $kinds->readForModel("quotes/{$quote}", $this->asOwner));
+
+    expect($forModel['revisions'])->toBe([['revision_no' => 1, 'payable' => '7 000 Kč', 'sent_at' => '2026-11-20T10:00:00+01:00', 'accepted' => false]])
+        ->and(json_encode($forModel))->not->toContain('hellers')->not->toContain('"app"');
+});
+
+it('cizí firma, zákazník a odkaz zákazníka detail ani verze nenačtou', function () {
+    $quote = Quotes::create($this->company);
+    $other = Companies::create('Novák instalace');
+    Companies::addMember($other, $this->owner);
+    $person = Quotes::load($this->company, $quote)->job_id;
+    $customer = Actor::customerLink($this->company->id, Jobs::load($this->company, $person)->customer_person_id);
+
+    expect(fn () => ($this->in)(fn (RecordKinds $kinds) => $kinds->read("quotes/{$quote}", $customer)))->toThrow(Rejection::class, 'Záznamy druhu quotes vidí jen vlastník firmy')
+        ->and(fn () => ($this->in)(fn (RecordKinds $kinds) => $kinds->readForModel("quotes/{$quote}", $customer)))->toThrow(Rejection::class)
+        ->and(CompanyContext::run($other->id, fn () => app(RecordKinds::class)->read("quotes/{$quote}", Actor::assistantFor($other->id, $this->owner->id))))->toBeNull();
 });

@@ -8150,7 +8150,7 @@
                     },
                     "story": {
                         "type": "array",
-                        "description": "p\u0159\u00edb\u011bh od nejstar\u0161\u00edho kroku; druh\u016f m\u016f\u017ee p\u0159ib\u00fdt, nezn\u00e1m\u00fd mobil p\u0159esko\u010d\u00ed",
+                        "description": "p\u0159\u00edb\u011bh od nejstar\u0161\u00edho kroku, `by` \u0159\u00edk\u00e1, kdo krok provedl (odm\u00edtnut\u00ed z\u00e1kazn\u00edkem \u00d7 \u0159emesln\u00edkem p\u0159i ztr\u00e1t\u011b zak\u00e1zky); druh\u016f m\u016f\u017ee p\u0159ib\u00fdt, nezn\u00e1m\u00fd mobil p\u0159esko\u010d\u00ed",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -8173,12 +8173,21 @@
                                         "integer",
                                         "null"
                                     ]
+                                },
+                                "by": {
+                                    "type": "string",
+                                    "enum": [
+                                        "customer",
+                                        "tradesman",
+                                        "system"
+                                    ]
                                 }
                             },
                             "required": [
                                 "kind",
                                 "at",
-                                "revision_no"
+                                "revision_no",
+                                "by"
                             ]
                         }
                     }

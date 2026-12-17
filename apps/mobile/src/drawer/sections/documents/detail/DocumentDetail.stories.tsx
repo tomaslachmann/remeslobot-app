@@ -42,12 +42,12 @@ const invoice: Invoice = {
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<DocumentStoryState>;
 const read = (data: Invoice): InvoiceState => ({ ...settled, data });
 
-const actionsOf = (failure: string | null = null) =>
+const actionsOf = (failure: string | null = null, sharing = false) =>
   function Actions() {
     return (
       <>
         <DocumentPdfAction onOpen={noop} busy={false} notice={null} />
-        <SharePortalLinkAction onShare={noop} busy={false} failure={failure} />
+        <SharePortalLinkAction onShare={noop} busy={sharing} disabled={sharing} failure={failure} />
       </>
     );
   };
@@ -74,8 +74,10 @@ export const Overdue: Story = { name: 'Po splatnosti', args: { invoice: read({ .
 export const Paid: Story = { name: 'Zaplaceno', args: { invoice: read({ ...invoice, billing_state: 'paid', outstanding_hellers: 0 }) } };
 export const Overpaid: Story = { name: 'Přeplatek, neplátce, bez odběratele', args: { invoice: read({ ...invoice, buyer: null, vat_payer: false, billing_state: 'paid', outstanding_hellers: -20000 }) } };
 export const Loading: Story = { name: 'Načítání', args: { invoice: { ...settled, loading: true, data: null }, story: { ...settled, loading: true, data: null } } };
-/** Neexistující nebo cizí doklad: server řekne 404, pečeť se neukáže . */
+/** Neexistující nebo cizí doklad: server řekne 404, pečeť, PDF ani Sdílet se neukážou. */
+export const StoryLoading: Story = { name: 'Příběh se načítá', args: { story: { ...settled, loading: true, data: null } } };
 export const Missing: Story = { name: 'Doklad neexistuje', args: { invoice: { ...settled, failure: 'Tohle jsem nenašla.', data: null }, story: { ...settled, failure: 'Tohle jsem nenašla.', data: null } } };
 export const NotLoaded: Story = { name: 'Příběh se nenačetl', args: { story: { ...settled, failure: networkFailure.message, data: null } } };
 export const EmptyStory: Story = { name: 'Příběh bez kroků', args: { story: { ...settled, data: { steps: [] } } } };
+export const Sharing: Story = { name: 'Odkaz se vydává (Sdílet neaktivní)', args: { Actions: actionsOf(null, true) } };
 export const ShareFailed: Story = { name: 'Sdílení selhalo', args: { Actions: actionsOf('Odkaz se nepodařilo nabídnout ke sdílení. Zkus to znovu.') } };

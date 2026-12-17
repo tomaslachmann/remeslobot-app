@@ -211,14 +211,14 @@ export const drawerTexts = {
   documents: {
     moreFailed: 'Další doklady se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám doklady',
-    /** Slovo vpravo u faktury, kterou zákazník ještě neuhradil a která není po splatnosti (mock 11d); ostatní stavy mají odznak z registru. */
-    payable: 'Čeká',
     detail: {
       back: 'Zpět na doklady',
-      loading: 'Načítám příběh dokladu',
+      loading: 'Načítám doklad',
+      loadingStory: 'Načítám příběh dokladu',
       fallbackTitle: 'Doklad',
       invoice: (number: string) => `Faktura ${number}`,
-      due: (day: string) => `splatnost ${day}`,
+      /** Datum se v hlavičce nezalomí (nedělitelné mezery), ať věta nekončí „12.“ a „11.“ na dalším řádku. */
+      due: (day: string) => `splatnost\u00a0${day.replaceAll(' ', '\u00a0')}`,
       remaining: (amount: string) => `zbývá ${amount}`,
       overpaid: (amount: string) => `přeplatek ${amount}`,
       /** Pečeť vystaveného dokladu (návrh 34e, ticket #292). */

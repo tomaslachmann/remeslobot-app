@@ -58,27 +58,27 @@ type ViewProps = {
 
 /** Podoba detailu nad daty odkudkoli (obrazovka, Storybook); příběh se čte, PDF a Sdílet jsou akce nad dokladem. */
 export function DocumentDetailView({ invoice, story, year, back, Actions }: ViewProps) {
-  const { data, loading } = story;
-  const failure = story.failure ?? invoice.failure;
-  const retry = () => {
-    if (story.failure !== null) story.retry();
-    if (invoice.failure !== null) invoice.retry();
-  };
+  const { data } = story;
   const header = invoice.data;
   const steps = data === null ? [] : documentSteps(data, year);
 
   return (
     <DrawerPage>
       <PageHeader {...headerOf(header, year)} title={invoiceTitle(header)} back={back} />
-      {data === null ? null : <InfoStrip kind="info" message={texts.seal} />}
-      <View style={styles.actions}>
-        <Actions />
-      </View>
-      <Text accessibilityRole="header" style={styles.heading}>
-        {texts.story}
-      </Text>
-      <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
-      {data === null ? null : steps.length === 0 ? <Text style={styles.note}>{texts.emptyStory}</Text> : <ChapterSteps steps={steps} />}
+      <ReadStatus loaded={header !== null} loading={invoice.loading} failure={invoice.failure} retry={invoice.retry} loadingLabel={texts.loading} />
+      {header === null ? null : (
+        <>
+          <InfoStrip kind="info" message={texts.seal} />
+          <View style={styles.actions}>
+            <Actions />
+          </View>
+          <Text accessibilityRole="header" style={styles.heading}>
+            {texts.story}
+          </Text>
+          <ReadStatus loaded={data !== null} loading={story.loading} failure={story.failure} retry={story.retry} loadingLabel={texts.loadingStory} />
+          {data === null ? null : steps.length === 0 ? <Text style={styles.note}>{texts.emptyStory}</Text> : <ChapterSteps steps={steps} />}
+        </>
+      )}
     </DrawerPage>
   );
 }

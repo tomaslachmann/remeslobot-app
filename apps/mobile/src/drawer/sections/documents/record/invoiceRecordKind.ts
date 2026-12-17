@@ -1,5 +1,4 @@
 import type { RowTrailing } from '@/ui/drawer/listRow/trailing/trailingKinds';
-import { drawerTexts } from '../../../drawerTexts';
 import type { RecordKindModule } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
 
@@ -7,7 +6,7 @@ import { recordId } from '../../../records/recordSource';
 export const billingTrailing = (status: string | null): RowTrailing | undefined => {
   if (status === 'paid') return { kind: 'badge', badge: 'paid' };
   if (status === 'overdue') return { kind: 'badge', badge: 'overdue' };
-  if (status === 'payable') return { kind: 'value', text: drawerTexts.documents.payable };
+  if (status === 'payable') return { kind: 'badge', badge: 'waiting' };
 
   return undefined;
 };

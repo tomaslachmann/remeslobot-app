@@ -82,7 +82,7 @@ it('čte fakturu i příběh a ukáže hlavičku (stav, číslo, odběratel, č�
     'Doklady',
     'Čeká',
     'Faktura 2026000042',
-    'Jan Svoboda · 15 130 Kč · zbývá 5 130 Kč · splatnost 12. 11.',
+    'Jan Svoboda · 15 130 Kč · zbývá 5 130 Kč · splatnost 12. 11.',
     'Tohle se už nemění',
     'Otevřít PDF',
     SHARE,
@@ -97,20 +97,25 @@ it('čte fakturu i příběh a ukáže hlavičku (stav, číslo, odběratel, č�
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Vystaveno, hotovo 29. 10. 15:07');
 });
 
-it('dokud se nic nenačetlo, je nadpis „Doklad“ bez částek a pečeť není', async () => {
+it('dokud se faktura nenačetla, je nadpis „Doklad“ bez částek, bez pečeti, PDF i Sdílet', async () => {
   const { screen } = await open(() => new Promise<Reply>(() => undefined));
 
   expect(textsOf(screen)).not.toContain('Tohle se už nemění');
   expect(textsOf(screen)).toContain('Doklad');
   expect(textsOf(screen)).not.toContain('Faktura 2026000042');
+  expect(buttonNamed(screen, SHARE)).toBeUndefined();
+  expect(buttonNamed(screen, 'Otevřít PDF')).toBeUndefined();
 });
 
-it('neexistující nebo cizí doklad (404): pečeť se neukáže, věta serveru a „Zkusit znovu“; PDF a Sdílet zůstávají', async () => {
+it('neexistující nebo cizí doklad (404): věta serveru pro celý doklad a „Zkusit znovu“; bez pečeti, příběhu, PDF i Sdílet', async () => {
   const { screen } = await open(() => ({ status: 404, body: { message: 'Tohle jsem nenašla.' } }));
 
   expect(textsOf(screen)).not.toContain('Tohle se už nemění');
+  expect(textsOf(screen)).toContain('Tohle jsem nenašla.');
+  expect(textsOf(screen)).not.toContain('Příběh dokladu');
   expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
-  expect(buttonNamed(screen, SHARE)).toBeDefined();
+  expect(buttonNamed(screen, SHARE)).toBeUndefined();
+  expect(buttonNamed(screen, 'Otevřít PDF')).toBeUndefined();
 });
 
 it('otevřený z výsledku hledání nese pilulku „Hledání“', async () => {
@@ -162,7 +167,7 @@ it('když se příběh nenačte, řekne to větou a „Zkusit znovu“ čte znov
   let calls = 0;
   const { screen, server } = await open((request) => (++calls === 1 ? 'network' : serving(request)));
 
-  expect(textsOf(screen)).not.toContain('Tohle se už nemění');
+  expect(textsOf(screen)).toContain('Tohle se už nemění');
   expect(buttonNamed(screen, SHARE)).toBeDefined();
   await tap(buttonNamed(screen, 'Zkusit znovu'));
   await settle();
@@ -188,9 +193,9 @@ it('zaplacená faktura s přeplatkem a bez odběratele a splatnosti říká jen 
   expect(textsOf(screen)).toContain('15 130 Kč · přeplatek 200 Kč');
 });
 
-it('odmítnutí čtení faktury 422 `records_owner_only` řekne větu serveru a PDF i Sdílet zůstávají', async () => {
+it('odmítnutí čtení faktury 422 `records_owner_only` řekne větu serveru a PDF i Sdílet se neukážou', async () => {
   const { screen } = await open((request) => (request.path === INVOICE_PATH ? { status: 422, body: { code: 'records_owner_only', message: 'Finance vidí jen vlastník firmy.' } } : serving(request)));
 
   expect(textsOf(screen)).toContain('Finance vidí jen vlastník firmy.');
-  expect(buttonNamed(screen, SHARE)).toBeDefined();
+  expect(buttonNamed(screen, SHARE)).toBeUndefined();
 });

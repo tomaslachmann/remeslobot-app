@@ -117,14 +117,20 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (pending.current.get(proposal.id)?.running) verdicts.current.set(proposal.id, outcome);
     else setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current));
   }, []);
-  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt, reader);
+  const awaitOutcome = useCallback((proposalId: string) => void awaitingOutcome.current.add(proposalId), []);
+  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt, awaitOutcome, reader);
 
   // Provedení vyřízené karty běží na serveru na pozadí; co z něj vzešlo (vystavený doklad, #1508), nese až den
   // (`decided_proposals`). S novým záznamem nebo obnovou výpisu se den přečte znovu, dokud o každé takové kartě neví, jak dopadla.
+  // Karta, kterou dnešek nenese (vyřízená před půlnocí), se dál nečeká: dnešek se o ní nedozví (doklad přinese včerejšek po restartu).
   useEffect(() => {
     if (awaitingOutcome.current.size === 0) return;
     void supersededToday().then(
-      ({ decided }) => decided.forEach(({ proposal_id: id, outcome }) => outcome !== null && awaitingOutcome.current.delete(id)),
+      ({ decided }) =>
+        awaitingOutcome.current.forEach((id) => {
+          const decision = decided.find(({ proposal_id: proposalId }) => proposalId === id);
+          if (decision === undefined || decision.outcome !== null) awaitingOutcome.current.delete(id);
+        }),
       () => undefined,
     );
   }, [newestSeq, open.dataUpdatedAt, supersededToday]);
@@ -179,7 +185,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         if (outcome === null) update(proposal.id, IDLE);
         else settle(proposal, outcome);
         // Jen odpověď (úprava položek kartu nevyřizuje).
-        if (answer !== undefined) awaitingOutcome.current.add(proposal.id);
+        if (answer !== undefined) awaitOutcome(proposal.id);
         void client.invalidateQueries({ queryKey: key });
 
         return true;
@@ -210,7 +216,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         verdicts.current.delete(proposal.id);
       }
     },
-    [client, explainVanished, key, newUuid, settle, source, update],
+    [awaitOutcome, client, explainVanished, key, newUuid, settle, source, update],
   );
 
   // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.

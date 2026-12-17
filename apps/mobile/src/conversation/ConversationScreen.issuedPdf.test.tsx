@@ -1,6 +1,7 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { COMPANY, entry, open, page, requests, settle } from '@/testSupport/conversationScreen';
+import { COMPANY, DAY_PATH, entry, open, page, requests, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
@@ -48,10 +49,10 @@ const signer = { supported: true, publicKey: async () => 'cHVibGlj', sign: async
 
 /**
  * Rozhovor s kartou faktury (podpis vždy, jako ze serveru). Dokud neodpoví, den o ní nic neví; po odpovědi den nese
- * `after` (jak provedení dopadlo).
+ * `after` (jak provedení dopadlo; `null`: dnešek kartu nenese, vyřízená před půlnocí).
  */
-async function withInvoiceCard(after: Decided) {
-  const world = { answered: false, after };
+async function withInvoiceCard(after: Decided | null) {
+  const world: { answered: boolean; after: Decided | null } = { answered: false, after };
   const opened = await open(
     (request: Recorded) => {
       if (request.method === 'POST') {
@@ -62,7 +63,7 @@ async function withInvoiceCard(after: Decided) {
       if (request.method === 'PUT' && request.path.startsWith('/devices/')) return { status: 200, body: { id: 'device-1' } };
       if (request.path.endsWith('/pdf')) return pdf;
 
-      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null, decided_proposals: world.answered ? [world.after] : [] }) };
+      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null, decided_proposals: world.answered && world.after !== null ? [world.after] : [] }) };
     },
     () => ({ status: 200, body: { proposals: world.answered ? [] : [invoice] } }),
   );
@@ -73,6 +74,12 @@ async function withInvoiceCard(after: Decided) {
 
 const press = async (screen: TestInstance, label: string) => {
   await tap(byType(screen, 'Pressable').find((node) => node.props.accessibilityLabel === label) ?? buttonNamed(screen, label));
+  await settle();
+};
+
+/** Obnova výpisu karet (jako interval 30 s). */
+const refreshList = async (client: QueryClient) => {
+  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
   await settle();
 };
 
@@ -109,10 +116,45 @@ it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl'
 
   // Exekutor fakturu vystavil; den se přečte znovu s další obnovou výpisu karet.
   executed(decided(invoice.id, 'approved', INVOICE));
-  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
-  await settle();
+  await refreshList(client);
 
   expect(buttonNamed(screen, OPEN)).toBeDefined();
+});
+
+it('karta vyřízená před půlnocí, kterou dnešek nenese: den se s obnovami výpisu dál nečte', async () => {
+  const { screen, server, client } = await withInvoiceCard(null);
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+  const read = requests(server, 'GET', DAY_PATH).length;
+  await refreshList(client);
+  await refreshList(client);
+
+  expect(requests(server, 'GET', DAY_PATH)).toHaveLength(read);
+});
+
+it('druhý telefon v živé relaci: kartu schválil jinde, PDF přibude po provedení bez restartu', async () => {
+  const world: { list: OpenProposal[]; decided: Decided[] } = { list: [invoice], decided: [] };
+  const { screen, server, client } = await open(
+    (request) => {
+      if (request.path.endsWith('/pdf')) return pdf;
+
+      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null, decided_proposals: world.decided }) };
+    },
+    () => ({ status: 200, body: { proposals: world.list } }),
+  );
+  // Na prvním telefonu schváleno, provedení ještě běží.
+  world.list = [];
+  world.decided = [decided(invoice.id, null, null)];
+  await refreshList(client);
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
+  expect(buttonNamed(screen, OPEN)).toBeUndefined();
+
+  world.decided = [decided(invoice.id, 'approved', INVOICE)];
+  await refreshList(client);
+  await press(screen, OPEN);
+
+  expect(requests(server, 'GET', pdfPath(INVOICE))).toHaveLength(1);
 });
 
 it('odmítnutí nic nevystaví a PDF nenabídne', async () => {

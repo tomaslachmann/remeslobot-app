@@ -21,6 +21,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\IssuesDocument;
+use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -61,6 +62,8 @@ use App\Support\Time\SpokenTime;
  */
 final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {
+    use IssuesDraftInPlace;
+
     public const string NAME = 'issue_invoice';
 
     /** Text karty s kanálem, kterým faktura po vystavení odejde (slovo kanálu z modulu kanálu). */
@@ -154,14 +157,6 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
 
         return $issued.$this->message->note($invoice, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
-    }
-
-    /** Vystavený doklad je koncept ze vstupu karty (#1508). */
-    public function issuedDocument(array $input): ?string
-    {
-        $id = $input['document_id'] ?? null;
-
-        return is_string($id) && $id !== '' ? strtolower($id) : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void

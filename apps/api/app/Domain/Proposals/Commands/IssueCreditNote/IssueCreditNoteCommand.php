@@ -22,6 +22,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\IssuesDocument;
+use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -59,6 +60,8 @@ use Illuminate\Support\Str;
  */
 final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {
+    use IssuesDraftInPlace;
+
     public const string NAME = 'issue_credit_note';
 
     /** Pole vstupu karty; `preview` nese jen `unsent`, proč dobropis bez kanálu neodejde (týž tvar jako karta faktury). */
@@ -159,14 +162,6 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
         $note = $this->message->note($credit, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
 
         return sprintf(self::OUTCOME, IssuedPayment::of($credit)->documentNumber, $payment->documentNumber, $rest).$note;
-    }
-
-    /** Vystavený doklad je koncept ze vstupu karty (#1508). */
-    public function issuedDocument(array $input): ?string
-    {
-        $id = $input['document_id'] ?? null;
-
-        return is_string($id) && $id !== '' ? strtolower($id) : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void

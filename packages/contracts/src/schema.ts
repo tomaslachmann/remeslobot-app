@@ -1925,13 +1925,12 @@ export interface components {
                 successor_id: string;
                 superseded_at: string;
             }[];
-            /** @description Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). `outcome` je, jak karta dopadla, když ji exekutor vyřídil (`approved`, `declined`, `answered`, `failed`, `withdrawn`); `null`, dokud provedení běží na pozadí. `document_id` je doklad (faktura, dobropis), který schválení opravdu vystavilo (#1508): aplikace pod stopou nabídne jeho PDF; `null` u karty, která doklad nevystavuje, i u neprovedené (`failed`) a ještě neprovedené. Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil. */
+            /** @description Karty, které ten den vyřídil on sám a které proto z výpisu otevřených karet zmizely, od nejstarší: z nich aplikace složí stopu „Tvoje odpověď: …“ stejnou, jakou ukáže po ťuknutí. `answer` je jeho odpověď tak, jak ji karta nabízela v `answer_options` (u vlastních slov `{"text": …}`; bez jeho zpráv a slov z rozhovoru a bez značek systému), `answered_via` kudy přišla: `card` (ťuknutím nebo slovy do karty), `conversation` (Bára ji zapsala podle jeho věty) nebo `agreement` (podle dohody o samostatnosti odpověděla Bára sama, on ne). `outcome` je, jak karta dopadla; `null`, dokud provedení běží na pozadí. `document_id` je doklad (faktura, dobropis), který schválení opravdu vystavilo (#1508): aplikace pod stopou nabídne jeho PDF; `null` u karty, která doklad nevystavuje, i u neprovedené (`failed`) a ještě neprovedené. Karta vyřízená kolegou nebo stažená tu není. Prázdný seznam: ten den žádnou kartu nevyřídil. */
             decided_proposals: {
                 proposal_id: string;
                 answer: components["schemas"]["JsonObject"];
                 answered_via: string;
-                /** @enum {string|null} */
-                outcome: "approved" | "declined" | "answered" | "withdrawn" | "failed" | null;
+                outcome: components["schemas"]["SettlementOutcome"] | null;
                 document_id: string | null;
             }[];
             /** @description Nepřítomnost, která dnes (v pásmu firmy) trvá u toho, kdo rozhovor čte: `first_day` je první den, `return_date` den návratu (první den po nepřítomnosti; při překrývajících se a navazujících nepřítomnostech ten nejpozdější), `id` její ID. `null`, když dnes nic takového nemá: žádná, začíná až zítra, je ukončená, nebo je cizí (kolegova se sem nedostane). Bez důvodu. Platí k dnešku firmy, i když se čte starší den s `date`. */

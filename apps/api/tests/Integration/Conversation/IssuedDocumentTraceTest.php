@@ -25,6 +25,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | dobropis schválený a provedený | approved | ID dobropisu, ne faktury |
  * | schválení, které akce odmítla | failed | null |
  * | jiná firma | stopu nevidí | – |
+ * | týž člověk ve dvou firmách | den druhé firmy stopu první nenese | – |
  */
 
 uses(CleanDatabase::class);
@@ -34,6 +35,7 @@ beforeEach(function () {
     Proposals::registerTestModules();
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->user = $user;
     $this->userId = $user->id;
     $this->company = Companies::find($this->companyId);
     InvoiceMessages::realOutbound();
@@ -103,4 +105,15 @@ it('stopa každé firmy nese jen její vystavené doklady', function () {
     expect(array_map(fn (array $trace) => [$trace['proposal_id'], $trace['document_id']], issuedTraces($this)))->toBe([[$mine, $draft]])
         ->and(array_map(fn (array $trace) => [$trace['proposal_id'], $trace['document_id']], issuedTraces($other)))->toBe([[$theirs, $otherDraft]]);
     $this->withToken($other->token)->getJson("/api/companies/{$this->companyId}/conversation/day")->assertNotFound();
+});
+
+it('týž člověk ve dvou firmách: den druhé firmy nenese doklad vystavený v první', function () {
+    ['company' => $secondId] = CompanyDetailsApi::owner($this);
+    Companies::addMember(Companies::find($secondId), $this->user);
+    $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
+    $card = approvedIssue($this, $draft, ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)]);
+
+    expect(array_column(issuedTraces($this), 'proposal_id'))->toBe([$card]);
+    $second = $this->withToken($this->token)->getJson("/api/companies/{$secondId}/conversation/day")->assertOk();
+    expect($second->json('decided_proposals'))->toBe([]);
 });

@@ -41,7 +41,7 @@ return [
         'state' => [
             'accepted' => 'Nabídku jste přijali.',
             'lapsed' => 'Platnost nabídky uplynula. Napište prosím řemeslníkovi, pošle vám novou.',
-            'declined' => 'Nabídka je odmítnutá. Když si to rozmyslíte, napište řemeslníkovi, pošle vám novou.',
+            'declined' => 'Nabídka je odmítnutá. Napište prosím řemeslníkovi, když budete chtít novou.',
             'closed' => 'Nabídka už neplatí.',
         ],
         'accept' => [

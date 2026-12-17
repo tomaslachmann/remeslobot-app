@@ -23,7 +23,9 @@ use Tests\Support\Proposals;
 /*
  * Stopa vyřízené karty (#1811): karta, kterou ten den vyřídil on sám, zmizí z výpisu otevřených, ale den
  * rozhovoru nese jeho odpověď a cestu, kudy přišla (ťuknutí, věta v rozhovoru, dohoda), aby aplikace ukázala
- * po větě i po dohodě stopu, jakou ukáže po ťuknutí. Karta kolegy ani jiný den ji nenese.
+ * po větě i po dohodě stopu, jakou ukáže po ťuknutí. Karta kolegy ani jiný den ji nenese. Stopa nese i výsledek
+ * provedení (`outcome`) a doklad, který schválení opravdu vystavilo (`document_id`, #1508; vystavení zkouší
+ * `tests/Integration/Conversation/IssuedDocumentTraceTest.php`).
  */
 
 const DECIDED_DAY = '/companies/{company}/conversation/day';
@@ -58,14 +60,14 @@ it('karta vyřízená ťuknutím nese jeho odpověď a cestu card; otevřená ka
     Proposals::question($this->firm, $this->room);
 
     expect(Proposals::answer($this->firm, $this->userId, $tapped, ['option' => 'zítra'])->ok())->toBeTrue()
-        ->and(decidedOn($this))->toBe([['proposal_id' => $tapped, 'answer' => ['option' => 'zítra'], 'answered_via' => 'card']]);
+        ->and(decidedOn($this))->toBe([['proposal_id' => $tapped, 'answer' => ['option' => 'zítra'], 'answered_via' => 'card', 'outcome' => null, 'document_id' => null, 'document_kind' => null, 'document_number' => null]]);
 });
 
 it('karta vyřízená větou v rozhovoru nese cestu conversation a jeho slova ne', function () {
     $card = Proposals::question($this->firm, $this->room);
     answerBySentence($this->firm, $this->userId, $card, ['option' => 'v pátek'], 'jo, v pátek');
 
-    expect(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['option' => 'v pátek'], 'answered_via' => 'conversation']]);
+    expect(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['option' => 'v pátek'], 'answered_via' => 'conversation', 'outcome' => null, 'document_id' => null, 'document_kind' => null, 'document_number' => null]]);
 });
 
 it('karta schválená dohodou nese cestu agreement a značku dohody v odpovědi ne (review #1860 kolo 2 L3)', function () {
@@ -82,7 +84,7 @@ it('karta schválená dohodou nese cestu agreement a značku dohody v odpovědi 
 
     expect($result->ok())->toBeTrue()
         ->and(Proposals::load($this->firm, $card)->status)->toBe(ProposalStatus::Answered)
-        ->and(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'agreement']]);
+        ->and(decidedOn($this))->toBe([['proposal_id' => $card, 'answer' => ['decision' => 'approve'], 'answered_via' => 'agreement', 'outcome' => null, 'document_id' => null, 'document_kind' => null, 'document_number' => null]]);
 });
 
 it('odpověď dohody se pozná podle značky, ne podle jeho slov', function () {

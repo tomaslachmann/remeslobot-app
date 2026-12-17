@@ -34,11 +34,14 @@ function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | unde
  * vyřízeno.“ platí až po jejich přečtení: když čtení selže, karta zůstává a zkusí se to s další
  * obnovou výpisu (`listRefreshedAt`). Čte se jedno po druhém, co přibude během čtení, přijde na řadu hned po něm.
  * Kartu vyřízenou řemeslníkem popíše {@link decidedOutcome}. `otherwise`: co říct, když o ní server nic neví; `null` nechá kartu, jak je.
+ * `awaitOutcome`: vyřízená karta, jejíž provedení ještě běží (`outcome: null`, např. schválená na druhém telefonu), čeká
+ * na výsledek s kartami vyřízenými odsud, ať doklad (#1508) přibude bez restartu.
  */
 export function useExplainVanished(
   supersededToday: () => Promise<DayTraces>,
   conclude: (proposal: OpenProposal, outcome: string) => void,
   listRefreshedAt: number,
+  awaitOutcome: (proposalId: string) => void,
   reader: ReaderGender = null,
 ) {
   const unexplained = useRef(new Map<string, { readonly proposal: OpenProposal; readonly otherwise: string | null }>());
@@ -55,6 +58,7 @@ export function useExplainVanished(
         const decided = new Map(traces.decided.map((decision) => [decision.proposal_id, decision]));
         batch.forEach(({ proposal, otherwise }) => {
           unexplained.current.delete(proposal.id);
+          if (decided.get(proposal.id)?.outcome === null) awaitOutcome(proposal.id);
           const outcome = superseded.has(proposal.id) ? proposalTexts.replaced : otherwise === null ? null : (decidedOutcome(proposal, decided.get(proposal.id), reader) ?? otherwise);
           if (outcome !== null) conclude(proposal, outcome);
         });
@@ -64,7 +68,7 @@ export function useExplainVanished(
     } finally {
       reading.current = false;
     }
-  }, [conclude, reader, supersededToday]);
+  }, [awaitOutcome, conclude, reader, supersededToday]);
 
   useEffect(() => void explainWaiting(), [explainWaiting, listRefreshedAt]);
 

@@ -9,6 +9,7 @@ use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
@@ -23,6 +24,7 @@ use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\FailureFactsType;
+use App\Domain\Proposals\Types\IssuesDocumentType;
 use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -42,7 +44,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType, SupersedableType
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType
 {
     public const string NAME = 'approval';
 
@@ -218,6 +220,14 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         $command = $this->stored($proposal->payload)[0] ?? null;
 
         return $command instanceof LabelsKind ? $command->kindLabel() : null;
+    }
+
+    /** Doklad, který schválený příkaz vystavil (#1508): jen u provedeného schválení ({@see SettlementOutcome::Approved}), neprovedené nic nevystavilo. */
+    public function issuedDocument(Proposal $proposal): ?string
+    {
+        [$command, $call] = $this->stored($proposal->payload) ?? [null, null];
+
+        return $proposal->outcome === SettlementOutcome::Approved && $command instanceof IssuesDocument && $call !== null ? $command->issuedDocument($call->input) : null;
     }
 
     public function spokenQuestion(Proposal $proposal): ?string

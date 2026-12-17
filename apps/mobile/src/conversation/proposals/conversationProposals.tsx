@@ -1,4 +1,4 @@
-import { useMemo, type ComponentRef, type Ref } from 'react';
+import { useMemo, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
@@ -119,6 +119,8 @@ type Props = {
   readonly reply?: CardReplyAttachment | undefined;
   /** Karty v rozhovoru, na které návrh odkazuje (#1726). Bez něj se odkazy neukážou. */
   readonly cardLinks?: CardLinks | undefined;
+  /** „Otevřít PDF“ dokladu, který vyřízená karta vystavila (#1508): stojí pod stopou. */
+  readonly issuedPdf?: ReactNode;
 };
 
 /** Odkazy na jiné karty v rozhovoru: je karta v načteném rozhovoru, a posun k ní. */
@@ -129,7 +131,9 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
- * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
+ * Vyřízený návrh se složí do stopy.
+ * Pod stopou karty, která vystavila doklad, je „Otevřít PDF“ (`issuedPdf`, #1508).
+ * Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
  * sám (#804). Nic neposílá, jen přejde na obrazovku, takže nečeká na signál ani na rozběhlou odpověď
  * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
@@ -150,14 +154,20 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
   );
-  if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
+  if (state.outcome !== null)
+    return (
+      <View style={styles.proposal}>
+        <Widget kind="trace" content={{ text: state.outcome }} />
+        {issuedPdf}
+      </View>
+    );
   if (face === null) return null;
   const locked = state.busy !== null || !online;
   const hint = online ? undefined : offlineMessage;

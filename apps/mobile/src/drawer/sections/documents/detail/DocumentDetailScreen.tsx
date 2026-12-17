@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import { SharePortalLink } from '@/documents/share/SharePortalLink';
@@ -37,14 +37,14 @@ export function DocumentDetailScreen({ companyId, documentId, origin }: ScreenPr
   const [now] = useState(() => new Date());
   const { back } = useRecordExits(companyId, origin, documentsSection, texts.back);
 
-  const actions = (
+  const Actions = () => (
     <>
       <OpenDocumentPdf companyId={companyId} documentId={documentId} />
       <SharePortalLink companyId={companyId} recordId={documentId} />
     </>
   );
 
-  return <DocumentDetailView invoice={invoice} story={story} year={now.getFullYear()} back={back} actions={actions} />;
+  return <DocumentDetailView invoice={invoice} story={story} year={now.getFullYear()} back={back} Actions={Actions} />;
 }
 
 type ViewProps = {
@@ -52,12 +52,12 @@ type ViewProps = {
   story: DocumentStoryState;
   year: number;
   back: RecordBack;
-  /** Akce nad dokladem: otevřít PDF a Sdílet odkaz do portálu (v příbězích jen jejich podoba). */
-  actions: ReactNode;
+  /** Akce nad dokladem: otevřít PDF a Sdílet odkaz do portálu (v příbězích jen jejich podoba); komponenta, ne element, ať ji Storybook v argumentech neprochází. */
+  Actions: ComponentType;
 };
 
 /** Podoba detailu nad daty odkudkoli (obrazovka, Storybook); příběh se čte, PDF a Sdílet jsou akce nad dokladem. */
-export function DocumentDetailView({ invoice, story, year, back, actions }: ViewProps) {
+export function DocumentDetailView({ invoice, story, year, back, Actions }: ViewProps) {
   const { data, loading } = story;
   const failure = story.failure ?? invoice.failure;
   const retry = () => {
@@ -71,7 +71,9 @@ export function DocumentDetailView({ invoice, story, year, back, actions }: View
     <DrawerPage>
       <PageHeader {...headerOf(header, year)} title={invoiceTitle(header)} back={back} />
       {data === null ? null : <InfoStrip kind="info" message={texts.seal} />}
-      <View style={styles.actions}>{actions}</View>
+      <View style={styles.actions}>
+        <Actions />
+      </View>
       <Text accessibilityRole="header" style={styles.heading}>
         {texts.story}
       </Text>

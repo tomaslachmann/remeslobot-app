@@ -42,12 +42,15 @@ const invoice: Invoice = {
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<DocumentStoryState>;
 const read = (data: Invoice): InvoiceState => ({ ...settled, data });
 
-const actions = (failure: string | null = null) => (
-  <>
-    <DocumentPdfAction onOpen={noop} busy={false} notice={null} />
-    <SharePortalLinkAction onShare={noop} busy={false} failure={failure} />
-  </>
-);
+const actionsOf = (failure: string | null = null) =>
+  function Actions() {
+    return (
+      <>
+        <DocumentPdfAction onOpen={noop} busy={false} notice={null} />
+        <SharePortalLinkAction onShare={noop} busy={false} failure={failure} />
+      </>
+    );
+  };
 
 const meta = {
   title: 'Obrazovky/Šuplík · detail dokladu',
@@ -58,7 +61,7 @@ const meta = {
     year: 2026,
     back: { label: drawerTexts.documents.detail.back, title: 'Doklady', onPress: noop },
     story: { ...settled, data: story },
-    actions: actions(),
+    Actions: actionsOf(),
   },
 } satisfies Meta<typeof DocumentDetailView>;
 
@@ -75,4 +78,4 @@ export const Loading: Story = { name: 'Načítání', args: { invoice: { ...sett
 export const Missing: Story = { name: 'Doklad neexistuje', args: { invoice: { ...settled, failure: 'Tohle jsem nenašla.', data: null }, story: { ...settled, failure: 'Tohle jsem nenašla.', data: null } } };
 export const NotLoaded: Story = { name: 'Příběh se nenačetl', args: { story: { ...settled, failure: networkFailure.message, data: null } } };
 export const EmptyStory: Story = { name: 'Příběh bez kroků', args: { story: { ...settled, data: { steps: [] } } } };
-export const ShareFailed: Story = { name: 'Sdílení selhalo', args: { actions: actions('Odkaz se nepodařilo nabídnout ke sdílení. Zkus to znovu.') } };
+export const ShareFailed: Story = { name: 'Sdílení selhalo', args: { Actions: actionsOf('Odkaz se nepodařilo nabídnout ke sdílení. Zkus to znovu.') } };

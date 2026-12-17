@@ -144,9 +144,9 @@ it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřek
     expect($card['answer_options'])->toBe($options);
 })->with([
     'chce 20 %' => [2000, ['Po slevě 20 %: 5 600 Kč', 'Po slevě 10 %: 6 300 Kč', 'Bez slevy: 7 000 Kč']],
-    'chce 12,5 %' => [1250, ['Po slevě 12,5 %: 6 125 Kč', 'Po slevě 6,25 %: 6 562,50 Kč', 'Bez slevy: 7 000 Kč']],
+    'chce 12,5 %' => [1250, ['Po slevě 12,5 %: 6 125 Kč', 'Po slevě 6,25 %: 6 562,60 Kč', 'Bez slevy: 7 000 Kč']],
     'částku neřekl' => [null, ['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč']],
-    'polovina z nejmenší slevy je nula' => [1, ['Po slevě 0,01 %: 6 999,30 Kč', 'Bez slevy: 7 000 Kč']],
+    'polovina z nejmenší slevy je nula' => [1, ['Po slevě 0,01 %: 6 999,40 Kč', 'Bez slevy: 7 000 Kč']],
 ]);
 
 it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bezhotovostně zůstanou haléře', function (PaymentMethod $payment, array $options) {
@@ -156,7 +156,7 @@ it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bez
     expect($card['answer_options'])->toBe($options);
 })->with([
     'hotově' => [PaymentMethod::Cash, ['Po slevě 5 %: 6 660 Kč', 'Po slevě 2,5 %: 6 835 Kč', 'Bez slevy: 7 010 Kč']],
-    'převodem' => [PaymentMethod::Cashless, ['Po slevě 5 %: 6 659,50 Kč', 'Po slevě 2,5 %: 6 834,75 Kč', 'Bez slevy: 7 010 Kč']],
+    'převodem' => [PaymentMethod::Cashless, ['Po slevě 5 %: 6 659,60 Kč', 'Po slevě 2,5 %: 6 834,80 Kč', 'Bez slevy: 7 010 Kč']],
 ]);
 
 it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny s daní i bez ní, sleva po položkách', function (Closure $content, array $options) {
@@ -263,7 +263,8 @@ it('ťuknutí na volbu Bára předá zákazníkovi: vstupem navazujícího tahu 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek vám dá slevu 5 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
     expect(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray(['body' => 'Po slevě 5 %: 6 650 Kč', 'from' => 'tradesman_answer'])
-        ->and(FollowUpTurns::cards($company))->toHaveCount(1);
+        // Karta s odpovědí zákazníkovi a karta k odeslání nové verze se slevou (#1537, `DiscountQuoteVersionTest`).
+        ->and(array_map(fn (object $card) => json_decode($card->payload, true)['command']['type'], FollowUpTurns::cards($company)))->toEqualCanonicalizing(['customer_reply', 'send_quote']);
 });
 
 it('vlastní slova u předání zůstávají na rozhovoru s řemeslníkem: navazující tah nevznikne', function () {

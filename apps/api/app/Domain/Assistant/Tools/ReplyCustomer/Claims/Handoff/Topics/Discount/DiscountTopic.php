@@ -26,10 +26,10 @@ use Illuminate\Support\Facades\Log;
  * pravdivou větu ({@see TaxNote}), volby nejsou: řemeslník by viděl jiné peníze, než zákazník dostal. Verze jde
  * do otázky (`quote_revision_id`), takže nová verze je pro čekající kartu jiná věc ({@see TurnHandoff::waiting()}).
  *
- * Volba je jen to, co řemeslník řekne Báře; nabídku ani doklad nemění. Slevu zákazníkovi Bára předá jeho slovy
- * a odpověď jde vždy přes kartu (`relayed_discount`, zakladatel 9. 11. 2026: „Sleva dál vždy přes kartu“).
- *
- * TODO(#47): Čekající karta se slevou ze starší verze se po odeslání nové verze sama nestáhne.
+ * Volba se slevou připraví novou verzi nabídky se slevou a kartu „Poslat?“ s podpisem (`discount_quote`, #1537); volba
+ * bez slevy ani vlastní slova nabídku nemění. Slevu zákazníkovi Bára předá jeho slovy a odpověď jde vždy přes kartu
+ * (`relayed_discount`, zakladatel 9. 11. 2026: „Sleva dál vždy přes kartu“). Čekající kartu s volbami ze starší verze
+ * po odeslání nové verze stáhne {@see WithdrawStaleDiscountCards}.
  */
 final readonly class DiscountTopic implements HandoffTopic
 {

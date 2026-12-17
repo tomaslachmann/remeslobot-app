@@ -9,8 +9,11 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\InvoiceChangedWithdrawal;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
@@ -22,6 +25,7 @@ use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -30,6 +34,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
@@ -61,6 +66,10 @@ use Tests\Support\Rules;
  * | řemeslník kartu schválí | připomínka odejde; klíč nese fakturu; složka ji ukáže v `reminders_sent` |
  * | zaplaceno 5 000 z 12 400 | text chce zbývajících 7 400 Kč |
  * | zaplaceno mezi kartou a schválením | zpráva se nezařadí |
+ * | karta čeká, řemeslník zapíše 5 000 nebo vyjde dobropis na 2 000 | karta stažená s důvodem `invoice_changed` (nový zbytek) v jeho rozhovoru; nová karta chce zbytek |
+ * | karta čeká, řemeslník zapíše celou platbu | karta stažená s důvodem `invoice_changed` (`settled`); nová nevznikne (`NOT_OPEN`) |
+ * | karta čeká, zaplacená je jiná faktura | karta čeká dál |
+ * | karta vznikla už se zbytkem po platbě, kterou log ještě nezpracoval | karta čeká dál (text sedí) |
  * | připomínka čeká na ráno, mezitím zaplaceno celé nebo 5 000, nebo dobropis na celou částku | stažená (`invoice_not_open`) |
  * | faktura placená v hotovosti | text bez VS (VS jen u platby na účet) |
  * | předmět e-mailu | z kódu: „Faktura 2026000001 – připomenutí platby“ |
@@ -141,9 +150,43 @@ function invoiceReminderApprove(mixed $company, string $tradesman): void
 {
     $card = invoiceReminderCards($company)[0];
     Proposals::answer($company, $tradesman, $card->id, ['decision' => 'approve']);
+    invoiceReminderConsume();
+}
+
+/** Konzumenti logu doběhnou: stažení karty vyřídí exekutor a teprve vyřízení zapíše výsledek do rozhovoru. */
+function invoiceReminderConsume(): void
+{
     do {
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);
+}
+
+/**
+ * Karta připomínky čeká a `$change` změní fakturu; konzumenti logu začínají od teď, proto první běh před změnou.
+ * Vrátí kartu po změně.
+ */
+function invoiceReminderCardAfter(mixed $test, Closure $change): Proposal
+{
+    GrantedAreas::install();
+    Outbound::at('2026-11-23 09:00');
+    invoiceReminderThought($test->company, $test->job, $test->invoice);
+    invoiceReminderConsume();
+    $change($test);
+    invoiceReminderConsume();
+
+    return Proposals::load($test->company, invoiceReminderCards($test->company)[0]->id);
+}
+
+/** Výtah výsledku karty `$card`, jak ho Bára dostane v historii rozhovoru. @return array<string, mixed> */
+function invoiceReminderOutcome(mixed $company, Proposal $card): array
+{
+    return CompanyContext::run($company->id, fn () => app(CardOutcomes::class)->of([$card->id => $card]))[$card->id] ?? [];
+}
+
+/** Výsledky karet od systému v rozhovoru řemeslníka. @return list<string|null> ID karet */
+function invoiceReminderOutcomeEntries(mixed $company, string $tradesman): array
+{
+    return UserContext::run($tradesman, fn () => CompanyContext::run($company->id, fn () => ConversationEntry::query()->where('kind', 'proposal_outcome')->orderBy('seq')->pluck('proposal_id')->all()));
 }
 
 it('výchozí dohoda ve zprávách pouští jen vlastní slova: připomínka jde na kartu s textem z faktury a zákazníkovi nic neodejde', function () {
@@ -321,4 +364,64 @@ it('schválená připomínka čeká ve frontě na ráno: tah před otevřením o
     expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(InvoiceReminderOffer::ALREADY_SENT, $this->invoice))
         ->and(invoiceReminders($this->company, $this->room))->toHaveCount(1)
         ->and(invoiceReminderCards($this->company))->toHaveCount(1);
+});
+
+it('karta čeká a faktura dostane částečnou úhradu: karta se stáhne s novým zbytkem pro Báru a nová připomínka chce zbytek', function (Closure $change, string $outstanding) {
+    $old = invoiceReminderCardAfter($this, $change);
+    $facts = ['invoice' => '2026000001', 'outstanding' => $outstanding];
+
+    // Za koho se stáhlo, je ten, kdo změnu zapsal (dobropis vystaví jiný řemeslník firmy než platbu).
+    $for = (string) ($old->withdrawal['for'] ?? '');
+
+    expect($old->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($old->withdrawal)->toEqual(['reason' => InvoiceChangedWithdrawal::NAME, 'for' => $for, 'facts' => $facts])
+        ->and(invoiceReminderOutcome($this->company, $old))->toMatchArray(['result' => 'withdrawn', InvoiceChangedWithdrawal::NAME => $facts])
+        ->and(invoiceReminderOutcomeEntries($this->company, $for))->toBe([$old->id]);
+
+    invoiceReminderThought($this->company, $this->job, $this->invoice);
+    $cards = invoiceReminderCards($this->company);
+
+    expect($cards)->toHaveCount(2)
+        ->and($cards[1]->status)->toBe(ProposalStatus::Pending)
+        ->and($cards[1]->payload['command']['input']['reply']['text'] ?? null)->toBe(str_replace('na 12 400 Kč', "na {$outstanding}", INVOICE_REMINDER_TEXT));
+})->with([
+    'řemeslník zapíše 5 000' => [fn ($test) => invoiceReminderPaid($test->company, $test->tradesman, $test->invoice, 500000), '7 400 Kč'],
+    'řemeslník vystaví dobropis na 2 000' => [fn ($test) => expect(CreditNotes::issue($test->company, $test->invoice, [CreditNotes::amount(1, 200000)], -200000)->ok())->toBeTrue(), '10 400 Kč'],
+]);
+
+it('karta čeká a řemeslník zapíše celou platbu: karta se stáhne a nová připomínka nevznikne', function () {
+    $old = invoiceReminderCardAfter($this, fn ($test) => invoiceReminderPaid($test->company, $test->tradesman, $test->invoice));
+
+    expect($old->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($old->withdrawal['for'] ?? null)->toBe(Str::lower($this->tradesman))
+        ->and(invoiceReminderOutcome($this->company, $old)[InvoiceChangedWithdrawal::NAME] ?? null)->toEqual(['invoice' => '2026000001', 'settled' => true]);
+    BlindFake::knows($this->invoice, 'zaplacenou fakturu složka neukazuje; test hlídá, že ji nabídka odmítne');
+
+    $model = invoiceReminderThought($this->company, $this->job, $this->invoice);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(InvoiceReminderOffer::NOT_OPEN, $this->invoice))
+        ->and(invoiceReminderCards($this->company))->toHaveCount(1);
+});
+
+it('karta čeká a zaplacená je jiná faktura: karta čeká dál', function () {
+    $other = invoiceReminderIssued($this->company, $this->job);
+
+    $card = invoiceReminderCardAfter($this, fn ($test) => invoiceReminderPaid($test->company, $test->tradesman, $other));
+
+    expect($card->status)->toBe(ProposalStatus::Pending)
+        ->and($card->withdrawal)->toBeNull();
+});
+
+it('karta vznikla už se zbytkem po platbě, kterou log ještě nezpracoval: čeká dál', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-23 09:00');
+    invoiceReminderConsume();
+    invoiceReminderPaid($this->company, $this->tradesman, $this->invoice, 500000);
+    invoiceReminderThought($this->company, $this->job, $this->invoice);
+
+    invoiceReminderConsume();
+    $card = Proposals::load($this->company, invoiceReminderCards($this->company)[0]->id);
+
+    expect($card->status)->toBe(ProposalStatus::Pending)
+        ->and($card->payload['command']['input']['reply']['text'] ?? null)->toBe(str_replace('na 12 400 Kč', 'na 7 400 Kč', INVOICE_REMINDER_TEXT));
 });

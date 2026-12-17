@@ -10,6 +10,8 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -33,7 +35,7 @@ use App\Domain\Rooms\RoomTimeline;
  *   ({@see QuietHours::heldUntil()}, {@see InitiatedLimit::sentOn()}); tady se jen odmítne dřív, ať model ví proč;
  * - představení při prvním kontaktu: model dostane tutéž větu jako Hlídač ({@see OpeningBrief::ofRoom()}) jednou za tah
  *   a zákazníka a zprávu přepíše;
- * - nejvýš jedna zpráva témuž zákazníkovi za tah.
+ * - nejvýš jedna zpráva témuž zákazníkovi za tah, odeslaná i ke schválení.
  *
  * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
  */
@@ -50,6 +52,12 @@ final readonly class TradesmanStops
 
     /** Kód odmítnutí: zpráva z vlastní iniciativy nad denním stropem. */
     public const string CAP = 'cap';
+
+    /** Čím je zákazník v tahu obsloužený ({@see handedTo()}): zpráva je zařazená. */
+    public const string HANDED_MESSAGE = 'message';
+
+    /** Čím je zákazník v tahu obsloužený ({@see handedTo()}): zpráva čeká na souhlas řemeslníka. */
+    public const string HANDED_CARD = 'card';
 
     public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal) {}
 
@@ -107,13 +115,25 @@ final readonly class TradesmanStops
         return $text;
     }
 
-    /** Přijaly už odchozí zprávy do místnosti `$room` zprávu z jiného volání `write_customer` tohoto tahu? Karty se nepočítají. */
-    public function handedTo(ToolRun $run, string $room): bool
+    /**
+     * Čím je zákazník místnosti `$room` v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
+     * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
+     * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zněním z jiného nástroje (`draft_customer_message`) se
+     * nepočítá.
+     */
+    public function handedTo(ToolRun $run, string $room): ?string
     {
         $earlier = $this->earlierKeys($run);
+        if ($earlier === []) {
+            return null;
+        }
+        $rooms = RoomRedirect::merged($room);
+        if (RoomMessage::query()->whereIn('room_id', $rooms)->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->exists()) {
+            return self::HANDED_MESSAGE;
+        }
 
-        return $earlier !== [] && RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->whereIn('idempotency_key', $earlier)
-            ->where('direction', MessageDirection::Outbound)->exists();
+        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->exists()
+            ? self::HANDED_CARD : null;
     }
 
     /** @return list<string> klíče ostatních volání `write_customer` tohoto tahu */

@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\ReachableRoom;
@@ -36,7 +37,11 @@ use LogicException;
  * tahu a kontrola tvrzení je dostane jako podklad `tradesman_said` ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
  *
  * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
- * navíc nevzniká. Každé odmítnutí vede na kartu se zněním ({@see DraftCustomerMessageTool}), kterou řemeslník schválí.
+ * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva z vlastní iniciativy narazí na
+ * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, #2072). Zákaz kontaktu, „nikdy
+ * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
+ * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
+ * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
@@ -58,24 +63,19 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string SENT = 'Zpráva je zařazená a zákazníkovi odejde hned. Pokračuj a v odpovědi řemeslníkovi krátce řekni, co jsi zákazníkovi napsala nebo na co ses ho zeptala.';
 
-    public const string ASK_FIRST = 'Podle dohody s řemeslníkem se ho na zprávu zákazníkovi nejdřív ptáš: sama ji neposíláš, nic neodešlo. Připrav ji na kartu se zněním (draft_customer_message), ať ji schválí.';
+    public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“), tak mu nepíšeš, nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
-    public const string NO_AGREEMENT = 'Na vlastní zprávy zákazníkům s řemeslníkem nemáš dohodu: sama ji neposíláš, nic neodešlo. Připrav ji na kartu se zněním (draft_customer_message), ať ji schválí.';
+    public const string REFUSED = 'Zákazník nechce, abys mu psala, nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
 
-    public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“): sama mu nepíšeš, nic neodešlo. Co mu chce vzkázat, připrav na kartu se zněním (draft_customer_message).';
-
-    public const string REFUSED = 'Zákazník nechce, abys mu sama psala, nic neodešlo. Když mu řemeslník chce něco vzkázat, připrav to na kartu se zněním (draft_customer_message), ať to schválí.';
-
-    public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Když mu chce něco vzkázat, připrav to na kartu se zněním (draft_customer_message), ať to schválí.';
-
-    public const string QUIET = 'Teď je mimo okno zpráv a zpráva z tvé vlastní iniciativy by čekala do rána, nic neodešlo. Když ji řemeslník chce poslat hned, připrav ji na kartu se zněním (draft_customer_message), ať ji schválí; jinak počkej na ráno.';
-
-    public const string CAP = 'Tomuhle zákazníkovi dnes z tvé vlastní iniciativy odešel už denní strop zpráv, další dnes neodejde, nic neodešlo. Když mu ji řemeslník chce poslat, připrav ji na kartu se zněním (draft_customer_message), ať ji schválí; jinak počkej na zítřek.';
+    public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
 
     /** `%s` místnost a věta o představení ({@see TradesmanStops::opening()}). */
     public const string OPENING = 'Nic neodešlo: zákazníkovi z místnosti %s píšeš poprvé. %s Pošli zprávu znovu takhle.';
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
+
+    /** Druhé volání témuž zákazníkovi, když první zpráva tahu čeká na souhlas (#2072). */
+    public const string ALREADY_PENDING = 'Tomuhle zákazníkovi jsi v tomhle tahu už připravila zprávu a ta čeká na souhlas řemeslníka, zákazníkovi zatím nic neodešlo a druhá zpráva neodejde. Řekni řemeslníkovi, co jsi připravila a že to odejde, až to potvrdí; co chceš doplnit, řekni mu taky.';
 
     public const string AFTER_CANDIDATES = 'Nic neodešlo. Sedí-li jeho věta na jediného kandidáta, pošli to znovu s jeho person_id. Když je jich víc nebo věta nesedí, zeptej se řemeslníka, koho myslí.';
 
@@ -91,14 +91,16 @@ final readonly class TradesmanWriting implements CustomerWriting
     /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `draft_customer_message`). */
     private const int CANDIDATES = 5;
 
-    /** Text ke každému kódu odmítnutí pojistek a dohody o zprávách. */
+    /** Text ke každému kódu obsloužení zákazníka v tahu ({@see TradesmanStops::handedTo()}). */
+    private const array HANDED = [
+        TradesmanStops::HANDED_MESSAGE => self::ALREADY,
+        TradesmanStops::HANDED_CARD => self::ALREADY_PENDING,
+    ];
+
+    /** Text ke každému kódu zákazu ({@see TradesmanStops::forbidden()}). */
     private const array REFUSALS = [
         TradesmanStops::REFUSED => self::REFUSED,
         TradesmanStops::NEVER => self::NEVER,
-        TradesmanStops::QUIET => self::QUIET,
-        TradesmanStops::CAP => self::CAP,
-        OwnTextAgreement::ASKS => self::ASK_FIRST,
-        OwnTextAgreement::UNAGREED => self::NO_AGREEMENT,
     ];
 
     public function __construct(private TradesmanStops $stops) {}
@@ -166,24 +168,36 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Druhá zpráva témuž zákazníkovi v tahu, „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“, bez pokynu tiché hodiny
-     * a strop, dohoda o zprávách a nakonec představení při prvním kontaktu. Každé odmítnutí má cestu na kartu se zněním
-     * místo otázky řemeslníkovi: s ním Bára právě mluví.
+     * Druhá zpráva témuž zákazníkovi v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“ a nakonec
+     * představení při prvním kontaktu, které platí pro odeslání i kartu. Tiché hodiny, strop a dohoda zprávu neodmítnou,
+     * jen ji pošlou ke schválení ({@see needsApproval()}).
      */
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
         $room = $target['room_id'];
-        if ($this->stops->handedTo($run, $room)) {
-            return self::ALREADY;
+        $handed = $this->stops->handedTo($run, $room);
+        if ($handed !== null) {
+            return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;
         }
-        $code = $this->stops->forbidden($room, $topic)
-            ?? ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room))
-            ?? app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic);
+        $code = $this->stops->forbidden($room, $topic);
 
         return $code === null ? $this->stops->opening($run, $room) : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+    }
+
+    /**
+     * Ke schválení jde zpráva z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()})
+     * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
+     * Pravidla jsou z kontejneru až při volání jako výš.
+     */
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    {
+        $room = $target['room_id'];
+
+        return ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
+            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic) !== null;
     }
 
     /**

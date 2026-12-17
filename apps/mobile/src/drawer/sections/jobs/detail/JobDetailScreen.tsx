@@ -15,7 +15,7 @@ import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
 import { jobBadge } from '../sentence/jobBadge';
-import { dayOf } from './jobDates';
+import { dayOf } from '@/time/calendar/dayOf';
 import { useJob, type Job, type JobState } from './useJob';
 import { visitSteps } from './visitSteps';
 

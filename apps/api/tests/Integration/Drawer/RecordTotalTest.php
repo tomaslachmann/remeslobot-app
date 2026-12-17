@@ -74,7 +74,7 @@ it('vlastník dostane součet z částek DocumentTotals a počet záznamů, sám
         ->and($total->value)->toBe($expected)
         ->and($total->count)->toBe(3)
         ->and($total->currency)->toBe(Measure::CZK)
-        ->and($total->toArray())->toBe(['total_id' => $total->id(), 'value' => $expected, 'currency' => 'CZK', 'count' => 3])
+        ->and($total->toArray())->toBe(['total_id' => $total->id(), 'phrase' => '22 950 Kč', 'currency' => 'CZK', 'count' => 3])
         ->and(owedTotal($kinds, $company, Actor::tradesman($company->id, $owner->id))->toArray())->toBe($total->toArray());
 });
 

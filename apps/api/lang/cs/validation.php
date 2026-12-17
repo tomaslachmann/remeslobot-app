@@ -257,6 +257,7 @@ return [
         'after' => 'člověk, za kterým číst',
         'person_id' => 'člověk',
         'room_id' => 'místnost',
+        'record_id' => 'doklad ke sdílení',
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',

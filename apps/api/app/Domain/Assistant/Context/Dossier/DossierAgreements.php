@@ -19,7 +19,8 @@ use Carbon\CarbonImmutable;
  * tón ({@see ToneBrief}, {@see RuleSource::cite()}): „dohoda řemeslníka“ a pokyn, co z ní plyne.
  * Volných dohod platí víc najednou a jsou tu všechny ({@see RulesInEffect::all()}, #261), u ostatních
  * druhů jen ta nejkonkrétnější. Řádky jdou od nejkonkrétnějšího rozsahu a každý nese, od kdy platí:
- * u rozporu platí konkrétnější rozsah, na stejném rozsahu novější (ADR 0044, review #1262). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
+ * u rozporu platí konkrétnější rozsah, na stejném rozsahu novější (ADR 0044, review #1262). Řádek nese ID verze jako
+ * v tahu zákazníka: krok z myšlení podle dohody na ni odkáže (`agreement_id`, #1219). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
  * z `CompanyContext::run()` volajícího.
  */
 final readonly class DossierAgreements
@@ -46,7 +47,7 @@ final readonly class DossierAgreements
         }
 
         return implode("\n", [self::HEADING, ...array_map(
-            fn (RuleInEffect $rule) => '- ('.$rule->source->label().', rozsah '.$rule->scopeType.self::since($rule, $timezone).'): '
+            fn (RuleInEffect $rule) => "- id {$rule->versionId} (".$rule->source->label().', rozsah '.$rule->scopeType.self::since($rule, $timezone).'): '
                 .$rule->source->cite($rule->sentence, self::FOLLOW),
             $agreements,
         )]);

@@ -12,12 +12,15 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Kolik návrhů téhož druhu řemeslník k subjektu zahodil za sebou (#228). Počítají se jeho rozhodnutí: schválení
  * řadu přeruší, zamítnutí ji prodlouží. Stažení, nezodpovězené a neprovedené návrhy žádné rozhodnutí nejsou, řadu
  * nemění. Subjekt se čte i přes spojená místa ({@see PendingProposals::mergedIds()}). Druh určuje modul
- * návrhu ({@see KindedType}), text se nečte. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * návrhu ({@see KindedType}), text se nečte. Totéž počítání slouží samovypnutí dohody: řada kroků podle téže verze
+ * dohody ({@see self::ofAgreement()}, #1219). Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class RejectionStreak
 {
@@ -47,16 +50,41 @@ final readonly class RejectionStreak
     public function of(Proposal $anchor, StoredEvent $settled, string $kind): int
     {
         $subject = new SubjectRef($anchor->subject_type, $anchor->subject_id);
-        $decided = SettledCards::ofSubject($subject, $this->merged->mergedIds($subject))
-            ->where('type', $anchor->type)->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
-            ->limit(self::LOOKBACK)->get()->keyBy('id');
+        $decided = SettledCards::ofSubject($subject, $this->merged->mergedIds($subject))->where('type', $anchor->type);
+
+        return $this->count($decided, $settled, fn (Proposal $proposal) => $this->kindOf($proposal) === $kind);
+    }
+
+    /**
+     * Počet zamítnutých kroků za sebou, které vznikly podle téže verze dohody jako `$anchor` (#1219), u kteréhokoli
+     * subjektu a druhu návrhu; stejné počítání jako {@see self::of()}. Karta bez odkazu na dohodu má nulu.
+     */
+    public function ofAgreement(Proposal $anchor, StoredEvent $settled): int
+    {
+        if ($anchor->rule_version_id === null) {
+            return 0;
+        }
+
+        return $this->count(Proposal::query()->where('rule_version_id', $anchor->rule_version_id), $settled, fn (Proposal $proposal) => true);
+    }
+
+    /**
+     * Zamítnutí za sebou mezi rozhodnutími `$cards`, která propustí `$counts`, od vyřízení `$settled` zpátky.
+     *
+     * @param  Builder<Proposal>  $cards
+     * @param  Closure(Proposal): bool  $counts
+     */
+    private function count(Builder $cards, StoredEvent $settled, Closure $counts): int
+    {
+        $decided = $cards->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
+            ->orderByDesc('settled_at')->limit(self::LOOKBACK)->get()->keyBy('id');
         $seqs = array_map(fn (StoredEvent $event) => $event->seq, $this->log->latestOf(ProposalSettled::class, array_values(array_map(strval(...), $decided->keys()->all()))));
         $upTo = $decided->filter(fn (Proposal $proposal) => ($seqs[$proposal->id] ?? PHP_INT_MAX) <= $settled->seq)
             ->sortByDesc(fn (Proposal $proposal) => $seqs[$proposal->id] ?? PHP_INT_MAX);
 
         $streak = 0;
         foreach ($upTo as $proposal) {
-            if ($this->kindOf($proposal) !== $kind) {
+            if (! $counts($proposal)) {
                 continue;
             }
             if ($proposal->outcome !== SettlementOutcome::Declined) {

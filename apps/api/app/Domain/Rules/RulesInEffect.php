@@ -96,6 +96,21 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Verze dohody `$versionId`, jen když teď platí (dohoda aktivní, verze nenahrazená); jinak `null`. Odkaz kroku
+     * na dohodu (#1219) se ověřuje touto cestou, ne vlastním dotazem.
+     */
+    public function version(string $versionId): ?RuleInEffect
+    {
+        foreach ($this->everything() as $rule) {
+            if ($rule->versionId === strtolower($versionId)) {
+                return $rule;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<array-key, VersionRow>  $rows
      * @return list<RuleInEffect>
      */

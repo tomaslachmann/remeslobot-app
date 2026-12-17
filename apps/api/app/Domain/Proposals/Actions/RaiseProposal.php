@@ -24,8 +24,10 @@ use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rules\RulesInEffect;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
@@ -46,6 +48,8 @@ use Carbon\CarbonImmutable;
  *
  * Denní strop karet z myšlení (#248): nová karta druhu {@see DecisionCardType} z tahu jde přes port {@see TurnCardCap},
  * který ji na plném stropu odmítne. Nástupce a obnovená otázka kartu nepřidávají, strop je nehlídá.
+ *
+ * Krok z myšlení může říct, podle které dohody vznikl (`ruleVersionId`, #1219); kód odkaz ověří ({@see self::ruleVersion()}).
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
@@ -89,6 +93,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $toolCallId = null,
         public ?string $agentVersion = null,
         public ?string $groupKey = null,
+        public ?string $ruleVersionId = null,
     ) {}
 
     /** @throws Rejection */
@@ -160,6 +165,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
+            'rule_version_id' => $this->ruleVersion($prior ?? $restored),
             'created_at' => $restored->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
@@ -175,5 +181,16 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         }
 
         return ['proposal_id' => $proposal->id, 'payload_hash' => $proposal->payload_hash, 'status' => ProposalStatus::Pending->value];
+    }
+
+    /**
+     * Odkaz na dohodu, podle které krok vznikl (#1219): od volajícího, u nástupce a obnovené otázky po původní kartě. Uloží se jen verze,
+     * která teď platí; neplatný odkaz kartu nezastaví, jen se nezapíše (samovypnutí počítá jen ověřené odkazy).
+     */
+    private function ruleVersion(?Proposal $original): ?string
+    {
+        $id = $this->ruleVersionId ?? $original?->rule_version_id;
+
+        return $id === null || ! Str::isUuid($id) ? null : app(RulesInEffect::class)->version($id)?->versionId;
     }
 }

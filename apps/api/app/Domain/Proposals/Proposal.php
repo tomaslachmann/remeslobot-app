@@ -44,6 +44,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $turn_id
  * @property string|null $tool_call_id
  * @property string|null $agent_version
+ * @property string|null $rule_version_id verze dohody, podle které krok z myšlení vznikl (#1219)
  * @property int $version
  */
 final class Proposal extends Model

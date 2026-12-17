@@ -200,8 +200,9 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#48): IČO nebo jméno firmy jde do registru firem, s firmou tahu ani místností nesouvisí.
     'search_business_register' => ['ico', 'name'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
-    // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
-    'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
+    // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu. Odkaz na dohodu
+    // (#1219) ověří kód proti dohodám, které teď platí; místnost neurčuje.
+    'send_customer_template' => ['agreement_id', 'claims', 'claims.id', 'claims.kind', 'template_id'],
     // Jen režim řemeslníka (#1531): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
     'send_quote' => ['quote_id'],
     // Jen režim zákazník (#1962): zakázku ověří kód proti otevřeným zakázkám zákazníka místnosti, zákazníka a místnost dává tah.

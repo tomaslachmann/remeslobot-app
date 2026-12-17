@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -17,6 +18,12 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
  */
 final readonly class ToolRun
 {
+    /** Vstup nástroje s odkazem na dohodu, podle které krok vznikl (#1219); nástroj ho do schématu přidá {@see self::withAgreement()}. */
+    public const string AGREEMENT = 'agreement_id';
+
+    /** TODO(#746): text pro model bez evalu. */
+    public const string AGREEMENT_DESCRIPTION = 'ID dohody ze složky (řádek „- id …“), podle které tohle děláš; jinak ho vynech.';
+
     public function __construct(
         public AssistantTurn $turn,
         public string $idempotencyKey,
@@ -37,7 +44,8 @@ final readonly class ToolRun
      * Návrh z volání `$call` v tomto běhu: nese tah, volání a verzi agenta (návrh §1.4) a klíč
      * běhu, nebo `$key` odvozený z něj, takže obnovený tah druhý návrh nezaloží. Jediné místo,
      * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení). `$groupKey` je klíč
-     * pojistky proti opakování (#226), pod kterým smí čekat jen jeden návrh.
+     * pojistky proti opakování (#226), pod kterým smí čekat jen jeden návrh. Odkaz na dohodu ({@see self::AGREEMENT}) bere
+     * z volání, ověří ho založení návrhu.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -53,6 +61,7 @@ final readonly class ToolRun
             toolCallId: $call->id,
             agentVersion: $this->turn->agentVersion,
             groupKey: $groupKey,
+            ruleVersionId: is_string($call->input[self::AGREEMENT] ?? null) ? $call->input[self::AGREEMENT] : null,
         );
     }
 
@@ -63,5 +72,22 @@ final readonly class ToolRun
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
         return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), groupKey: $groupKey);
+    }
+
+    /**
+     * Schéma nástroje `$schema` s volitelným odkazem na dohodu (#1219), pro nástroj, jehož karta z myšlení může vzniknout
+     * podle dohody. Do `required` nejde: volání bez odkazu je dál platné. Strict nástroj volitelnou vlastnost mít nesmí
+     * ({@see SchemaBudget}), proto jen u nestrict nástrojů.
+     *
+     * @param  array<string, mixed>  $schema  objekt s `properties`
+     * @return array<string, mixed>
+     */
+    public static function withAgreement(array $schema): array
+    {
+        /** @var array<string, mixed> $properties */
+        $properties = $schema['properties'] ?? [];
+        $properties[self::AGREEMENT] = ['type' => ['string', 'null'], 'description' => self::AGREEMENT_DESCRIPTION];
+
+        return [...$schema, 'properties' => $properties];
     }
 }

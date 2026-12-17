@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\RecordPayment;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
@@ -82,7 +81,7 @@ final class PaymentTarget
     /** Pole schématu `amount`, které čte {@see self::said()}: částka, jak zní ({@see MoneyInput}, #2068), nebo `null`. */
     public static function amountField(): string
     {
-        return '"amount":'.json_encode(MoneyInput::schema(self::AMOUNT_MEANING, nullable: true), StrictSchema::JSON_FLAGS);
+        return MoneyInput::field('amount', self::AMOUNT_MEANING, nullable: true);
     }
 
     /**

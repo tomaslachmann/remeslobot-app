@@ -2,6 +2,7 @@
 
 namespace App\Domain\Units\Money;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
@@ -38,6 +39,12 @@ final class MoneyInput
     public static function schema(string $meaning, bool $nullable = false): array
     {
         return ['type' => $nullable ? ['number', 'null'] : 'number', 'description' => $meaning.' '.self::UNIT];
+    }
+
+    /** Pole `$name` s částkou jako kus JSON schématu skládaného z řetězců (`"amount":{…}`), stejné jako {@see self::schema()}. */
+    public static function field(string $name, string $meaning, bool $nullable = false): string
+    {
+        return json_encode($name, StrictSchema::JSON_FLAGS).':'.json_encode(self::schema($meaning, $nullable), StrictSchema::JSON_FLAGS);
     }
 
     /**

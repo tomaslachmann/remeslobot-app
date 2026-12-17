@@ -346,6 +346,8 @@ it('sleva z položky jako číslo, jak zní (#2068): na kartě v haléřích; ne
 })->with([
     '500 Kč jako 500' => [500, 50000, '-500 Kč'],
     '500,50 Kč jako 500.5' => [500.5, 50050, '-500,50 Kč'],
+    // Nulu (schéma už nemá minimum) zastaví obsah dobropisu, ne tiché „bez slevy“.
+    'nula' => [0, null, null, CreditNoteTarget::NOT_PROPOSED.'Oprava musí částku položky snížit.'],
     'záporná' => [-500, null, null, SaidCorrections::INVALID_AMOUNT],
     // Text zastaví už kontrola schématu v bráně, i ta je chyba.
     'text místo čísla' => ['500', null, null, ToolInputStep::INVALID_INPUT.' /corrections/0/amount: The data (string) must match the type: number, null'],

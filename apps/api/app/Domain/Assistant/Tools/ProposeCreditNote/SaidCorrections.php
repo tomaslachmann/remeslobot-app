@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeCreditNote;
 
-use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Units\Money\MoneyInput;
@@ -24,7 +23,7 @@ final class SaidCorrections
     /** Pole schématu `corrections[].amount`. */
     public static function amountField(): string
     {
-        return '"amount":'.json_encode(MoneyInput::schema(self::AMOUNT_MEANING, nullable: true), StrictSchema::JSON_FLAGS);
+        return MoneyInput::field('amount', self::AMOUNT_MEANING, nullable: true);
     }
 
     /** Opravy se slevou v haléřích, nebo rada modelu ({@see ToolOutcome}); co není seznam oprav, nechá beze změny pro {@see Corrections}. */

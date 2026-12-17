@@ -61,7 +61,7 @@ final class MessageTemplates extends NamedRegistry
 
     /**
      * Totéž s odkazem `$link`, když ho volající má ({@see renderLinked()}), jinak bez něj ({@see render()}): pro cesty,
-     * které posílají šablony obojího druhu (zpráva ze šablony z myšlení, #56).
+     * které posílají šablony obojího druhu (zpráva ze šablony z myšlení a odpověď tahu zákazníkovi, #56).
      *
      * @throws LogicException šablona nese jiný odkaz, nebo jiná tvrzení, než šablona vyžaduje
      */

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Quotes\Messages;
 
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Documents\Totals\VatNote;
 use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
@@ -12,6 +13,7 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Json\JsonObjects;
 use App\Support\Time\LocalDate;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
@@ -62,6 +64,36 @@ final readonly class QuoteMessageClaim implements TemplateClaim
         $payable = $revision->totals['payable'] ?? null;
 
         return self::of($revision->validUntil(), $timezone, is_int($payable) ? $payable : null, TaxNote::kind($revision->totals), $jobTitle);
+    }
+
+    /**
+     * Tvrzení připomenutí verze `$revision` (#56): jako {@see self::ofRevision()}, s názvem zakázky, který schválený
+     * odešel ve zprávě o nabídce `$sent` (z té se bere i odkaz, {@see ApprovedJobTitle::recorded()}); bez zprávy
+     * nebo bez schváleného názvu ho připomenutí neříká.
+     */
+    public static function followingUp(QuoteRevision $revision, Timezone $timezone, ?RoomMessage $sent): self
+    {
+        return self::ofRevision($revision, $timezone, $sent === null ? null : ApprovedJobTitle::recorded($sent));
+    }
+
+    /**
+     * Nabídka, jak ji říká zpráva zákazníkovi: `„nabídku k zakázce „Koupelna“ na 7 000 Kč s DPH“`;
+     * název zakázky jen z tvrzení, v uvozovkách, ať se nemusí skloňovat, částka jen s pravdivou větou o dani. Jedno
+     * znění pro zprávu o nabídce i připomenutí.
+     */
+    public function spokenQuote(): string
+    {
+        $job = $this->jobTitle === null ? '' : " k zakázce „{$this->jobTitle->text}“";
+        // TODO(#2059): po #2060 skládat částku s větou o dani jedním pravidlem se `SpokenAmount::payable()`.
+        $amount = $this->payable === null || $this->tax === null ? '' : ' na '.SpokenAmount::of($this->payable).$this->tax->value;
+
+        return 'nabídku'.$job.$amount;
+    }
+
+    /** Poslední den platnosti, jak ho říká zpráva (`„5. prosince“`); `null`, když verze platnost nemá. */
+    public function spokenUntil(): ?string
+    {
+        return $this->validUntil === null ? null : SpokenTime::date(LocalDate::fromString($this->validUntil->format('Y-m-d')));
     }
 
     /**

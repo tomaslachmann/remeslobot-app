@@ -13,13 +13,15 @@ use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Str;
 
 /**
  * Připomenutí odeslané nabídky, na kterou zákazník nereagoval ({@see QuoteFollowUpTemplate}, #56). Model dá jen ID
  * nabídky ze složky (`open_quotes`); kód ověří, že je to nabídka zakázky subjektu tahu, která pořád čeká na zákazníka
- * a neprošla, a tvrzení složí z její poslední odeslané verze (nová verze = připomíná se ona). Odkaz je tentýž, který
- * zákazník dostal se zprávou o nabídce ({@see QuoteSentMessage::sentLink()}); bez něj připomenutí neodejde. Klíč nese
+ * a neprošla, a tvrzení složí z její poslední odeslané verze (nová verze = připomíná se ona). Odkaz i schválený název
+ * zakázky jsou ty, které zákazník dostal se zprávou o nabídce ({@see QuoteSentMessage::sentMessage()}); bez odkazu
+ * připomenutí neodejde. Klíč nese
  * verzi, ať zprávu čekající ve frontě stáhne přeověření, když nabídka mezitím přestane čekat (`quote_not_awaiting`).
  *
  * @phpstan-import-type Focus from DossierSubject
@@ -61,8 +63,11 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
             return sprintf(self::NOT_AWAITING, $id);
         }
         $company = Company::current();
+        if ($revision->lapsedOn($company->today())) {
+            return sprintf(self::LAPSED, $id);
+        }
 
-        return $revision->lapsedOn($company->today()) ? sprintf(self::LAPSED, $id) : [QuoteMessageClaim::ofRevision($revision, $company->timezone)];
+        return [QuoteMessageClaim::followingUp($revision, $company->timezone, $this->sentMessage($id, $focus))];
     }
 
     public function link(array $ids, array $focus): MessageLinkRef|string
@@ -72,6 +77,18 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
         $link = $room === null ? null : $this->sent->sentLink(Str::lower($id), $room);
 
         return $link ?? sprintf(self::NO_LINK, $id);
+    }
+
+    /**
+     * Zpráva o nabídce `$id`, jejíž odkaz zákazník místnosti z ohniska `$focus` dostal a pořád platí; z ní je i název.
+     *
+     * @param  Focus  $focus
+     */
+    private function sentMessage(string $id, array $focus): ?RoomMessage
+    {
+        $room = $focus['room_id'];
+
+        return $room === null ? null : $this->sent->sentMessage(Str::lower($id), $room);
     }
 
     public function messageKey(array $ids, string $key): string

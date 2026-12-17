@@ -1,15 +1,19 @@
 <?php
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -18,7 +22,10 @@ use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
@@ -30,6 +37,7 @@ use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpKey;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpSubject;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
+use App\Domain\Quotes\Messages\Sent\JobTitle\ApprovedJobTitle;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
 use App\Domain\Rooms\InitiatedBy;
@@ -64,7 +72,8 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | čekající nabídka, zpráva s odkazem odešla | připomenutí s částkou, platností a týmž odkazem, původ `assistant`, platí do konce 5. 12., klíč nese verzi; odejde; model jen v tahu |
+ * | čekající nabídka, zpráva s odkazem odešla | připomenutí s částkou, platností a týmž odkazem, původ `assistant`, platí do konce 5. 12., klíč nese verzi; odejde; model jen v tahu; bez názvu zakázky i v předmětu |
+ * | zpráva s odkazem nesla schválený název zakázky | připomenutí ho nese v textu, v řádku zprávy i v předmětu e-mailu |
  * | připomenutí v noci, ráno beze změny | podržené na ráno, ráno odejde |
  * | v noci, zákazník mezitím nabídku přijme | stažené (`quote_not_awaiting`) |
  * | v noci, řemeslník mezitím pošle novou verzi | stažené (`quote_not_awaiting`) |
@@ -76,6 +85,7 @@ use Tests\Support\Rules;
  * | zpráva s odkazem k nabídce neodešla | nic neodejde, `NO_LINK` |
  * | šablona bez částky a platnosti | text bez nich; předmět e-mailu „Připomenutí nabídky“ |
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
+ * | šablona s odkazem kartou (`defer`) | selže (`LogicException`): schválení karty odkaz nepředá |
  */
 
 uses(CleanDatabase::class);
@@ -98,11 +108,16 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Zpráva s odkazem do portálu o poslední odeslané verzi nabídky (`quote_sent`), jak ji posílá souhlas s kartou. */
-function followUpPortalMessage(Company $company, string $job, string $person, string $quote): void
+/**
+ * Zpráva s odkazem do portálu o poslední odeslané verzi nabídky (`quote_sent`), jak ji posílá souhlas s kartou;
+ * s `$title` i s názvem zakázky, který řemeslník na kartě schválil.
+ */
+function followUpPortalMessage(Company $company, string $job, string $person, string $quote, ?string $title = null): void
 {
     $revision = Quotes::revision($company, $quote)->id;
-    app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', fn (): array => [QuoteMessageClaim::of(null, $company->timezone)]);
+    $card = new ApprovedCommand($company->id, 'clen', 'navrh', 'otisk', new SubjectRef('job', $job), ['quote_id' => $quote, 'preview' => ['job_title' => $title]], ['decision' => 'approve'], 'klic');
+    $claim = fn (): array => [QuoteMessageClaim::of(null, $company->timezone, jobTitle: ApprovedJobTitle::approved($card))];
+    app(PortalMessages::class)->send(Outbound::tradesman($company), new PortalMessageRecipient($job, $person, $quote), QuoteSentTemplate::NAME, QuoteSentMessage::key($revision), 'sms', $claim);
 }
 
 /** Odeslaná nabídka zakázky `$job`; s `$message` i zpráva s odkazem do portálu. */
@@ -164,7 +179,20 @@ it('čekající nabídka: Bára připomene částku, platnost a týž odkaz; zpr
         ->and(Outbound::zulu($queued->valid_until))->toBe('2026-12-05 23:00')
         ->and($sent->status)->toBe(OutboundStatus::Sent)
         ->and($sent->body)->toEndWith(FOLLOW_UP_TEXT)
+        ->and([$queued->claims, (new QuoteFollowUpSubject)->of($queued)])->toBe([[], 'Připomenutí nabídky'])
         ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== Prompt::PURPOSE_TURN))->toBe([]);
+});
+
+it('zpráva o nabídce nesla schválený název zakázky: připomenutí ho nese v textu i v předmětu e-mailu', function () {
+    $quote = followUpQuote($this->company, $this->job, $this->novak, message: false);
+    followUpPortalMessage($this->company, $this->job, $this->novak, $quote, 'Podlaha v obýváku');
+
+    followUpThought($this->company, $this->job, $quote);
+    [$queued] = followUps($this->company, $this->room);
+
+    expect($queued->body)->toEndWith(str_replace('nabídku na', 'nabídku k zakázce „Podlaha v obýváku“ na', FOLLOW_UP_TEXT))
+        ->and($queued->claims)->toBe([['kind' => QuoteMessageClaim::APPROVED_JOB_TITLE, 'text' => 'Podlaha v obýváku']])
+        ->and((new QuoteFollowUpSubject)->of($queued))->toBe('Připomenutí nabídky – Podlaha v obýváku');
 });
 
 it('připomenutí v noci počká na ráno a ráno odejde', function () {
@@ -267,4 +295,14 @@ it('šablona bez částky a platnosti je neřekne; předmět e-mailu je věcný'
 
 it('přeověření nechá být zprávu, jejíž klíč verzi nabídky nenese', function () {
     expect((new QuoteStillAwaitingRecheck)->stillValid(new RoomMessage(['idempotency_key' => 'turn:abc:template'])))->toBeTrue();
+});
+
+it('šablonu s odkazem kartou poslat nejde: schválení by odkaz nepředalo', function () {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    followUpThought($this->company, $this->job, $quote);
+    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->sole()->turn());
+    $call = new ToolCall('call_card', SendCustomerTemplateTool::NAME, json_encode(['template_id' => QuoteFollowUpTemplate::NAME, 'claims' => [['kind' => 'quote', 'id' => $quote]]], JSON_THROW_ON_ERROR));
+
+    expect(fn () => app(SendCustomerTemplateTool::class)->defer($call, new ToolRun($turn, TurnKey::call($turn->id, 9, 0), Actor::assistant($this->company->id))))
+        ->toThrow(LogicException::class, 'Šablonu quote_follow_up s odkazem kartou poslat nejde');
 });

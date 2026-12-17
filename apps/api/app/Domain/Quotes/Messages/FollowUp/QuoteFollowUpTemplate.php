@@ -4,21 +4,19 @@ namespace App\Domain\Quotes\Messages\FollowUp;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
-use App\Support\Time\LocalDate;
-use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 
 /**
  * Připomenutí odeslané nabídky, na kterou zákazník nereagoval (urgence, #56, story Nabídka #47 UC-6): pevný text z kódu,
- * částka a platnost poslední odeslané verze z tvrzení {@see QuoteMessageClaim} a tentýž odkaz do portálu, který zákazník
- * dostal se zprávou o nabídce ({@see QuoteSentTemplate}); text nese jen jeho zástupné místo, adresu dosadí až odeslání.
+ * částka a platnost poslední odeslané verze z tvrzení {@see QuoteMessageClaim} a tentýž odkaz do portálu i schválený
+ * název zakázky, které zákazník dostal se zprávou o nabídce ({@see QuoteSentTemplate}; bez názvu ho neříká); text nese
+ * jen zástupné místo odkazu, adresu dosadí až odeslání.
  * Model text nepíše ani nevidí, proto neprochází kontrolním voláním. Jestli a kdy připomenout, rozhoduje myšlení
  * (Hlídač je Bára, ADR 0044), ne lhůta v kódu; posílá ji `send_customer_template` jako zprávu zahájenou parťákem.
  */
@@ -66,14 +64,20 @@ final readonly class QuoteFollowUpTemplate extends MessageTemplate
         return $claims->get(QuoteMessageClaim::class)->expiresAt;
     }
 
+    /** Schválený název zakázky nese i řádek zprávy, ať ho předmět e-mailu vezme z téže zprávy (#2007), jako `quote_sent`. */
+    public function recorded(TemplateClaims $claims): array
+    {
+        return $claims->get(QuoteMessageClaim::class)->recorded();
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         $claim = $claims->get(QuoteMessageClaim::class);
-        $amount = $claim->payable === null || $claim->tax === null ? '' : ' na '.SpokenAmount::of($claim->payable).$claim->tax->value;
-        $until = $claim->validUntil === null ? '' : ', která platí do '.SpokenTime::date(LocalDate::fromString($claim->validUntil->format('Y-m-d')));
+        $until = $claim->spokenUntil();
+        $until = $until === null ? '' : ", která platí do {$until}";
         $url = PortalMessageLink::PLACEHOLDER;
 
         // Pozdrav a oznámení AI přidá až převzetí k odeslání (#720).
-        return "Připomínám nabídku{$amount}{$until}. Když k ní máte otázky, napište mi. Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
+        return "Připomínám {$claim->spokenQuote()}{$until}. Když k ní máte otázky, napište mi. Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
     }
 }

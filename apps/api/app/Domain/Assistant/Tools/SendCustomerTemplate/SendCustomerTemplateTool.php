@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -36,6 +37,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Zpráva zákazníkovi z myšlení `send_customer_template(template_id, claims)` (#227, ADR 0044): zákazník z myšlení
@@ -151,6 +153,11 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
             return $parsed;
         }
         [$offer, $ids] = $parsed;
+        // Karta nese jen text se zástupným místem odkazu a schválení odkaz nepředá (`TemplateReply`): šablona s odkazem
+        // by zákazníkovi odešla bez něj. Dnes kartou nejde (neutrální šablona, brána ji provede), kdyby ano, selže tady.
+        if ($offer instanceof LinkedOffer) {
+            throw new LogicException("Šablonu {$offer->name()} s odkazem kartou poslat nejde: schválení odkaz nepředá.");
+        }
         $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($run, $offer, $ids));
 
         return $draft instanceof ToolOutcome ? $draft : new Deferral(

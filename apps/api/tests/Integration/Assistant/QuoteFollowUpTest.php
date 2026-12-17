@@ -11,10 +11,11 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -90,6 +91,8 @@ use Tests\Support\Rules;
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
  * | výchozí dohody jako po registraci / peníze „zeptej se“ | řemeslník dostane oznámení s textem připomenutí |
  * | dohoda o zprávách „sama“ | připomenutí odejde, oznámení ne |
+ * | zprávy „sama“, peníze „dej vědět“ | oznámení (platí přísnější dohoda tématu) |
+ * | pád po zařazení připomenutí, před oznámením; obnovený tah | jedno připomenutí, jedno oznámení |
  * | šablona s odkazem kartou (`defer`) | selže (`LogicException`): schválení karty odkaz nepředá |
  */
 
@@ -346,4 +349,19 @@ it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, jako 
     'výchozí dohody jako po registraci' => [[], true],
     'peníze „zeptej se“' => [['money' => 'ask'], true],
     'zprávy „sama“' => [['messages' => 'alone'], false],
+    'zprávy „sama“, peníze „dej vědět“: platí přísnější téma' => [['messages' => 'alone', 'money' => 'do_and_tell'], true],
 ]);
+
+it('obnovený tah po pádu před oznámením: jedno připomenutí a jedno oznámení řemeslníkovi', function () {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    Turns::breakInserts('proposals', null);
+
+    expect(fn () => followUpThought($this->company, $this->job, $quote))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    app(AssistantTurns::class)->run($this->company->id, 'job', $this->job, AssistantMode::Watcher);
+    $sent = followUps($this->company, $this->room);
+    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), $sent[0]->body);
+
+    expect($sent)->toHaveCount(1)
+        ->and(followUpCards($this->company))->toBe([['notice', $notice]]);
+});

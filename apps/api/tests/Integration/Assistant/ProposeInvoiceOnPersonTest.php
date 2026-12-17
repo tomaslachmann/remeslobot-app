@@ -41,6 +41,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -74,8 +75,9 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    // Pondělí dopoledne: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“).
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Pondělí dopoledne na hodinách PHP i databáze: zpráva zákazníkovi odchází hned, ne až ráno (věta souhlasu „Odkaz na ni odchází…“);
+    // odchozí fronta bere čas z `app_clock()`, takže holé `travelTo` v noci nestačí (tiché hodiny).
+    Outbound::at('2026-11-09 10:00');
     PriceList::acceptSignatures();
     app()->forgetInstance(DeferredCommands::class);
     TradesmanTurns::install();
@@ -112,7 +114,10 @@ beforeEach(function () {
     Turns::drainEvents();
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 it('zákazník bez zakázky: koncept na člověka a karta, která fakturu po souhlasu vystaví a pošle SMS', function () {
     $result = ($this->call)([]);

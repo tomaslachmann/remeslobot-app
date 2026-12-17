@@ -59,7 +59,7 @@ final readonly class TradesmanStops
     /** Čím je zákazník v tahu obsloužený ({@see handedTo()}): zpráva čeká na souhlas řemeslníka. */
     public const string HANDED_CARD = 'card';
 
-    public function __construct(private MessageOrigins $origins, private QuietHours $quietHours, private InitiatedLimit $limit, private TurnJournal $journal) {}
+    public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal) {}
 
     /** Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room`: kód, nebo `null`. */
     public function forbidden(string $room, ?string $topic): ?string
@@ -81,7 +81,8 @@ final readonly class TradesmanStops
         // Jedno čtení hodin databáze jako při zařazení a převzetí (#756 A5).
         $now = app(RoomTimeline::class)->clock();
         try {
-            $held = $this->quietHours->heldUntil($company, $now, InitiationWindow::of($company), null) !== null;
+            // Z kontejneru až tady: `QuietHours` drží scoped kalendář svátků, v konstruktoru by ho singleton tahu podržel napříč joby.
+            $held = app(QuietHours::class)->heldUntil($company, $now, InitiationWindow::of($company), null) !== null;
         } catch (Rejection) {
             $held = true;
         }

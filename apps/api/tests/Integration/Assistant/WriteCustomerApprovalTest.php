@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -58,6 +59,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | dohoda o zprávách „zeptej se“ / firma bez dohody | jedno volání, kontrola proběhne jednou, karta s týmž zněním (`own_text`, původ `tradesman`), `PENDING`, nic neodešlo, tah pokračuje |
+ * | dohoda „zeptej se“ + `channel: email` (zákazník má i e-mail) | karta nese kanál v příkazu i ve větě („…, e-mailem“), po schválení zpráva odejde e-mailem, autor Bára (#1592, review #2077 S2) |
  * | vlastní iniciativa ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
  * | kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
@@ -187,6 +189,30 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
         ->and(wcaSent($this->scene))->toBe([])
         ->and(wcaAnswer($this->scene))->toBe(WCA_ANSWER);
 })->with(['dohoda „zeptej se“' => [true], 'firma bez dohody o zprávách' => [false]]);
+
+it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválení zpráva odejde jím a je Bářina', function () {
+    wcaAsks($this->scene);
+    $novakova = wcaNovakova($this->scene);
+    People::run($this->scene->company, new AddPersonIdentifier($novakova['person'], 'email', 'jana.novakova@example.cz'));
+    $text = 'Posílám znovu: pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
+
+    // SMS s představením už došla, e-mailem ještě nic: první volání dostane větu o představení pro e-mail (`OpeningCheck`).
+    $model = wcaAsk($this->scene, [wcaWrite(input: ['channel' => 'email']), wcaWrite('call_rewrite', ['channel' => 'email', 'text' => $text]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    [$card] = wcaCards($this->scene);
+
+    expect(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING, false])
+        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, e-mailem. Napsala bych takhle. Můžu to poslat?')
+        ->and($card->payload['command']['input']['channel'] ?? null)->toBe('email')
+        ->and(wcaSent($this->scene))->toBe([]);
+
+    wcaApprove($this->scene, $card);
+    Outbound::dispatch('2026-11-09 10:05');
+    $sent = wcaSent($this->scene);
+
+    expect($sent)->toHaveCount(1)
+        ->and(Outbound::message($this->scene->company, $sent[0]->id))->channel->toBe('email')->author_kind->toBe(AuthorKind::Assistant)
+        ->body->toEndWith($text);
+});
 
 it('vlastní iniciativa ve 21:00 nebo nad denním stropem: karta z téhož znění, nic neodejde', function (string $at, int $more) {
     Rules::messagesDefault($this->scene->company);

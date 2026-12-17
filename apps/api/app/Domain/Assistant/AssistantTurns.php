@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Assistant\Budget\TurnSpendMeter;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnState;
@@ -61,7 +62,8 @@ final readonly class AssistantTurns
      * tah v režimu `$mode` startem režimu. Tah, který po zabrání vstupů nemá nad čím pracovat
      * ({@see TurnStart::take()}), skončí bez modelu; tah, kterému pojistka model nedovolí ({@see TurnSkip},
      * třeba denní strop tahů na zákazníka), skončí bez modelu zálohou s jejím důvodem. Před smyčkou modelu dočte subjekt,
-     * co potřebuje ({@see PreparesModelTurn}). Vrátí, jestli na další
+     * co potřebuje ({@see PreparesModelTurn}). Volání modelu stranou v tom i ve smyčce jdou do útraty tahu
+     * ({@see TurnSpendMeter}, #196). Vrátí, jestli na další
      * tah čekají vstupy.
      * Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
      */
@@ -83,10 +85,12 @@ final readonly class AssistantTurns
                 } elseif (($skip = $this->skips->reason($turn)) !== null) {
                     $this->loop->abandon($turn, $subject, $skip);
                 } else {
-                    if ($subject instanceof PreparesModelTurn) {
-                        $subject->beforeModel($turn);
-                    }
-                    $this->loop->run($turn, $subject);
+                    TurnSpendMeter::during($turn, function () use ($turn, $subject): void {
+                        if ($subject instanceof PreparesModelTurn) {
+                            $subject->beforeModel($turn);
+                        }
+                        $this->loop->run($turn, $subject);
+                    });
                 }
             } catch (Throwable $e) {
                 throw new TurnFailed($turn->id, $attempt, $e);

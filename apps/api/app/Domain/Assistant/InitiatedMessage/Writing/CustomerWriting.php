@@ -60,6 +60,12 @@ interface CustomerWriting extends Named
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string;
 
     /**
+     * Má model v kontextu tahu větu o představení pro výchozí kanál místnosti (`OpeningBrief::ofRoom()` bez kanálu)? Jinou
+     * větu (jiný kanál z volání, nebo žádnou v kontextu) dostane od nástroje (`OpeningCheck`, review #2070 S3).
+     */
+    public function openingInContext(): bool;
+
+    /**
      * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
      * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
      * a po {@see facts()} bez chyby, ještě před kontrolou tvrzení. Odpověď platí, jen když kontrola vrátí návrh zprávy

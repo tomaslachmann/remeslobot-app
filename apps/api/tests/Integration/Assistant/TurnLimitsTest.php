@@ -71,7 +71,7 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
         ]);
 });
 
-it('odpověď s víc voláními, než měl starý strop 8, provede všechna: počet volání v jedné odpovědi nic neomezuje (TODO(#196))', function () {
+it('odpověď s víc voláními, než měl starý strop 8, provede všechna: počet volání v jedné odpovědi nic neomezuje (#196)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
     $calls = array_map(fn (int $i) => new ToolCall("call_note_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR)), range(1, 12));

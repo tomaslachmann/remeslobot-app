@@ -21,6 +21,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\InitiatedBy;
@@ -225,7 +226,7 @@ it('odmítnutí cesty pokus nespotřebuje: po představení a nálezu kontroly m
     ]);
     $results = ReplyTurns::results($model);
 
-    expect($results[0][0])->toStartWith(Str::before(TradesmanWriting::OPENING, '%s'))
+    expect($results[0][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s'))
         ->and($results[1][1])->toBeTrue()
         ->and($results[1][0])->toStartWith(WriteCustomerTool::UNSENT)->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
         ->and($results[2])->toBe([TradesmanWriting::SENT, false])
@@ -247,7 +248,7 @@ it('dva noví zákazníci v jednom tahu: každý po představení dostane svou z
     $sent = array_values(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman));
 
     expect(array_column($results, 1))->toBe([true, false, true, false])
-        ->and($results[2][0])->toStartWith(Str::before(TradesmanWriting::OPENING, '%s'))
+        ->and($results[2][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s'))
         ->and($results[3][0])->toBe(TradesmanWriting::SENT)
         ->and($sent)->toHaveCount(2)
         ->and($sent[0]->room_id)->not->toBe($sent[1]->room_id)

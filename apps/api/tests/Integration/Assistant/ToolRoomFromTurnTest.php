@@ -236,8 +236,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1541): nabídku ověří kód ve firmě tahu, osoba je zákazník její zakázky, místnost žádná.
     'withdraw_quote' => ['quote_id'],
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
-    // označí, čeho se text týká; kód ji ověří proti seznamu oblastí.
-    'write_customer' => ['name', 'on_instruction', 'person_id', 'room_id', 'text', 'topic', 'tradesman_message_ids'],
+    // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka.
+    'write_customer' => ['channel', 'name', 'on_instruction', 'person_id', 'resend', 'room_id', 'text', 'topic', 'tradesman_message_ids'],
 ];
 
 /**

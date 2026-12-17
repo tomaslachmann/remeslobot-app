@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\WriteCustomer\Resend;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
+use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+
+/**
+ * Tatáž zpráva jiným kanálem (#1592): operace nad zprávou, která zákazníkovi nedošla, ne nový text. `write_customer`
+ * s `resend` (ID zprávy z {@see UndeliveredItems}) a `channel` pošle její znění beze změny: text bez oznámení AI, se kterým
+ * se tehdy zařadila ({@see FirstContact::withoutDisclosure()}; o oznámení v novém kanálu rozhodne převzetí jako u každé
+ * zprávy), s jejími tvrzeními a tématem. Model text nepíše a `text` z volání se nebere, takže tudy jiný text neodejde.
+ * Kontrola tvrzení se proto nepouští: znění už jednou prošlo cestou zprávy Báry (kontrola, šablona, nebo souhlas
+ * řemeslníka) a odešlo; nové v něm není nic.
+ *
+ * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
+ * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
+ * kterým šla, a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
+ * ({@see UndeliveredMessages::resent()}). Co smí Bára sama, říká dál modul psaní: pojistky a zákaz kontaktu
+ * ({@see CustomerWriting::refusal()}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
+ * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
+ *
+ * TODO(#746): texty pro model bez evalu.
+ *
+ * @phpstan-import-type Target from CustomerWriting
+ *
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool}
+ */
+final readonly class UndeliveredResend
+{
+    public const string FIELD = 'resend';
+
+    public const string DESCRIPTION = 'ID zprávy, která zákazníkovi nedošla (message_id z undelivered_message), když ji posíláš znovu jiným kanálem (channel). Odejde její znění beze změny, text pak nepiš.';
+
+    public const string NOT_UNDELIVERED = 'Tahle zpráva mezi nedoručenými (undelivered_message) není, nic neodešlo.';
+
+    public const string NOT_RESENDABLE = 'Tuhle zprávu sama znovu neposílej (psal ji řemeslník, nese odkaz, nebo už jednou šla jinudy), nic neodešlo. Řekni řemeslníkovi, co nedošlo.';
+
+    public const string OTHER_CHANNEL = 'Zprávu, která nedošla, pošleš znovu jen kanálem z reachable_channels, kterým ještě nešla (channel), nic neodešlo.';
+
+    public function __construct(private UndeliveredMessages $undelivered, private FirstContact $firstContact, private ChannelWish $wish) {}
+
+    /** Žádá volání znovu poslat nedoručenou zprávu? */
+    public static function requested(ToolCall $call): bool
+    {
+        return is_string($call->input[self::FIELD] ?? null) && $call->input[self::FIELD] !== '';
+    }
+
+    /**
+     * Znění nedoručené zprávy z volání pro příjemce podle modulu psaní `$writing`, nebo proč znovu odejít nesmí.
+     *
+     * @return Resent|ToolOutcome
+     */
+    public function of(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?string $topic): array|ToolOutcome
+    {
+        $refusal = fn (string $text): ToolOutcome => ToolOutcome::error($text)->failedAs(AttemptFailure::Refusal);
+
+        return CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal): array|ToolOutcome {
+            $target = $writing->target($call, $run);
+            if ($target instanceof ToolOutcome) {
+                return $target->failedAs(AttemptFailure::Refusal);
+            }
+            $message = $this->message($call, $target['room_id']);
+            if ($message === null) {
+                return $refusal(self::NOT_UNDELIVERED);
+            }
+            $text = $this->firstContact->withoutDisclosure($message);
+            if ($message->author_kind !== AuthorKind::Assistant || $message->link_kind !== null || $this->undelivered->resent($message, RoomRedirect::merged($target['room_id']), $text)) {
+                return $refusal(self::NOT_RESENDABLE);
+            }
+            $channel = ChannelWish::of($call);
+            if ($channel === null || $channel === $message->channel) {
+                return $refusal(self::OTHER_CHANNEL);
+            }
+            $topic = $message->topic ?? $topic;
+            $stop = $this->wish->refusal($call, app(PersonContact::class)->ofRoom($target['room_id']), WriteCustomerTool::OTHER_CHANNEL)
+                ?? $writing->refusal($call, $run, $target, $topic);
+            if ($stop !== null) {
+                return $refusal($stop);
+            }
+
+            return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
+        });
+    }
+
+    /** Nedoručená zpráva z volání v místnosti `$roomId` a místnostech do ní přiřazených, podle téže definice jako složka. */
+    private function message(ToolCall $call, string $roomId): ?RoomMessage
+    {
+        $id = $call->input[self::FIELD];
+        foreach ($this->undelivered->since(RoomRedirect::merged($roomId), CarbonImmutable::now()->subDays(Dossier::DAYS), Dossier::PER_PART) as $message) {
+            if ($message->id === $id) {
+                return $message;
+            }
+        }
+
+        return null;
+    }
+}

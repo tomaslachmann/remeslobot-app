@@ -39,7 +39,8 @@ final readonly class WatcherWriting implements CustomerWriting
     /** TODO(#746): věty popisu přesunuté z popisu nástroje, upravená je jen první. */
     public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id ani name nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'Smíš předat i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
-        .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards).';
+        .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
+        .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš sama znovu jiným kanálem: resend s jejím message_id a channel, text nepiš.';
 
     /** Text ke kódu odmítnutí dohody o zprávách ({@see OwnTextAgreement::refusal()}). */
     private const array AGREEMENT = [OwnTextAgreement::ASKS => OwnTextAgreement::ASK_FIRST, OwnTextAgreement::UNAGREED => OwnTextAgreement::NO_AGREEMENT];
@@ -101,6 +102,12 @@ final readonly class WatcherWriting implements CustomerWriting
         $code = app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic);
 
         return $code === null ? null : self::AGREEMENT[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro Hlídače.");
+    }
+
+    /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
+    public function openingInContext(): bool
+    {
+        return true;
     }
 
     /** Hlídač kartu se zněním nezakládá: když dohoda říká „zeptej se“, zeptá se řemeslníka (`ask_for_decision`, {@see refusal()}). */

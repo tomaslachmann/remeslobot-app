@@ -35,7 +35,8 @@ use WeakMap;
  * a případně stornoval. Platba se nemaže ani nemění, jen stornuje, proto výpis ukazuje i stornované se stavem
  * `reversed`; do zaplaceného na faktuře se nepočítají ({@see InvoicesRecordKind}); stornovanou definuje {@see Payment::whereReversed()}, tu samou mají součty v {@see ActiveAllocations}. Filtruje se podle zákazníka, zakázky
  * a faktury (doklad, na který platba šla), období dne platby a stavu storna. Hledá se podle jména zákazníka dokladu.
- * Řádek i detail jsou z platby a jejích alokací ({@see PaymentFacts}); nic se nepočítá znovu.
+ * Řádek i detail jsou z platby a jejích alokací ({@see PaymentFacts}); nic se nepočítá znovu. Částky jdou modelu
+ * ve tvaru k vyslovení ({@see SpokenAmount}, #2059), ne v haléřích.
  *
  * Platby jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
  * TODO(#850): platby z banky a párování, až zdroj `bank` bude zapisovat. TODO(#596): člen s právem na peníze.
@@ -121,8 +122,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
 
         return [
             'address' => $address->toString(),
-            'amount_hellers' => $payment->amount,
-            'currency' => $payment->currency,
+            'amount' => SpokenAmount::of($payment->amount, $payment->currency),
             'paid_on' => $payment->paid_on,
             'source' => $payment->source,
             'told_at' => $payment->told_at === null ? null : IsoTimeRange::instantIn($payment->told_at, $timezone),
@@ -131,7 +131,7 @@ final readonly class PaymentsRecordKind implements OwnerOnly, RecordKind
             'invoices' => array_map(fn (array $document) => [
                 'invoice' => (new RecordAddress(InvoicesRecordKind::NAME, $document['id']))->toString(),
                 'number' => $document['number'],
-                'allocated_hellers' => $document['amount'],
+                'allocated' => SpokenAmount::of($document['amount'], $payment->currency),
                 'job' => $document['job_id'] === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document['job_id']))->toString(),
                 'customer' => (new RecordAddress(PeopleRecordKind::NAME, $document['customer_id']))->toString(),
             ], $this->factsOf($payment)->documents),

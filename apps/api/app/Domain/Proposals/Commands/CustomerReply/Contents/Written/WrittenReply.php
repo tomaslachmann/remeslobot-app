@@ -7,6 +7,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 
 /**
  * Napsaná odpověď (`text`, u karty z `reply_customer` i `draft` se zástupnými místy a `claims`, #630): výchozí obsah
@@ -45,5 +46,11 @@ final readonly class WrittenReply implements ReplyContent
     private static function hasClaims(array $reply): bool
     {
         return ($reply['claims'] ?? []) !== [];
+    }
+
+    /** Čí text je, říká původ: diktát řemeslníka je jeho zpráva, odpověď parťáka ne. */
+    public function writtenByTradesman(MessageOrigin $origin): bool
+    {
+        return $origin->writtenByTradesman();
     }
 }

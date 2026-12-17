@@ -12,6 +12,7 @@ use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
 use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
@@ -127,7 +128,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class], self::QUESTION_CONTENTS);
 
-        $this->app->tag([WrittenReply::class, TemplateReply::class], self::REPLY_CONTENTS);
+        $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class], self::REPLY_CONTENTS);
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 

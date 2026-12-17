@@ -15,12 +15,16 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * dokud ho neřekl; souřadnice se nevrací.
  *
  * @property MemberSettingsSnapshot $resource
+ *
+ * @phpstan-type Week list<array{day: int, ranges: list<array{from: string, to: string}>}>
  */
 final class MemberSettingsResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{trade: string|null, region: string|null, timezone: string, working_hours: array{company: list<array{day: int, ranges: list<array{from: string, to: string}>}>, member: list<array{day: int, ranges: list<array{from: string, to: string}>}>|null, effective: list<array{day: int, ranges: list<array{from: string, to: string}>}>}, home_base: array{address: string}|null} */
+    /**
+     * @return array{trade: string|null, region: string|null, timezone: string, working_hours: array{company: Week, member: Week|null, effective: Week}, home_base: array{address: string}|null}
+     */
     public function toArray(Request $request): array
     {
         $settings = $this->resource;

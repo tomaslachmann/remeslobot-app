@@ -83,6 +83,25 @@ it('vlastní pracovní doba člena nahrazuje firemní v `effective`, firemní z�
     ApiContract::matches($response, 'GET', SETTINGS_PATH);
 });
 
+it('člen s vlastní dobou bez firemní: `company` prázdné, `member` a `effective` vyplněné', function () {
+    CompanyActions::run($this->company, new SetCalendarSettings([], 60, null));
+    CompanyActions::run($this->company, new SetMemberWorkingHours($this->user->id, [3 => [['09:00', '11:00']]], null), null, Actor::tradesman($this->companyId, $this->user->id));
+
+    $json = settingsOf($this)->assertOk()->json('working_hours');
+
+    $own = [['day' => 3, 'ranges' => [['from' => '09:00', 'to' => '11:00']]]];
+    expect($json)->toBe(['company' => [], 'member' => $own, 'effective' => $own]);
+});
+
+it('vlastní týden člena bez dnů je `[]`, ne `null`: člen nepracuje', function () {
+    CompanyActions::run($this->company, new SetCalendarSettings(weekOf(), 60, null));
+    CompanyActions::run($this->company, new SetMemberWorkingHours($this->user->id, [], null), null, Actor::tradesman($this->companyId, $this->user->id));
+
+    $json = settingsOf($this)->assertOk()->json('working_hours');
+
+    expect($json['member'])->toBe([])->and($json['effective'])->toBe([])->and($json['company'])->toHaveCount(3);
+});
+
 it('cizí výchozí místo ani pracovní doba jiného člena se nevrátí', function () {
     $colleague = Companies::user(['name' => 'Karel Kolega']);
     Companies::addMember($this->company, $colleague);

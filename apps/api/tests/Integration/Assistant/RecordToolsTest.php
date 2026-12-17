@@ -65,9 +65,9 @@ it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adre
         ->and(json_decode($search['text'], true)['source'])->toBe(SearchRecordsTool::NAME)
         ->and($found['items'][0])->toMatchArray(['address' => "jobs/{$adam->jobId}", 'kind' => 'jobs', 'title' => 'Kotel Dejvice', 'subtitle' => 'Adam Novák, Dejvická 5, Praha'])
         ->and(array_column($found['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
-        ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0, 'invoices' => 0, 'costs' => 0, 'payments' => 0])
+        ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0, 'invoices' => 0, 'costs' => 0, 'quotes' => 0, 'payments' => 0])
         // Lidé období nemají: druh se přeskočí a výsledek to řekne, bez filtru by vrátil všechny Nováky.
-        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'quotes', 'credit_notes', 'outbound_messages'])
+        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'credit_notes', 'outbound_messages'])
         ->and($found['skipped']['people'])->toContain('from, to')
         ->and($list['error'])->toBeFalse()
         ->and(json_decode($list['text'], true)['source'])->toBe(ListRecordsTool::NAME)
@@ -279,7 +279,7 @@ it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v
         ->and($body['items'])->toBe([])
         ->and($body['hint'])->toStartWith('Kde se hledalo, nic takového není.')->toContain('skipped')
         ->and($result['text'])->not->toContain('Nic takového v šuplíku není')
-        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'quotes', 'credit_notes', 'outbound_messages']);
+        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'credit_notes', 'outbound_messages']);
 });
 
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {

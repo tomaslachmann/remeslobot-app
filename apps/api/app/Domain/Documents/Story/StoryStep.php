@@ -18,11 +18,28 @@ final readonly class StoryStep
         public int $seq,
         public ?string $channel = null,
         public ?string $documentId = null,
+        public ?int $revisionNo = null,
+        public ?string $by = null,
     ) {}
 
     /** Týž krok s časem v pásmu `$timezone`. */
     public function in(string $timezone): self
     {
-        return new self($this->kind, $this->at->setTimezone($timezone), $this->seq, $this->channel, $this->documentId);
+        return new self($this->kind, $this->at->setTimezone($timezone), $this->seq, $this->channel, $this->documentId, $this->revisionNo, $this->by);
+    }
+
+    /**
+     * Kroky od nejstaršího s časy v pásmu `$timezone`: `occurred_at` je čas transakce, kroky z téže transakce mají
+     * stejný čas, proto o pořadí kroků se stejným časem rozhoduje pořadí událostí v logu. Jediná definice řazení
+     * příběhu (doklad, nabídka).
+     *
+     * @param  list<self>  $steps
+     * @return list<self>
+     */
+    public static function ordered(array $steps, string $timezone): array
+    {
+        usort($steps, fn (self $a, self $b) => [$a->at, $a->seq] <=> [$b->at, $b->seq]);
+
+        return array_map(fn (self $step) => $step->in($timezone), $steps);
     }
 }

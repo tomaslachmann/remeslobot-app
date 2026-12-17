@@ -22,6 +22,7 @@ uses(TestCase::class);
 /** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
 const HELLER_KEY_EXCEPTIONS = [
     'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'Část `app` záznamu faktury (#2066) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
+    'app/Domain/Drawer/Records/Quotes/QuoteVersions.php' => 'Část `app` verze nabídky (#1535) je `AppOnly`: čtení pro model ji vynechá (`AppOnly::strip`), haléře kreslí jen aplikace',
 ];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */

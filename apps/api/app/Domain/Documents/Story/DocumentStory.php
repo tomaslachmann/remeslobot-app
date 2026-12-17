@@ -30,11 +30,7 @@ final readonly class DocumentStory
         foreach ($this->sources as $source) {
             array_push($steps, ...$source->steps($document));
         }
-        // `occurred_at` je čas transakce, kroky z téže transakce mají stejný čas: rozhoduje pořadí v logu.
-        usort($steps, fn (StoryStep $a, StoryStep $b) => [$a->at, $a->seq] <=> [$b->at, $b->seq]);
 
-        $timezone = Company::current()->timezone->name;
-
-        return array_map(fn (StoryStep $step) => $step->in($timezone), $steps);
+        return StoryStep::ordered($steps, Company::current()->timezone->name);
     }
 }

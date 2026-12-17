@@ -916,6 +916,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/records/quotes/{quote}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detail nabídky: verze, kterou zákazník vidí, všechny verze s částkou a příběh nabídky (#1535)
+         * @description Čte ji jen vlastník firmy (finance, zakladatel 9. 11. 2026); člen dostane odmítnutí `records_owner_only`.
+         *     Nabídka jiné firmy i neexistující ID jsou 404. `revisions` jsou verze od první: `payable_hellers` je částka
+         *     k úhradě v haléřích v měně `currency` (`null`, když verze částku nemá), `sent_at` čas odeslání (`null`
+         *     u konceptu) a `accepted` říká, kterou verzi zákazník přijal. `story` jsou kroky nabídky od nejstaršího
+         *     (`created`, `edited`, `sent`, `accepted`, `declined`, `withdrawn`) s časem a číslem verze; neznámý druh kroku
+         *     mobil přeskočí.
+         */
+        get: operations["companies.drawer.records.quotes.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/searches": {
         parameters: {
             query?: never;
@@ -2261,6 +2286,47 @@ export interface components {
                 job_site_address: string | null;
             }[];
             room_id: string | null;
+        };
+        /** DrawerQuoteResource */
+        DrawerQuoteResource: {
+            address: string;
+            /** @description `draft`, `sent`, `accepted`, `declined`, `expired` nebo `withdrawn` */
+            state: string;
+            /** @description odeslané nabídce uplynula platnost (uložený stav se tím nemění) */
+            lapsed: boolean;
+            job: string;
+            job_title: string;
+            customer: string | null;
+            customer_name: string | null;
+            /** @description číslo verze, kterou zákazník vidí (poslední odeslaná, jinak koncept) */
+            revision_no: number;
+            /** @description čas odeslání zobrazené verze (ISO 8601 v pásmu firmy) */
+            sent_at: string | null;
+            /** @description nad zobrazenou verzí leží neodeslaná úprava */
+            has_unsent_changes: boolean;
+            /** @description čas přijetí (ISO 8601 v pásmu firmy) */
+            accepted_at: string | null;
+            /** @description slova zákazníka u odmítnutí, ne fakt */
+            decline_customer_words: string | null;
+            /** @description poslední den platnosti */
+            valid_until: string | null;
+            /** @description verze od první: číslo, částka k úhradě v haléřích, odesláno (`null` u konceptu), přijata zákazníkem */
+            revisions: {
+                revision_no: number;
+                sent_at: string | null;
+                accepted: boolean;
+                payable_hellers: number | null;
+                currency: string;
+            }[];
+            /** @description příběh od nejstaršího kroku, `by` říká, kdo krok provedl (odmítnutí zákazníkem × řemeslníkem při ztrátě zakázky); druhů může přibýt, neznámý mobil přeskočí */
+            story: {
+                /** @enum {string} */
+                kind: "created" | "edited" | "sent" | "accepted" | "declined" | "withdrawn";
+                at: string;
+                revision_no: number | null;
+                /** @enum {string} */
+                by: "customer" | "tradesman" | "system";
+            }[];
         };
         /** DrawerRecordPageResource */
         DrawerRecordPageResource: {
@@ -5053,6 +5119,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerInvoiceResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.records.quotes.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                quote: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerQuoteResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerQuoteResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

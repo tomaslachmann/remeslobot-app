@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
+use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\JobCustomerRoom;
@@ -16,6 +17,7 @@ use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerInvoiceResource;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerPersonResource;
+use App\Http\Resources\Drawer\DrawerQuoteResource;
 use App\Http\Resources\Drawer\DrawerRecordPageResource;
 use App\Support\Tenancy\UserContext;
 use LogicException;
@@ -127,6 +129,26 @@ final class DrawerRecordsController extends Controller
             ?? throw new NotFoundHttpException;
 
         return new DrawerInvoiceResource($record);
+    }
+
+    /**
+     * Detail nabídky: verze, kterou zákazník vidí, všechny verze s částkou a příběh nabídky (#1535).
+     *
+     * Čte ji jen vlastník firmy (finance, zakladatel 9. 11. 2026); člen dostane odmítnutí `records_owner_only`.
+     * Nabídka jiné firmy i neexistující ID jsou 404. `revisions` jsou verze od první: `payable_hellers` je částka
+     * k úhradě v haléřích v měně `currency` (`null`, když verze částku nemá), `sent_at` čas odeslání (`null`
+     * u konceptu) a `accepted` říká, kterou verzi zákazník přijal. `story` jsou kroky nabídky od nejstaršího
+     * (`created`, `edited`, `sent`, `accepted`, `declined`, `withdrawn`) s časem a číslem verze; neznámý druh kroku
+     * mobil přeskočí.
+     *
+     * @throws Rejection
+     */
+    public function quote(string $company, string $quote): DrawerQuoteResource
+    {
+        $record = $this->kinds->read((new RecordAddress(QuotesRecordKind::NAME, strtolower($quote)))->toString(), $this->reader($company))
+            ?? throw new NotFoundHttpException;
+
+        return new DrawerQuoteResource($record);
     }
 
     /**

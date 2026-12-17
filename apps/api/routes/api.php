@@ -113,6 +113,8 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.records.people.show');
         Route::get('/companies/{company}/drawer/records/invoices/{invoice}', [DrawerRecordsController::class, 'invoice'])->whereUuid(['company', 'invoice'])
             ->name('companies.drawer.records.invoices.show');
+        Route::get('/companies/{company}/drawer/records/quotes/{quote}', [DrawerRecordsController::class, 'quote'])->whereUuid(['company', 'quote'])
+            ->name('companies.drawer.records.quotes.show');
         // Přihrádka Dny (#290): dny s věcmi a detail dne.
         Route::get('/companies/{company}/drawer/days', [DrawerDaysController::class, 'index'])->whereUuid('company')->name('companies.drawer.days.index');
         Route::get('/companies/{company}/drawer/days/{date}', [DrawerDaysController::class, 'show'])->whereUuid('company')->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}')

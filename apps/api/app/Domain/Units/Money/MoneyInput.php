@@ -10,7 +10,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * (380 Kč = 380, 1 200,50 Kč = 1200.5). Mezi čtením a vstupem tak nic nepřepočítává a o řád se nesplete ani jedním
  * směrem. Kód dál počítá v nejmenší jednotce měny (haléře, centy): převod je jen tady, u vstupu nástroje.
  *
- * TODO(#2067, #2068, #2069): zatím platí jen pro ceník; faktura a nabídka, platby a dobropis, výpočet, náklady a diktát
+ * TODO(#2067, #2068, #2069): zatím platí jen pro ceník a diktát; faktura a nabídka, platby a dobropis, výpočet a náklady
  * mají vstup ještě v haléřích (seznam v `tests/Arch/ModelMoneyTest.php`).
  *
  * Vstup je číslo z volání, ne text: žádný rozbor zápisu částky (ADR 0041). Text místo čísla odmítne už kontrola vstupu
@@ -56,5 +56,15 @@ final class MoneyInput
         $minor = (int) round($scaled);
 
         return abs($scaled - $minor) > self::EPSILON ? null : $minor;
+    }
+
+    /**
+     * Číslo, jak ho model čte a vrací, z nejmenší jednotky měny: obrácený převod k {@see self::minorUnits()}
+     * (38000 → 380, 38050 → 380.5). Jen pro hodnotu, kterou model sám vrátil a vidí ji zpátky (blok diktátu);
+     * částku, kterou má říct člověku, dostává k vyslovení ({@see SpokenAmount}).
+     */
+    public static function number(int $minorUnits): int|float
+    {
+        return $minorUnits % 100 === 0 ? intdiv($minorUnits, 100) : $minorUnits / 100;
     }
 }

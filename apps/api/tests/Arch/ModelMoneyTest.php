@@ -2,6 +2,8 @@
 
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Crystallization\Values\ValueKind;
+use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Units\Money\MoneyInput;
 use Tests\Support\Arch\PhpFiles;
 use Tests\TestCase;
@@ -16,11 +18,6 @@ use Tests\TestCase;
  */
 
 uses(TestCase::class);
-
-/** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
-const HELLER_KEY_EXCEPTIONS = [
-    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2069): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
-];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
@@ -61,7 +58,7 @@ function oldMoneyUnitFields(array $schema, string $path = ''): array
     return $found;
 }
 
-test('klíč *_hellers v aplikaci zůstal jen na místech ze seznamu', function () {
+test('klíč *_hellers v aplikaci nezůstal nikde', function () {
     $found = [];
     foreach (PhpFiles::under('app') as $path => $code) {
         if (preg_match_all('/[\'"]([a-z_]+_hellers)[\'"]/', PhpFiles::withoutComments($code), $keys) > 0) {
@@ -69,7 +66,7 @@ test('klíč *_hellers v aplikaci zůstal jen na místech ze seznamu', function 
         }
     }
 
-    expect(array_keys($found))->toEqualCanonicalizing(array_keys(HELLER_KEY_EXCEPTIONS));
+    expect($found)->toBe([]);
 });
 
 test('vstup nástroje s částkou ve staré jednotce (haléře) zůstal jen u nástrojů ze seznamu', function () {
@@ -86,6 +83,19 @@ test('vstup nástroje s částkou ve staré jednotce (haléře) zůstal jen u n�
     ksort($expected);
 
     expect($found)->toBe($expected);
+});
+
+test('hodnota výstupu diktátu nemá částku ve staré jednotce (haléře)', function () {
+    $found = [];
+    foreach (app(ValueKinds::class)->all() as $kind) {
+        /** @var ValueKind $kind */
+        $fields = oldMoneyUnitFields(['properties' => $kind->properties()]);
+        if ($fields !== []) {
+            $found[$kind->name()] = $fields;
+        }
+    }
+
+    expect($found)->toBe([]);
 });
 
 test('kontrola staré jednotky umí selhat: číslo s haléři v popisu najde i ve vnořené položce', function () {

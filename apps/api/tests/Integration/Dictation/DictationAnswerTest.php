@@ -78,7 +78,8 @@ function answerFirst(object $test, TestResponse $state, ?string $slot, ?array $v
 }
 
 /**
- * Položka ceníku s cenou `$relation`: cena za řádek je po domluvení otázka „Kolik to dělá za jednotku?“.
+ * Položka ceníku s cenou `$relation`: cena za řádek je po domluvení otázka „Kolik to dělá za jednotku?“. Model cenu
+ * řekne v korunách (380), blok a odpovědi mobilu ji nesou v haléřích (38000, #2059).
  *
  * @return TestResponse<Response>
  */
@@ -86,7 +87,7 @@ function pricedItem(object $test, string $relation): TestResponse
 {
     $row = ['tmp_id' => 't1', 'values' => [
         ['field' => 'item', 'value' => ['kind' => 'item', 'item_id' => $test->itemId, 'said_name' => 'vinyl']],
-        ['field' => 'price', 'value' => ['kind' => 'price', 'amount' => 38000, 'relation' => $relation]],
+        ['field' => 'price', 'value' => ['kind' => 'price', 'amount' => 380, 'relation' => $relation]],
     ]];
     FakeModel::swap([DictationReplies::router('item', null), DictationReplies::withRows('item', ['new_rows' => [$row]]), DictationReplies::withRows('item')]);
     $id = DictationApi::started($test, $test->token, $test->company);
@@ -241,6 +242,7 @@ describe('položka ceníku', function () {
     it('odpověď s cenou za jednotku jinou než ceník je otázka „Kterou cenu?“; po „změnit ceník“ vznikne návrh „Změň ceník“', function () {
         $finished = pricedItem($this, 'per_line');
         expect($finished->json('questions.0'))->toMatchArray(['slots' => ['rows[r1].price'], 'question' => 'Kolik to dělá za jednotku?', 'options' => []])
+            ->and(collect($finished->json('slots'))->firstWhere('slot', 'rows[r1].price')['value'])->toBe(['kind' => 'price', 'amount' => 38000, 'relation' => 'per_line'])
             ->and($finished->json('proposal_ids'))->toBe([]);
 
         $priced = answerFirst($this, $finished, 'rows[r1].price', ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'])->assertOk();
@@ -284,6 +286,7 @@ describe('položka ceníku', function () {
         'neznámé pole' => [['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit', 'vat' => 21]],
         'volba ceny od klienta' => [['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit', 'origin' => 'said']],
         'částka textem' => [['kind' => 'price', 'amount' => '380', 'relation' => 'per_unit']],
+        'částka s desetinnou částí haléře' => [['kind' => 'price', 'amount' => 38000.5, 'relation' => 'per_unit']],
         'bez druhu' => [['amount' => 38000]],
     ]);
 });

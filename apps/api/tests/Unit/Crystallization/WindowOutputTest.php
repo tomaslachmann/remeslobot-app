@@ -234,3 +234,49 @@ test('slot uvedený dvakrát je rozpor, i když jedna hodnota je cizího druhu n
         ['slot' => 'who', 'question' => 'Novákovi?', 'options' => [OUTPUT_NOVAK]],
     ]], 'who'],
 ]);
+
+/** @return array<string, mixed> */
+function priceOutput(int|float $amount): array
+{
+    return ['kind' => 'price', 'amount' => $amount, 'relation' => 'per_unit'];
+}
+
+/*
+ * Cena od modelu je číslo v korunách (`MoneyInput`, #2059); blok ji drží v haléřích. Převod je jednou, na čtení
+ * výstupu, ve změně, v novém řádku i v možnosti otázky.
+ */
+test('cenu v korunách od modelu blok drží v haléřích', function (int|float $said, int $stored) {
+    $key = RowSlot::key('r1', 'price');
+    $read = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
+        'changes' => [['slot' => $key, 'value' => priceOutput($said)]],
+        'new_rows' => [['tmp_id' => 't1', 'values' => [['field' => 'price', 'value' => priceOutput($said)]]]],
+        'questions' => [['slot' => RowSlot::key('r2', 'price'), 'question' => 'Za kus?', 'options' => [priceOutput($said)]]],
+    ]));
+
+    expect($read->delta->changes)->toEqual([SlotChange::set($key, new SlotValue(priceOutput($stored)))])
+        ->and($read->delta->newRows)->toEqual([new NewRow('t1', ['price' => new SlotValue(priceOutput($stored))])])
+        ->and($read->delta->questions)->toEqual([new SlotQuestion(RowSlot::key('r2', 'price'), 'Za kus?', [new SlotValue(priceOutput($stored))])])
+        ->and([$read->delta->changes[0]->value?->data, $read->delta->newRows[0]->values['price']->data, $read->delta->questions[0]->options[0]->data])->toBe(array_fill(0, 3, priceOutput($stored)))
+        ->and($read->discarded)->toBe([]);
+})->with([
+    'celé koruny' => [380, 38000],
+    'koruny s desetinnou tečkou a nulou' => [380.0, 38000],
+    'koruny s haléři' => [1200.5, 120050],
+    'desetinné číslo, které se nedá zapsat přesně' => [0.29, 29],
+    'nula' => [0, 0],
+]);
+
+test('cenu, kterou na haléře převést nejde, převod zahodí jako invalid_value', function (int|float $said) {
+    $key = RowSlot::key('r1', 'price');
+    $read = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
+        'changes' => [['slot' => $key, 'value' => priceOutput($said)]],
+        'new_rows' => [['tmp_id' => 't1', 'values' => [['field' => 'price', 'value' => priceOutput($said)]]]],
+    ]));
+
+    expect($read->delta->changes)->toBe([])
+        ->and($read->delta->newRows)->toEqual([new NewRow('t1', [])])
+        ->and(DictationRun::reasons($read->discarded))->toBe([$key.':invalid_value', RowSlot::newRowKey('t1', 'price').':invalid_value']);
+})->with([
+    'záporná' => [-380],
+    'tři desetinná místa' => [380.555],
+]);

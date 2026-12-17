@@ -15,7 +15,8 @@ use Tests\Support\PriceList;
 /*
  * Náhled částek bloku v odpovědi diktátu přes API (#115, návrh §3.3): okno i konec vrátí
  * `totals_preview` z `Totals::preview` nad ceníkem firmy. Termín a položka ceníku náhled nemají
- * (`PricedSentence`), náhled je `null`; součet mimo rozsah taky, okno přitom projde. Model je fake.
+ * (`PricedSentence`), náhled je `null`; součet mimo rozsah taky, okno přitom projde. Model je fake a cenu říká
+ * v korunách (#2059), náhled ji nese v haléřích.
  */
 
 uses(CleanDatabase::class);
@@ -41,8 +42,8 @@ it('okno i konec faktury vrátí náhled částek: řečená cena jiná než cen
     FakeModel::swap([
         DictationReplies::router('invoice', ['kind' => 'new_person', 'said' => 'Novák']),
         DictationReplies::invoice(['new_rows' => [
-            previewRow('t1', ['item' => P::listed($vinyl), 'quantity' => P::quantity(20), 'price' => P::price(38000)]),
-            previewRow('t2', ['item' => P::free(), 'price' => P::price(140000, 'unclear')]),
+            previewRow('t1', ['item' => P::listed($vinyl), 'quantity' => P::quantity(20), 'price' => P::price(380)]),
+            previewRow('t2', ['item' => P::free(), 'price' => P::price(1400, 'unclear')]),
         ]]),
         DictationReplies::invoice(),
     ]);
@@ -88,7 +89,7 @@ it('blok položky ceníku náhled nemá, i když má řádky s cenou', function 
     $vinyl = PriceList::confirmedItem(Companies::find($this->company));
     FakeModel::swap([
         DictationReplies::router('item', null),
-        DictationReplies::withRows('item', ['new_rows' => [previewRow('t1', ['item' => P::listed($vinyl), 'price' => P::price(38000)])]]),
+        DictationReplies::withRows('item', ['new_rows' => [previewRow('t1', ['item' => P::listed($vinyl), 'price' => P::price(380)])]]),
     ]);
     $id = DictationApi::started($this, $this->token, $this->company);
     DictationApi::window($this, $this->token, $this->company, $id, 1, ['vinyl'])->assertOk();
@@ -103,7 +104,7 @@ it('součet mimo rozsah: okno projde, náhled je null a kód odmítnutí jde do 
     Log::spy();
     FakeModel::swap([
         DictationReplies::router('invoice', ['kind' => 'new_person', 'said' => 'Novák']),
-        DictationReplies::invoice(['new_rows' => [previewRow('t1', ['item' => P::free(), 'quantity' => P::quantity(2000), 'price' => P::price(PriceListItem::MAX_PRICE)])]]),
+        DictationReplies::invoice(['new_rows' => [previewRow('t1', ['item' => P::free(), 'quantity' => P::quantity(2000), 'price' => P::price(intdiv(PriceListItem::MAX_PRICE, 100))])]]),
     ]);
     $id = DictationApi::started($this, $this->token, $this->company);
     DictationApi::window($this, $this->token, $this->company, $id, 1, ['faktura Novák'])->assertOk();

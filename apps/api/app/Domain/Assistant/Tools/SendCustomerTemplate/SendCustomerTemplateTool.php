@@ -110,7 +110,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
     {
         $offers = implode('; ', array_map(fn (TemplateOffer $offer): string => "{$offer->name()}: {$offer->description()}", $this->offers->all()));
 
-        return new Tool(self::NAME, self::DESCRIPTION.$offers.'.', json_encode(StrictSchema::object([
+        return new Tool(self::NAME, self::DESCRIPTION.$offers.'.', json_encode(ToolRun::withAgreement(StrictSchema::object([
             'template_id' => ['type' => 'string', 'enum' => $this->offers->names(), 'description' => 'Šablona zprávy.'],
             'claims' => [
                 'type' => 'array',
@@ -120,7 +120,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
                     'id' => ['type' => 'string', 'description' => 'ID záznamu, o který se tvrzení opírá: UUID, nebo adresa druh/uuid tak, jak je v ref.'],
                 ]),
             ],
-        ]), StrictSchema::JSON_FLAGS));
+        ])), StrictSchema::JSON_FLAGS));
     }
 
     public function riskType(): string

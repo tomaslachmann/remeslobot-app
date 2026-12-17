@@ -14,6 +14,7 @@ use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\CustomerPortal\PortalLinkController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\Devices\DevicesController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Documents\DocumentPdfController;
 use App\Http\Controllers\Documents\DocumentStoryController;
@@ -68,6 +69,9 @@ Route::middleware('user')->group(function () {
     // Otevření dokumentu k přečtení po registraci (#342), například informace o zpracování údajů.
     Route::post('/me/document-views', DocumentViewController::class)->middleware('idempotent')->name('me.document-views');
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->middleware('idempotent')->name('devices.update');
+    // Zařízení uživatele a odhlášení jiného s podpisem (#515); vlastní zařízení odhlašuje `DELETE /auth/token`.
+    Route::get('/devices', [DevicesController::class, 'index'])->name('devices.index');
+    Route::post('/devices/{device}/sign-out', [DevicesController::class, 'signOut'])->whereUuid('device')->middleware('idempotent')->name('devices.sign-out');
 
     Route::middleware('company')->group(function () {
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');

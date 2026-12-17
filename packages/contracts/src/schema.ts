@@ -477,6 +477,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zařízení přihlášeného uživatele (#515): platforma, kdy se na něm naposledy přihlásil (`signed_in_at`, na sekundy), poslední
+         *     použití (`last_used_at`, `null` = zařízení bez přihlášení) a `current` u zařízení, ze kterého požadavek
+         *     přišel. Jen vlastní zařízení, od nejnovějšího. Nic nezapisuje
+         */
+        get: operations["devices.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{device}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Odhlásí jiné zařízení uživatele, typicky ztracený telefon (#515): smaže jeho přihlášení i podpisový klíč
+         * @description Vždy s podpisem tohoto zařízení: zařízení podepisuje bajty UTF-8 kanonického JSON (RFC 8785)
+         *     `{"action": "sign_out_device", "device_id", "signed_in_at", "user_id"}`, kde `device_id` je odhlašované
+         *     zařízení (malými písmeny), `signed_in_at` jeho hodnota ze seznamu a `user_id` přihlášený uživatel; vektor je
+         *     v `packages/contracts/signatures/device-sign-out.json`. Po novém přihlášení na zařízení starý podpis neplatí.
+         *     Bez podpisu nebo s neplatným podpisem `rejected_signature`. Zařízení, ze kterého požadavek přišel, touto
+         *     cestou nejde (`current_device`); to je `DELETE /auth/token`. Zařízení, které už odhlášené je (nebo ho
+         *     uživatel nemá), nic nezmění a odpověď je `signed_out: false`.
+         */
+        post: operations["devices.sign-out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/dictations": {
         parameters: {
             query?: never;
@@ -3305,6 +3352,17 @@ export interface components {
             }[];
         };
         /**
+         * SignOutDeviceRequest
+         * @description Odhlášení jiného zařízení (#515): vznik zařízení ze seznamu a podpis zařízení, ze kterého uživatel
+         *     odhlašuje. Bez podpisu požadavek projde validací a akce ho odmítne s důvodem (`rejected_signature`).
+         */
+        SignOutDeviceRequest: {
+            /** @description `signed_in_at` zařízení přesně tak, jak ho vrátil seznam zařízení. */
+            signed_in_at: string;
+            /** @description Podpis zprávy klíčem tohoto zařízení (ECDSA P-256 se SHA-256, DER v base64). */
+            signature?: string | null;
+        };
+        /**
          * StartDrawerSearchRequest
          * @description Otázka řemeslníka z lišty v Šuplíku (#848): text, jak ho napsal nebo nadiktoval, a přihrádka,
          *     ve které u toho je. Přihrádku zná jen registr přihrádek; bez ní se ptá z celého šuplíku.
@@ -4366,6 +4424,83 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "devices.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        devices: {
+                            id: string;
+                            platform: string;
+                            signed_in_at: string;
+                            last_used_at: string | null;
+                            current: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "devices.sign-out": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                device: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignOutDeviceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signed_out: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {

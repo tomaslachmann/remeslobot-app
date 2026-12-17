@@ -129,7 +129,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $writings = $this->writings->all();
         $description = self::DESCRIPTION.implode(' ', array_map(fn (CustomerWriting $writing): string => $writing->brief(), $writings)).' '.self::TOPIC;
 
-        return new Tool(self::NAME, $description, json_encode([
+        // Odkaz na dohodu (#1219) má karta se zněním v tahu řemeslníka ({@see CustomerCard::ownText()}).
+        return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([
             'type' => 'object',
             'properties' => [
                 'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení.'],
@@ -140,7 +141,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             ],
             'required' => ['topic'],
             'additionalProperties' => false,
-        ], StrictSchema::JSON_FLAGS));
+        ]), StrictSchema::JSON_FLAGS));
     }
 
     public function riskType(): string

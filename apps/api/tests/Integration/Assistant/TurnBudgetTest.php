@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
@@ -50,6 +53,9 @@ use Tests\Support\Rooms;
  * | strop vyčerpaný, ale vynutit odpověď nejde (režim bez nástroje na odpověď) | zůstane důvod režimu (`no_customer_reply`), ne `turn_budget` |
  * | strop podle jména režimu v konfiguraci | vlastní strop režimu, jinak výchozí; nekladný strop je chyba konfigurace |
  * | záloha jiného důvodu (pojistka kol) | deník tahu nese její důvod (`tool_limit`) |
+ * | volání stranou (kontrola tvrzení) vyčerpá strop útraty tahu (#196) | útrata tahu je součet, model tahu se už nezavolá, záloha `turn_budget` |
+ * | model mimo ceník (#196) | útrata tahu je odhad jako v útratě firmy a strop útraty tahu ji vidí |
+ * | volání stranou po skončené práci tahu (#196) | do útraty tahu nejde |
  */
 
 uses(CleanDatabase::class);
@@ -256,7 +262,7 @@ it('strop vyčerpaný, ale vynutit odpověď nejde: zůstane důvod zálohy rež
 it('zákazník: odpověď, která vyčerpá strop útraty tahu, odejde a šablona předání za ní nepřijde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
-    // Kontrola tvrzení je volání stranou: do stropu tahu nepatří a odpověď po ní odejde.
+    // Kontrola tvrzení je volání stranou: počítá se do útraty tahu (tady zdarma), strop ji nezastaví a odpověď po ní odejde.
     FakeModel::swap([
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Řemeslník se vám ozve.', 'claims' => [], 'channel' => null, 'waiting_reply_stands' => null], id: 'call_reply', usage: costing(budgetDefault())),
         ReplyTurns::checkPasses(),
@@ -286,4 +292,48 @@ it('strop útraty tahu je podle jména režimu v konfiguraci, jinak výchozí; n
     config(['assistant.turn_budget.modes' => ['tradesman' => 0]]);
 
     expect(fn () => $budget->limit($modes->of(AssistantMode::Tradesman)))->toThrow(LogicException::class);
+});
+
+it('volání stranou jde do útraty tahu: kontrola tvrzení, která strop vyčerpá, další volání modelu tahu nepustí (#196)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
+    $model = FakeModel::swap([
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Ve čtvrtek přijedeme.', 'claims' => [], 'channel' => null, 'waiting_reply_stands' => null], id: 'call_reply', usage: costing(1000)),
+        Reply::withText(json_encode(['checked' => [['quote' => 'Ve čtvrtek přijedeme.', 'reason' => 'Slib bez opory.', 'is_finding' => true]]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), costing(budgetDefault() - 1000)),
+        Reply::withText('Tohle se nezavolá.'),
+    ]);
+
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($model->remaining())->toBe(1)
+        ->and($turn->cost_microusd)->toBe(budgetDefault())
+        ->and($turn->fallback_reason)->toBe('turn_budget')
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'turn_budget', customerNotified: true)]);
+});
+
+it('model mimo ceník: útrata tahu je odhad jako v útratě firmy a strop útraty tahu ho vidí (#196)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
+    config(['ai.model' => 'nejaky-jiny-model', 'assistant.turn_budget.modes.tradesman' => 2000]);
+    // Odhad je cenou `ai.unpriced_estimate_model` (Sonnet), stejně jako `costing()`.
+    $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_1', usage: costing(2000)), Reply::withText('Tohle se nezavolá.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect($model->remaining())->toBe(1)
+        ->and($turn->cost_microusd)->toBe(2000)
+        ->and($turn->fallback_reason)->toBe('turn_budget');
+});
+
+it('volání modelu po skončené práci tahu do útraty tahu nejde (#196)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
+    FakeModel::swap([Reply::withText('Hotovo.', costing(1000)), Reply::withText('Jiná práce.', costing(5000))]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    CompanyContext::actingFor($a->id, fn () => app(Model::class)->reply(new Prompt('', [Message::user('Ahoj')], 'summary')));
+
+    expect(Turns::all($a)[0]->cost_microusd)->toBe(1000);
 });

@@ -61,9 +61,16 @@ it('měřič smí volání odmítnout: model se nezavolá a měřič se po chyb�
         ->and(app(Model::class)->reply($prompt)->text())->toBe('Ahoj');
 });
 
-it('dva měřiče najednou připojit nejde', function () {
+it('víc měřičů najednou: každý dostane každé volání; týž měřič dvakrát připojit nejde (#196)', function () {
+    config(['ai.model' => 'claude-haiku-5-5']);
+    FakeModel::swap([Reply::withText('Ahoj', new Usage(inputTokens: 1000, outputTokens: 200))]);
     $meters = app(CallMeters::class);
+    [$outer, $inner] = [meter(), meter()];
+    $prompt = new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL);
 
-    expect(fn () => $meters->during(meter(), fn () => $meters->during(meter(), fn () => null)))
-        ->toThrow(LogicException::class, 'už je připojený');
+    $meters->during($outer, fn () => $meters->during($inner, fn () => app(Model::class)->reply($prompt)));
+
+    expect($outer->measured)->toBe([['Ahoj', 200]])
+        ->and($inner->measured)->toBe([['Ahoj', 200]])
+        ->and(fn () => $meters->during($outer, fn () => $meters->during($outer, fn () => null)))->toThrow(LogicException::class, 'už je připojený');
 });

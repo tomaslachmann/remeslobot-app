@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemComma
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
@@ -55,7 +56,7 @@ beforeEach(function () {
     Turns::drainEvents();
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->add = function (array $input, string $said = 'Dej do ceníku kotvení lišt 40 za metr.'): array {
-        $call = ['name' => 'Kotvení lišt', 'unit' => 'metre', 'unit_price' => 4000, 'vat_code' => null, ...$input];
+        $call = ['name' => 'Kotvení lišt', 'unit' => 'metre', 'unit_price' => 40, 'vat_code' => null, ...$input];
         $model = TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall(AddPriceListItemTool::NAME, $call, id: 'call_price'), Reply::withText('Hotovo.')]);
         Turns::drainEvents();
         [$text, $error] = ReplyTurns::results($model)[0];
@@ -90,10 +91,23 @@ it('položka z věty: nepotvrzená s výchozí sazbou a karta s podpisem, ani s 
 ]);
 
 it('jiná jednotka z výčtu: položka i karta mají jednotku z volání', function () {
-    $result = ($this->add)(['name' => 'Montáž', 'unit' => 'hour', 'unit_price' => 55000], 'Dej do ceníku montáž 550 na hodinu.');
+    $result = ($this->add)(['name' => 'Montáž', 'unit' => 'hour', 'unit_price' => 550], 'Dej do ceníku montáž 550 na hodinu.');
 
     expect($result)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?'), false])
         ->and(($this->items)())->toBe([['Montáž', 'hour', 55000, 'standard', PriceListItemState::Unconfirmed, PriceListItemOrigin::Conversation]]);
+});
+
+it('cena s haléři jako číslo, jak zní: položka nese haléře přesně', function () {
+    $result = ($this->add)(['unit_price' => 40.5], 'Dej do ceníku kotvení lišt 40,50 za metr.');
+
+    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40,50 Kč/m bez DPH, DPH 21 %?'), false])
+        ->and(($this->items)())->toBe([['Kotvení lišt', 'metre', 4050, 'standard', PriceListItemState::Unconfirmed, PriceListItemOrigin::Conversation]]);
+});
+
+it('cena, která není částka v korunách, se nezapíše a Bára dostane proč', function () {
+    expect(($this->add)(['unit_price' => 40.505]))->toBe([AddPriceListItemTool::NOT_ADDED.MoneyInput::INVALID, true])
+        ->and(($this->items)())->toBe([])
+        ->and(($this->cards)())->toBe([]);
 });
 
 it('po souhlasu s podpisem zařízení je položka potvrzená', function () {

@@ -24,6 +24,7 @@ use App\Support\Tenancy\CompanyContext;
  * „neco orezavat mi neprijde dobre“); velká firma tím přesáhne velikost vrstvy 4 z návrhu §1.6.
  * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je v haléřích,
  * jako ji model sám vrací.
+ * TODO(#2069): cena k vyslovení a výstup diktátu v jednotce `MoneyInput`, oboje naráz (díl Diktát).
  * TODO(#527): hledání v ceníku a mezi lidmi pro velké firmy.
  */
 final readonly class DictationContext

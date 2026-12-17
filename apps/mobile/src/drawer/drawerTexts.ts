@@ -208,6 +208,35 @@ export const drawerTexts = {
       },
     },
   },
+  documents: {
+    moreFailed: 'Další doklady se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+    loading: 'Načítám doklady',
+    detail: {
+      back: 'Zpět na doklady',
+      loading: 'Načítám doklad',
+      loadingStory: 'Načítám příběh dokladu',
+      fallbackTitle: 'Doklad',
+      invoice: (number: string) => `Faktura ${number}`,
+      /** Datum se v hlavičce nezalomí (nedělitelné mezery), ať věta nekončí „12.“ a „11.“ na dalším řádku. */
+      due: (day: string) => `splatnost\u00a0${day.replaceAll(' ', '\u00a0')}`,
+      remaining: (amount: string) => `zbývá ${amount}`,
+      overpaid: (amount: string) => `přeplatek ${amount}`,
+      /** Pečeť vystaveného dokladu (návrh 34e, ticket #292). */
+      seal: 'Tohle se už nemění',
+      story: 'Příběh dokladu',
+      emptyStory: 'Zatím se s dokladem nic dalšího nestalo.',
+      /** Krok příběhu podle kódu z kontraktu; kód, který aplikace nezná (novější server), krok nemá. */
+      steps: {
+        issued: 'Vystaveno',
+        pdf_ready: 'PDF připraveno',
+        sent: 'Odesláno zákazníkovi',
+        opened: 'Zákazník otevřel v portálu',
+        payment_recorded: 'Platba zapsána',
+        payment_reversed: 'Platba stornována',
+        correction: 'Opraveno dobropisem',
+      } as Readonly<Record<string, string>>,
+    },
+  },
   stepLog: stepLogTexts,
   sections: {
     people: {

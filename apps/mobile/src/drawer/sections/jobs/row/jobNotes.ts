@@ -1,7 +1,7 @@
 import { calendarDay, clockOf, dateOf, daysApart, shortDate, weekdayShort } from '@/time/calendar/calendarDates';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordRow } from '../../../records/recordSource';
-import { dayOf } from '../detail/jobDates';
+import { dayOf } from '@/time/calendar/dayOf';
 
 type Progress = NonNullable<NonNullable<RecordRow['job']>['progress']>;
 

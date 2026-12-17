@@ -25,7 +25,6 @@ const HELLER_KEY_EXCEPTIONS = [
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
-    'calculate' => ['amounts'], // TODO(#2069)
     'record_cost' => ['total'], // TODO(#2080)
     'clarify_cost' => ['total'], // TODO(#2080)
 ];

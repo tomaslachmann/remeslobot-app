@@ -82,7 +82,9 @@ final class DocumentBilling
      */
     public static function issuedFactsOfJob(string $jobId, LocalDate $today): array
     {
-        return self::issuedFacts(self::issuedForJobs([$jobId]), $today);
+        $documents = self::issuedForJobs([$jobId]);
+
+        return self::issuedFacts($documents, self::balances($documents, $today));
     }
 
     /**
@@ -93,14 +95,19 @@ final class DocumentBilling
      */
     public static function issuedFactsForPerson(string $personId, LocalDate $today): array
     {
-        return self::issuedFacts(self::issuedForPerson($personId), $today);
+        $documents = self::issuedForPerson($personId);
+
+        return self::issuedFacts($documents, self::balances($documents, $today));
     }
 
     /**
+     * Doklady `$documents` v tvaru {@see self::issuedFactsOfJob()} se stavem z `$balances` jednoho čtení volajícího (#635).
+     *
      * @param  list<Document>  $documents
+     * @param  array<string, array{state: BillingState, outstanding: int}>  $balances
      * @return list<array{id: string, doc_type: string, number: string, state: string}>
      */
-    private static function issuedFacts(array $documents, LocalDate $today): array
+    public static function issuedFacts(array $documents, array $balances): array
     {
         if ($documents === []) {
             return [];
@@ -109,9 +116,8 @@ final class DocumentBilling
         $seriesIds = array_map(fn (Document $document) => $document->series_id, $documents);
         $years = DB::table('number_series')->whereIn('id', $seriesIds)->pluck('year', 'id');
         $types = app(DocumentTypes::class);
-        $states = self::states($documents, $today);
 
-        return array_map(function (Document $document) use ($years, $types, $states): array {
+        return array_map(function (Document $document) use ($years, $types, $balances): array {
             $year = $years->get($document->series_id);
             if (! is_numeric($year) || $document->number === null) {
                 throw new LogicException('Vystavený doklad nemá číslo nebo rok řady.');
@@ -121,7 +127,7 @@ final class DocumentBilling
                 'id' => $document->id,
                 'doc_type' => $document->doc_type,
                 'number' => $types->get($document->doc_type)->documentNumber((int) $year, $document->number),
-                'state' => $states[$document->id]->value,
+                'state' => $balances[$document->id]['state']->value,
             ];
         }, $documents);
     }
@@ -154,13 +160,7 @@ final class DocumentBilling
     /** Má zakázka otevřený doklad, tedy vystavený k úhradě nebo po splatnosti? */
     public static function hasOpen(string $jobId, LocalDate $today): bool
     {
-        return array_filter(self::jobStates($jobId, $today), fn (BillingState $state) => $state->isOpen()) !== [];
-    }
-
-    /** @return array<string, BillingState> */
-    private static function jobStates(string $jobId, LocalDate $today): array
-    {
-        return self::states(self::issuedForJobs([$jobId]), $today);
+        return array_filter(self::states(self::issuedForJobs([$jobId]), $today), fn (BillingState $state) => $state->isOpen()) !== [];
     }
 
     /**

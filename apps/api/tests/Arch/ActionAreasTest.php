@@ -5,6 +5,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGrantedRisk;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\InvoiceLines\InvoiceLinesClaim;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use Tests\Support\Arch\ActionTypes;
@@ -78,12 +79,13 @@ function typesWithActionArea(): array
 
 // Výjimkou je tvrzení o vystavené faktuře ve vlastní oblasti `invoice_facts`: zakladatel 11. 12. 2026 (#1930): „Vlastní úzká
 // dohoda o fakturách (Doporučeno)“. A vlastní text, který Bára zákazníkovi zahajuje sama, v oblasti zpráv (#2023;
-// zakladatel 5. 12. 2026: „kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“).
+// zakladatel 5. 12. 2026: „kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“). Položky faktury
+// (`invoice_lines`) jsou totéž sdělení o faktuře: zakladatel 17. 12. 2026 (#635): „Kontrolované sdělení o faktuře umí říct i položky“.
 test('značku oblasti nese jen akce nad daty firmy, tvrzení o faktuře a zahajovaný vlastní text: nástroj, jiné tvrzení ani šablona oblast nedostanou', function () {
     $withArea = typesWithActionArea();
 
     expect($withArea)->not->toBe([])
-        ->and(array_values(array_diff($withArea, ActionTypes::company())))->toEqualCanonicalizing([InvoiceClaim::class, InitiatedText::class]);
+        ->and(array_values(array_diff($withArea, ActionTypes::company())))->toEqualCanonicalizing([InvoiceClaim::class, InvoiceLinesClaim::class, InitiatedText::class]);
 });
 
 test('typ s oblastí se ptá na povolení: má třídu confirm_until_granted nebo request_until_granted (i přes podpis zařízení)', function () {

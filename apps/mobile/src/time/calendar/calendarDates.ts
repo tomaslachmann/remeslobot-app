@@ -35,6 +35,9 @@ function utcMidnight(date: string): number {
 /** Kolik dní je `to` po `from` (zítra 1, včera −1), bez vyrábění dnů mezi nimi. */
 export const daysApart = (from: string, to: string) => Math.round((utcMidnight(to) - utcMidnight(from)) / DAY);
 
+/** Den před `date` (den před návratem je poslední den nepřítomnosti). */
+export const dayBefore = (date: string): CalendarDay => calendarDay(new Date(utcMidnight(date) - DAY).toISOString().slice(0, 10));
+
 /** Dny od `from` do `to` včetně. */
 export function daysBetween(from: string, to: string): readonly CalendarDay[] {
   const first = utcMidnight(from);
@@ -53,7 +56,8 @@ const dateIn =
 /** Datum slovy pro čtečku („pátek 30. října“). */
 export const spokenDate = dateIn(weekdays);
 
-const spokenDateOf = dateIn(weekdaysOf);
+/** Datum slovy v druhém pádě po „do“ a „od“ („pátku 6. listopadu“). */
+export const spokenDateOf = dateIn(weekdaysOf);
 
 /** Rozsah dnů slovy pro čtečku („od pondělí 26. října do neděle 1. listopadu“); jeden den jen jako ten den. */
 export const spokenDays = (from: string, to: string) => (from === to ? spokenDate(calendarDay(from)) : `od ${spokenDateOf(calendarDay(from))} do ${spokenDateOf(calendarDay(to))}`);

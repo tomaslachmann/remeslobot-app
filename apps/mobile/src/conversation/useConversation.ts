@@ -192,6 +192,8 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
     explainBusy: useCallback(() => setSendError(conversationTexts.stillSending), []),
     send,
     seen: source.seen,
+    /** Načte dnešek znovu ze serveru (údaje, které z řádků nevyčtu: nepřítomnost v hlavičce). */
+    refreshToday: useCallback(() => client.invalidateQueries({ queryKey: key }), [client, key]),
     /** Nahrazené otázky dneška přímo ze serveru; zapíše je i do dne v cache. */
     supersededToday,
     retry: () => void days.refetch(),

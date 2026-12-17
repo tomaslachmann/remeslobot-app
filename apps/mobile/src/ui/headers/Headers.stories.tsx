@@ -37,6 +37,7 @@ export const Hlavicky: Story = {
           <ConversationHeader baraState="speaking" action={{ kind: 'drawer', label: 'Šuplík', onPress: noop }} />
         </View>
         <ConversationHeader baraState="silent" action={{ kind: 'back', label: 'Zpět k Báře', onPress: noop }} />
+        <ConversationHeader baraState="silent" subtitle="jsi pryč do pátku 6. listopadu" action={{ kind: 'drawer', label: 'Šuplík', onPress: noop }} />
       </StorySection>
       <StorySection title="Hlavička místnosti · všechno / zúženo" layout="column">
         <View style={styles.aura}>

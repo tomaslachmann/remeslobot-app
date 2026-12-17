@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, daysApart, daysBetween, daysOfMonth, dayTitle, longDate, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDays, spokenRange } from './calendarDates';
+import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, dayBefore, daysApart, daysBetween, daysOfMonth, dayTitle, longDate, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDateOf, spokenDays, spokenRange } from './calendarDates';
 
 it('čas i den čte ze zápisu serveru v pásmu firmy, ne v pásmu telefonu', () => {
   expect(clockOf('2026-11-09T07:05:00+01:00')).toBe('7:05');
@@ -74,4 +74,11 @@ it('dny přes konec měsíce a měsíc od prvního dne s pořadím od pondělí'
 it('rozdíl dnů přes konec měsíce, roku i změnu času, dopředu i dozadu', () => {
   expect([daysApart('2026-11-11', '2026-11-11'), daysApart('2026-11-11', '2026-11-12'), daysApart('2026-11-12', '2026-11-11')]).toEqual([0, 1, -1]);
   expect([daysApart('2026-10-24', '2026-10-26'), daysApart('2026-12-31', '2027-01-01'), daysApart('2026-01-01', '2028-01-01')]).toEqual([2, 1, 730]);
+});
+
+it('den před návratem je poslední den nepřítomnosti, i přes konec měsíce a roku; druhý pád po „do“', () => {
+  expect(dayBefore('2026-11-07').date).toBe('2026-11-06');
+  expect(dayBefore('2026-12-01').date).toBe('2026-11-30');
+  expect(dayBefore('2027-01-01').date).toBe('2026-12-31');
+  expect(spokenDateOf(dayBefore('2026-11-07'))).toBe('pátku 6. listopadu');
 });

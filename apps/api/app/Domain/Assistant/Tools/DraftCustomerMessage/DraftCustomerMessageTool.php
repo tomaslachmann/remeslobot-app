@@ -10,6 +10,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
@@ -21,12 +22,9 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -108,12 +106,6 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     public const string OTHER_CHANNEL = 'Karta nevznikla. Řekni to řemeslníkovi a nabídni mu kanál, který jde, nebo ať zapíše kontakt.';
 
     public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
-
-    /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
-    private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
-
-    /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
-    private const string UNNAMED = 'zákazník';
 
     public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $kinds) {}
 
@@ -207,27 +199,10 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             ?? $this->cardRaised($run, $this->proposals->raise($run->actor(), $run->approval($call, $target)));
     }
 
-    /** Výsledek založení karty, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */
+    /** Výsledek založení karty, který se týká jejího příjemce ({@see CustomerCard::raised()}). */
     private function cardRaised(ToolRun $run, Result $raised): ToolOutcome
     {
-        $outcome = ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
-
-        return $outcome->proposalId === null ? $outcome : $outcome->touching(...$this->recipient($run, $outcome->proposalId));
-    }
-
-    /**
-     * Komu karta jde, podle karty samotné: obnovený tah příjemce znovu nehledá.
-     *
-     * @return list<RecordAddress>
-     */
-    private function recipient(ToolRun $run, string $proposalId): array
-    {
-        return CompanyContext::run($run->turn->companyId, function () use ($proposalId): array {
-            $card = Proposal::query()->find($proposalId);
-            $customer = $card === null ? null : ($this->proposals->customerRoomsOf([$card])[$card->id]['customer'] ?? null);
-
-            return $customer === null ? [] : PersonTargets::addresses([$customer]);
-        });
+        return app(CustomerCard::class)->raised($run->turn->companyId, $raised, self::READY, self::FAILED);
     }
 
     /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
@@ -265,10 +240,8 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
      */
     private function sentence(ToolRun $run, Person $person, ToolCall $call): string
     {
-        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
         $wish = app(ChannelWish::class);
-        $recipient = array_filter([$person->display_name, $wish->contact($call, $person)], fn (?string $part) => $part !== null);
 
-        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$recipient === [] ? self::UNNAMED : implode(', ', $recipient), $wish->words($call)])));
+        return app(CustomerCard::class)->sentence($run->turn->companyId, [$person->display_name, $wish->contact($call, $person)], $wish->words($call));
     }
 }

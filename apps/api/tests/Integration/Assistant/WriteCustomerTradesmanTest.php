@@ -23,7 +23,6 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\CustomerPersonas;
-use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\AiDisclosure;
@@ -60,12 +59,10 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | s `on_instruction` ve 21:00, zákazník má dnes 3 zahájené zprávy | zpráva s původem `tradesman` odejde hned; tah pokračuje odpovědí řemeslníkovi, oznámení nevznikne |
- * | bez `on_instruction` ve 21:00 / nad denním stropem | odmítnuto (`QUIET` / `CAP`) s cestou na kartu nebo počkat, bez kontroly, nic neodejde |
+ * | bez `on_instruction` ve 21:00 / nad denním stropem, dohoda „zeptej se“ / žádná, zákaz kontaktu / „nikdy nezahajuj“ | karta z téhož znění, nebo nic (`WriteCustomerApprovalTest`, #2072) |
  * | bez `on_instruction` v okně zpráv pod stropem | zpráva s původem `assistant` odejde |
- * | zákaz kontaktu / „nikdy nezahajuj“, i s `on_instruction` | odmítnuto (`REFUSED` / `NEVER`) s cestou na kartu |
  * | zákazník, který ještě nedostal nic | první volání dostane větu o představení (`OpeningBrief`), po přepsání jediný pozdrav |
- * | dohoda o zprávách „zeptej se“ / firma bez dohody | odmítnuto s cestou na kartu, bez kontroly |
- * | „mluvím jen já“ | odmítnuto s cestou na kartu |
+ * | „mluvím jen já“ | odmítnuto (`SILENT`), nic neodejde |
  * | druhá zpráva témuž zákazníkovi v tahu, i ve stejné odpovědi modelu | odmítnuta (`ALREADY`), tah nekončí; jinému zákazníkovi odejde |
  * | karta se zněním v tomtéž tahu | zprávu Báry neblokuje |
  * | kontrola najde údaj bez opory | nic neodejde, výsledek vede na kartu, tah nekončí |
@@ -184,27 +181,6 @@ it('na pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemes
         ->and(Outbound::proposals($this->scene->company))->toBe([]);
 });
 
-it('bez pokynu ve 21:00 nebo nad denním stropem neodejde nic a výsledek nabídne kartu nebo počkat', function (string $at, int $more, string $refusal) {
-    Rules::messagesDefault($this->scene->company);
-    $novakova = wctNovakova($this->scene);
-    foreach (range(1, $more) as $ignored) {
-        Outbound::send($this->scene->company, $novakova['room'], new ReminderTemplate, InitiatedBy::Assistant);
-    }
-    Outbound::dispatch('2026-11-09 10:10');
-    Outbound::at($at);
-
-    $model = wctAsk($this->scene, [wctWrite(input: ['on_instruction' => null]), Reply::withText('Ráno se jí ozvu.')]);
-
-    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
-        ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)->toContain('počkej')
-        ->and(wctChecks($model))->toBe(0)
-        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant))->toBe([])
-        ->and(wctAnswer($this->scene))->toBe('Ráno se jí ozvu.');
-})->with([
-    've 21:00' => ['2026-11-09 21:00', 1, TradesmanWriting::QUIET],
-    'nad denním stropem' => ['2026-11-09 11:00', 2, TradesmanWriting::CAP],
-]);
-
 it('bez pokynu v okně zpráv pod stropem: doptání odejde s původem asistenta', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
@@ -217,22 +193,6 @@ it('bez pokynu v okně zpráv pod stropem: doptání odejde s původem asistenta
         ->and(Outbound::message($this->scene->company, $mine->id))->status->toBe(OutboundStatus::Sent)
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 });
-
-it('zákaz kontaktu nebo „nikdy nezahajuj“ platí i na pokyn řemeslníka: nic neodejde, cesta je karta', function (Closure $forbid, string $refusal) {
-    Rules::messagesDefault($this->scene->company);
-    $novakova = wctNovakova($this->scene);
-    $forbid($this->scene, $novakova['person']);
-
-    $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Dám ti to na kartu.')]);
-
-    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
-        ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)
-        ->and(wctChecks($model))->toBe(0)
-        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
-})->with([
-    'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), TradesmanWriting::REFUSED],
-    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), TradesmanWriting::NEVER],
-]);
 
 it('zákazník, který ještě nic nedostal: Bára dostane větu o představení a zákazník jediný pozdrav', function () {
     Rules::messagesDefault($this->scene->company);
@@ -295,31 +255,12 @@ it('dva noví zákazníci v jednom tahu: každý po představení dostane svou z
         ->and(wctFailures($this->scene))->toBe([AttemptFailure::Refusal->value, AttemptFailure::Refusal->value]);
 });
 
-it('bez dohody nebo s dohodou „zeptej se“ zprávu neposílá, nevolá kontrolu a ukáže cestu na kartu', function (bool $asks, string $refusal) {
-    if ($asks) {
-        $default = Rules::messagesDefault($this->scene->company);
-        Outbound::at('2026-11-09 10:01');
-        Rules::id(Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $default));
-    }
-    $novakova = wctNovakova($this->scene);
-
-    $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Dám ti to na kartu.')]);
-
-    expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
-        ->and($refusal)->toContain(DraftCustomerMessageTool::NAME)
-        ->and(wctChecks($model))->toBe(0)
-        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
-})->with([
-    'dohoda „zeptej se“' => [true, TradesmanWriting::ASK_FIRST],
-    'firma bez dohody o zprávách' => [false, TradesmanWriting::NO_AGREEMENT],
-]);
-
-it('„mluvím jen já“: Bára sama nepíše a ukáže cestu na kartu', function () {
+it('„mluvím jen já“: Bára sama nepíše', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     Outbound::silent($this->scene->company, $novakova['person']);
 
-    $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Dám ti to na kartu.')]);
+    $model = wctAsk($this->scene, [wctWrite(), Reply::withText('Paní Novákové sama nepíšu.')]);
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SILENT, true]])
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);

@@ -27,6 +27,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -288,6 +289,8 @@ it('neplatná položka koncept ani kartu nezaloží a Bára dostane důvod s č�
     'neznámá položka ceníku' => [fn ($test) => [...$test->lines[0], 'price_list_item_id' => (string) Str::uuid7()], 'v ceníku firmy ji nenajdu'],
     'jiná jednotka než v ceníku' => [fn ($test) => [...$test->lines[0], 'unit' => 'piece'], 'Jiná jednotka je jiná položka'],
     'nulové množství' => [fn ($test) => [...$test->lines[1], 'quantity' => '0'], 'Množství musí být kladné'],
+    'řečená cena položky ceníku s třemi desetinnými místy' => [fn ($test) => [...$test->lines[0], 'unit_price' => 380.555], MoneyInput::INVALID],
+    'záporná řečená cena volné položky' => [fn ($test) => [...$test->lines[1], 'unit_price' => -350], MoneyInput::INVALID],
 ]);
 
 it('cizí firma: zakázku ani zákazníka nevidí a nic nezmění', function (Closure $input, array $said) {

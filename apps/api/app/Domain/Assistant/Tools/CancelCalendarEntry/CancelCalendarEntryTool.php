@@ -36,6 +36,7 @@ final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
 
     private const string DESCRIPTION = 'Zruší obsazení nebo nepřítomnost, které řemeslník řekl větou (odpadl doktor, spletl se v dni). '
         .'entry_id je id záznamu z list_calendar_entries, z `entries` ve výsledku rozvrhu nebo z výsledku record_busy_time či record_absence; když není jasné, který záznam řemeslník myslí, nezapisuj a zeptej se. '
+        .'Když řemeslník řekne, že je už zpátky nebo že nepřítomnost končí dřív, najdi ji přes list_calendar_entries a zruš ji tímhle nástrojem; nepřítomnost se ukončuje zrušením. '
         .'Změna času je zrušení starého záznamu a nový zápis přes record_busy_time nebo record_absence. '
         .'Záznam z vnějšího kalendáře se tu neruší. Po zrušení řekni, co jsi zrušila.';
 

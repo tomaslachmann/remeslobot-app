@@ -1,4 +1,5 @@
 import type { Icon, IconWeight } from 'phosphor-react-native';
+import { AirplaneTiltIcon } from 'phosphor-react-native/src/icons/AirplaneTilt';
 import { ArchiveIcon } from 'phosphor-react-native/src/icons/Archive';
 import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut';
 import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
@@ -56,6 +57,7 @@ export type IconEntry = { readonly glyph: Icon; readonly weight: IconWeight };
  * ze zdrojů balíčku, ať se do aplikace nedostane celá sada. Nová ikona = nový záznam tady.
  */
 export const icons = {
+  airplane: { glyph: AirplaneTiltIcon, weight: 'bold' },
   archive: { glyph: ArchiveIcon, weight: 'bold' },
   arrowUp: { glyph: ArrowUpIcon, weight: 'bold' },
   back: { glyph: CaretLeftIcon, weight: 'bold' },

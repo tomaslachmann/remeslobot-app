@@ -22,6 +22,8 @@ export const Both: Story = {
       <InfoStrip kind="offline" message="Nejsi online. Ukazuju poslední stav." />
       <InfoStrip kind="warning" message="Tomuhle člověku není kudy napsat, nemám na něj kontakt." />
       <InfoStrip kind="info" message="Horáková vidí tvoje i Bářiny zprávy." />
+      <InfoStrip kind="absence" message="Jsi pryč do pátku 6. 11." action={{ label: 'Ukončit', onPress: () => undefined }} />
+      <InfoStrip kind="absence" message="Jsi pryč do pátku 6. 11." action={{ label: 'Ukončit', disabled: true, onPress: () => undefined }} />
     </StorySection>
   ),
 };

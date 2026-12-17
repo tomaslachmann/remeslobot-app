@@ -101,12 +101,13 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
   const keep = useCallback((proposal: OpenProposal) => setKept((current) => new Map(current).set(proposal.id, proposal)), []);
 
+  // `document`: doklad, který vyřízení vystavilo (#1508); stopa pak nabídne jeho PDF.
   const settle = useCallback(
-    (proposal: OpenProposal, outcome: string) => {
+    (proposal: OpenProposal, outcome: string, document?: string) => {
       keep(proposal);
-      update(proposal.id, { ...IDLE, outcome });
+      update(proposal.id, { ...IDLE, outcome, ...(document === undefined ? {} : { issued: { companyId, documentId: document } }) });
     },
-    [keep, update],
+    [companyId, keep, update],
   );
 
   // Co ťuknutí vrátilo, platí a zjištěné to nepřepíše. Během rozběhlé odpovědi zjištěné počká
@@ -154,7 +155,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
+    async (proposal: OpenProposal, { label, send, document }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
       if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
@@ -165,7 +166,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         const result = await choice.write.run((requestKey) => send(source.target(proposal), requestKey.headers()));
         const outcome = outcomeOf(result);
         if (outcome === null) update(proposal.id, IDLE);
-        else settle(proposal, outcome);
+        else settle(proposal, outcome, document);
         void client.invalidateQueries({ queryKey: key });
 
         return true;

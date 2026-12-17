@@ -38,6 +38,8 @@ export type ProposalChoice = {
   readonly label: string;
   readonly answer?: ProposalAnswer;
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
+  /** Doklad, který volba vystaví (#1508): když ji server vezme, jde ze stopy karty otevřít jeho PDF. */
+  readonly document?: string;
 };
 
 /**

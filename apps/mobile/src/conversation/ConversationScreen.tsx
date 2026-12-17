@@ -2,6 +2,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import { personHref } from '@/drawer/sections/people/personHref';
 import { useReaderGender } from '@/session/useReaderGender';
@@ -18,6 +19,7 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
+import { IssuedDocumentPdf } from './proposals/issued/issuedDocumentPdf';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
 import { SignatureSheet } from './proposals/signature/SignatureSheet';
@@ -135,31 +137,33 @@ function Conversation({ userId, companyId }: Props) {
                   <PinnedCard message={pinned.message} hint={conversationTexts.pinnedCard.hint} onPress={pinned.goToCard} />
                 </View>
               ) : null}
-              <FlatList
-                {...startAtNewest}
-                onScrollBeginDrag={() => {
-                  startAtNewest.onScrollBeginDrag();
-                  pinned.stopGoingToCard();
-                }}
-                style={[styles.fill, startAtNewest.style]}
-                data={rows}
-                keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies })}
-                extraData={quickReplies.busy}
-                ListHeaderComponent={
-                  previous ? (
-                    <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
-                      <Text style={styles.previousLine}>{previous.line}</Text>
-                    </Pressable>
-                  ) : undefined
-                }
-                contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
-                keyboardShouldPersistTaps="handled"
-                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-                viewabilityConfig={seenViewability}
-                onViewableItemsChanged={onViewableItemsChanged}
-                onScrollToIndexFailed={pinned.onScrollToIndexFailed}
-              />
+              <IssuedDocumentPdf.Provider value={OpenDocumentPdf}>
+                <FlatList
+                  {...startAtNewest}
+                  onScrollBeginDrag={() => {
+                    startAtNewest.onScrollBeginDrag();
+                    pinned.stopGoingToCard();
+                  }}
+                  style={[styles.fill, startAtNewest.style]}
+                  data={rows}
+                  keyExtractor={(row) => row.key}
+                  renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies })}
+                  extraData={quickReplies.busy}
+                  ListHeaderComponent={
+                    previous ? (
+                      <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
+                        <Text style={styles.previousLine}>{previous.line}</Text>
+                      </Pressable>
+                    ) : undefined
+                  }
+                  contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
+                  keyboardShouldPersistTaps="handled"
+                  maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                  viewabilityConfig={seenViewability}
+                  onViewableItemsChanged={onViewableItemsChanged}
+                  onScrollToIndexFailed={pinned.onScrollToIndexFailed}
+                />
+              </IssuedDocumentPdf.Provider>
             </View>
           )}
           {problem ? (

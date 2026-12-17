@@ -1,4 +1,4 @@
-import type { CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
+import { issuedDocument, type CommandFace } from '@/conversation/proposals/kinds/approval/commandFace';
 import { documentFigures, isAmount, objectOf, objectsOf, type DocumentFigure } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 import { figureList, type DocumentSection } from '@/conversation/proposals/kinds/approval/document/DocumentLines';
 import { cardLinesOf } from '@/conversation/proposals/lines/cardLines';
@@ -101,5 +101,6 @@ export function invoiceFace(input: ProposalAnswer): CommandFace {
       total: { label: texts.payable, value },
     },
     ...(stops.length > 0 ? { unavailable: stops.join(' ') } : {}),
+    ...issuedDocument(input),
   };
 }

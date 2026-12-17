@@ -1,4 +1,4 @@
-import { useMemo, type ComponentRef, type Ref } from 'react';
+import { useContext, useMemo, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
@@ -17,6 +17,7 @@ import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
 import { approvalProposal } from './kinds/approval/approvalProposal';
+import { IssuedDocumentPdf, type IssuedDocument } from './issued/issuedDocumentPdf';
 import { CardLinesContext, type CardLine } from './lines/cardLines';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
@@ -96,6 +97,8 @@ export type ProposalState = {
   readonly failure: string | null;
   /** Návrh je vyřízený: věta, která po něm v rozhovoru zůstane. */
   readonly outcome: string | null;
+  /** Doklad, který vyřízení vystavilo (#1508): pod stopou jde otevřít jeho PDF. */
+  readonly issued?: IssuedDocument;
 };
 
 /** Prvek karty, na který může přejít čtečka. */
@@ -129,7 +132,7 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
- * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
+ * Vyřízený návrh se složí do stopy; vystavil-li doklad, je pod stopou „Otevřít PDF“ (#1508). Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
  * sám (#804). Nic neposílá, jen přejde na obrazovku, takže nečeká na signál ani na rozběhlou odpověď
  * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
@@ -153,11 +156,18 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
+  const IssuedPdf = useContext(IssuedDocumentPdf);
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
   );
-  if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
+  if (state.outcome !== null)
+    return (
+      <View style={styles.proposal}>
+        <Widget kind="trace" content={{ text: state.outcome }} />
+        {state.issued && IssuedPdf ? <IssuedPdf {...state.issued} /> : null}
+      </View>
+    );
   if (face === null) return null;
   const locked = state.busy !== null || !online;
   const hint = online ? undefined : offlineMessage;

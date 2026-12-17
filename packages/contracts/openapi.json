@@ -2806,6 +2806,20 @@
                         }
                     },
                     {
+                        "name": "filters[due_from]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filters[due_to]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "filters[cost_state]",
                         "in": "query",
                         "schema": {

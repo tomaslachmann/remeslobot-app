@@ -4922,6 +4922,8 @@ export interface operations {
                 "filters[subject]"?: string;
                 "filters[kind]"?: string;
                 "filters[billing_state]"?: string;
+                "filters[due_from]"?: string;
+                "filters[due_to]"?: string;
                 "filters[cost_state]"?: string;
                 "filters[allocation]"?: string;
                 "filters[currency]"?: string;

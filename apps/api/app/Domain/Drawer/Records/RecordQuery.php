@@ -99,17 +99,17 @@ final readonly class RecordQuery
     }
 
     /**
-     * Období z filtrů {@see FilterSchema::FROM} a {@see FilterSchema::TO} jako okamžiky v pásmu
-     * firmy: od půlnoci prvního dne včetně, do konce posledního dne (vylučující); `null`, když
+     * Období z filtrů {@see FilterSchema::FROM} a {@see FilterSchema::TO} (nebo jiné dvojice mezí druhu, splatnost faktury)
+     * jako okamžiky v pásmu firmy: od půlnoci prvního dne včetně, do konce posledního dne (vylučující); `null`, když
      * dotaz tu mez nemá. Jediné místo převodu, ať „do dne včetně“ znamená u každého druhu totéž.
      *
      * @return array{CarbonImmutable|null, CarbonImmutable|null}
      */
-    public function period(Timezone $timezone): array
+    public function period(Timezone $timezone, string $fromField = FilterSchema::FROM, string $toField = FilterSchema::TO): array
     {
         $day = fn (string $field): ?LocalDate => is_string($value = $this->filter($field)) ? LocalDate::fromString($value) : null;
-        $from = $day(FilterSchema::FROM);
-        $to = $day(FilterSchema::TO);
+        $from = $day($fromField);
+        $to = $day($toField);
 
         return [
             $from === null ? null : $timezone->days($from, $from)->start,

@@ -55,7 +55,7 @@ function rebukeQuestionScene(TestCase $test): Appointments
     TradesmanTurns::install();
     TradesmanTurns::scriptedChecks();
     TimeTravel::to($test, '2026-09-01 10:00');
-    TradesmanTurns::ask($scene, 'Kdo mi dluží?', [Reply::withToolCall(ListRecordsTool::NAME, ['kind' => SummedRecordKind::NAME], id: 'call_list'), Reply::withText('Dluží ti Adam a Bedřich.')]);
+    TradesmanTurns::ask($scene, 'Kdo mi dluží?', [Reply::withToolCall(ListRecordsTool::NAME, ['kind' => SummedRecordKind::NAME], id: 'call_list'), Reply::withText('Dluží ti Adam a Bedřich.'), ReplyTurns::checkPasses()]);
     Turns::drainEvents();
     TimeTravel::to($test, '2026-09-01 10:04');
 

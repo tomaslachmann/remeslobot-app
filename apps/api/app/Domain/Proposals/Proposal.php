@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -45,6 +46,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $tool_call_id
  * @property string|null $agent_version
  * @property string|null $rule_version_id verze dohody, podle které krok z myšlení vznikl (#1219)
+ * @property string|null $rule_subject_type subjekt složky, ve které Bára tu dohodu viděla ({@see self::citedIn()})
+ * @property string|null $rule_subject_id
  * @property int $version
  */
 final class Proposal extends Model
@@ -84,6 +87,12 @@ final class Proposal extends Model
     }
 
     /** Přímý předchůdce, kterého návrh nahradil; `null`, když nikoho nenahradil. */
+    /** Složka, proti které se odkaz na dohodu ověřil (#1219, review #2090 S1); karta bez odkazu žádnou nemá. */
+    public function citedIn(): ?SubjectRef
+    {
+        return $this->rule_subject_type === null || $this->rule_subject_id === null ? null : new SubjectRef($this->rule_subject_type, $this->rule_subject_id);
+    }
+
     public function predecessor(): ?self
     {
         return $this->supersedes_id === null ? null : self::query()->find($this->supersedes_id);

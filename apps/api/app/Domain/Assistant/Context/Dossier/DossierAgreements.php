@@ -78,21 +78,24 @@ final readonly class DossierAgreements implements CitedAgreements
     }
 
     /**
-     * Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára k subjektu karty ve složce dostává ({@see self::inEffect()}
-     * pro cíl složky subjektu, teď). Subjekt karty bez složky (rozhovor řemeslníka) odkaz nemá.
+     * Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára ve složce `$subject` dostává ({@see self::inEffect()} pro cíl
+     * složky, teď). `$subject` je subjekt složky tahu, nebo subjekt karty, jehož složka je složka podnětu; subjekt bez
+     * složky (rozhovor řemeslníka) odkaz nemá.
      */
     public function cited(SubjectRef $subject, string $versionId): ?RuleInEffect
     {
         if (! Str::isUuid($versionId)) {
             return null;
         }
-        $cue = app(ProposalSubjects::class)->find($subject->type)?->cueSubject($subject->id);
-        $dossier = $cue === null ? null : app(DossierSubjects::class)->find($cue->type);
-        if ($cue === null || $dossier === null) {
+        $folder = app(DossierSubjects::class)->find($subject->type) === null
+            ? app(ProposalSubjects::class)->find($subject->type)?->cueSubject($subject->id)
+            : $subject;
+        $dossier = $folder === null ? null : app(DossierSubjects::class)->find($folder->type);
+        if ($folder === null || $dossier === null) {
             return null;
         }
         try {
-            $rules = $this->inEffect($dossier->focus($cue->id)['rule_target'], CarbonImmutable::now());
+            $rules = $this->inEffect($dossier->focus($folder->id)['rule_target'], CarbonImmutable::now());
         } catch (ModelNotFoundException) {
             return null;
         }

@@ -48,7 +48,8 @@ use Carbon\CarbonImmutable;
  * Denní strop karet z myšlení (#248): nová karta druhu {@see DecisionCardType} z tahu jde přes port {@see TurnCardCap},
  * který ji na plném stropu odmítne. Nástupce a obnovená otázka kartu nepřidávají, strop je nehlídá.
  *
- * Krok z myšlení může říct, podle které dohody vznikl (`ruleVersionId`, #1219); kód odkaz ověří ({@see self::ruleVersion()}).
+ * Krok z myšlení může říct, podle které dohody vznikl (`ruleVersionId`, #1219), a ve které složce ji Bára viděla
+ * (`ruleSubjectType`/`ruleSubjectId`, subjekt složky tahu; bez něj složka subjektu karty); kód odkaz ověří ({@see self::ruleVersion()}).
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
@@ -93,6 +94,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $agentVersion = null,
         public ?string $groupKey = null,
         public ?string $ruleVersionId = null,
+        public ?string $ruleSubjectType = null,
+        public ?string $ruleSubjectId = null,
     ) {}
 
     /** @throws Rejection */
@@ -134,6 +137,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         }
         // Podpis určuje obsah (příkaz s penězi); příznak volajícího ho jen přidá.
         $requiresSignature = $this->requiresSignature || $type->requiresSignature($payload);
+        $folder = $this->folder(new SubjectRef($subject->name(), $this->subjectId), $restored);
+        $cited = $this->ruleVersion($folder, $restored);
 
         $followUp = $type->followUp() === null ? null : app(FollowUps::class)->get($type->followUp());
         // Lhůta navazujícího kroku se měří od vzniku návrhu: obojí z jednoho okamžiku (#395).
@@ -164,7 +169,9 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'rule_version_id' => $this->ruleVersion(new SubjectRef($subject->name(), $this->subjectId), $restored),
+            'rule_version_id' => $cited,
+            'rule_subject_type' => $cited === null ? null : $folder?->type,
+            'rule_subject_id' => $cited === null ? null : $folder?->id,
             'created_at' => $restored->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
@@ -183,15 +190,26 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
     }
 
     /**
-     * Odkaz na dohodu, podle které krok vznikl (#1219): od volajícího, u obnovené otázky po původní kartě. Nástupce z nového
-     * volání bere jen to, co řeklo volání: kartu podle dohody nemusel dělat (review #2090 L3). Uloží se jen dohoda, kterou
-     * Bára k subjektu karty ve složce dostává a která teď platí ({@see CitedAgreements}, S1); jiný odkaz kartu nezastaví,
-     * jen se nezapíše (samovypnutí počítá jen ověřené odkazy).
+     * Odkaz na dohodu, podle které krok vznikl (#1219), se složkou, ve které ho Bára viděla: od volajícího, u obnovené otázky
+     * po původní kartě. Nástupce z nového volání bere jen to, co řeklo volání: kartu podle dohody nemusel dělat (review #2090
+     * L3). Uloží se jen dohoda, kterou Bára v té složce dostává a která teď platí ({@see CitedAgreements}, S1); jiný odkaz
+     * kartu nezastaví, jen se nezapíše (samovypnutí počítá jen ověřené odkazy). Složka se ukládá s odkazem, ať vypnutí
+     * ověří tutéž množinu ({@see Proposal::citedIn()}).
      */
-    private function ruleVersion(SubjectRef $subject, ?Proposal $restored): ?string
+    private function ruleVersion(?SubjectRef $folder, ?Proposal $restored): ?string
     {
         $id = $this->ruleVersionId ?? $restored?->rule_version_id;
 
-        return $id === null ? null : app(CitedAgreements::class)->cited($subject, $id)?->versionId;
+        return $id === null || $folder === null ? null : app(CitedAgreements::class)->cited($folder, $id)?->versionId;
+    }
+
+    /** Složka odkazu: od volajícího (bez ní složka subjektu karty `$card`), u obnovené otázky bez odkazu volajícího po původní kartě. */
+    private function folder(SubjectRef $card, ?Proposal $restored): ?SubjectRef
+    {
+        if ($this->ruleVersionId === null) {
+            return $restored?->citedIn();
+        }
+
+        return $this->ruleSubjectType === null || $this->ruleSubjectId === null ? $card : new SubjectRef($this->ruleSubjectType, $this->ruleSubjectId);
     }
 }

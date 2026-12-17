@@ -13,7 +13,6 @@ use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\RuleInEffect;
@@ -60,10 +59,12 @@ final readonly class DisableRejectedAgreement implements PreparesCue
             return;
         }
         $proposal = Proposal::query()->find($event->aggregateId);
-        if ($proposal === null || $proposal->rule_version_id === null) {
+        $folder = $proposal?->citedIn();
+        if ($proposal === null || $proposal->rule_version_id === null || $folder === null) {
             return;
         }
-        $rule = $this->agreements->cited(new SubjectRef($proposal->subject_type, $proposal->subject_id), $proposal->rule_version_id);
+        // Táž složka jako při založení karty (složka tahu, review #2090 S1), ať se ověří tatáž množina dohod.
+        $rule = $this->agreements->cited($folder, $proposal->rule_version_id);
         if ($rule === null || $this->streak->ofAgreement($proposal, $event) < self::THRESHOLD) {
             return;
         }

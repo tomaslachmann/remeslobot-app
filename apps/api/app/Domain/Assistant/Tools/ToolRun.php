@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -46,12 +47,15 @@ final readonly class ToolRun
      * běhu, nebo `$key` odvozený z něj, takže obnovený tah druhý návrh nezaloží. Jediné místo,
      * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení). `$groupKey` je klíč
      * pojistky proti opakování (#226), pod kterým smí čekat jen jeden návrh. Odkaz na dohodu ({@see self::AGREEMENT}) bere
-     * z volání ({@see self::agreement()}).
+     * z volání ({@see self::agreement()}) i se složkou, ve které ho Bára viděla ({@see self::folder()}).
      *
      * @param  array<string, mixed>  $payload
      */
     public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null, ?string $groupKey = null): RaiseProposal
     {
+        $agreement = self::agreement($call);
+        $folder = $agreement === null ? null : $this->folder($subject);
+
         return new RaiseProposal(
             type: $type,
             subjectType: $subject->type,
@@ -62,8 +66,21 @@ final readonly class ToolRun
             toolCallId: $call->id,
             agentVersion: $this->turn->agentVersion,
             groupKey: $groupKey,
-            ruleVersionId: self::agreement($call),
+            ruleVersionId: $agreement,
+            ruleSubjectType: $folder?->type,
+            ruleSubjectId: $folder?->id,
         );
+    }
+
+    /**
+     * Složka, ve které Bára dohody k odkazu dostala (review #2090 S1): složka subjektu tahu (myšlení nad zakázkou, místností,
+     * firmou), ne subjektu karty `$card`; karta šablony stojí nad místností i v tahu nad zakázkou a dohoda rozsahu zakázky by
+     * se jinak neuznala. Rozhovor řemeslníka vlastní složku nemá, tam platí složka subjektu karty. Subjekt tahu je při
+     * přehrání týž, vstup akce se nezmění.
+     */
+    private function folder(SubjectRef $card): SubjectRef
+    {
+        return app(DossierSubjects::class)->find($this->turn->subjectType) === null ? $card : new SubjectRef($this->turn->subjectType, $this->turn->subjectId);
     }
 
     /**

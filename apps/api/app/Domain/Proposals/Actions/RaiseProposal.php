@@ -8,6 +8,7 @@ use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Internal\PayloadHash;
@@ -24,10 +25,8 @@ use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Rules\RulesInEffect;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 
 /**
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
@@ -165,7 +164,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'rule_version_id' => $this->ruleVersion($prior ?? $restored),
+            'rule_version_id' => $this->ruleVersion(new SubjectRef($subject->name(), $this->subjectId), $restored),
             'created_at' => $restored->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
@@ -184,13 +183,15 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
     }
 
     /**
-     * Odkaz na dohodu, podle které krok vznikl (#1219): od volajícího, u nástupce a obnovené otázky po původní kartě. Uloží se jen verze,
-     * která teď platí; neplatný odkaz kartu nezastaví, jen se nezapíše (samovypnutí počítá jen ověřené odkazy).
+     * Odkaz na dohodu, podle které krok vznikl (#1219): od volajícího, u obnovené otázky po původní kartě. Nástupce z nového
+     * volání bere jen to, co řeklo volání: kartu podle dohody nemusel dělat (review #2090 L3). Uloží se jen dohoda, kterou
+     * Bára k subjektu karty ve složce dostává a která teď platí ({@see CitedAgreements}, S1); jiný odkaz kartu nezastaví,
+     * jen se nezapíše (samovypnutí počítá jen ověřené odkazy).
      */
-    private function ruleVersion(?Proposal $original): ?string
+    private function ruleVersion(SubjectRef $subject, ?Proposal $restored): ?string
     {
-        $id = $this->ruleVersionId ?? $original?->rule_version_id;
+        $id = $this->ruleVersionId ?? $restored?->rule_version_id;
 
-        return $id === null || ! Str::isUuid($id) ? null : app(RulesInEffect::class)->version($id)?->versionId;
+        return $id === null ? null : app(CitedAgreements::class)->cited($subject, $id)?->versionId;
     }
 }

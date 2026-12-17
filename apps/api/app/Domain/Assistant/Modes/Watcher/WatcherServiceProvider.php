@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Watcher;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\Dossier\DossierDecisions;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
@@ -54,6 +55,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
+use App\Domain\Assistant\Rejections\DisableRejectedAgreement;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
@@ -64,6 +66,7 @@ use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\TurnCardCap;
 use Illuminate\Support\ServiceProvider;
@@ -95,7 +98,8 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
         $this->app->when(SkippedCueCovers::class)->needs('$covers')->giveTagged(EventsServiceProvider::SKIPPED_CUE_COVERS);
         // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228) dřív, než spouštěč podnětů probudí myslící tah.
-        $this->app->tag([RememberRejectedKind::class], self::CUE_PREPARATIONS);
+        // Opačný směr: dohoda, podle které řemeslník třikrát za sebou zahodil krok, se sama vypne (#1219).
+        $this->app->tag([RememberRejectedKind::class, DisableRejectedAgreement::class], self::CUE_PREPARATIONS);
         // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `CollisionRetryGuard` je první: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
@@ -112,6 +116,8 @@ final class WatcherServiceProvider extends ServiceProvider
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);
+        // Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára k subjektu karty dostává ve složce.
+        $this->app->bind(CitedAgreements::class, DossierAgreements::class);
         $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class, ProposeCollisionResolutionTool::class], AssistantServiceProvider::TOOLS);
         $this->app->tag([HeldSide::class, OfferedSide::class], self::COLLISION_SIDES);
         CollisionSides::bind($this->app, self::COLLISION_SIDES);

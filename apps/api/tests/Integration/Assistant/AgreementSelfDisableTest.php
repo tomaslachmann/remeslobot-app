@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\AssistantMode;
@@ -9,29 +12,38 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Rejections\DisableRejectedAgreement;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Actions\DisableRule;
+use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
 
@@ -43,10 +55,15 @@ use Tests\Support\Rules;
  * |---|---|
  * | dohoda ve složce myšlení | řádek nese ID verze (`- id …`) |
  * | karta z myšlení s `agreement_id` platné verze | karta nese verzi dohody |
- * | `agreement_id`, které neplatí (cizí, ukončená, nesmysl) | karta vznikne, odkaz se nezapíše |
- * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, řemeslník jedna zpráva |
+ * | `agreement_id`, které neplatí (cizí, ukončená, nesmysl, dohoda jiného člověka) | karta vznikne, odkaz se nezapíše |
+ * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
+ * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
  * | dva zahozené, schválený, zahozený | dohoda platí dál |
- * | tři zahozené kroky vynucené dohody (nikdy nezahajuj) | dohoda platí dál (vynucené se nevypínají) |
+ * | zahozený, stažený Bárou, zahozený, zahozený | vypnutá (stažení řadu nepřeruší ani neprodlouží) |
+ * | stažený, stažený Bárou, zahozený | dohoda platí dál (stažení se nepočítá za zahození) |
+ * | tři zahozené kroky vynucené dohody (nikdy nezahajuj) nebo tónu | dohoda platí dál (jen volné věty, ADR 0044) |
+ * | samovypnutí z jiného aktéra než systému | `system_only` |
+ * | „chci ji zpátky“ po vypnutí | Bára zprávu vidí a navrhne dohodu znovu, po souhlasu platí |
  * | dohoda mezitím změněná (nová verze) | zahozené kroky staré verze ji nevypnou |
  * | zahozené kroky jiné dohody a bez dohody mezi nimi | řadu dohody neprodlouží |
  * | čtvrtý zahozený krok, událost znovu | žádná druhá zpráva |
@@ -62,14 +79,19 @@ beforeEach(function () {
     app(EventConsumers::class)->run();
 });
 
-/** Řemeslník zahodí (`decline`) nebo schválí novou kartu, která vznikla podle verze dohody `$version`. */
-function selfDisableDecide(Company $company, string $room, ?string $version, string $decision = 'decline'): string
+/**
+ * Řemeslník `$userId` (bez něj nový člen) zahodí (`decline`) nebo schválí novou kartu, která vznikla podle verze dohody
+ * `$version`; `withdraw` ji stáhne Bára sama (realita se změnila), ne člověk.
+ */
+function selfDisableDecide(Company $company, string $room, ?string $version, string $decision = 'decline', ?string $userId = null): string
 {
     static $number = 0;
     $made = Proposals::make('approval', ['text' => 'Připomenout Novákovi nabídku č. '.++$number.'?', 'command' => ['type' => 'test_command', 'input' => []]], $room);
     $card = Proposals::id(Proposals::send($company, new RaiseProposal($made->type, $made->subjectType, $made->subjectId, $made->payload, $made->idempotencyKey,
         turnId: $made->turnId, toolCallId: $made->toolCallId, agentVersion: $made->agentVersion, ruleVersionId: $version)));
-    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => $decision]);
+    $decision === 'withdraw'
+        ? expect(app(Actions::class)->run(Actor::assistant($company->id), new WithdrawProposal($card), "withdraw:{$card}")->ok())->toBeTrue()
+        : Proposals::answer($company, $userId ?? Proposals::tradesman($company), $card, ['decision' => $decision]);
     Turns::drainEvents();
 
     return $card;
@@ -84,6 +106,21 @@ function selfDisableState(Company $company, string $version): RuleState
 function selfDisableNotices(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->orderBy('created_at')->get()->map(fn (Proposal $card) => $card->payload['text'])->all());
+}
+
+/** @return list<string> subjekty zpráv řemeslníkovi (`typ:id`) */
+function selfDisableNoticeSubjects(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->get()->map(fn (Proposal $card) => "{$card->subject_type}:{$card->subject_id}")->all());
+}
+
+/** Co v místnosti zákazníka je: karty nad ní a zprávy. @return array{int, int} */
+function selfDisableRoomContents(Company $company, string $room): array
+{
+    return CompanyContext::run($company->id, fn () => [
+        Proposal::query()->where('subject_type', 'room')->where('subject_id', $room)->count(),
+        DB::table('room_messages')->where('room_id', $room)->count(),
+    ]);
 }
 
 /** Myslící tah nad místností, který pošle „ozvu se do …“ s odkazem `$agreement`; vrátí karty z tahu. @return list<Proposal> */
@@ -131,6 +168,8 @@ it('odkaz, který neplatí, kartu nezastaví a nezapíše se', function (string 
         'neexistuje' => (string) Str::uuid7(),
         'cizí firma' => Rules::id(Rules::agree(Companies::create('Jiná firma'), 'free', 'company', null, 'Cizí dohoda.')),
         'nahrazená' => $version,
+        // Platná dohoda, ale jiného člověka: ve složce téhle místnosti není (review #2090 S1).
+        'jiný člověk' => Rules::id(Rules::agree($scene->company, 'free', 'person', selfDisableOtherPerson($scene->company), 'Panu Dvořákovi piš jen e-mailem.')),
     };
     // Model si odkaz vymyslí, nebo ho má ze starší složky: přesně tohle má kód odmítnout.
     BlindFake::knows($agreement, 'neplatný odkaz na dohodu, který kód nemá zapsat');
@@ -138,7 +177,7 @@ it('odkaz, který neplatí, kartu nezastaví a nezapíše se', function (string 
     $cards = selfDisableTurn($scene, $room, $appointment, $agreement);
 
     expect($cards)->toHaveCount(1)->and($cards[0]->rule_version_id)->toBeNull();
-})->with(['nesmysl', 'neexistuje', 'cizí firma', 'nahrazená']);
+})->with(['nesmysl', 'neexistuje', 'cizí firma', 'nahrazená', 'jiný člověk']);
 
 it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zprávu', function () {
     $company = Companies::create('Truhlářství Novák');
@@ -147,18 +186,55 @@ it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zp
 
     selfDisableDecide($company, $room, $version);
     selfDisableDecide($company, $room, $version);
+    // Třetí zahodí člen, který přibyl až teď: zprávu dostane on, ne nejstarší vlastník.
+    $decider = Proposals::tradesman($company);
     expect(selfDisableState($company, $version))->toBe(RuleState::Active)->and(selfDisableNotices($company))->toBe([]);
+    $roomBefore = selfDisableRoomContents($company, $room);
 
-    selfDisableDecide($company, $room, $version);
+    $third = selfDisableDecide($company, $room, $version, userId: $decider);
 
     expect(selfDisableState($company, $version))->toBe(RuleState::DisabledAuto)
         ->and(selfDisableNotices($company))->toBe([sprintf(DisableRejectedAgreement::TEXT[0][0], 'Nabídky urguj po pěti dnech')])
+        // Zpráva je v rozhovoru toho, kdo třetí krok zahodil; v místnosti zákazníka nepřibude nic (review #2090 S4).
+        ->and(selfDisableNoticeSubjects($company))->toBe(["conversation:{$decider}"])
+        ->and(selfDisableRoomContents($company, $room))->toBe([$roomBefore[0] + 1, $roomBefore[1]])
         ->and(Dossiers::agreements($company, 'room', $room))->not->toContain('Nabídky urguj');
 
-    // Další zahozená karta se starým odkazem ani znovu zpracovaná událost druhou zprávu nepřidá.
+    // Znovu zpracovaná táž událost vyřízení ani další zahozená karta se starým odkazem druhou zprávu nepřidají.
+    CompanyContext::run($company->id, fn () => app(DisableRejectedAgreement::class)->prepare(app(EventLog::class)->latestOf(ProposalSettled::class, [$third])[$third]));
     selfDisableDecide($company, $room, $version);
-    expect(selfDisableNotices($company))->toHaveCount(1);
+    expect(selfDisableNotices($company))->toHaveCount(1)
+        ->and(CompanyActions::events($company, 'rule.ended'))->toHaveCount(1)
+        // Samovypnutá dohoda už skončila, nezměnila se (review #2090 L5).
+        ->and(CompanyActions::run($company, new EndRule($version), actor: Actor::tradesman($company->id, $decider))->data['code'] ?? null)->toBe('rule_already_ended');
 });
+
+it('tři zahozené karty s odkazem na dohodu jiného člověka ji nevypnou a odkaz se nezapíše', function () {
+    $company = Companies::create('Truhlářství Novák');
+    $room = Proposals::room($company);
+    $other = Rules::id(Rules::agree($company, 'free', 'person', selfDisableOtherPerson($company), 'Panu Dvořákovi vykej.'));
+
+    $cards = array_map(fn () => selfDisableDecide($company, $room, $other), range(1, 3));
+
+    expect(selfDisableState($company, $other))->toBe(RuleState::Active)
+        ->and(selfDisableNotices($company))->toBe([])
+        ->and(array_map(fn (string $card) => Proposals::load($company, $card)->rule_version_id, $cards))->toBe([null, null, null]);
+});
+
+it('stažení Bárou řadu nepřeruší ani neprodlouží', function (array $decisions, RuleState $state) {
+    $company = Companies::create('Truhlářství Novák');
+    $room = Proposals::room($company);
+    $version = Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+
+    foreach ($decisions as $decision) {
+        selfDisableDecide($company, $room, $version, $decision);
+    }
+
+    expect(selfDisableState($company, $version))->toBe($state);
+})->with([
+    'zahozený, stažený, zahozený, zahozený' => [['decline', 'withdraw', 'decline', 'decline'], RuleState::DisabledAuto],
+    'stažený, stažený, zahozený' => [['withdraw', 'withdraw', 'decline'], RuleState::Active],
+]);
 
 it('schválený krok řadu přeruší', function () {
     $company = Companies::create('Truhlářství Novák');
@@ -172,17 +248,30 @@ it('schválený krok řadu přeruší', function () {
     expect(selfDisableState($company, $version))->toBe(RuleState::Active)->and(selfDisableNotices($company))->toBe([]);
 });
 
-it('vynucená dohoda se sama nevypne nikdy', function () {
+it('jiná než volná dohoda se sama nevypne nikdy', function (string $kind) {
     $company = Companies::create('Truhlářství Novák');
     $room = Proposals::room($company);
     $customer = (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
-    $version = Rules::id(Rules::agree($company, 'never_initiate', 'person', $customer, Rules::COMPOSED, ['forbids' => true]));
+    $version = Rules::id($kind === 'tone'
+        ? Rules::agree($company, 'tone', 'person', $customer, 'Panu Novákovi vykej.')
+        : Rules::agree($company, 'never_initiate', 'person', $customer, Rules::COMPOSED, ['forbids' => true]));
 
-    foreach (range(1, 3) as $_) {
-        selfDisableDecide($company, $room, $version);
-    }
+    $cards = array_map(fn () => selfDisableDecide($company, $room, $version), range(1, 3));
 
-    expect(selfDisableState($company, $version))->toBe(RuleState::Active)->and(selfDisableNotices($company))->toBe([]);
+    expect(Proposals::load($company, $cards[2])->rule_version_id)->toBe($version)
+        ->and(selfDisableState($company, $version))->toBe(RuleState::Active)
+        ->and(selfDisableNotices($company))->toBe([]);
+})->with(['never_initiate', 'tone']);
+
+it('samovypnutí smí jen systém', function () {
+    $company = Companies::create('Truhlářství Novák');
+    $version = Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+
+    $result = CompanyActions::run($company, new DisableRule($version), actor: Actor::tradesman($company->id, Proposals::tradesman($company)));
+
+    expect($result->ok())->toBeFalse()
+        ->and($result->data['code'] ?? null)->toBe('system_only')
+        ->and(selfDisableState($company, $version))->toBe(RuleState::Active);
 });
 
 it('zahozené kroky staré verze změněnou dohodu nevypnou', function () {
@@ -213,3 +302,39 @@ it('zahozené kroky jiné dohody a kroky bez dohody se do řady nepočítají', 
         ->and(selfDisableState($company, $second))->toBe(RuleState::Active)
         ->and(selfDisableNotices($company))->toBe([]);
 });
+
+// Cesta zpět (review #2090 S4): „stačí říct“ v rozhovoru s Bárou. Bára zprávu o vypnutí vidí mezi nedávnými oznámeními
+// a navrhne dohodu znovu (`propose_rule`); platí po souhlasu kartou jako každá dohoda. Že to model udělá, měří eval.
+it('po vypnutí stačí Báře říct a dohoda po souhlasu zase platí', function () {
+    TradesmanTurns::install();
+    $scene = Appointments::scene();
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
+    $sentence = 'Nabídky urguj po pěti dnech.';
+    $version = Rules::id(Rules::agree($scene->company, 'free', 'company', null, $sentence));
+    foreach (range(1, 3) as $_) {
+        selfDisableDecide($scene->company, $room, $version, userId: $scene->workerId);
+    }
+    expect(selfDisableState($scene->company, $version))->toBe(RuleState::DisabledAuto);
+
+    $model = TradesmanTurns::ask($scene, 'Tu dohodu o urgování nabídek chci zpátky.', [
+        fn (Prompt $prompt) => str_contains($prompt->system, 'Přestávám se řídit dohodou „Nabídky urguj po pěti dnech“')
+            ? Reply::withToolCall(ProposeRuleTool::NAME, ['kind' => 'free', 'sentence' => $sentence, 'scope' => 'company', 'about_price_or_discount' => false], id: 'call_rule')
+            : Reply::withText('O žádné vypnuté dohodě nevím.'),
+        Reply::withText('Potvrď to na kartě a budu se tím zase řídit.'),
+    ]);
+    Turns::drainEvents();
+    $card = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('subject_type', 'conversation')->where('type', '!=', 'notice')->sole());
+    Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect($model->prompts())->not->toBeEmpty()
+        ->and(Dossiers::agreements($scene->company, 'room', $room))->toContain($sentence);
+});
+
+/** Jiný člověk firmy (vlastní místnost), jehož dohoda se místnosti testu netýká. */
+function selfDisableOtherPerson(Company $company): string
+{
+    $room = (string) Rooms::sms($company, '+420602987654', 'Dobrý den.')->roomId;
+
+    return (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
+}

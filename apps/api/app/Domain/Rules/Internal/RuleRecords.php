@@ -136,10 +136,11 @@ final class RuleRecords
         $now = CarbonImmutable::now();
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
 
-        if ($rule->state === RuleState::Ended) {
+        // Skončená i samovypnutá dohoda (`disabled_auto`, #1219) už neplatí, nezměnila se.
+        if ($rule->state !== RuleState::Active) {
             throw new Rejection('rule_already_ended', 'Tahle dohoda už skončila.');
         }
-        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+        if (! self::open($old->id)) {
             throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí, mezitím se změnila.');
         }
         self::close($context, $rule, $old, $now, $state);

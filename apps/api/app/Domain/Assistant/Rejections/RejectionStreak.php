@@ -65,11 +65,12 @@ final readonly class RejectionStreak
             return 0;
         }
 
-        return $this->count(Proposal::query()->where('rule_version_id', $anchor->rule_version_id), $settled, fn (Proposal $proposal) => true);
+        return $this->count(SettledCards::ofCompany()->where('rule_version_id', $anchor->rule_version_id), $settled, fn (Proposal $proposal) => true);
     }
 
     /**
-     * Zamítnutí za sebou mezi rozhodnutími `$cards`, která propustí `$counts`, od vyřízení `$settled` zpátky.
+     * Zamítnutí za sebou mezi rozhodnutími `$cards` (vyřízené karty, nejnovější první, {@see SettledCards}), která propustí
+     * `$counts`, od vyřízení `$settled` zpátky.
      *
      * @param  Builder<Proposal>  $cards
      * @param  Closure(Proposal): bool  $counts
@@ -77,7 +78,7 @@ final readonly class RejectionStreak
     private function count(Builder $cards, StoredEvent $settled, Closure $counts): int
     {
         $decided = $cards->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
-            ->orderByDesc('settled_at')->limit(self::LOOKBACK)->get()->keyBy('id');
+            ->limit(self::LOOKBACK)->get()->keyBy('id');
         $seqs = array_map(fn (StoredEvent $event) => $event->seq, $this->log->latestOf(ProposalSettled::class, array_values(array_map(strval(...), $decided->keys()->all()))));
         $upTo = $decided->filter(fn (Proposal $proposal) => ($seqs[$proposal->id] ?? PHP_INT_MAX) <= $settled->seq)
             ->sortByDesc(fn (Proposal $proposal) => $seqs[$proposal->id] ?? PHP_INT_MAX);

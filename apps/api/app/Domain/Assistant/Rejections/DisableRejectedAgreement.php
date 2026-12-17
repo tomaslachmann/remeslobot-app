@@ -4,23 +4,29 @@ namespace App\Domain\Assistant\Rejections;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\PreparesCue;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rules\Actions\DisableRule;
 use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
 use RuntimeException;
 
 /**
  * Samovypnutí dohody (#1219, ADR 0044; zakladatel 4. 11. 2026: „Ponechat“, „Jen volné věty (Doporučeno)“): řemeslník
  * zahodil třetí krok za sebou, který vznikl podle téže verze dohody ({@see RejectionStreak::ofAgreement()}). Kód dohodu
- * vypne ({@see DisableRule}; vynucený druh odmítne, ten se sám nevypne nikdy) a řekne to řemeslníkovi zprávou
- * (`notice`) nad subjektem zahozené karty. Opačný směr k řadě zahozených návrhů téhož druhu ({@see RememberRejectedKind}).
+ * vypne ({@see DisableRule}; druh, který se sám nevypíná, odmítne) a řekne to řemeslníkovi zprávou (`notice`) v jeho
+ * rozhovoru s Bárou, nikdy v místnosti zákazníka (review #2090 S4): tomu, kdo třetí krok zahodil, a když už není
+ * členem, nejstaršímu vlastníkovi jako porada ({@see Membership::eldestOwner()}). Tam jde dohodu rovnou vrátit:
+ * Bára zprávu vidí mezi nedávnými oznámeními a navrhne dohodu znovu (`propose_rule`), platí po potvrzení kartou.
+ * Opačný směr k řadě zahozených návrhů téhož druhu ({@see RememberRejectedKind}).
  *
  * Běží jako příprava složky (`PreparesCue`) před myslícím tahem nad vyřízením karty: tah už vypnutou dohodu ve složce
  * nevidí a podle ní nejedná. Opakování události nic nezdvojí: akce i zpráva mají klíč podle verze dohody.
@@ -40,7 +46,7 @@ final readonly class DisableRejectedAgreement implements PreparesCue
 
     public function __construct(
         private RejectionStreak $streak,
-        private RulesInEffect $rules,
+        private CitedAgreements $agreements,
         private Actions $actions,
         private NoticeOnce $notices,
         private AssistantPersonas $personas,
@@ -57,21 +63,32 @@ final readonly class DisableRejectedAgreement implements PreparesCue
         if ($proposal === null || $proposal->rule_version_id === null) {
             return;
         }
-        $rule = $this->rules->version($proposal->rule_version_id);
+        $rule = $this->agreements->cited(new SubjectRef($proposal->subject_type, $proposal->subject_id), $proposal->rule_version_id);
         if ($rule === null || $this->streak->ofAgreement($proposal, $event) < self::THRESHOLD) {
             return;
         }
 
         $result = $this->actions->run(Actor::system($event->companyId), new DisableRule((string) $rule->versionId), "rule-disabled:{$rule->versionId}");
         if (! $result->ok()) {
-            // Vynucený druh se nevypíná záměrně; jiné odmítnutí nesmí zastavit podněty firmy, ale ani zmizet bez stopy.
-            if (($result->data['code'] ?? null) !== DisableRule::ENFORCED) {
+            // Druh mimo volné věty se nevypíná záměrně; jiné odmítnutí nesmí zastavit podněty firmy, ale ani zmizet bez stopy.
+            if (($result->data['code'] ?? null) !== DisableRule::NOT_SELF_DISABLING) {
                 report(new RuntimeException("Dohoda {$rule->versionId} se po zahozených krocích nevypnula: {$result->reason}"));
             }
 
             return;
         }
-        $this->notices->raise($event->companyId, $proposal->subject_type, $proposal->subject_id, "rule-disabled-notice:{$rule->versionId}", fn (): string => $this->text($event->companyId, $rule));
+        $recipient = $this->recipient($event->companyId, $proposal);
+        if ($recipient !== null) {
+            $this->notices->raise($event->companyId, ConversationSubject::NAME, $recipient, "rule-disabled-notice:{$rule->versionId}", fn (): string => $this->text($event->companyId, $rule));
+        }
+    }
+
+    /** Čí rozhovor zprávu dostane: kdo třetí krok zahodil, jinak nejstarší vlastník; firma bez člena nikoho nemá. */
+    private function recipient(string $companyId, Proposal $declined): ?string
+    {
+        $decider = $declined->answered_by === null ? null : Membership::activeFor($declined->answered_by)?->user_id;
+
+        return is_string($decider) ? strtolower($decider) : Membership::eldestOwner($companyId);
     }
 
     private function text(string $companyId, RuleInEffect $rule): string

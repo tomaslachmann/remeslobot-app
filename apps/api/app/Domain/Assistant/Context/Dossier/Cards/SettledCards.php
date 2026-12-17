@@ -50,11 +50,11 @@ final readonly class SettledCards
     }
 
     /**
-     * Všechny karty firmy vyřízené od `$since`, nejnovější první.
+     * Všechny karty firmy vyřízené od `$since` (bez něj všechny), nejnovější první.
      *
      * @return Builder<Proposal>
      */
-    public static function ofCompany(CarbonImmutable $since): Builder
+    public static function ofCompany(?CarbonImmutable $since = null): Builder
     {
         return self::settled($since);
     }

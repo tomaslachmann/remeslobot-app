@@ -7,6 +7,7 @@ use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -45,7 +46,7 @@ final readonly class ToolRun
      * běhu, nebo `$key` odvozený z něj, takže obnovený tah druhý návrh nezaloží. Jediné místo,
      * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení). `$groupKey` je klíč
      * pojistky proti opakování (#226), pod kterým smí čekat jen jeden návrh. Odkaz na dohodu ({@see self::AGREEMENT}) bere
-     * z volání, ověří ho založení návrhu.
+     * z volání ({@see self::agreement()}).
      *
      * @param  array<string, mixed>  $payload
      */
@@ -61,7 +62,7 @@ final readonly class ToolRun
             toolCallId: $call->id,
             agentVersion: $this->turn->agentVersion,
             groupKey: $groupKey,
-            ruleVersionId: is_string($call->input[self::AGREEMENT] ?? null) ? $call->input[self::AGREEMENT] : null,
+            ruleVersionId: self::agreement($call),
         );
     }
 
@@ -72,6 +73,19 @@ final readonly class ToolRun
     public function approval(ToolCall $call, Deferral $deferral, ?string $groupKey = null): RaiseProposal
     {
         return $this->proposal($call, ApprovalType::NAME, $deferral->subject, ApprovalPayload::of($deferral->summary, $deferral->command), groupKey: $groupKey);
+    }
+
+    /**
+     * Odkaz na dohodu z volání `$call`, jak ho model poslal; ověří ho založení návrhu ({@see CitedAgreements}), takže
+     * přehrání tahu dá týž vstup. Čte se u každého volání: nástroj bez vstupu {@see self::AGREEMENT} ho má zakázaný
+     * schématem (`additionalProperties: false`), a kdyby ho schéma propustilo, uzná se zase jen dohoda, kterou Bára
+     * k subjektu karty dostává ve složce (review #2090 L4).
+     */
+    private static function agreement(ToolCall $call): ?string
+    {
+        $cited = $call->input[self::AGREEMENT] ?? null;
+
+        return is_string($cited) ? $cited : null;
     }
 
     /**

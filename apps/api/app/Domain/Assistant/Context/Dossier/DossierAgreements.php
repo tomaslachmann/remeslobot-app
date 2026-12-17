@@ -2,7 +2,11 @@
 
 namespace App\Domain\Assistant\Context\Dossier;
 
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\ToneBrief;
+use App\Domain\Proposals\CitedAgreements;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
@@ -12,6 +16,8 @@ use App\Domain\Rules\RuleTarget;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 
 /**
  * Dohody s řemeslníkem, které pro subjekt platí (ADR 0044, Dohody): věty, kterými se Bára řídí. Nejsou
@@ -23,7 +29,7 @@ use Carbon\CarbonImmutable;
  * v tahu zákazníka: krok z myšlení podle dohody na ni odkáže (`agreement_id`, #1219). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
  * z `CompanyContext::run()` volajícího.
  */
-final readonly class DossierAgreements
+final readonly class DossierAgreements implements CitedAgreements
 {
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string HEADING = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta pro konkrétnější rozsah '
@@ -69,6 +75,29 @@ final readonly class DossierAgreements
             array_merge(...array_map(fn (string $kind) => $this->rules->all($kind, $target, $at), $kinds)),
             fn (RuleInEffect $rule) => $rule->source === RuleSource::Agreement,
         ));
+    }
+
+    /**
+     * Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára k subjektu karty ve složce dostává ({@see self::inEffect()}
+     * pro cíl složky subjektu, teď). Subjekt karty bez složky (rozhovor řemeslníka) odkaz nemá.
+     */
+    public function cited(SubjectRef $subject, string $versionId): ?RuleInEffect
+    {
+        if (! Str::isUuid($versionId)) {
+            return null;
+        }
+        $cue = app(ProposalSubjects::class)->find($subject->type)?->cueSubject($subject->id);
+        $dossier = $cue === null ? null : app(DossierSubjects::class)->find($cue->type);
+        if ($cue === null || $dossier === null) {
+            return null;
+        }
+        try {
+            $rules = $this->inEffect($dossier->focus($cue->id)['rule_target'], CarbonImmutable::now());
+        } catch (ModelNotFoundException) {
+            return null;
+        }
+
+        return array_values(array_filter($rules, fn (RuleInEffect $rule) => $rule->versionId === strtolower($versionId)))[0] ?? null;
     }
 
     private static function since(RuleInEffect $rule, Timezone $timezone): string

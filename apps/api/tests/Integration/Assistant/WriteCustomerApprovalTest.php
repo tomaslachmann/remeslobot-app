@@ -153,11 +153,13 @@ function wcaAnswer(Appointments $scene): ?string
     return $answers === [] ? null : end($answers)[1]['text'] ?? null;
 }
 
-/** Řemeslník schválí kartu `$card` a exekutor ji provede; vrátí kartu po provedení. */
+/** Řemeslník schválí kartu `$card`, exekutor ji provede a doběhnou i následky (výsledek karty v rozhovoru); vrátí kartu po provedení. */
 function wcaApprove(Appointments $scene, Proposal $card): Proposal
 {
     Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
 
     return Proposals::load($scene->company, $card->id);
 }

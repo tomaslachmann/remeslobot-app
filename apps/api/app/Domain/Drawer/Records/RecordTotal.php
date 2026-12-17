@@ -81,14 +81,15 @@ final readonly class RecordTotal
     }
 
     /**
-     * Poznámky nese jen součet, který je má, ať výsledek pro model zůstane krátký.
+     * Součet pro model: částka jen ve tvaru k vyslovení ({@see phrase()}), holé haléře ne (#2059, #2069); `value` nese
+     * jen kód. Poznámky nese jen součet, který je má, ať výsledek pro model zůstane krátký.
      *
-     * @return array{total_id: string, value: int, currency: string, count: int, notes?: list<string>}
+     * @return array{total_id: string, phrase: string, currency: string, count: int, notes?: list<string>}
      */
     public function toArray(): array
     {
         return [
-            'total_id' => $this->id(), 'value' => $this->value, 'currency' => $this->currency, 'count' => $this->count,
+            'total_id' => $this->id(), 'phrase' => $this->phrase(), 'currency' => $this->currency, 'count' => $this->count,
             ...($this->notes === [] ? [] : ['notes' => $this->notes]),
         ];
     }

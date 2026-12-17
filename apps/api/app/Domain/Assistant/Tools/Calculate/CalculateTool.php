@@ -15,12 +15,14 @@ use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Units\Money\MoneyInput;
 
 /**
  * Kalkulačka `calculate` (#1890, zakladatel 9. 12. 2026: „Vsak mame nastroj na počty, v tom pripade muze“,
  * „Ano, přes nástroj“): Bára dá částky známé z nástrojů nebo od řemeslníka, kód je sečte, odečte nebo
  * vynásobí a výsledek smí říct. Počítá kód celočíselně v haléřích ({@see ExactAmount}), model nikdy; druhy
- * výpočtu jsou moduly v {@see CalculationOperations}. Výsledek je oporou kontroly částek jako výsledek
+ * výpočtu jsou moduly v {@see CalculationOperations}. Částky bere jako číslo, jak zní ({@see MoneyInput}, #2069), a vrací
+ * jen ve tvaru k vyslovení: haléře modelu nejdou. Výsledek je oporou kontroly částek jako výsledek
  * každého jiného nástroje tahu ({@see CheckFacts::results()}), kontrola o kalkulačce nic neví. Zákazník nástroj nemá.
  */
 final readonly class CalculateTool implements Free, SumsMoney
@@ -41,7 +43,7 @@ final readonly class CalculateTool implements Free, SumsMoney
                 .implode('; ', array_map(fn ($operation) => $operation->description(), $operations->all())).'.',
             json_encode(['type' => 'object', 'properties' => [
                 'operation' => ['type' => 'string', 'enum' => $operations->names(), 'description' => 'Druh výpočtu.'],
-                'amounts' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Částky v haléřích (1 Kč = 100), celá čísla, v pořadí podle druhu výpočtu.'],
+                'amounts' => ['type' => 'array', 'items' => MoneyInput::schema('Jedna částka.'), 'description' => 'Částky v pořadí podle druhu výpočtu.'],
                 'quantity' => ['type' => 'string', 'description' => 'Jen u multiply a divide: množství nebo dělitel jako desetinné číslo s tečkou, třeba "2.5".'],
             ], 'required' => ['operation', 'amounts']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
         );
@@ -81,14 +83,20 @@ final readonly class CalculateTool implements Free, SumsMoney
     {
         $input = $call->input;
         $operation = is_string($input['operation'] ?? null) ? $this->operations->find($input['operation']) : null;
-        $amounts = $input['amounts'] ?? null;
+        $said = $input['amounts'] ?? null;
+        // Převod jednou, u vstupu: operace dál počítají v haléřích.
+        $amounts = is_array($said) && array_is_list($said) ? array_map(MoneyInput::minorUnits(...), $said) : null;
 
         if ($operation === null) {
             return ToolOutcome::error('Neznámý druh výpočtu. Použij: '.implode(', ', $this->operations->names()).'.');
         }
-        if (! is_array($amounts) || $amounts === [] || ! array_is_list($amounts) || array_filter($amounts, is_int(...)) !== $amounts) {
-            return ToolOutcome::error('amounts musí být neprázdný seznam celých čísel, částek v haléřích (1 Kč = 100).');
+        if ($amounts === null || $amounts === []) {
+            return ToolOutcome::error('amounts musí být neprázdný seznam částek.');
         }
+        if (in_array(null, $amounts, true)) {
+            return ToolOutcome::error('Nic se nespočítalo: '.MoneyInput::INVALID);
+        }
+        /** @var list<int> $amounts */
         $quantity = $input['quantity'] ?? null;
         if ($quantity !== null && ! is_string($quantity)) {
             return ToolOutcome::error('quantity musí být řetězec s desetinným číslem, třeba "2.5".');
@@ -97,12 +105,11 @@ final readonly class CalculateTool implements Free, SumsMoney
         try {
             $result = $operation->calculate($amounts, $quantity);
         } catch (Rejection $rejection) {
-            return ToolOutcome::error($rejection->reasonCode === 'amount_out_of_range' ? 'Výsledek je moc velký, nic se nespočítalo. Zkontroluj částky: jsou v haléřích (1 Kč = 100).' : $rejection->getMessage());
+            return ToolOutcome::error($rejection->reasonCode === 'amount_out_of_range' ? 'Výsledek je moc velký, nic se nespočítalo. Zkontroluj částky a množství.' : $rejection->getMessage());
         }
 
         return SourcedResult::of(self::NAME, [
             'operation' => $operation->name(),
-            'amount' => $result,
             'currency' => 'CZK',
             'phrase' => SpokenAmount::of($result),
             'use' => self::USE,

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
+use App\Domain\Units\Money\MoneyInput;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -58,10 +59,10 @@ function calculatorChecks(FakeModel $model): array
     return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
 }
 
-it('vrátí částku v haléřích i jak se řekne a nic víc nepřidá', function () {
+it('částky bere jako číslo, jak zní, a výsledek vrátí jen tak, jak se řekne: haléře modelu nejdou (#2069)', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Kolik je to dohromady?', [
-        calculatorCall(['operation' => 'sum', 'amounts' => [300000, 400000]]),
+        calculatorCall(['operation' => 'sum', 'amounts' => [3000, 4000]]),
         Reply::withText('Dohromady 7 000 Kč.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -70,15 +71,14 @@ it('vrátí částku v haléřích i jak se řekne a nic víc nepřidá', functi
     $body = json_decode(explode("\n\nV tomto tahu", $content)[0], true, 8, JSON_THROW_ON_ERROR)['body'];
 
     expect($isError)->toBeFalse()
-        ->and($body['amount'])->toBe(700000)
-        ->and($body['phrase'])->toBe('7 000 Kč')
-        ->and($body['operation'])->toBe('sum');
+        ->and($body)->toBe(['operation' => 'sum', 'currency' => 'CZK', 'phrase' => '7 000 Kč', 'use' => $body['use']])
+        ->and($body['use'])->not->toContain('haléř');
 });
 
 it('odpověď se součtem z kalkulačky projde kontrolou částek jako každý jiný výsledek tahu, ne proudem', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Rozdělaná faktura je na 3 000 Kč, k tomu přidej 4 000 Kč.', [
-        calculatorCall(['operation' => 'sum', 'amounts' => [300000, 400000]], 'Sečtu to, tipuju 6 500 Kč.'),
+        calculatorCall(['operation' => 'sum', 'amounts' => [3000, 4000]], 'Sečtu to, tipuju 6 500 Kč.'),
         Reply::withText('Dohromady to dává 7 000 Kč.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -89,7 +89,7 @@ it('odpověď se součtem z kalkulačky projde kontrolou částek jako každý j
 
     expect($model->remaining())->toBe(0)
         ->and(array_column($subject['results'], 'tool'))->toBe([CalculateTool::NAME])
-        ->and($subject['results'][0]['input'])->toEqual(['operation' => 'sum', 'amounts' => [300000, 400000]])
+        ->and($subject['results'][0]['input'])->toEqual(['operation' => 'sum', 'amounts' => [3000, 4000]])
         ->and($subject['results'][0]['result'])->toContain('7 000 Kč')
         ->and($subject['text'])->toBe('Dohromady to dává 7 000 Kč.')
         ->and(json_encode($subject, JSON_UNESCAPED_UNICODE))->not->toContain('6 500')
@@ -101,7 +101,7 @@ it('odpověď se součtem z kalkulačky projde kontrolou částek jako každý j
 it('částka, která v kalkulačce není, neprojde: Bára dostane výtku a další pokus', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Kolik je 3 000 a 4 000 Kč?', [
-        calculatorCall(['operation' => 'sum', 'amounts' => [300000, 400000]]),
+        calculatorCall(['operation' => 'sum', 'amounts' => [3000, 4000]]),
         Reply::withText('Dohromady 7 500 Kč.'),
         ReplyTurns::checkFinds('7 500 Kč'),
         Reply::withText('Dohromady 7 000 Kč.'),
@@ -121,8 +121,10 @@ it('neplatný vstup vrátí modelu chybu s větou, co opravit (schéma hlídá t
     expect($isError)->toBeTrue()->and($content)->toContain($hint);
 })->with([
     'neznámý druh' => [['operation' => 'modulo', 'amounts' => [100]], 'neodpovídá schématu'],
-    'částky s desetinnou tečkou' => [['operation' => 'sum', 'amounts' => [100.5, 200]], 'neodpovídá schématu'],
     'částky textem' => [['operation' => 'sum', 'amounts' => ['3 000 Kč', '4 000 Kč']], 'neodpovídá schématu'],
+    'částka se třemi desetinnými místy' => [['operation' => 'sum', 'amounts' => [100.555, 200]], MoneyInput::INVALID],
+    'záporná částka' => [['operation' => 'sum', 'amounts' => [300, -100]], MoneyInput::INVALID],
+    'částka za mezí přesnosti' => [['operation' => 'sum', 'amounts' => [PHP_INT_MAX, 1]], MoneyInput::INVALID],
     'rozdíl tří částek' => [['operation' => 'subtract', 'amounts' => [1, 2, 3]], 'dvě částky'],
     'množství slovem' => [['operation' => 'multiply', 'amounts' => [100], 'quantity' => 'dva'], 'desetinné číslo'],
     'množství jako číslo' => [['operation' => 'multiply', 'amounts' => [100], 'quantity' => 2.5], 'neodpovídá schématu'],
@@ -130,12 +132,12 @@ it('neplatný vstup vrátí modelu chybu s větou, co opravit (schéma hlídá t
     'množství v exponentu' => [['operation' => 'multiply', 'amounts' => [100], 'quantity' => '1e3'], 'desetinné číslo'],
     'žádné částky' => [['operation' => 'sum', 'amounts' => []], 'neprázdný seznam'],
     'dělení nulou' => [['operation' => 'divide', 'amounts' => [100], 'quantity' => '0.0'], 'Nulou dělit nejde'],
-    'přetečení přes nástroj' => [['operation' => 'sum', 'amounts' => [PHP_INT_MAX, 1]], 'moc velký'],
+    'přetečení přes nástroj' => [['operation' => 'multiply', 'amounts' => [90000000000000], 'quantity' => '999999'], 'moc velký'],
 ]);
 
 it('záporný rozdíl se řekne se znaménkem', function () {
     $model = TradesmanTurns::ask(calculatorScene(), 'Kolik zbývá?', [
-        calculatorCall(['operation' => 'subtract', 'amounts' => [100, 250]]),
+        calculatorCall(['operation' => 'subtract', 'amounts' => [1, 2.5]]),
         Reply::withText('Chybí 1,50 Kč.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -154,7 +156,7 @@ it('tah s kalkulačkou je tah se součtem: nástroje registr hlásí markerem, n
 it('otázka po kalkulačce: odpověď, která kontrolou projde, nese i rychlé odpovědi; přemýšlení se v tahu se součtem zahazuje (#1889)', function () {
     $scene = calculatorScene();
     TradesmanTurns::ask($scene, 'Rozdělaná faktura je 3 000 Kč, přidej 4 000 Kč.', [
-        calculatorCall(['operation' => 'sum', 'amounts' => [300000, 400000]], 'Sečtu to.'),
+        calculatorCall(['operation' => 'sum', 'amounts' => [3000, 4000]], 'Sečtu to.'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám to dát na fakturu?', 'options' => ['Ano', 'Ne']], id: 'call_ask'),
         Reply::withText('Dohromady 7 000 Kč.'),
         ReplyTurns::checkPasses(),
@@ -170,7 +172,7 @@ it('otázka po kalkulačce: odpověď, která kontrolou projde, nese i rychlé o
 it('podklady kontroly nesou volání calculate se vstupem, ale ne ask_for_decision', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Kolik je to dohromady?', [
-        calculatorCall(['operation' => 'sum', 'amounts' => [300000, 400000]]),
+        calculatorCall(['operation' => 'sum', 'amounts' => [3000, 4000]]),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám to dát na fakturu?', 'options' => ['Ano', 'Ne']], id: 'call_ask'),
         Reply::withText('Dohromady 7 000 Kč.'),
         ReplyTurns::checkPasses(),
@@ -180,13 +182,13 @@ it('podklady kontroly nesou volání calculate se vstupem, ale ne ask_for_decisi
     $results = json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR)['results'];
 
     expect(array_column($results, 'tool'))->toBe([CalculateTool::NAME])
-        ->and($results[0]['input'])->toMatchArray(['operation' => 'sum', 'amounts' => [300000, 400000]]);
+        ->and($results[0]['input'])->toMatchArray(['operation' => 'sum', 'amounts' => [3000, 4000]]);
 });
 
 it('vydělí částku a řekne ji i slovy', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Rozdělím 5 950 Kč mezi tři.', [
-        calculatorCall(['operation' => 'divide', 'amounts' => [595000], 'quantity' => '3']),
+        calculatorCall(['operation' => 'divide', 'amounts' => [5950], 'quantity' => '3']),
         Reply::withText('Vyjde to 1 983,33 Kč na osobu.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -196,14 +198,14 @@ it('vydělí částku a řekne ji i slovy', function () {
 
     expect($isError)->toBeFalse()
         ->and($body['operation'])->toBe('divide')
-        ->and($body['amount'])->toBe(198333)
+        ->and($body)->not->toHaveKey('amount')
         ->and($body['phrase'])->toBe('1 983,33 Kč');
 });
 
 it('odečte a vynásobí jako položka faktury', function () {
     $scene = calculatorScene();
     $model = TradesmanTurns::ask($scene, 'Spočítej cenu.', [
-        calculatorCall(['operation' => 'multiply', 'amounts' => [12345], 'quantity' => '1.5']),
+        calculatorCall(['operation' => 'multiply', 'amounts' => [123.45], 'quantity' => '1.5']),
         Reply::withText('Hotovo.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -211,5 +213,23 @@ it('odečte a vynásobí jako položka faktury', function () {
     [, $content] = calculatorResult($model);
     $body = json_decode(explode("\n\nV tomto tahu", $content)[0], true, 8, JSON_THROW_ON_ERROR)['body'];
 
-    expect($body['amount'])->toBe(18518)->and($body['phrase'])->toBe('185,18 Kč');
+    expect($body['phrase'])->toBe('185,18 Kč');
 });
+
+it('převod je jeden, u vstupu: celé i desetinné číslo dá stejný výsledek jako haléře v kódu', function (array $amounts, string $phrase) {
+    $model = TradesmanTurns::ask(calculatorScene(), 'Sečti to.', [
+        calculatorCall(['operation' => 'sum', 'amounts' => $amounts]),
+        Reply::withText('Hotovo.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    [$isError, $content] = calculatorResult($model);
+
+    expect($isError)->toBeFalse()
+        ->and(json_decode(explode("\n\nV tomto tahu", $content)[0], true, 8, JSON_THROW_ON_ERROR)['body']['phrase'])->toBe($phrase);
+})->with([
+    'koruny' => [[380, 1200], '1 580 Kč'],
+    'desetinná' => [[1200.5, 0.5], '1 201 Kč'],
+    'zápis desetinného čísla' => [[0.1, 0.2], '0,30 Kč'],
+    'nula' => [[0, 380.0], '380 Kč'],
+]);

@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\CustomerPortal\PortalForms;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -56,18 +57,7 @@ function questionToken(Company $company, string $job, string $person): string
  */
 function questionForm(string $token, int $index = 0): array
 {
-    $html = new DOMDocument;
-    @$html->loadHTML('<?xml encoding="utf-8"?>'.test()->get("/p/{$token}")->assertOk()->content());
-    $xpath = new DOMXPath($html);
-    $form = $xpath->query("//form[input[@name='step'][@value='ask']]")->item($index) ?? throw new LogicException('Formulář dotazu na stránce není.');
-    $fields = [];
-    foreach ($xpath->query('.//input', $form) ?: [] as $input) {
-        if ($input instanceof DOMElement) {
-            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
-        }
-    }
-
-    return $fields;
+    return PortalForms::find(test(), $token, 'ask', $index) ?? throw new LogicException('Formulář dotazu na stránce není.');
 }
 
 /** @param array<string, string> $form */

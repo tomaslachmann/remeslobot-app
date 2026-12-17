@@ -78,8 +78,8 @@ use Tests\Support\Rules;
  * |---|---|
  * | čekající nabídka, zpráva s odkazem odešla | připomenutí s částkou, platností a týmž odkazem, původ `assistant`, platí do konce 5. 12., klíč nese verzi; odejde; model jen v tahu; bez názvu zakázky i v předmětu |
  * | zpráva s odkazem nesla schválený název zakázky | připomenutí ho nese v textu, v řádku zprávy i v předmětu e-mailu |
- * | připomenutí v noci, ráno beze změny | podržené na ráno, ráno odejde |
- * | v noci, zákazník mezitím nabídku přijme | stažené (`quote_not_awaiting`) |
+ * | připomenutí v noci, ráno beze změny | podržené na ráno, ráno odejde; oznámení „připravila…, pokud se do té doby nic nezmění“ |
+ * | v noci, zákazník mezitím nabídku přijme | stažené (`quote_not_awaiting`); oznámení netvrdí, že odešlo |
  * | v noci, řemeslník mezitím pošle novou verzi | stažené (`quote_not_awaiting`) |
  * | v noci, zákazník mezitím napíše | stažené (`customer_wrote`) |
  * | odešla nová verze (25 m², 8 750 Kč) | připomenutí s částkou a klíčem verze 2 |
@@ -89,7 +89,7 @@ use Tests\Support\Rules;
  * | zpráva s odkazem k nabídce neodešla | nic neodejde, `NO_LINK` |
  * | šablona bez částky a platnosti | text bez nich; předmět e-mailu „Připomenutí nabídky“ |
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
- * | výchozí dohody jako po registraci / peníze „zeptej se“ | řemeslník dostane oznámení s textem připomenutí |
+ * | výchozí dohody jako po registraci / peníze „zeptej se“ | řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
  * | dohoda o zprávách „sama“ | připomenutí odejde, oznámení ne |
  * | zprávy „sama“, peníze „dej vědět“ | oznámení (platí přísnější dohoda tématu) |
  * | pád po zařazení připomenutí, před oznámením; obnovený tah | jedno připomenutí, jedno oznámení |
@@ -174,6 +174,16 @@ function followUpAgreements(Company $company, array $changes = []): void
     }
 }
 
+/**
+ * Oznámení řemeslníkovi o připomenutí pro Jana Nováka s textem `$body`, znění `$wording` v rodě persony.
+ *
+ * @param  array{string, string}  $wording
+ */
+function followUpNotice(Company $company, array $wording, string $body): string
+{
+    return sprintf(app(CustomerPersonas::class)->of($company->id)->gender->pick(...$wording), 'připomenutí nabídky', 'Jan Novák', $body);
+}
+
 /** @return list<array{string, mixed}> druh a text karet firmy */
 function followUpCards(Company $company): array
 {
@@ -232,6 +242,7 @@ it('připomenutí v noci počká na ráno a ráno odejde', function () {
     Outbound::dispatch('2026-11-24 09:00');
 
     expect($queued->held_until)->not->toBeNull()
+        ->and(followUpCards($this->company))->toBe([['notice', followUpNotice($this->company, TemplateNotice::TEMPLATE_HELD, $queued->body)]])
         ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
 });
 
@@ -245,7 +256,9 @@ it('připomenutí čeká na ráno a nabídka mezitím přestane čekat: neodejde
     $meanwhile($this, $quote);
     Outbound::dispatch('2026-11-24 09:00');
 
-    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($reason);
+    // Oznámení vzniklo v noci a ranní stažení ho nemění: netvrdí, že zpráva odešla (review #2071 L1).
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($reason)
+        ->and(followUpCards($this->company))->toBe([['notice', followUpNotice($this->company, TemplateNotice::TEMPLATE_HELD, $queued->body)]]);
 })->with([
     'zákazník ji přijal' => [function (object $test, string $quote) {
         $links = app(PortalLinks::class);
@@ -341,7 +354,7 @@ it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, jako 
 
     followUpThought($this->company, $this->job, $quote);
     [$queued] = followUps($this->company, $this->room);
-    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), $queued->body);
+    $notice = followUpNotice($this->company, TemplateNotice::TEMPLATE_SENT, $queued->body);
 
     expect($queued->body)->toEndWith(FOLLOW_UP_TEXT)
         ->and(followUpCards($this->company))->toBe($told ? [['notice', $notice]] : []);
@@ -360,7 +373,7 @@ it('obnovený tah po pádu před oznámením: jedno připomenutí a jedno oznám
     Turns::repairInserts();
     app(AssistantTurns::class)->run($this->company->id, 'job', $this->job, AssistantMode::Watcher);
     $sent = followUps($this->company, $this->room);
-    $notice = sprintf(app(CustomerPersonas::class)->of($this->company->id)->gender->pick(...TemplateNotice::SENT), $sent[0]->body);
+    $notice = followUpNotice($this->company, TemplateNotice::TEMPLATE_SENT, $sent[0]->body);
 
     expect($sent)->toHaveCount(1)
         ->and(followUpCards($this->company))->toBe([['notice', $notice]]);

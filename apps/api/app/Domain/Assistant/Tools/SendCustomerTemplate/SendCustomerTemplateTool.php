@@ -32,7 +32,6 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -217,7 +216,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return CompanyContext::run($run->turn->companyId, function () use ($run, $offer, $key): ?PendingNotice {
             $focus = $this->drafts->reachableFocus($run);
 
-            return $this->notice->pending($run, $focus['room_id'] ?? null, $focus['person_id'] ?? null, CustomerStop::topicOf($offer->name()), $key);
+            return $this->notice->pending($run, $focus['room_id'] ?? null, $focus['person_id'] ?? null, $offer->name(), $key);
         });
     }
 

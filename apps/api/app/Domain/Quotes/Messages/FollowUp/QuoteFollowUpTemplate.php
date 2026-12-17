@@ -70,6 +70,11 @@ final readonly class QuoteFollowUpTemplate extends MessageTemplate
         return $claims->get(QuoteMessageClaim::class)->recorded();
     }
 
+    public function noticeLabel(): string
+    {
+        return 'připomenutí nabídky';
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         $claim = $claims->get(QuoteMessageClaim::class);

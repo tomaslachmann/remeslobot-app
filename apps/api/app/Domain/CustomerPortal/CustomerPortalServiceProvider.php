@@ -22,6 +22,7 @@ use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\CustomerPortal\Quotes\PortalQuotePdfs;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
 use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
+use App\Domain\CustomerPortal\Quotes\Steps\Decline\DeclineStep;
 use App\Domain\CustomerPortal\Sharing\Documents\SharedDocument;
 use App\Domain\CustomerPortal\Sharing\Handovers\SharedHandover;
 use App\Domain\CustomerPortal\Sharing\Quotes\SharedQuote;
@@ -57,7 +58,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class], self::STEPS);
+        $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class, AcceptStep::class, DeclineStep::class], self::STEPS);
         PortalSteps::bind($this->app, self::STEPS);
         $this->app->tag([DocumentOpening::class, QuoteOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);

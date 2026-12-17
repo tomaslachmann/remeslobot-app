@@ -2725,6 +2725,8 @@ export interface components {
             home_base: {
                 address: string;
             } | null;
+            /** @enum {string} */
+            address: "informal" | "formal";
         };
         /**
          * MemoryOrigin

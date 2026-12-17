@@ -18,6 +18,12 @@ final readonly class AssistantPersona
         private ?Principal $principal = null,
     ) {}
 
+    /** Táž persona, která oslovuje řemeslníka podle `$address` (oslovení člena, jehož rozhovor parťák vede, #1646). */
+    public function addressing(TradesmanAddress $address): self
+    {
+        return new self($this->name, $this->gender, $address, $this->principal);
+    }
+
     /** Táž persona, která mluví za `$principal` (texty pro zákazníka, {@see Principal::of()}). */
     public function speakingFor(?Principal $principal): self
     {

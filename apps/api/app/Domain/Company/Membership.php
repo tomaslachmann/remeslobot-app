@@ -3,6 +3,7 @@
 namespace App\Domain\Company;
 
 use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Location\GeoPoint;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToCompany;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * Členství uživatele ve firmě s rolí vlastník nebo člen (CONTEXT: Členství). Verzi (`version`)
- * posouvá jen `SetHomeBase`; přijetí pozvání ji nemění.
+ * posouvají jen `SetHomeBase` a `SetTradesmanAddress`; přijetí pozvání ji nemění.
  *
  * @property string $id
  * @property string $company_id
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
  * @property string|null $home_base_place_id
  * @property float|null $home_base_latitude
  * @property float|null $home_base_longitude
+ * @property TradesmanAddress $address_form oslovení člena, výchozí tykání (#1646)
  */
 final class Membership extends Model
 {
@@ -87,10 +89,20 @@ final class Membership extends Model
      */
     public static function eldestOwner(string $companyId): ?string
     {
-        $userId = self::query()->where('company_id', $companyId)->where('role', MembershipRole::Owner->value)
-            ->where('state', MembershipState::Active->value)->orderBy('created_at')->orderBy('id')->value('user_id');
+        return self::eldestOwnerMembership($companyId)?->user_id;
+    }
 
-        return is_string($userId) ? $userId : null;
+    /** Členství nejstaršího aktivního vlastníka firmy `$companyId` ({@see self::eldestOwner()}), jedním dotazem. */
+    public static function eldestOwnerMembership(string $companyId): ?self
+    {
+        return self::query()->where('company_id', $companyId)->where('role', MembershipRole::Owner->value)
+            ->where('state', MembershipState::Active->value)->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /** Oslovení aktivního člena `$userId` z kontextu firmy, nebo `null`, když uživatel není zadaný nebo není aktivním členem (#1646). */
+    public static function addressOf(?string $userId): ?TradesmanAddress
+    {
+        return $userId === null ? null : self::activeFor($userId)?->address_form;
     }
 
     /** Výchozí místo člena, nebo `null`, když ho ještě neřekl. */
@@ -111,6 +123,7 @@ final class Membership extends Model
         return [
             'role' => MembershipRole::class,
             'state' => MembershipState::class,
+            'address_form' => TradesmanAddress::class,
             'version' => 'integer',
             'home_base_latitude' => 'float',
             'home_base_longitude' => 'float',

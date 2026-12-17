@@ -26,14 +26,11 @@ const HELLER_KEY_EXCEPTIONS = [
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
-    'propose_invoice' => ['lines.unit_price'], // TODO(#2067)
-    'draft_quote' => ['lines.unit_price'], // TODO(#2067)
     'record_payment' => ['amount'], // TODO(#2068)
     'record_payment_on_answer' => ['amount'], // TODO(#2068)
     'propose_credit_note' => ['corrections.amount'], // TODO(#2068)
-    'calculate' => ['amounts'], // TODO(#2069)
-    'record_cost' => ['total'], // TODO(#2069)
-    'clarify_cost' => ['total'], // TODO(#2069)
+    'record_cost' => ['total'], // TODO(#2080)
+    'clarify_cost' => ['total'], // TODO(#2080)
 ];
 
 /** Popis pole, který mluví o staré jednotce částky; věta {@see MoneyInput::UNIT} s protipříkladem („nikdy ne v haléřích“) se nepočítá. */

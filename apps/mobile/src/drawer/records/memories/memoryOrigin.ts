@@ -1,6 +1,6 @@
 import { inGender, type ByGender } from '@/text/byGender';
 import { drawerTexts } from '../../drawerTexts';
-import { dayOf } from '../../sections/jobs/detail/jobDates';
+import { dayOf } from '@/time/calendar/dayOf';
 import type { RecordRow } from '../recordSource';
 
 const texts = drawerTexts.memories;

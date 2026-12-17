@@ -1,6 +1,6 @@
 import type { ChapterStep } from '@/ui/drawer/chapter/open/stepStates';
 import { drawerTexts } from '../../../drawerTexts';
-import { daysOf } from './jobDates';
+import { daysOf } from '@/time/calendar/dayOf';
 import type { Job } from './useJob';
 
 /**

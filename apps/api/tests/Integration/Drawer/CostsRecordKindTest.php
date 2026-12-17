@@ -217,7 +217,7 @@ it('okraje součtu: konec období včetně, cizí měna jen s nejasnou částkou
         ->and(($this->ids)(($this->list)(['cost_state' => 'needs_clarification'])))->toContain($unknown)
         ->and(implode(' ', $eur->notes))->not->toContain('nejasnou částkou')->toContain('nejasnou měnou')
         // Druh bez poznámek (faktury) je ve výsledku get_total nemá.
-        ->and(array_keys(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner))->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+        ->and(array_keys(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner))->toArray()))->toBe(['total_id', 'phrase', 'currency', 'count']);
 });
 
 it('Hlídač bez uživatele náklady nečte ani nesčítá: odmítnutí s důvodem, ne prázdná stránka', function () {
@@ -239,7 +239,8 @@ it('tah: „Kolik jsem v listopadu utratil?“ sečte get_total a Bára řekne �
     $body = json_decode($text, true, 8, JSON_THROW_ON_ERROR)['body'];
 
     expect($error)->toBeFalse()
-        ->and($body)->toMatchArray(['value' => 373450, 'currency' => 'CZK', 'count' => 3, 'phrase' => '3 734,50 Kč'])
+        ->and($body)->toMatchArray(['currency' => 'CZK', 'count' => 3, 'phrase' => '3 734,50 Kč'])
+        ->and($body)->not->toHaveKey('value')
         ->and($body['notes'])->toHaveCount(3)
         ->and(array_column(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_assistant'), 1))
         ->toBe([['text' => 'V listopadu jsi utratil 3 734,50 Kč, bez nákladů v jiné měně a bez nejasné částky.']]);
@@ -311,7 +312,7 @@ it('plátce DPH: i nulový součet, a jiné druhy záznamů o DPH nic nedoplňuj
         // Náklad bez data do období nespadl (poznámka), věta o DPH je až za ním.
         ->and($empty->notes)->toHaveCount(2)
         ->and($empty->notes[1])->toContain('včetně DPH')
-        ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+        ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'phrase', 'currency', 'count']);
 });
 
 /** Odvozený fake: větu o součtu poskládá z výsledku nástroje, jak ho dostal v promptu, ne z textu testu. */

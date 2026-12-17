@@ -51,7 +51,8 @@ it('kolik mi dluží: get_total sečte kódem a věta dostane částku přepočt
     $expected = 847000 + 1513000;
     $search = DrawerSearches::of($scene, $id);
 
-    expect($result['body']['value'])->toBe($expected)
+    // Model dostane částku jen k vyslovení (#2069), haléře ne.
+    expect($result['body'])->not->toHaveKey('value')
         ->and($result['body']['currency'])->toBe('CZK')
         ->and($result['body']['count'])->toBe(2)
         ->and($result['body']['phrase'])->toBe(SpokenAmount::of($expected))
@@ -336,7 +337,7 @@ it('součet nad žádným záznamem je nula a nula záznamů, věta smí říct 
 
     $result = json_decode(DrawerTotals::toolResults($model)[0]['text'], true, 8, JSON_THROW_ON_ERROR);
 
-    expect($result['body']['value'])->toBe(0)
+    expect($result['body']['phrase'])->toBe('0 Kč')
         ->and($result['body']['count'])->toBe(0);
 });
 

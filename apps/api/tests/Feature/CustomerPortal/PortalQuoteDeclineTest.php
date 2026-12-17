@@ -63,7 +63,7 @@ function portalDeclineScene(bool $viaContact = false): array
  */
 function portalDeclineForm(string $token, string $step = 'decline'): ?array
 {
-    return PortalForms::find(test(), $token, $step, fields: './/input | .//textarea');
+    return PortalForms::find(test(), $token, $step, select: './/input | .//textarea');
 }
 
 /** Druh aktéra událostí `quote.declined` nabídky. */

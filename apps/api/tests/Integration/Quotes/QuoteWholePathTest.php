@@ -15,6 +15,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
+use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -104,7 +105,7 @@ beforeEach(function () {
     // Osobní odkaz do portálu ze zprávy, kterou zákazník dostal.
     // Osobní odkaz z textu SMS, kterou zákazník dostal: odeslání kanálem složí adresu na místo zástupného textu.
     $this->token = function (int $index = 0): string {
-        Outbound::dispatch('2026-11-23 10:00');
+        Outbound::dispatch('2026-11-23 10:'.str_pad((string) (5 + $index), 2, '0', STR_PAD_LEFT));
         $links = array_values(array_filter(array_column(Outbound::sms(), 'text'), fn (string $text) => str_contains($text, '/p/')));
 
         return preg_match('~/p/([^\s/?#]+)~', $links[$index] ?? '', $found) === 1 ? $found[1] : throw new LogicException('SMS s odkazem do portálu nedošla.');
@@ -158,14 +159,17 @@ it('zákazník se v portálu zeptá: dotaz je zpráva v jeho místnosti, tah z n
 
     $this->post("/p/{$token}", [...$form, 'text' => 'Platí ještě ta nabídka?'])->assertRedirect("/p/{$token}")->assertStatus(303);
     $asked = ['topic_kind' => 'other', 'question' => 'Zákazník se ptá, jestli nabídka ještě platí. Co mu odpovím?', 'options' => []];
-    $inbound = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('channel', 'portal')->get(['room_id', 'body'])->map(fn (RoomMessage $message) => [$message->room_id, $message->body])->all());
+    $received = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('channel', 'portal')->get());
+    $inbound = $received->map(fn (RoomMessage $message) => [$message->room_id, $message->body])->all();
+    // Karanténu zprávy v aplikaci přečte až job (#1758); test ji pustí rovnou jako `Rooms::receive`.
+    $received->each(fn (RoomMessage $message) => app(Inbox::class)->screen($this->company->id, $message->id));
     $model = FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, $asked, id: 'call_ask'), Reply::withText('Zeptám se řemeslníka a ozvu se.'), ReplyTurns::forcedFails()]);
     Turns::run($this->company, $this->room);
     $questions = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'question')->get()->map(fn (object $row) => json_decode($row->payload, true)['text'] ?? null)->filter()->values()->all());
 
     // Dotaz z portálu je zpráva v místnosti zákazníka a model ho v tahu dostal; zákazníkovi nic dalšího neodešlo.
     expect($inbound)->toBe([[$this->room, 'Platí ještě ta nabídka?']])
-        ->and(Turns::inputsOf($model->prompts()[0]))->toContain('Platí ještě ta nabídka?')
+        ->and(Turns::inputsOf($model->prompts()[0]).json_encode(Turns::roomHistoryOf($model->prompts()[0])))->toContain('Platí ještě ta nabídka?')
         ->and($questions)->toContain($asked['question'])
         ->and(($this->messages)())->toHaveCount(1)
         ->and(($this->quote)($quote)->state)->toBe(Quote::SENT);

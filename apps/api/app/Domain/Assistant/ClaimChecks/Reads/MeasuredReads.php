@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\ClaimChecks\Reads;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
@@ -14,8 +15,8 @@ use JsonException;
 /**
  * Přečetl tah záznam s penězi (#850, poznámka z review #958)? Záznam druhu, který nese peníze ({@see RecordKinds::carriesMoney()}:
  * faktura, náklad, platba, dobropis), nese částky, které může Bára zopakovat i bez `get_total`; taková věta jde přes
- * kontrolu částek stejně jako po součtu. Tah, který nejde obnovit, kontrolou projde taky: raději kontrola navíc než
- * bez ní (stejně jako rozhovor, review #2092 L5). Rozhoduje, co v tahu nástroje doopravdy vrátily: adresy záznamů ve výsledcích volání, která v tomto tahu
+ * kontrolu částek stejně jako po součtu. Tah, jehož uložený krok nejde obnovit, kontrolou projde taky: raději kontrola
+ * navíc než bez ní (stejně jako rozhovor, review #2092 L5). Tah, který model ještě nevolal, nic nepřečetl. Rozhoduje, co v tahu nástroje doopravdy vrátily: adresy záznamů ve výsledcích volání, která v tomto tahu
  * skončila bez chyby ({@see TurnRestore::succeeded()}), ne číslice v textu (ADR 0041). Adresa záznamu je strukturovaný
  * identifikátor `druh/uuid`; jiný text pod klíčem `address` (adresa místa) se přeskočí. Paměť nástrojů z dřívějších
  * tahů tu není: tu hlídá kanál sám (`ToolMemoryBlock`).
@@ -33,7 +34,7 @@ final readonly class MeasuredReads
     {
         $restore = $this->container->make(TurnRestore::class);
         if ($restore->prompt($turn) === null) {
-            return true;
+            return $this->container->make(TurnJournal::class)->steps($turn)->lastReply() !== null;
         }
         $kinds = $this->container->make(RecordKinds::class);
         foreach ($restore->succeeded($turn) as [, $result]) {

@@ -199,17 +199,21 @@ it('člen ani Hlídač faktury nečtou: výpis, hledání, čtení i součet jso
         ->and(($this->list)()->count)->toBe(3);
 })->with(['člen', 'Hlídač']);
 
-it('faktura se najde celým číslem dokladu, i číslem, které má faktura jiné firmy, jen ve své firmě; neúplné číslo nic nenajde', function () {
+it('faktura se najde celým číslem dokladu, i číslem, které má faktura jiné firmy, jen ve své firmě; neúplné číslo nic nenajde; platba se najde číslem své faktury', function () {
     $other = Companies::create('Novák instalace');
     Companies::addMember($other, $this->owner);
     $foreign = DocumentDrafts::create($other);
     expect(CompanyActions::run($other, new IssueDocumentContent($foreign, lumpSum: 10000))->ok())->toBeTrue();
+    $payment = ($this->in)(fn () => DB::table('payment_allocations')->where('document_id', $this->partly)->value('payment_id'));
 
     expect(($this->ids)(($this->search)('2026000002')))->toBe([$this->untouched])
         ->and(($this->ids)(($this->search)('2026000001')))->toBe([$this->partly])
         ->and(($this->search)('000002')->count)->toBe(0)
         ->and(($this->search)('2026000009')->count)->toBe(0)
-        ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000001'), $kinds->query('invoices', ['billing_state' => 'paid']), $this->asOwner))))->toBe([]);
+        ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000001'), $kinds->query('invoices', ['billing_state' => 'paid']), $this->asOwner))))->toBe([])
+        // Platba se najde číslem faktury, na kterou šla: pravidlo je sdílené (`DocumentFilter::matching()`).
+        ->and(($this->ids)(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000001'), $kinds->query('payments'), $this->asOwner))))->toBe([$payment])
+        ->and(($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('2026000002'), $kinds->query('payments'), $this->asOwner))->count)->toBe(0);
 });
 
 it('číslo nad rozsah pořadí dokladu (telefon, účet, překlep) nic nenajde a hledání nespadne, ani napříč druhy (review #2092 B1)', function () {

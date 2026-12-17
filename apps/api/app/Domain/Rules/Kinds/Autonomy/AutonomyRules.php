@@ -36,7 +36,7 @@ final readonly class AutonomyRules implements AreaPermissions
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
-        return AutonomyKind::grants($this->agreedLevel($actor, $type, $personId) ?? AutonomyKind::ASK);
+        return AutonomyKind::grants($this->agreedLevel($actor, $type, $personId) ?? AutonomyKind::WITHOUT_AGREEMENT);
     }
 
     /**
@@ -114,10 +114,10 @@ final readonly class AutonomyRules implements AreaPermissions
         return $other !== null && array_search($other, AutonomyKind::LEVELS, true) < array_search($level, AutonomyKind::LEVELS, true) ? $other : $level;
     }
 
-    /** Jediná definice výchozí úrovně: bez dohody se parťák zeptá. */
+    /** Úroveň z dohody; bez dohody výchozí ({@see AutonomyKind::WITHOUT_AGREEMENT}). */
     private static function levelFrom(?RuleInEffect $rule): string
     {
-        return $rule === null ? AutonomyKind::ASK : AutonomyKind::levelOf($rule->params);
+        return $rule === null ? AutonomyKind::WITHOUT_AGREEMENT : AutonomyKind::levelOf($rule->params);
     }
 
     /** Cíl zákazníka (i sloučeného do jiného), nebo `null`, když ve firmě není nebo je „mluvím jen já“. */

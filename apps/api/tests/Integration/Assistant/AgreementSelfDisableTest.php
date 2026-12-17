@@ -61,6 +61,7 @@ use Tests\Support\Rules;
  * | `agreement_id`, které neplatí (cizí, ukončená, nesmysl, dohoda jiného člověka) | karta vznikne, odkaz se nezapíše |
  * | myšlení nad zakázkou, karta nad místností, odkaz na dohodu rozsahu zakázky | karta nese verzi, po třech zahozeních vypnutá (review #2090 S1) |
  * | myšlení nad zakázkou, odkaz na dohodu jiné zakázky | odkaz se nezapíše |
+ * | myšlení nad firmou, odkaz na dohodu firmy | karta nese verzi, složka `company` |
  * | tři zahozené karty s odkazem na dohodu jiného člověka | jeho dohoda platí dál (review #2090 S1) |
  * | třetí zahozený krok téže volné dohody za sebou | dohoda `disabled_auto`, ve složce není, jedna zpráva v rozhovoru toho, kdo zahodil; v místnosti zákazníka nic |
  * | kdo třetí krok zahodil, už není člen | zpráva v rozhovoru nejstaršího vlastníka |
@@ -219,6 +220,8 @@ it('dohoda rozsahu zakázky z myšlení nad zakázkou se zapíše a po třech za
         ->and($cards[0]->subject_type)->toBe('room')
         ->and($cards[0]->rule_version_id)->toBe($version)
         ->and(Dossiers::agreements($scene->company, 'job', $scene->jobId))->toContain("- id {$version} (");
+    // Čas scény stojí: bez posunu by konec platnosti verze padl na její začátek (prázdné okno).
+    test()->travel(1)->minutes();
     Proposals::answer($scene->company, $scene->workerId, $cards[0]->id, ['decision' => 'decline']);
     Turns::drainEvents();
     selfDisableDecide($scene->company, $room, $version, userId: $scene->workerId, folder: $job);
@@ -238,6 +241,18 @@ it('odkaz na dohodu jiné zakázky z myšlení nad zakázkou se nezapíše', fun
     $cards = selfDisableTurn($scene, $room, $appointment, $other, ['job', $scene->jobId]);
 
     expect($cards)->toHaveCount(1)->and($cards[0]->rule_version_id)->toBeNull();
+});
+
+// Složka tahu bez subjektu karty stejného jména (myšlení nad firmou): odkaz se ověří přímo proti ní.
+it('karta z myšlení nad firmou nese odkaz na dohodu ze složky firmy', function () {
+    $company = Companies::create('Truhlářství Novák');
+    $room = Proposals::room($company);
+    $version = Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+
+    $card = selfDisableCard($company, $room, $version, ['company', $company->id]);
+
+    expect(Proposals::load($company, $card)->rule_version_id)->toBe($version)
+        ->and(Proposals::load($company, $card)->citedIn()?->type)->toBe('company');
 });
 
 it('třetí zahozený krok volné dohody ji vypne a řemeslník dostane jednu zprávu', function () {

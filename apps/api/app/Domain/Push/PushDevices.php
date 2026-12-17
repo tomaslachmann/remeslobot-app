@@ -22,12 +22,14 @@ final readonly class PushDevices
     public function __construct(private PushGateways $gateways, private Actions $actions) {}
 
     /**
+     * @param  string|null  $except  zařízení, které oznámení nedostane (to, o kterém oznámení je, #515)
      * @return array<string, PushResult> výsledek podle ID zařízení
      */
-    public function send(string $userId, PushMessage $message): array
+    public function send(string $userId, PushMessage $message, ?string $except = null): array
     {
         $devices = UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)
-            ->whereNotNull('push_token')->orderBy('id')->get(['id', 'platform', 'push_token'])->all());
+            ->whereNotNull('push_token')->when($except !== null, fn ($query) => $query->where('id', '!=', $except))
+            ->orderBy('id')->get(['id', 'platform', 'push_token'])->all());
 
         $results = [];
         foreach ($devices as $device) {

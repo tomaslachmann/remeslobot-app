@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Users\Actions\IssueAccessToken;
 use App\Domain\Users\Actions\SignOutDevice;
 use App\Domain\Users\Actions\TouchAccessToken;
+use App\Domain\Users\Devices\AnnounceNewDevice;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\UserContext;
@@ -28,16 +29,21 @@ final readonly class AccessTokens
     public function __construct(private Actions $actions) {}
 
     /**
-     * Vydá token pro zařízení; volá se v `UserContext::run` uživatele.
+     * Vydá token pro zařízení; volá se v `UserContext::run` uživatele. Nové zařízení vedle jiných
+     * oznámí ostatním zařízením až po commitu přihlášení ({@see AnnounceNewDevice}, #515).
      *
      * @throws SignInRejected zařízení patří jinému uživateli
      */
     public function issue(string $userId, DeviceInfo $device): string
     {
         $token = self::PREFIX.RandomToken::urlSafe();
-        $result = $this->actions->run(Actor::user($userId), new IssueAccessToken((string) Str::uuid7(), $device->id, $device->platform->value, self::hash($token)));
+        $tokenId = (string) Str::uuid7();
+        $result = $this->actions->run(Actor::user($userId), new IssueAccessToken($tokenId, $device->id, $device->platform->value, self::hash($token)));
         if (! $result->ok()) {
             throw SignInRejected::fromResult($result);
+        }
+        if (($result->data['announce'] ?? false) === true) {
+            dispatch(new AnnounceNewDevice($userId, $device->id, $tokenId, $device->platform->value))->afterCommit();
         }
 
         return $token;

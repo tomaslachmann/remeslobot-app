@@ -3053,6 +3053,62 @@
                 }
             }
         },
+        "/companies/{company}/drawer/records/quotes/{quote}": {
+            "get": {
+                "operationId": "companies.drawer.records.quotes.show",
+                "description": "\u010cte ji jen vlastn\u00edk firmy (finance, zakladatel 9. 11. 2026); \u010dlen dostane odm\u00edtnut\u00ed `records_owner_only`.\nNab\u00eddka jin\u00e9 firmy i neexistuj\u00edc\u00ed ID jsou 404. `revisions` jsou verze od prvn\u00ed: `payable_hellers` je \u010d\u00e1stka\nk \u00fahrad\u011b v hal\u00e9\u0159\u00edch v m\u011bn\u011b `currency` (`null`, kdy\u017e verze \u010d\u00e1stku nem\u00e1), `sent_at` \u010das odesl\u00e1n\u00ed (`null`\nu konceptu) a `accepted` \u0159\u00edk\u00e1, kterou verzi z\u00e1kazn\u00edk p\u0159ijal. `story` jsou kroky nab\u00eddky od nejstar\u0161\u00edho\n(`created`, `edited`, `sent`, `accepted`, `declined`, `withdrawn`) s \u010dasem a \u010d\u00edslem verze; nezn\u00e1m\u00fd druh kroku\nmobil p\u0159esko\u010d\u00ed.",
+                "summary": "Detail nab\u00eddky: verze, kterou z\u00e1kazn\u00edk vid\u00ed, v\u0161echny verze s \u010d\u00e1stkou a p\u0159\u00edb\u011bh nab\u00eddky (#1535)",
+                "tags": [
+                    "DrawerRecords"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "quote",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerQuoteResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerQuoteResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/searches": {
             "post": {
                 "operationId": "companies.drawer.searches.start",
@@ -7986,6 +8042,174 @@
                     "room_id"
                 ],
                 "title": "DrawerPersonResource"
+            },
+            "DrawerQuoteResource": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "`draft`, `sent`, `accepted`, `declined`, `expired` nebo `withdrawn`"
+                    },
+                    "lapsed": {
+                        "type": "boolean",
+                        "description": "odeslan\u00e9 nab\u00eddce uplynula platnost (ulo\u017een\u00fd stav se t\u00edm nem\u011bn\u00ed)"
+                    },
+                    "job": {
+                        "type": "string"
+                    },
+                    "job_title": {
+                        "type": "string"
+                    },
+                    "customer": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "customer_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "revision_no": {
+                        "type": "integer",
+                        "description": "\u010d\u00edslo verze, kterou z\u00e1kazn\u00edk vid\u00ed (posledn\u00ed odeslan\u00e1, jinak koncept)"
+                    },
+                    "sent_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "\u010das odesl\u00e1n\u00ed zobrazen\u00e9 verze (ISO 8601 v p\u00e1smu firmy)"
+                    },
+                    "has_unsent_changes": {
+                        "type": "boolean",
+                        "description": "nad zobrazenou verz\u00ed le\u017e\u00ed neodeslan\u00e1 \u00faprava"
+                    },
+                    "accepted_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "\u010das p\u0159ijet\u00ed (ISO 8601 v p\u00e1smu firmy)"
+                    },
+                    "decline_customer_words": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "slova z\u00e1kazn\u00edka u odm\u00edtnut\u00ed, ne fakt"
+                    },
+                    "valid_until": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "posledn\u00ed den platnosti"
+                    },
+                    "revisions": {
+                        "type": "array",
+                        "description": "verze od prvn\u00ed: \u010d\u00edslo, \u010d\u00e1stka k \u00fahrad\u011b v hal\u00e9\u0159\u00edch, odesl\u00e1no (`null` u konceptu), p\u0159ijata z\u00e1kazn\u00edkem",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "revision_no": {
+                                    "type": "integer"
+                                },
+                                "sent_at": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "accepted": {
+                                    "type": "boolean"
+                                },
+                                "payable_hellers": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "revision_no",
+                                "sent_at",
+                                "accepted",
+                                "payable_hellers",
+                                "currency"
+                            ]
+                        }
+                    },
+                    "story": {
+                        "type": "array",
+                        "description": "p\u0159\u00edb\u011bh od nejstar\u0161\u00edho kroku, `by` \u0159\u00edk\u00e1, kdo krok provedl (odm\u00edtnut\u00ed z\u00e1kazn\u00edkem \u00d7 \u0159emesln\u00edkem p\u0159i ztr\u00e1t\u011b zak\u00e1zky); druh\u016f m\u016f\u017ee p\u0159ib\u00fdt, nezn\u00e1m\u00fd mobil p\u0159esko\u010d\u00ed",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "created",
+                                        "edited",
+                                        "sent",
+                                        "accepted",
+                                        "declined",
+                                        "withdrawn"
+                                    ]
+                                },
+                                "at": {
+                                    "type": "string"
+                                },
+                                "revision_no": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "by": {
+                                    "type": "string",
+                                    "enum": [
+                                        "customer",
+                                        "tradesman",
+                                        "system"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "at",
+                                "revision_no",
+                                "by"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "address",
+                    "state",
+                    "lapsed",
+                    "job",
+                    "job_title",
+                    "customer",
+                    "customer_name",
+                    "revision_no",
+                    "sent_at",
+                    "has_unsent_changes",
+                    "accepted_at",
+                    "decline_customer_words",
+                    "valid_until",
+                    "revisions",
+                    "story"
+                ],
+                "title": "DrawerQuoteResource"
             },
             "DrawerRecordPageResource": {
                 "type": "object",

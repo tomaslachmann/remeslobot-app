@@ -36,6 +36,10 @@ use WeakMap;
  * a částky a platnost jsou z jejího snímku ({@see QuoteFacts}); `lapsed` říká, že odeslané nabídce uplynula platnost
  * ({@see QuoteRevision::lapsedOn()}), uložený stav se tím nemění.
  *
+ * Detail nese všechny verze (`revisions`: číslo, částka, odesláno, přijato; {@see QuoteVersions}) a příběh z událostí
+ * nabídky (`story`; {@see QuoteStory}); hlavička a položky jsou dál verze, kterou zákazník vidí. Hledat jde i v období
+ * vzniku nabídky ({@see RecordQuery::period()}).
+ *
  * Nabídka nese částky ({@see CarriesMoney}): tah, který ji přečetl, jde přes kontrolu částek (#850, rozhodnutí orchestrátora
  * k review #2092: doklad s částkami, pravidlo jednou).
  *
@@ -65,7 +69,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
      */
     private WeakMap $facts;
 
-    public function __construct()
+    public function __construct(private QuoteStory $story)
     {
         $this->facts = new WeakMap;
     }
@@ -85,6 +89,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
         return new FilterSchema([
             FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky, jejíž nabídky chceš.'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, jejíž nabídky chceš.'),
+            ...FilterSchema::period('Den vzniku nabídky'),
             self::STATE => FilterSchema::oneOf(
                 Quote::STATES,
                 'Stav nabídky: draft koncept, sent odeslaná (i ta, které už uplynula platnost), accepted přijatá, declined odmítnutá, withdrawn stažená řemeslníkem, expired prošlá (stav se dnes nenastavuje, propadlou odeslanou nabídku pozná detail podle lapsed).',
@@ -143,6 +148,8 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
             'valid_until' => $revision->valid_until,
             'price_basis' => $revision->price_basis,
             'payment_method' => $revision->payment_method,
+            'revisions' => QuoteVersions::of($quote, $timezone),
+            'story' => $this->story->of($quote, $timezone),
             'taxable_date' => $revision->taxable_date,
             ...SpokenAmount::payableField($revision->totals, $revision->currency),
             'totals' => SpokenAmount::totals($revision->totals, $revision->currency),
@@ -184,6 +191,13 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
         $state = $query->filter(self::STATE);
         if (is_string($state)) {
             $records->where('state', $state);
+        }
+        [$from, $until] = $query->period(Company::current()->timezone);
+        if ($from !== null) {
+            $records->where('created_at', '>=', $from);
+        }
+        if ($until !== null) {
+            $records->where('created_at', '<', $until);
         }
 
         return $records;

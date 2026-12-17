@@ -10,10 +10,13 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
+use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -21,6 +24,8 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -35,6 +40,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -47,7 +53,10 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | SMS nedošla (`undeliverable`), člověk má i e-mail | `open_items.undelivered_message`: kanál, čas, důvod, původ, text, `reachable_channels` se SMS i e-mailem |
+ * | SMS nedošla (`undeliverable`), člověk má i e-mail | `open_items.undelivered_message`: kanál, čas, důvod, autor, text, `reachable_channels` se SMS i e-mailem |
+ * | nedošla zpráva řemeslníka (Píšu sám) | `author: tradesman` |
+ * | nedošla zpráva s odkazem do portálu | `link: portal` |
+ * | o nedoručené odpovědi už řemeslník dostal oznámení „nedošla“ (`UnsentReplyNotice`) | `tradesman_notified: true`; stažené oznámení se nepočítá |
  * | po nedoručené odešla nebo čeká jiná zpráva | ve složce nic (novější ji překryla) |
  * | po nedoručené jen vrácená nebo stažená zpráva | nedoručená ve složce zůstane |
  * | nedoručená starší 14 dní | ve složce nic |
@@ -55,7 +64,9 @@ use Tests\Support\Rules;
  * | Hlídač: `write_customer` s `channel` email | zpráva po kontrole odejde e-mailem s původem `assistant`, nedoručená zůstane `failed` a ze složky zmizí |
  * | Hlídač: kanál, kterým teď nedojde (e-mail bez adresy) | odmítnutí s důvodem z `ChannelWish` a `OTHER_CHANNEL`, bez kontroly, nic neodejde |
  * | Hlídač: kanál, kterým teď nedojde (testovací e-mail nedoručí) | odmítnutí s důvodem z `ChannelWish` a `OTHER_CHANNEL`, bez kontroly, nic neodejde |
- * | řemeslník: „pošli jí to e-mailem“, SMS s představením už jí došla, e-mail ještě ne | první volání dostane větu o představení pro e-mail (`OPENING`), po přepsání zpráva e-mailem s původem `tradesman` |
+ * | Hlídač: kanál z volání u zákazníka „mluvím jen já“ | odmítnutí pojistky, bez kontroly, nic neodejde |
+ * | Hlídač: SMS s představením už došla, e-mail ještě ne, `channel` email | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem |
+ * | řemeslník: „pošli jí to e-mailem“, SMS s představením už jí došla, e-mail ještě ne | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem s původem `tradesman`; když nedojde, je ve složce s `author: assistant` |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
  */
@@ -132,7 +143,16 @@ function undeliveredOwn(Company $company, string $room): array
     return array_values(array_filter(Outbound::outgoing($company, $room), fn (RoomMessage $message) => $message->template === null));
 }
 
-it('SMS nedošla: složka nese kanál, čas, důvod, původ, text a kanály, kterými jde člověku teď napsat', function () {
+/** Do místnosti `$room` už došla SMS s představením a pak jedna SMS nedošla; vrátí ID nedoručené. */
+function undeliveredAfterOpening(Company $company, string $room): string
+{
+    Outbound::send($company, $room, new ReminderTemplate, InitiatedBy::Assistant);
+    Outbound::dispatch('2026-11-09 10:05');
+
+    return undeliveredMessage($company, $room);
+}
+
+it('SMS nedošla: složka nese kanál, čas, důvod, autora, text a kanály, kterými jde člověku teď napsat', function () {
     [$company, $customer] = undeliveredShop();
     $failed = undeliveredMessage($company, $customer['room']);
 
@@ -144,11 +164,41 @@ it('SMS nedošla: složka nese kanál, čas, důvod, původ, text a kanály, kte
             'channel' => 'sms',
             'sent_at' => '2026-11-09T10:00:00+01:00',
             'reason' => 'undeliverable',
-            'initiated_by' => 'assistant',
+            'author' => 'assistant',
             'body' => Outbound::message($company, $failed)->body,
         ])
+        ->and($items[0])->not->toHaveKeys(['link', 'tradesman_notified', 'initiated_by'])
         ->and($items[0]['reachable_channels'])->toEqualCanonicalizing(['sms', 'email']);
 });
+
+it('nedošla zpráva, kterou řemeslník psal sám: autor je řemeslník, ne původ', function () {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['author_kind' => 'tradesman']);
+
+    expect(undeliveredItems($company, $customer['room'])[0]['author'])->toBe('tradesman');
+});
+
+it('nedošla zpráva s odkazem do portálu: složka nese druh odkazu', function () {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['link_kind' => 'portal', 'link_ref' => (string) Str::uuid7()]);
+
+    expect(undeliveredItems($company, $customer['room'])[0]['link'])->toBe('portal');
+});
+
+it('o nedoručené odpovědi už řemeslník ví z oznámení „nedošla“: tradesman_notified; stažené oznámení se nepočítá', function (string $status, bool $notified) {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['idempotency_key' => 'turn:reply:1:0']);
+    $notice = Proposals::id(Proposals::raise($company, NoticeType::NAME, ['text' => 'Zákazníkovi nakonec nedošla moje odpověď.'], $customer['room'], UnsentReplyNotice::key('turn:reply:1:0')));
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $notice)->update(['status' => $status]);
+
+    expect(undeliveredItems($company, $customer['room'])[0]['tradesman_notified'] ?? false)->toBe($notified);
+})->with([
+    'oznámení platí' => ['pending', true],
+    'oznámení stažené' => ['withdrawn', false],
+]);
 
 it('nedoručenou překryje jen zpráva, která odešla nebo čeká; vrácená ani stažená ne', function (OutboundStatus $later, bool $stays) {
     [$company, $customer] = undeliveredShop();
@@ -219,6 +269,36 @@ it('Hlídač chce kanál, kterým teď nedojde: odmítnutí s důvodem a co dál
         ->and(undeliveredOwn($company, $customer['room']))->toBe([]);
 });
 
+it('Hlídač: kanál z volání pojistky neobejde, zákazníkovi „mluvím jen já“ nic neodejde', function () {
+    [$company, $customer] = undeliveredShop();
+    undeliveredMessage($company, $customer['room']);
+    Outbound::silent($company, $customer['person']);
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredWrite(), ReplyTurns::silent()]);
+    [[, $isError]] = ReplyTurns::results($model);
+
+    expect($isError)->toBeTrue()
+        ->and(undeliveredChecks($model))->toBe(0)
+        ->and(undeliveredOwn($company, $customer['room']))->toBe([]);
+});
+
+it('Hlídač: SMS s představením už došla, e-mailem ještě nic: věta o představení pro e-mail, po přepsání odejde', function () {
+    [$company, $customer] = undeliveredShop();
+    undeliveredAfterOpening($company, $customer['room']);
+
+    $model = undeliveredThought($company, $customer['room'], [
+        undeliveredWrite(), undeliveredWrite(['text' => 'Posílám znovu: pan Hájek potřebuje fotky koupelny.']), ReplyTurns::checkPasses(),
+    ]);
+    $results = ReplyTurns::results($model);
+    $own = undeliveredOwn($company, $customer['room']);
+
+    expect($results[0][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s').$customer['room'].' začne představení. Před tvoji odpověď')
+        ->and($results[0][1])->toBeTrue()
+        ->and(undeliveredChecks($model))->toBe(1)
+        ->and($own)->toHaveCount(1)
+        ->and($own[0])->channel->toBe('email')->body->toEndWith('Posílám znovu: pan Hájek potřebuje fotky koupelny.');
+});
+
 it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy zpráva odejde, pak e-mailem s jeho původem', function () {
     TradesmanTurns::install();
     $scene = Appointments::scene();
@@ -227,9 +307,7 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     $room = (string) Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kdy se můžete podívat?')->roomId;
     People::run($scene->company, new AddPersonIdentifier($person, 'email', 'jana.novakova@example.cz'));
     // SMS s představením už jí došla; e-mailem jí Bára ještě nic neposlala, takže ho zpráva e-mailem začne.
-    Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant);
-    Outbound::dispatch('2026-11-09 10:05');
-    undeliveredMessage($scene->company, $room);
+    undeliveredAfterOpening($scene->company, $room);
 
     $model = TradesmanTurns::ask($scene, 'Novákové nedošla SMS, pošli jí to e-mailem.', [
         undeliveredWrite(['name' => 'Jana Nováková', 'on_instruction' => true]),
@@ -239,8 +317,12 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     $results = ReplyTurns::results($model);
     $own = undeliveredOwn($scene->company, $room);
 
-    expect($results[0][0])->toStartWith(explode('%s', TradesmanWriting::OPENING)[0].$room.' píšeš poprvé. Před tvoji odpověď')
+    expect($results[0][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s').$room.' začne představení. Před tvoji odpověď')
         ->and($results[1])->toBe([TradesmanWriting::SENT, false])
         ->and($own)->toHaveCount(1)
         ->and($own[0])->channel->toBe('email')->initiated_by->toBe(InitiatedBy::Tradesman)->body->toBe('Posílám znovu: pan Hájek potřebuje fotky koupelny.');
+
+    // Zpráva na jeho pokyn je Bářina: když nedojde, složka ji neoznačí jako „Píšu sám“.
+    Dossiers::patchMessage($own[0]->id, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'email_bounced']);
+    expect(array_map(fn (array $item) => [$item['channel'], $item['author']], undeliveredItems($scene->company, $room)))->toBe([['sms', 'assistant'], ['email', 'assistant']]);
 });

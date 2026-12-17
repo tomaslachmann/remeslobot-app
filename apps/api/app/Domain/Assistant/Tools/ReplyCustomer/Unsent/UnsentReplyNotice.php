@@ -79,14 +79,47 @@ final readonly class UnsentReplyNotice implements Consumer
         $told = is_string($key) ? Proposal::query()->where('type', NoticeType::NAME)->where('idempotency_key', TurnKey::notice($key))
             ->where('status', '!=', ProposalStatus::Withdrawn->value)->first() : null;
 
-        if ($message === null || $told === null || $this->carded($change, $message)) {
+        if ($message === null || ! is_string($key) || $told === null || $this->carded($change, $message)) {
             return;
         }
-        $correction = "{$told->idempotency_key}:unsent";
+        $correction = self::key($key);
         RaisedProposal::require(
             $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, $told->subject_type, $told->subject_id, ['text' => sprintf(self::TEXT, $this->quote($message))], $correction)),
             "Oznámení o odpovědi, která nedošla ({$correction})",
         );
+    }
+
+    /**
+     * Zprávy z `$messages`, o kterých řemeslník už dostal tohle oznámení (a nikdo ho nestáhl), podle ID zprávy: složka
+     * nedoručených zpráv je označí, ať mu je Bára neoznamuje podruhé (review #2070 S4). Čte ve firmě volajícího.
+     *
+     * @param  list<RoomMessage>  $messages
+     * @return array<string, true>
+     */
+    public static function told(array $messages): array
+    {
+        $keys = [];
+        foreach ($messages as $message) {
+            if (is_string($message->idempotency_key)) {
+                $keys[self::key($message->idempotency_key)] = $message->id;
+            }
+        }
+        $raised = $keys === [] ? [] : Proposal::query()->where('type', NoticeType::NAME)->whereIn('idempotency_key', array_keys($keys))
+            ->where('status', '!=', ProposalStatus::Withdrawn->value)->pluck('idempotency_key')->all();
+        $told = [];
+        foreach ($raised as $raisedKey) {
+            if (is_string($raisedKey) && isset($keys[$raisedKey])) {
+                $told[$keys[$raisedKey]] = true;
+            }
+        }
+
+        return $told;
+    }
+
+    /** Klíč oznámení „nedošla“ ke zprávě pod klíčem volání `$messageKey`: z klíče prvního oznámení ({@see TurnKey::notice()}). */
+    public static function key(string $messageKey): string
+    {
+        return TurnKey::notice($messageKey).':unsent';
     }
 
     /**

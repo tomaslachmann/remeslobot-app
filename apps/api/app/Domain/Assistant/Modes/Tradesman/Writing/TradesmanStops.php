@@ -3,10 +3,7 @@
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\RepeatedCalls\Fingerprint;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
@@ -31,8 +28,6 @@ use App\Domain\Rooms\RoomTimeline;
  *   zakladatel výslovně uvolnil jen strop a tiché hodiny);
  * - zpráva z vlastní iniciativy (bez pokynu řemeslníka) drží tiché hodiny a denní strop jako u Hlídače
  *   ({@see QuietHours::heldUntil()}, {@see InitiatedLimit::sentOn()}); tady se jen odmítne dřív, ať model ví proč;
- * - představení při prvním kontaktu: model dostane tutéž větu jako Hlídač ({@see OpeningBrief::ofRoom()}) jednou za tah
- *   a zákazníka a zprávu přepíše;
  * - nejvýš jedna zpráva témuž zákazníkovi za tah.
  *
  * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
@@ -82,29 +77,6 @@ final readonly class TradesmanStops
         }
 
         return $this->limit->sentOn($room, (string) $company->timezone->localDate($now)) >= InitiatedLimit::PER_DAY ? self::CAP : null;
-    }
-
-    /**
-     * Upozornění na představení, které model dostane místo odeslání, než zprávu do místnosti `$room` pošle poprvé: text
-     * s větou {@see OpeningBrief::ofRoom()} pro kanál, kterým zpráva odejde (`$channel` z volání, #1592, jinak výchozí),
-     * jen když zprávu představení začne a tah ho tomuhle zákazníkovi ještě nevrátil (otisk výsledku v deníku tahu,
-     * {@see Fingerprint::result()}); jinak `null`.
-     */
-    public function opening(ToolRun $run, string $room, ?string $channel = null): ?string
-    {
-        $brief = OpeningBrief::ofRoom($run->turn->companyId, $room, $channel);
-        if ($brief === null) {
-            return null;
-        }
-        $text = sprintf(TradesmanWriting::OPENING, $room, $brief);
-        $returned = Fingerprint::result(ToolOutcome::error($text));
-        foreach ($this->journal->steps($run->turn)->toolResults() as $step) {
-            if ($step->tool_name === WriteCustomerTool::NAME && $step->result_hash === $returned) {
-                return null;
-            }
-        }
-
-        return $text;
     }
 
     /** Přijaly už odchozí zprávy do místnosti `$room` zprávu z jiného volání `write_customer` tohoto tahu? Karty se nepočítají. */

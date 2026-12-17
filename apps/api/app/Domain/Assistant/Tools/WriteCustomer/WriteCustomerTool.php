@@ -29,6 +29,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -105,7 +106,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public const string OTHER_CHANNEL = 'Pošli ji kanálem, který jde, nebo se řemeslníka zeptej na jiný kontakt.';
 
     /** TODO(#746): text pro model bez evalu. */
-    private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle: znovu zpráva, která zákazníkovi nedošla (undelivered_message ve složce), nebo řemeslník řekne „pošli mu to e-mailem“. Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod. Jiným kanálem může zprávu začít představení, které přidá kód; pak se sama nepředstavuj.';
+    private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle (kdy, říká popis nástroje). Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
 
     /** Konec popisu: téma zprávy. */
     private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
@@ -195,7 +196,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     /**
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, zákazníka nejde určit nebo mu není kudy psát,
-     * kanál z volání nejde, nebo platí pojistka či dohoda modulu psaní. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal}
+     * kanál z volání nejde, platí pojistka či dohoda modulu psaní, nebo model o představení zprávy ještě neví ({@see OpeningCheck}). Odmítnutí cesty nese druh {@see AttemptFailure::Refusal}
      * a pokus nespotřebuje (#2051); chyba textu (`CheckedText`) zůstane nálezem, stejně jako odkaz na oporu, kterou tah nemá
      * (podklady kontroly z volání dává modul psaní, {@see CustomerWriting::facts()}, #1997). Místnost příjemce vrátí v `$room`.
      * Kanál scénáře je kanál z volání, jinak ten, kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo
@@ -217,7 +218,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 return ToolOutcome::error($unreachable)->failedAs(AttemptFailure::Refusal);
             }
             $channel = ChannelWish::of($call) ?? app(InitiatedChannel::class)->of($target['room_id']);
-            $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $target, $this->topic($call));
+            $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $target, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $target['room_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);

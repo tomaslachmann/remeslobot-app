@@ -166,7 +166,7 @@ it('staženou nabídku zákazník nepřijme ani neodmítne, s vlastním kódem',
     'odmítnutí' => [fn (string $id, string $seen) => new DeclineQuote($id, $seen)],
 ]);
 
-it('stažená ani odmítnutá nabídka se ve čtení stavu nechová jako nabídka k přijetí', function (Closure $close) {
+it('stažená ani odmítnutá nabídka se ve čtení stavu nechová jako nabídka k přijetí', function (Closure $close, string $shown) {
     [$company, $id, $job, $actor] = quoteDeclineScene();
     $close($company, $id, $actor);
 
@@ -177,13 +177,14 @@ it('stažená ani odmítnutá nabídka se ve čtení stavu nechová jako nabídk
         return [PortalQuote::of($quote, $revision, $revision->lines(), LocalDate::fromString('2026-11-20')), QuoteClaim::standingRevision($quote)];
     });
 
-    expect($portal->state)->toBe('closed')
+    expect($portal->state)->toBe($shown)
         ->and($portal->acceptKey)->toBeNull()
+        ->and($portal->declineKey)->toBeNull()
         ->and($standing)->toBeNull()
         ->and(CompanyContext::run($company->id, fn () => SentQuotes::awaitingCustomer([$job])))->toBe([$job => null]);
 })->with([
-    'stažená' => [fn (Company $company, string $id) => expect(Quotes::run($company, new WithdrawQuote($id, 2))->ok())->toBeTrue()],
-    'odmítnutá' => [fn (Company $company, string $id, Actor $actor) => expect(quoteDeclineRun($actor, new DeclineQuote($id, quoteDeclineSeen($company, $id)))->ok())->toBeTrue()],
+    'stažená' => [fn (Company $company, string $id) => expect(Quotes::run($company, new WithdrawQuote($id, 2))->ok())->toBeTrue(), 'closed'],
+    'odmítnutá' => [fn (Company $company, string $id, Actor $actor) => expect(quoteDeclineRun($actor, new DeclineQuote($id, quoteDeclineSeen($company, $id)))->ok())->toBeTrue(), 'declined'],
 ]);
 
 it('databáze drží důvod jen u odmítnuté nabídky a jen neprázdný', function (string $statement) {

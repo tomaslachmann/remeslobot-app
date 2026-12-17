@@ -12,6 +12,7 @@ use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Quotes\Events\BelongsToQuote;
 use App\Domain\Quotes\Events\QuoteSent;
+use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -26,9 +27,11 @@ use Carbon\CarbonImmutable;
  * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra: zákazník přes odkaz, nebo řemeslník, který zakázku
  * uzavřel a nabídka se tím odmítla, review #1981), číslo verze a částku k úhradě ze snímku verze, které se událost
  * týká, s větou o dani ({@see QuoteRevision::spokenPayable()}, jako v portálu). Částku tak Bára řemeslníkovi řekne
- * z faktů, ne z hlavy. Kód nic nevykládá,
- * jen vybírá pole; důvod odmítnutí je text zákazníka a do složky nejde. Složka firmy postřeh nemá: odeslané nabídky
- * firmy jsou v otevřených věcech.
+ * z faktů, ne z hlavy. Kód nic nevykládá, jen vybírá pole. Důvod odmítnutí z portálu (#1542) je text zákazníka:
+ * nese ho poslední řádek nabídky jako `customer_words` (stejné označení jako u karet, #1995), ať Bára řemeslníkovi
+ * řekne i proč. Důvod má jen odmítnutá nabídka a poslední podnět takové nabídky je vždy to odmítnutí (nové odeslání
+ * důvod maže, `SendQuote`), takže starší odmítnutí téže nabídky ho nedostane. Složka firmy postřeh nemá: odeslané
+ * nabídky firmy jsou v otevřených věcech.
  *
  * @phpstan-import-type Observation from ObservationSource
  */
@@ -55,10 +58,17 @@ final readonly class QuoteChanges implements ObservationSource
             fn (StoredEvent $event): bool => $this->types->named($event->type) instanceof Cueing,
         ));
         $revisions = QuoteRevision::query()->whereIn('id', array_map(fn (StoredEvent $event) => self::payload($event)['revision_id'], $events))->get()->keyBy('id');
+        $last = [];
+        foreach ($events as $event) {
+            $last[$event->aggregateId] = $event->id;
+        }
+        /** @var array<string, string> $reasons */
+        $reasons = Quote::query()->whereIn('id', array_keys($last))->whereNotNull('decline_reason')->pluck('decline_reason', 'id')->all();
 
-        return array_map(function (StoredEvent $event) use ($timezone, $revisions): array {
+        return array_map(function (StoredEvent $event) use ($timezone, $revisions, $last, $reasons): array {
             $payload = self::payload($event);
             $payable = $revisions->get($payload['revision_id'])?->spokenPayable();
+            $words = $last[$event->aggregateId] === $event->id ? ($reasons[$event->aggregateId] ?? null) : null;
 
             return [
                 'at' => IsoTimeRange::instantIn($event->occurredAt, $timezone),
@@ -67,6 +77,7 @@ final readonly class QuoteChanges implements ObservationSource
                 'by' => $event->actorKind,
                 'revision_no' => $payload['revision_no'],
                 ...($payable === null ? [] : ['payable' => $payable]),
+                ...($words === null ? [] : ['customer_words' => $words]),
             ];
         }, $events);
     }

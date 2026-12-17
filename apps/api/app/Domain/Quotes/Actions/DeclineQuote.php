@@ -26,8 +26,8 @@ use App\Domain\Quotes\Quote;
  * Třída rizika jako u přijetí: zákazník přes odkaz akci provede rovnou, co smí, hlídá akce sama.
  *
  * TODO(#296): výmaz člověka rediguje i důvod odmítnutí, a to na obou místech: `quotes.decline_reason`
- * a vstup téhle akce v `action_invocations`. Až důvod začne číst probuzení myšlení (#1533), musí ho
- * označit jako slova zákazníka.
+ * a vstup téhle akce v `action_invocations`. Důvod čte detail šuplíku jako `decline_customer_words` a složka
+ * myšlení u odmítnutí jako `customer_words` (#1542), v obou jako slova zákazníka.
  */
 final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {

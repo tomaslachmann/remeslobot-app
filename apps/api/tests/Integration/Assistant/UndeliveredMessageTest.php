@@ -11,20 +11,27 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
+use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
+use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -67,6 +74,11 @@ use Tests\Support\Rules;
  * | Hlídač: kanál z volání u zákazníka „mluvím jen já“ | odmítnutí pojistky, bez kontroly, nic neodejde |
  * | Hlídač: SMS s představením už došla, e-mail ještě ne, `channel` email | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem |
  * | řemeslník: „pošli jí to e-mailem“, SMS s představením už jí došla, e-mail ještě ne | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem s původem `tradesman`; když nedojde, je ve složce s `author: assistant` |
+ * | Hlídač: `write_customer` s `resend` (ID ze složky) a `channel` email, dohoda „sama a dej vědět“ | tatáž zpráva e-mailem beze změny znění (text z volání se nebere), bez kontroly tvrzení, s jejím tématem; řemeslník dostane oznámení |
+ * | nedoručená začínala oznámením AI | znovu se zařadí text bez něj; o oznámení v e-mailu rozhodne převzetí jednou |
+ * | dohoda o zprávách „zeptej se“ / zákaz kontaktu | odmítnuto (`ASK_FIRST` / zákaz), nic neodejde |
+ * | druhé `resend` téže zprávy (opakování čeká), opakování nedošlo ani e-mailem | odmítnuto, tatáž zpráva jinudy nejvýš jednou |
+ * | zpráva doručená, neznámá, psaná řemeslníkem, s odkazem, týmž kanálem, bez kanálu | odmítnuto s důvodem, nic neodejde |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
  */
@@ -87,15 +99,20 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Firma se zákazníkem, který psal SMS; s `$email` má zapsaný i e-mail. @return array{0: Company, 1: array{room: string, input: string, person: string}} */
-function undeliveredShop(bool $email = true): array
+/**
+ * Firma se zákazníkem, který psal SMS; s `$email` má zapsaný i e-mail. Dohoda o zprávách je výchozí („sama a dej vědět“),
+ * nebo úroveň `$level` pro celou firmu.
+ *
+ * @return array{0: Company, 1: array{room: string, input: string, person: string}}
+ */
+function undeliveredShop(bool $email = true, ?string $level = null): array
 {
     $company = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($company, 'sms');
     if ($email) {
         People::run($company, new AddPersonIdentifier($customer['person'], 'email', 'jan.novak@example.cz'));
     }
-    Rules::messagesDefault($company);
+    $level === null ? Rules::messagesDefault($company) : Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => 'messages']);
 
     return [$company, $customer];
 }
@@ -120,6 +137,9 @@ function undeliveredThought(Company $company, string $room, array $replies): Fak
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
     $model = FakeModel::swap($replies);
+    // Složka tahu se skládá k jeho začátku: tah začne v čase testu, ne databáze.
+    Turns::repairInserts();
+    Turns::startAt(CarbonImmutable::now());
     Turns::run($company, $room, AssistantMode::Watcher);
 
     return $model;
@@ -129,6 +149,14 @@ function undeliveredThought(Company $company, string $room, array $replies): Fak
 function undeliveredWrite(array $input = []): Reply
 {
     return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => UNDELIVERED_TEXT, 'topic' => 'messages', 'channel' => 'email', ...$input], id: 'call_write');
+}
+
+/** `write_customer`, které pošle nedoručenou zprávu `$message` znovu; `text` z volání se nebere. @param array<string, mixed> $input */
+function undeliveredResend(string $message, array $input = []): Reply
+{
+    $call = ['resend' => $message, 'channel' => 'email', 'topic' => 'messages', 'text' => 'Potvrzuji termín: ve čtvrtek v 10:00 přijde pan Hájek.', ...$input];
+
+    return Reply::withToolCall(WriteCustomerTool::NAME, array_filter($call, fn (mixed $value) => $value !== null), id: 'call_resend');
 }
 
 /** Kolik kontrolních volání zahajované zprávy tah udělal. */
@@ -326,3 +354,87 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     Dossiers::patchMessage($own[0]->id, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'email_bounced']);
     expect(array_map(fn (array $item) => [$item['channel'], $item['author']], undeliveredItems($scene->company, $room)))->toBe([['sms', 'assistant'], ['email', 'assistant']]);
 });
+
+it('Hlídač pošle tutéž zprávu e-mailem: znění beze změny, text z volání se nebere, bez kontroly; řemeslník dostane oznámení', function () {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+
+    // Téma i znění jsou zprávy, ne volání: s tématem termínů z volání by dohoda „zeptej se“ zprávu zastavila.
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed, ['topic' => 'appointments'])]);
+    $own = undeliveredOwn($company, $customer['room']);
+
+    expect($own)->toHaveCount(1)
+        ->and($own[0])->channel->toBe('email')->initiated_by->toBe(InitiatedBy::Assistant)->body->toBe('Připomínám nabídku na podlahu.')->topic->toBe('messages')
+        ->and(undeliveredChecks($model))->toBe(0)
+        ->and(array_map(fn ($card) => $card->type, Outbound::proposals($company)))->toBe([NoticeType::NAME])
+        ->and(Outbound::message($company, $failed)->status)->toBe(OutboundStatus::Failed)
+        ->and(undeliveredItems($company, $customer['room']))->toBe([]);
+});
+
+it('nedoručená začínala oznámením AI: znovu se zařadí text bez něj, e-mail ho při odeslání dostane jednou', function () {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    $opening = CompanyContext::run($company->id, fn () => app(FirstContact::class)->disclosure(Outbound::message($company, $failed)));
+    Dossiers::patchMessage($failed, ['ai_disclosure' => true, 'body' => "{$opening} Připomínám nabídku na podlahu."]);
+
+    undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
+    $queued = undeliveredOwn($company, $customer['room'])[0]->body;
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect($queued)->toBe('Připomínám nabídku na podlahu.')
+        ->and(undeliveredOwn($company, $customer['room'])[0]->body)->toBe("{$opening} Připomínám nabídku na podlahu.");
+});
+
+it('co smí sama, řídí dohoda a pojistky: „zeptej se“ i zákaz kontaktu odmítnou, nic neodejde', function (?string $level, bool $refused, string $text) {
+    [$company, $customer] = undeliveredShop(level: $level);
+    $failed = undeliveredMessage($company, $customer['room']);
+    if ($refused) {
+        CompanyActions::run($company, new SetContactRefusal($customer['person'], true));
+    }
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([$text, true])
+        ->and(undeliveredOwn($company, $customer['room']))->toBe([])
+        ->and(Outbound::proposals($company))->toBe([]);
+})->with([
+    'dohoda „zeptej se“' => ['ask', false, OwnTextAgreement::ASK_FIRST],
+    'zákaz kontaktu' => [null, true, TemplateGuards::REFUSED],
+]);
+
+it('tatáž zpráva jinudy nejvýš jednou: druhé resend odmítne, i když opakování e-mailem nedošlo', function () {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
+    $copy = undeliveredOwn($company, $customer['room'])[0]->id;
+
+    $waiting = undeliveredThought($company, $customer['room'], [undeliveredResend(Rules::refused($failed)), ReplyTurns::silent()]);
+    Dossiers::patchMessage($copy, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'email_bounced']);
+    $again = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), undeliveredResend($copy, ['channel' => 'sms']), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($waiting)[0])->toBe([UndeliveredResend::NOT_UNDELIVERED, true])
+        ->and(array_slice(ReplyTurns::results($again), 0, 2))->toBe([[UndeliveredResend::NOT_RESENDABLE, true], [UndeliveredResend::NOT_RESENDABLE, true]])
+        ->and(undeliveredOwn($company, $customer['room']))->toHaveCount(1);
+});
+
+it('znovu jen nedoručenou zprávu Báry bez odkazu jiným kanálem: jinak odmítnutí s důvodem, nic neodejde', function (Closure $change, array $input, string $text) {
+    [$company, $customer] = undeliveredShop();
+    $failed = undeliveredMessage($company, $customer['room']);
+    $input = [...$input, ...($change($failed) ?? [])];
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend(Rules::refused($failed), $input), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([$text, true])
+        ->and(undeliveredChecks($model))->toBe(0)
+        ->and(undeliveredOwn($company, $customer['room']))->toBe([]);
+})->with([
+    'doručená' => [fn (string $id) => Dossiers::patchMessage($id, ['status' => OutboundStatus::Sent->value, 'status_reason' => null]), [], UndeliveredResend::NOT_UNDELIVERED],
+    'neznámá' => [fn () => ['resend' => Rules::refused((string) Str::uuid7())], [], UndeliveredResend::NOT_UNDELIVERED],
+    'psal ji řemeslník' => [fn (string $id) => Dossiers::patchMessage($id, ['author_kind' => 'tradesman']), [], UndeliveredResend::NOT_RESENDABLE],
+    's odkazem' => [fn (string $id) => Dossiers::patchMessage($id, ['link_kind' => 'portal', 'link_ref' => (string) Str::uuid7()]), [], UndeliveredResend::NOT_RESENDABLE],
+    'týmž kanálem' => [fn () => null, ['channel' => 'sms'], UndeliveredResend::OTHER_CHANNEL],
+    'bez kanálu' => [fn () => null, ['channel' => null], UndeliveredResend::OTHER_CHANNEL],
+    'kanálem, kterým teď nedojde' => [function () {
+        TestTransport::$reaches = false;
+    }, [], 'E-mailem teď zpráva nedojde: buď na to není zapsaný kontakt, nebo tudy zprávy neodcházejí. Nic neodešlo. Jde to jen: SMS. '.WriteCustomerTool::OTHER_CHANNEL],
+]);

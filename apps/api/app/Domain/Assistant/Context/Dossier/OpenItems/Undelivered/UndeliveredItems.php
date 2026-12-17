@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
+use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\PersonContact;
@@ -25,8 +26,8 @@ use Carbon\CarbonImmutable;
  * jméno i zdroj jako ve faktu {@see ContactFact}). Zpráva s odkazem (třeba do portálu) nese druh odkazu (`link`, sloupec
  * `link_kind`; text má jen zástupné místo, odkaz vlastním textem znovu poslat nejde, review #2070 S2). Nedoručená odpověď,
  * o které řemeslník už dostal oznámení od kódu ({@see UnsentReplyNotice}), nese `tradesman_notified` jako změna termínu
- * ve složce (review #2070 S4). Jiným kanálem ji Bára pošle stejnou cestou jako každou svou zprávu ({@see WriteCustomerTool}
- * s polem `channel`); prázdný seznam znamená, že člověku teď nejde napsat nijak.
+ * ve složce (review #2070 S4). Jiným kanálem ji Bára pošle beze změny podle `message_id` ({@see WriteCustomerTool} s polem
+ * `resend` a `channel`, {@see UndeliveredResend}); prázdný seznam znamená, že člověku teď nejde napsat nijak.
  */
 final readonly class UndeliveredItems implements OpenItemSource
 {
@@ -52,6 +53,7 @@ final readonly class UndeliveredItems implements OpenItemSource
         $notified = UnsentReplyNotice::told($messages);
 
         return array_map(fn (RoomMessage $message): array => [
+            'message_id' => $message->id,
             ...($focus['person_id'] === null ? [] : ['person_id' => $focus['person_id']]),
             'channel' => $message->channel,
             'sent_at' => IsoTimeRange::instantIn(HistoryEnvelope::time($message->created_at), $timezone),

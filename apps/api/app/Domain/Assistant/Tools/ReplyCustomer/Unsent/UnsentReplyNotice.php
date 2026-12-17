@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Unsent;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnNotice;
-use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
@@ -18,9 +17,8 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
@@ -55,7 +53,7 @@ final readonly class UnsentReplyNotice implements Consumer
         private Proposals $proposals,
         private EventLog $log,
         private WithdrawalQuestions $questions,
-        private CustomerPersonas $personas,
+        private FirstContact $firstContact,
     ) {}
 
     public function name(): string
@@ -156,14 +154,11 @@ final readonly class UnsentReplyNotice implements Consumer
 
     /**
      * Text odpovědi, jak ho citovalo první oznámení (text odpovědi po kontrole, se kterým se zpráva zařadila): tělo zprávy
-     * bez představení AI, které jí přidalo až převzetí ({@see ClaimMessage}). Když se persona mezi převzetím a teď změnila,
-     * cituje celé tělo, jak odešlo.
+     * bez představení AI, které jí přidalo až převzetí ({@see FirstContact::withoutDisclosure()}).
      */
     private function quote(RoomMessage $message): string
     {
-        $opening = AiDisclosure::text($this->personas->of($message->company_id)).' ';
-
-        return $message->ai_disclosure && str_starts_with($message->body, $opening) ? substr($message->body, strlen($opening)) : $message->body;
+        return $this->firstContact->withoutDisclosure($message);
     }
 
     /** Zpráva k zákazníkovi nedošla a nedojde, a nevrátil ji řemeslník sám. */

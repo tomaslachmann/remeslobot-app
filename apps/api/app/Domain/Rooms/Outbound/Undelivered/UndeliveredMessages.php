@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\Undelivered;
 
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
@@ -38,5 +39,19 @@ final readonly class UndeliveredMessages
             ->orderByDesc('created_at')->orderByDesc('id')->limit($limit)->get()->all();
 
         return array_values(array_reverse($failed));
+    }
+
+    /**
+     * Šla už zpráva `$message` s textem `$text` (bez oznámení AI) jinudy, nebo je sama tím opakováním (#1592: tatáž zpráva
+     * jinudy nejvýš jednou)? Jiná zpráva Báry v místnostech `$roomIds`, jejíž tělo končí tímtéž textem (začátek může být
+     * oznámení AI, které jí přidalo převzetí), v jakémkoli stavu. Porovnává se celý text, ne jazyk.
+     *
+     * @param  list<string>  $roomIds
+     */
+    public function resent(RoomMessage $message, array $roomIds, string $text): bool
+    {
+        return RoomMessage::query()->whereIn('room_id', $roomIds)->where('direction', MessageDirection::Outbound)
+            ->where('author_kind', AuthorKind::Assistant)->whereKeyNot($message->id)
+            ->whereRaw('right(body, char_length(?)) = ?', [$text, $text])->exists();
     }
 }

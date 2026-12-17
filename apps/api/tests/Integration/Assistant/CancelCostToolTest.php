@@ -76,7 +76,7 @@ afterEach(fn () => Turns::repairInserts());
 
 it('„smaž ho, byl to omyl“ s cost_id z paměti zruší náklad a řekne co; „vrať ho“ ho obnoví', function () {
     ToolMemories::say($this->scene, 'Zapiš parkování u Dvořáků 380 Kč.', Reply::withToolCall(RecordCostTool::NAME, [
-        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 38000, 'currency' => 'CZK', 'description' => 'parkování u Dvořáků', 'purchased_on' => null,
+        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 380, 'currency' => 'CZK', 'description' => 'parkování u Dvořáků', 'purchased_on' => null,
     ]));
     TimeTravel::to($this, '2026-11-23 10:03');
 
@@ -137,7 +137,7 @@ it('zrušený náklad zmizí z výpisu, hledání, čtení i součtu; po obnoven
 
     expect(($this->listed)())->toEqualCanonicalizing([$trip, $glue])
         ->and(($this->found)('Kolín'))->toBe([$trip])
-        ->and($read($trip))->toMatchArray(['cost_id' => $trip, 'total' => 124000])
+        ->and($read($trip))->toMatchArray(['cost_id' => $trip, 'total' => '1 240 Kč'])
         ->and(($this->spent)())->toBe(154000);
 });
 

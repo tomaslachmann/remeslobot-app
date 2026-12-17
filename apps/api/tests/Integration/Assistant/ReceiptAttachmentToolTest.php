@@ -164,7 +164,7 @@ it('víc nákladů se stejnou částkou nerozhodne sám a každé volání hled�
 
 it('fotka hned po nákladu z rozhovoru nabídne ten náklad i při jiné částce a nejasné zakázce', function () {
     $this->turns->turn('Zapiš 2 000 Kč za cestu.', [Reply::withToolCall(RecordCostTool::NAME, [
-        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 200000,
+        'job_id' => $this->scene->jobId, 'overhead' => false, 'total' => 2000,
         'currency' => 'CZK', 'description' => 'cesta', 'purchased_on' => null,
     ])]);
     $cost = $this->turns->costIds()[0];

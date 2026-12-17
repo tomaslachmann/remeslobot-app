@@ -131,8 +131,10 @@ it('„Které náklady nemají doklad?“: seznam nedoložených s cost_id, od n
             'subtitle' => $this->turns->jobTitle().', 2 000 Kč, bez dokladu',
             'date' => '2026-11-05T00:00:00+01:00',
             'status' => 'missing_receipt',
-            'cost' => ['cost_id' => $this->trip, 'total' => 200000, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->scene->jobId}"],
-        ]);
+            // Částku model čte jen v podtitulu k vyslovení (#2080); haléře nese řádek jen aplikaci.
+            'cost' => ['cost_id' => $this->trip, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->scene->jobId}"],
+        ])
+        ->and($page->items[1]->toArray()['cost']['total'] ?? null)->toBe(200000);
 });
 
 it('náklad s nejasnou částkou je ve výpisu k upřesnění a v součtu není', function () {
@@ -167,7 +169,7 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'description' => null,
         'supplier' => 'Hornbach',
         'purchased_on' => '2026-11-20',
-        'total' => 123450,
+        'total' => '1 234,50 Kč',
         'currency' => 'CZK',
         'vat_amount' => null,
         'origin' => 'receipt_photo',
@@ -176,6 +178,13 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'unclear' => [],
         'job' => "jobs/{$this->scene->jobId}",
     ])->and(($this->read)($this->phone))->toHaveKey('job', null);
+});
+
+it('přečtený náklad s nečitelnou měnou řekne částku jen číslem, ne jako koruny; cizí měna kódem', function () {
+    $unknown = ($this->receipt)('Lidl', '2026-11-15', 123450, null, false, ['currency']);
+
+    expect(($this->read)($unknown))->toMatchArray(['total' => '1 234,50', 'currency' => null, 'unclear' => ['currency']])
+        ->and(($this->read)($this->baumarkt))->toMatchArray(['total' => '40 EUR', 'currency' => 'EUR']);
 });
 
 it('hranice firmy: náklady cizí firmy nejde přečíst, sečíst ani najít', function () {

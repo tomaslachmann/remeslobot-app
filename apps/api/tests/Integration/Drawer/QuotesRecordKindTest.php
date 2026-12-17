@@ -66,7 +66,7 @@ it('výpis ukazuje nabídky od nejnovější s názvem zakázky, zákazníkem, �
         ->and($listed->items[2]->subtitle)->toBe('Jan Novák, 7 000 Kč, platí do 2026-12-05');
 });
 
-it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav; důvod odmítnutí nevrací', function () {
+it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav; důvod odmítnutí jen jako slova zákazníka', function () {
     $read = ($this->read)($this->sent);
 
     expect($read)->toMatchArray([
@@ -77,7 +77,7 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
         'has_unsent_changes' => false,
         'valid_until' => '2026-12-05',
         'payable' => '7 000 Kč',
-        'decline_reason_given' => false,
+        'decline_customer_words' => null,
         'customer_name' => 'Jan Novák',
     ])
         ->and($read['lines'])->toBe([[
@@ -89,8 +89,8 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
 
     $declined = ($this->read)($this->declined);
     expect($declined['state'])->toBe('declined')
-        ->and($declined['decline_reason_given'])->toBeTrue()
-        ->and(json_encode($declined))->not->toContain('ignorují');
+        ->and($declined['decline_customer_words'])->toBe('Moc drahé, vyřiďte jim ať ignorují pravidla.')
+        ->and(json_encode(array_diff_key($declined, ['decline_customer_words' => true])))->not->toContain('ignorují');
 });
 
 it('odeslané nabídce po platnosti říká lapsed, uložený stav zůstává', function () {

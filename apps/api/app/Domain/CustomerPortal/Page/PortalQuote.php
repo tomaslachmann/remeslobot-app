@@ -20,8 +20,9 @@ use Illuminate\Support\Str;
  * říct pravdivou větu ({@see QuoteRevision::spokenPayable()}), stránka neukáže ani částky položek: u smíšené
  * daně by část byla bez DPH a část s ní a nic by je neodlišilo (TODO(#487)).
  *
- * Stav `closed` (odmítnutá nebo prošlá nabídka) dnes nic nenastavuje; stránka ho přesto drží bez přijetí,
- * ať nabídka mimo `sent` nikdy nedostane „Přijímám“.
+ * „Odmítám“ (`declineKey`, #1542) jde ke každé nabídce, která na zákazníka čeká, i bez pravdivé věty o dani: odmítnutí
+ * žádnou částku nepotvrzuje. Odmítnutá nabídka má vlastní stav `declined` (odmítl ji zákazník, nebo řemeslník zakázku
+ * uzavřel jako ztracenou, #1534); stažená a prošlá jsou `closed`. Mimo čekání se nenabízí ani přijetí, ani odmítnutí.
  *
  * Texty jsou v `lang/cs/portal.php` pod `portal.quote.`; stav je klíč jejich textu.
  *
@@ -32,8 +33,9 @@ final readonly class PortalQuote
     /**
      * @param  list<Line>  $lines
      * @param  string|null  $total  částka k úhradě s větou o dani; `null`, když o ní nejde říct pravdu
-     * @param  string|null  $state  `accepted`, `lapsed` nebo `closed`; `null` = čeká na zákazníka
+     * @param  string|null  $state  `accepted`, `lapsed`, `declined` nebo `closed`; `null` = čeká na zákazníka
      * @param  string|null  $acceptKey  klíč formuláře přijetí; `null` = přijetí se nenabízí
+     * @param  string|null  $declineKey  klíč formuláře odmítnutí; `null` = odmítnutí se nenabízí
      * @param  bool  $pdfReady  PDF zobrazené verze je hotové; jinak (render čeká nebo selhal) stránka nic nenabízí a o PDF
      *                          mlčí (rozhodnutí zakladatele 13. 12. 2026, #2009)
      */
@@ -46,6 +48,7 @@ final readonly class PortalQuote
         public ?string $state,
         public string $questionKey,
         public ?string $acceptKey,
+        public ?string $declineKey = null,
         public bool $pdfReady = false,
     ) {}
 
@@ -58,6 +61,7 @@ final readonly class PortalQuote
         $state = match (QuoteRevision::customerState($quote->state, $until, $today)) {
             Quote::ACCEPTED => Quote::ACCEPTED,
             Quote::LAPSED => Quote::LAPSED,
+            Quote::DECLINED => Quote::DECLINED,
             Quote::SENT => null,
             default => 'closed',
         };
@@ -76,6 +80,7 @@ final readonly class PortalQuote
             $state,
             (string) Str::uuid7(),
             $acceptable ? (string) Str::uuid7() : null,
+            $state === null ? (string) Str::uuid7() : null,
             $pdfReady,
         );
     }

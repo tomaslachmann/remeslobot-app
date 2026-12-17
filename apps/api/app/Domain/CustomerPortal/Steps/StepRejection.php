@@ -17,6 +17,9 @@ final class StepRejection
     /** Text kroku (dotaz) chybí po ořezu, je příliš dlouhý, nebo ho nešlo přečíst. */
     public const string INVALID_TEXT = 'invalid_text';
 
+    /** Nepovinný důvod kroku (odmítnutí nabídky) je příliš dlouhý pro formulář, nebo ho nešlo přečíst. */
+    public const string INVALID_REASON = 'invalid_reason';
+
     public static function of(string $code, string $reason): Result
     {
         return new Result(Outcome::Rejected, null, ['code' => $code], $reason);

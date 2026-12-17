@@ -39,9 +39,9 @@ use WeakMap;
  * registr čtení odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákazník šuplík nečte vůbec.
  *
  * TODO(#1516): hledání řadí od nejnovější, ne podle shody (stejně jako u faktur).
- * TODO(#1542): důvod odmítnutí je volný text zákazníka a druhy záznamů nemají označení textu od zákazníka, takže
- * detail ho nevrací, jen `decline_reason_given`. TODO(#596): člen s právem na peníze. TODO(#297): nabídku
- * anonymizovaného člověka vyřadit, až bude sloupec.
+ * Důvod odmítnutí z portálu (#1542) je volný text zákazníka: detail ho nese zvlášť jako `decline_customer_words`, ať
+ * Bára ví, že jde o slova zákazníka, ne o fakt nebo pokyn (stejně jako `customer_words` u karet, #1995).
+ * TODO(#596): člen s právem na peníze. TODO(#297): nabídku anonymizovaného člověka vyřadit, až bude sloupec.
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
  * věty chybí), základ, daň a celkem, cena za jednotku u položek.
@@ -135,7 +135,7 @@ final readonly class QuotesRecordKind implements OwnerOnly, RecordKind
             'sent_at' => $revision->sent_at === null ? null : IsoTimeRange::instantIn($revision->sent_at, $timezone),
             'has_unsent_changes' => $facts->unsentChanges,
             'accepted_at' => $quote->accepted_at === null ? null : IsoTimeRange::instantIn($quote->accepted_at, $timezone),
-            'decline_reason_given' => $quote->state === Quote::DECLINED && $quote->decline_reason !== null,
+            'decline_customer_words' => $quote->decline_reason,
             'valid_until' => $revision->valid_until,
             'price_basis' => $revision->price_basis,
             'payment_method' => $revision->payment_method,

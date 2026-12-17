@@ -19,7 +19,9 @@ uses(TestCase::class);
 
 /** Kde klíč `*_hellers` ještě zbývá, a proč. Seznam se jen zkracuje. */
 const HELLER_KEY_EXCEPTIONS = [
-    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2081): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
+    'app/Domain/Dictation/Passes/DictationContext.php' => 'TODO(#2069): ceník diktátu v haléřích, jak model diktátu cenu vrací; mění se naráz s výstupem diktátu',
+    'app/Domain/Drawer/Records/Invoices/InvoicesRecordKind.php' => 'detail faktury pro aplikaci (#2066): haléře jen v části `app` (AppOnly), model ji nedostane',
+    'app/Http/Resources/Drawer/DrawerInvoiceResource.php' => 'API detailu faktury pro mobil (#2066); modelu nejde',
 ];
 
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */

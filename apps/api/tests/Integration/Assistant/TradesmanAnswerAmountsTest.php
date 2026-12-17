@@ -273,11 +273,11 @@ it('částka jen ve výsledku návrhového nástroje tohoto tahu (text karty pla
     $invoice = DocumentDrafts::create($scene->company, job: $job);
     expect(CompanyActions::run($scene->company, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue();
     $pay = fn (string $id, int $amount, bool $another) => Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'amount' => $amount, 'another_instalment' => $another], id: $id);
-    TradesmanTurns::ask($scene, 'Horák mi dal tisícovku.', [$pay('call_first', 100000, false), Reply::withText('Platbu máš ke schválení.')]);
+    TradesmanTurns::ask($scene, 'Horák mi dal tisícovku.', [$pay('call_first', 1000, false), Reply::withText('Platbu máš ke schválení.')]);
     Turns::drainEvents();
     TimeTravel::to($this, '2026-11-23 10:04');
 
-    $model = TradesmanTurns::ask($scene, 'A ještě pětistovku.', [$pay('call_second', 50000, true), Reply::withText('Platbu máš ke schválení, zbude zaplatit 1 875 Kč.'), ReplyTurns::checkPasses()]);
+    $model = TradesmanTurns::ask($scene, 'A ještě pětistovku.', [$pay('call_second', 500, true), Reply::withText('Platbu máš ke schválení, zbude zaplatit 1 875 Kč.'), ReplyTurns::checkPasses()]);
 
     $results = amountsSubject(amountsChecks($model)[0])['results'];
 

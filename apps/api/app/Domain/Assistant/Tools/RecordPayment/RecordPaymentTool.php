@@ -49,11 +49,6 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
         .'Platba vždy patří k vystavenému dokladu; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
         .'Platba se nezapíše hned, řemeslník ji vždy potvrdí na kartě.';
 
-    private const string SCHEMA = '{"type":"object","properties":{'
-        .PaymentTarget::JOB_FIELD.','.PaymentTarget::PERSON_FIELD.','.PaymentTarget::DOCUMENT_NUMBER_FIELD.','.PaymentTarget::AMOUNT_FIELD.','
-        .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
-        .'},"required":["job_id","document_number","amount","another_instalment"]}';
-
     private const string RECORDED = 'Platba je zapsaná. %s';
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -71,7 +66,11 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, self::SCHEMA);
+        // Pole částky skládá {@see PaymentTarget::amountField()} za běhu, proto schéma není konstanta.
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'
+            .PaymentTarget::JOB_FIELD.','.PaymentTarget::PERSON_FIELD.','.PaymentTarget::DOCUMENT_NUMBER_FIELD.','.PaymentTarget::amountField().','
+            .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
+            .'},"required":["job_id","document_number","amount","another_instalment"]}');
     }
 
     public function riskType(): string

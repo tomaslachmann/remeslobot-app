@@ -29,8 +29,10 @@ use Illuminate\Support\Str;
  *
  * Doklad bez vlastní úhrady (stav `none`: koncept, dobropis) oporu nedá. Aby na „kolik mám zaplatit“ nezazněla celá
  * částka, když už něco přišlo, fráze k částce a splatnosti přidá zbytek ze zůstatku (review #1923 B1, L2): po části
- * úhrady nebo dobropisu „k úhradě zbývá X“, u uhrazené, celé dobropisované i přeplacené faktury „k úhradě už nic
- * nezbývá“. Bez úhrady jen částka a splatnost.
+ * úhrady nebo dobropisu „zbývá doplatit X“, u uhrazené, celé dobropisované i přeplacené faktury „doplatit už nic
+ * nezbývá“. Bez úhrady jen částka a splatnost, tedy jediná částka. Celková částka a zbytek se nepletou (zakladatel
+ * 17. 12. 2026 k „zbývá doplatit 16 860 Kč se splatností 28. prosince, k úhradě zbývá 12 860 Kč“: „Ano, opravit
+ * v tomto PR (Doporučeno)“, #635). Položky dokladu říká sousední tvrzení `invoice_lines`.
  *
  * Bez opory tah nekončí: Bára dostane radu zjistit doklady nástrojem. Rada je pro neznámý i cizí doklad stejná, o cizím
  * nic neprozradí. Třída rizika jako u nabídky (`quote`) a ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
@@ -61,7 +63,7 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč se splatností 5. prosince“, a když už se platilo, i kolik k úhradě zbývá. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id vystavené faktury tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a splatnost faktury, třeba „8 470 Kč, splatná 5. prosince“, a když už se platilo, i kolik zbývá doplatit. Částku ani datum kolem {claim:n} nepiš, třeba „Faktura je na {claim:1}.“'],
         ]);
     }
 
@@ -90,11 +92,11 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
             return null;
         }
         [$payment, , $outstanding] = $billed;
-        $phrase = SpokenAmount::of($payment->payable, $payment->currency).' se splatností '.SpokenTime::date($payment->dueDate);
+        $phrase = SpokenAmount::of($payment->payable, $payment->currency).', splatná '.SpokenTime::date($payment->dueDate);
 
         return match (true) {
-            $outstanding <= 0 => $phrase.', k úhradě už nic nezbývá',
-            $outstanding < $payment->payable => $phrase.', k úhradě zbývá '.SpokenAmount::of($outstanding, $payment->currency),
+            $outstanding <= 0 => $phrase.'; doplatit už nic nezbývá',
+            $outstanding < $payment->payable => $phrase.'; zbývá doplatit '.SpokenAmount::of($outstanding, $payment->currency),
             default => $phrase,
         };
     }
@@ -108,13 +110,24 @@ final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, I
      */
     public function known(array $claim, array $support): bool
     {
+        $document = self::received($support);
+
+        return $document !== null
+            && DocumentBilling::balances([$document], Company::current()->today())[$document->id]['outstanding'] === IssuedPayment::of($document)->payable;
+    }
+
+    /**
+     * Doklad z opory (`id`), když ho zákazník dostal: zpráva s ním mu odešla ({@see SentMessageSource}); jinak `null`.
+     * Jediné místo té podmínky i pro položky dokladu (`invoice_lines`).
+     *
+     * @param  array<string, mixed>  $support
+     */
+    public static function received(array $support): ?Document
+    {
         $id = $support['id'] ?? null;
         $document = is_string($id) ? Document::query()->whereKey($id)->first() : null;
-        if ($document === null || app(SentMessageSource::class)->steps($document) === []) {
-            return false;
-        }
 
-        return DocumentBilling::balances([$document], Company::current()->today())[$document->id]['outstanding'] === IssuedPayment::of($document)->payable;
+        return $document === null || app(SentMessageSource::class)->steps($document) === [] ? null : $document;
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

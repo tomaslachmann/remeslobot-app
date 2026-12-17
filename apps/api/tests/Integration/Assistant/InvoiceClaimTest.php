@@ -77,8 +77,8 @@ use Tests\Support\Rules;
  * | totéž, ale zpráva s fakturou zákazníkovi už odešla (#1990: „Zopakuje sama“) | odejde rovnou, bez karty a bez oznámení; zpráva, která ještě čeká, ne: karta |
  * | známá faktura, ale s úhradou (část, celá) nebo dobropisem, o kterém zpráva neodešla | karta: známý je doklad, ne stav úhrad (#2030 S1) |
  * | totéž u faktury zakázky | stejně |
- * | část zaplacená nebo dobropisovaná | k částce a splatnosti „k úhradě zbývá X“ |
- * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „k úhradě už nic nezbývá“ |
+ * | část zaplacená nebo dobropisovaná | k částce a splatnosti „; zbývá doplatit X“ (#635: celková částka a zbytek jednoznačně) |
+ * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „; doplatit už nic nezbývá“ |
  * | mezi kartou a schválením přišla platba | odpověď neodejde |
  * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept, vymyšlené nebo neplatné id | nic: rada zjistit doklady nástrojem |
  * | kontaktní osoba zakázky se ptá na fakturu zakázky, i s výchozími dohodami | nic, stejná rada |
@@ -87,12 +87,12 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const INVOICE_CLAIM_PHRASE = '15 130 Kč se splatností 19. listopadu';
+const INVOICE_CLAIM_PHRASE = '15 130 Kč, splatná 19. listopadu';
 
 const INVOICE_CLAIM_AGREEMENT = 'Ve věcech o částce a splatnosti vystavené faktury jednej sama a dej vědět.';
 
 // Review #1933 L2: řemeslník z oznámení ví, co přesně odešlo.
-const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Faktura je na 15 130 Kč se splatností 19. listopadu.“';
+const INVOICE_CLAIM_NOTICE = 'Zákazníkovi jsem rovnou odpověděla: „Faktura je na 15 130 Kč, splatná 19. listopadu.“';
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -278,7 +278,7 @@ it('zákazník „mluvím jen já“: i s výchozími dohodami a se známou fakt
         ->and(app(RiskPolicy::class)->decide(Actor::assistant($this->scene->company->id), InvoiceClaim::class, $this->scene->customerId)->verdict->value)->toBe('propose');
 })->with(['faktura bez zprávy' => false, 'známá faktura' => true]);
 
-it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že už nic', function (Closure $settle, string $rest) {
+it('po úhradě nebo dobropisu fráze řekne celou částku a kolik zbývá doplatit, nebo že už nic', function (Closure $settle, string $rest) {
     // Faktura u zakázky: dobropis jde jen k dokladu u téže zakázky nebo téhož člověka.
     $id = ($this->invoice)();
     $settle($id);
@@ -287,14 +287,14 @@ it('po úhradě nebo dobropisu fráze řekne, kolik k úhradě zbývá, nebo že
 
     ($this->sentAfterCard)($room, 'Faktura je na '.INVOICE_CLAIM_PHRASE.$rest.'.');
 })->with([
-    'část zaplacená' => [fn (string $id) => invoiceClaimPay($id, 500000), ', k úhradě zbývá 10 130 Kč'],
-    'část dobropisovaná, bez platby' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), ', k úhradě zbývá 14 480 Kč'],
-    'uhrazená' => [fn (string $id) => invoiceClaimPay($id, null), ', k úhradě už nic nezbývá'],
-    'celá dobropisovaná' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000), ', k úhradě už nic nezbývá'],
+    'část zaplacená' => [fn (string $id) => invoiceClaimPay($id, 500000), '; zbývá doplatit 10 130 Kč'],
+    'část dobropisovaná, bez platby' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000), '; zbývá doplatit 14 480 Kč'],
+    'uhrazená' => [fn (string $id) => invoiceClaimPay($id, null), '; doplatit už nic nezbývá'],
+    'celá dobropisovaná' => [fn (string $id) => invoiceClaimCredit($id, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000), '; doplatit už nic nezbývá'],
     'přeplacená (uhrazená a pak dobropisovaná)' => [function (string $id) {
         invoiceClaimPay($id, null);
         invoiceClaimCredit($id, [CreditNotes::quantity(2, '1')], -65000);
-    }, ', k úhradě už nic nezbývá'],
+    }, '; doplatit už nic nezbývá'],
 ]);
 
 it('mezi kartou a schválením přišla platba: odpověď neodejde', function () {
@@ -378,8 +378,8 @@ it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez za
             'outstanding' => '15 130 Kč',
             'due_date' => '2026-11-19',
             'lines' => [
-                ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč'],
-                ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+                ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'total' => '9 930 Kč'],
+                ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'total' => '5 200 Kč'],
             ],
         ]]])
         ->and($outcome->text)->not->toContain(GoldenDocuments::ACCOUNT['number']);

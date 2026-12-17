@@ -9,6 +9,7 @@ use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;
+use LogicException;
 
 /**
  * Vystavené doklady zákazníka pro model i s obsahem (#635): u zakázky v `get_job_details` ({@see ofJob()}), bez zakázky
@@ -28,10 +29,11 @@ final class JobDocuments
 {
     /** Popis obsahu dokladu pro model, sdílený popisy obou nástrojů. */
     public const string CONTENT = 'totals (základ, DPH, celkem), payable (k úhradě), outstanding (kolik zbývá po platbách a dobropisech; záporný je přeplatek), '
-        .'due_date (splatnost) a lines (položky s názvem, množstvím, jednotkou a jednotkovou cenou).';
+        .'due_date (splatnost) a lines (položky s názvem, množstvím, jednotkou, jednotkovou cenou a cenou celé položky).';
 
     /** Jak smí Bára obsah dokladu říct zákazníkovi, sdílené popisy obou nástrojů. */
-    public const string SAY_BY_CLAIM = 'Číslo slouží jen k rozpoznání dokladu. Částky ani splatnost dokladu zákazníkovi sám nepiš, řekni je jen tvrzením invoice: hodnoty doplní kód. '
+    public const string SAY_BY_CLAIM = 'Číslo slouží jen k rozpoznání dokladu. Částky, splatnost ani položky dokladu zákazníkovi sám nepiš: částku a splatnost řekni jen tvrzením invoice, '
+        .'položky jen tvrzením invoice_lines, hodnoty doplní kód. '
         .'Variabilní symbol ani číslo účtu sám neskládej ani neříkej.';
 
     /**
@@ -71,12 +73,31 @@ final class JobDocuments
             ...SpokenAmount::payableField($totals, $payment->currency),
             ...($balance['state'] === BillingState::None ? [] : ['outstanding' => SpokenAmount::of($balance['outstanding'], $payment->currency)]),
             'due_date' => (string) $payment->dueDate,
-            'lines' => array_map(fn (object $line) => [
+            'lines' => self::lines($document, $payment->currency),
+        ];
+    }
+
+    /**
+     * Položky vystaveného dokladu v pořadí, jediný převod pro výstup nástrojů i tvrzení `invoice_lines`: název, množství
+     * (desetinný řetězec sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní
+     * u plátce, takže položky dají dohromady částku dokladu). Částky ve tvaru k vyslovení, nic se nepočítá.
+     *
+     * @return list<array{name: string, quantity: string, unit: string, unit_price: string, total: string}>
+     */
+    public static function lines(Document $document, string $currency): array
+    {
+        $lines = DocumentLines::of($document);
+
+        return array_map(function (object $line, int $index) use ($document, $currency): array {
+            $total = data_get($document->totals, "lines.{$index}.total");
+
+            return [
                 'name' => $line->name,
                 'quantity' => $line->quantity,
                 'unit' => $line->unit,
-                'unit_price' => SpokenAmount::of($line->unit_price, $payment->currency),
-            ], DocumentLines::of($document)),
-        ];
+                'unit_price' => SpokenAmount::of($line->unit_price, $currency),
+                'total' => SpokenAmount::of(is_int($total) ? $total : throw new LogicException('Snímek součtů nemá částku položky dokladu.'), $currency),
+            ];
+        }, $lines, array_keys($lines));
     }
 }

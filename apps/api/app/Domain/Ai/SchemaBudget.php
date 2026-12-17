@@ -36,9 +36,10 @@ final readonly class SchemaBudget
      * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
      * zákaznického tahu (#104). 84 = režim customer s polem `channel` v `reply_customer` (#1593),
      * zákaznický tah s ním prošel živým voláním 12. 12. 2026 (PR #1949). 86 = navíc pole `waiting_reply_stands` (#1990),
-     * zákaznický tah s ním prošel živým voláním 16. 12. 2026 (PR #2041).
+     * zákaznický tah s ním prošel živým voláním 16. 12. 2026 (PR #2041). 87 = navíc druh tvrzení `invoice_lines` ve
+     * sdílené větvi (#635); živé volání zákaznického tahu je podmínkou sloučení PR #2099.
      */
-    public const int MAX_SCHEMA_SIZE = 86;
+    public const int MAX_SCHEMA_SIZE = 87;
 
     /** Klíčová slova mimo odhad velikosti ({@see SchemaCounts::UNESTIMATED}) strict schéma nemá. */
     public const int MAX_UNESTIMATED_KEYWORDS = 0;

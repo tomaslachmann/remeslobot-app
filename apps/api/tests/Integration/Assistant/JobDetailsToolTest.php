@@ -44,8 +44,8 @@ function jobDetailsInvoice(string $id, string $state, string $outstanding): arra
         'outstanding' => $outstanding,
         'due_date' => '2026-11-19',
         'lines' => [
-            ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč'],
-            ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+            ['name' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => '9 930 Kč', 'total' => '9 930 Kč'],
+            ['name' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'total' => '5 200 Kč'],
         ],
     ];
 }
@@ -173,7 +173,7 @@ it('dobropis nemá vlastní úhradu ani zbytek a faktura po stornu platby je zno
             jobDetailsInvoice($invoice, 'overdue', '14 480 Kč'),
             // Dobropis vlastní úhradu nemá: zbytek chybí, jeho nula by se četla jako „zaplaceno“.
             ['id' => $creditId, 'doc_type' => 'credit_note', 'number' => 'D2026000001', 'state' => 'none', 'totals' => ['base' => '-650 Kč', 'vat' => '0 Kč', 'total' => '-650 Kč'], 'payable' => '-650 Kč', 'due_date' => '2026-11-23', 'lines' => [
-                ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč'],
+                ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'total' => '-650 Kč'],
             ]],
         ]);
 });

@@ -28,6 +28,17 @@ final class InvoiceBilling
     }
 
     /**
+     * Vystavené faktury firmy, které mají vlastní úhradu: jediná definice té množiny pro druh `invoices` i přihrádku
+     * Peníze. Dobropis do ní nepatří, jeho částka sníží zbytek opravované faktury.
+     *
+     * @return Builder<Document>
+     */
+    public static function issued(): Builder
+    {
+        return Document::query()->where('state', Document::ISSUED)->where('doc_type', InvoiceType::NAME);
+    }
+
+    /**
      * Ke každému načtení faktur dopočítá jejich stavy a zbytky naráz.
      *
      * @param  Builder<Document>  $documents
@@ -54,7 +65,7 @@ final class InvoiceBilling
     public function onlyIn(Builder $documents, BillingState $state): void
     {
         /** @var list<Document> $all */
-        $all = array_values(Document::query()->where('state', Document::ISSUED)->where('doc_type', InvoiceType::NAME)->get()->all());
+        $all = array_values(self::issued()->get()->all());
         $balances = DocumentBilling::balances($all, Company::current()->today());
         $documents->whereKey(array_keys(array_filter($balances, fn (array $balance) => $balance['state'] === $state)));
     }

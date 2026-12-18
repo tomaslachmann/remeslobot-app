@@ -39,7 +39,7 @@ function customerRow(slots: VisitsSlots) {
 
 /**
  * Návštěva: den, zakázka s délkou z časů („Oprava prahu · 2,5 h“), druh a čas.
- * TODO(#293): částka a „zaplaceno“ u návštěvy (návrh 7f), až budou platby.
+ * TODO(#1526): částka a „zaplaceno“ u návštěvy (návrh 7f), až budou platby.
  */
 function visitRow(part: AppointmentPart) {
   const day = calendarDay(dateOf(part.start));

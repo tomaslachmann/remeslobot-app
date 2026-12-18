@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostTotals;
+use App\Domain\Costs\Text\CostText;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
@@ -252,8 +253,8 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
     /** „Cesta k Novákovi“, pod ním zakázka nebo režie, částka a doklad („Koupelna u Nováka, 2 000 Kč, bez dokladu“). */
     private function row(Cost $cost): RecordRow
     {
-        $amount = $cost->amountKnown() ? SpokenAmount::of((int) $cost->total, (string) $cost->currency) : 'částka k upřesnění';
-        $subtitle = [$cost->job->title ?? 'režie', $amount, ...($cost->file_id === null ? ['bez dokladu'] : [])];
+        $amount = CostText::amount($cost->total, $cost->currency) ?? 'částka k upřesnění';
+        $subtitle = [CostText::allocation($cost), $amount, ...($cost->file_id === null ? ['bez dokladu'] : [])];
 
         return new RecordRow(
             new RecordAddress(self::NAME, $cost->id),

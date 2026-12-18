@@ -11,7 +11,6 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\Payment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
@@ -88,7 +87,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        return $this->billing->attach(Document::query()->where('state', Document::ISSUED)->where('doc_type', InvoiceType::NAME));
+        return $this->billing->attach(InvoiceBilling::issued());
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage

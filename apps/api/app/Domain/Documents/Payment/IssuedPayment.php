@@ -50,27 +50,51 @@ final readonly class IssuedPayment
     /** @throws LogicException když doklad není vystavený nebo je jeho snímek poškozený */
     public static function of(Document $document): self
     {
-        $payable = $document->totals['payable'] ?? null;
-        if ($document->state !== Document::ISSUED || $document->number === null || $document->due_date === null || $document->payment_method === null || ! is_int($payable)) {
-            throw new LogicException('Platební údaje má jen vystavený doklad.');
-        }
-        $year = self::year($document);
-        $currency = DB::table('document_lines')->where('document_id', $document->id)->value('currency');
-        if ($year === null || ! is_string($currency)) {
-            throw new LogicException('Vystavený doklad nemá rok řady nebo položky.');
-        }
-        $type = app(DocumentTypes::class)->get($document->doc_type);
+        return self::ofAll([$document])[$document->id];
+    }
 
-        return new self(
-            PaymentMethod::from($document->payment_method),
-            $payable,
-            $currency,
-            LocalDate::fromString($document->due_date),
-            $type->documentNumber($year, $document->number),
-            $type->paymentReference($year, $document->number),
-            self::account($document->supplier_snapshot['bank_account'] ?? null),
-            $type->printsPaymentDetails(),
-        );
+    /**
+     * Platební údaje vystavených dokladů `$documents` naráz ({@see self::of()}): rok řad a měny položek dvěma dotazy
+     * místo dvou na každý doklad (přihrádka Peníze čte celé seznamy faktur).
+     *
+     * @param  list<Document>  $documents
+     * @return array<string, self> ID dokladu => platební údaje
+     *
+     * @throws LogicException když některý doklad není vystavený nebo je jeho snímek poškozený
+     */
+    public static function ofAll(array $documents): array
+    {
+        if ($documents === []) {
+            return [];
+        }
+        $years = DB::table('number_series')->whereIn('id', array_map(fn (Document $document) => $document->series_id, $documents))->pluck('year', 'id');
+        $currencies = DB::table('document_lines')->whereIn('document_id', array_map(fn (Document $document) => $document->id, $documents))->pluck('currency', 'document_id');
+        $types = app(DocumentTypes::class);
+        $all = [];
+        foreach ($documents as $document) {
+            $payable = $document->totals['payable'] ?? null;
+            if ($document->state !== Document::ISSUED || $document->number === null || $document->due_date === null || $document->payment_method === null || ! is_int($payable)) {
+                throw new LogicException('Platební údaje má jen vystavený doklad.');
+            }
+            $year = $years->get($document->series_id);
+            $currency = $currencies->get($document->id);
+            if (! is_numeric($year) || ! is_string($currency)) {
+                throw new LogicException('Vystavený doklad nemá rok řady nebo položky.');
+            }
+            $type = $types->get($document->doc_type);
+            $all[$document->id] = new self(
+                PaymentMethod::from($document->payment_method),
+                $payable,
+                $currency,
+                LocalDate::fromString($document->due_date),
+                $type->documentNumber((int) $year, $document->number),
+                $type->paymentReference((int) $year, $document->number),
+                self::account($document->supplier_snapshot['bank_account'] ?? null),
+                $type->printsPaymentDetails(),
+            );
+        }
+
+        return $all;
     }
 
     /**

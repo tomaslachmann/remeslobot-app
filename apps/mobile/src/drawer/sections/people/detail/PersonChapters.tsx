@@ -37,7 +37,7 @@ type Props = {
  * řádek pod nimi. Člověk bez zakázek kapitoly nemá.
  *
  * Hotová kapitola nese slovo stavu jako řádek přihrádky Zakázky (rozhodnutí zakladatele 10. 11.
- * 2026: „Teď slovo stavu“); shrnutí s cenou a „Zaplaceno“ z návrhu čeká na peníze (TODO(#293)).
+ * 2026: „Teď slovo stavu“); shrnutí s cenou a „Zaplaceno“ z návrhu čeká na peníze (TODO(#1526)).
  */
 export function PersonChapters({ companyId, person, year, onOpenJobRoom, OpenChapter }: Props) {
   const open = person.jobs.filter(({ state }) => state === 'open');

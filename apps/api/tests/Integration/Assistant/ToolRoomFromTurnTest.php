@@ -119,13 +119,15 @@ const TOOL_ARGUMENTS = [
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
-    'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
+    'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.document_id', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.list', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
     'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
+    // Jen režim řemeslníka (#299): zakázku ověří kód ve firmě tahu (RLS), záznam `entry_id` čte akce ve firmě tahu; zákazníka ani místnost neurčuje.
+    'notebook' => ['entry_id', 'from_quote', 'job_id', 'list', 'quantity', 'state', 'text', 'unit'],
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
     'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],

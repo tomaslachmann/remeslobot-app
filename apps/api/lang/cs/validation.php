@@ -308,5 +308,6 @@ return [
         'filters[due_to]' => 'filtr splatnosti do',
         'filters[subject]' => 'filtr předmětu',
         'filters[kind]' => 'filtr druhu',
+        'filters[list]' => 'filtr seznamu',
     ],
 ];

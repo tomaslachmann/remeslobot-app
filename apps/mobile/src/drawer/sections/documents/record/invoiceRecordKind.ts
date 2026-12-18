@@ -1,6 +1,10 @@
+import type { Href } from 'expo-router';
 import type { RowTrailing } from '@/ui/drawer/listRow/trailing/trailingKinds';
 import type { RecordKindModule } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
+
+/** Adresa detailu dokladu `documentId` firmy `companyId` v aplikaci; jen ID dokladu, žádné jméno ani částky. */
+export const documentHref = (companyId: string, documentId: string): Href => ({ pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: companyId, document: documentId } });
 
 /** Stav úhrady faktury ze serveru (`BillingState`); stav, který aplikace nezná, slovo vpravo nemá. */
 export const billingTrailing = (status: string | null): RowTrailing | undefined => {
@@ -18,6 +22,6 @@ export const billingTrailing = (status: string | null): RowTrailing | undefined 
  */
 export const invoiceRecordKind: RecordKindModule = {
   kind: 'invoices',
-  detailHref: (companyId, { address }) => ({ pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: companyId, document: recordId(address) } }),
+  detailHref: (companyId, { address }) => documentHref(companyId, recordId(address)),
   trailing: ({ status }) => billingTrailing(status),
 };

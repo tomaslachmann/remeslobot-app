@@ -44,4 +44,6 @@ export type DrawerSectionModule = {
   readonly Content?: ComponentType<DrawerSectionContentProps>;
   /** Údaj na dlaždici v celém šuplíku z počtu, který k přihrádce poslal server („3 rozdělané“). Bez něj má dlaždice jen název. */
   readonly tileCount?: (count: number) => string;
+  /** Tečka v rohu dlaždice z téhož počtu („něco čeká“, třeba neuhrazená faktura); bez ní dlaždice tečku nemá. */
+  readonly tileAttention?: (count: number) => boolean;
 };

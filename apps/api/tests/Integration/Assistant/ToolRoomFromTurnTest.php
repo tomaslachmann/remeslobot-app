@@ -170,6 +170,8 @@ const TOOL_ARGUMENTS = [
     'propose_trade_and_region' => ['region', 'trade'],
     // Jen režim řemeslníka (#1646): tykání, nebo vykání; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_tradesman_address' => ['address'],
+    // Jen režim řemeslníka (#1651): oslovení v rozhovoru; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_tradesman_salutation' => ['salutation'],
     // Jen režim řemeslníka (#1644): dny a časy pracovní doby; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_working_hours' => ['days', 'days.day', 'days.ranges', 'days.ranges.from', 'days.ranges.to', 'scope'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.

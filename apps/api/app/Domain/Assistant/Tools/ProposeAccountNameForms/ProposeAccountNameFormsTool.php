@@ -38,9 +38,10 @@ final readonly class ProposeAccountNameFormsTool implements TurnTool
     private const array REPLACING = [];
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Navrhne, jak o řemeslníkovi mluvíš a jak ho skloňuješ, když to řekl („říkej o mně Petr, ne pan Hájek“, „jsem Pepa“). '
+    private const string DESCRIPTION = 'Navrhne, jak o řemeslníkovi píšeš zákazníkům a jak se jeho jméno skloňuje („zákazníkům o mně piš pan Hájek“, „skloňuješ mě špatně: Hájka, Hájkovi“). '
+        .'Nepoužívej to na „říkej mi Pepo“, to je oslovení v rozhovoru (propose_tradesman_salutation). '
         .'Platí jen pro jeho vlastní jméno, ne pro zákazníky, jejich jména zapisuj přes name_person, a o jiném členovi firmy se tady nic nemění. '
-        .'Krátké jméno, iniciálu a pády vyplň sám z toho, co řekl, a nedomýšlej si, co neřekl; když z jeho slov není jasné, jak se mu říká, zeptej se. '
+        .'Krátké jméno je to, co řemeslník řekl, i když je to křestní jméno; pravidlo o příjmení u pole short_name pro tento nástroj neplatí. Iniciálu a pády vyplň sám z toho, co řekl, a nedomýšlej si, co neřekl; když z jeho slov není jasné, jak se o něm má psát, zeptej se. '
         .'Změní se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
 
     public function __construct(private CommandCards $cards, private CorrectAccountNameFormsCommand $command) {}

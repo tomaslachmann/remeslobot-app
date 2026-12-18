@@ -11,6 +11,7 @@ use App\Domain\Company\Persona\TradesmanAddress;
  * vlastní pracovní doba člena (`null`, dokud ji nemá) a jeho výchozí místo (`null`, dokud ho neřekl).
  * Firma bez pracovní doby má prázdný týden, ne chybu.
  * Oslovení člena (`memberships.address_form`, #1646) je tykání, dokud neřekl jinak.
+ * Oslovení v rozhovoru (`memberships.salutation`, #1651) je `null`, dokud ho neřekl.
  */
 final readonly class MemberSettingsSnapshot
 {
@@ -22,6 +23,7 @@ final readonly class MemberSettingsSnapshot
         public ?WorkingWeek $memberWeek,
         public ?HomeBase $homeBase,
         public TradesmanAddress $address,
+        public ?string $salutation = null,
     ) {}
 
     /** Týden, podle kterého se členovi nabízí čas: jeho vlastní nahrazuje firemní. */

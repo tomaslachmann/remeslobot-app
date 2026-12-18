@@ -47,7 +47,7 @@ final class WithdrawalReasons extends NamedRegistry
     {
         $reason = $this->reasonOf($predecessor);
 
-        return $reason instanceof ReplacementReason ? ['reason' => $reason->name(), ...$reason->replacement($predecessor, $predecessor->withdrawal['facts'] ?? [])] : [];
+        return $reason instanceof ReplacementReason ? ['reason' => $reason->name(), ...$reason->replacement($predecessor)] : [];
     }
 
     private function reasonOf(Proposal $card): ?WithdrawalReason

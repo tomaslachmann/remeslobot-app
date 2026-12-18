@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
@@ -43,7 +44,7 @@ use Tests\Support\Quotes;
  * |---|---|
  * | úprava položek na kartě | v jeho rozhovoru výsledek staré karty před odkazem na novou (v pořadí, jak se to stalo) |
  * | schválení nové karty, další tah | vstup tahu: výsledek nové karty s `replaces` (stará karta, její znění, `card_edit`, `by: tradesman`); historie: stará karta s `edited_on_card.by` |
- * | kontrola odpovědi v tom tahu | `tradesman_said` nese `replaces` se zněním staré karty: srovnání se starou částkou má oporu |
+ * | kontrola odpovědi v tom tahu | znění staré karty dostane zvlášť (`replaced_cards`), ne ve slovech řemeslníka (`tradesman_said`), a pokyn říká, že je to, co platilo dřív (review #2125 S1) |
  */
 
 uses(CleanDatabase::class);
@@ -86,7 +87,7 @@ function replacementFactCheckSubject(Prompt $check): array
     return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 32, JSON_THROW_ON_ERROR);
 }
 
-it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontrola vědí, kdo ji upravil a co nahradila', function () {
+it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontrola vědí, kdo ji upravil a co nahradila', function (string $answer) {
     // „Pošli to“: karta nad nabídkou z tahu; výsledek nástroje pak tah po schválení dostane v paměti a kontrola běží.
     TradesmanTurns::ask($this->scene, 'Pošli to Novákovi.', [Reply::withToolCall(SendQuoteTool::NAME, ['quote_id' => $this->quote], id: 'call_send'), Reply::withText('Máš to ke schválení.')]);
     Turns::drainEvents();
@@ -109,7 +110,7 @@ it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontr
     Proposals::answer($this->company, $this->scene->workerId, $new->id, ['decision' => 'approve'], new DeviceSignature($new->payload_hash, Quotes::SIGNED));
     Turns::drainEvents();
     $this->travel(2)->minutes();
-    $model = FakeModel::swap([Reply::withText('Nabídka na 7 600 Kč odešla.'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([Reply::withText($answer), ReplyTurns::checkPasses()]);
     TradesmanTurns::run($this->scene);
 
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== ConversationAnswerCheck::NAME))[0];
@@ -125,6 +126,17 @@ it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontr
         ->and($replaces['text'] ?? '')->toContain('7 000 Kč')
         ->and($inputs[0]['outcome']['result'] ?? null)->toBe('approved')
         ->and($edited)->toBe([['new_card_id' => $new->id, 'by' => 'tradesman']])
-        ->and($checks)->toHaveCount(1)
-        ->and(replacementFactCheckSubject($checks[0])['tradesman_said'][0]['outcome']['replaces'] ?? null)->toBe($replaces);
-});
+        ->and($checks)->toHaveCount(1);
+
+    // Kontrola má starou částku jen jako znění nahrazené karty: opírá „dřív bylo 7 000 Kč“, ne „7 000 Kč platí teď“.
+    $subject = replacementFactCheckSubject($checks[0]);
+    expect($subject['text'])->toBe($answer)
+        ->and($subject['replaced_cards'] ?? null)->toBe([$replaces])
+        ->and($subject['tradesman_said'][0]['outcome'] ?? [])->not->toHaveKey('replaces')
+        ->and($subject['tradesman_said'][0]['outcome']['result'] ?? null)->toBe('approved')
+        ->and(json_encode($subject['tradesman_said'], JSON_UNESCAPED_UNICODE))->not->toContain('7 000 Kč')
+        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $checks[0]->stablePrefix)))->toContain('Znění nahrazené karty v replaced_cards je to, co platilo dřív: částka z něj má oporu, když ji text uvádí jako dřívější');
+})->with([
+    'stará částka vydávaná za platnou' => ['Nabídka na 7 000 Kč odešla.'],
+    'srovnání dřív a teď' => ['Dřív to bylo 7 000 Kč, teď 7 600 Kč a odešla.'],
+]);

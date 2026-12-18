@@ -13,10 +13,9 @@ use App\Domain\Proposals\Proposal;
 interface ReplacementReason extends WithdrawalReason
 {
     /**
-     * Kdo předchůdce `$predecessor` změnil (`by`) a další fakta druhu pro nástupce, z uložených faktů `$facts`.
+     * Kdo předchůdce `$predecessor` změnil (`by`, z jeho uloženého stažení) a další fakta druhu pro nástupce.
      *
-     * @param  array<string, mixed>  $facts
      * @return array<string, mixed>
      */
-    public function replacement(Proposal $predecessor, array $facts): array;
+    public function replacement(Proposal $predecessor): array;
 }

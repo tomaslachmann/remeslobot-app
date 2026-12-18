@@ -19,10 +19,7 @@ final readonly class CardEditWithdrawal implements ReplacementReason
 {
     public const string NAME = 'card_edit';
 
-    /**
-     * Kdo kartu upravil: řemeslník, za kterého se stáhla (`withdrawal.for`), a do jehož rozhovoru výsledek jde. Bára ho
-     * zná z pokynu režimu.
-     */
+    /** Kartu upravil řemeslník (uživatel firmy, za kterého ji parťák stáhl); Bára to zná z pokynu režimu. */
     public const string BY = 'tradesman';
 
     public function name(): string
@@ -44,11 +41,20 @@ final readonly class CardEditWithdrawal implements ReplacementReason
 
     public function facts(Proposal $card, array $facts): array
     {
-        return ['edited_on_card' => ['new_card_id' => $card->successorId(), 'by' => self::BY, ...$facts]];
+        return ['edited_on_card' => ['new_card_id' => $card->successorId(), ...$this->replacement($card), ...$facts]];
     }
 
-    public function replacement(Proposal $predecessor, array $facts): array
+    public function replacement(Proposal $predecessor): array
     {
-        return ['by' => self::BY];
+        return array_filter(['by' => self::by($predecessor)]);
+    }
+
+    /**
+     * Kdo kartu `$card` upravil, z uloženého stažení: uživatel firmy, za kterého ji parťák stáhl (`withdrawal.for`), je
+     * řemeslník (role se nerozlišují, každý uživatel firmy je vlastník). Bez něj `by` chybí, ať fakt nelže.
+     */
+    private static function by(Proposal $card): ?string
+    {
+        return ($card->withdrawal['for'] ?? '') === '' ? null : self::BY;
     }
 }

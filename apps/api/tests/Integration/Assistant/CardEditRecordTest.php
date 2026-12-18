@@ -1,18 +1,25 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\RevisedCard;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Foundation\Testing\Wormhole;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -35,7 +42,11 @@ use Tests\Support\Proposals\AcceptSignatures;
  * |---|---|
  * | přepsaná cena | v jeho rozhovoru výsledek staré karty od systému bez tahu; další tah ho má v historii: stažená, `edited_on_card` s novou kartou a kdo ji upravil (`by`) |
  * | koncept teď vystavit nejde (převodem bez účtu) | záznam bez nové karty, `edited_on_card` nese, kdo ji upravil a co brání (`blockers`) |
- * | schválení nové karty (#1717) | další tah má u výsledku nové karty `replaces`: starou kartu, její znění, `card_edit` a `by` |
+ * | schválení nové karty (#1717) | další tah má u výsledku nové karty `replaces`: starou kartu, `card_edit` a `by`; znění staré karty jen jednou, u jejího výsledku |
+ * | dvě úpravy po sobě (A → B → C), schválení C | C nese jen přímého předchůdce B, B nese A a `edited_on_card` s C; každé znění v historii jednou |
+ * | odmítnutí nové karty větou v rozhovoru | vstup tahu (výsledek od systému) nese `replaces` se zněním staré karty a `answered_via: conversation` |
+ * | Bára nahradí svou otázku (`SupersedeProposal`) | nástupce nese jen `card_id` a `text`, bez `reason` a `by` |
+ * | stažení bez důvodu (zrušení člověkem) | žádný záznam při stažení ani po vyřízení, jako dřív (díl A3) |
  * | zastaralá verze (konflikt) | žádný záznam, karta čeká dál bez důvodu stažení |
  * | opakování se stejným klíčem | jeden záznam |
  *
@@ -129,9 +140,98 @@ it('schválení nové karty: další tah dostane, co nová karta nahradila, kdo 
     $history = TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'];
     $replaces = array_values(array_filter(array_map(fn (array $brief) => $brief['outcome']['replaces'] ?? null, $history)));
 
+    // Znění staré karty nese v historii jen její výsledek; nástupce na ni odkazuje `card_id` (review #2125 L2).
     expect($oldText)->not->toBeNull()
-        ->and($replaces)->toBe([['card_id' => $old, 'text' => $oldText, 'reason' => 'card_edit', 'by' => 'tradesman']]);
+        ->and($replaces)->toBe([['card_id' => $old, 'reason' => 'card_edit', 'by' => 'tradesman']])
+        ->and(cardEditTexts($history, (string) $oldText))->toBe(1)
+        ->and(cardEditBrief($history, $old)['outcome']['text'] ?? null)->toBe($oldText);
 });
+
+it('dvě úpravy po sobě: nová karta nese jen přímého předchůdce a každé znění je v historii jednou (#1717)', function () {
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    app()->forgetInstance(DeferredCommands::class);
+    $first = ($this->card)();
+    $second = (string) cardEditRevise($this, $first)->proposalId;
+    $third = (string) cardEditRevise($this, $second, 160000)->proposalId;
+    $texts = CompanyContext::run($this->company->id, fn () => array_map(fn (string $card) => (string) app(ProposalWording::class)->of(Proposals::load($this->company, $card)), [$first, $second]));
+
+    $signed = new DeviceSignature(Proposals::load($this->company, $third)->payload_hash, 'valid');
+    expect(Proposals::answer($this->company, $this->scene->workerId, $third, ['decision' => 'approve'], $signed)->ok())->toBeTrue();
+    Turns::drainEvents();
+    $model = TradesmanTurns::ask($this->scene, 'Odešla ta faktura?', [Reply::withText('Odešla.')]);
+    $history = TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'];
+
+    expect(Proposals::load($this->company, $third)->supersedes_id)->toBe($second)
+        ->and(cardEditBrief($history, $third)['outcome']['replaces'] ?? null)->toBe(['card_id' => $second, 'reason' => 'card_edit', 'by' => 'tradesman'])
+        ->and(cardEditBrief($history, $second)['outcome']['replaces'] ?? null)->toBe(['card_id' => $first, 'reason' => 'card_edit', 'by' => 'tradesman'])
+        ->and(cardEditBrief($history, $second)['outcome']['edited_on_card'] ?? null)->toBe(['new_card_id' => $third, 'by' => 'tradesman'])
+        ->and(array_map(fn (string $text) => cardEditTexts($history, $text), $texts))->toBe([1, 1]);
+});
+
+it('odmítnutí nové karty větou: vstup tahu nese, co nová karta nahradila (#1717)', function () {
+    $old = ($this->card)();
+    $new = (string) cardEditRevise($this, $old)->proposalId;
+    $oldText = CompanyContext::run($this->company->id, fn () => app(ProposalWording::class)->of(Proposals::load($this->company, $old)));
+
+    $said = 'Tu fakturu zatím neposílej.';
+    $answered = app(Actions::class)->run(Actor::assistantFor($this->company->id, $this->scene->workerId), new AnswerCardBySentence($new, ['decision' => 'decline'], $said, $said, awaitedInTurn: true), (string) Str::uuid7());
+    expect($answered->ok())->toBeTrue();
+    Turns::drainEvents();
+    $model = FakeModel::swap([Reply::withText('Dobře, neposílám.')]);
+    TradesmanTurns::run($this->scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+    $outcomes = array_values(array_filter(array_map(fn (array $input) => $input['outcome'] ?? null, $inputs)));
+
+    expect($outcomes)->toHaveCount(1)
+        ->and([$outcomes[0]['result'] ?? null, $outcomes[0]['answered_via'] ?? null])->toBe(['declined', 'conversation'])
+        ->and($outcomes[0]['replaces'] ?? null)->toBe(['card_id' => $old, 'text' => $oldText, 'reason' => 'card_edit', 'by' => 'tradesman']);
+});
+
+it('Bára nahradí svou otázku: nástupce nese předchůdce a jeho znění, bez důvodu a aktéra (#1717)', function () {
+    $prior = Proposals::supersededByAssistant($this->company, $this->room);
+    $successor = CompanyContext::run($this->company->id, fn () => (string) Proposal::query()->where('supersedes_id', $prior)->value('id'));
+    expect(Proposals::answer($this->company, $this->scene->workerId, $successor, ['option' => 'zítra'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    $outcome = CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$successor => Proposals::load($this->company, $successor)])[$successor] ?? []);
+    $priorText = CompanyContext::run($this->company->id, fn () => app(ProposalWording::class)->of(Proposals::load($this->company, $prior)));
+
+    expect($priorText)->not->toBeNull()
+        ->and($outcome['replaces'] ?? null)->toBe(['card_id' => $prior, 'text' => $priorText]);
+});
+
+it('stažení bez důvodu: záznam v rozhovoru nevznikne při stažení ani po vyřízení, jako dřív', function () {
+    Proposals::registerTestModules();
+    $card = Proposals::approval($this->company, $this->room);
+    app(EventConsumers::class)->run();
+    $before = TradesmanTurns::entries($this->scene);
+    (new Wormhole(25))->hours();
+    Proposals::followUp();
+    $cancelled = app(DomainProposals::class)->confirmCancel(Actor::tradesman($this->company->id, $this->scene->workerId), $card, (string) Str::uuid7());
+    expect($cancelled->ok())->toBeTrue();
+
+    // První běh zpracuje stažení, vyřízení exekutorem doběhne až ve druhém.
+    app(EventConsumers::class)->run();
+    $afterWithdrawal = TradesmanTurns::entries($this->scene);
+    app(EventConsumers::class)->run();
+
+    expect(Proposals::load($this->company, $card)->withdrawal)->toBeNull()
+        ->and(Proposals::load($this->company, $card)->outcome)->not->toBeNull()
+        ->and($afterWithdrawal)->toBe($before)
+        ->and(TradesmanTurns::entries($this->scene))->toBe($before);
+});
+
+/** Záznam historie, který nese výsledek karty `$card`. */
+function cardEditBrief(array $history, string $card): array
+{
+    return array_values(array_filter($history, fn (array $brief) => ($brief['proposal_id'] ?? null) === $card && isset($brief['outcome'])))[0] ?? [];
+}
+
+/** Kolikrát historie nese znění `$text` (výsledek karty i `replaces`). */
+function cardEditTexts(array $history, string $text): int
+{
+    return substr_count(json_encode($history, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), json_encode($text, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
 
 it('koncept teď vystavit nejde: záznam bez nové karty řekne, co brání', function () {
     $old = ($this->card)(PaymentMethod::Cashless);

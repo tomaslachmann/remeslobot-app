@@ -15,12 +15,15 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalCall;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\ComposedText;
 use App\Domain\Proposals\Withdrawals\PriceBasis\PriceBasisWithdrawal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -108,7 +111,8 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
      * by řemeslník podepsal větu, která už neplatí. Stahuje za toho, kdo základ schválil, s důvodem
      * ({@see PriceBasisWithdrawal}): Bára to uvidí v jeho rozhovoru a kartu založí znovu s novým základem (review #2113
      * S1). Karta, kterou mezitím vyřídil, zůstane, jak je; souběh s kartou, která vzniká právě teď, hlídá zámek firmy ve
-     * {@see ConfirmPriceListItemCommand::spokenVat()}.
+     * {@see ConfirmPriceListItemCommand::spokenVat()}. Karta, jejíž věta s novým základem platí dál (vznikla až po změně),
+     * zůstane čekat (review #2113 L-A).
      */
     private function withdrawSpokenWithOldBasis(ApprovedCommand $command): void
     {
@@ -117,11 +121,30 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
             $stale = Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
                 ->whereIn('payload->command->type', self::SPOKEN_WITH_BASIS)->orderBy('created_at')->get();
             foreach ($stale as $card) {
+                if (! self::saysOldBasis($card)) {
+                    continue;
+                }
                 $item = data_get($card->payload, 'command.input.item_id');
                 $name = is_string($item) && Str::isUuid($item) ? PriceListItem::query()->whereKey($item)->value('name') : null;
                 $reason = PriceBasisWithdrawal::of(is_string($name) ? $name : null, $prices);
                 $this->actions->run(Actor::assistantFor($command->companyId, $command->approvedBy), new WithdrawProposal($card->id, withdrawal: $reason), "{$command->idempotencyKey}:stale:{$card->id}");
             }
         });
+    }
+
+    /**
+     * Text karty už neodpovídá tomu, co by její příkaz složil s novým základem (stejné pravidlo jako schválení). Kartu,
+     * jejíž obsah nejde přečíst, stáhne taky, jako před L-A.
+     */
+    private static function saysOldBasis(Proposal $card): bool
+    {
+        try {
+            $call = ApprovalCall::of($card->payload);
+        } catch (Rejection) {
+            return true;
+        }
+        $text = data_get($card->payload, 'text');
+
+        return ComposedText::differs(is_string($text) ? $text : null, app(DeferredCommands::class)->get($call->name), $call->input);
     }
 }

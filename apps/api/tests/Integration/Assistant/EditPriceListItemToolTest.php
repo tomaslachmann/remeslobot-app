@@ -3,10 +3,14 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\EditPriceListItem\PriceBasisCard;
+use App\Domain\Company\Actions\SetPriceBasis;
+use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\Actions\RetirePriceListItem;
@@ -29,6 +33,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -66,7 +71,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | vyřazená, neznámá nebo cizí položka (i nepotvrzená cizí) | dostane proč | nic, cizí položka beze změny |
  * | plátce: „ceny mám s DPH“ (#526) | karta „Brát ceny v ceníku jako ceny s DPH? …“ s Face ID a věta, ať řekne, že čísla zůstanou; po souhlasu základ s DPH a čekající „Uložit do ceníku …“ se starým „bez DPH“ se stáhne | čísla beze změny |
  * | souhlas se základem, čekají „Uložit do ceníku“, „Změnit v ceníku“ (název), změna ceny a karta jiné firmy (review #2113 S1, L3) | první dvě stažené s důvodem `price_basis_changed` (položka, „s DPH“) za řemeslníka; karta ceny (věta základ neříká) a karta jiné firmy čekají dál | beze změny |
- * | první položka → „s DPH“ → souhlas (review #2113 S1) | karta položky stažená s důvodem `price_basis_changed`, Bára ho má v dalším tahu a novou kartu založí „… včetně DPH 21 %?“; po souhlasu položka potvrzená | čísla beze změny |
+ * | první položka → „s DPH“ → souhlas ťuknutím i větou s Face ID (review #2113 S1, L-B) | karta položky stažená s důvodem `price_basis_changed`; souhlas spustí tah sám, Bára v něm důvod má a novou kartu založí „… včetně DPH 21 %?“; po souhlasu položka potvrzená | čísla beze změny |
+ * | po změně základu čeká karta s větou, která s novým základem platí (souběh, review #2113 L-A) | zůstane čekat; stáhne se jen karta se starou větou | beze změny |
  * | čeká karta základu, pak týž základ / základ, který už platí | stejná čekající karta / čekající se stáhne | beze změny |
  * | neplátce, základ beze změny, základ spolu s položkou nebo její změnou | dostane proč, karta nevznikne | beze změny |
  * | zákaznický rozhovor | nástroj nemá (ToolCatalogTest) | nic |
@@ -364,7 +370,7 @@ describe('základ cen (#526)', function () {
             ->and(array_column(($this->cards)(ConfirmPriceListItemCommand::NAME), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value]);
     });
 
-    it('první položka, „s DPH“ a souhlas: Bára dostane důvod stažení a kartu položky založí znovu už s cenou včetně DPH', function () {
+    it('první položka, „s DPH“ a souhlas ťuknutím i větou: souhlas spustí tah, Bára dostane důvod stažení a kartu položky založí znovu s cenou včetně DPH', function (bool $bySentence) {
         $add = function (string $said): array {
             $call = ['name' => 'Lišty', 'unit' => 'metre', 'unit_price' => 40, 'vat_code' => null];
             $model = TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall(AddPriceListItemTool::NAME, $call, id: 'call_add'), Reply::withText('Hotovo.')]);
@@ -374,21 +380,29 @@ describe('základ cen (#526)', function () {
         };
         [$first] = $add('Dej do ceníku lišty 40 za metr.');
         ($this->basis)('gross');
-        ($this->approve)(($this->cards)(SetPriceBasisCommand::NAME)[0]);
+        [$basisCard] = ($this->cards)(SetPriceBasisCommand::NAME);
+        if ($bySentence) {
+            // Věta u karty s podpisem jen požádá o Face ID; souhlas pak přijde z telefonu stejně jako ťuknutí.
+            SentenceAnswers::turn($this, $this->scene, 'Jo, beru je s DPH.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $basisCard['id'], 'said' => 'Jo, beru je s DPH', 'answer' => ['decision' => 'approve']], id: 'call_answer'));
+        }
+        ($this->approve)($basisCard);
+        // Výsledek karty základu spustí tah bez další zprávy řemeslníka; stažení karty položky je v rozhovoru vedle.
+        $outcomes = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === ProposalOutcomeKind::NAME));
 
-        // Výsledek stažené karty má Bára v rozhovoru v dalším tahu.
+        // Důvod stažení má Bára v systému tahu; tady ho ukazuje tah její další zprávy.
         [, $system] = $add('Tak ty lišty.');
         $cards = ($this->cards)(ConfirmPriceListItemCommand::NAME);
         ($this->approve)($cards[1]);
 
         expect($first)->toContain(sprintf(AddPriceListItemTool::FIRST_ITEM, 'bez DPH'))
+            ->and(array_column($outcomes, 1))->toEqualCanonicalizing([[SystemInput::STARTS_TURN => true], []])
             ->and($system)->toContain('"'.PriceBasisWithdrawal::NAME.'": {')->toContain('"item": "Lišty",')->toContain('"prices": "s DPH"')
             ->and(array_map(fn (array $card) => [$card['payload']['text'], $card['outcome']], $cards))->toBe([
                 ['Uložit do ceníku „Lišty“ za 40 Kč/m bez DPH, DPH 21 %?', SettlementOutcome::Withdrawn->value],
                 ['Uložit do ceníku „Lišty“ za 40 Kč/m včetně DPH 21 %?', null],
             ])
             ->and(($this->items)())->toBe([['Lišty', 'metre', 4000, 'standard', PriceListItemState::Confirmed]]);
-    });
+    })->with(['ťuknutím' => [false], 'větou a Face ID' => [true]]);
 
     it('po souhlasu stáhne s důvodem karty, jejichž věta říká starý základ; kartu ceny a karty jiné firmy nechá', function () {
         $other = Companies::create('Novák střechy');
@@ -410,6 +424,22 @@ describe('základ cen (#526)', function () {
             ->and($state($this->scene->company, $rename))->toEqual([ProposalStatus::Withdrawn, $because('Pokládka vinylu')])
             ->and($state($this->scene->company, $price))->toEqual([ProposalStatus::Pending, null])
             ->and($state($other, $foreign))->toEqual([ProposalStatus::Pending, null]);
+    });
+
+    it('po souhlasu nestáhne kartu, jejíž věta s novým základem platí (review #2113 L-A)', function () {
+        $card = fn (string $name): string => Proposals::approval($this->scene->company, Proposals::room($this->scene->company), PriceList::confirmCommand(($this->unconfirmed)($name)), requiresSignature: true, text: null);
+        $net = $card('Lišty');
+        $gross = SetPriceBasis::direct('gross', Companies::find($this->scene->company->id)->version);
+        PriceList::run($this->scene->company, $gross, $this->key->sign($gross->signedMessage($this->actor)), $this->actor);
+        $withVat = $card('Kotvení');
+
+        ($this->basis)('net', said: 'Ne, ceny mám bez DPH.');
+        ($this->approve)(($this->cards)(SetPriceBasisCommand::NAME)[0]);
+        $state = fn (string $id): array => [Proposals::load($this->scene->company, $id)->payload['text'], Proposals::load($this->scene->company, $id)->status];
+
+        expect(($this->companyBasis)())->toBe('net')
+            ->and($state($net))->toBe(['Uložit do ceníku „Lišty“ za 40 Kč/m bez DPH, DPH 21 %?', ProposalStatus::Pending])
+            ->and($state($withVat))->toBe(['Uložit do ceníku „Kotvení“ za 40 Kč/m včetně DPH 21 %?', ProposalStatus::Withdrawn]);
     });
 
     it('týž základ znovu nic nového nezaloží; základ, který už platí, čekající kartu stáhne', function () {

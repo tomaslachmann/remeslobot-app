@@ -31,7 +31,8 @@ final readonly class PriceBasisCard
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string MEANING = 'Po souhlasu zůstanou čísla v ceníku stejná, změní se jen jejich význam: budou to ceny %s. '
-        .'Rozpracované koncepty nabídek a faktur se při další úpravě nebo vystavení spočítají podle nového základu; odeslané nabídky a vystavené doklady zůstanou, jak jsou. Řekni to řemeslníkovi. '
+        .'Koncepty faktur se spočítají podle nového základu hned, koncepty nabídek až při další úpravě; koncept nabídky odeslaný beze změny půjde s částkou, jakou má teď. '
+        .'Než rozpracovaný koncept pošleš, ověř si částku s řemeslníkem. Odeslané nabídky a vystavené doklady zůstanou, jak jsou. Řekni to řemeslníkovi. '
         .'Položky, které čekají na uložení do ceníku, po jeho souhlasu navrhni uložit znovu, už s novým základem.';
 
     /** TODO(#746): změna textu pro model bez evalu. */

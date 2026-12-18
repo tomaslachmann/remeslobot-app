@@ -36,7 +36,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | Situace | Bára | Ceník |
  * |---|---|---|
  * | „Dej do ceníku kotvení lišt 40 za metr“ (plátce i neplátce, i s povolenou oblastí) | karta „Uložit do ceníku?“ s výchozí sazbou a podpisem | nepotvrzená položka `conversation`, sazba výchozí |
- * | první položka ceníku plátce (#526) | k výsledku věta, ať se zeptá, jestli ceny uvádí s DPH, nebo bez; u další položky a u neplátce ne | – |
+ * | první položka ceníku plátce (#526) | k výsledku věta, ať se zeptá, jestli ceny uvádí s DPH, nebo bez; u další položky, u neplátce ani vedle jediné vyřazené položky ne | – |
  * | základ cen s DPH | karta „… za 40 Kč/m včetně DPH 21 %?“ | – |
  * | „montáž 550 na hodinu“ (jiná jednotka z výčtu) | karta „… za 550 Kč/h …“ | nepotvrzená položka v hodinách |
  * | řemeslník kartu schválí s podpisem | – | položka potvrzená |
@@ -82,6 +82,17 @@ it('u první položky plátce dostane Bára, ať se zeptá na základ cen; u dal
 
     expect($first)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 21 %?', suffix: $this->first), false])
         ->and($second)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?'), false]);
+});
+
+it('vedle jediné vyřazené položky to první položka není: věta o základu nepřijde', function () {
+    PriceList::acceptSignatures();
+    $actor = $this->scene->tradesman();
+    $old = CompanyActions::string(PriceList::add($this->scene->company, 'Stará lišta', 'metre', 3000, 'standard', actor: $actor)->data['item_id'] ?? null, 'Položka nevznikla.');
+    PriceList::confirm($this->scene->company, $old, actor: $actor);
+    PriceList::retire($this->scene->company, $old, actor: $actor);
+
+    expect(($this->add)([]))->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 21 %?'), false])
+        ->and(array_map(fn (PriceListItem $item) => $item->state, PriceList::all($this->scene->company->id)))->toBe([PriceListItemState::Retired, PriceListItemState::Unconfirmed]);
 });
 
 it('s cenami s DPH říká karta „včetně DPH“ a věta u první položky základ s DPH', function () {

@@ -20,7 +20,7 @@ use Tests\Support\People;
  * Otevřené záznamy Zápisníku ve složce (#1587, story #70 UC-4): po seznamech, jak je řemeslník pojmenoval (volné seznamy,
  * žádné pevné druhy), jen fakta; kdy věc připomenout, posuzuje Bára, kód žádné pravidlo nemá.
  *
- * | Situace | Ve složce (`open_items.notebook`) |
+ * | Situace | Ve složce (`open_items.notebook_entries`) |
  * |---|---|
  * | otevřené záznamy ve dvou seznamech | řádek na seznam: jméno, počet otevřených, záznamy od nejstaršího se `written_at` |
  * | hotový nebo zrušený záznam | není; vrácený do open je zpět |

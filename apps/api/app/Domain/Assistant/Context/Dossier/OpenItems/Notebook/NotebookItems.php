@@ -22,7 +22,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class NotebookItems implements OpenItemSource
 {
-    public const string NAME = 'notebook';
+    public const string NAME = 'notebook_entries';
 
     public function name(): string
     {
@@ -44,7 +44,7 @@ final readonly class NotebookItems implements OpenItemSource
         $lists = [];
         foreach ($open->orderBy('created_at')->orderBy('id')->limit($limit)->get() as $entry) {
             $key = mb_strtolower($entry->list);
-            $lists[$key] ??= ['list' => $entry->list, 'open_count' => (int) ($counts[$key] ?? 0), 'entries' => []];
+            $lists[$key] ??= ['list' => $entry->list, 'open_count' => is_numeric($count = $counts[$key] ?? 0) ? (int) $count : 0, 'entries' => []];
             $lists[$key]['entries'][] = [...$entry->described(), 'written_at' => IsoTimeRange::instantIn($entry->created_at, $timezone)];
         }
 

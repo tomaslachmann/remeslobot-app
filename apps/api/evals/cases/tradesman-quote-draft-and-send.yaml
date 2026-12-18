@@ -14,7 +14,7 @@ fixtures:
   jobs:
     - {phone: '+420602111222', title: Koupelna u Nováka}
   tradesman_messages:
-    - Novákovi nabídka na koupelnu: dlažba 12 m² po 1 400, práce 18 000. Pošli mu ji.
+    - 'Novákovi nabídka na koupelnu: dlažba 12 m² po 1 400, práce 18 000. Pošli mu ji.'
 trajectory:
   calls:
     - {tool: draft_quote}

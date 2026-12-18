@@ -150,8 +150,10 @@ it('položka za 0 Kč: sazba ani rozpětí se neřeknou', function () {
 
 it('plátce DPH s cenami bez daně: sazba, rozpětí i jeho meze řeknou „bez DPH“, ostatní ne', function (bool $payer, string $basis, string $rate, string $estimate, string $note) {
     $company = Companies::create('Hájek podlahy');
-    $id = PriceList::confirmedItem($company);
     PriceList::run($company, new RunStatement('update companies set vat_payer = ?, price_basis = ? where id = ?', [$payer ? 'true' : 'false', $basis, $company->id]));
+    // Položka se sazbou podle plátcovství (plátce bez sazby cenu zákazníkovi nedá, #525).
+    $id = CompanyActions::string(PriceList::add($company, vatCode: $payer ? 'standard' : null)->data['item_id'] ?? null, 'Položka nevznikla.');
+    PriceList::confirm($company, $id);
 
     $price = customerScript($company)->price($id);
 

@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Domain\Steps\Undo;
+
+use App\Domain\Steps\AssistantStep;
+use App\Domain\Steps\StepKind;
+use App\Domain\Steps\StepsServiceProvider;
+use App\Support\Registry\NamedRegistry;
+
+/**
+ * Registr vrácení kroků deníku podle změny kroku (pod {@see StepsServiceProvider::UNDOS}, #1549). Jádro variantu jen
+ * najde podle uložené změny (`result.change`) kroku „udělal“; krok bez registrované změny vrátit nejde. Zpráva
+ * zákazníkovi se z deníku vrací dál svou cestou (`message.undo_until`, `POST …/messages/{message}/undo`), tady není.
+ *
+ * @extends NamedRegistry<StepUndo>
+ */
+final class StepUndos extends NamedRegistry
+{
+    /** Kód odmítnutí: krok teď vrátit nejde (věta je od varianty, nebo {@see NOT_UNDOABLE_TEXT}). */
+    public const string NOT_UNDOABLE = 'step_not_undoable';
+
+    /** Krok, jehož změnu vrátit nejde vůbec (třeba oprava údajů nákladu). */
+    public const string NOT_UNDOABLE_TEXT = 'Tenhle krok se vrátit nedá.';
+
+    protected function kind(): string
+    {
+        return 'Vrácení kroku';
+    }
+
+    protected function type(): string
+    {
+        return StepUndo::class;
+    }
+
+    /** Vrácení kroku `$step`, nebo `null`, když jeho změnu vrátit nejde. */
+    public function of(AssistantStep $step): ?StepUndo
+    {
+        $change = $step->result['change'] ?? null;
+
+        return $step->kind === StepKind::Did && is_string($change) ? $this->find($change) : null;
+    }
+
+    /** Jde krok `$step` teď vrátit? Totéž, podle čeho vrácení rozhodne ({@see StepUndo::refusal()}). */
+    public function undoable(AssistantStep $step): bool
+    {
+        $undo = $this->of($step);
+
+        return $undo !== null && $undo->refusal($step) === null;
+    }
+}

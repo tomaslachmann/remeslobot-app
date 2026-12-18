@@ -27,6 +27,8 @@ afterEach(unmountAll);
 
 const STEPS_PATH = `/companies/${COMPANY}/drawer/steps`;
 const UNDO_PATH = `/companies/${COMPANY}/rooms/room-1/messages/m-1/undo`;
+const STEP_UNDO_PATH = `/companies/${COMPANY}/drawer/steps/s-1/undo`;
+const isUndo = (path: string) => path === UNDO_PATH || path === STEP_UNDO_PATH;
 const UNDO = 'Vrátit';
 const LATER = '2099-01-01T00:00:00.000000Z';
 const PAST = '2000-01-01T00:00:00.000000Z';
@@ -37,7 +39,7 @@ type Customer = NonNullable<DrawerStep['customer']>;
 const forms = { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' };
 const horakova: Customer = { id: 'p-1', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: forms, identifier: null, unverified_contacts: [] };
 const message = (overrides: Partial<Message> = {}): Message => ({ id: 'm-1', room_id: 'room-1', channel: 'email', template: null, status: 'queued', status_reason: null, undo_until: null, ...overrides });
-const step = (overrides: Partial<DrawerStep> = {}): DrawerStep => ({ id: 's-1', kind: 'did', at: '2026-11-09T15:07:00+01:00', command: null, command_outcome: null, proposal: null, room_id: null, message: null, ...overrides });
+const step = (overrides: Partial<DrawerStep> = {}): DrawerStep => ({ id: 's-1', kind: 'did', at: '2026-11-09T15:07:00+01:00', command: null, command_outcome: null, proposal: null, room_id: null, message: null, undoable: false, ...overrides });
 type DayCount = { date: string; count: number };
 /** Dny kroků na stránce a kolik kroků z nich na stránce je; deník, který má celé dny na jedné stránce. */
 const daysOf = (items: DrawerStep[]): DayCount[] =>
@@ -60,7 +62,7 @@ async function openLog(steps: (request: Recorded) => Reply, undo: (request: Reco
   const { server, services } = fakeServices((request) =>
     request.path === STEPS_PATH
       ? steps(request)
-      : request.path === UNDO_PATH
+      : isUndo(request.path)
         ? undo(request)
         : request.path === '/me'
           ? { status: 200, body: { ...me, gender: reader ?? null } }
@@ -75,7 +77,7 @@ async function openLog(steps: (request: Recorded) => Reply, undo: (request: Reco
   );
   await settle();
 
-  return { screen, read: () => server.requests.filter(({ path }) => path === STEPS_PATH).map(({ query }) => query), undone: () => server.requests.filter(({ path }) => path === UNDO_PATH) };
+  return { screen, read: () => server.requests.filter(({ path }) => path === STEPS_PATH).map(({ query }) => query), undone: () => server.requests.filter(({ path }) => isUndo(path)) };
 }
 
 const serving = (items: DrawerStep[]) => () => ({ status: 200, body: page(items) });
@@ -188,6 +190,72 @@ it('změny Zápisníku jsou kroky s vlastním názvem podle `change` a ikonou bl
     '15:07, Zápis do Zápisníku, udělala sama',
   ]);
   expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'notepadLine' || name === 'checks')).toEqual(['notepadLine', 'notepadLine', 'notepadLine', 'notepadLine']);
+});
+
+/** Krok nákladu (#1549) bez zákazníka: výčet nákladu ze serveru a jestli je náklad teď zrušený. */
+const costStep = (change: DrawerStep['change'], cancelled = false, overrides: Partial<DrawerStep> = {}) =>
+  step({ change, cost: { id: 'c-1', text: '2 000 Kč, cesta, Koupelna', cancelled }, ...overrides });
+
+it('změny nákladu jsou kroky s vlastním názvem, výčtem nákladu a ikonou účtenky; řádek řekne, když je náklad teď jinak (#1549)', async () => {
+  const changes = ['cost_recorded', 'cost_receipt_attached', 'cost_receipt_detached', 'cost_clarified', 'cost_corrected', 'cost_cancelled', 'cost_restored'] as const;
+  const { screen } = await openLog(serving([...changes.map((change, index) => costStep(change, false, { id: `s-${index + 10}` })), costStep('cost_recorded', true, { id: 's-2' }), costStep('cost_cancelled', false, { id: 's-1' })]));
+
+  expect(rows(screen)).toEqual([
+    '15:07, Zápis nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Doložení účtenky · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Odpojení účtenky · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Doplnění nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Oprava nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Zrušení nákladu · 2 000 Kč, cesta, Koupelna, náklad teď zase platí',
+    '15:07, Obnovení nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Zápis nákladu · 2 000 Kč, cesta, Koupelna, náklad je teď zrušený',
+    '15:07, Zrušení nákladu · 2 000 Kč, cesta, Koupelna, náklad teď zase platí',
+  ]);
+  expect(byType(screen, 'Icon').filter((icon) => icon.props.name === 'receipt')).toHaveLength(9);
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+});
+
+it('„Vrátit“ u kroku nákladu ho vrátí přes deník, čtečka to ohlásí a řádek pak řekne, že je náklad zrušený', async () => {
+  let undone = false;
+  const { screen, read, undone: undos } = await openLog(
+    () => ({ status: 200, body: page([undone ? costStep('cost_recorded', true) : costStep('cost_recorded', false, { undoable: true })]) }),
+    () => ((undone = true), { status: 200, body: costStep('cost_recorded', true) }),
+  );
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  expect(undos().map(({ method, path, headers }) => [method, path, headers.has(IDEMPOTENCY_HEADER)])).toEqual([['POST', STEP_UNDO_PATH, true]]);
+  expect(read()).toHaveLength(2);
+  expect(nativeSystem.announcements).toContain('Vráceno, náklad je zrušený.');
+  expect(rows(screen)).toEqual(['15:07, Zápis nákladu · 2 000 Kč, cesta, Koupelna, náklad je teď zrušený']);
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+});
+
+it('odmítnutí vrácení nákladu řekne větu serveru pod krokem i po obnovení; bez sítě další ťuknutí nese stejný klíč', async () => {
+  const refused = 'Tenhle náklad už zase platí, není co vracet.';
+  let answered = false;
+  const { screen, read } = await openLog(
+    () => ({ status: 200, body: page([costStep('cost_cancelled', answered, { undoable: !answered })]) }),
+    () => ((answered = true), { status: 422, body: { code: 'step_not_undoable', message: refused } }),
+  );
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  expect(read()).toHaveLength(2);
+  expect(textsOf(screen)).toContain(refused);
+  expect(nativeSystem.announcements).toContain(refused);
+
+  await unmountAll();
+  const offline = await openLog(serving([costStep('cost_cancelled', true, { undoable: true })]), () => 'network');
+  await tap(buttonNamed(offline.screen, UNDO));
+  await settle();
+  expect(textsOf(offline.screen)).toContain(networkFailure.message);
+  await tap(buttonNamed(offline.screen, UNDO));
+  await settle();
+  const [first, again] = offline.undone().map(({ headers }) => headers.get(IDEMPOTENCY_HEADER));
+  expect(again).toBe(first);
+  expect(offline.read()).toHaveLength(1);
 });
 
 it('zpráva stažená kvůli zákazu kontaktu řekne proč (#1038)', async () => {

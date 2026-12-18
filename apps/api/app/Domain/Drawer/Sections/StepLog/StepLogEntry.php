@@ -15,7 +15,8 @@ use Carbon\CarbonInterface;
  * vznikl, `message` zpráva zákazníkovi, kterou krok nese, `roomId` a `customer` místnost zákazníka
  * a její člověk (jako u výpisu návrhů). `undoUntil` je konec okna na vrácení té zprávy
  * ({@see UndoDeadline}); `null`, když vrátit nejde: krok zprávu nemá, nebo už k zákazníkovi
- * odešla či odejít nemůže. `at` je čas zápisu kroku v pásmu firmy.
+ * odešla či odejít nemůže. `at` je čas zápisu kroku v pásmu firmy. `undoable` říká, jestli krok teď jde vrátit
+ * z deníku (`StepUndos`, #1549); zpráva se vrací svou cestou podle `undoUntil`.
  */
 final readonly class StepLogEntry
 {
@@ -27,5 +28,6 @@ final readonly class StepLogEntry
         public ?string $roomId,
         public ?Person $customer,
         public ?CarbonImmutable $undoUntil,
+        public bool $undoable,
     ) {}
 }

@@ -13,6 +13,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
+use App\Domain\Steps\Undo\StepUndos;
 use Illuminate\Database\Eloquent\Builder;
 use UnexpectedValueException;
 
@@ -23,7 +24,7 @@ use UnexpectedValueException;
  *
  * Vrátit jde jen zprávu, která k zákazníkovi ještě neodešla: řádek nese konec okna na vrácení
  * z {@see UndoDeadline} a vrací se tímtéž příkazem jako v místnosti ({@see UndoMessage}, #464),
- * který hranici hlídá sám.
+ * který hranici hlídá sám. Krok bez zprávy jde vrátit podle registru {@see StepUndos} (#1549, kroky nákladu).
  */
 final readonly class StepLog
 {
@@ -32,6 +33,7 @@ final readonly class StepLog
         private Conversation $conversation,
         private Proposals $proposals,
         private UndoDeadline $undo,
+        private StepUndos $undos,
     ) {}
 
     /**
@@ -75,6 +77,14 @@ final readonly class StepLog
         return $days;
     }
 
+    /** Krok `$id`, jak ho čtenář vidí v deníku; `null`, když ho nevidí (krok jiné firmy, cizího rozhovoru, neexistující). */
+    public function entry(string $id): ?StepLogEntry
+    {
+        $step = $this->visible(null)->whereKey($id)->first();
+
+        return $step === null ? null : $this->entries([$step])[0];
+    }
+
     /** Kolik kroků v deníku čtenář vidí (dlaždice přihrádky). */
     public function count(): int
     {
@@ -112,7 +122,7 @@ final readonly class StepLog
             $message = $messages[$step->id] ?? null;
             $room = ($message === null ? null : $rooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? $rooms[self::stepRoom($step) ?? ''] ?? null;
 
-            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message));
+            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message), $this->undos->undoable($step));
         }, $steps);
     }
 

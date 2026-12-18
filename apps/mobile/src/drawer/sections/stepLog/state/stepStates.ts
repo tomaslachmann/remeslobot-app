@@ -6,6 +6,7 @@ import { stepLogTexts as texts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';
 
 type OutboundStatus = components['schemas']['OutboundStatus'];
+type CostChange = Extract<components['schemas']['StepChange'], `cost_${string}`>;
 type StepMessage = NonNullable<DrawerStep['message']>;
 
 /** Jak krok dopadl: podoba řádku a druhý řádek („schválil jsi ty“, „nakonec neposlala, protože…“). */
@@ -52,6 +53,29 @@ function fromCommand(outcome: DrawerStep['command_outcome']): StepState | null {
   return reason === null ? null : { form: 'discarded', origin: reason };
 }
 
+/**
+ * Jestli změna nákladu nechala náklad zrušený (#1549). Nová změna nákladu v kontraktu = nový záznam (typ to vynutí).
+ */
+const leavesCancelled: { readonly [Change in CostChange]: boolean } = {
+  cost_recorded: false,
+  cost_receipt_attached: false,
+  cost_receipt_detached: false,
+  cost_clarified: false,
+  cost_corrected: false,
+  cost_cancelled: true,
+  cost_restored: false,
+};
+
+/**
+ * Náklad kroku je teď jinak, než ho krok nechal (zápis vrácený z deníku, zrušení vrácené obnovením): řádek řekne, jak
+ * to s nákladem je teď, místo „udělala sama“. Jinak nic neříká a rozhodne druh kroku.
+ */
+function fromCost({ change, cost }: DrawerStep): StepState | null {
+  if (cost === undefined || !known(leavesCancelled, change) || leavesCancelled[change] === cost.cancelled) return null;
+
+  return { form: 'taken', origin: cost.cancelled ? texts.costNow.cancelled : texts.costNow.valid };
+}
+
 /** Jinak řekne druh kroku, jak řemeslník vyřídil návrh, ze kterého krok vznikl. */
 function fromKind({ kind, proposal }: DrawerStep, gender: ReaderGender): StepState {
   const settled = proposal === null ? null : (proposal.outcome ?? 'pending');
@@ -61,8 +85,8 @@ function fromKind({ kind, proposal }: DrawerStep, gender: ReaderGender): StepSta
 }
 
 /**
- * Jak krok `step` dopadl: zpráva, kterou nese, pak příkaz, který neprošel, pak druh kroku. Co řádek
+ * Jak krok `step` dopadl: zpráva, kterou nese, pak příkaz, který neprošel, pak náklad, který je teď jinak, pak druh kroku. Co řádek
  * říká o tom, kdo čte, je v jeho rodě `gender` („schválila jsi ty“, #992).
  */
 export const stepState = (step: DrawerStep, gender: ReaderGender): StepState =>
-  fromMessage(step.message, gender) ?? fromCommand(step.command_outcome) ?? fromKind(step, gender);
+  fromMessage(step.message, gender) ?? fromCommand(step.command_outcome) ?? fromCost(step) ?? fromKind(step, gender);

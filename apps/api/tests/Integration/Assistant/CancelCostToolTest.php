@@ -279,7 +279,7 @@ it('odpojení od zrušeného nákladu s cost_id platné duplicity doklad odpojí
         ->and($this->turns->events('attached'))->toHaveCount(1);
 });
 
-it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do výpisu a nabídka nového zápisu', function () {
+it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do výpisu, odkaz na deník a žádný nový zápis (#1549)', function () {
     $active = $this->turns->spoken(38000, 'parkování');
     $unknown = '0198f7a2-0000-7000-8000-000000000000';
 
@@ -288,7 +288,7 @@ it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do vý
     $cancel = ($this->direct)($unknown);
 
     expect([$missing->text, $missing->isError])->toBe([CancelCostTool::RESTORE_NOT_FOUND, true])
-        ->and($missing->text)->toContain('record_cost')->not->toContain('list_records nebo search_records nad druhem costs')
+        ->and($missing->text)->toContain('Co udělala Bára')->toContain('znovu nezapisuj')->not->toContain('record_cost')->not->toContain('list_records nebo search_records nad druhem costs')
         ->and($nonsense->text)->toBe(CancelCostTool::RESTORE_NOT_FOUND)
         ->and($cancel->text)->toBe(CancelCostTool::NOT_FOUND)
         ->and(($this->cancelledAt)($active))->toBeNull();

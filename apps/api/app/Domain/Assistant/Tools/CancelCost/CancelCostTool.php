@@ -58,11 +58,12 @@ final readonly class CancelCostTool implements TurnTool
 
     /**
      * Vrácení s `cost_id`, které nesedí (#1544 review S2): zrušený náklad výpis ani hledání neukáže, takže tam Báru
-     * neposílá. TODO(#1549): trvalé vrácení přinese krok v deníku; do té doby jde vrátit jen s `cost_id` z paměti nástrojů.
-     * Po zavedení vrácení z deníku nabídku nového zápisu nahradit odkazem na deník, jinak obnovení původního nákladu tiše zdvojí náklad zapsaný znovu.
+     * neposílá. Trvalá cesta zpět je krok zrušení v deníku (#1549, „Vrátit“ v Co udělala Bára); Bára na něj odkáže
+     * a náklad znovu nezapisuje, jinak by po obnovení z deníku platil dvakrát (tichá duplicita v součtech).
      */
     public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Zrušené náklady se ve výpisu ani v hledání nákladů neukazují, takže jejich cost_id tam nenajdeš. '
-        .'Když cost_id zrušeného nákladu z dřívějška nemáš, řekni řemeslníkovi, že ho vrátit neumíš, a nabídni, že náklad zapíšeš znovu přes record_cost.';
+        .'Když cost_id zrušeného nákladu z dřívějška nemáš, řekni řemeslníkovi, že zrušený náklad vrátí v šuplíku v Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu. '
+        .'Náklad místo toho znovu nezapisuj: po vrácení původního by platil dvakrát.';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
 

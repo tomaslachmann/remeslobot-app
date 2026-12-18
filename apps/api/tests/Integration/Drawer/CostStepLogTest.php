@@ -81,7 +81,7 @@ it('zápis nákladu z věty je krok cost_recorded s částkou, popisem a zakázk
     $command = CompanyContext::run($this->company, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
 
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'cost_recorded', 'proposal' => null, 'message' => null, 'cost' => ['id' => $cost, 'text' => "2 000 Kč, cesta, {$this->job}"]])
+        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'cost_recorded', 'proposal' => null, 'message' => null, 'cost' => ['id' => $cost, 'text' => "2 000 Kč, cesta, {$this->job}", 'cancelled' => false]])
         ->and(json_encode($rows[0]))->not->toContain('2026-11-20')
         ->and($step->turn_id)->not->toBeNull()
         ->and($command)->toBe('App\Domain\Costs\Actions\RecordCost');
@@ -117,7 +117,7 @@ it('účtenka z fotky jako režie je krok cost_recorded bez dodavatele a data n�
     $rows = ($this->rows)();
 
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['change' => 'cost_recorded', 'cost' => ['id' => $this->turns->costIds()[0], 'text' => '1 234,50 Kč, režie']])
+        ->and($rows[0])->toMatchArray(['change' => 'cost_recorded', 'cost' => ['id' => $this->turns->costIds()[0], 'text' => '1 234,50 Kč, režie', 'cancelled' => false]])
         ->and(json_encode($rows[0], JSON_UNESCAPED_UNICODE))->not->toContain('Hornbach')->not->toContain('2026-11-20');
 });
 
@@ -132,7 +132,7 @@ it('doložení účtenky k nákladu z věty a její odpojení jsou kroky cost_re
     $rows = ($this->rows)();
 
     expect(array_column($rows, 'change'))->toBe(['cost_receipt_detached', 'cost_receipt_attached'])
-        ->and(array_column($rows, 'cost'))->each->toBe(['id' => $trip, 'text' => "2 000 Kč, cesta, {$this->job}"]);
+        ->and(array_column($rows, 'cost'))->each->toBe(['id' => $trip, 'text' => "2 000 Kč, cesta, {$this->job}", 'cancelled' => false]);
 });
 
 it('částka přepsaná podle účtenky je krok cost_corrected s částkou z účtenky a opakovaná oprava krok nemá', function () {
@@ -166,7 +166,7 @@ it('zrušení a obnovení nákladu jsou kroky cost_cancelled a cost_restored; zr
     $rows = ($this->rows)();
 
     expect(array_column($rows, 'change'))->toBe(['cost_restored', 'cost_cancelled'])
-        ->and(array_column($rows, 'cost'))->each->toBe(['id' => $trip, 'text' => '2 000 Kč, cesta, režie']);
+        ->and(array_column($rows, 'cost'))->each->toBe(['id' => $trip, 'text' => '2 000 Kč, cesta, režie', 'cancelled' => false]);
 });
 
 it('krok nákladu vidí jen jeho firma: cizí firmě deník vrátí 404 a v jejím deníku krok není', function () {

@@ -3,19 +3,26 @@
 namespace App\Domain\Drawer\Sections\Notebook;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Drawer\Records\Notebook\NotebookRecordKind;
+use App\Domain\Drawer\Sections\RecordCount;
 use App\Domain\Drawer\Sections\Section;
+use App\Domain\Notebook\NotebookEntry;
 
-/** Přihrádka Zápisník (vize 5.7): nákup, úkoly, připomínky a poznámky. Obsah čte #70. */
-final class NotebookSection implements Section
+/**
+ * Přihrádka Zápisník (vize 5.7): seznamy věcí, které si řemeslník řekl zapsat ({@see Notebook}, #1584). Na dlaždici je
+ * počet otevřených věcí ve všech seznamech; hotové a zrušené se nepočítají.
+ */
+final readonly class NotebookSection implements Section
 {
+    public function __construct(private RecordCount $records) {}
+
     public function name(): string
     {
         return 'notebook';
     }
 
-    /** TODO(#70): údaj na dlaždici přijde s obsahem přihrádky. */
-    public function count(Actor $actor): ?int
+    public function count(Actor $actor): int
     {
-        return null;
+        return $this->records->of(NotebookRecordKind::NAME, ['state' => NotebookEntry::OPEN], $actor);
     }
 }

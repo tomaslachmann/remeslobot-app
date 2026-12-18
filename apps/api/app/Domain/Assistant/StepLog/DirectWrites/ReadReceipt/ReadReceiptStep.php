@@ -16,6 +16,10 @@ use App\Domain\Steps\StepChange;
  * `cost_receipt_attached`, odpojení ({@see DetachCostReceipt}) `cost_receipt_detached` a částka podle účtenky
  * ({@see CorrectCostFromReceipt}) `cost_corrected`. Který příkaz to byl, pozná modul podle klíčů jeho výsledku; už
  * doložená fotka a už opravená částka nic nezměnily a krok nemají.
+ *
+ * Výsledek nenese typ příkazu, proto se pozná podle klíčů ({@see CHANGES}). Každá akce proto MUSÍ svůj klíč vracet
+ * (`unclear` zápis, `already_attached` doložení, `amount_restored` odpojení, `already_corrected` oprava částky);
+ * přejmenovaný klíč by krok potichu zrušil, což hlídá test `CostStepLogTest` pro každý ze čtyř příkazů.
  */
 final class ReadReceiptStep extends CostStep
 {

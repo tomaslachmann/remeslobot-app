@@ -36,6 +36,7 @@ use Tests\Support\Conversations;
  * | totéž volání dvakrát, obnovený tah | krok jen jednou |
  * | účtenka z fotky (režie) | krok `cost_recorded` bez dodavatele a data |
  * | doložení a odpojení účtenky | `cost_receipt_attached`, `cost_receipt_detached` |
+ * | částka podle účtenky | `cost_corrected` s částkou z účtenky; opakovaná oprava krok nemá (`ReadReceiptStep` pozná příkaz podle klíče výsledku) |
  * | oprava částky | `cost_corrected` s novou částkou; krok zápisu drží původní; oprava na totéž krok nemá |
  * | zrušení, obnovení | `cost_cancelled`, `cost_restored`; zrušení už zrušeného krok nemá |
  * | cizí firma | deník firmy A jí vrátí 404, ve vlastním deníku krok nemá |
@@ -132,6 +133,18 @@ it('doložení účtenky k nákladu z věty a její odpojení jsou kroky cost_re
 
     expect(array_column($rows, 'change'))->toBe(['cost_receipt_detached', 'cost_receipt_attached'])
         ->and(array_column($rows, 'cost'))->each->toBe(['id' => $trip, 'text' => "2 000 Kč, cesta, {$this->job}"]);
+});
+
+it('částka přepsaná podle účtenky je krok cost_corrected s částkou z účtenky a opakovaná oprava krok nemá', function () {
+    $trip = $this->turns->spoken(200000, 'cesta');
+    $file = $this->turns->png('doklad-vyssi');
+    $this->turns->turn('Přikládám doklad k té cestě.', [ReceiptTurns::call($file, ['cost_id' => $trip]), $this->turns->receipt(['total' => 210000])]);
+    $this->turns->read($file, said: 'Vezmi to podle účtenky.');
+    $this->turns->read($file, input: ['mode' => 'use_receipt_amount'], said: 'Fakt, podle účtenky.');
+    $this->turns->read($file, input: ['mode' => 'use_receipt_amount'], said: 'Oprav částku podle účtenky.');
+
+    expect(($this->changes)())->toBe(['cost_corrected', 'cost_receipt_attached'])
+        ->and(($this->texts)())->toBe(["2 100 Kč, cesta, {$this->job}", "2 000 Kč, cesta, {$this->job}"]);
 });
 
 it('oprava částky je krok cost_corrected s novou částkou; krok zápisu drží původní a oprava na totéž krok nemá', function () {

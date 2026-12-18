@@ -9,8 +9,10 @@ use App\Domain\Steps\StepChange;
 
 /**
  * Společný základ kroků za zápisy nákladu (#1546, story #65): zápis, doložení a odpojení účtenky, upřesnění, oprava,
- * zrušení a obnovení. Výsledek kroku je `change`, `cost_id` a částka nákladu po změně (`total`, `currency`), aby řádek
- * deníku ukázal částku, jaká tehdy platila, i po pozdější opravě. Popis ani zakázku krok nenese (slova řemeslníka a
+ * zrušení a obnovení. Výsledek kroku je `change`, `cost_id` a částka nákladu po změně (`total`, `currency`). Částku čte
+ * krok z nákladu v okamžiku zápisu kroku (hned po akci), ne z výsledku příkazu; platí tehdy, pozdější oprava ji v kroku
+ * nepřepíše. Jen obnovený tah, který spadl mezi akcí a krokem a mezitím byl náklad opraven, zapíše částku novější
+ * (nést ji ve výsledku každé akce nákladu by byla změna osmi akcí; nesplněno vědomě). Popis ani zakázku krok nenese (slova řemeslníka a
  * názvy se neukládají podruhé); deník je čte z nákladu (`DrawerStepResource`).
  * Dodavatele ani datum nákupu krok nenese (ADR 0040, jako `cost.recorded`).
  *

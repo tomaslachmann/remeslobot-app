@@ -4,7 +4,7 @@ namespace App\Http\Resources\Drawer;
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Costs\Cost;
-use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Costs\Text\CostText;
 use App\Domain\Drawer\Sections\StepLog\StepLogEntry;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -119,8 +119,7 @@ final class DrawerStepResource extends JsonResource
     }
 
     /**
-     * Náklad kroku a jeho výčet z částky kroku (stejný tvar částky jako všude, kde ji čte člověk: {@see SpokenAmount}),
-     * popisu a zakázky nákladu; co chybí, se vynechá. Nejasná zakázka účtenky není režie, tak se nevypíše vůbec.
+     * Náklad kroku a jeho výčet z částky kroku, popisu a zakázky nákladu ({@see CostText}).
      *
      * @param  array<string, mixed>  $result
      * @return array{id: string, text: string}|null
@@ -134,10 +133,8 @@ final class DrawerStepResource extends JsonResource
         }
         $total = $result['total'] ?? null;
         $currency = $result['currency'] ?? null;
-        $job = $cost->job->title ?? (in_array('job', $cost->unclear_fields, true) ? null : 'režie');
-        $parts = [is_int($total) && is_string($currency) ? SpokenAmount::of($total, $currency) : null, $cost->description === null ? null : trim($cost->description), $job];
 
-        return ['id' => $cost->id, 'text' => implode(', ', array_filter($parts, fn (?string $part): bool => $part !== null && $part !== ''))];
+        return ['id' => $cost->id, 'text' => CostText::stepLine($cost, is_int($total) ? $total : null, is_string($currency) ? $currency : null)];
     }
 
     /**

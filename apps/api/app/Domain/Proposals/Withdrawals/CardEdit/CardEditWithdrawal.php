@@ -5,18 +5,25 @@ namespace App\Domain\Proposals\Withdrawals\CardEdit;
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\CardLines\CardLineEditor;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Withdrawals\WithdrawalReason;
+use App\Domain\Proposals\Withdrawals\ReplacementReason;
 
 /**
  * Karta nahrazená ruční úpravou řemeslníka na kartě (#2055; z #1490, zakladatel 13. 12. 2026: „Sloučit, záznam později
  * (Doporučeno)“): řemeslník přepsal položky ({@see CardLineEditor}), karta se stáhla a nad upravenými položkami vznikla
  * nová, která ji nahradila (`supersedes_id`), nebo nevznikla, protože vystavení něco brání. Fakt výsledku
- * `edited_on_card` řekne Báře novou kartu (`new_card_id`), nebo `null` a co brání (`blockers`, `code` a věta `reason`
- * z náhledu karty). Kód větu za řemeslníka nepíše (ADR 0049 zásada 5).
+ * `edited_on_card` řekne Báře, kdo kartu upravil (`by`), novou kartu (`new_card_id`), nebo `null` a co brání (`blockers`,
+ * `code` a věta `reason` z náhledu karty); nástupce nese totéž `by` u předchůdce ({@see ReplacementReason}, #1717). Kód
+ * větu za řemeslníka nepíše (ADR 0049 zásada 5).
  */
-final readonly class CardEditWithdrawal implements WithdrawalReason
+final readonly class CardEditWithdrawal implements ReplacementReason
 {
     public const string NAME = 'card_edit';
+
+    /**
+     * Kdo kartu upravil: řemeslník, za kterého se stáhla (`withdrawal.for`), a do jehož rozhovoru výsledek jde. Bára ho
+     * zná z pokynu režimu.
+     */
+    public const string BY = 'tradesman';
 
     public function name(): string
     {
@@ -37,6 +44,11 @@ final readonly class CardEditWithdrawal implements WithdrawalReason
 
     public function facts(Proposal $card, array $facts): array
     {
-        return ['edited_on_card' => ['new_card_id' => $card->successorId(), ...$facts]];
+        return ['edited_on_card' => ['new_card_id' => $card->successorId(), 'by' => self::BY, ...$facts]];
+    }
+
+    public function replacement(Proposal $predecessor, array $facts): array
+    {
+        return ['by' => self::BY];
     }
 }

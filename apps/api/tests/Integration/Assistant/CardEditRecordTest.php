@@ -1,13 +1,17 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\RevisedCard;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -20,6 +24,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
 
 /*
  * Záznam v rozhovoru o ruční úpravě položek na kartě faktury (#2055; z #1490, zakladatel 13. 12. 2026: „Sloučit,
@@ -28,8 +33,9 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | přepsaná cena | v jeho rozhovoru výsledek staré karty od systému bez tahu; další tah ho má v historii: stažená, `edited_on_card` s novou kartou |
- * | koncept teď vystavit nejde (převodem bez účtu) | záznam bez nové karty, `edited_on_card` nese, co brání (`blockers`) |
+ * | přepsaná cena | v jeho rozhovoru výsledek staré karty od systému bez tahu; další tah ho má v historii: stažená, `edited_on_card` s novou kartou a kdo ji upravil (`by`) |
+ * | koncept teď vystavit nejde (převodem bez účtu) | záznam bez nové karty, `edited_on_card` nese, kdo ji upravil a co brání (`blockers`) |
+ * | schválení nové karty (#1717) | další tah má u výsledku nové karty `replaces`: starou kartu, její znění, `card_edit` a `by` |
  * | zastaralá verze (konflikt) | žádný záznam, karta čeká dál bez důvodu stažení |
  * | opakování se stejným klíčem | jeden záznam |
  *
@@ -69,7 +75,7 @@ function cardEditRevise(mixed $test, string $card, int $price = 150000, ?int $ve
             $key ?? (string) Str::uuid7(),
         );
     });
-    // Stažení vyřídí exekutor a teprve vyřízení zapíše výsledek do rozhovoru: dva běhy.
+    // Výsledek do rozhovoru zapíše už stažení (#1717), vyřízení exekutorem doběhne ve druhém běhu.
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();
 
@@ -103,8 +109,28 @@ it('přepsaná cena: výsledek staré karty v jeho rozhovoru bez tahu a další 
     Queue::assertNotPushed(RunAssistantTurn::class);
 
     $outcome = cardEditNextTurnOutcome($this, $old);
-    expect([$outcome['type'] ?? null, $outcome['result'] ?? null, $outcome['edited_on_card'] ?? null])->toBe(['approval', 'withdrawn', ['new_card_id' => $new]])
+    expect([$outcome['type'] ?? null, $outcome['result'] ?? null, $outcome['edited_on_card'] ?? null])->toBe(['approval', 'withdrawn', ['new_card_id' => $new, 'by' => 'tradesman']])
         ->and($outcome)->not->toHaveKey('answer');
+});
+
+it('schválení nové karty: další tah dostane, co nová karta nahradila, kdo a proč (#1717)', function () {
+    // Karta faktury se schvaluje podpisem; příkazy drží akce z konstruktoru, registr se proto postaví znovu.
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    app()->forgetInstance(DeferredCommands::class);
+    $old = ($this->card)();
+    $new = (string) cardEditRevise($this, $old)->proposalId;
+    $oldText = CompanyContext::run($this->company->id, fn () => app(ProposalWording::class)->of(Proposals::load($this->company, $old)));
+
+    $signed = new DeviceSignature(Proposals::load($this->company, $new)->payload_hash, 'valid');
+    expect(Proposals::answer($this->company, $this->scene->workerId, $new, ['decision' => 'approve'], $signed)->ok())->toBeTrue();
+    Turns::drainEvents();
+    // Schválená karta z místnosti tah nespouští (#802): výsledek má další tah v historii.
+    $model = TradesmanTurns::ask($this->scene, 'Odešla ta faktura?', [Reply::withText('Odešla.')]);
+    $history = TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'];
+    $replaces = array_values(array_filter(array_map(fn (array $brief) => $brief['outcome']['replaces'] ?? null, $history)));
+
+    expect($oldText)->not->toBeNull()
+        ->and($replaces)->toBe([['card_id' => $old, 'text' => $oldText, 'reason' => 'card_edit', 'by' => 'tradesman']]);
 });
 
 it('koncept teď vystavit nejde: záznam bez nové karty řekne, co brání', function () {
@@ -115,7 +141,7 @@ it('koncept teď vystavit nejde: záznam bez nové karty řekne, co brání', fu
     expect($revised->proposalId)->toBeNull()
         ->and(cardEditOutcomes($this))->toBe([[]]);
     $edited = cardEditNextTurnOutcome($this, $old)['edited_on_card'] ?? null;
-    expect($edited)->toBe(['new_card_id' => null, 'blockers' => $revised->blockers])
+    expect($edited)->toBe(['new_card_id' => null, 'by' => 'tradesman', 'blockers' => $revised->blockers])
         ->and(array_column($revised->blockers, 'code'))->toBe(['bank_account_required']);
 });
 

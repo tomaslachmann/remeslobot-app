@@ -8,7 +8,8 @@ use App\Support\Registry\NamedRegistry;
 /**
  * Registr důvodů stažení karty ({@see WithdrawalReason}) pod tagem {@see self::TAG}. Stažení s důvodem
  * ({@see Proposal::$withdrawal}) dostane v rozhovoru toho, za koho se stáhlo, záznam výsledku karty od systému, který
- * tah nespouští (`ProposalEntries`), a výtah výsledku nese fakta druhu (`CardOutcomes`). Stažení bez důvodu nebo
+ * tah nespouští (`ProposalEntries`), a výtah výsledku nese fakta druhu (`CardOutcomes`); nástupce takové karty nese,
+ * proč a kdo ji nahradil ({@see self::replacementOf()}). Stažení bez důvodu nebo
  * s důvodem, který registr nezná, nic z toho nemá.
  *
  * @extends NamedRegistry<WithdrawalReason>
@@ -34,6 +35,19 @@ final class WithdrawalReasons extends NamedRegistry
     public function factsOf(Proposal $card): array
     {
         return $this->reasonOf($card)?->facts($card, $card->withdrawal['facts'] ?? []) ?? [];
+    }
+
+    /**
+     * Fakta nástupce o nahrazení předchůdce `$predecessor`: proč (`reason`, jméno důvodu) a kdo (`by`) od modulu důvodu,
+     * který nahrazení popisuje ({@see ReplacementReason}); jinak nic.
+     *
+     * @return array<string, mixed>
+     */
+    public function replacementOf(Proposal $predecessor): array
+    {
+        $reason = $this->reasonOf($predecessor);
+
+        return $reason instanceof ReplacementReason ? ['reason' => $reason->name(), ...$reason->replacement($predecessor, $predecessor->withdrawal['facts'] ?? [])] : [];
     }
 
     private function reasonOf(Proposal $card): ?WithdrawalReason

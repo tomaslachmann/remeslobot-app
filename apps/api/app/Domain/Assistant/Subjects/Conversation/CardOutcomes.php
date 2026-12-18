@@ -27,7 +27,8 @@ use Carbon\CarbonImmutable;
  * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
  * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
  * chtěl, říká jen druh návrhu; proč byla karta stažená, říkají fakta modulu důvodu stažení ({@see WithdrawalReasons},
- * třeba nahrazená jeho úpravou na kartě, #2055); poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
+ * třeba nahrazená jeho úpravou na kartě, #2055); co karta nahradila (předchůdce, jeho znění, proč a kdo), říká `replaces`
+ * ({@see ReplacedCards}, #1717), i ve vstupu tahu a v podkladech kontroly odpovědi; poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
@@ -45,7 +46,7 @@ final readonly class CardOutcomes
     /** Neodpověděl on: kartu podle dohody o samostatnosti vyřídila Bára sama ({@see Answer::byAgreement()}, #1613 část C). */
     public const string VIA_AGREEMENT = 'agreement';
 
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards, private WithdrawalReasons $withdrawals) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording, private CardConversation $cards, private WithdrawalReasons $withdrawals, private ReplacedCards $replaced) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -63,6 +64,7 @@ final readonly class CardOutcomes
         $messages = $this->messages->ofProposals(array_map(fn (Proposal $proposal) => $proposal->id, $settled));
         $appointments = $this->appointments->ofSettled($settled);
         $deciders = $this->cards->deciders($settled, WithdrawnBy::MEMBERS);
+        $replaced = $this->replaced->of($settled);
         $timezone = Company::current()->timezone;
 
         $outcomes = [];
@@ -85,6 +87,7 @@ final readonly class CardOutcomes
                 ], fn (mixed $value) => $value !== null),
                 'customer_message' => $customerMessage?->forModel(),
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
+                'replaces' => $replaced[$proposal->id] ?? null,
                 ...$this->withdrawals->factsOf($proposal),
             ], fn (mixed $value) => $value !== null && $value !== []);
         }

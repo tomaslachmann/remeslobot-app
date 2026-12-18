@@ -19,17 +19,7 @@ use App\Domain\Assistant\Tools\AssistantPairs\ChooseAssistantPairTool;
 use App\Domain\Assistant\Tools\AssistantPairs\OfferAssistantPairsTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
-use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
-use App\Domain\Assistant\Tools\Calculate\Operations\Divide\DivideOperation;
-use App\Domain\Assistant\Tools\Calculate\Operations\Multiply\MultiplyOperation;
-use App\Domain\Assistant\Tools\Calculate\Operations\Subtract\SubtractOperation;
-use App\Domain\Assistant\Tools\Calculate\Operations\Sum\SumOperation;
 use App\Domain\Assistant\Tools\CalculateDate\CalculateDateTool;
-use App\Domain\Assistant\Tools\CalculateDate\Operations\CalendarOperations;
-use App\Domain\Assistant\Tools\CalculateDate\Operations\Day\DayOperation;
-use App\Domain\Assistant\Tools\CalculateDate\Operations\Difference\DifferenceOperation;
-use App\Domain\Assistant\Tools\CalculateDate\Operations\Shift\ShiftOperation;
-use App\Domain\Assistant\Tools\CalculateDate\Operations\WorkingDays\WorkingDaysOperation;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
@@ -47,6 +37,7 @@ use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
+use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
@@ -90,10 +81,6 @@ use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
-use App\Domain\Assistant\Tools\RecordPerson\Operations\PersonOperations;
-use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
-use App\Domain\Assistant\Tools\RecordPerson\Operations\Record\RecordOperation;
-use App\Domain\Assistant\Tools\RecordPerson\Operations\RemoveContact\RemoveContactOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
@@ -132,6 +119,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
+use App\Domain\Assistant\Tools\RetirePriceListItem\RetirePriceListItemTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -144,9 +132,6 @@ use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
-use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Add\AddContactOperation;
-use App\Domain\Assistant\Tools\UpdateJobContact\Operations\JobContactOperations;
-use App\Domain\Assistant\Tools\UpdateJobContact\Operations\Remove\RemoveJobContactOperation;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
@@ -167,7 +152,8 @@ use Illuminate\Support\ServiceProvider;
  * `reply_customer` a témata předání. Vyčleněné z `AssistantServiceProvider`, který přerostl strop délky; hodnoty
  * tagů (konstanty zůstávají u modulu tahu) ani chování registrů se nemění. Musí být registrovaný hned za
  * `AssistantServiceProvider` a před Hlídačem, který pod stejný tag přidává své nástroje: pořadí tagu je pořadí
- * nástrojů. Nový nástroj je nový modul v `Tools/<Nástroj>` a registrace tady.
+ * nástrojů. Nový nástroj je nový modul v `Tools/<Nástroj>` a registrace tady; registry operací uvnitř nástrojů
+ * jsou v {@see TurnToolOperationsServiceProvider}.
  */
 final class TurnToolsServiceProvider extends ServiceProvider
 {
@@ -256,6 +242,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeBankAccountTool::class,
             AddPriceListItemTool::class,
             ChangePriceListItemPriceTool::class,
+            EditPriceListItemTool::class,
+            RetirePriceListItemTool::class,
             BankAccountsTool::class,
             ProposeInvoiceTool::class,
             DraftQuoteTool::class,
@@ -281,14 +269,6 @@ final class TurnToolsServiceProvider extends ServiceProvider
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
-        $this->app->tag([SumOperation::class, SubtractOperation::class, MultiplyOperation::class, DivideOperation::class], AssistantServiceProvider::CALCULATIONS);
-        CalculationOperations::bind($this->app, AssistantServiceProvider::CALCULATIONS);
-        $this->app->tag([DayOperation::class, ShiftOperation::class, DifferenceOperation::class, WorkingDaysOperation::class], CalendarOperations::TAG);
-        CalendarOperations::bind($this->app, CalendarOperations::TAG);
-        $this->app->tag([RecordOperation::class, RemoveContactOperation::class, PreferChannelOperation::class], PersonOperations::TAG);
-        PersonOperations::bind($this->app, PersonOperations::TAG);
-        $this->app->tag([AddContactOperation::class, RemoveJobContactOperation::class], JobContactOperations::TAG);
-        JobContactOperations::bind($this->app, JobContactOperations::TAG);
         $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         $this->app->tag([WithdrawStaleDiscountCards::class], EventsServiceProvider::CONSUMERS);

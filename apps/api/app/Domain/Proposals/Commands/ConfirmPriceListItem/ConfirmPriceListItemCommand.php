@@ -91,9 +91,10 @@ final readonly class ConfirmPriceListItemCommand implements ComposesText, Labels
 
     /**
      * Co se k ceně řekne o dani: „ bez DPH, DPH 21 %“ nebo „ včetně DPH 21 %“ podle základu ceny firmy, „, bez DPH“
-     * bez sazby; `null`, když sazba ke dnešku neplatí nebo firma nemá známý základ ceny.
+     * bez sazby; `null`, když sazba ke dnešku neplatí nebo firma nemá známý základ ceny. Totéž říká karta úpravy
+     * potvrzené položky (`edit_confirmed_price_list_item`, #525).
      */
-    private static function spokenVat(mixed $vatCode): ?string
+    public static function spokenVat(mixed $vatCode): ?string
     {
         if ($vatCode === null) {
             return ', bez DPH';

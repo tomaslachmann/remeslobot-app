@@ -14,6 +14,7 @@ use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\PriceList\Events\PriceListItemRetired;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -25,6 +26,8 @@ use App\Support\Json\CanonicalJson;
  * ceny. Vyřadit jde i nepotvrzenou, stejnou akcí s podpisem: jedna akce má jednu třídu rizika a vyřazení nepotvrzené
  * bez podpisu nikdo nerozhodl. Vrátit vyřazenou položku nejde: cesta zpět je přidat ji znovu (UC-5).
  *
+ * Z rozhovoru vede sem karta „Vyřadit z ceníku?“ (příkaz `retire_price_list_item`, {@see self::fromApproved()}).
+ *
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class RetirePriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
@@ -32,12 +35,25 @@ final readonly class RetirePriceListItem implements ConcernsNoCustomer, Customer
     private function __construct(
         public string $itemId,
         public int $expectedVersion,
+        public ?string $approvedMessage = null,
     ) {}
 
     /** Přímé vyřazení: zařízení podepisuje obsah akce. */
     public static function direct(string $itemId, int $expectedVersion): self
     {
         return new self($itemId, $expectedVersion);
+    }
+
+    /**
+     * Vyřazení ze schváleného návrhu: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde přenést na jinou
+     * položku; zvenku zprávu souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku návrhu.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{item_id: string, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['item_id'], $input['expected_version'], $command->signedMessage());
     }
 
     /** @throws Rejection `not_a_member`, `item_retired` */
@@ -57,7 +73,7 @@ final readonly class RetirePriceListItem implements ConcernsNoCustomer, Customer
 
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
+        return $this->approvedMessage ?? CanonicalJson::encode([
             'action' => 'retire_price_list_item',
             'company_id' => strtolower($actor->companyId ?? ''),
             'item_id' => strtolower($this->itemId),

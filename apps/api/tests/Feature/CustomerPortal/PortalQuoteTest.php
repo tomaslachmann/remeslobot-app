@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\CustomerPortal\PortalForms;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
@@ -69,21 +70,7 @@ function portalQuoteAcceptForm(string $token): array
  */
 function portalQuoteForm(string $token, string $step): ?array
 {
-    $html = new DOMDocument;
-    @$html->loadHTML('<?xml encoding="utf-8"?>'.test()->get("/p/{$token}")->assertOk()->content());
-    $xpath = new DOMXPath($html);
-    $form = $xpath->query("//form[input[@name='step'][@value='{$step}']]")->item(0);
-    if ($form === null) {
-        return null;
-    }
-    $fields = [];
-    foreach ($xpath->query('.//input', $form) ?: [] as $input) {
-        if ($input instanceof DOMElement) {
-            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
-        }
-    }
-
-    return $fields;
+    return PortalForms::find(test(), $token, $step);
 }
 
 /** @param  array<string, string>  $form */

@@ -23,6 +23,11 @@ final readonly class BusyTimeEntries implements CalendarEntryKind
         return 'busy_time';
     }
 
+    public function cancellationWakesAssistant(): bool
+    {
+        return false;
+    }
+
     public function entries(string $membershipId, TimeRange $range, Timezone $timezone): array
     {
         return array_values(MemberBusyTime::query()

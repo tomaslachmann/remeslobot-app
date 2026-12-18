@@ -3,24 +3,29 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { Orb } from '@/ui/identity/orb/Orb';
 import { orbStates, type OrbState } from '@/ui/identity/orb/orbStates';
 
-type Props = { state: OrbState };
+type Props = {
+  state: OrbState;
+  /** Slovo místo slova stavu („jsi pryč do pátku“, návrh 26b); jen když Bára mlčí, jinak stav slovo má vždy. */
+  restingWord?: string;
+};
 
 /**
  * Bára se stavem (návrh 8c): koule 40, jméno a slovo stavu inkoustem. Stav má vždy slovo, koule ho
  * jen podtrhne (8b, pravidlo 3). Čtečka přečte „Bára, mluví“ jako jeden prvek.
  */
-export function BaraPresence({ state }: Props) {
+export function BaraPresence({ state, restingWord }: Props) {
   const look = orbStates[state];
+  const word = state === 'silent' && restingWord !== undefined ? restingWord : look.word;
 
   return (
-    <View accessible accessibilityLabel={`Bára, ${look.word}`} style={styles.row}>
+    <View accessible accessibilityLabel={`Bára, ${word}`} style={styles.row}>
       {/* Koule je pro čtečku skrytá: „Bára, mluví“ přečte celý řádek jednou (TalkBack). */}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Orb size="small" state={state} />
       </View>
       <View>
         <Text style={styles.name}>Bára</Text>
-        <Text style={styles.word}>{look.word}</Text>
+        <Text style={styles.word}>{word}</Text>
       </View>
     </View>
   );

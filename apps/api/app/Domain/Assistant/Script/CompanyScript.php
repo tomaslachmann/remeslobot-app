@@ -85,7 +85,9 @@ final readonly class CompanyScript implements Script
     }
 
     /**
-     * Celý potvrzený ceník, neořezává se. TODO(#527): u velkého ceníku hledání místo celého kontextu.
+     * Celý potvrzený ceník, neořezává se. TODO(#527): u velkého ceníku hledání místo celého kontextu. Položka, které po
+     * změně plátcovství nesedí sazba ({@see PriceListItem::fitsVatPayer()}, #525), do scénáře nejde: cenu by zákazník
+     * dostal s chybnou daní. Opravu sazby nabídne Bára řemeslníkovi.
      *
      * @return list<ScriptPrice>
      */
@@ -95,6 +97,7 @@ final readonly class CompanyScript implements Script
         $basis = $company->vat_payer && is_string($name) ? PriceBases::registered()->get($name) : null;
 
         return array_values(PriceListItem::confirmed()->orderBy('id')->get()
+            ->filter(fn (PriceListItem $item) => $item->fitsVatPayer($company->vat_payer))
             ->map(fn (PriceListItem $item) => new ScriptPrice($item, $basis))->all());
     }
 

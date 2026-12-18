@@ -72,6 +72,9 @@ function priceClaimOffScriptItem(Company $company, string $case): string
         'foreign' => PriceList::confirmedItem(Companies::create('Jiná firma')),
         'free' => PriceList::confirmedItem($company, 'Doprava zdarma', 0),
         'made_up' => '0190a0a0-0000-7000-8000-000000000001',
+        // Po změně plátcovství nesedí sazba (#525): firma se stala plátcem, položka sazbu nemá.
+        'vat_mismatch' => tap(PriceList::confirmedItem($company), fn () => PriceList::vatPayer($company, true)),
+        'retired' => tap(PriceList::confirmedItem($company), fn (string $id) => PriceList::retire($company, $id)),
         default => PriceList::confirmedItem($company),
     };
 }
@@ -139,8 +142,8 @@ it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprá
 it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou předání a otázkou řemeslníkovi', function (string $case, int|float|null $quantity) {
     $company = Companies::create('Hájek podlahy');
     $id = priceClaimOffScriptItem($company, $case);
-    if (in_array($case, ['unconfirmed', 'foreign', 'made_up'], true)) {
-        BlindFake::knows($id, 'test chyby: položka mimo potvrzený ceník (nepotvrzená, jiné firmy, vymyšlená) v promptu není; fake ji posílá schválně');
+    if (in_array($case, ['unconfirmed', 'foreign', 'made_up', 'vat_mismatch', 'retired'], true)) {
+        BlindFake::knows($id, 'test chyby: položka mimo potvrzený ceník (nepotvrzená, jiné firmy, vymyšlená, s nesedící sazbou, vyřazená) v promptu není; fake ji posílá schválně');
     }
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true);
@@ -159,6 +162,8 @@ it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou p
     'nepotvrzená položka' => ['unconfirmed', 12],
     'položka jiné firmy' => ['foreign', 12],
     'vymyšlené id' => ['made_up', null],
+    'položka s nesedící sazbou po změně plátcovství (#525)' => ['vat_mismatch', 12],
+    'vyřazená položka (#525)' => ['retired', 12],
     'položka za 0 Kč' => ['free', null],
     'množství, ze kterého částka nevyjde' => ['confirmed', 0],
     'záporné množství' => ['confirmed', -3],

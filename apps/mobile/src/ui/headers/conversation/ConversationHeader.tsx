@@ -9,6 +9,8 @@ type Props = {
   baraState: OrbState;
   /** Pilulka vpravo: Šuplík, nebo Zpět. */
   action: HeaderPillAction;
+  /** Podtitul místo slova „mlčí“, když Bára mlčí (návrh 26b: „jsi pryč do pátku“). */
+  subtitle?: string;
 };
 
 /**
@@ -16,11 +18,11 @@ type Props = {
  * Stojí nad aurou obrazovky, vlastní pozadí nemá. Bára je `BaraPresence` z #424, takže stav
  * má vždy slovo (8b, pravidlo 3).
  */
-export function ConversationHeader({ baraState, action }: Props) {
+export function ConversationHeader({ baraState, action, subtitle }: Props) {
   return (
     <View style={styles.header}>
       <View style={styles.bara}>
-        <BaraPresence state={baraState} />
+        <BaraPresence state={baraState} restingWord={subtitle} />
       </View>
       <HeaderPill {...action} />
     </View>

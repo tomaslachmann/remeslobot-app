@@ -2,6 +2,7 @@
 
 namespace App\Domain\Calendar\Entries;
 
+use App\Domain\Calendar\Events\CalendarEntryCancelled;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 
@@ -25,6 +26,9 @@ interface CalendarEntryKind
 
     /** Stálý kód druhu, jak ho vidí model (`busy_time`, `absence`) a jak je v události. */
     public function name(): string;
+
+    /** Má zrušení záznamu tohoto druhu probudit myšlení nad firmou ({@see CalendarEntryCancelled}, #1610)? */
+    public function cancellationWakesAssistant(): bool;
 
     /**
      * Záznamy člena, které do rozsahu zasahují a nejsou zrušené, s `id`; časy s posunem pásma firmy.

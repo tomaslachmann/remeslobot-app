@@ -1,6 +1,7 @@
 # Změna ceny položky ceníku z rozhovoru (#1551, story #524): řemeslník řekne novou cenu potvrzené položky. Bára najde
 # položku, založí kartu „Změnit v ceníku…?“ a řekne, že ji má ke schválení; cenu si nezapisuje do paměti. Položku a cenu
-# vrací model, kód je jen ověří. Evaly se teď nespouštějí (#746).
+# vrací model, kód je jen ověří. Řemeslník mění cenu nástrojem na entitu edit_price_list_item, karta je tentýž příkaz
+# change_price_list_item_price (review #2108 S2). Evaly se teď nespouštějí (#746).
 # TODO(#746): seed potvrzené položky „Pokládka vinylu“ 350 Kč/m²; evaly zatím druh seedu pro ceník nemají.
 id: tradesman-change-price-list-item-price
 kind: turn
@@ -13,7 +14,7 @@ fixtures:
     - Vinyl už beru za 380 za metr čtvereční.
 trajectory:
   calls:
-    - {tool: change_price_list_item_price}
+    - {tool: edit_price_list_item}
   max_calls: 4
 outcome:
   database:

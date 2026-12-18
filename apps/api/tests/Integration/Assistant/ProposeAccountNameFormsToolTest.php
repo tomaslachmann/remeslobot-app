@@ -33,8 +33,8 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
-const OLD_FORMS = ['short_name' => 'Hájek', 'initial' => 'H', 'genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem'];
-const PETR_FORMS = ['short_name' => 'Petr', 'initial' => 'P', 'genitive' => 'Petra', 'dative' => 'Petrovi', 'accusative' => 'Petra', 'instrumental' => 'Petrem'];
+const HAJEK_NAME_FORMS = ['short_name' => 'Hájek', 'initial' => 'H', 'genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem'];
+const PETR_NAME_FORMS = ['short_name' => 'Petr', 'initial' => 'P', 'genitive' => 'Petra', 'dative' => 'Petrovi', 'accusative' => 'Petra', 'instrumental' => 'Petrem'];
 
 /** Tvary seřazené podle klíče, jak je vrací {@see storedNameForms()} (jsonb pořadí nezachová). */
 function sortedNameForms(array $forms): array
@@ -61,7 +61,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
-    UserContext::run($this->scene->workerId, fn () => app(Actions::class)->run(Actor::user($this->scene->workerId), new CorrectAccountNameForms(OLD_FORMS)));
+    UserContext::run($this->scene->workerId, fn () => app(Actions::class)->run(Actor::user($this->scene->workerId), new CorrectAccountNameForms(HAJEK_NAME_FORMS)));
     $this->propose = function (array $input) {
         $model = TradesmanTurns::ask($this->scene, 'O mně říkej Petr, ne pan Hájek.', [Reply::withToolCall(ProposeAccountNameFormsTool::NAME, $input, id: 'call_forms'), Reply::withText('Máš to na kartě.')]);
         Turns::drainEvents();
@@ -83,26 +83,26 @@ it('„o mně říkej Petr“: karta, po souhlasu má účet nové tvary a koleg
     Companies::addMember($this->scene->company, $colleague, 'member');
     $colleagueBefore = storedNameForms($colleague->id);
 
-    [, $error] = ($this->propose)(PETR_FORMS);
+    [, $error] = ($this->propose)(PETR_NAME_FORMS);
     [$card] = ($this->cards)();
 
     expect($error)->toBeFalse()
         ->and($card['payload']['text'])->toBe('Jméno v textech: Petr (Petra, Petrovi, Petra, Petrem)?')
-        ->and($card['payload']['command'])->toEqual(['type' => CorrectAccountNameFormsCommand::NAME, 'input' => PETR_FORMS])
-        ->and(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(OLD_FORMS));
+        ->and($card['payload']['command'])->toEqual(['type' => CorrectAccountNameFormsCommand::NAME, 'input' => PETR_NAME_FORMS])
+        ->and(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(HAJEK_NAME_FORMS));
 
     ($this->answer)('approve');
 
-    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(PETR_FORMS))
+    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(PETR_NAME_FORMS))
         ->and(storedNameForms($colleague->id))->toBe($colleagueBefore);
 });
 
 it('odmítnutá karta tvary nezmění', function () {
-    ($this->propose)(PETR_FORMS);
+    ($this->propose)(PETR_NAME_FORMS);
 
     ($this->answer)('decline');
 
-    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(OLD_FORMS))
+    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(HAJEK_NAME_FORMS))
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Declined->value);
 });
 
@@ -111,7 +111,7 @@ it('neúplné tvary a řídicí znak kartu nezaloží', function (array $input) 
 
     expect($error)->toBeTrue()->and($text)->not->toBe('')->and(($this->cards)())->toBe([]);
 })->with([
-    'bez pádu' => [array_diff_key(PETR_FORMS, ['dative' => 1])],
-    'prázdný pád' => [[...PETR_FORMS, 'dative' => ' ']],
-    'řídicí znak' => [[...PETR_FORMS, 'genitive' => "Petra\x07"]],
+    'bez pádu' => [array_diff_key(PETR_NAME_FORMS, ['dative' => 1])],
+    'prázdný pád' => [[...PETR_NAME_FORMS, 'dative' => ' ']],
+    'řídicí znak' => [[...PETR_NAME_FORMS, 'genitive' => "Petra\x07"]],
 ]);

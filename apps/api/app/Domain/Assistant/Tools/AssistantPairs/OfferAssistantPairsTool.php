@@ -64,6 +64,6 @@ final readonly class OfferAssistantPairsTool implements Free, TurnTool
     {
         $pairs = array_map(fn (AssistantPair $pair): array => $pair->slot(), AssistantPair::cases());
 
-        return SourcedResult::of(self::NAME, ['pairs' => array_map(fn (array $pair): array => ['key' => $pair['key'], 'name' => $pair['name'], 'voice' => $pair['voice'], 'description' => $pair['description']], $pairs)], new Block(AssistantPairsBlock::NAME, ['pairs' => $pairs]));
+        return SourcedResult::of(self::NAME, ['pairs' => array_map(fn (array $pair): array => array_intersect_key($pair, array_flip(['key', 'name', 'voice', 'description'])), $pairs)], new Block(AssistantPairsBlock::NAME, ['pairs' => $pairs]));
     }
 }

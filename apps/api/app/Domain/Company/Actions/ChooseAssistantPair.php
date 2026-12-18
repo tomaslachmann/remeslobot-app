@@ -17,8 +17,9 @@ use App\Domain\Company\Persona\Pairs\AssistantPair;
 
 /**
  * Výběr dvojice jméno a hlas parťáka (#1649): řemeslník ťukne na jednu ze čtyř hotových dvojic ({@see AssistantPair}),
- * což je přímá volba bez karty. Zapíše jméno, rod, tvary a klíč dvojice (`assistant_voice`); persona firmy je čte
- * od další zprávy ({@see CompanyAssistantPersonas}). Stejná dvojice znovu je beze změny.
+ * což je přímá volba bez karty. Zapíše jméno, rod a klíč dvojice (`assistant_voice`); persona firmy je čte
+ * od další zprávy ({@see CompanyAssistantPersonas}). Tvary jmen se neukládají: čtenář (#457) je vezme z {@see AssistantPair::forms()}
+ * podle klíče. Beze změny je jen tatáž dvojice se shodným klíčem, jménem i rodem (po přejmenování větou, #1645, se zapíše znovu).
  * Zákazník nic nevybírá. Verzi nečeká: volba je poslední slovo řemeslníka a nic jiného na ní nestojí.
  */
 final readonly class ChooseAssistantPair implements Action, ConcernsNoCustomer, CustomerNever, FreeForUser
@@ -32,14 +33,13 @@ final readonly class ChooseAssistantPair implements Action, ConcernsNoCustomer, 
     {
         $pair = AssistantPair::fromKey($this->pair) ?? throw new Rejection(self::UNKNOWN_PAIR, 'Taková dvojice jméno a hlas není.');
         $company = LockedAggregate::find(Company::class, $context->companyId());
-        if ($company->getAttribute('assistant_voice') === $pair->value) {
+        if ([$company->getAttribute('assistant_voice'), $company->getAttribute('assistant_name'), $company->getAttribute('assistant_gender')] === [$pair->value, $pair->personaName(), $pair->gender()->value]) {
             return ['version' => $company->version, 'pair' => $pair->value, 'name' => $pair->personaName()];
         }
         AggregateVersion::advance($company, $company->version);
         $company->update([
             'assistant_name' => $pair->personaName(),
             'assistant_gender' => $pair->gender()->value,
-            'assistant_name_forms' => json_encode($pair->forms(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             'assistant_voice' => $pair->value,
         ]);
         $context->record(AssistantPairChosen::class, $company->id, ['version' => $company->version]);

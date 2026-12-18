@@ -7,6 +7,8 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
@@ -19,6 +21,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Foundation\Testing\Wormhole;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -42,7 +45,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * |---|---|
  * | přepsaná cena | v jeho rozhovoru výsledek staré karty od systému bez tahu; další tah ho má v historii: stažená, `edited_on_card` s novou kartou a kdo ji upravil (`by`) |
  * | koncept teď vystavit nejde (převodem bez účtu) | záznam bez nové karty, `edited_on_card` nese, kdo ji upravil a co brání (`blockers`) |
- * | schválení nové karty (#1717) | další tah má u výsledku nové karty `replaces`: starou kartu, `card_edit` a `by`; znění staré karty jen jednou, u jejího výsledku |
+ * | schválení nové karty (#1717) | další tah má u výsledku nové karty `replaces`: starou kartu, `card_edit` a `by`; znění staré karty jen jednou, u jejího výsledku; stará karta mimo okno: znění nese nástupce |
  * | dvě úpravy po sobě (A → B → C), schválení C | C nese jen přímého předchůdce B, B nese A a `edited_on_card` s C; každé znění v historii jednou |
  * | odmítnutí nové karty větou v rozhovoru | vstup tahu (výsledek od systému) nese `replaces` se zněním staré karty a `answered_via: conversation` |
  * | Bára nahradí svou otázku (`SupersedeProposal`) | nástupce nese jen `card_id` a `text`, bez `reason` a `by` |
@@ -145,6 +148,13 @@ it('schválení nové karty: další tah dostane, co nová karta nahradila, kdo 
         ->and($replaces)->toBe([['card_id' => $old, 'reason' => 'card_edit', 'by' => 'tradesman']])
         ->and(cardEditTexts($history, (string) $oldText))->toBe(1)
         ->and(cardEditBrief($history, $old)['outcome']['text'] ?? null)->toBe($oldText);
+
+    // Stará karta mimo okno historie (vypadla nebo je jen v poznámkách): znění si nese nástupce (review #2125 r2 L2).
+    $withoutOld = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->company->id, fn () => app(EntryDigest::class)->briefs(
+        array_values(ConversationEntry::query()->where(fn ($query) => $query->whereNull('proposal_id')->orWhere('proposal_id', '!=', $old))->orderBy('seq')->get()->all()),
+        'Europe/Prague',
+    )));
+    expect(cardEditBrief($withoutOld, $new)['outcome']['replaces'] ?? null)->toBe(['card_id' => $old, 'text' => $oldText, 'reason' => 'card_edit', 'by' => 'tradesman']);
 });
 
 it('dvě úpravy po sobě: nová karta nese jen přímého předchůdce a každé znění je v historii jednou (#1717)', function () {

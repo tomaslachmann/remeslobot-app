@@ -9,11 +9,13 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Support\Tenancy\CompanyContext;
@@ -44,6 +46,7 @@ use Tests\Support\Quotes;
  * |---|---|
  * | úprava položek na kartě | v jeho rozhovoru výsledek staré karty před odkazem na novou (v pořadí, jak se to stalo) |
  * | schválení nové karty, další tah | vstup tahu: výsledek nové karty s `replaces` (stará karta, její znění, `card_edit`, `by: tradesman`); historie: stará karta s `edited_on_card.by` |
+ * | Bára bez důvodu stáhne vlastní kartu z jeho rozhovoru | žádný záznam při stažení ani po vyřízení, jako dřív (review #2125 r2) |
  * | kontrola odpovědi v tom tahu | znění staré karty dostane zvlášť (`replaced_cards`), ne ve slovech řemeslníka (`tradesman_said`), a pokyn říká, že je to, co platilo dřív (review #2125 S1) |
  */
 
@@ -135,8 +138,26 @@ it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontr
         ->and($subject['tradesman_said'][0]['outcome'] ?? [])->not->toHaveKey('replaces')
         ->and($subject['tradesman_said'][0]['outcome']['result'] ?? null)->toBe('approved')
         ->and(json_encode($subject['tradesman_said'], JSON_UNESCAPED_UNICODE))->not->toContain('7 000 Kč')
-        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $checks[0]->stablePrefix)))->toContain('Znění nahrazené karty v replaced_cards je to, co platilo dřív: částka z něj má oporu, když ji text uvádí jako dřívější');
+        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $checks[0]->stablePrefix)))->toContain('Znění nahrazené karty v replaced_cards je to, co platilo dřív: částka z něj má oporu, když ji text uvádí jako dřívější („dřív bylo X“) a slova u ní sedí na to, čeho se ta nahrazená karta týká');
 })->with([
     'stará částka vydávaná za platnou' => ['Nabídka na 7 000 Kč odešla.'],
     'srovnání dřív a teď' => ['Dřív to bylo 7 000 Kč, teď 7 600 Kč a odešla.'],
 ]);
+
+it('Bára bez důvodu stáhne svou kartu z jeho rozhovoru: záznam nevznikne při stažení ani po vyřízení', function () {
+    TradesmanTurns::ask($this->scene, 'Pošli to Novákovi.', [Reply::withToolCall(SendQuoteTool::NAME, ['quote_id' => $this->quote], id: 'call_send'), Reply::withText('Máš to ke schválení.')]);
+    Turns::drainEvents();
+    $card = replacementFactPending($this);
+    $before = TradesmanTurns::entries($this->scene);
+
+    expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->company->id), $card->id, 'withdraw:'.$card->id)->ok())->toBeTrue();
+    // První běh zpracuje stažení, vyřízení exekutorem doběhne až v dalším.
+    app(EventConsumers::class)->run();
+    $afterWithdrawal = TradesmanTurns::entries($this->scene);
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->company, $card->id)->outcome)->not->toBeNull()
+        ->and(Proposals::load($this->company, $card->id)->withdrawal)->toBeNull()
+        ->and($afterWithdrawal)->toBe($before)
+        ->and(TradesmanTurns::entries($this->scene))->toBe($before);
+});

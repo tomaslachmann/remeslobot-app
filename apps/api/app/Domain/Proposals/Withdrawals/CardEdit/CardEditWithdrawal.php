@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Withdrawals\CardEdit;
 
 use App\Domain\Proposals\Actions\ReplaceEditedCard;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\CardLines\CardLineEditor;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Withdrawals\ReplacementReason;
@@ -44,17 +45,12 @@ final readonly class CardEditWithdrawal implements ReplacementReason
         return ['edited_on_card' => ['new_card_id' => $card->successorId(), ...$this->replacement($card), ...$facts]];
     }
 
+    /**
+     * Kdo kartu upravil: uživatel firmy, za kterého ji parťák stáhl. Stažení s důvodem ho má vždy (`withdrawal.for`,
+     * {@see WithdrawProposal} bez něj neprojde) a každý uživatel firmy je řemeslník (role se nerozlišují).
+     */
     public function replacement(Proposal $predecessor): array
     {
-        return array_filter(['by' => self::by($predecessor)]);
-    }
-
-    /**
-     * Kdo kartu `$card` upravil, z uloženého stažení: uživatel firmy, za kterého ji parťák stáhl (`withdrawal.for`), je
-     * řemeslník (role se nerozlišují, každý uživatel firmy je vlastník). Bez něj `by` chybí, ať fakt nelže.
-     */
-    private static function by(Proposal $card): ?string
-    {
-        return ($card->withdrawal['for'] ?? '') === '' ? null : self::BY;
+        return ['by' => self::BY];
     }
 }

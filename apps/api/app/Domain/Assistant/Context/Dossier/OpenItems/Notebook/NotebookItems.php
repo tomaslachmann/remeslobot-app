@@ -48,13 +48,18 @@ final readonly class NotebookItems implements OpenItemSource
         $perList = max(1, intdiv($limit, max(1, $groups->count())));
         $timezone = Company::current()->timezone;
 
-        return $groups->map(fn (Collection $group): array => [
-            'list' => $group->first()->list,
-            'open_count' => $group->count(),
-            'entries' => $group->take($perList)->map(fn (NotebookEntry $entry): array => [
-                ...array_diff_key($entry->described(), ['list' => 1, 'state' => 1]),
-                'written_at' => IsoTimeRange::instantIn($entry->created_at, $timezone),
-            ])->values()->all(),
-        ])->values()->all();
+        $lists = [];
+        foreach ($groups as $group) {
+            $lists[] = [
+                'list' => $group->firstOrFail()->list,
+                'open_count' => $group->count(),
+                'entries' => array_values($group->take($perList)->map(fn (NotebookEntry $entry): array => [
+                    ...array_diff_key($entry->described(), ['list' => 1, 'state' => 1]),
+                    'written_at' => IsoTimeRange::instantIn($entry->created_at, $timezone),
+                ])->all()),
+            ];
+        }
+
+        return $lists;
     }
 }

@@ -799,6 +799,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Souhrn měsíce, kdo dluží a naposledy zaplaceno
+         * @description Finance vidí jen vlastník firmy, ostatním je odmítnutí `records_owner_only` jako u výpisu faktur.
+         *
+         *     Peníze počítá server ze stavu úhrady a zapečetěných částek; aplikace je jen ukáže. Částky jsou v haléřích
+         *     a v měně `month.currency` (doklady i platby jsou jen v CZK). `month` jsou faktury vystavené v kalendářním
+         *     měsíci dneška firmy (`from` až `to` včetně): `invoiced` jejich částky k úhradě, `paid` platné
+         *     platby na ně (stornované ne), `waiting` zbytek těch k úhradě a `overdue` zbytek těch po splatnosti;
+         *     co ubral dobropis, není v žádném z posledních tří. `costs` jsou náklady s nákupem v tomtéž měsíci v CZK
+         *     (bez nákladů s nejasnou částkou), `count` kolik se jich sečetlo. `debtors` jsou všechny otevřené faktury
+         *     (k úhradě nebo po splatnosti, i z dřívějších měsíců), napřed po splatnosti, pak k úhradě, v obou od
+         *     nejdřívější splatnosti; `days_overdue` je `null` u faktury ve splatnosti, `reminders_sent` kolik připomínek
+         *     zákazníkovi odešlo a `last_reminder_on` den té poslední v čase firmy. `recent_payments` je nejvýš pět
+         *     posledních platných plateb od nejnovějšího dne platby s doklady, na které šly; další čte výpis druhu `payments`.
+         *     Adresy (`invoices/…`, `people/…`, `payments/…`) jdou přečíst celé záznamy šuplíku.
+         */
+        get: operations["companies.drawer.money.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/records": {
         parameters: {
             query?: never;
@@ -2280,6 +2312,51 @@ export interface components {
                 ends_at: string;
             }[];
             room_id: string | null;
+        };
+        /** DrawerMoneyResource */
+        DrawerMoneyResource: {
+            month: {
+                month: string;
+                from: string;
+                to: string;
+                currency: string;
+                invoiced: number;
+                paid: number;
+                waiting: number;
+                overdue: number;
+                invoices_count: number;
+                costs: {
+                    spent: number;
+                    count: number;
+                };
+            };
+            /** @description `billing_state` je `payable` (k úhradě), nebo `overdue` (po splatnosti). */
+            debtors: {
+                invoice: string;
+                number: string;
+                buyer: string | null;
+                customer: string;
+                payable: number;
+                outstanding: number;
+                due_date: string;
+                billing_state: components["schemas"]["BillingState"];
+                days_overdue: number | null;
+                reminders_sent: number;
+                last_reminder_on: string | null;
+            }[];
+            recent_payments: {
+                payment: string;
+                paid_on: string;
+                amount: number;
+                currency: string;
+                invoices: {
+                    invoice: string;
+                    number: string;
+                    buyer: string | null;
+                    customer: string;
+                    allocated: number;
+                }[];
+            }[];
         };
         /** DrawerPersonResource */
         DrawerPersonResource: {
@@ -5039,6 +5116,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerDayDetailResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.money.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerMoneyResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerMoneyResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

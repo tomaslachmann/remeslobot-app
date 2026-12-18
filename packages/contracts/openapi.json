@@ -2687,6 +2687,54 @@
                 }
             }
         },
+        "/companies/{company}/drawer/money": {
+            "get": {
+                "operationId": "companies.drawer.money.show",
+                "description": "Finance vid\u00ed jen vlastn\u00edk firmy, ostatn\u00edm je odm\u00edtnut\u00ed `records_owner_only` jako u v\u00fdpisu faktur.\n\nPen\u00edze po\u010d\u00edt\u00e1 server ze stavu \u00fahrady a zape\u010det\u011bn\u00fdch \u010d\u00e1stek; aplikace je jen uk\u00e1\u017ee. \u010c\u00e1stky jsou v hal\u00e9\u0159\u00edch\na v m\u011bn\u011b `month.currency` (doklady i platby jsou jen v CZK). `month` jsou faktury vystaven\u00e9 v kalend\u00e1\u0159n\u00edm\nm\u011bs\u00edci dne\u0161ka firmy (`from` a\u017e `to` v\u010detn\u011b): `invoiced` jejich \u010d\u00e1stky k \u00fahrad\u011b, `paid` platn\u00e9\nplatby na n\u011b (stornovan\u00e9 ne), `waiting` zbytek t\u011bch k \u00fahrad\u011b a `overdue` zbytek t\u011bch po splatnosti;\nco ubral dobropis, nen\u00ed v \u017e\u00e1dn\u00e9m z posledn\u00edch t\u0159\u00ed. `costs` jsou n\u00e1klady s n\u00e1kupem v tomt\u00e9\u017e m\u011bs\u00edci v CZK\n(bez n\u00e1klad\u016f s nejasnou \u010d\u00e1stkou), `count` kolik se jich se\u010detlo. `debtors` jsou v\u0161echny otev\u0159en\u00e9 faktury\n(k \u00fahrad\u011b nebo po splatnosti, i z d\u0159\u00edv\u011bj\u0161\u00edch m\u011bs\u00edc\u016f), nap\u0159ed po splatnosti, pak k \u00fahrad\u011b, v obou od\nnejd\u0159\u00edv\u011bj\u0161\u00ed splatnosti; `days_overdue` je `null` u faktury ve splatnosti, `reminders_sent` kolik p\u0159ipom\u00ednek\nz\u00e1kazn\u00edkovi ode\u0161lo a `last_reminder_on` den t\u00e9 posledn\u00ed v \u010dase firmy. `recent_payments` je nejv\u00fd\u0161 p\u011bt\nposledn\u00edch platn\u00fdch plateb od nejnov\u011bj\u0161\u00edho dne platby s doklady, na kter\u00e9 \u0161ly; dal\u0161\u00ed \u010dte v\u00fdpis druhu `payments`.\nAdresy (`invoices/\u2026`, `people/\u2026`, `payments/\u2026`) jdou p\u0159e\u010d\u00edst cel\u00e9 z\u00e1znamy \u0161upl\u00edku.",
+                "summary": "Souhrn m\u011bs\u00edce, kdo dlu\u017e\u00ed a naposledy zaplaceno",
+                "tags": [
+                    "DrawerMoney"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerMoneyResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerMoneyResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
@@ -7914,6 +7962,200 @@
                     "room_id"
                 ],
                 "title": "DrawerJobResource"
+            },
+            "DrawerMoneyResource": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "object",
+                        "properties": {
+                            "month": {
+                                "type": "string"
+                            },
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "invoiced": {
+                                "type": "integer"
+                            },
+                            "paid": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "overdue": {
+                                "type": "integer"
+                            },
+                            "invoices_count": {
+                                "type": "integer"
+                            },
+                            "costs": {
+                                "type": "object",
+                                "properties": {
+                                    "spent": {
+                                        "type": "integer"
+                                    },
+                                    "count": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "spent",
+                                    "count"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "month",
+                            "from",
+                            "to",
+                            "currency",
+                            "invoiced",
+                            "paid",
+                            "waiting",
+                            "overdue",
+                            "invoices_count",
+                            "costs"
+                        ]
+                    },
+                    "debtors": {
+                        "type": "array",
+                        "description": "`billing_state` je `payable` (k \u00fahrad\u011b), nebo `overdue` (po splatnosti).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "invoice": {
+                                    "type": "string"
+                                },
+                                "number": {
+                                    "type": "string"
+                                },
+                                "buyer": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "customer": {
+                                    "type": "string"
+                                },
+                                "payable": {
+                                    "type": "integer"
+                                },
+                                "outstanding": {
+                                    "type": "integer"
+                                },
+                                "due_date": {
+                                    "type": "string"
+                                },
+                                "billing_state": {
+                                    "$ref": "#/components/schemas/BillingState"
+                                },
+                                "days_overdue": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "reminders_sent": {
+                                    "type": "integer"
+                                },
+                                "last_reminder_on": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "invoice",
+                                "number",
+                                "buyer",
+                                "customer",
+                                "payable",
+                                "outstanding",
+                                "due_date",
+                                "billing_state",
+                                "days_overdue",
+                                "reminders_sent",
+                                "last_reminder_on"
+                            ]
+                        }
+                    },
+                    "recent_payments": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "payment": {
+                                    "type": "string"
+                                },
+                                "paid_on": {
+                                    "type": "string"
+                                },
+                                "amount": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "invoices": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "invoice": {
+                                                "type": "string"
+                                            },
+                                            "number": {
+                                                "type": "string"
+                                            },
+                                            "buyer": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "customer": {
+                                                "type": "string"
+                                            },
+                                            "allocated": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "invoice",
+                                            "number",
+                                            "buyer",
+                                            "customer",
+                                            "allocated"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "payment",
+                                "paid_on",
+                                "amount",
+                                "currency",
+                                "invoices"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "month",
+                    "debtors",
+                    "recent_payments"
+                ],
+                "title": "DrawerMoneyResource"
             },
             "DrawerPersonResource": {
                 "type": "object",

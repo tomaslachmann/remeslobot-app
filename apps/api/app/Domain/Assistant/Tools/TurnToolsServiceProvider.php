@@ -58,6 +58,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\ProposeAccountNameForms\ProposeAccountNameFormsTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
@@ -259,6 +260,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
             ProposeTradesmanAddressTool::class,
+            ProposeAccountNameFormsTool::class,
             ProposeRuleTemplatesTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));

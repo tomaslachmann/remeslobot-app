@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Změní stav záznamu Zápisníku (#299, story #70 UC-3, UC-5): odškrtnout (`done`), vrátit (`open`), zrušit
  * (`cancelled`). Zrušení je stav, ne smazání; vrátit jde i zrušený záznam. Záznam, který už ve stavu je (třeba
- * mezitím odškrtnutý z telefonu), se nemění (`unchanged`). Bára mění sama na výslovný pokyn; nic nejde ven.
+ * mezitím odškrtnutý z telefonu), se nemění (`unchanged`). Hotový nebo zrušený záznam už nic nepřipomíná: čas a opakování
+ * se vymažou (zrušení po odeslaném upozornění tak ruší jen další výskyty, #300). Bára mění sama na výslovný pokyn; nic nejde ven.
  */
 final readonly class ChangeNotebookEntryState implements Action, CustomerNever, FreeForUser
 {
@@ -44,7 +45,10 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
         try {
             // Savepoint: vrácený záznam může narazit na týž už otevřený (index `notebook_entries_open_unique`).
             DB::transaction(fn () => DB::table('notebook_entries')->where('id', $entry->id)
-                ->update(['state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1')]));
+                ->update([
+                'state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1'),
+                ...($this->state === NotebookEntry::OPEN ? [] : ['remind_at' => null, 'recurrence' => null]),
+            ]));
         } catch (UniqueConstraintViolationException) {
             throw new Rejection('already_open', 'Tahle věc už v seznamu otevřená je, vrátit ji nejde.');
         }

@@ -228,3 +228,29 @@ it('záznamy jdou přečíst přes search_records a list_records: otevřené a h
         ->and($listed(['list' => 'Nákup']))->toBe(['silikon'])
         ->and($listed(['state' => 'cancelled']))->toBe(['tmel']);
 });
+
+it('připomínka (#300): čas a opakování pošle model strukturovaně, záznam je v seznamu, který pojmenoval, a Bára dostane čas v pásmu firmy', function () {
+    $when = now()->addDays(3)->setTimezone('Europe/Prague')->setTime(8, 0);
+
+    [$text, $error] = ($this->call)(['list' => 'Připomínky', 'text' => 'záloha na DPH', 'remind_at' => $when->format(DATE_ATOM), 'repeat' => 'monthly', 'repeat_every' => 1, 'repeat_day' => null], 'Každého pátého záloha na DPH.');
+    $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Zapsáno.')->toContain('"remind_at":"'.$when->format('Y-m-d\TH:i:sP').'"')->toContain('"repeat":{"unit":"monthly","every":1,"day":'.$when->day.',"time":"08:00"}')
+        ->and(($this->entries)())->toBe([['Připomínky', 'záloha na DPH', 'open']])
+        ->and($row->remind_at?->equalTo($when))->toBeTrue()
+        ->and(($this->changes)())->toBe(['notebook_entry_added'])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('připomínka s časem, který nejde přečíst nebo už byl, se nezapíše a Bára dostane radu', function (string $remindAt, string $expected) {
+    [$text, $error] = ($this->call)(['text' => 'lepidlo', 'remind_at' => $remindAt]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith($expected)
+        ->and(($this->entries)())->toBe([]);
+})->with([
+    'slovy' => ['v pátek ráno', NotebookTool::BAD_TIME],
+    'bez pásma' => ['2030-01-01T08:00:00', NotebookTool::BAD_TIME],
+    'v minulosti' => ['2020-01-01T08:00:00+01:00', 'Nic se nezapsalo. Čas připomínky už byl'],
+]);

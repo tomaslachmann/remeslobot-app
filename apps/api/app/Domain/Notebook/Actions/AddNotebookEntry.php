@@ -8,10 +8,13 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Jobs\Job;
 use App\Domain\Notebook\NotebookEntry;
+use App\Domain\Notebook\Reminders\Recurrence;
 use App\Domain\Units\Unit;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +28,9 @@ use Illuminate\Support\Str;
  * Seznam, který už ve firmě je, se zapíše jeho dosavadním jménem i při jiné velikosti písmen, ať se jeden seznam
  * nerozpadne na dva. Stejný otevřený záznam (týž seznam, text i zakázka bez ohledu na velikost písmen) se znovu
  * nezapíše: akce vrátí ten dosavadní s `already_open`. Bára zapisuje sama na výslovný pokyn; nic nejde ven.
+ *
+ * Připomínka (#300) je vlastnost záznamu, ne zvláštní druh: čas `remindAt` (okamžik v budoucnu, předal ho model v ISO 8601)
+ * a volitelné opakování (četnost, krok, den v měsíci). V čas upozornění pošle plánovač ({@see FireNotebookReminder}).
  */
 final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForUser
 {
@@ -46,6 +52,10 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         public ?Unit $unit,
         public ?string $jobId,
         public string $origin,
+        public ?CarbonImmutable $remindAt = null,
+        public ?string $repeat = null,
+        public int $repeatEvery = 1,
+        public ?int $repeatDay = null,
     ) {}
 
     /**
@@ -58,6 +68,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         $list = trim($this->list);
         $text = trim($this->text);
         $this->assertValues($list, $text);
+        $recurrence = $this->recurrence();
         if ($this->jobId !== null) {
             AggregateLookup::shared(Job::class, $this->jobId);
         }
@@ -75,6 +86,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
                 'id' => $id, 'company_id' => $context->companyId(), 'job_id' => $this->jobId, 'list' => $list, 'text' => $text,
                 'quantity' => $this->quantity === null ? null : number_format($this->quantity, 3, '.', ''), 'unit' => $this->unit?->value,
                 'origin' => $this->origin, 'state' => NotebookEntry::OPEN, 'created_at' => now(), 'updated_at' => now(),
+                'remind_at' => $this->remindAt?->toIso8601String(), 'recurrence' => $recurrence === null ? null : json_encode($recurrence->toArray(), JSON_THROW_ON_ERROR),
             ]));
         } catch (UniqueConstraintViolationException $race) {
             // Souběžný tah zapsal tutéž otevřenou věc mezi kontrolou a vložením (index `notebook_entries_open_unique`).
@@ -89,13 +101,13 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     /**
      * Otevřený záznam téhož seznamu, textu (bez ohledu na velikost písmen) a zakázky, jinak `null`.
      *
-     * @return array{id: string, quantity: string|null, unit: string|null}|null
+     * @return array{id: string, quantity: string|null, unit: string|null, remind_at: string|null}|null
      */
     private function openEntry(string $list, string $text): ?array
     {
         $row = NotebookEntry::inList(DB::table('notebook_entries'), $list)->whereRaw('lower(text) = lower(?)', [$text])
-            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->first(['id', 'quantity', 'unit']);
-        /** @var array{id: string, quantity: string|null, unit: string|null}|null $found */
+            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->first(['id', 'quantity', 'unit', 'remind_at']);
+        /** @var array{id: string, quantity: string|null, unit: string|null, remind_at: string|null}|null $found */
         $found = $row === null ? null : (array) $row;
 
         return $found;
@@ -103,17 +115,19 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
 
     /**
      * Dosavadní záznam se nemění; když řemeslník řekl jiné množství nebo jednotku než u něj, výsledek to nese
-     * (`amount_differs`), ať se Bára zeptá, jestli ho má změnit.
+     * (`amount_differs`), a stejně čas připomínky (`reminder_differs`), ať se Bára zeptá, jestli ho má změnit.
      *
-     * @param  array{id: string, quantity: string|null, unit: string|null}  $existing
-     * @return array{entry_id: string, outcome: string, amount_differs: bool}
+     * @param  array{id: string, quantity: string|null, unit: string|null, remind_at: string|null}  $existing
+     * @return array{entry_id: string, outcome: string, amount_differs: bool, reminder_differs: bool}
      */
     private function alreadyOpen(array $existing): array
     {
         $requested = $this->quantity === null ? null : number_format($this->quantity, 3, '.', '');
         $differs = $requested !== null && ($requested !== number_format((float) $existing['quantity'], 3, '.', '') || $this->unit?->value !== $existing['unit']);
 
-        return ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs];
+        $reminderDiffers = $this->remindAt !== null && ($existing['remind_at'] === null || ! CarbonImmutable::parse($existing['remind_at'])->equalTo($this->remindAt));
+
+        return ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs, 'reminder_differs' => $reminderDiffers];
     }
 
     /** @throws Rejection */
@@ -134,5 +148,22 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         if (! in_array($this->origin, NotebookEntry::ORIGINS, true)) {
             throw new Rejection('invalid_origin', 'Původ záznamu je z rozhovoru, nebo z nabídky.');
         }
+    }
+
+    /** @throws Rejection */
+    private function recurrence(): ?Recurrence
+    {
+        if ($this->remindAt === null) {
+            if ($this->repeat !== null) {
+                throw new Rejection('repeat_without_time', 'Opakování patří jen k připomínce s časem.');
+            }
+
+            return null;
+        }
+        if ($this->remindAt <= CarbonImmutable::now()) {
+            throw new Rejection('reminder_in_past', 'Čas připomínky už byl, potřebuju budoucí okamžik.');
+        }
+
+        return $this->repeat === null ? null : Recurrence::start($this->repeat, $this->repeatEvery, $this->repeatDay, $this->remindAt, Company::current()->timezone);
     }
 }

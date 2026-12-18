@@ -232,6 +232,8 @@ function approvedActionClasses(): array
         // Zápisník (#299): věci řemeslníka samotného; zapíše je řemeslník nebo Bára za něj, zákazník nikdy, nic nejde ven.
         'App\Domain\Notebook\Actions\AddNotebookEntry' => $people,
         'App\Domain\Notebook\Actions\ChangeNotebookEntryState' => $people,
+        // Připomínka Zápisníku v čas (#300): jen posune čas záznamu po upozornění; spouští ji plánovač jako systém, nic nejde ven.
+        'App\Domain\Notebook\Actions\FireNotebookReminder' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

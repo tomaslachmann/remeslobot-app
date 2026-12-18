@@ -43,6 +43,13 @@ export const badgeKinds = {
   notSent: badgeKind('Neodešlo', null, colors.status.attention),
   uncertain: badgeKind('Nevím, jestli došla', null, colors.status.attention),
   sending: badgeKind('Čeká na odeslání', 'clock', { background: colors.fill.surface, foreground: colors.text.inkSoft }),
+  /**
+   * Stav firmy v Účtu (#315, návrh 22a kreslí zelené „aktivní“): Bára běží naplno je Hotovo, šetří
+   * (měkký strop útraty) a úsporný režim jsou Pozor; úsporný režim nese výstrahu. Slova jsou volba agenta k #315.
+   */
+  accountRunning: badgeKind('Běží naplno', 'checkCircle', colors.status.done),
+  accountSaving: badgeKind('Šetří', null, colors.status.attention),
+  accountReduced: badgeKind('Úsporný režim', 'warningTriangle', colors.status.attention),
 } as const;
 
 export type BadgeKindName = keyof typeof badgeKinds;

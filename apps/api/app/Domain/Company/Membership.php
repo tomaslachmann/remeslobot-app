@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
  * @property string|null $home_base_place_id
  * @property float|null $home_base_latitude
  * @property float|null $home_base_longitude
+ * @property string|null $salutation jak parťák oslovuje člena v rozhovoru s ním, jak to člen řekl (#1651)
  * @property TradesmanAddress $address_form oslovení člena, výchozí tykání (#1646)
  */
 final class Membership extends Model
@@ -103,6 +104,12 @@ final class Membership extends Model
     public static function addressOf(?string $userId): ?TradesmanAddress
     {
         return $userId === null ? null : self::activeFor($userId)?->address_form;
+    }
+
+    /** Oslovení v rozhovoru, které si aktivní člen `$userId` řekl, nebo `null` (#1651); z kontextu firmy. */
+    public static function salutationOf(?string $userId): ?string
+    {
+        return $userId === null ? null : self::activeFor($userId)?->salutation;
     }
 
     /** Výchozí místo člena, nebo `null`, když ho ještě neřekl. */

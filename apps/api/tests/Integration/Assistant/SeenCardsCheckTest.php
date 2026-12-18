@@ -62,7 +62,7 @@ beforeEach(function () {
     InvoiceMessages::realOutbound();
     $this->scene = Appointments::scene();
     $this->company = $company = $this->scene->company;
-    $this->quote = (string) CompanyActions::run($company, new CreateQuote(DocumentDrafts::job($company), Quotes::content()))->data['quote_id'];
+    $this->quote = (string) CompanyActions::run($company, new CreateQuote(DocumentDrafts::job($company, '777555111'), Quotes::content()))->data['quote_id'];
     CompanyActions::run($company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $company->today()->plusDays(30), $this->quote]));
     BlindFake::knows($this->quote, 'quote_id z výsledku draft_quote v dřívějším tahu');
     Turns::drainEvents();
@@ -102,7 +102,7 @@ function seenCardsEdit(mixed $test, int $price): array
 function seenCardsChecked(mixed $test, string $text, string $answer): ?array
 {
     $test->travel(2)->minutes();
-    $model = TradesmanTurns::ask($test->scene, $text, [Reply::withText($answer), ReplyTurns::checkPasses()]);
+    $model = $test->model = TradesmanTurns::ask($test->scene, $text, [Reply::withText($answer), ReplyTurns::checkPasses()]);
     $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
     expect($model->remaining())->toBe(0)->and($checks)->toHaveCount(1);
     $message = ReplyTurns::firstMessage($checks[0]);
@@ -174,6 +174,9 @@ it('dvě úpravy po sobě: kontrola má oporu pro A i B jako dřívější zněn
 
     [$facts, $texts] = seenCardsSplit(seenCardsChecked($this, 'Kolik to bylo předtím?', 'Nejdřív 7 000 Kč, pak 7 600 Kč, teď na kartě čeká 8 000 Kč.'));
 
+    $turn = array_values(array_filter($this->model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== ConversationAnswerCheck::NAME))[0];
+    $open = TradesmanTurns::subject($turn->system)['conversation']['open_proposals'] ?? [];
+
     expect($facts)->toBe([
         $first->id => ['card_id' => $first->id, 'state' => 'withdrawn', 'replaced_by' => $second->id],
         $second->id => ['card_id' => $second->id, 'state' => 'withdrawn', 'replaced_by' => $third->id],
@@ -181,7 +184,9 @@ it('dvě úpravy po sobě: kontrola má oporu pro A i B jako dřívější zněn
     ])
         ->and($texts[$first->id])->toContain('7 000 Kč')
         ->and($texts[$second->id])->toContain('7 600 Kč')
-        ->and($texts[$third->id])->toContain('8 000 Kč');
+        ->and($texts[$third->id])->toContain('8 000 Kč')
+        // Čekající nástupce nese `replaces` i ve vstupu tahu (review #2125 L3): model má znění předchůdce u karty, kterou vidí.
+        ->and(array_column(array_column($open, 'replaces'), 'card_id'))->toBe([$second->id]);
 });
 
 it('čekající otázka větou s částkou, kterou Bára napsala sama: kontrola ji mezi kartami nemá, kartu nabídky z dat ano', function () {
@@ -213,4 +218,25 @@ it('rozsah: vyřízená karta vytlačená z okna historie mezi kartami není a k
     Conversations::assistantTexts($this->company, $this->scene->workerId, ConversationTurnSubject::HISTORY_LIMIT);
 
     expect(seenCardsChecked($this, 'A co ta nabídka?', 'Nabídka za 7 000 Kč neodešla.'))->toBeNull();
+});
+
+it('karta v místnosti zákazníka nese jeho jméno, karta bez místnosti ne', function () {
+    $card = seenCardsPending($this);
+    $inRoom = Proposals::id(Proposals::raise($this->company, 'approval', $card->payload, Proposals::room($this->company, '+420777555111')));
+
+    [$facts] = seenCardsSplit(seenCardsChecked($this, 'Co čeká?', 'Nabídka za 7 000 Kč čeká na podpis.'));
+
+    expect($facts[$inRoom]['customer'] ?? null)->toBe('Jan Novák')
+        ->and($facts[$card->id])->not->toHaveKey('customer');
+});
+
+it('karta schválení, jejíž znění nesložil příkaz z dat (píše ho Bára), mezi kartami není ani s částkou', function () {
+    $card = seenCardsPending($this);
+    Proposals::registerTestModules();
+    $own = Proposals::id(Proposals::raise($this->company, 'approval', ['text' => 'Poslat Novákovi odpověď za 9 000 Kč?', 'command' => ['type' => 'test_command', 'input' => []]], Quotes::load($this->company, $this->quote)->job_id, subjectType: 'job'));
+
+    $cards = seenCardsChecked($this, 'Co čeká?', 'Čeká nabídka za 7 000 Kč.');
+
+    expect(array_column($cards ?? [], 'card_id'))->toBe([$card->id])
+        ->and(json_encode($cards, JSON_UNESCAPED_UNICODE))->not->toContain('9 000');
 });

@@ -28,9 +28,19 @@ final readonly class ComposedText
             return $payload;
         }
         $handler = $commands->find($call->name);
-        $text = $handler instanceof ComposesText ? $handler->text($call->input) : null;
+        $text = self::composes($handler) ? $handler->text($call->input) : null;
 
         return $text === null ? $payload : ['text' => $text, ...$payload];
+    }
+
+    /**
+     * Skládá příkaz text karty ze vstupu? Jediné místo tohoto pravidla.
+     *
+     * @phpstan-assert-if-true ComposesText $command
+     */
+    public static function composes(?DeferredCommand $command): bool
+    {
+        return $command instanceof ComposesText;
     }
 
     /**
@@ -52,6 +62,6 @@ final readonly class ComposedText
      */
     public static function differs(?string $text, DeferredCommand $command, array $input): bool
     {
-        return $command instanceof ComposesText && $text !== null && $text !== $command->text($input);
+        return self::composes($command) && $text !== null && $text !== $command->text($input);
     }
 }

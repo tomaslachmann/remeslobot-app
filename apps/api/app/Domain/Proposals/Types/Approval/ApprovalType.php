@@ -6,7 +6,6 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CommandSignature;
-use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
@@ -85,7 +84,7 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     public function wordedFromData(Proposal $proposal): bool
     {
         try {
-            return $this->commands->find(ApprovalCall::of($proposal->payload)->name) instanceof ComposesText;
+            return ComposedText::composes($this->commands->find(ApprovalCall::of($proposal->payload)->name));
         } catch (Rejection) {
             return false;
         }

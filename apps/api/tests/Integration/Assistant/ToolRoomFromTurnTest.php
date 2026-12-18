@@ -88,7 +88,8 @@ const TOOL_ARGUMENTS = [
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
     // Jen režim řemeslníka (#525): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'edit_price_list_item' => ['name', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],
+    // Základ cen (#526) je údaj firmy tahu, ne člověka.
+    'edit_price_list_item' => ['name', 'price_basis', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],
     // Jen režim řemeslníka (#1616): ID platné dohody firmy tahu (RLS); místnost ani zákazníka neurčuje, karta jde do rozhovoru tahu.
     'end_rule' => ['rule_version_id'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.

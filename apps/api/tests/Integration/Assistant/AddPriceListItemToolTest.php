@@ -14,6 +14,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Units\Money\MoneyInput;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
@@ -35,6 +36,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | Situace | Bára | Ceník |
  * |---|---|---|
  * | „Dej do ceníku kotvení lišt 40 za metr“ (plátce i neplátce, i s povolenou oblastí) | karta „Uložit do ceníku?“ s výchozí sazbou a podpisem | nepotvrzená položka `conversation`, sazba výchozí |
+ * | první položka ceníku plátce (#526) | k výsledku věta, ať se zeptá, jestli ceny uvádí s DPH, nebo bez; u další položky a u neplátce ne | – |
+ * | základ cen s DPH | karta „… za 40 Kč/m včetně DPH 21 %?“ | – |
  * | „montáž 550 na hodinu“ (jiná jednotka z výčtu) | karta „… za 550 Kč/h …“ | nepotvrzená položka v hodinách |
  * | řemeslník kartu schválí s podpisem | – | položka potvrzená |
  * | jednotka mimo seznam | schéma volání odmítne (jednotka je výčet, popis říká doptat se) | nic, karta nevznikne |
@@ -66,10 +69,26 @@ beforeEach(function () {
     $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [ConfirmPriceListItemCommand::NAME])
         ->orderBy('created_at')->orderByRaw('(status = ?) desc', ['withdrawn'])->get()
         ->map(fn (object $card) => ['id' => $card->id, 'outcome' => $card->outcome, 'signed' => $card->requires_signature, 'payload' => json_decode($card->payload, true), 'hash' => $card->payload_hash])->all());
+    // Věta pro model u první položky plátce (#526).
+    $this->first = sprintf(AddPriceListItemTool::FIRST_ITEM, 'bez DPH');
     $this->items = fn (): array => array_map(fn (PriceListItem $item) => [$item->name, $item->unit->value, $item->unit_price, $item->vat_code, $item->state, $item->origin], PriceList::all($this->scene->company->id));
 });
 
 afterEach(fn () => Turns::repairInserts());
+
+it('u první položky plátce dostane Bára, ať se zeptá na základ cen; u další položky už ne', function () {
+    $first = ($this->add)([]);
+    $second = ($this->add)(['name' => 'Montáž', 'unit' => 'hour', 'unit_price' => 550], 'Dej do ceníku montáž 550 na hodinu.');
+
+    expect($first)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 21 %?', suffix: $this->first), false])
+        ->and($second)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?'), false]);
+});
+
+it('s cenami s DPH říká karta „včetně DPH“ a věta u první položky základ s DPH', function () {
+    PriceList::run($this->scene->company, new RunStatement('update companies set price_basis = ? where id = ?', ['gross', $this->scene->company->id]));
+
+    expect(($this->add)([]))->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m včetně DPH 21 %?', suffix: sprintf(AddPriceListItemTool::FIRST_ITEM, 's DPH')), false]);
+});
 
 it('položka z věty: nepotvrzená s výchozí sazbou a karta s podpisem, ani s povolenou oblastí nic nepotvrdí', function (bool $payer, bool $granted, string $text) {
     GrantedAreas::install($granted);
@@ -79,7 +98,7 @@ it('položka z věty: nepotvrzená s výchozí sazbou a karta s podpisem, ani s 
     $result = ($this->add)([]);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([CardInResults::said($text), false])
+    expect($result)->toBe([CardInResults::said($text, suffix: $payer ? sprintf(AddPriceListItemTool::FIRST_ITEM, 'bez DPH') : ''), false])
         ->and($card['payload']['text'])->toBe($text)
         ->and($card['payload']['command']['input'])->toMatchArray(['expected_version' => 1, 'vat_code' => $vat])
         ->and($card['signed'])->toBeTrue()
@@ -93,14 +112,14 @@ it('položka z věty: nepotvrzená s výchozí sazbou a karta s podpisem, ani s 
 it('jiná jednotka z výčtu: položka i karta mají jednotku z volání', function () {
     $result = ($this->add)(['name' => 'Montáž', 'unit' => 'hour', 'unit_price' => 550], 'Dej do ceníku montáž 550 na hodinu.');
 
-    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?'), false])
+    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?', suffix: $this->first), false])
         ->and(($this->items)())->toBe([['Montáž', 'hour', 55000, 'standard', PriceListItemState::Unconfirmed, PriceListItemOrigin::Conversation]]);
 });
 
 it('cena s haléři jako číslo, jak zní: položka nese haléře přesně', function () {
     $result = ($this->add)(['unit_price' => 40.5], 'Dej do ceníku kotvení lišt 40,50 za metr.');
 
-    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40,50 Kč/m bez DPH, DPH 21 %?'), false])
+    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40,50 Kč/m bez DPH, DPH 21 %?', suffix: $this->first), false])
         ->and(($this->items)())->toBe([['Kotvení lišt', 'metre', 4050, 'standard', PriceListItemState::Unconfirmed, PriceListItemOrigin::Conversation]]);
 });
 

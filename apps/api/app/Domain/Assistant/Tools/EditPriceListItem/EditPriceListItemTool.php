@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\CorrectPriceListItem;
@@ -36,7 +37,7 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Úprava položky ceníku z věty řemeslníka `edit_price_list_item(price_list_item_id, name, unit, unit_price, vat_code)`
+ * Úprava položky ceníku z věty řemeslníka `edit_price_list_item(price_list_item_id, name, unit, unit_price, vat_code, price_basis)`
  * (#525, story #524 UC-5), nástroj na entitu (zakladatel 9. 12. 2026): Bára pošle položku a jen to, co se mění. Nepotvrzenou
  * položku kód opraví hned ({@see CorrectPriceListItem}, zakladatel 25. 11. 2026: „nepotvrzenou položku Bára opraví sama
  * a dá novou kartu „Uložit do ceníku?““) a založí novou kartu „Uložit do ceníku?“, která čekající kartu téže položky
@@ -44,7 +45,8 @@ use App\Support\Tenancy\CompanyContext;
  * zakladatel 8. 12. 2026); samotnou novou cenu potvrzené položky kartou změny ceny ({@see PriceChangeProposal}, tentýž
  * příkaz jako `change_price_list_item_price` Hlídače, review #2108 S2: řemeslník má na položku jeden nástroj).
  *
- * Novou podobu položky skládá {@see ItemShape}. Jen v režimu řemeslník.
+ * Novou podobu položky skládá {@see ItemShape}. Jen v režimu řemeslník. Týž nástroj mění i základ cen v ceníku
+ * (`price_basis`, #526): kartou s Face ID ({@see PriceBasisCard}), bez položky.
  *
  * TODO(#746): případ v eval sadě (oprava jednotky nepotvrzené, sazba potvrzené, změna plátcovství).
  */
@@ -84,7 +86,8 @@ final readonly class EditPriceListItemTool implements TurnTool
         .'U potvrzené položky začne změna platit až po jeho souhlasu s kartou „Změnit v ceníku?“. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Novou cenu potvrzené položky ve stejné jednotce pošli samotnou; název nebo sazbu k ní pošli, až řemeslník schválí cenu. Se změnou jednotky pošli i cenu v nové jednotce. '
         .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
-        .'Když known_so_far.price_list_vat_mismatch není nula, některým potvrzeným položkám nesedí sazba DPH k plátcovství firmy a zákazník jejich cenu neuslyší: nabídni řemeslníkovi, že sazbu opravíš.';
+        .'Když known_so_far.price_list_vat_mismatch není nula, některým potvrzeným položkám nesedí sazba DPH k plátcovství firmy a zákazník jejich cenu neuslyší: nabídni řemeslníkovi, že sazbu opravíš. '
+        .'Když ti plátce DPH řekne, že ceny v ceníku myslí s DPH (nebo bez DPH), pošli jen price_basis a všechno ostatní null: platí pro celý ceník a začne platit až po jeho souhlasu s kartou.';
 
     public function __construct(
         private Actions $actions,
@@ -92,6 +95,7 @@ final readonly class EditPriceListItemTool implements TurnTool
         private ConfirmPriceListItemCommand $confirm,
         private EditConfirmedPriceListItemCommand $edit,
         private PriceChangeProposal $price,
+        private PriceBasisCard $basis,
     ) {}
 
     public function name(): string
@@ -104,13 +108,14 @@ final readonly class EditPriceListItemTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'price_list_item_id' => ['type' => 'string', 'description' => 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání.'],
+                'price_list_item_id' => ['type' => ['string', 'null'], 'description' => 'ID nebo adresa položky ceníku (price_list/…) z výsledku hledání; null, když měníš jen základ cen.'],
                 'name' => ['type' => ['string', 'null'], 'maxLength' => 200, 'description' => 'Nový název v základním tvaru (1. pád); jinak null.'],
                 'unit' => ['type' => ['string', 'null'], 'enum' => [...Unit::values(), null], 'description' => 'Nová jednotka; jinak null.'],
                 'unit_price' => MoneyInput::schema('Nová cena za jednotku, jak ji řemeslník řekl; jinak null.', nullable: true),
                 'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Nová sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
+                'price_basis' => ['type' => ['string', 'null'], 'enum' => [...PriceBases::registered()->names(), null], 'description' => 'Jak platí ceny v celém ceníku, jen když to řemeslník řekl (net = bez DPH, gross = s DPH); jinak null.'],
             ],
-            'required' => ['price_list_item_id', 'name', 'unit', 'unit_price', 'vat_code'],
+            'required' => ['price_list_item_id', 'name', 'unit', 'unit_price', 'vat_code', 'price_basis'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -137,6 +142,12 @@ final readonly class EditPriceListItemTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        $basis = $call->input['price_basis'] ?? null;
+        if (is_string($basis)) {
+            $alone = array_filter(array_intersect_key($call->input, array_flip(['price_list_item_id', 'name', 'unit', 'unit_price', 'vat_code'])), fn (mixed $value): bool => $value !== null) === [];
+
+            return $alone ? $this->basis->raise($call, $run, $basis) : ToolOutcome::error(PriceBasisCard::NOT_CHANGED.PriceBasisCard::ALONE);
+        }
         $given = is_string($call->input['price_list_item_id'] ?? null) ? $call->input['price_list_item_id'] : '';
         $id = RecordAddress::idOf($given, PriceListRecordKind::NAME);
         $saidPrice = $call->input['unit_price'] ?? null;

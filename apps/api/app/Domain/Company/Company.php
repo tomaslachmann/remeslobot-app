@@ -30,6 +30,7 @@ use LogicException;
  * @property string|null $ico
  * @property string|null $dic
  * @property bool $vat_payer
+ * @property string $price_basis základ ceny ceníku plátce, jméno modulu z `PriceBases` (#526)
  * @property string|null $legal_form
  * @property string|null $legal_form_name
  * @property list<EconomicActivity>|null $economic_activities

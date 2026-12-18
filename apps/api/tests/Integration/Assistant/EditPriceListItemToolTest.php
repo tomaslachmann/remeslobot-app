@@ -5,6 +5,7 @@ use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
+use App\Domain\Assistant\Tools\EditPriceListItem\PriceBasisCard;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\Actions\RetirePriceListItem;
@@ -13,6 +14,7 @@ use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
+use App\Domain\Proposals\Commands\SetPriceBasis\SetPriceBasisCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
@@ -59,6 +61,9 @@ use Tests\Support\Signatures\DeviceKey;
  * | potvrzená, název a jednotka jiné nevyřazené položky | dostane, že ji už v ceníku má | beze změny |
  * | plátce, potvrzená položka bez sazby (po změně plátcovství), bez řečené sazby | karta s výchozí sazbou | do souhlasu beze změny |
  * | vyřazená, neznámá nebo cizí položka (i nepotvrzená cizí) | dostane proč | nic, cizí položka beze změny |
+ * | plátce: „ceny mám s DPH“ (#526) | karta „Brát ceny v ceníku jako ceny s DPH? …“ s Face ID a věta, ať řekne, že čísla zůstanou; po souhlasu základ s DPH a čekající „Uložit do ceníku …“ se starým „bez DPH“ se stáhne | čísla beze změny |
+ * | čeká karta základu, pak týž základ / základ, který už platí | stejná čekající karta / čekající se stáhne | beze změny |
+ * | neplátce, základ beze změny, základ spolu s položkou nebo její změnou | dostane proč, karta nevznikne | beze změny |
  * | zákaznický rozhovor | nástroj nemá (ToolCatalogTest) | nic |
  */
 
@@ -320,3 +325,63 @@ it('úprava zpět stáhne jen karty toho, co se vrací: přejmenování a cena �
     'název nech' => [['name' => 'Pokládka vinylu'], [EditConfirmedPriceListItemCommand::NAME => [SettlementOutcome::Withdrawn->value], ChangePriceListItemPriceCommand::NAME => [null]]],
     'nech to celé' => [[], [EditConfirmedPriceListItemCommand::NAME => [SettlementOutcome::Withdrawn->value], ChangePriceListItemPriceCommand::NAME => [SettlementOutcome::Withdrawn->value]]],
 ]);
+
+describe('základ cen (#526)', function () {
+    beforeEach(function () {
+        // Bára pošle jen základ cen, všechno ostatní null; vrátí výsledek nástroje [text, chyba].
+        $this->basis = function (string $basis, array $more = [], string $said = 'Ceny mám s DPH.'): array {
+            $call = ['price_list_item_id' => null, 'name' => null, 'unit' => null, 'unit_price' => null, 'vat_code' => null, 'price_basis' => $basis, ...$more];
+            $model = TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall(EditPriceListItemTool::NAME, $call, id: 'call_basis'), Reply::withText('Hotovo.')]);
+            Turns::drainEvents();
+            [$text, $error] = ReplyTurns::results($model)[0];
+
+            return [explode("\n\nV tomto tahu", $text)[0], $error];
+        };
+        $this->companyBasis = fn (): string => Companies::find($this->scene->company->id)->price_basis;
+    });
+
+    it('plátce: karta s Face ID, po souhlasu ceny s DPH, čísla v ceníku zůstanou a karty se starým základem se stáhnou', function () {
+        ($this->confirmed)();
+        $pending = ($this->unconfirmed)('Lišty', 'metre', 9000);
+        ($this->edit)($pending, ['unit_price' => 95], 'Lišty jsou za 95.');
+
+        $result = ($this->basis)('gross');
+        [$card] = ($this->cards)(SetPriceBasisCommand::NAME);
+        $before = ($this->companyBasis)();
+        ($this->approve)($card);
+
+        expect($result)->toBe([CardInResults::said('Brát ceny v ceníku jako ceny s DPH? Čísla v ceníku zůstanou stejná.', suffix: sprintf(PriceBasisCard::MEANING, 's DPH')), false])
+            ->and($card['signed'])->toBeTrue()
+            ->and($card['payload']['command']['input'])->toMatchArray(['price_basis' => 'gross'])
+            ->and($before)->toBe('net')
+            ->and(($this->companyBasis)())->toBe('gross')
+            ->and(($this->items)())->toBe([['Pokládka vinylu', 'square_metre', 35000, 'standard', PriceListItemState::Confirmed], ['Lišty', 'metre', 9500, 'standard', PriceListItemState::Unconfirmed]])
+            ->and(array_column(($this->cards)(ConfirmPriceListItemCommand::NAME), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value]);
+    });
+
+    it('týž základ znovu nic nového nezaloží; základ, který už platí, čekající kartu stáhne', function () {
+        ($this->basis)('gross');
+        ($this->basis)('gross', said: 'Vlastně ne, nech to s DPH.');
+        $same = array_column(($this->cards)(SetPriceBasisCommand::NAME), 'outcome');
+
+        $back = ($this->basis)('net', said: 'Ne, ceny mám bez DPH.');
+
+        expect($same)->toBe([null])
+            ->and($back)->toBe([sprintf(PriceBasisCard::WITHDRAWN, 'bez DPH'), false])
+            ->and(array_column(($this->cards)(SetPriceBasisCommand::NAME), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
+            ->and(($this->companyBasis)())->toBe('net');
+    });
+
+    it('neplátce, základ beze změny ani základ spolu s položkou kartu nezaloží', function (bool $payer, Closure $more, string $said) {
+        PriceList::vatPayer($this->scene->company, $payer);
+
+        expect(($this->basis)($payer ? 'net' : 'gross', $more->call($this)))->toBe([PriceBasisCard::NOT_CHANGED.$said, true])
+            ->and(($this->cards)(SetPriceBasisCommand::NAME))->toBe([])
+            ->and(($this->companyBasis)())->toBe('net');
+    })->with([
+        'neplátce' => [false, fn (): array => [], 'Firma není plátce DPH, ceny v ceníku jsou bez daně a základ ceny se jí netýká.'],
+        'beze změny' => [true, fn (): array => [], 'Ceny v ceníku už takhle platí.'],
+        's položkou' => [true, fn (): array => ['price_list_item_id' => ($this->unconfirmed)()], PriceBasisCard::ALONE],
+        's cenou' => [true, fn (): array => ['unit_price' => 0], PriceBasisCard::ALONE],
+    ]);
+});

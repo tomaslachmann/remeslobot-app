@@ -1065,6 +1065,6 @@ _Kód_: Task
 _Avoid_: todo, připomínka
 
 **Připomínka**:
-Upozornění pro řemeslníka samotného na čas, který si řekl („v pátek v sedm lepidlo“). Zákazníkovi se nikdy neposílá.
-_Kód_: PersonalReminder
+Upozornění pro řemeslníka samotného na čas, který si řekl („v pátek v sedm lepidlo“). Není zvláštní druh: je to vlastnost záznamu Zápisníku (čas a volitelné opakování), kterou ten záznam v čas pošle oznámením a pushem; kód posílá bez volání modelu a tiché hodiny ji nedrží. Opakovaná dostane po odeslání další výskyt (den, který v měsíci není, padne na poslední den měsíce); odškrtnutí nebo zrušení záznamu ruší i další výskyty. Zákazníkovi se nikdy neposílá.
+_Kód_: `NotebookEntry.remind_at`, `recurrence` (ne `PersonalReminder`)
 _Avoid_: upomínka, urgence

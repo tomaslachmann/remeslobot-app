@@ -833,6 +833,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/notebook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Seznamy Zápisníku s věcmi
+         * @description Seznamy si pojmenovává řemeslník nebo Bára (třeba Nákup, Půjčovna), pevné druhy nejsou. Napřed jsou seznamy
+         *     s otevřenými věcmi podle jména, pak seznamy jen s hotovými. V seznamu jsou napřed otevřené věci od nejstarší
+         *     (`open_count` jich je), na konci hotové od naposledy odškrtnuté; hotových ukáže přihrádka nejvýš sto
+         *     naposledy odškrtnutých ve všech seznamech dohromady, `done_count` je jejich počet v seznamu celkem
+         *     (starší jsou ve výpisu záznamů druhu `notebook`). Zrušené věci se neukazují. Věc nese adresu záznamu
+         *     (`notebook/…`), text, množství s jednotkou (`amount`), `state` (`open`, `done`), původ, zakázku
+         *     (adresa `jobs/…` a její název) a `version`.
+         */
+        get: operations["companies.drawer.notebook.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/notebook/entries/{entry}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Odškrtne věc, nebo ji vrátí (ťuknutí)
+         * @description `state` je cílový stav: `done` věc odškrtne, `open` ji vrátí; zrušit ji jde jen větou. Je to táž akce jako věta
+         *     „lepidlo mám“, takže věc, která už v cílovém stavu je (třeba ji mezitím odškrtl telefon), se nemění a odpověď
+         *     ji vrátí, jak je. Zrušená věc je odmítnutí `entry_cancelled`, vrácení věci, která už je otevřená znovu,
+         *     `already_open`. Věc jiné firmy nebo neexistující je 404. Odpověď je věc, jak je po ťuknutí.
+         */
+        put: operations["companies.drawer.notebook.entries.state"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/records": {
         parameters: {
             query?: never;
@@ -1936,6 +1985,14 @@ export interface components {
             }[];
         };
         /**
+         * ChangeNotebookEntryStateRequest
+         * @description Ťuknutí na věc v Zápisníku (#1584): cílový stav `done` (odškrtnout), nebo `open` (vrátit); zrušit jde jen větou.
+         */
+        ChangeNotebookEntryStateRequest: {
+            /** @enum {string} */
+            state: "open" | "done";
+        };
+        /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
          *     IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
@@ -2362,6 +2419,37 @@ export interface components {
                 }[];
             }[];
         };
+        /** DrawerNotebookEntryResource */
+        DrawerNotebookEntryResource: {
+            entry: string;
+            text: string;
+            amount: string | null;
+            /** @description `open` otevřená, `done` odškrtnutá (zrušené se neukazují). */
+            state: string;
+            /** @description `conversation` z rozhovoru, `quote` převzatá z nabídky zakázky. */
+            origin: string;
+            job: string | null;
+            job_title: string | null;
+            version: number;
+        };
+        /** DrawerNotebookResource */
+        DrawerNotebookResource: {
+            lists: {
+                name: string;
+                open_count: number;
+                done_count: number;
+                entries: {
+                    entry: string;
+                    text: string;
+                    amount: string | null;
+                    state: string;
+                    origin: string;
+                    job: string | null;
+                    job_title: string | null;
+                    version: number;
+                }[];
+            }[];
+        };
         /** DrawerPersonResource */
         DrawerPersonResource: {
             address: string;
@@ -2581,6 +2669,9 @@ export interface components {
         DrawerSectionResource: {
             name: string;
             count?: number;
+            figures?: {
+                [key: string]: number;
+            };
         };
         /** DrawerStepPageResource */
         DrawerStepPageResource: {
@@ -5174,6 +5265,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.notebook.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerNotebookResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerNotebookResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.notebook.entries.state": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNotebookEntryStateRequest"];
+            };
+        };
+        responses: {
+            /** @description `DrawerNotebookEntryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerNotebookEntryResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

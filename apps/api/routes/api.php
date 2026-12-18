@@ -23,6 +23,7 @@ use App\Http\Controllers\Drawer\DrawerAgreementsController;
 use App\Http\Controllers\Drawer\DrawerController;
 use App\Http\Controllers\Drawer\DrawerDaysController;
 use App\Http\Controllers\Drawer\DrawerMoneyController;
+use App\Http\Controllers\Drawer\DrawerNotebookController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
@@ -129,6 +130,10 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/drawer/agreements', [DrawerAgreementsController::class, 'show'])->whereUuid('company')->name('companies.drawer.agreements.show');
         // Přihrádka Peníze (#293): souhrn měsíce, kdo dluží a naposledy zaplaceno.
         Route::get('/companies/{company}/drawer/money', [DrawerMoneyController::class, 'show'])->whereUuid('company')->name('companies.drawer.money.show');
+        // Přihrádka Zápisník (#1584): seznamy věcí a odškrtnutí ťuknutím.
+        Route::get('/companies/{company}/drawer/notebook', [DrawerNotebookController::class, 'show'])->whereUuid('company')->name('companies.drawer.notebook.show');
+        Route::put('/companies/{company}/drawer/notebook/entries/{entry}/state', [DrawerNotebookController::class, 'state'])->whereUuid(['company', 'entry'])
+            ->middleware('idempotent')->name('companies.drawer.notebook.entries.state');
         // Hledání ze Šuplíku (#848): řemeslník se zeptá Báry z lišty a čte, kde hledá a co odpověděla.
         Route::post('/companies/{company}/drawer/searches', [DrawerSearchController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.drawer.searches.start');

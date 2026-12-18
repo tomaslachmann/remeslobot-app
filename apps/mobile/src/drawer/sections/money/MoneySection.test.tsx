@@ -149,8 +149,10 @@ it('když čtení spadne, přihrádka to řekne místo oddílů a „Zkusit znov
   expect(textsOf(screen)).toContain('Kdo dluží');
 });
 
-async function openTiles(count: number | undefined) {
-  const { services } = fakeServices(() => ({ status: 200, body: { today: `${YEAR}-12-18`, recent_days: [], sections: [{ name: 'money', ...(count === undefined ? {} : { count }) }] } }));
+type Figures = { owed: number; overdue_count: number };
+
+async function openTiles(tile: { count: number; figures?: Figures } | undefined) {
+  const { services } = fakeServices(() => ({ status: 200, body: { today: `${YEAR}-12-18`, recent_days: [], sections: [{ name: 'money', ...tile }] } }));
   provideServices(services);
 
   return renderNative(
@@ -167,15 +169,31 @@ async function openTiles(count: number | undefined) {
 const markers = (screen: Awaited<ReturnType<typeof openTiles>>) => screen.queryAll((node) => node.props.testID === 'attentionMarker').length;
 
 it.each([
-  [0, 'nikdo nedluží', 0],
-  [1, '1 neuhrazená', 1],
-  [3, '3 neuhrazené', 1],
-  [12, '12 neuhrazených', 1],
-])('dlaždice v celém šuplíku řekne počet neuhrazených faktur (%i) slovy „%s“ a tečka svítí, jen když nějaká je', async (count, words, dots) => {
-  const screen = await openTiles(count);
+  [{ owed: 8974000, overdue_count: 2 }, `dluží ${kc(8974000)}`, 1],
+  [{ owed: 237550, overdue_count: 1 }, `dluží ${kc(237550)}`, 1],
+  // Neuhrazená faktura, která ještě není po splatnosti, dluh je, ale tečka nesvítí.
+  [{ owed: 230000, overdue_count: 0 }, `dluží ${kc(230000)}`, 0],
+  [{ owed: 0, overdue_count: 0 }, 'nikdo nedluží', 0],
+])('dlaždice v celém šuplíku řekne dlužnou částku (%j) větou „%s“ a tečka svítí, jen když je faktura po splatnosti', async (figures, words, dots) => {
+  const screen = await openTiles({ count: 3, figures });
 
   expect(byLabel(screen, `Peníze, ${words}`)).toBeDefined();
   expect(markers(screen)).toBe(dots);
+});
+
+it('dlaždice čtečce řekne celou větu s názvem a částkou, ne počet faktur', async () => {
+  const screen = await openTiles({ count: 12, figures: { owed: 8974000, overdue_count: 4 } });
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain(`Peníze, dluží ${kc(8974000)}`);
+  expect(textsOf(screen)).toContain(`dluží ${kc(8974000)}`);
+  expect(textsOf(screen).join(' ')).not.toContain('neuhrazen');
+});
+
+it('dlaždice s počtem, ale bez částky ze serveru nemá údaj ani tečku', async () => {
+  const screen = await openTiles({ count: 3 });
+
+  expect(byLabel(screen, 'Peníze')).toBeDefined();
+  expect(markers(screen)).toBe(0);
 });
 
 it('dlaždice bez počtu ze serveru nemá ani údaj, ani tečku', async () => {

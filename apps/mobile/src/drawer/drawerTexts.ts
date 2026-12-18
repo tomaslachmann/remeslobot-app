@@ -106,9 +106,11 @@ export const drawerTexts = {
   noDays,
   counted,
   records: {
-    // Pilulka zpět z detailu záznamu otevřeného z výsledku hledání (#934): vrací na odpověď Báry.
+    // Pilulka zpět z detailu záznamu otevřeného odjinud než ze své přihrádky: z výsledku hledání (#934, vrací na
+    // odpověď Báry) nebo z přihrádky Peníze (#1526).
     backFrom: {
       search: { label: 'Zpět na hledání', title: 'Hledání' },
+      money: { label: 'Zpět na peníze', title: 'Peníze' },
     },
   },
   search: {

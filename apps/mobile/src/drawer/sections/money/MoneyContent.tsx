@@ -12,6 +12,7 @@ import { ReadStatus } from '../../status/DrawerStatus';
 import { useDrawerRead, type DrawerRead } from '../../source/useDrawerRead';
 import type { DrawerSectionContentProps } from '../drawerSection';
 import { documentHref } from '../documents/record/invoiceRecordKind';
+import { withOrigin } from '../../records/row/recordOrigin';
 import { Debtors } from './Debtors';
 import { MonthSummary } from './MonthSummary';
 import { moneyTexts } from './moneyTexts';
@@ -36,7 +37,7 @@ function useMoney(companyId: string): DrawerRead<DrawerMoney> {
 export function MoneyContent({ companyId }: DrawerSectionContentProps) {
   const router = useRouter();
   const once = useLeaveOnce();
-  const open = (invoiceId: string) => once(() => router.navigate(documentHref(companyId, invoiceId)))();
+  const open = (invoiceId: string) => once(() => router.navigate(withOrigin(documentHref(companyId, invoiceId), 'money')))();
 
   return <MoneyView read={useMoney(companyId)} gender={useReaderGender()} now={new Date()} onOpen={open} />;
 }

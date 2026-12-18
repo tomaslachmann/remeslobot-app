@@ -84,7 +84,7 @@ it('ťuknutí na dlužnou fakturu otevře doklad jen s jeho ID a druhé ťuknut�
   await tap(buttonNamed(screen, `Svoboda · ${kc(1513000)}, splatná 30. 12., Čeká`));
 
   expect(nativeSystem.navigations).toEqual([
-    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: NOVAK_INVOICE } } },
+    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: NOVAK_INVOICE, from: 'money' } } },
   ]);
 });
 
@@ -110,7 +110,7 @@ it('platba jedné faktury otevře její doklad; platba rozdělená na víc faktu
   await tap(buttonNamed(screen, `Malý, 17. 12. · řekl jsi, + ${kc(480000)}`));
 
   expect(nativeSystem.navigations).toEqual([
-    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: MALY_INVOICE } } },
+    { method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/[document]', params: { company: COMPANY, document: MALY_INVOICE, from: 'money' } } },
   ]);
 });
 

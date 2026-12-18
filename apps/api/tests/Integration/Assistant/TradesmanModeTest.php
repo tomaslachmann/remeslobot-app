@@ -274,7 +274,7 @@ it('firma bez účtu a údaje o zápisu: tah vidí za subjektem totéž, co pora
     $prompt = TradesmanTurns::ask($scene, 'Vystav fakturu Novákovi.', [Reply::withText('Na jaký účet ti mají platit?')])->prompts()[0];
     $known = tradesmanKnownSoFar($prompt);
 
-    expect($known)->toBe(Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)['who']['known_so_far'])
+    expect(array_diff_key($known, ['salutation' => 0, 'home_base' => 0, 'push_token' => 0]))->toBe(Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)['who']['known_so_far'])
         ->and([$known['bank_accounts'], $known['default_bank_account'], $known['registry_entry']])->toBe([0, false, false])
         ->and(strpos($prompt->system, '{"known_so_far":'))->toBeGreaterThan(strpos($prompt->system, '"conversation"'))
         ->and(array_filter($prompt->stablePrefix, fn (PrefixSegment $segment) => str_contains($segment->text, '{"known_so_far":')))->toBe([]);

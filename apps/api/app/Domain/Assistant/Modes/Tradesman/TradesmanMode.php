@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Subjects\Company\KnownAboutMember;
 use App\Domain\Assistant\Context\Dossier\Subjects\Company\KnownSoFar;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -72,6 +73,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private TotalsCheck $totals,
         private ContactQuestionBrief $contactQuestions,
         private KnownSoFar $knownSoFar,
+        private KnownAboutMember $knownAboutMember,
         private InitiatedDelivery $initiated,
     ) {}
 
@@ -87,11 +89,12 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
 
     /**
      * Za subjektem jako data otázka „soukromý i zákazník“ ({@see ContactQuestionBrief}, #1571) a co Bára o firmě ví a co ne
-     * (`known_so_far`, stejně jako porada ve složce firmy, #1499): na chybějící údaj se doptá sama, když ho potřebuje.
+     * (`known_so_far`, stejně jako porada ve složce firmy, #1499) i co o řemeslníkovi ještě nemá ({@see KnownAboutMember}, #1647):
+     * na chybějící údaj se doptá sama, když ho potřebuje.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        $known = json_encode(['known_so_far' => $this->knownSoFar->of(Company::current())], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::of($turn))]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);
     }

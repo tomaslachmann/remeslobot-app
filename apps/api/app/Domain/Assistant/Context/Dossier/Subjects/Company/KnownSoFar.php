@@ -2,10 +2,15 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Subjects\Company;
 
+use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\Rules\Kinds\Free\FreeKind;
+use App\Domain\Rules\RuleOrigin;
+use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 
 /**
  * Co Bára o firmě už ví (#76, první ráno po seznámení, návrh 30h): odkud má údaje firmy, kolik potvrzených položek
@@ -24,11 +29,18 @@ use App\Domain\PriceList\PriceListItem;
  *
  * `price_basis` (#526) je základ cen v ceníku plátce (jméno modulu z `PriceBases`: `net` bez DPH, `gross` s DPH), ať Bára
  * na „mám ceny s DPH, nebo bez?“ odpoví z dat; neplátce se netýká, proto `null`.
+ *
+ * Co Bára od řemeslníka ještě nemá (#1647): `assistant_pair` (vybrala se dvojice jméno a hlas), `working_hours` (firma má
+ * pracovní dobu, podle ní nabízí volné časy), `free_agreements` (kolik volných dohod platí pro celou firmu; mezi ně patří i to,
+ * co chce řemeslník vědět od zákazníků, než zavolá nebo vyjede) a `template_agreements` (firma má dohodu z šablony oboru).
+ * Jen ano/ne a počty. Obor a region tu nejsou, nese je každé volání za firmu. Údaje o členovi nese {@see KnownAboutMember}.
  */
 final readonly class KnownSoFar
 {
+    public function __construct(private RulesInEffect $rules) {}
+
     /**
-     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool, price_list_vat_mismatch: int, price_basis: string|null}
+     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool, price_list_vat_mismatch: int, price_basis: string|null, assistant_pair: bool, working_hours: bool, free_agreements: int, template_agreements: bool}
      */
     public function of(Company $company): array
     {
@@ -43,6 +55,10 @@ final readonly class KnownSoFar
             'default_bank_account' => BankAccount::defaultAccount() !== null,
             'price_list_vat_mismatch' => PriceListItem::confirmedVatMismatch($company->vat_payer)->count(),
             'price_basis' => $company->vat_payer ? $company->price_basis : null,
+            'assistant_pair' => $company->getAttribute('assistant_voice') !== null,
+            'working_hours' => CalendarSettings::query()->exists(),
+            'free_agreements' => count($this->rules->onScope(FreeKind::NAME, CompanyScopeType::NAME, $company->id)),
+            'template_agreements' => array_any($this->rules->everything(), fn ($rule) => $rule->origin === RuleOrigin::Template),
         ];
     }
 }

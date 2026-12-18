@@ -37,7 +37,7 @@ export const moneyTexts = {
     title: 'Kdo dluží',
     none: 'Nikdo ti nedluží.',
     dueOn: (day: string) => `splatná ${day}`,
-    daysOverdue: (days: number) => `${countForm(days, { zero: 'dnes', one: 'den', few: 'dny', many: 'dnů' })} po splatnosti`,
+    daysOverdue: (days: number) => `${countForm(days, { zero: '0 dnů', one: 'den', few: 'dny', many: 'dnů' })} po splatnosti`,
     reminders: (count: number, lastDay: string | null) => `${countForm(count, { zero: 'bez připomínky', one: 'připomínka', few: 'připomínky', many: 'připomínek' })}${lastDay === null ? '' : `, poslední ${lastDay}`}`,
     ofTotal: (amount: string) => `z ${amount}`,
   },

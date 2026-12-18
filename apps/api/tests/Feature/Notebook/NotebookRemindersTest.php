@@ -6,13 +6,18 @@ use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\Recurrence;
+use App\Domain\Notebook\Reminders\SendReminders;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\Notebook\NotebookEntrySubject;
+use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -152,15 +157,139 @@ it('opakování ve firmě s pásmem drží čas dne přes změnu času a jarní 
         ->and($local($yearly->after(($this->at)('2031-02-28 10:30'), $now, $zone)))->toBe('2032-02-29 10:30');
 });
 
-it('stejná otevřená věc s jiným časem připomínky: záznam zůstane a výsledek to nese (reminder_differs)', function () {
-    $first = ($this->add)('lepidlo', '2026-12-18 07:00');
-    $same = ($this->add)('lepidlo', '2026-12-18 07:00');
-    $other = ($this->add)('lepidlo', '2026-12-19 07:00');
+it('tatáž otevřená věc s jiným časem: čas i opakování se přepíšou na nové a výsledek nese, co bylo', function () {
+    $first = ($this->add)('lepidlo', '2026-12-18 07:00', 'weekly');
+    $same = ($this->add)('lepidlo', '2026-12-18 07:00', 'weekly');
+    $other = ($this->add)('lepidlo', '2026-12-19 08:30', 'monthly');
     $none = ($this->add)('lepidlo', null);
+    $entry = ($this->entry)($first->data['entry_id']);
 
-    expect([$same->data['reminder_differs'], $other->data['reminder_differs'], $none->data['reminder_differs']])->toBe([false, true, false])
+    expect([$same->data['reminder_changed'], $other->data['reminder_changed'], $none->data['reminder_changed']])->toBe([false, true, false])
         ->and($other->data['entry_id'])->toBe($first->data['entry_id'])
-        ->and(($this->entry)($first->data['entry_id'])->remind_at?->toIso8601String())->toBe('2026-12-18T06:00:00+00:00');
+        ->and($other->data['previous_reminder'])->toMatchArray(['remind_at' => '2026-12-18T07:00:00+01:00', 'repeat' => ['unit' => 'weekly', 'every' => 1, 'day' => null, 'time' => '07:00']])
+        ->and($entry->remind_at?->toIso8601String())->toBe('2026-12-19T07:30:00+00:00')
+        ->and($entry->recurrence)->toMatchArray(['unit' => 'monthly', 'day' => 19, 'time' => '08:30'])
+        ->and($entry->version)->toBe(2)
+        ->and(CompanyActions::count($this->company, 'notebook_entries'))->toBe(1);
+});
+
+it('nový čas bez opakování zruší dosavadní opakování; věta bez času připomínku záznamu nemění', function () {
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00', 'weekly')->data['entry_id'];
+
+    ($this->add)('lepidlo', '2026-12-20 09:00');
+    $afterOnce = ($this->entry)($id);
+    ($this->add)('lepidlo', null);
+
+    expect($afterOnce->recurrence)->toBeNull()
+        ->and(($this->entry)($id)->remind_at?->toIso8601String())->toBe('2026-12-20T08:00:00+00:00');
+});
+
+it('jednorázová připomínka po odeslání nechá záznam otevřený bez času; tatáž věta s novým časem mu čas vrátí, a ne „původní čas zůstal“', function () {
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00')->data['entry_id'];
+    ($this->tick)('2026-12-18 07:00');
+
+    $again = ($this->add)('lepidlo', '2026-12-25 07:00');
+
+    expect($again->data)->toMatchArray(['entry_id' => $id, 'reminder_changed' => true, 'previous_reminder' => ['remind_at' => null, 'repeat' => null]])
+        ->and(($this->entry)($id)->remind_at?->toIso8601String())->toBe('2026-12-25T06:00:00+00:00');
+
+    ($this->tick)('2026-12-25 07:00');
+    expect(count(($this->notices)()))->toBe(2);
+});
+
+it('čas připomínky víc než pět let dopředu odmítne, těsně pod mezí projde', function () {
+    $far = ($this->add)('lepidlo', '2031-12-15 09:00');
+    $near = ($this->add)('lepidlo', '2031-12-13 09:00');
+
+    expect([$far->ok(), $far->data['code']])->toBe([false, 'reminder_too_far'])
+        ->and($near->ok())->toBeTrue();
+});
+
+it('krok opakování mimo 1 až 100 a den u denního a týdenního opakování odmítne', function () {
+    $zero = ($this->add)('lepidlo', '2026-12-18 07:00', 'daily', ['every' => 0]);
+    $many = ($this->add)('lepidlo', '2026-12-18 07:00', 'daily', ['every' => 101]);
+    $daily = ($this->add)('lepidlo', '2026-12-18 07:00', 'daily', ['day' => 3]);
+
+    expect([$zero->data['code'], $many->data['code'], $daily->data['code']])->toBe(['invalid_repeat', 'invalid_repeat', 'invalid_repeat_day'])
+        ->and(CompanyActions::count($this->company, 'notebook_entries'))->toBe(0);
+});
+
+it('týdenní každý druhý týden a čtvrtletní měsíční opakování počítají krok z místního kalendáře', function () {
+    $zone = Timezone::fromName(PRAGUE);
+    $weekly = Recurrence::start('weekly', 2, null, ($this->at)('2026-12-18 07:00'), $zone);
+    $quarterly = Recurrence::start('monthly', 3, null, ($this->at)('2026-11-30 07:00'), $zone);
+    $local = fn (CarbonImmutable $instant): string => $instant->setTimezone(PRAGUE)->format('Y-m-d H:i');
+    $now = ($this->at)('2026-12-14 09:00');
+
+    expect($local($weekly->after(($this->at)('2026-12-18 07:00'), $now, $zone)))->toBe('2027-01-01 07:00')
+        ->and($local($quarterly->after(($this->at)('2026-11-30 07:00'), $now, $zone)))->toBe('2027-02-28 07:00')
+        ->and($local($quarterly->after(($this->at)('2027-02-28 07:00'), $now, $zone)))->toBe('2027-05-30 07:00');
+});
+
+it('pravidlo opakování z poškozených dat se nepřečte (četnost mimo výčet, krok mimo meze, chybí čas dne)', function () {
+    expect(Recurrence::fromArray(['unit' => 'hourly', 'every' => 1, 'day' => null, 'time' => '07:00']))->toBeNull()
+        ->and(Recurrence::fromArray(['unit' => 'daily', 'every' => 0, 'day' => null, 'time' => '07:00']))->toBeNull()
+        ->and(Recurrence::fromArray(['unit' => 'daily', 'every' => 1]))->toBeNull()
+        ->and(Recurrence::fromArray(['unit' => 'weekly', 'every' => 2, 'day' => null, 'time' => '07:00']))->toBeInstanceOf(Recurrence::class);
+});
+
+it('nečitelné pravidlo opakování v datech: nic se neodešle (zaloguje se) a čas se jednou vymaže, žádné tiché denní oznámení', function () {
+    Log::spy();
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00', 'weekly')->data['entry_id'];
+    CompanyActions::run($this->company, new RunStatement('update notebook_entries set recurrence = ?::jsonb where id = ?', [json_encode(['unit' => 'hourly', 'every' => 1, 'day' => null, 'time' => '07:00']), $id]));
+
+    ($this->tick)('2026-12-18 07:00');
+    ($this->tick)('2026-12-19 07:00');
+
+    Log::shouldHaveReceived('warning')->once();
+    expect(($this->notices)())->toBe([])
+        ->and(($this->entry)($id)->remind_at)->toBeNull()
+        ->and(($this->entry)($id)->recurrence)->toBeNull();
+});
+
+it('záznam zrušený mezi výběrem splatných a oznámením oznámení nedostane', function () {
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00')->data['entry_id'];
+    CompanyActions::run($this->company, new ChangeNotebookEntryState($id, 'cancelled'), actor: $this->actor);
+
+    $text = new ReflectionMethod(SendReminders::class, 'text');
+
+    expect($text->invoke(app(SendReminders::class), $this->company->id, $id))->toBeNull();
+});
+
+it('připomínka firmy A neoznámí nic firmě B', function () {
+    $other = Companies::create('Novák střechy');
+    $otherUser = Companies::user();
+    Companies::addMember($other, $otherUser);
+    CompanyActions::run($other, new AddNotebookEntry('Připomínky', 'tmel', null, null, null, 'conversation', ($this->at)('2026-12-19 07:00'), null, 1, null), actor: Actor::tradesman($other->id, $otherUser->id));
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00')->data['entry_id'];
+    $inOther = fn (): int => CompanyContext::run($other->id, fn () => Proposal::query()->where('subject_type', 'notebook_entry')->count());
+
+    ($this->tick)('2026-12-18 07:00');
+
+    expect(($this->notices)())->toBe([['notice', $id, 'Připomínka: lepidlo']])
+        ->and($inOther())->toBe(0);
+});
+
+it('pád mezi oznámením a posunem času: druhý běh oznámení nezdvojí a čas jen posune', function () {
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00', 'daily')->data['entry_id'];
+    $due = ($this->at)('2026-12-18 07:00');
+    app(NoticeOnce::class)->raise($this->company->id, NotebookEntrySubject::NAME, $id, "notebook:{$id}:reminder:{$due->getTimestamp()}", fn () => 'Připomínka: lepidlo');
+
+    ($this->tick)('2026-12-18 07:00');
+    ($this->tick)('2026-12-18 07:00');
+
+    expect(($this->notices)())->toBe([['notice', $id, 'Připomínka: lepidlo']])
+        ->and(($this->entry)($id)->remind_at?->setTimezone(PRAGUE)->format('Y-m-d H:i'))->toBe('2026-12-19 07:00');
+});
+
+it('vrácení zrušeného záznamu s připomínkou do open připomínku neobnoví: bez času i opakování', function () {
+    $id = ($this->add)('lepidlo', '2026-12-18 07:00', 'weekly')->data['entry_id'];
+    CompanyActions::run($this->company, new ChangeNotebookEntryState($id, 'cancelled'), actor: $this->actor);
+    $reopen = CompanyActions::run($this->company, new ChangeNotebookEntryState($id, 'open'), actor: $this->actor);
+
+    expect($reopen->data['state'])->toBe('open')
+        ->and(($this->entry)($id)->remind_at)->toBeNull()
+        ->and(($this->entry)($id)->recurrence)->toBeNull();
 });
 
 it('připomínka je vlastnost záznamu: stejný seznam může mít záznamy s časem i bez a seznam Nákup připomínku také unese', function () {

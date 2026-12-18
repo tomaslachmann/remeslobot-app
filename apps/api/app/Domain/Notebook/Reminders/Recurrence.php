@@ -48,17 +48,23 @@ final readonly class Recurrence
         return new self($unit, $every, $monthly ? ($day ?? $local->day) : null, $local->format('H:i'));
     }
 
-    /** @param  array<mixed>  $stored */
-    public static function fromArray(array $stored): self
+    /**
+     * Pravidlo z uložených dat, nebo `null`, když data nedávají smysl (neznámá četnost, krok mimo meze, chybí čas dne);
+     * volající pak nic neposílá a nehádá výchozí četnost.
+     *
+     * @param  array<mixed>  $stored
+     */
+    public static function fromArray(array $stored): ?self
     {
         $day = $stored['day'] ?? null;
+        $unit = $stored['unit'] ?? null;
+        $every = $stored['every'] ?? null;
+        $time = $stored['time'] ?? null;
+        if (! in_array($unit, self::UNITS, true) || ! is_int($every) || $every < 1 || $every > self::MAX_EVERY || ! is_string($time)) {
+            return null;
+        }
 
-        return new self(
-            is_string($stored['unit'] ?? null) ? $stored['unit'] : 'daily',
-            is_int($stored['every'] ?? null) ? $stored['every'] : 1,
-            is_int($day) ? $day : null,
-            is_string($stored['time'] ?? null) ? $stored['time'] : '00:00',
-        );
+        return new self($unit, $every, is_int($day) ? $day : null, $time);
     }
 
     /** @return array{unit: string, every: int, day: int|null, time: string} */

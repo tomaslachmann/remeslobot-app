@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -52,11 +53,22 @@ final readonly class SendReminders
         return ['sent' => $sent, 'due' => count($due)];
     }
 
-    /** Věta oznámení z textu záznamu; `null` = záznam mezitím zmizel, nic se nepošle. */
+    /**
+     * Věta oznámení z textu záznamu; `null` = nic se nepošle: záznam zmizel, mezitím není otevřený, nebo má
+     * pravidlo opakování, které nejde přečíst (zaloguje se; akce posunu pak čas vymaže).
+     */
     private function text(string $companyId, string $entryId): ?string
     {
-        $text = CompanyContext::run($companyId, fn () => NotebookEntry::query()->whereKey($entryId)->value('text'));
+        $entry = CompanyContext::run($companyId, fn () => NotebookEntry::query()->whereKey($entryId)->where('state', NotebookEntry::OPEN)->first());
+        if ($entry === null) {
+            return null;
+        }
+        if ($entry->recurrence !== null && Recurrence::fromArray($entry->recurrence) === null) {
+            Log::warning('Připomínka Zápisníku má nečitelné pravidlo opakování, nic se neposílá.', ['company_id' => $companyId, 'entry_id' => $entryId]);
 
-        return is_string($text) ? sprintf(self::TEXT, $text) : null;
+            return null;
+        }
+
+        return sprintf(self::TEXT, $entry->text);
     }
 }

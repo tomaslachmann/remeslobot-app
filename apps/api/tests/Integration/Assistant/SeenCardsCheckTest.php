@@ -10,12 +10,16 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Proposals\CardLines\CardLineEditors;
+use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
@@ -48,6 +52,9 @@ use Tests\Support\Quotes;
  * | čekající otázka větou s částkou, kterou Bára napsala sama | otázka chybí (znění není z dat, review #2125 S1), karta nabídky je |
  * | karta z cizího rozhovoru; karta jen z čekajících (zakázka, bez odkazu v jeho rozhovoru) | cizí chybí, čekající je |
  * | vyřízená karta vytlačená z okna historie | žádná karta, klíč chybí (bez karet klíč chybí hlídá i `TradesmanAnswerAmountsTest`) |
+ * | úprava na kartě a schválení, pak „proč se to změnilo?“ (B1') | stará i nová karta s `facts`: položky, cena za jednotku a součty k vyslovení; model má fakta staré karty v historii, `tradesman_said` je nenese |
+ * | čekající karta příkazu, který text skládá, ale fakta nemá (oslovení) | karta bez `facts`, v `open_proposals` také |
+ * | nabídka s 12 položkami | `facts.lines` jen prvních 10 a `lines_not_listed: 2` |
  */
 
 uses(CleanDatabase::class);
@@ -123,7 +130,7 @@ function seenCardsSplit(?array $cards): array
     $facts = [];
     $texts = [];
     foreach ($cards ?? [] as $card) {
-        $facts[$card['card_id']] = array_diff_key($card, ['text' => true]);
+        $facts[$card['card_id']] = array_diff_key($card, ['text' => true, 'facts' => true]);
         $texts[$card['card_id']] = $card['text'];
     }
 
@@ -239,4 +246,75 @@ it('karta schválení, jejíž znění nesložil příkaz z dat (píše ho Bára
 
     expect(array_column($cards ?? [], 'card_id'))->toBe([$card->id])
         ->and(json_encode($cards, JSON_UNESCAPED_UNICODE))->not->toContain('9 000');
+});
+
+/**
+ * Fakta karty `$id` z `cards` podkladu kontroly.
+ *
+ * @param  list<array<string, mixed>>|null  $cards
+ * @return array<string, mixed>|null
+ */
+function seenCardsFacts(?array $cards, string $id): ?array
+{
+    $card = array_values(array_filter($cards ?? [], fn (array $card) => $card['card_id'] === $id))[0] ?? null;
+
+    return $card === null ? null : $card['facts'] ?? [];
+}
+
+it('po schválení upravené karty: kontrola i model mají položky staré i nové karty s cenou za jednotku k vyslovení (B1\')', function () {
+    [$old, $new] = seenCardsEdit($this, 38000);
+    Proposals::answer($this->company, $this->scene->workerId, $new->id, ['decision' => 'approve'], new DeviceSignature($new->payload_hash, Quotes::SIGNED));
+    Turns::drainEvents();
+    $approval = FakeModel::swap([Reply::withText('Nabídka na 7 600 Kč odešla.'), ReplyTurns::checkPasses()]);
+    TradesmanTurns::run($this->scene);
+    $approvalCheck = array_values(array_filter($approval->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME))[0];
+    $approvalSubject = json_decode(substr($message = ReplyTurns::firstMessage($approvalCheck), (int) strpos($message, "\n") + 1), true, 32, JSON_THROW_ON_ERROR);
+
+    $cards = seenCardsChecked($this, 'Proč se to změnilo?', 'Předtím bylo 20 m² po 350 Kč, celkem 7 000 Kč. Teď je to po 380 Kč, celkem 7 600 Kč.');
+    $turn = array_values(array_filter($this->model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== ConversationAnswerCheck::NAME))[0];
+    $history = TradesmanTurns::subject($turn->system)['conversation']['history'];
+    $oldInHistory = array_values(array_filter($history, fn (array $entry) => ($entry['proposal_id'] ?? null) === $old->id && isset($entry['outcome'])))[0]['outcome'];
+    $line = ['name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre'];
+
+    expect(seenCardsFacts($cards, $old->id))->toMatchArray(['lines' => [[...$line, 'unit_price' => '350 Kč', 'total' => '7 000 Kč']], 'total' => '7 000 Kč'])
+        ->and(seenCardsFacts($cards, $new->id))->toMatchArray(['lines' => [[...$line, 'unit_price' => '380 Kč', 'total' => '7 600 Kč']], 'total' => '7 600 Kč'])
+        // Model tahu má fakta staré karty u jejího výsledku v historii, ve stejném tvaru jako kontrola.
+        ->and($oldInHistory['facts'])->toBe(seenCardsFacts($cards, $old->id))
+        // Kontrola v tahu se schválením: fakta v `cards`, ne podruhé ve slovech řemeslníka.
+        ->and(seenCardsFacts($approvalSubject['cards'], $new->id))->toBe(seenCardsFacts($cards, $new->id))
+        ->and($approvalSubject['tradesman_said'][0]['outcome'])->not->toHaveKey('facts')->not->toHaveKey('replaces')
+        ->and(json_encode($cards, JSON_UNESCAPED_UNICODE))->not->toContain('35000');
+});
+
+it('karta příkazu, který text skládá, ale fakta nemá: v podkladech kontroly i v čekajících kartách je bez facts', function () {
+    $quoteCard = seenCardsPending($this);
+    $salutation = Proposals::id(Proposals::raise($this->company, 'approval', ['command' => ['type' => 'set_tradesman_salutation', 'input' => ['salutation' => 'Pepa']]], $this->scene->workerId, subjectType: 'conversation'));
+
+    $cards = seenCardsChecked($this, 'Co čeká?', 'Nabídka za 7 000 Kč a oslovení.');
+    $turn = array_values(array_filter($this->model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== ConversationAnswerCheck::NAME))[0];
+    $open = array_column(TradesmanTurns::subject($turn->system)['conversation']['open_proposals'], null, 'id');
+
+    expect(array_column($cards ?? [], 'card_id'))->toContain($salutation)
+        ->and(seenCardsFacts($cards, $salutation))->toBe([])
+        ->and($open[$salutation])->not->toHaveKey('facts')
+        ->and($open[$quoteCard->id]['facts']['lines'][0]['unit_price'] ?? null)->toBe('350 Kč');
+});
+
+it('strop: karta nabídky s víc položkami nese jen prvních MAX_LINES a počet zbytku', function () {
+    $count = SpokenCardPreview::MAX_LINES + 2;
+    $lines = array_map(fn (int $index) => new QuoteLine("Položka {$index}", '1.000', Unit::Piece, 10000, 'non_payer', null, 'said'), range(1, $count));
+    $quote = (string) CompanyActions::run($this->company, new CreateQuote(DocumentDrafts::job($this->company, '777555222'), new QuoteContent($lines, 'net', '2026-11-05', '2026-12-05')))->data['quote_id'];
+    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [(string) $this->company->today()->plusDays(30), $quote]));
+    BlindFake::knows($quote, 'quote_id druhé nabídky');
+    Turns::drainEvents();
+    TradesmanTurns::ask($this->scene, 'Pošli i tu druhou.', [Reply::withToolCall(SendQuoteTool::NAME, ['quote_id' => $quote], id: 'call_send_long'), Reply::withText('Máš to ke schválení.'), ReplyTurns::checkPasses()]);
+    Turns::drainEvents();
+    $long = CompanyContext::run($this->company->id, fn () => Proposal::query()->where('payload->command->input->quote_id', $quote)->firstOrFail());
+
+    $facts = seenCardsFacts(seenCardsChecked($this, 'Co čeká?', 'Dvě nabídky.'), $long->id);
+
+    expect($facts['lines'] ?? [])->toHaveCount(SpokenCardPreview::MAX_LINES)
+        ->and($facts['lines'][0] ?? null)->toBe(['name' => 'Položka 1', 'quantity' => '1.000', 'unit' => 'piece', 'unit_price' => '100 Kč', 'total' => '100 Kč'])
+        ->and($facts['lines_not_listed'] ?? null)->toBe(2)
+        ->and($facts['total'] ?? null)->toBe('1 200 Kč');
 });

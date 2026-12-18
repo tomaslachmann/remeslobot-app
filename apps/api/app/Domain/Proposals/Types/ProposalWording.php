@@ -40,7 +40,21 @@ final readonly class ProposalWording
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof WordedFromData && $type->wordedFromData($proposal) ? $this->of($proposal) : null;
+        return $type instanceof WordedFromData && $type->factsFromData($proposal) !== null ? $this->of($proposal) : null;
+    }
+
+    /**
+     * Fakta, ze kterých kód znění karty složil (položky, množství, ceny za jednotku, základ, DPH, celkem; #1717 B1'),
+     * ve tvaru k vyslovení; karta, jejíž znění z dat není nebo fakta nemá, nic. Platí stejně jako znění: model i kontrola
+     * odpovědi je dostanou u karty tam, kde dostanou její znění.
+     *
+     * @return array<string, mixed>
+     */
+    public function facts(Proposal $proposal): array
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof WordedFromData ? $type->factsFromData($proposal) ?? [] : [];
     }
 
     /**

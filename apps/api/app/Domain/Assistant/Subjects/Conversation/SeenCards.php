@@ -15,7 +15,9 @@ use App\Domain\Proposals\Types\WordedFromData;
  * podle druhu ani podle důvodu nahrazení se nevětví: co tah o kartě ví, má jako podklad i kontrola odpovědi, ne jen
  * v tahu, kdy výsledek karty přišel.
  *
- * Každá karta nese znění (`text`), stav (`state`: výsledek vyřízené karty, jinak stav karty), koho se týká (`customer`,
+ * Každá karta nese znění (`text`), fakta, ze kterých ho kód složil (`facts`: položky a součty dokladu ve tvaru
+ * k vyslovení, {@see ProposalWording::facts()}; živé ověření 18. 12. 2026 B1': bez nich kontrola vracela pravdivý rozpad
+ * staré karty, jejíž doklad už je přepsaný; karta bez faktů je nemá), stav (`state`: výsledek vyřízené karty, jinak stav karty), koho se týká (`customer`,
  * jako u výsledku karty v historii, když karta místnost zákazníka má) a kartu, která ji nahradila (`replaced_by`, podle
  * `supersedes_id` nástupce), takže platné a dřívější znění rozliší kontrola z dat, ne z textu. Oporou je jen znění,
  * které složil kód z dat ({@see ProposalWording::fromData()}, {@see WordedFromData}; review #2125 S1): kartu se zněním,
@@ -29,7 +31,7 @@ final readonly class SeenCards
     /**
      * @param  list<ConversationEntry>  $entries  záznamy okna historie a vstupy tahu
      * @param  list<Proposal>  $shown  karty, které tah dostal mimo historii (čekající, oznámení)
-     * @return list<array{card_id: string, text: string, state: string, customer?: string, replaced_by?: string}> od nejstarší
+     * @return list<array{card_id: string, text: string, facts?: array<string, mixed>, state: string, customer?: string, replaced_by?: string}> od nejstarší
      */
     public function of(array $entries, array $shown): array
     {
@@ -48,9 +50,11 @@ final readonly class SeenCards
             $customer = ($rooms[$card->id]['customer'] ?? null)?->shownName();
             if ($text !== null) {
                 $successor = $successors[$card->id] ?? null;
+                $facts = $this->wording->facts($card);
                 $seen[] = [
                     'card_id' => $card->id,
                     'text' => $text,
+                    ...($facts === [] ? [] : ['facts' => $facts]),
                     'state' => $card->outcome->value ?? $card->status->value,
                     ...($customer === null ? [] : ['customer' => $customer]),
                     ...(is_string($successor) ? ['replaced_by' => $successor] : []),

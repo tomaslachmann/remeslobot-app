@@ -8,6 +8,7 @@ use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
 
@@ -45,7 +46,7 @@ final readonly class WaitingProposals
     /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
     public const int NOTICES = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced, private ProposalWording $wording) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -99,6 +100,7 @@ final readonly class WaitingProposals
     private function brief(OpenProposal $open, string $timezone, array $replaced): array
     {
         $message = $open->customerMessage;
+        $facts = $this->wording->facts($open->proposal);
 
         return [
             'id' => $open->proposal->id,
@@ -106,6 +108,8 @@ final readonly class WaitingProposals
             ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
             ...(isset($replaced[$open->proposal->id]) ? ['replaces' => $replaced[$open->proposal->id]] : []),
+            // Fakta znění ve tvaru k vyslovení jako u výsledku karty v historii (#1717 B1'); obsah karty je nese v haléřích.
+            ...($facts === [] ? [] : ['facts' => $facts]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),
         ];

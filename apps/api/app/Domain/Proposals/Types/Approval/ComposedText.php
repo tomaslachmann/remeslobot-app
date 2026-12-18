@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -41,6 +42,29 @@ final readonly class ComposedText
     public static function composes(?DeferredCommand $command): bool
     {
         return $command instanceof ComposesText;
+    }
+
+    /**
+     * Fakta, ze kterých příkaz karty s obsahem `$payload` text složil ({@see ComposesFacts}, #1717 B1'): `null`, když text
+     * nesložil příkaz z dat (píše ho Bára, nebo obsah nemá čitelný příkaz); prázdné, když příkaz text skládá, ale fakta
+     * nevydá. Jediné místo, kde znění karty platí jako složené z dat.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    public static function factsOf(array $payload, DeferredCommands $commands): ?array
+    {
+        try {
+            $call = ApprovalCall::of($payload);
+        } catch (Rejection) {
+            return null;
+        }
+        $command = $commands->find($call->name);
+        if (! self::composes($command)) {
+            return null;
+        }
+
+        return $command instanceof ComposesFacts ? $command->composedFacts($call->input) : [];
     }
 
     /**

@@ -19,11 +19,15 @@ use App\Support\Tenancy\CompanyContext;
  * Karty, o kterých tah ví (okno historie, vstupy, čekající karty a karty, které nahradily, {@see SeenCards}), jeho slova
  * nejsou: kontrola je dostane zvlášť (`cards`, živé ověření 18. 12. 2026 B1), ve stejném rozsahu v každém tahu, ne jen
  * v tahu s výsledkem karty. Co nová karta nahradila (`outcome.replaces` u výsledku karty ve vstupu) je v `cards` jako
- * karta s `replaced_by`, proto z obalu vstupu vypadne (review #2125 S1). Bez karet klíč chybí.
+ * karta s `replaced_by`, proto z obalu vstupu vypadne (review #2125 S1); stejně fakta znění (`outcome.facts`), která
+ * `cards` nesou u karty. Bez karet klíč chybí.
  */
 final readonly class TradesmanWords
 {
     public const string CARDS = 'cards';
+
+    /** Co výsledek karty ve vstupu nese a kontrola má v `cards`: předchůdce a fakta znění (#1717 B1'). */
+    private const array IN_CARDS = ['replaces' => true, 'facts' => true];
 
     public function __construct(private ConversationTurnSubject $conversation) {}
 
@@ -36,9 +40,8 @@ final readonly class TradesmanWords
             $said = [];
             foreach ($inputs->envelopes() as $envelope) {
                 $outcome = $envelope['outcome'] ?? null;
-                if (is_array($outcome) && array_key_exists('replaces', $outcome)) {
-                    unset($outcome['replaces']);
-                    $envelope = [...$envelope, 'outcome' => $outcome];
+                if (is_array($outcome) && array_intersect_key($outcome, self::IN_CARDS) !== []) {
+                    $envelope = [...$envelope, 'outcome' => array_diff_key($outcome, self::IN_CARDS)];
                 }
                 $said[] = $envelope;
             }

@@ -80,14 +80,10 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         }
     }
 
-    /** Znění z dat má karta příkazu, který text skládá sám ({@see ComposedText}): jiný text by schválení odmítlo. */
-    public function wordedFromData(Proposal $proposal): bool
+    /** Znění z dat má karta příkazu, který text skládá sám, s fakty, ze kterých ho složil ({@see ComposedText::factsOf()}). */
+    public function factsFromData(Proposal $proposal): ?array
     {
-        try {
-            return ComposedText::composes($this->commands->find(ApprovalCall::of($proposal->payload)->name));
-        } catch (Rejection) {
-            return false;
-        }
+        return ComposedText::factsOf($proposal->payload, $this->commands);
     }
 
     public function payloadSchema(string $object): string

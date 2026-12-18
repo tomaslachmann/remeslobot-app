@@ -10,8 +10,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\CardPreview\DocumentCardPreview;
+use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -42,7 +44,7 @@ use App\Support\Time\SpokenTime;
  * z karty (`channel`, bez kanálu důvod `preview.unsent` jako u faktury). Text karty kanál říká, věta souhlasu řekne,
  * kudy odkaz odchází, kdy odejde, nebo proč neodešel. Zpráva, která neodejde, odeslání verze nevrací.
  */
-final readonly class SendQuoteCommand implements CarriesMessageText, ComposesText, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
+final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'send_quote';
 
@@ -99,6 +101,17 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesTex
         }
 
         return sprintf(self::TEXT, $payable, QuoteCardTarget::customer($quote), self::validity($revision)).$ending;
+    }
+
+    /**
+     * Položky a součty verze, ze které je text karty složený (`preview`, snímek z doby vzniku karty; #1717 B1'), v měně
+     * nabídky. Starou kartu po úpravě položek tak Bára i kontrola znají i s cenou za jednotku, kterou verze už nemá.
+     */
+    public function composedFacts(array $input): array
+    {
+        $currency = QuoteCardTarget::quote($input['quote_id'] ?? null)?->latestRevision()?->currency;
+
+        return is_array($input['preview'] ?? null) && is_string($currency) ? SpokenCardPreview::facts($input['preview'], $currency) : [];
     }
 
     /**

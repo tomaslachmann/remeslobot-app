@@ -122,7 +122,7 @@ beforeEach(function () {
     $this->travelTo('2026-12-20 09:00:00');
 });
 
-it('souhrn měsíce: vyfakturováno, zaplaceno bez storna, čeká a po splatnosti z faktur měsíce; náklady měsíce v CZK', function () {
+it('souhrn měsíce: vyfakturováno, čeká a po splatnosti z faktur měsíce, zaplaceno podle dne platby bez storna; náklady měsíce v CZK', function () {
     $money = drawerMoney($this)->assertOk();
 
     ApiContract::matches($money, 'GET', '/companies/{company}/drawer/money');
@@ -138,6 +138,30 @@ it('souhrn měsíce: vyfakturováno, zaplaceno bez storna, čeká a po splatnost
         'invoices_count' => 4,
         'costs' => ['spent' => 150000, 'count' => 1],
     ]);
+});
+
+it('zaplaceno jsou peníze, které přišly v měsíci, i na fakturu z minulého měsíce; dobropis na ni souhrn faktur nemění', function () {
+    // Platba 20. 12. na listopadovou fakturu A se do prosince počítá (zakladatel 18. 12.: „Podle data platby“),
+    // listopadová platba na A ne. Prosincový dobropis na A souhrn prosincových faktur nemění.
+    ($this->pay)($this->a, 50000);
+    ($this->credit)($this->a, 10000);
+
+    $month = drawerMoney($this)->assertOk()->json('month');
+
+    expect($month)->toMatchArray(['invoiced' => 960000, 'paid' => 610000, 'waiting' => 230000, 'overdue' => 120000, 'invoices_count' => 4]);
+});
+
+it('měsíc i den platby jsou v čase firmy: 31. 12. ve 23:30 UTC je v Praze už leden', function () {
+    // 22:30 UTC je v Praze ještě 31. 12.: ta platba patří do prosince, ne do ledna.
+    $this->travelTo('2026-12-31 22:30:00');
+    ($this->pay)($this->a, 5000);
+    $this->travelTo('2026-12-31 23:30:00');
+    $paid = ($this->pay)($this->a, 10000);
+
+    $money = drawerMoney($this)->assertOk()->json();
+
+    expect($money['month'])->toMatchArray(['month' => '2027-01', 'from' => '2027-01-01', 'to' => '2027-01-31', 'invoiced' => 0, 'paid' => 10000, 'invoices_count' => 0])
+        ->and($money['recent_payments'][0])->toMatchArray(['payment' => "payments/{$paid}", 'paid_on' => '2027-01-01']);
 });
 
 it('kdo dluží: otevřené faktury i z minulého měsíce, napřed po splatnosti, se zákazníkem, zbytkem a připomínkami', function () {
@@ -167,7 +191,7 @@ it('naposledy zaplaceno: platné platby od nejnovější s fakturou a zákazník
 
     expect(array_column($recent, 'payment'))->toBe(["payments/{$this->paidF}", "payments/{$this->paidD}", "payments/{$this->paidB}", "payments/{$this->paidA}"])
         ->and($recent[0])->toBe([
-            'payment' => "payments/{$this->paidF}", 'paid_on' => '2026-12-13', 'amount' => 60000, 'currency' => 'CZK',
+            'payment' => "payments/{$this->paidF}", 'paid_on' => '2026-12-13', 'amount' => 60000, 'currency' => 'CZK', 'source' => 'manual',
             'invoices' => [['invoice' => "invoices/{$this->f}", 'number' => '2026000005', 'buyer' => 'Karel Malý', 'customer' => "people/{$this->maly}", 'allocated' => 60000]],
         ])
         ->and(array_column($recent, 'amount'))->toBe([60000, 20000, 480000, 100000]);

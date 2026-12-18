@@ -22,7 +22,7 @@ final readonly class Money
     public function __construct(private RecordKinds $kinds, private MonthSummary $month, private Debtors $debtors) {}
 
     /**
-     * @return array{month: array{month: string, from: string, to: string, currency: string, invoiced: int, paid: int, waiting: int, overdue: int, invoices_count: int, costs: array{spent: int, count: int}}, debtors: list<array{invoice: string, number: string, buyer: string|null, customer: string, payable: int, outstanding: int, due_date: string, billing_state: string, days_overdue: int|null, reminders_sent: int, last_reminder_on: string|null}>, recent_payments: list<array{payment: string, paid_on: string, amount: int, currency: string, invoices: list<array{invoice: string, number: string, buyer: string|null, customer: string, allocated: int}>}>}
+     * @return array{month: array{month: string, from: string, to: string, currency: string, invoiced: int, paid: int, waiting: int, overdue: int, invoices_count: int, costs: array{spent: int, count: int}}, debtors: list<array{invoice: string, number: string, buyer: string|null, customer: string, payable: int, outstanding: int, due_date: string, billing_state: string, days_overdue: int|null, reminders_sent: int, last_reminder_on: string|null}>, recent_payments: list<array{payment: string, paid_on: string, amount: int, currency: string, source: string, invoices: list<array{invoice: string, number: string, buyer: string|null, customer: string, allocated: int}>}>}
      *
      * @throws Rejection kdo faktury číst nesmí ({@see RecordKinds::refusal()})
      */

@@ -61,7 +61,7 @@ type ViewProps = {
  *
  * Odznak říká totéž co karta v přihrádce: větu stavu, nebo slovo stavu u uzavřené zakázky a tam,
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
- * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
+ * TODO(#1526): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  */
 export function JobDetailView({ state, memories, now, back, onOpenRoom }: ViewProps) {

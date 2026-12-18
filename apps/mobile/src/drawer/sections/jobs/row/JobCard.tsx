@@ -24,7 +24,7 @@ import { mutedNote, progressNote } from './jobNotes';
  * řádkem a dneškem se nekreslí znovu; `onOpen` proto musí být stálé (`useOpenRecord`).
  *
  * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
- * TODO(#293): cena nabídky v podtitulu („· nabídka 12 546 Kč“), až zakázka ponese peníze.
+ * TODO(#1526): cena nabídky v podtitulu („· nabídka 12 546 Kč“), až zakázka ponese peníze.
  */
 export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardProps) {
   const { job } = row;

@@ -15,8 +15,9 @@ use App\Support\Time\LocalDate;
 /**
  * Kdo dluží (návrh 10c, příběh 136): otevřené faktury firmy ({@see IssuedInvoices::open()}), každá zvlášť, i z dřívějších
  * měsíců. Napřed po splatnosti, pak k úhradě, v obou od nejdřívější splatnosti. Ke každé zbytek a stav úhrady
- * z {@see IssuedInvoices}, číslo a částka z {@see IssuedPayment}, zákazník z {@see DocumentCustomer} (i u faktury
- * bez zakázky) a připomínky, které zákazníkovi odešly ({@see DocumentReminders}): kolik a kdy poslední.
+ * z {@see IssuedInvoices}, číslo a částka z {@see IssuedPayment} (naráz), zákazník z {@see DocumentCustomer} (i u faktury
+ * bez zakázky) a připomínky, které zákazníkovi odešly nebo mohly odejít ({@see DocumentReminders}, odesílané
+ * a s neznámým stavem se počítají, stažené ne): kolik a kdy poslední.
  */
 final readonly class Debtors
 {
@@ -30,9 +31,10 @@ final readonly class Debtors
         $open = $invoices->open();
         usort($open, fn (Document $a, Document $b) => [self::rank($invoices->state($a)), $a->due_date, $a->seal_no] <=> [self::rank($invoices->state($b)), $b->due_date, $b->seal_no]);
         $reminders = $this->reminders->of(array_map(fn (Document $document) => $document->id, $open), PHP_INT_MAX);
+        $payments = IssuedPayment::ofAll($open);
 
-        return array_map(function (Document $document) use ($invoices, $today, $reminders): array {
-            $payment = IssuedPayment::of($document);
+        return array_map(function (Document $document) use ($invoices, $today, $reminders, $payments): array {
+            $payment = $payments[$document->id];
             $state = $invoices->state($document);
             $buyer = $document->buyer_snapshot['name'] ?? null;
             $sent = $reminders[$document->id] ?? [];

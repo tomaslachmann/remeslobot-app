@@ -2690,7 +2690,7 @@
         "/companies/{company}/drawer/money": {
             "get": {
                 "operationId": "companies.drawer.money.show",
-                "description": "Finance vid\u00ed jen vlastn\u00edk firmy, ostatn\u00edm je odm\u00edtnut\u00ed `records_owner_only` jako u v\u00fdpisu faktur.\n\nPen\u00edze po\u010d\u00edt\u00e1 server ze stavu \u00fahrady a zape\u010det\u011bn\u00fdch \u010d\u00e1stek; aplikace je jen uk\u00e1\u017ee. \u010c\u00e1stky jsou v hal\u00e9\u0159\u00edch\na v m\u011bn\u011b `month.currency` (doklady i platby jsou jen v CZK). `month` jsou faktury vystaven\u00e9 v kalend\u00e1\u0159n\u00edm\nm\u011bs\u00edci dne\u0161ka firmy (`from` a\u017e `to` v\u010detn\u011b): `invoiced` jejich \u010d\u00e1stky k \u00fahrad\u011b, `paid` platn\u00e9\nplatby na n\u011b (stornovan\u00e9 ne), `waiting` zbytek t\u011bch k \u00fahrad\u011b a `overdue` zbytek t\u011bch po splatnosti;\nco ubral dobropis, nen\u00ed v \u017e\u00e1dn\u00e9m z posledn\u00edch t\u0159\u00ed. `costs` jsou n\u00e1klady s n\u00e1kupem v tomt\u00e9\u017e m\u011bs\u00edci v CZK\n(bez n\u00e1klad\u016f s nejasnou \u010d\u00e1stkou), `count` kolik se jich se\u010detlo. `debtors` jsou v\u0161echny otev\u0159en\u00e9 faktury\n(k \u00fahrad\u011b nebo po splatnosti, i z d\u0159\u00edv\u011bj\u0161\u00edch m\u011bs\u00edc\u016f), nap\u0159ed po splatnosti, pak k \u00fahrad\u011b, v obou od\nnejd\u0159\u00edv\u011bj\u0161\u00ed splatnosti; `days_overdue` je `null` u faktury ve splatnosti, `reminders_sent` kolik p\u0159ipom\u00ednek\nz\u00e1kazn\u00edkovi ode\u0161lo a `last_reminder_on` den t\u00e9 posledn\u00ed v \u010dase firmy. `recent_payments` je nejv\u00fd\u0161 p\u011bt\nposledn\u00edch platn\u00fdch plateb od nejnov\u011bj\u0161\u00edho dne platby s doklady, na kter\u00e9 \u0161ly; dal\u0161\u00ed \u010dte v\u00fdpis druhu `payments`.\nAdresy (`invoices/\u2026`, `people/\u2026`, `payments/\u2026`) jdou p\u0159e\u010d\u00edst cel\u00e9 z\u00e1znamy \u0161upl\u00edku.",
+                "description": "Finance vid\u00ed jen vlastn\u00edk firmy, ostatn\u00edm je odm\u00edtnut\u00ed `records_owner_only` jako u v\u00fdpisu faktur.\n\nPen\u00edze po\u010d\u00edt\u00e1 server ze stavu \u00fahrady a zape\u010det\u011bn\u00fdch \u010d\u00e1stek; aplikace je jen uk\u00e1\u017ee. \u010c\u00e1stky jsou v hal\u00e9\u0159\u00edch\ns DPH a v m\u011bn\u011b `month.currency` (doklady i platby jsou jen v CZK). `month` je kalend\u00e1\u0159n\u00ed m\u011bs\u00edc dne\u0161ka firmy\n(`from` a\u017e `to` v\u010detn\u011b). `invoiced`, `waiting` a `overdue` jsou po faktur\u00e1ch vystaven\u00fdch v tom m\u011bs\u00edci: `invoiced`\njejich \u010d\u00e1stky k \u00fahrad\u011b, `waiting` zbytek t\u011bch k \u00fahrad\u011b a `overdue` zbytek t\u011bch po splatnosti; co ubral dobropis,\nv nich nen\u00ed. `invoices_count` je po\u010det t\u011bch faktur. `paid` jsou pen\u00edze, kter\u00e9 v tom m\u011bs\u00edci p\u0159i\u0161ly: platn\u00e9 platby\n(stornovan\u00e9 ne) s dnem platby v m\u011bs\u00edci, a\u0165 \u0161ly na fakturu z kter\u00e9hokoli m\u011bs\u00edce. `costs` jsou n\u00e1klady s n\u00e1kupem\nv tomt\u00e9\u017e m\u011bs\u00edci v CZK (bez n\u00e1klad\u016f s nejasnou \u010d\u00e1stkou), `count` kolik se jich se\u010detlo. `debtors` jsou v\u0161echny\notev\u0159en\u00e9 faktury (k \u00fahrad\u011b nebo po splatnosti, i z d\u0159\u00edv\u011bj\u0161\u00edch m\u011bs\u00edc\u016f), nap\u0159ed po splatnosti, pak k \u00fahrad\u011b, v obou\nod nejd\u0159\u00edv\u011bj\u0161\u00ed splatnosti; `days_overdue` je `null` u faktury ve splatnosti, `reminders_sent` kolik p\u0159ipom\u00ednek\nz\u00e1kazn\u00edkovi ode\u0161lo nebo mohlo odej\u00edt (i odes\u00edlan\u00e9 a s nezn\u00e1m\u00fdm stavem, sta\u017een\u00e9 ne) a `last_reminder_on` den t\u00e9\nposledn\u00ed v \u010dase firmy. `recent_payments` je nejv\u00fd\u0161 p\u011bt posledn\u00edch platn\u00fdch plateb od nejnov\u011bj\u0161\u00edho dne platby\ns doklady, na kter\u00e9 \u0161ly, a se zdrojem (`source`); dal\u0161\u00ed \u010dte v\u00fdpis druhu `payments`.\nAdresy (`invoices/\u2026`, `people/\u2026`, `payments/\u2026`) jdou p\u0159e\u010d\u00edst cel\u00e9 z\u00e1znamy \u0161upl\u00edku.",
                 "summary": "Souhrn m\u011bs\u00edce, kdo dlu\u017e\u00ed a naposledy zaplaceno",
                 "tags": [
                     "DrawerMoney"
@@ -8091,6 +8091,7 @@
                     },
                     "recent_payments": {
                         "type": "array",
+                        "description": "`source` \u0159\u00edk\u00e1, odkud o platb\u011b B\u00e1ra v\u00ed: `manual` (\u0159ekl \u0159emesln\u00edk), nebo `bank` (z banky).",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -8104,6 +8105,9 @@
                                     "type": "integer"
                                 },
                                 "currency": {
+                                    "type": "string"
+                                },
+                                "source": {
                                     "type": "string"
                                 },
                                 "invoices": {
@@ -8145,6 +8149,7 @@
                                 "paid_on",
                                 "amount",
                                 "currency",
+                                "source",
                                 "invoices"
                             ]
                         }

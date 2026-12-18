@@ -11,13 +11,14 @@ use App\Domain\Drawer\Records\RecordAddress;
 
 /**
  * Naposledy zaplaceno (návrh 10c): platné platby firmy od nejnovějšího dne platby, stornované ne
- * ({@see Payment::whereReversed()}). U každé doklady, na které šla, s číslem, odběratelem a zákazníkem
+ * ({@see Payment::whereReversed()}), s tím, odkud o ní Bára ví (`source`: `manual` řekl řemeslník, `bank` z banky;
+ * vize 5.7). U každé doklady, na které šla, s číslem, odběratelem a zákazníkem
  * ({@see PaymentFacts}). Další platby čte aplikace výpisem druhu `payments`.
  */
 final class RecentPayments
 {
     /**
-     * @return list<array{payment: string, paid_on: string, amount: int, currency: string, invoices: list<array{invoice: string, number: string, buyer: string|null, customer: string, allocated: int}>}>
+     * @return list<array{payment: string, paid_on: string, amount: int, currency: string, source: string, invoices: list<array{invoice: string, number: string, buyer: string|null, customer: string, allocated: int}>}>
      */
     public static function of(int $limit): array
     {
@@ -30,6 +31,7 @@ final class RecentPayments
             'paid_on' => $payment->paid_on,
             'amount' => (int) $payment->amount,
             'currency' => $payment->currency,
+            'source' => $payment->source,
             'invoices' => array_map(fn (array $document): array => [
                 'invoice' => (new RecordAddress(InvoicesRecordKind::NAME, $document['id']))->toString(),
                 'number' => $document['number'],

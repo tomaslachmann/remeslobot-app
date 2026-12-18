@@ -64,6 +64,8 @@ export const blockTexts = {
   hours: (minutes: number) => `${decimalComma(Math.round(minutes / 6) / 10)} h`,
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
   learnedWeek: { title: 'Tento týden jsem se naučila', agreementFromProposal: 'Z mého návrhu', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
+  /** Nabídka dvojic jméno a hlas (#1649). */
+  assistantPairs: { title: 'Vyber si jméno a hlas' },
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */
@@ -74,5 +76,6 @@ export const blockTexts = {
     free_time: 'Tady máš volná okna v kalendáři.',
     visits: 'Tady máš návštěvy u zákazníka.',
     learned_week: 'Tady máš, co jsem se tento týden naučila.',
+    assistant_pairs: 'Tady máš čtyři dvojice jméno a hlas.',
   } satisfies { readonly [Type in BlockType]: string },
 };

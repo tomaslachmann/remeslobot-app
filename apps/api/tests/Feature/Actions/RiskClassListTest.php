@@ -88,6 +88,8 @@ function approvedActionClasses(): array
         // `confirm_until_granted`, přísnější `always_confirm` ji přebije i s povolením oblasti.
         'App\Domain\Company\Actions\AddBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\AddMember' => $always,
+        // Výběr dvojice jméno a hlas (#1649): přímá volba řemeslníkovým ťuknutím, bez karty; zákazník nikdy.
+        'App\Domain\Company\Actions\ChooseAssistantPair' => $people,
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
         // Údaje firmy se změnou IČO nebo plátcovství DPH (#1498), zakladatel 25. 11. 2026: „Podpis jen DPH a IČO
         // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.

@@ -225,6 +225,9 @@ function approvedActionClasses(): array
         'App\Domain\Memories\Actions\ForgetMemory' => ['customer_never', 'free_for_user'],
         // Drobnost si parťák zapíše sám i v myšlení; odkaz zákazníka odmítne akce (zakladatel 21. 11. 2026, #1221: „Hranice jinde, akce volná (Recommended)“).
         'App\Domain\Memories\Actions\RememberMemory' => $free,
+        // Zápisník (#299): věci řemeslníka samotného; zapíše je řemeslník nebo Bára za něj, zákazník nikdy, nic nejde ven.
+        'App\Domain\Notebook\Actions\AddNotebookEntry' => $people,
+        'App\Domain\Notebook\Actions\ChangeNotebookEntryState' => $people,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

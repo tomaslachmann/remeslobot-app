@@ -1,0 +1,175 @@
+<?php
+
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\Notebook\NotebookTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Notebook\NotebookEntry;
+use App\Domain\Steps\AssistantStep;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+
+/*
+ * Zápisník z rozhovoru, nástroj `notebook` celou cestou tahu řemeslníka (#299, story #70 UC-1, UC-2, UC-3, UC-5).
+ * Tabulka chování z ticketu je tu řádek po řádku: „na nákup silikon“ zapíše a nechá krok v deníku, totéž znovu
+ * nic nového, „lepidlo mám“ odškrtne, „silikon zruš“ zruší (stav, ne smazání), zakázka jiné firmy se odmítne.
+ * Model je falešný, zákazníkovi nic neodchází.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    Queue::fake();
+    $this->scene = Appointments::scene();
+    BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
+
+    /** Jeden tah řemeslníka s voláním nástroje; vrátí [text, chyba] výsledku. Každý tah má jinou větu: klíč zápisu je z věty. */
+    $this->call = function (array $input, ?string $said = null): array {
+        $call = Reply::withToolCall(NotebookTool::NAME, [
+            'entry_id' => null, 'list' => 'Nákup', 'text' => null, 'quantity' => null, 'unit' => null, 'job_id' => null, 'from_quote' => false, 'state' => 'open', ...$input,
+        ], id: 'call_'.Str::random(6));
+
+        return ReplyTurns::results(TradesmanTurns::ask($this->scene, $said ?? 'Věta '.Str::random(8), [$call, Reply::withText('Hotovo.')]))[0];
+    };
+    $this->entries = fn (): array => CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->orderBy('created_at')->orderBy('id')
+        ->get()->map(fn (NotebookEntry $entry) => [$entry->list, $entry->text, $entry->state])->all());
+    $this->changes = fn (): array => CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->whereNotNull('result->change')->orderBy('created_at')->get()
+        ->map(fn (AssistantStep $step) => $step->result['change'])->all());
+    $this->first = fn (): string => CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->orderBy('created_at')->firstOrFail()->id);
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+it('„na nákup silikon“: záznam je otevřený v seznamu Nákup, krok v deníku, zákazníkovi nic neodešlo', function () {
+    [$text, $error] = ($this->call)(['text' => 'silikon'], 'Na nákup silikon.');
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Zapsáno.')->toContain('"text":"silikon"')->toContain('"list":"Nákup"')->toContain('"state":"open"')->toContain('Seznamy v Zápisníku: Nákup.')
+        ->and(($this->entries)())->toBe([['Nákup', 'silikon', 'open']])
+        ->and(($this->changes)())->toBe(['notebook_entry_added'])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('množství a jednotka jdou strukturovaně, zakázka a původ z nabídky se uloží', function () {
+    [$text, $error] = ($this->call)(['text' => 'kartuše silikonu', 'quantity' => 2, 'unit' => 'piece', 'job_id' => $this->scene->jobId, 'from_quote' => true]);
+    $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('"amount":"2 ks"')
+        ->and([$row->job_id, $row->origin, (float) $row->quantity])->toBe([$this->scene->jobId, 'quote', 2.0]);
+});
+
+it('stejná otevřená položka znovu: nic nového a Bára to ví, krok přibyl jen jeden', function () {
+    ($this->call)(['text' => 'silikon']);
+
+    [$text, $error] = ($this->call)(['text' => 'Silikon', 'list' => 'nákup']);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Tahle věc už v seznamu otevřená je')
+        ->and(($this->entries)())->toBe([['Nákup', 'silikon', 'open']])
+        ->and(($this->changes)())->toBe(['notebook_entry_added']);
+});
+
+it('tentýž zápis z téže zprávy se neprovede podruhé', function () {
+    ($this->call)(['text' => 'silikon'], 'Na nákup silikon.');
+    ($this->call)(['text' => 'silikon'], 'Na nákup silikon.');
+
+    expect(($this->entries)())->toHaveCount(1)->and(($this->changes)())->toBe(['notebook_entry_added']);
+});
+
+it('„lepidlo mám“: záznam je hotový, krok notebook_entry_done; podruhé nic nového a bez dalšího kroku', function () {
+    ($this->call)(['text' => 'lepidlo']);
+    $id = ($this->first)();
+    BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+
+    [$text, $error] = ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'done'], 'Lepidlo mám.');
+    [$again] = ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'done'], 'Lepidlo už mám.');
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Stav záznamu je změněný.')->toContain('"state":"done"')
+        ->and($again)->toStartWith('Záznam už v tomhle stavu je')
+        ->and(($this->entries)())->toBe([['Nákup', 'lepidlo', 'done']])
+        ->and(($this->changes)())->toBe(['notebook_entry_added', 'notebook_entry_done']);
+});
+
+it('„silikon zruš“: stav zrušeno, řádek zůstává; vrácení ho otevře, každé s krokem v deníku', function () {
+    ($this->call)(['text' => 'silikon']);
+    $id = ($this->first)();
+    BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+
+    ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'cancelled'], 'Silikon zruš.');
+    $afterCancel = ($this->entries)();
+    ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'open'], 'Silikon ale potřebuju.');
+
+    expect($afterCancel)->toBe([['Nákup', 'silikon', 'cancelled']])
+        ->and(($this->entries)())->toBe([['Nákup', 'silikon', 'open']])
+        ->and(($this->changes)())->toBe(['notebook_entry_added', 'notebook_entry_cancelled', 'notebook_entry_reopened']);
+});
+
+it('zakázka jiné firmy nebo vymyšlená: nic se nezapíše a Bára dostane radu', function () {
+    [$b] = RecordTools::otherCompany($this->scene);
+    BlindFake::knows($b->jobId, 'zakázka cizí firmy; test ověřuje, že ji kód odmítne');
+
+    [$text, $error] = ($this->call)(['text' => 'silikon', 'job_id' => $b->jobId]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toBe(NotebookTool::NO_JOB)
+        ->and(($this->entries)())->toBe([])
+        ->and(($this->changes)())->toBe([]);
+});
+
+it('záznam jiné firmy: nenajde se a nezmění', function () {
+    [$b] = RecordTools::otherCompany($this->scene);
+    $foreign = (string) Str::uuid7();
+    CompanyActions::run($b->company, new InsertRow('notebook_entries', ['id' => $foreign, 'company_id' => $b->company->id, 'list' => 'Nákup', 'text' => 'cizí', 'origin' => 'conversation', 'state' => 'open', 'created_at' => now(), 'updated_at' => now()]));
+    BlindFake::knows($foreign, 'záznam cizí firmy; test ověřuje, že ho kód odmítne');
+
+    [$text, $error] = ($this->call)(['entry_id' => $foreign, 'list' => null, 'state' => 'done']);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toBe(NotebookTool::NO_ENTRY)
+        ->and(CompanyContext::run($b->company->id, fn () => NotebookEntry::query()->sole()->state))->toBe('open');
+});
+
+it('nový záznam jiný než open a neplatný vstup se odmítne s radou, nic se nezapíše', function (array $input, string $expected) {
+    [$text, $error] = ($this->call)($input);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith($expected)
+        ->and(($this->entries)())->toBe([]);
+})->with([
+    'nový hotový' => [['text' => 'silikon', 'state' => 'done'], NotebookTool::NEW_IS_OPEN],
+    'prázdný text' => [['text' => ' '], 'Nic se nezapsalo. Záznam potřebuje text'],
+    'bez seznamu' => [['text' => 'silikon', 'list' => null], 'Nic se nezapsalo. Seznam potřebuje krátký název'],
+    'jednotka bez množství' => [['text' => 'silikon', 'unit' => 'piece'], 'Nic se nezapsalo. Jednotka patří jen k množství.'],
+]);
+
+it('záznamy jdou přečíst přes search_records a list_records: otevřené a hotové, zrušené jen filtrem, jiná firma nic nepřidá', function () {
+    ($this->call)(['text' => 'silikon']);
+    ($this->call)(['text' => 'lepidlo', 'list' => 'Půjčovna']);
+    ($this->call)(['text' => 'tmel']);
+    $cancelled = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->where('text', 'tmel')->sole()->id);
+    BlindFake::knows($cancelled, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+    ($this->call)(['entry_id' => $cancelled, 'list' => null, 'state' => 'cancelled']);
+    [$b] = RecordTools::otherCompany($this->scene);
+    CompanyActions::run($b->company, new InsertRow('notebook_entries', ['id' => (string) Str::uuid7(), 'company_id' => $b->company->id, 'list' => 'Nákup', 'text' => 'silikon cizí', 'origin' => 'conversation', 'state' => 'open', 'created_at' => now(), 'updated_at' => now()]));
+    $titles = fn (array $input): array => array_column(RecordTools::body(RecordTools::ask($this->scene, SearchRecordsTool::NAME, ['kinds' => ['notebook'], ...$input])['text'])['items'], 'title');
+    $listed = fn (array $filters): array => array_column(RecordTools::body(RecordTools::ask($this->scene, 'list_records', ['kind' => 'notebook', 'filters' => (object) $filters])['text'])['items'], 'title');
+
+    expect($titles(['query' => 'silikon']))->toBe(['silikon'])
+        ->and($titles(['query' => 'tmel']))->toBe([])
+        ->and($titles(['query' => 'Půjčovna']))->toBe(['lepidlo'])
+        ->and($listed([]))->toBe(['lepidlo', 'silikon'])
+        ->and($listed(['list' => 'Nákup']))->toBe(['silikon'])
+        ->and($listed(['state' => 'cancelled']))->toBe(['tmel']);
+});

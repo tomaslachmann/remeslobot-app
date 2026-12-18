@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\ChangeJobStatus\Watcher\ChangeJobStatusOnAnswerTo
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
@@ -19,6 +20,7 @@ use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
+use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepChange;
 use App\Support\Tenancy\CompanyContext;
@@ -286,8 +288,23 @@ it('kontaktní osoba zakázky z věty řemeslníka je krok job_contact_added bez
         ->and($command)->toBe('App\Domain\Jobs\Actions\AddJobContact');
 });
 
+it('zápisník z věty řemeslníka: zápis, odškrtnutí, vrácení a zrušení jsou kroky bez textu záznamu; změna na stejný stav a zápis téhož znovu krok nemají (#299)', function () {
+    $call = fn (array $input, string $id) => Reply::withToolCall(NotebookTool::NAME, ['entry_id' => null, 'list' => 'Nákup', 'text' => null, 'quantity' => null, 'unit' => null, 'job_id' => null, 'from_quote' => false, 'state' => 'open', ...$input], id: $id);
+    ($this->say)([$call(['text' => 'silikon'], 'call_add')], 'Na nákup silikon.');
+    ($this->say)([$call(['text' => 'Silikon'], 'call_add_again')], 'Ještě jednou silikon.');
+    $entry = CompanyContext::run($this->firm->id, fn () => NotebookEntry::query()->sole()->id);
+    BlindFake::knows($entry, 'záznam z výsledku zápisu; test ten krok vynechává');
+    foreach ([['done', 'Silikon mám.'], ['done', 'Silikon opravdu mám.'], ['cancelled', 'Silikon zruš.'], ['open', 'Silikon jsem si rozmyslel.']] as [$state, $said]) {
+        ($this->say)([$call(['entry_id' => $entry, 'list' => null, 'state' => $state], 'call_'.md5($said))], $said);
+    }
+    $rows = ($this->rows)();
+
+    expect(array_column($rows, 'change'))->toBe(['notebook_entry_reopened', 'notebook_entry_cancelled', 'notebook_entry_done', 'notebook_entry_added'])
+        ->and(json_encode($rows))->not->toContain('silikon')->not->toContain('Nákup');
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, ChangeJobStatusOnAnswerTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME, UpdateJobContactTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, ChangeJobStatusOnAnswerTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME, UpdateJobContactTool::NAME, NotebookTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

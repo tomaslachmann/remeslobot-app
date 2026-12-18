@@ -397,7 +397,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, kterou jde běžně přepočítat, parťák ji přepočte a řekne to; když ji přepočítat nejde, zeptá se, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
+V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, kterou jde běžně přepočítat, parťák ji přepočte a řekne to; když ji přepočítat nejde, zeptá se, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V Zápisníku je jednotka nepovinná, ze stejného seznamu, a na doklad se nepřenáší.
 _Kód_: Unit
 _Avoid_: bm, běžný metr
 
@@ -1042,11 +1042,21 @@ _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 ## Zápisník
 
-Věci řemeslníka samotného, které jde odškrtnout.
+Věci řemeslníka samotného v seznamech, které si pojmenuje on nebo parťák („Nákup“, „Půjčovna“); jdou odškrtnout. Seznamy nejsou pevné druhy: kód podle názvu seznamu nic nerozlišuje (zakladatel 18. 12. 2026).
+
+**Záznam Zápisníku**:
+Jedna věc v seznamu: text, volitelně množství s jednotkou a zakázka, původ (z rozhovoru, z nabídky) a stav otevřeno, hotovo nebo zrušeno. Zrušení je stav, ne smazání.
+_Kód_: NotebookEntry
+_Avoid_: položka (to je řádek dokladu), todo
+
+**Seznam**:
+Název, pod kterým jsou záznamy Zápisníku pohromadě („Nákup“, „Nákup Hornbach“, „Půjčovna“). Pojmenuje ho řemeslník nebo parťák; stejný název s jinou velikostí písmen je týž seznam.
+_Kód_: list
+_Avoid_: druh, kategorie, složka
 
 **Nákup**:
-Materiál nebo věc ke koupi, volitelně k zakázce. Vzniká i z výměry nebo nabídky.
-_Kód_: ShoppingItem
+Seznam s materiálem nebo věcmi ke koupi, volitelně k zakázce. Záznamy vznikají i z výměry nebo nabídky.
+_Kód_: seznam `list` (žádný zvláštní typ)
 _Avoid_: objednávka, materiál
 
 **Úkol**:

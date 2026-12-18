@@ -228,3 +228,72 @@ it('záznamy jdou přečíst přes search_records a list_records: otevřené a h
         ->and($listed(['list' => 'Nákup']))->toBe(['silikon'])
         ->and($listed(['state' => 'cancelled']))->toBe(['tmel']);
 });
+
+it('připomínka (#300): čas a opakování pošle model strukturovaně, záznam je v seznamu, který pojmenoval, a Bára dostane čas v pásmu firmy', function () {
+    $when = now()->addDays(3)->setTimezone('Europe/Prague')->setTime(8, 0);
+
+    [$text, $error] = ($this->call)(['list' => 'Připomínky', 'text' => 'záloha na DPH', 'remind_at' => $when->format(DATE_ATOM), 'repeat' => 'monthly', 'repeat_every' => 1, 'repeat_day' => null], 'Každého pátého záloha na DPH.');
+    $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Zapsáno.')->toContain('"remind_at":"'.$when->format('Y-m-d\TH:i:sP').'"')->toContain('"repeat":{')
+        ->and(($this->entries)())->toBe([['Připomínky', 'záloha na DPH', 'open']])
+        ->and($row->remind_at?->equalTo($when))->toBeTrue()
+        ->and($row->recurrence)->toEqual(['unit' => 'monthly', 'every' => 1, 'day' => $when->day, 'time' => '08:00'])
+        ->and(($this->changes)())->toBe(['notebook_entry_added'])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('připomínka s časem, který nejde přečíst nebo už byl, se nezapíše a Bára dostane radu', function (string $remindAt, string $expected) {
+    [$text, $error] = ($this->call)(['text' => 'lepidlo', 'remind_at' => $remindAt]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith($expected)
+        ->and(($this->entries)())->toBe([]);
+})->with([
+    'slovy' => ['v pátek ráno', NotebookTool::BAD_TIME],
+    'bez pásma' => ['2030-01-01T08:00:00', NotebookTool::BAD_TIME],
+    'v minulosti' => ['2020-01-01T08:00:00+01:00', 'Nic se nezapsalo. Čas připomínky už byl'],
+    'za víc než pět let' => ['2099-01-01T08:00:00+01:00', 'Nic se nezapsalo. Čas připomínky je moc daleko'],
+]);
+
+it('čas v UTC se zápisem „Z“ nástroj přijme a Bára ho dostane v pásmu firmy', function () {
+    $when = now()->addDays(2)->utc()->setTime(6, 0);
+
+    [$text, $error] = ($this->call)(['text' => 'lepidlo', 'remind_at' => $when->format('Y-m-d\TH:i:s\Z')]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Zapsáno.')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole()->remind_at?->equalTo($when)))->toBeTrue();
+});
+
+it('tatáž věc s jiným časem: čas se přepíše a Bára dostane, co bylo a co je teď; množství zůstane původní a řekne se to', function () {
+    $first = now()->addDays(3)->setTimezone('Europe/Prague')->setTime(7, 0)->toImmutable();
+    $second = $first->addDays(2)->setTime(9, 30);
+    ($this->call)(['text' => 'lepidlo', 'quantity' => 2, 'unit' => 'piece', 'remind_at' => $first->format(DATE_ATOM)]);
+
+    [$text, $error] = ($this->call)(['text' => 'lepidlo', 'quantity' => 5, 'unit' => 'piece', 'remind_at' => $second->format(DATE_ATOM)]);
+    $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Tahle věc už v seznamu otevřená byla, čas připomínky jsem přepsala na nový.')
+        ->toContain('{"repeat":null,"remind_at":"'.$first->format('Y-m-d\TH:i:sP').'"}')
+        ->toContain('"remind_at":"'.$second->format('Y-m-d\TH:i:sP').'"')
+        ->toContain(NotebookTool::AMOUNT_KEPT)
+        ->and($row->remind_at?->equalTo($second))->toBeTrue()
+        ->and((float) $row->quantity)->toBe(2.0)
+        ->and($text)->not->toContain('zůstal původní');
+});
+
+it('vrácení záznamu do open Báře řekne, že je bez připomínky', function () {
+    ($this->call)(['text' => 'lepidlo', 'remind_at' => now()->addDays(3)->setTimezone('Europe/Prague')->format(DATE_ATOM)]);
+    $id = ($this->first)();
+    BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+    ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'cancelled'], 'Lepidlo zruš.');
+
+    [$reopened] = ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'open'], 'Lepidlo vrať.');
+    [$done] = ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'done'], 'Lepidlo mám.');
+
+    expect($reopened)->toStartWith('Stav záznamu je změněný.')->toContain(NotebookTool::REOPENED_WITHOUT_REMINDER)->not->toContain('"remind_at"')
+        ->and($done)->not->toContain(NotebookTool::REOPENED_WITHOUT_REMINDER);
+});

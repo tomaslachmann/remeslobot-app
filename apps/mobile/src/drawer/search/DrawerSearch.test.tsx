@@ -6,13 +6,13 @@ import { networkFailure } from '@/api/rejection';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import { BareDrawerSectionScreen } from '@/testSupport/bareDrawerSection';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordRow } from '../records/recordSource';
-import { DrawerSectionScreen } from '../section/DrawerSectionScreen';
 import { DrawerSearchScreen } from './result/DrawerSearchScreen';
 import type { DrawerSearch } from './result/useDrawerSearch';
 
@@ -81,8 +81,8 @@ async function show(element: ReactElement, reply: (request: Recorded) => Reply |
 
 type Shown = Awaited<ReturnType<typeof show>>;
 
-/** Přihrádka Zápisník (bez obsahu); `reply` odpovídá na založení hledání. */
-const section = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen companyId={COMPANY} name="notebook" />, reply);
+/** Přihrádka Zápisník bez obsahu, ať se nečte zápisník; `reply` odpovídá na založení hledání. */
+const section = (reply: Parameters<typeof show>[1]) => show(<BareDrawerSectionScreen companyId={COMPANY} name="notebook" />, reply);
 /** Výsledek hledání `search-1`; server vrací, co je zrovna v `current.search`. */
 async function result(first: DrawerSearch) {
   const current = { search: first };
@@ -145,7 +145,7 @@ it('založené hledání je v cache dřív, než se otevře jeho obrazovka', asy
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={client}>
-      <DrawerSectionScreen companyId={COMPANY} name="notebook" />
+      <BareDrawerSectionScreen companyId={COMPANY} name="notebook" />
     </QueryClientProvider>,
   );
   await settle();

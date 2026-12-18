@@ -9,6 +9,7 @@ use App\Domain\Drawer\Entry\DrawerEntry;
 use App\Domain\Drawer\Entry\SectionTile;
 use App\Domain\Drawer\Sections\Section;
 use App\Domain\Drawer\Sections\Sections;
+use App\Domain\Drawer\Sections\TiledSection;
 
 /**
  * Šuplík řemeslníka (vize 5.7): místo, kam se dívá sám, bez ptaní. Tady je jeho vstup; obsah
@@ -39,7 +40,7 @@ final readonly class Drawer
         $days = array_map(fn (FoldedDay $day) => $day->namedWhenToday($today), $this->conversation->recentFolded(self::RECENT_DAYS));
 
         $sections = array_map(
-            fn (Section $section) => new SectionTile($section->name(), $section->count($actor)),
+            fn (Section $section) => $section instanceof TiledSection ? $section->tile($actor) : new SectionTile($section->name(), $section->count($actor)),
             $this->sections->all(),
         );
 

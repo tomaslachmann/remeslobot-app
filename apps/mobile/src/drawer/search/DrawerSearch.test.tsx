@@ -6,13 +6,13 @@ import { networkFailure } from '@/api/rejection';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import { BareDrawerSectionScreen } from '@/testSupport/bareDrawerSection';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordRow } from '../records/recordSource';
-import { DrawerSectionScreen } from '../section/DrawerSectionScreen';
 import { DrawerSearchScreen } from './result/DrawerSearchScreen';
 import type { DrawerSearch } from './result/useDrawerSearch';
 
@@ -64,7 +64,7 @@ const TERRACE_CARD = 'Terasa, Novák, Řevnice, Probíhá, 2. den ze 3, zítra 7
 /** Detail zakázky z výsledku hledání nese, odkud přišel, ať ho „Hledání“ vrátí na odpověď. */
 const JOB = { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '3', from: 'search' } };
 
-const searching = (overrides: Partial<DrawerSearch> = {}): DrawerSearch => ({ id: 'search-1', question: QUESTION, section: 'money', state: 'searching', status_text: null, answer: null, ...overrides });
+const searching = (overrides: Partial<DrawerSearch> = {}): DrawerSearch => ({ id: 'search-1', question: QUESTION, section: 'notebook', state: 'searching', status_text: null, answer: null, ...overrides });
 const done = (records: RecordRow[], sentence = SENTENCE) => searching({ state: 'done', answer: { sentence, records } });
 
 type Reply = { status: number; body?: unknown } | 'network';
@@ -81,8 +81,8 @@ async function show(element: ReactElement, reply: (request: Recorded) => Reply |
 
 type Shown = Awaited<ReturnType<typeof show>>;
 
-/** Přihrádka Peníze (bez obsahu); `reply` odpovídá na založení hledání. */
-const section = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen companyId={COMPANY} name="money" />, reply);
+/** Přihrádka Zápisník bez obsahu, ať se nečte zápisník; `reply` odpovídá na založení hledání. */
+const section = (reply: Parameters<typeof show>[1]) => show(<BareDrawerSectionScreen companyId={COMPANY} name="notebook" />, reply);
 /** Výsledek hledání `search-1`; server vrací, co je zrovna v `current.search`. */
 async function result(first: DrawerSearch) {
   const current = { search: first };
@@ -113,15 +113,15 @@ const elapse = async () => {
 };
 const heard = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
 
-it('otázka z přihrádky jde Báře s touhle přihrádkou; dokud je na cestě, lišta říká „Hledám v Penězích…“ a nejde do ní psát', async () => {
+it('otázka z přihrádky jde Báře s touhle přihrádkou; dokud je na cestě, lišta říká „Hledám v Zápisníku…“ a nejde do ní psát', async () => {
   let arrive: (reply: Reply) => void = () => undefined;
   const shown = await section(() => new Promise<Reply>((resolve) => (arrive = resolve)));
 
   await ask(shown, QUESTION);
 
-  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: QUESTION, section: 'money' }, key: 'uuid-1' }]);
-  expect(textsOf(shown.screen)).toContain('Hledám v Penězích…');
-  expect(nativeSystem.announcements).toEqual(['Hledám v Penězích…']);
+  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: QUESTION, section: 'notebook' }, key: 'uuid-1' }]);
+  expect(textsOf(shown.screen)).toContain('Hledám v Zápisníku…');
+  expect(nativeSystem.announcements).toEqual(['Hledám v Zápisníku…']);
   expect(field(shown)).toBeUndefined();
   expect(nativeSystem.navigations).toEqual([]);
 
@@ -145,7 +145,7 @@ it('založené hledání je v cache dřív, než se otevře jeho obrazovka', asy
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={client}>
-      <DrawerSectionScreen companyId={COMPANY} name="money" />
+      <BareDrawerSectionScreen companyId={COMPANY} name="notebook" />
     </QueryClientProvider>,
   );
   await settle();
@@ -190,9 +190,9 @@ it('když otázka po cestě spadne, Bára to řekne a otázka zůstane v poli; t
   await ask(shown, 'Novák faktury 2026');
 
   expect(posts(shown).map(({ body, key }) => [body, key])).toEqual([
-    [{ question: QUESTION, section: 'money' }, 'uuid-1'],
-    [{ question: QUESTION, section: 'money' }, 'uuid-1'],
-    [{ question: 'Novák faktury 2026', section: 'money' }, 'uuid-2'],
+    [{ question: QUESTION, section: 'notebook' }, 'uuid-1'],
+    [{ question: QUESTION, section: 'notebook' }, 'uuid-1'],
+    [{ question: 'Novák faktury 2026', section: 'notebook' }, 'uuid-2'],
   ]);
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
   expect(nativeSystem.navigations).toEqual([{ method: 'push', href: RESULT('search-1') }]);
@@ -214,14 +214,14 @@ it('dokud Bára hledá, výsledek ukazuje otázku a lišta větu přihrádky, pa
   const shown = await result(searching());
 
   expect(heard(shown)).toEqual([`Ty: ${QUESTION}`]);
-  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Hledám v Penězích…']);
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Hledám v Zápisníku…']);
   expect(field(shown)).toBeUndefined();
 
   shown.current.search = searching({ status_text: 'Dívám se na faktury Nováka.' });
   await elapse();
 
   expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Dívám se na faktury Nováka.']);
-  expect(nativeSystem.announcements).toEqual(['Hledám v Penězích…', 'Dívám se na faktury Nováka.']);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Zápisníku…', 'Dívám se na faktury Nováka.']);
   expect(reads(shown)).toEqual([`${SEARCHES_PATH}/search-1`, `${SEARCHES_PATH}/search-1`]);
 });
 
@@ -231,7 +231,7 @@ it('odpověď je věta Báry a pod ní záznamy v pořadí ze serveru; čtečka 
   await elapse();
 
   expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${SENTENCE}`, 'Pavel Novák, Petřiny', '2026-041, 8. 10. 2026']);
-  expect(nativeSystem.announcements).toEqual(['Hledám v Penězích…', SENTENCE]);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Zápisníku…', SENTENCE]);
   expect(field(shown)?.props.editable).toBe(true);
 
   await elapse();
@@ -296,7 +296,7 @@ it('křížek v liště hledání zruší: jde jen jednou, lišta se vrátí do 
   expect(field(shown)?.props.editable).toBe(true);
   expect(cancelButton(shown)).toBeUndefined();
   expect(reads(shown)).toHaveLength(1);
-  expect(nativeSystem.announcements).toEqual(['Hledám v Penězích…', 'Hledání zrušeno.']);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Zápisníku…', 'Hledání zrušeno.']);
 });
 
 it('čtení, které začalo před zrušením, stav „zrušeno“ nepřepíše, ani když dorazí až po odpovědi na zrušení', async () => {
@@ -318,7 +318,7 @@ it('čtení, které začalo před zrušením, stav „zrušeno“ nepřepíše, 
 
   expect(cancelButton(shown)).toBeUndefined();
   expect(field(shown)?.props.editable).toBe(true);
-  expect(nativeSystem.announcements).toEqual(['Hledám v Penězích…', 'Hledání zrušeno.']);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Zápisníku…', 'Hledání zrušeno.']);
 });
 
 it('bez signálu křížek nejde ťuknout a nic se neodešle', async () => {
@@ -449,7 +449,7 @@ it('další otázka z výsledku se ptá z téže přihrádky a nový výsledek t
 
   await ask(shown, 'a loni?');
 
-  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: 'a loni?', section: 'money' }, key: 'uuid-1' }]);
+  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: 'a loni?', section: 'notebook' }, key: 'uuid-1' }]);
   expect(nativeSystem.navigations).toEqual([{ method: 'replace', href: RESULT('search-2') }]);
 });
 

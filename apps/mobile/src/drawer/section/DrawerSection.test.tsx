@@ -6,10 +6,10 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { BareDrawerSectionScreen, bareDrawerSection } from '@/testSupport/bareDrawerSection';
 import { provideServices } from '@/testSupport/servicesMock';
 import { idleQuestion } from '../search/ask/idleQuestion';
 import type { DrawerSectionContentProps } from '../sections/drawerSection';
-import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionScreen, DrawerSectionView } from './DrawerSectionScreen';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -22,13 +22,23 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Lidé, Zakázky, Dny, Ceník, Dohody a Co udělala Bára zkouší jejich testy v `sections/`. */
-const names = ['money', 'notebook'];
+/** Každá přihrádka z kontraktu (`DrawerServiceProvider`) má obsah a zkouší ho její test v `sections/`; kostra se tu zkouší na přihrádce bez obsahu (`bareDrawerSection`). */
+const names = ['notebook'];
 const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
 const BACK = 'Zpět do šuplíku';
 const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
 
-/** Přihrádka nad službami bez serveru: kostra sama nic nečte, služby potřebuje jen lišta hledání. */
+/** Přihrádka bez obsahu nad službami bez serveru: kostra sama nic nečte, služby potřebuje jen lišta hledání. */
+const openBare = (name: string) => {
+  provideServices(fakeServices(() => 'network').services);
+
+  return renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <BareDrawerSectionScreen companyId={COMPANY} name={name} />
+    </QueryClientProvider>,
+  );
+};
+/** Přihrádka i s obsahem, který se bez serveru nenačte; kostra kolem něj je stejná. */
 const open = (name: string) => {
   provideServices(fakeServices(() => 'network').services);
 
@@ -44,10 +54,9 @@ const headersOf = (screen: Shown) =>
     .filter((node) => node.props.accessibilityRole === 'header')
     .flatMap((node) => node.children);
 
-it.each(names)('přihrádka %s ukáže svůj název jako nadpis, bez věty pod ním, a prázdný stav z modulu jako jeden celek', async (name) => {
-  const section = drawerSection(name);
-  if (section === null) throw new Error(`Přihrádka ${name} není v registru.`);
-  const screen = await open(name);
+it.each(names)('přihrádka %s bez obsahu ukáže svůj název jako nadpis, bez věty pod ním, a prázdný stav z modulu jako jeden celek', async (name) => {
+  const section = bareDrawerSection(name);
+  const screen = await openBare(name);
 
   expect(headersOf(screen)).toEqual([section.title]);
   expect(textsOf(screen)).toEqual(['Šuplík', section.title, section.empty.title, section.empty.message]);
@@ -56,7 +65,7 @@ it.each(names)('přihrádka %s ukáže svůj název jako nadpis, bez věty pod n
 });
 
 it('pilulka zpět řekne čtečce, kam vede, a vede do celého šuplíku téže firmy, i když pod přihrádkou není; jen jednou', async () => {
-  const screen = await open('notebook');
+  const screen = await openBare('notebook');
 
   await tap(buttonNamed(screen, BACK));
   await tap(buttonNamed(screen, BACK));
@@ -85,8 +94,7 @@ it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šupl
 });
 
 it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: začíná na první volbě a ťuknutí přepne', async () => {
-  const section = drawerSection('notebook');
-  if (section === null) throw new Error('Přihrádka notebook není v registru.');
+  const section = bareDrawerSection('notebook');
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} question={idleQuestion} onBack={() => undefined} />);
   const chosen = () => byType(screen, 'Pressable').filter((node) => node.props.accessibilityRole === 'radio').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
@@ -97,12 +105,11 @@ it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: za�
   await tap(byLabel(screen, 'Naposledy'));
 
   expect(chosen()).toEqual([['A–Z', false], ['Naposledy', true]]);
-  expect(byType(await open('notebook'), 'Pressable').filter((node) => node.props.accessibilityRole === 'radio')).toEqual([]);
+  expect(byType(await openBare('notebook'), 'Pressable').filter((node) => node.props.accessibilityRole === 'radio')).toEqual([]);
 });
 
 it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený pohled', async () => {
-  const section = drawerSection('notebook');
-  if (section === null) throw new Error('Přihrádka notebook není v registru.');
+  const section = bareDrawerSection('notebook');
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} question={idleQuestion} onBack={() => undefined} />);
@@ -113,8 +120,7 @@ it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený poh
 });
 
 it('po změně firmy začne přepínač znovu na první volbě a obsah dostane novou firmu', async () => {
-  const section = drawerSection('notebook');
-  if (section === null) throw new Error('Přihrádka notebook není v registru.');
+  const section = bareDrawerSection('notebook');
   const OTHER = '0192f0c1-7a3e-7000-8000-0000000000c2';
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
@@ -128,7 +134,7 @@ it('po změně firmy začne přepínač znovu na první volbě a obsah dostane n
 });
 
 it('lišta hledání v přihrádce přijme otázku; co se s ní stane, zkouší `search/DrawerSearch.test.tsx`', async () => {
-  const field = byType(await open('notebook'), 'TextInput')[0];
+  const field = byType(await openBare('notebook'), 'TextInput')[0];
 
   expect([field?.props.editable, field?.props.accessibilityState]).toEqual([true, { disabled: false }]);
 });

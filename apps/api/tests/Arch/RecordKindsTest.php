@@ -322,10 +322,11 @@ test('jádro šuplíku nezná jména druhů a nevětví se podle druhu', functio
         }
         $code = PhpFiles::withoutComments($code);
         // `instanceof self` je třída, která pozná vlastní hodnotu (AppOnly), ne větvení podle druhu; značky druhu
-        // (`NothingToExclude`, `OwnerOnly`, `CarriesMoney`) jsou vlastnost, kterou druh deklaruje, ne jeho jméno.
+        // (`NothingToExclude`, `OwnerOnly`, `CarriesMoney`) a schopnost přihrádky nést víc údajů na dlaždici (`TiledSection`) jsou
+        // vlastnost, kterou modul deklaruje, ne jeho jméno.
         if (preg_match('~(match|switch)\s*\(\s*\$[a-zA-Z>-]+->(kind|name\(\))~', $code) === 1
             || preg_match('~->(kind|name\(\))\s*[!=]==?\s*[\'"]~', $code) === 1
-            || preg_match('~instanceof\s+(?!(NothingToExclude|OwnerOnly|CarriesMoney|self)\b)~', $code) === 1) {
+            || preg_match('~instanceof\s+(?!(NothingToExclude|OwnerOnly|CarriesMoney|TiledSection|self)\b)~', $code) === 1) {
             $branching[] = $path;
         }
     }

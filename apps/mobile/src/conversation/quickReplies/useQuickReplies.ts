@@ -12,14 +12,16 @@ export function useQuickReplies(send: (text: string) => Promise<boolean>, suppre
   const [sending, setSending] = useState(false);
   const running = useRef(false);
 
-  const onReply = (text: string) => {
-    if (running.current || suppressed) return;
+  const onReply = async (text: string) => {
+    if (running.current || suppressed) return false;
     running.current = true;
     setSending(true);
-    void send(text).finally(() => {
+    try {
+      return await send(text);
+    } finally {
       running.current = false;
       setSending(false);
-    });
+    }
   };
 
   return { busy: sending || suppressed, onReply };

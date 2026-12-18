@@ -1,13 +1,13 @@
-import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
+import { AssistantPairList } from './AssistantPairList';
 
 /**
- * Nabídka čtyř dvojic jméno a hlas (#1649): jméno a pod ním popis hlasu, jak ho posílá server. Výběr ťuknutím
- * a ukázka hlasu jsou #1650; do té doby řemeslník volí větou.
- * TODO(#1650): ťuknutí na dvojici a přehrání ukázky.
+ * Nabídka čtyř dvojic jméno a hlas (#1649, #1650): jméno a pod ním popis hlasu, jak ho posílá server.
+ * Ťuknutí na dvojici pošle Báře větu (zápis dělá ona nástrojem), ukázku hlasu přehraje `AssistantPairList`.
+ * TODO(#18): skutečné ukázky; do té doby je `sample_url` prázdné a tlačítko ukázky se neukáže.
  */
-export const assistantPairsBlock: BlockModule<'assistant_pairs'> = ({ pairs }) => ({
+export const assistantPairsBlock: BlockModule<'assistant_pairs'> = ({ pairs }, { sendText }) => ({
   header: { icon: 'handshakeLine', title: blockTexts.assistantPairs.title },
-  rows: pairs.map((pair) => <ListRow key={pair.key} title={pair.name} subtitle={`${pair.voice} · ${pair.description}`} />),
+  rows: [<AssistantPairList key="pairs" pairs={pairs} sendText={sendText} />],
 });

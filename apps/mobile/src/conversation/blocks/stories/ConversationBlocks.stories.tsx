@@ -7,7 +7,7 @@ import { blockSamples, sampleToday } from './blockSamples';
 const noop = () => undefined;
 
 /** Co bloky potřebují od rozhovoru. */
-const context = { today: sampleToday, openSection: noop, openPerson: noop };
+const context = { today: sampleToday, openSection: noop, openPerson: noop, sendText: noop };
 
 const meta = { title: 'Rozhovor/Bloky kalendáře a návštěv', component: BlockView, args: { block: blockSamples.day, ...context } } satisfies Meta<typeof BlockView>;
 
@@ -37,6 +37,9 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="Po konci týdne · co se Bára naučila" layout="column">
         <BlockView block={blockSamples.learnedWeek} {...context} />
+      </StorySection>
+      <StorySection title="Začátek seznámení · jméno a hlas" layout="column">
+        <BlockView block={blockSamples.assistantPairs} {...context} />
       </StorySection>
     </StoryPage>
   ),

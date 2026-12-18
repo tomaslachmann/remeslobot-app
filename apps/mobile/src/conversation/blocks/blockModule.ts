@@ -13,9 +13,9 @@ export type BlockSlots<Type extends BlockType> = Extract<ConversationBlock, { ty
 /**
  * Co blok potřebuje mimo svá data: dnešek firmy (`YYYY-MM-DD`), ať zvýrazní dnešní den, a jak otevřít
  * šuplík, kam blok odkazuje: přihrádku (shrnutí toho, co se Bára naučila, vede do Dohod) nebo detail
- * člověka (návštěvy vedou k zákazníkovi, #602).
+ * člověka (návštěvy vedou k zákazníkovi, #602). `sendText` pošle Báře větu jako řemeslník (ťuknutí na dvojici jméno a hlas, #1650).
  */
-export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void };
+export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void; readonly sendText: (text: string) => void };
 
 /** Odkaz pod kartou bloku jako podtržený text (návrh 7f, „Otevřít v šuplíku“). */
 export type BlockLink = { readonly label: string; readonly onPress: () => void };

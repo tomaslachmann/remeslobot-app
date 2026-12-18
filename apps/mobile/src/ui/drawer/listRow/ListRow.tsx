@@ -15,7 +15,7 @@ type Props = {
   /** Obsah vpravo z registru (hodnota, odznak, částka se stavem). Bez něj má řádek s ťuknutím šipku. */
   trailing?: RowTrailing;
   /** Akce vpravo jako outline tlačítko S („Připojit“); samostatný prvek pro čtečku. */
-  action?: { readonly label: string; readonly onPress: () => void };
+  action?: { readonly label: string; readonly accessibilityLabel?: string; readonly onPress: () => void };
   /** Ťuknutí na celý řádek (detail člověka, dokladu). */
   onPress?: () => void;
   /** Podržení řádku (celý náhled dokladu v kartě); jen zkratka, totéž musí jít i viditelným tlačítkem. */
@@ -61,7 +61,7 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
         </View>
         {end ? <View style={styles.trailing}>{renderTrailing(end)}</View> : null}
       </Pressable>
-      {action ? <Button label={action.label} variant="outline" size="S" onPress={action.onPress} /> : null}
+      {action ? <Button label={action.label} accessibilityLabel={action.accessibilityLabel} variant="outline" size="S" onPress={action.onPress} /> : null}
     </View>
   );
 }

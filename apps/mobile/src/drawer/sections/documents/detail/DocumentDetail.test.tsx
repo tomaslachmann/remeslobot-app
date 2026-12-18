@@ -55,7 +55,7 @@ const story = { steps: [step('issued', '2026-10-29T15:07:00+01:00'), step('sent'
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search') {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money') {
   const fake = fakeServices(reply);
   provideServices(fake.services);
   const screen = await renderNative(
@@ -122,6 +122,13 @@ it('otevřený z výsledku hledání nese pilulku „Hledání“', async () => 
   const { screen } = await open(serving, 'search');
 
   expect(textsOf(screen)).toContain('Hledání');
+});
+
+it('otevřený z přihrádky Peníze vede pilulkou zpátky do Peněz, ne na doklady', async () => {
+  const { screen } = await open(serving, 'money');
+
+  expect(buttonNamed(screen, 'Zpět na peníze')).toBeDefined();
+  expect(buttonNamed(screen, BACK)).toBeUndefined();
 });
 
 it('odmítnutí serveru při sdílení (422) ukáže jeho větu pod tlačítkem a nic se nesdílí', async () => {

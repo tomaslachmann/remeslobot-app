@@ -21,6 +21,9 @@ export type DrawerSectionContentProps = {
   readonly view: string | null;
 };
 
+/** Údaje na dlaždici navíc k počtu (`DrawerSectionResource.figures`); prázdné u přihrádky, která je nemá. */
+export type DrawerTileFigures = Readonly<Record<string, number | undefined>>;
+
 /** Stálé jméno přihrádky, jak ho zná kontrakt (výčet u hledání, `StartDrawerSearchRequest.section`). */
 export type DrawerSectionName = NonNullable<components['schemas']['StartDrawerSearchRequest']['section']>;
 
@@ -42,8 +45,11 @@ export type DrawerSectionModule = {
   readonly toggle?: DrawerSectionToggle;
   /** Obsah pod názvem a přepínačem; čtení, stránkování i vlastní prázdný stav si nese sám. Bez něj kostra ukáže `empty`. */
   readonly Content?: ComponentType<DrawerSectionContentProps>;
-  /** Údaj na dlaždici v celém šuplíku z počtu, který k přihrádce poslal server („3 rozdělané“). Bez něj má dlaždice jen název. */
-  readonly tileCount?: (count: number) => string;
-  /** Tečka v rohu dlaždice z téhož počtu („něco čeká“, třeba neuhrazená faktura); bez ní dlaždice tečku nemá. */
-  readonly tileAttention?: (count: number) => boolean;
+  /**
+   * Údaj na dlaždici v celém šuplíku z počtu a údajů navíc (`figures`), které k přihrádce poslal server („3 rozdělané“,
+   * „dluží 89 740 Kč“). Bez něj, nebo když vrátí `undefined`, má dlaždice jen název.
+   */
+  readonly tileCount?: (count: number, figures: DrawerTileFigures) => string | undefined;
+  /** Tečka v rohu dlaždice z týchž údajů („něco čeká“, třeba faktura po splatnosti); bez ní dlaždice tečku nemá. */
+  readonly tileAttention?: (count: number, figures: DrawerTileFigures) => boolean;
 };

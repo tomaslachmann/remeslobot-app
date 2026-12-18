@@ -2,10 +2,12 @@
 
 namespace App\Domain\Drawer\Sections\Money;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Drawer\Records\Invoices\InvoiceBilling;
 use App\Support\Time\LocalDate;
 
@@ -54,6 +56,17 @@ final readonly class IssuedInvoices
     public function open(): array
     {
         return array_values(array_filter($this->documents, fn (Document $document) => $this->balances[$document->id]['state']->isOpen()));
+    }
+
+    /**
+     * Kolik firmě dlužní: součet zbytků všech otevřených faktur v haléřích s DPH (jedna definice dluhu pro dlaždici
+     * přihrádky Peníze a pro další místa, kde se dluh ukazuje).
+     *
+     * @throws Rejection když se součet nevejde do `bigint` ({@see ExactAmount::sum()})
+     */
+    public function owed(): int
+    {
+        return ExactAmount::sum(array_map(fn (Document $document) => $this->outstanding($document), $this->open()));
     }
 
     /** Zbývá zaplatit na faktuře `$document` v haléřích. */

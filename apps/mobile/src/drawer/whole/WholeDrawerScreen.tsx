@@ -64,10 +64,10 @@ type ViewProps = {
  */
 export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount }: ViewProps) {
   const { drawer } = state;
-  const known = (drawer?.sections ?? []).flatMap(({ name, count }) => {
+  const known = (drawer?.sections ?? []).flatMap(({ name, count, figures = {} }) => {
     const section = drawerSection(name);
 
-    return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count), attention: count !== undefined && (section.tileAttention?.(count) ?? false) }] : [];
+    return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count, figures), attention: count !== undefined && (section.tileAttention?.(count, figures) ?? false) }] : [];
   });
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 

@@ -134,7 +134,7 @@ it('firma v úsporném režimu z tvrdého stropu řekne stav a proč', async () 
   const { screen } = await open(serving({ ...pilot, mode: 'reduced', mode_reason: 'hard_cap', model_spend: { ...pilot.model_spend, spent: 30_100, state: 'hard' } }));
 
   expect(textsOf(screen)).toEqual(
-    expect.arrayContaining(['Úsporný režim', 'Útrata za AI dosáhla tvrdého stropu. Zákazníci zatím dostanou jen potvrzení, že zpráva došla. Začátkem dalšího měsíce se to samo vrátí.']),
+    expect.arrayContaining(['Úsporný režim', 'Útrata za AI dosáhla tvrdého stropu. Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě. Začátkem dalšího měsíce se to samo vrátí.']),
   );
   expect(textsOf(screen)).not.toContain('Běží naplno');
 });
@@ -148,7 +148,7 @@ it('přes měkký strop Bára šetří a řekne, co to znamená', async () => {
 it('úsporný režim s důvodem, který aplikace nezná, řekne jen, co dostanou zákazníci', async () => {
   const { screen } = await open(serving({ ...pilot, mode: 'reduced', mode_reason: 'brand_new_reason' }));
 
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Úsporný režim', 'Zákazníci zatím dostanou jen potvrzení, že zpráva došla.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Úsporný režim', 'Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.']));
 });
 
 it('se zapnutými platbami ukáže řádek platby s DPH, bez DPH, obdobím a koncem zkušebního období', async () => {

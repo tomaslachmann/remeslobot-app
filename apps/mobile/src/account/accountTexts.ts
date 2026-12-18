@@ -4,7 +4,7 @@ import { amountOf } from '@/text/figures';
 const money = (hellers: number, currency?: string) => amountOf(hellers, currency);
 
 /** Co dostane zákazník v úsporném režimu (příběh 150): stejné ve všech důvodech. */
-const customersAcknowledged = 'Zákazníci zatím dostanou jen potvrzení, že zpráva došla.';
+const customersAcknowledged = 'Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.';
 
 /**
  * Texty obrazovky Účet (#315, návrh 22a) a obrazovky pro uživatele bez firmy. Tykání. Vše, co čtou

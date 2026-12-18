@@ -31,7 +31,7 @@ use App\Domain\Rules\Scopes\Company\CompanyScopeType;
  * `price_basis` (#526) je základ cen v ceníku plátce (jméno modulu z `PriceBases`: `net` bez DPH, `gross` s DPH), ať Bára
  * na „mám ceny s DPH, nebo bez?“ odpoví z dat; neplátce se netýká, proto `null`.
  *
- * Co Bára od řemeslníka ještě nemá (#1647): `assistant_pair` (vybrala se dvojice jméno a hlas; `companies.assistant_voice` je klíč dvojice, {@see \App\Domain\Company\Actions\ChooseAssistantPair}), `working_hours` (firma má
+ * Co Bára od řemeslníka ještě nemá (#1647): `assistant_pair` (vybrala se dvojice jméno a hlas; `companies.assistant_voice` je klíč dvojice, `ChooseAssistantPair`), `working_hours` (firma má
  * pracovní dobu, podle ní nabízí volné časy), `free_agreements` (kolik volných dohod platí pro celou firmu; mezi ně patří i to,
  * co chce řemeslník vědět od zákazníků, než zavolá nebo vyjede) a `template_agreements` (firma má dohodu z šablony oboru).
  * Jen ano/ne a počty. Obor a region tu nejsou, nese je každé volání za firmu. Údaje o členovi nese {@see KnownAboutMember}.

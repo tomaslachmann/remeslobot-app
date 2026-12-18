@@ -19,8 +19,9 @@ final readonly class CostTotals
     /**
      * @param  array<string, list<int>>  $amounts  měna => částky nákladů s jistou částkou
      * @param  array<string, int>  $unclear  měna (prázdný řetězec = nejasná měna) => kolik nákladů nemá jistou částku nebo měnu
+     * @param  array<string, int>  $withoutBase  měna => kolik účtenek nemá částku DPH, takže jejich základ bez DPH není ({@see ofBase()})
      */
-    private function __construct(private array $amounts, private array $unclear) {}
+    private function __construct(private array $amounts, private array $unclear, private array $withoutBase = []) {}
 
     /**
      * Náklady z `$costs` (dotaz už zúžený o firmu, hranici a filtry) rozdělené po měnách.
@@ -29,11 +30,37 @@ final readonly class CostTotals
      */
     public static function of(Builder $costs): self
     {
+        return self::collect($costs, false);
+    }
+
+    /**
+     * Totéž, ale částka nákladu je základ bez DPH, kde ho náklad má (plátce DPH, rozhodnutí zakladatele 24. 11. 2026
+     * v #1467: „Plátce bez DPH, neplátce celkem“): celková částka minus zapsané DPH. Náklad bez zapsaného DPH vstoupí
+     * celou částkou; u účtenky z fotky, která DPH nemá, se to navíc spočítá ({@see withoutBase()}), aby šlo říct, že
+     * základ je neúplný. Náklad z věty bez dokladu DPH nemá nikdy a základ bez DPH u něj není.
+     *
+     * @param  Builder<Cost>  $costs
+     */
+    public static function ofBase(Builder $costs): self
+    {
+        return self::collect($costs, true);
+    }
+
+    /**
+     * @param  Builder<Cost>  $costs
+     */
+    private static function collect(Builder $costs, bool $base): self
+    {
         $amounts = [];
         $unclear = [];
-        foreach ($costs->clone()->get(['total', 'currency']) as $cost) {
+        $withoutBase = [];
+        foreach ($costs->clone()->get(['total', 'currency', 'vat_amount', 'origin']) as $cost) {
             if ($cost->amountKnown()) {
-                $amounts[(string) $cost->currency][] = (int) $cost->total;
+                $currency = (string) $cost->currency;
+                $amounts[$currency][] = (int) $cost->total - ($base ? (int) $cost->vat_amount : 0);
+                if ($base && $cost->vat_amount === null && $cost->origin === CostOrigin::ReceiptPhoto) {
+                    $withoutBase[$currency] = ($withoutBase[$currency] ?? 0) + 1;
+                }
             } else {
                 $currency = $cost->currency ?? '';
                 $unclear[$currency] = ($unclear[$currency] ?? 0) + 1;
@@ -41,7 +68,7 @@ final readonly class CostTotals
         }
         ksort($amounts);
 
-        return new self($amounts, $unclear);
+        return new self($amounts, $unclear, $withoutBase);
     }
 
     /**
@@ -87,6 +114,12 @@ final readonly class CostTotals
     public function unclear(string $currency): int
     {
         return $currency === '' ? 0 : ($this->unclear[$currency] ?? 0);
+    }
+
+    /** Kolik účtenek v měně `$currency` nemá částku DPH, takže součet základů ({@see ofBase()}) je u nich z celkové částky. */
+    public function withoutBase(string $currency): int
+    {
+        return $this->withoutBase[$currency] ?? 0;
     }
 
     /** Kolik nákladů má nejasnou měnu: nevstoupí do součtu žádné měny ani do výpisu s filtrem měny. */

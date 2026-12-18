@@ -45,7 +45,8 @@ beforeEach(function () {
 });
 
 it('plátci změní základ na ceny s DPH a zpět; ceny položek zůstanou', function () {
-    $item = PriceList::confirmedItem($this->company);
+    $item = CompanyActions::string(PriceList::add($this->company, vatCode: 'standard')->data['item_id'] ?? null, 'Položka nevznikla.');
+    PriceList::confirm($this->company, $item);
     $before = ($this->version)();
 
     $gross = ($this->set)('gross');

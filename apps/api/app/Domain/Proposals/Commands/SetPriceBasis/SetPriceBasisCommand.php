@@ -106,9 +106,9 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
     private static function withdrawSpokenWithOldBasis(ApprovedCommand $command): void
     {
         $stale = CompanyContext::run($command->companyId, fn (): array => Proposal::query()->where('type', ApprovalType::NAME)
-            ->where('status', ProposalStatus::Pending)->whereIn('payload->command->type', self::SPOKEN_WITH_BASIS)->pluck('id')->all());
+            ->where('status', ProposalStatus::Pending)->whereIn('payload->command->type', self::SPOKEN_WITH_BASIS)->get()->map(fn (Proposal $card): string => $card->id)->all());
         foreach ($stale as $id) {
-            app(Proposals::class)->withdraw(Actor::assistant($command->companyId), (string) $id, "{$command->idempotencyKey}:stale:{$id}");
+            app(Proposals::class)->withdraw(Actor::assistant($command->companyId), $id, "{$command->idempotencyKey}:stale:{$id}");
         }
     }
 }

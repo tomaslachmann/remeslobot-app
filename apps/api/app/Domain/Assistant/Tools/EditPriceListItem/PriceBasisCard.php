@@ -50,7 +50,7 @@ final readonly class PriceBasisCard
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 if ($rejection->reasonCode === SetPriceBasis::UNCHANGED) {
-                    $withdraw = CommandCards::pending($subject, SetPriceBasisCommand::NAME, [])->map(fn (Proposal $card): string => $card->id)->all();
+                    $withdraw = CommandCards::pending($subject, SetPriceBasisCommand::NAME, [])->map(fn (Proposal $card): string => $card->id)->values()->all();
                 }
 
                 return ToolOutcome::error(self::NOT_CHANGED.$rejection->getMessage());

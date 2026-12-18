@@ -87,7 +87,7 @@ beforeEach(function () {
     };
     // Řemeslník napíše větu a Bára zavolá nástroj; vrátí výsledek nástroje [text, chyba].
     $this->edit = function (string $id, array $input, string $said = 'Oprav to.'): array {
-        $call = ['price_list_item_id' => $id, 'name' => null, 'unit' => null, 'unit_price' => null, 'vat_code' => null, ...$input];
+        $call = ['price_list_item_id' => $id, 'name' => null, 'unit' => null, 'unit_price' => null, 'vat_code' => null, 'price_basis' => null, ...$input];
         $known = RecordAddress::idOf($id);
         if ($known !== null) {
             BlindFake::knows($known, 'položka ceníku z přípravy testu; Bára ji v rozhovoru najde přes search_records, test ten krok vynechává');
@@ -381,7 +381,12 @@ describe('základ cen (#526)', function () {
     })->with([
         'neplátce' => [false, fn (): array => [], 'Firma není plátce DPH, ceny v ceníku jsou bez daně a základ ceny se jí netýká.'],
         'beze změny' => [true, fn (): array => [], 'Ceny v ceníku už takhle platí.'],
-        's položkou' => [true, fn (): array => ['price_list_item_id' => ($this->unconfirmed)()], PriceBasisCard::ALONE],
+        's položkou' => [true, function (): array {
+            $id = ($this->unconfirmed)();
+            BlindFake::knows($id, 'položka ceníku z přípravy testu; Bára ji v rozhovoru najde přes search_records');
+
+            return ['price_list_item_id' => $id];
+        }, PriceBasisCard::ALONE],
         's cenou' => [true, fn (): array => ['unit_price' => 0], PriceBasisCard::ALONE],
     ]);
 });

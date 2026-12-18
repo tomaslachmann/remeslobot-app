@@ -67,7 +67,7 @@ final readonly class PriceBasisCard
         return $outcome->isError ? $outcome : $outcome->saying($outcome->text.' '.sprintf(self::MEANING, self::spoken($basis)));
     }
 
-    /** @param  list<string>  $cardIds */
+    /** @param  array<int, string>  $cardIds */
     private function withdrawn(ToolRun $run, array $cardIds, string $basis): ToolOutcome
     {
         $said = sprintf(self::WITHDRAWN, self::spoken($basis));

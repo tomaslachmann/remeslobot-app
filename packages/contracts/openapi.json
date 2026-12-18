@@ -8882,6 +8882,22 @@
                             "ends_at"
                         ]
                     },
+                    "cost": {
+                        "type": "object",
+                        "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. Chyb\u00ed u kroku bez n\u00e1kladu.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "text": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "text"
+                        ]
+                    },
                     "proposal": {
                         "type": [
                             "object",
@@ -12318,7 +12334,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -12337,7 +12353,14 @@
                     "job_site_set",
                     "job_status_changed",
                     "job_contact_added",
-                    "appointment_moved"
+                    "appointment_moved",
+                    "cost_recorded",
+                    "cost_receipt_attached",
+                    "cost_receipt_detached",
+                    "cost_clarified",
+                    "cost_corrected",
+                    "cost_cancelled",
+                    "cost_restored"
                 ],
                 "title": "StepChange"
             },

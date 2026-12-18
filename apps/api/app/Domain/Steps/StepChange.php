@@ -14,6 +14,10 @@ namespace App\Domain\Steps;
  * `job_renamed` Bára z věty řemeslníka přejmenovala zakázku, `job_site_set` uložila nebo potvrdila její adresu (#1575).
  * `job_contact_added` Bára z věty řemeslníka přidala zakázce kontaktní osobu (#1567).
  * `appointment_moved` Bára zapsala přesun termínu domluvený mimo aplikaci; krok nese nový čas (`period`) i původní (`previous_period`) (#1913).
+ * Náklady (#1546, krok nese `cost_id` a částku po změně): `cost_recorded` Bára zapsala náklad z věty nebo účtenku z fotky,
+ * `cost_receipt_attached` doložila účtenku k nákladu, `cost_receipt_detached` ji od nákladu odpojila, `cost_clarified`
+ * doplnila nejasné údaje, `cost_corrected` opravila jisté údaje (i částku podle účtenky), `cost_cancelled` náklad
+ * zrušila a `cost_restored` ho obnovila.
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -36,4 +40,11 @@ enum StepChange: string
     case JobStatusChanged = 'job_status_changed';
     case JobContactAdded = 'job_contact_added';
     case AppointmentMoved = 'appointment_moved';
+    case CostRecorded = 'cost_recorded';
+    case CostReceiptAttached = 'cost_receipt_attached';
+    case CostReceiptDetached = 'cost_receipt_detached';
+    case CostClarified = 'cost_clarified';
+    case CostCorrected = 'cost_corrected';
+    case CostCancelled = 'cost_cancelled';
+    case CostRestored = 'cost_restored';
 }

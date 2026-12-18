@@ -116,8 +116,7 @@ final readonly class CancelCostTool implements TurnTool
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, 'Nic se nezměnilo. '.(string) $result->reason);
         }
-        // TODO(#1546): krok „udělal“ v deníku za zrušení i obnovení (modul `DirectWriteStep` pod jménem nástroje; výsledek
-        // akce nese `cost_id` a `outcome`), s vrácením z deníku (#1549).
+        // Krok „udělal“ v deníku za zrušení i obnovení zapíše modul `CancelCostStep` z výsledku příkazu (#1546).
         $cancelled = CompanyContext::run($run->turn->companyId, fn (): bool => CostLookup::cancelled($run->actor(), $id));
         $changed = ($result->data['outcome'] ?? null) !== CancelCost::UNCHANGED;
         $text = match (true) {

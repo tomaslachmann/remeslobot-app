@@ -155,7 +155,8 @@ final class ReceiptOutcomeText
         };
 
         // Odmítnutý krok (nový zápis nebo přesun doložené fotky) je pro Báru chyba k dořešení, ne výsledek k ohlášení.
-        return new ToolOutcome($text, isError: $outcome['status'] === Receipts::ATTACHED_ELSEWHERE);
+        // Záznam provedeného příkazu nese krok v deníku (#1546); text pro model se nemění.
+        return new ToolOutcome($text, isError: $outcome['status'] === Receipts::ATTACHED_ELSEWHERE, actionInvocationId: $outcome['invocation_id'] ?? null);
     }
 
     /**

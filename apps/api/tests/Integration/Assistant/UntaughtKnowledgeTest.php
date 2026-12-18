@@ -21,13 +21,15 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | nová firma bez dvojice, oslovení, místa, zařízení, dohod | `assistant_pair`, `salutation`, `home_base`, `push_token`, `template_agreements` false, `free_agreements` 0 |
- * | firma s kalendářem (pracovní doba) | `working_hours: true` |
+ * | firma s kalendářem / bez kalendáře (pracovní doba) | `working_hours: true` / `false` v promptu tahu řemeslníka |
  * | vybraná dvojice, oslovení, výchozí místo, zařízení s push tokenem | všechno true; adresa ani oslovení v promptu nejsou |
  * | zařízení bez push tokenu | `push_token: false` |
  * | zařízení jiného člena | `push_token` ho nevidí |
  * | volná dohoda pro celou firmu, volná dohoda jen pro člověka, dohoda z šablony oboru | `free_agreements` počítá jen firemní volné, `template_agreements` je true jen s původem z šablony |
  * | složka firmy (porada) | nese údaje firmy (`assistant_pair`, `working_hours`, dohody), ale ne údaje o členovi |
  */
+
+/* TODO(#746): eval, že se Bára zeptá na pracovní dobu před domluvou termínu a na nastavené se neptá. */
 
 uses(CleanDatabase::class);
 
@@ -49,7 +51,7 @@ function untaughtDevice(string $userId, ?string $token): void
     DB::connection(Connections::OWNER)->table('devices')->insert(['id' => (string) Str::uuid7(), 'user_id' => $userId, 'platform' => 'ios', 'push_token' => $token, 'created_at' => now(), 'updated_at' => now()]);
 }
 
-it('nová firma: nic z toho, co řemeslník ještě nenaučil, Bára nemá', function () {
+it('nová firma s kalendářem: kromě pracovní doby Bára nemá nic z toho, co ji řemeslník ještě nenaučil', function () {
     $scene = Appointments::scene();
 
     expect(untaughtAsk($scene))->toMatchArray([
@@ -98,4 +100,11 @@ it('volné dohody firmy se počítají, dohoda z šablony oboru se pozná podle 
     Rules::agree($scene->company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'template');
 
     expect(untaughtAsk($scene))->toMatchArray(['free_agreements' => 2, 'template_agreements' => true]);
+});
+
+it('firma bez pracovní doby: tah řemeslníka vidí working_hours false', function () {
+    $scene = Appointments::scene();
+    DB::connection(Connections::OWNER)->table('calendar_settings')->where('company_id', $scene->company->id)->delete();
+
+    expect(untaughtAsk($scene)['working_hours'])->toBeFalse();
 });

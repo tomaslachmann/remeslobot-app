@@ -17,16 +17,16 @@ use Illuminate\Support\Facades\DB;
 final readonly class KnownAboutMember
 {
     /**
-     * @param  string  $userId  aktivní člen firmy, se kterým Bára mluví
+     * @param  Membership  $member  aktivní členství, se kterým Bára mluví (načetl ho už tah, `ConversationOwner::membership()`)
      * @return array{salutation: bool, home_base: bool, push_token: bool}
      */
-    public function of(string $userId): array
+    public function of(Membership $member): array
     {
-        $membership = Membership::activeFor($userId);
+        $userId = $member->user_id;
 
         return [
-            'salutation' => $membership?->salutation !== null,
-            'home_base' => $membership?->homeBase() !== null,
+            'salutation' => $member->salutation !== null,
+            'home_base' => $member->homeBase() !== null,
             'push_token' => UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)->whereNotNull('push_token')->exists()),
         ];
     }

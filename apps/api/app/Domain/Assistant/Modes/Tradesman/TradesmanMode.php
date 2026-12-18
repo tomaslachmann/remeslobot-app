@@ -94,7 +94,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::of($turn))]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);
     }

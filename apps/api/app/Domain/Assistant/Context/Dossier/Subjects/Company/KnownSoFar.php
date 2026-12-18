@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Rules\Kinds\Free\FreeKind;
+use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -30,7 +31,7 @@ use App\Domain\Rules\Scopes\Company\CompanyScopeType;
  * `price_basis` (#526) je základ cen v ceníku plátce (jméno modulu z `PriceBases`: `net` bez DPH, `gross` s DPH), ať Bára
  * na „mám ceny s DPH, nebo bez?“ odpoví z dat; neplátce se netýká, proto `null`.
  *
- * Co Bára od řemeslníka ještě nemá (#1647): `assistant_pair` (vybrala se dvojice jméno a hlas), `working_hours` (firma má
+ * Co Bára od řemeslníka ještě nemá (#1647): `assistant_pair` (vybrala se dvojice jméno a hlas; `companies.assistant_voice` je klíč dvojice, {@see \App\Domain\Company\Actions\ChooseAssistantPair}), `working_hours` (firma má
  * pracovní dobu, podle ní nabízí volné časy), `free_agreements` (kolik volných dohod platí pro celou firmu; mezi ně patří i to,
  * co chce řemeslník vědět od zákazníků, než zavolá nebo vyjede) a `template_agreements` (firma má dohodu z šablony oboru).
  * Jen ano/ne a počty. Obor a region tu nejsou, nese je každé volání za firmu. Údaje o členovi nese {@see KnownAboutMember}.
@@ -44,6 +45,8 @@ final readonly class KnownSoFar
      */
     public function of(Company $company): array
     {
+        $agreements = $this->rules->everything();
+
         return [
             // `register` jsou údaje potvrzené z registru (ARES), `manual` je řekl řemeslník sám, `null` zatím žádné.
             'company_details' => $company->details_source?->value,
@@ -57,8 +60,8 @@ final readonly class KnownSoFar
             'price_basis' => $company->vat_payer ? $company->price_basis : null,
             'assistant_pair' => $company->getAttribute('assistant_voice') !== null,
             'working_hours' => CalendarSettings::query()->exists(),
-            'free_agreements' => count($this->rules->onScope(FreeKind::NAME, CompanyScopeType::NAME, $company->id)),
-            'template_agreements' => array_any($this->rules->everything(), fn ($rule) => $rule->origin === RuleOrigin::Template),
+            'free_agreements' => count(array_filter($agreements, fn (RuleInEffect $rule) => $rule->isOf(FreeKind::NAME, CompanyScopeType::NAME))),
+            'template_agreements' => array_any($agreements, fn (RuleInEffect $rule) => $rule->origin === RuleOrigin::Template),
         ];
     }
 }

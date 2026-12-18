@@ -6,6 +6,7 @@ use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\ProposeBankAccount\Operations\Add\AddOperation;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Company\BankAccounts\AccountNumberMentions;
@@ -85,7 +86,7 @@ beforeEach(function () {
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
     };
-    $this->propose = fn (array $input): array => ($this->call)(ProposeBankAccountTool::NAME, $input);
+    $this->propose = fn (array $input): array => ($this->call)(ProposeBankAccountTool::NAME, ['operation' => AddOperation::NAME, ...$input]);
     $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' in (?, ?)", [AddBankAccountCommand::NAME, SetDefaultBankAccountCommand::NAME])
         // Karty vznikají ve stejném čase, `created_at` pořadí neurčí: stažená první, pak přidání před změnou výchozího.
         ->orderBy('created_at')->orderByRaw('(status = ?) desc', ['withdrawn'])->orderByRaw("payload->'command'->>'type'")->get()
@@ -189,7 +190,7 @@ it('účet, který firma má: bez výchozího Bára nabídne výchozí, s ním k
     $signed = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('id', $card['id'])->value('requires_signature'));
     ($this->approve)();
 
-    expect($offer)->toBe([ProposeBankAccountTool::NOT_PROPOSED.ProposeBankAccountTool::EXISTS, true])
+    expect($offer)->toBe([ProposeBankAccountTool::NOT_PROPOSED.AddOperation::EXISTS, true])
         ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($signed)->toBeTrue()
         ->and($card['payload']['text'])->toBe('Nastavit účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech místo na 123/0600.')
@@ -208,7 +209,7 @@ it('karta přidání účtu, který firma má, neprojde ověřením příkazu', 
 it('výchozí účet znovu: není co měnit', function () {
     ($this->seed)(FIRST_ACCOUNT, true);
 
-    expect(($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]))->toBe([ProposeBankAccountTool::NOT_PROPOSED.ProposeBankAccountTool::ALREADY_DEFAULT, true])
+    expect(($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]))->toBe([ProposeBankAccountTool::NOT_PROPOSED.AddOperation::ALREADY_DEFAULT, true])
         ->and(($this->cards)())->toBe([]);
 });
 
@@ -220,7 +221,7 @@ it('druhý účet: bez řečeného výchozího se Bára zeptá, „jen přidat�
     [$card] = ($this->cards)();
     ($this->approve)();
 
-    expect($asked)->toBe([ProposeBankAccountTool::NOT_PROPOSED.sprintf(ProposeBankAccountTool::ASK_DEFAULT, SECOND_ACCOUNT), true])
+    expect($asked)->toBe([ProposeBankAccountTool::NOT_PROPOSED.sprintf(AddOperation::ASK_DEFAULT, SECOND_ACCOUNT), true])
         ->and($card['payload']['text'])->toBe('Přidat účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399)? Výchozí zůstane 123/0600.')
         ->and(($this->accounts)())->toBe([[FIRST_ACCOUNT, FIRST_IBAN, false], [SECOND_ACCOUNT, SECOND_IBAN, true]]);
 });

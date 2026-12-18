@@ -18,6 +18,7 @@ use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\BankAccountRemoved;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -34,18 +35,45 @@ use App\Support\Json\CanonicalJson;
  *
  * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
  * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
+ *
+ * Z rozhovoru ji navrhne Bára kartou `remove_bank_account` (#1558, {@see self::fromApproved()}) a podepsaná je
+ * zpráva souhlasu s kartou, stejně jako u {@see AddBankAccount}.
  */
 final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
     /** Kód odmítnutí výchozího účtu, když má firma i jiné účty. */
     public const string IS_DEFAULT = 'bank_account_is_default';
 
-    private function __construct(public string $bankAccountId, public int $expectedVersion) {}
+    private function __construct(public string $bankAccountId, public int $expectedVersion, public ?string $approvedMessage = null) {}
 
     /** Přímé odebrání: zařízení podepisuje obsah akce. */
     public static function direct(string $bankAccountId, int $expectedVersion): self
     {
         return new self($bankAccountId, $expectedVersion);
+    }
+
+    /**
+     * Odebrání ze schválené karty `remove_bank_account`: vstup i podepsaná zpráva jsou z téhož návrhu; zvenku zprávu
+     * souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{bank_account_id: string, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['bank_account_id'], $input['expected_version'], $command->signedMessage());
+    }
+
+    /**
+     * Výchozí účet se neodebere, dokud má firma jiný živý účet: jedno pravidlo pro akci i kartu, která ji navrhuje.
+     *
+     * @throws Rejection `bank_account_is_default`
+     */
+    public static function refuseDefault(BankAccount $account): void
+    {
+        if ($account->is_default && BankAccount::live()->whereKeyNot($account->id)->exists()) {
+            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
+        }
     }
 
     /**
@@ -60,9 +88,7 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         $account = BankAccount::chosen($this->bankAccountId);
-        if ($account->is_default && BankAccount::live()->whereKeyNot($account->id)->exists()) {
-            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
-        }
+        self::refuseDefault($account);
         $account->update(['removed_at' => now(), 'is_default' => false]);
         AggregateVersion::advance($company, $this->expectedVersion);
         $context->record(BankAccountRemoved::class, $company->id, ['version' => $company->version, 'bank_account_id' => $account->id]);
@@ -70,9 +96,16 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
         return ['version' => $company->version];
     }
 
-    /** Podpis váže firmu, účet a verzi firmy: odebrání verzi posune, týž podpis se nedá použít znovu. */
+    /**
+     * Podpis váže firmu, účet a verzi firmy: odebrání verzi posune, týž podpis se nedá použít znovu. Ze schválené
+     * karty je to zpráva souhlasu s kartou.
+     */
     public function signedMessage(Actor $actor): string
     {
+        if ($this->approvedMessage !== null) {
+            return $this->approvedMessage;
+        }
+
         return CanonicalJson::encode([
             'action' => 'remove_bank_account',
             'company_id' => strtolower($actor->companyId ?? ''),

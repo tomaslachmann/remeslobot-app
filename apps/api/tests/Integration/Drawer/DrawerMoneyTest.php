@@ -13,7 +13,10 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
@@ -237,6 +240,26 @@ it('stornovaná platba dluh vrátí', function () {
 
     expect(CompanyActions::run($this->firm, new ReversePayment($payment), actor: $this->tradesman)->ok())->toBeTrue();
     expect(moneyTile($this)['figures'])->toBe(['owed' => 487500, 'overdue_count' => 2]);
+});
+
+it('součet dluhu, který se nevejde do bigint, nesmí shodit šuplík: dlaždice Peníze zůstane s počtem a bez částky', function () {
+    // Zásah do dat mimo aplikaci (příkaz vlastníka bez triggeru neměnnosti): dva doklady po 5 · 10^18 haléřů se do bigint nevejdou.
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('alter table documents disable trigger document_immutable');
+    try {
+        foreach ([$this->a, $this->c] as $invoice) {
+            $owner->update("update documents set totals = jsonb_set(totals, '{payable}', '5000000000000000000') where id = ?", [$invoice]);
+        }
+    } finally {
+        $owner->statement('alter table documents enable trigger document_immutable');
+    }
+    $exceptions = Exceptions::fake();
+
+    $drawer = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
+
+    expect(collect($drawer->json('sections'))->firstWhere('name', 'money'))->toBe(['name' => 'money', 'count' => 3])
+        ->and(collect($drawer->json('sections'))->pluck('name')->all())->toContain('jobs', 'people');
+    $exceptions->assertReported(LogicException::class);
 });
 
 it('po splatnosti je podle dne firmy: den splatnosti ještě po splatnosti není, další den už ano', function () {

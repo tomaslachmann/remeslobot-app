@@ -6,12 +6,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Billing\BillingState;
-use App\Domain\Documents\Document;
-use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Drawer\Entry\SectionTile;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Sections\TiledSection;
+use App\Support\Logging\SafeLog;
 use LogicException;
 
 /**
@@ -48,18 +47,17 @@ final readonly class MoneySection implements TiledSection
             return new SectionTile($this->name(), null);
         }
         $invoices = IssuedInvoices::of(Company::current()->today());
-        $open = $invoices->open();
+        $count = count($invoices->open());
 
         try {
-            $owed = ExactAmount::sum(array_map(fn (Document $document) => $invoices->outstanding($document), $open));
+            $figures = [self::OWED => $invoices->owed(), self::OVERDUE_COUNT => count($invoices->in(BillingState::Overdue))];
         } catch (Rejection $rejection) {
-            // Součet zbytků faktur se do `bigint` nevejde jen při poškozených datech: dlaždice na to nemá odpověď.
-            throw new LogicException('Dlužná částka se nevešla do bigint: '.$rejection->getMessage(), previous: $rejection);
+            // Poškozená data (součet se nevejde do bigint) nesmí shodit celý šuplík: dlaždice zůstane s počtem a bez částky.
+            // Rejection se při HTTP požadavku nehlásí (odpověď řemeslníkovi), tady je to chyba dat, proto se obalí.
+            SafeLog::report(new LogicException('Dlužná částka se nevešla do bigint: '.$rejection->getMessage(), previous: $rejection));
+            $figures = [];
         }
 
-        return new SectionTile($this->name(), count($open), [
-            self::OWED => $owed,
-            self::OVERDUE_COUNT => count($invoices->in(BillingState::Overdue)),
-        ]);
+        return new SectionTile($this->name(), $count, $figures);
     }
 }

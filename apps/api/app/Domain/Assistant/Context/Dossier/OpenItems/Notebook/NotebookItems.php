@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Notebook\NotebookEntry;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * Otevřené záznamy Zápisníku ve složce (#1587, story #70 UC-4): co si řemeslník nechal zapsat a ještě neodškrtl, po
@@ -42,12 +43,12 @@ final readonly class NotebookItems implements OpenItemSource
         }
         // Klíč seznamu dává DB pro všechny záznamy stejně jako `NotebookEntry::inList` (jedna definice slévání).
         $entries = $open->selectRaw('notebook_entries.*, lower(list) as list_key')->orderBy('created_at')->orderBy('id')->get();
-        /** @var \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, NotebookEntry>> $groups */
+        /** @var Collection<string, Collection<int, NotebookEntry>> $groups */
         $groups = $entries->groupBy('list_key')->take($limit);
         $perList = max(1, intdiv($limit, max(1, $groups->count())));
         $timezone = Company::current()->timezone;
 
-        return $groups->map(fn (\Illuminate\Support\Collection $group): array => [
+        return $groups->map(fn (Collection $group): array => [
             'list' => $group->first()->list,
             'open_count' => $group->count(),
             'entries' => $group->take($perList)->map(fn (NotebookEntry $entry): array => [

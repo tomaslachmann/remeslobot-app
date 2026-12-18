@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Costs\Actions\AttachCostReceipt;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
@@ -32,6 +33,9 @@ use Tests\Support\PriceList;
  * | dobropis k faktuře | vyfakturované je o dobropis menší |
  * | plátce: faktura bez DPH 7 000 Kč, náklady z věty celé, účtenka bez DPH, účtenka bez zapsaného DPH | základ bez DPH; účtenka bez DPH je neúplnost |
  * | nejasná částka, cizí měna, zrušený náklad, režie, náklad jiné zakázky | do rozdílu nevstoupí; nejasná je neúplnost, cizí měna zvlášť |
+ * | faktura celá dobropisovaná | vyfakturováno 0 Kč, ale „nic nevyfakturováno“ není (doklad existuje) |
+ * | plátce: dobropis, náklad z věty s připojenou fotkou bez DPH | základ dobropisu záporný; náklad bez základu je neúplnost |
+ * | náklad v cizí měně s nejasnou částkou, nejasná měna | neúplnost, v cizí měně není „0 EUR“ |
  * | stejné náklady jako v `get_total` | neplátce: shodný součet |
  */
 
@@ -107,6 +111,38 @@ it('dobropis vyfakturované snižuje', function () {
     expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
 
     expect(($this->balance)()->spoken())->toMatchArray(['invoiced' => '14 480 Kč', 'remaining' => '14 480 Kč']);
+});
+
+it('faktura celá dobropisovaná: vyfakturováno nula, ale nic nevyfakturováno není', function () {
+    $invoice = ($this->invoice)();
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000)->ok())->toBeTrue();
+
+    $balance = ($this->balance)();
+
+    expect($balance->nothingInvoiced())->toBeFalse()
+        ->and($balance->spoken())->toMatchArray(['invoiced' => '0 Kč', 'remaining' => '0 Kč', 'nothing_invoiced' => false]);
+});
+
+it('plátce DPH: dobropis snižuje základ; náklad z věty s připojenou fotkou bez DPH je neúplnost jako účtenka', function () {
+    PriceList::vatPayer($this->company, true);
+    $invoice = ($this->invoice)(GoldenTotals::all()['payer-net']['input']);
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(1, '2')], -84700)->ok())->toBeTrue();
+    $cost = ($this->spoken)(100000, what: 'tmel');
+    expect(CompanyActions::run($this->company, new AttachCostReceipt($cost, $this->turns->png('tmel'), 100000, 'CZK', 100000, 'CZK'), actor: $this->scene->tradesman())->ok())->toBeTrue();
+
+    expect(($this->balance)()->spoken())->toMatchArray([
+        'basis' => 'without_vat', 'invoiced' => '6 300 Kč', 'costs' => '1 000 Kč', 'complete' => false, 'gaps' => ['costs_without_vat_base' => 1],
+    ]);
+});
+
+it('nejasná částka v cizí měně a nejasná měna jsou neúplnost, cizí měna bez jisté částky se neuvede jako nula', function () {
+    ($this->invoice)();
+    ($this->receipt)('Baumarkt', null, 'EUR', unclear: ['total']);
+    ($this->receipt)('Neznámá měna', 5000, null, unclear: ['currency']);
+
+    expect(($this->balance)()->spoken())->toMatchArray([
+        'costs' => '0 Kč', 'complete' => false, 'gaps' => ['unclear_costs' => 2], 'other_currencies' => [],
+    ]);
 });
 
 it('plátce DPH: základy bez DPH; účtenka bez zapsaného DPH vstoupí celá a je neúplnost, náklad z věty celý', function () {

@@ -36,8 +36,9 @@ final readonly class CostTotals
     /**
      * Totéž, ale částka nákladu je základ bez DPH, kde ho náklad má (plátce DPH, rozhodnutí zakladatele 24. 11. 2026
      * v #1467: „Plátce bez DPH, neplátce celkem“): celková částka minus zapsané DPH. Náklad bez zapsaného DPH vstoupí
-     * celou částkou; u účtenky z fotky, která DPH nemá, se to navíc spočítá ({@see withoutBase()}), aby šlo říct, že
-     * základ je neúplný. Náklad z věty bez dokladu DPH nemá nikdy a základ bez DPH u něj není.
+     * celou částkou; u účtenky z fotky nebo nákladu z věty s připojenou fotkou, který DPH nemá, se to navíc spočítá
+     * ({@see withoutBase()}), aby šlo říct, že základ je neúplný. Náklad z věty bez dokladu DPH nemá nikdy a celá
+     * částka je tu v pořádku.
      *
      * @param  Builder<Cost>  $costs
      */
@@ -54,11 +55,11 @@ final readonly class CostTotals
         $amounts = [];
         $unclear = [];
         $withoutBase = [];
-        foreach ($costs->clone()->get(['total', 'currency', 'vat_amount', 'origin']) as $cost) {
+        foreach ($costs->clone()->get(['total', 'currency', 'vat_amount', 'origin', 'file_id']) as $cost) {
             if ($cost->amountKnown()) {
                 $currency = (string) $cost->currency;
                 $amounts[$currency][] = (int) $cost->total - ($base ? (int) $cost->vat_amount : 0);
-                if ($base && $cost->vat_amount === null && $cost->origin === CostOrigin::ReceiptPhoto) {
+                if ($base && $cost->vat_amount === null && ($cost->origin === CostOrigin::ReceiptPhoto || $cost->file_id !== null)) {
                     $withoutBase[$currency] = ($withoutBase[$currency] ?? 0) + 1;
                 }
             } else {

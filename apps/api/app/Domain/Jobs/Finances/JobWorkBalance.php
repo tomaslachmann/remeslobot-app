@@ -11,6 +11,7 @@ use App\Domain\Costs\CostTotals;
 use App\Domain\Documents\Billing\JobInvoicedTotals;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\Measure;
 use LogicException;
 
 /**
@@ -45,7 +46,7 @@ final readonly class JobWorkBalance
      * @param  int  $documents  kolik vystavených dokladů zakázky se sečetlo
      * @param  int  $costs  náklady zakázky v CZK v haléřích
      * @param  array<string, int>  $gaps  co je neúplné ({@see UNCLEAR_COSTS}, {@see COSTS_WITHOUT_VAT_BASE}) => kolik nákladů
-     * @param  array<string, array{sum: int, count: int}>  $otherCurrencies  měna => součet a počet nákladů, které nejsou v CZK
+     * @param  array<string, array{sum: int, count: int}>  $otherCurrencies  měna => součet a počet nákladů s jistou částkou, které nejsou v CZK (nejasné jsou v {@see UNCLEAR_COSTS})
      */
     private function __construct(
         public string $basis,
@@ -70,15 +71,19 @@ final readonly class JobWorkBalance
         $jobCosts = Cost::query()->where('job_id', $jobId)->whereNull('cancelled_at');
         $costs = $payer ? CostTotals::ofBase($jobCosts) : CostTotals::of($jobCosts);
         $other = [];
-        foreach (array_diff($costs->currencies(), ['CZK']) as $currency) {
-            $other[$currency] = ['sum' => $costs->sum($currency), 'count' => $costs->count($currency)];
+        $unclear = $costs->unknownCurrency();
+        foreach ($costs->currencies() as $currency) {
+            $unclear += $costs->unclear($currency);
+            if ($currency !== Measure::CZK && $costs->amountsIn($currency) !== []) {
+                $other[$currency] = ['sum' => $costs->sum($currency), 'count' => count($costs->amountsIn($currency))];
+            }
         }
         $gaps = array_filter([
-            self::UNCLEAR_COSTS => $costs->unclear('CZK') + $costs->unknownCurrency(),
-            self::COSTS_WITHOUT_VAT_BASE => $costs->withoutBase('CZK'),
+            self::UNCLEAR_COSTS => $unclear,
+            self::COSTS_WITHOUT_VAT_BASE => $costs->withoutBase(Measure::CZK),
         ]);
 
-        return new self($payer ? self::WITHOUT_VAT : self::WITH_VAT, $invoiced['amount'], $invoiced['documents'], $costs->sum('CZK'), $gaps, $other);
+        return new self($payer ? self::WITHOUT_VAT : self::WITH_VAT, $invoiced['amount'], $invoiced['documents'], $costs->sum(Measure::CZK), $gaps, $other);
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Notebook\Reminders\SendReminders;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -41,6 +42,16 @@ Schedule::command('rooms:stale-quarantine')->everyMinute()->withoutOverlapping(5
 
 // Lhůty a připomínky termínů (#27, datový model §9.1).
 Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
+
+// Připomínky Zápisníku v čas (#300): oznámení řemeslníkovi a push, bez volání modelu.
+Artisan::command('notebook:reminders {--limit=500 : Kolik záznamů nejvýš zpracovat}', function (SendReminders $reminders): int {
+    /** @var Command $this */
+    ['sent' => $sent, 'due' => $due] = $reminders->run((int) $this->option('limit'));
+    $this->info("Připomínky Zápisníku: {$sent} z {$due}.");
+
+    return Command::SUCCESS;
+})->purpose('Pošle řemeslníkovi připomínky ze Zápisníku, na které přišla řada');
+Schedule::command('notebook:reminders')->everyMinute()->withoutOverlapping(5);
 
 Schedule::command('assistant:cues')->everyMinute()->onOneServer()->withoutOverlapping(5);
 

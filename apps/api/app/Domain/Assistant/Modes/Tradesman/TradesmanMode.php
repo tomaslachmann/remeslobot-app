@@ -56,7 +56,8 @@ use Closure;
  * Dohodu, kterou řemeslník řekne větou, Bára navrhne nástrojem `propose_rule` (#261); paměť má
  * režim celou (`remember`, `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
  * Zápisník (#299): nástroj `notebook` zapisuje do seznamů, které si řemeslník nebo Bára pojmenuje, a mění stav záznamů.
- * TODO(#300): připomínky s časem.
+ * Připomínka (#300) je záznam téhož nástroje s časem `remind_at` a volitelným opakováním; v čas ji pošle kód oznámením
+ * a pushem bez volání modelu.
  *
  * Výsledky nástrojů si Bára pamatuje do dalších tahů rozhovoru ({@see RemembersToolResults}, #1660): rozhodnutí
  * zakladatele 27. 11. 2026 „Střední (Doporučeno)“, výsledky z posledních 6 zpráv, nejvýš 3 dny staré.

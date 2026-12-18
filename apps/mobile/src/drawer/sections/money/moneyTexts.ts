@@ -1,6 +1,7 @@
 import type { components } from '@remeslobot/contracts';
 import { gendered, inGender, ungendered, type ByGender } from '@/text/byGender';
 import { countForm } from '@/text/countForm';
+import { amountOf } from '@/text/figures';
 
 /** Měsíc v šestém pádu po „v“ („v prosinci“); pořadí podle čísla měsíce. Tabulka slov, ne skloňování kódem. */
 const monthsIn = ['lednu', 'únoru', 'březnu', 'dubnu', 'květnu', 'červnu', 'červenci', 'srpnu', 'září', 'říjnu', 'listopadu', 'prosinci'] as const;
@@ -13,13 +14,13 @@ const sources: Readonly<Record<string, ByGender<string>>> = {
 
 /**
  * Texty přihrádky Peníze (#1526, návrh 10c): „Kdo dluží“ a „Naposledy zaplaceno“ jsou z návrhu, „řekl jsi“
- * místo „banka“ u platby z návrhu 31b (v rodě účtu, #992), „dluží 2 375“ z návrhu dlaždice nahradil počet
- * neuhrazených faktur, protože server na dlaždici posílá počet. Ostatní věty jsou volby agenta k #1526.
+ * místo „banka“ u platby z návrhu 31b (v rodě účtu, #992), „dluží 2 375“ z návrhu dlaždice je dlužná částka
+ * ze serveru (zakladatel 18. 12. 2026). Ostatní věty jsou volby agenta k #1526.
  */
 export const moneyTexts = {
   loading: 'Načítám peníze',
-  /** Dlaždice: počet otevřených faktur (rod podle „faktura“). */
-  tile: (count: number) => countForm(count, { zero: 'nikdo nedluží', one: 'neuhrazená', few: 'neuhrazené', many: 'neuhrazených' }),
+  /** Dlaždice: dlužná částka v haléřích („dluží 89 740 Kč“), při nule věta. */
+  tile: (owed: number) => (owed > 0 ? `dluží ${amountOf(owed)}` : 'nikdo nedluží'),
   month: {
     /** Měsíc ze serveru je `2026-12`; z čehokoli jiného zbude věta bez měsíce. */
     invoiced: (month: string) => {

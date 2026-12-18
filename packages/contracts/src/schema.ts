@@ -2581,6 +2581,9 @@ export interface components {
         DrawerSectionResource: {
             name: string;
             count?: number;
+            figures?: {
+                [key: string]: number;
+            };
         };
         /** DrawerStepPageResource */
         DrawerStepPageResource: {

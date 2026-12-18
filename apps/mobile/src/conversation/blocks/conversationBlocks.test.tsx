@@ -14,7 +14,7 @@ beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
 const show = (block: ConversationBlock, openSection = vi.fn(), openPerson = vi.fn()) =>
-  renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} openPerson={openPerson} sendText={vi.fn()} />);
+  renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} openPerson={openPerson} sendText={vi.fn()} busy={false} />);
 const spoken = async (block: ConversationBlock) => readableOf(await show(block)).map((node) => node.props.accessibilityLabel);
 
 it('den ukáže nadpis „z kalendáře“, termíny s tím, kdo, kde a co, a mezi nimi volno v pořadí času (#602)', async () => {
@@ -252,7 +252,7 @@ it('návštěvy: počet ze serveru i nad stropem; starší blok bez počtu od st
 });
 
 it('blok, který právě přišel, jednou vyjede a zazáří; starší v rozhovoru stojí (#602)', async () => {
-  await renderNative(<BlockView block={blockSamples.visits} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={vi.fn()} arriving />);
+  await renderNative(<BlockView block={blockSamples.visits} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={vi.fn()} busy={false} arriving />);
   expect(nativeSystem.transitions.size).toBe(2);
 
   resetNativeSystem();

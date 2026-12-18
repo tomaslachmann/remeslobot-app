@@ -83,8 +83,6 @@ export type RowActions = {
   readonly openSection: (name: DrawerSectionName) => void;
   /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
   readonly openPerson: (personId: string) => void;
-  /** Věta Báře z bloku (ťuknutí na dvojici jméno a hlas) jde stejnou cestou jako lišta. */
-  readonly sendText: (text: string) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
   /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
   readonly reader: ReaderGender;
@@ -119,8 +117,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   thinkingTrace: ({ thought, fresh }) => (
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
-  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, sendText }) => (
-    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} sendText={sendText} arriving={fresh} />
+  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, quickReplies }) => (
+    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
     <ProposalCard

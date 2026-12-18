@@ -70,6 +70,7 @@ export const blockTexts = {
     /** Věta Báře po ťuknutí na dvojici; jméno se neskloňuje (tvary jmen jsou na serveru, #457). */
     choose: (name: string, voice: string) => `Vybírám dvojici ${name}, ${voice}.`,
     chooseHint: 'Vybere tuhle dvojici jméno a hlas',
+    chosen: 'Zvoleno',
     play: 'Ukázka',
     stop: 'Zastavit',
     playLabel: (name: string) => `Přehrát ukázku hlasu: ${name}`,

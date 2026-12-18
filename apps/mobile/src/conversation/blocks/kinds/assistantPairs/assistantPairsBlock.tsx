@@ -7,7 +7,7 @@ import { AssistantPairList } from './AssistantPairList';
  * Ťuknutí na dvojici pošle Báře větu (zápis dělá ona nástrojem), ukázku hlasu přehraje `AssistantPairList`.
  * TODO(#18): skutečné ukázky; do té doby je `sample_url` prázdné a tlačítko ukázky se neukáže.
  */
-export const assistantPairsBlock: BlockModule<'assistant_pairs'> = ({ pairs }, { sendText }) => ({
+export const assistantPairsBlock: BlockModule<'assistant_pairs'> = ({ pairs }, { sendText, busy }) => ({
   header: { icon: 'handshakeLine', title: blockTexts.assistantPairs.title },
-  rows: [<AssistantPairList key="pairs" pairs={pairs} sendText={sendText} />],
+  rows: [<AssistantPairList key="pairs" pairs={pairs} sendText={sendText} busy={busy} />],
 });

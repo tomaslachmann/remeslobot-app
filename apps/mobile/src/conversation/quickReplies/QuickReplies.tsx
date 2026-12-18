@@ -3,7 +3,8 @@ import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedRepl
 /** Co obrazovka dává nabídce: `busy` = nabídka je skrytá (odpověď odchází, nebo je připojená karta). */
 export type QuickReplyActions = {
   readonly busy: boolean;
-  readonly onReply: (text: string) => void;
+  /** `true`, když zpráva odešla; `false`, když ne (běží jiné odeslání, nabídka je skrytá, nebo server odmítl). */
+  readonly onReply: (text: string) => Promise<boolean>;
 };
 
 type Props = { replies: readonly string[]; busy: boolean; onReply: (text: string) => void };

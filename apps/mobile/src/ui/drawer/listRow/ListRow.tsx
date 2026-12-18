@@ -22,6 +22,8 @@ type Props = {
   onLongPress?: () => void;
   /** Řádek je neaktivní (běží akce): ťuknutí nic neudělá a čtečka řekne, že je nedostupný. */
   disabled?: boolean;
+  /** Řádek je zvolený (výběr z nabídky): čtečka to řekne, vzhled si řeší volající (`trailing`). */
+  selected?: boolean;
   /** Co ťuknutí udělá, když to z názvu není jasné („Otevře adresu v mapě“); čtečka to řekne po popisku. */
   hint?: string;
 };
@@ -33,7 +35,7 @@ const chevron: RowTrailing = { kind: 'chevron' };
  * řádky textu, vpravo hodnota, odznak nebo šipka. Jeden řádek pro zákazníky, doklady, termíny
  * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
  */
-export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, disabled, hint }: Props) {
+export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, disabled, selected, hint }: Props) {
   const end = trailing ?? (onPress ? chevron : undefined);
   const label = [spoken ?? title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
 
@@ -47,7 +49,7 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
         onPress={onPress}
         onLongPress={onLongPress}
         disabled={disabled}
-        accessibilityState={disabled ? { disabled: true } : undefined}
+        accessibilityState={disabled || selected ? { ...(disabled ? { disabled: true } : {}), ...(selected ? { selected: true } : {}) } : undefined}
         style={styles.content}
       >
         {leading ? (

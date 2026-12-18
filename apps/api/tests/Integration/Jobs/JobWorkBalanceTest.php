@@ -143,6 +143,12 @@ it('nejasná částka v cizí měně a nejasná měna jsou neúplnost, cizí mě
     expect(($this->balance)()->spoken())->toMatchArray([
         'costs' => '0 Kč', 'complete' => false, 'gaps' => ['unclear_costs' => 2], 'other_currencies' => [],
     ]);
+
+    ($this->receipt)('Hornbach EUR', 4000, 'EUR');
+
+    expect(($this->balance)()->spoken())->toMatchArray([
+        'complete' => false, 'gaps' => ['unclear_costs' => 2], 'other_currencies' => [['currency' => 'EUR', 'costs' => '40 EUR', 'count' => 1]],
+    ]);
 });
 
 it('plátce DPH: základy bez DPH; účtenka bez zapsaného DPH vstoupí celá a je neúplnost, náklad z věty celý', function () {

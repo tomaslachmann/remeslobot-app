@@ -39,7 +39,7 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
     private const string USE = 'Spočítal to kód, ty nic nepřepočítávej ani nezaokrouhluj; částky řekni tak, jak jsou. basis říká, z čeho se počítalo: without_vat částky bez DPH, with_vat celkové částky; řekni to. '
         .'Když je nothing_invoiced, nic zatím není vyfakturováno a remaining jsou jen náklady se záporným znaménkem. Když complete je false, výsledek je neúplný: gaps říká, kolik nákladů nemá jistou částku (unclear_costs) '
         .'nebo kolik účtenek nemá zapsané DPH a vstoupily celou částkou (costs_without_vat_base); řekni to. Náklady v jiných měnách (other_currencies) v rozdílu nejsou, řekni je zvlášť. '
-        .'Přehled je pro řemeslníka, ne pro daně; daně řeší účetní. Hodiny nevymáhej a žádné si nedomýšlej; když je řemeslník řekne sám (třeba „6 hodin u Nováků“), ukaž navíc skutečnou hodinovku: remaining dělené těmi hodinami spočítej nástrojem calculate, ne z hlavy. Jiný zisk než zbývá na práci neslibuj.';
+        .'Přehled je pro řemeslníka, ne pro daně; daně řeší účetní. Hodiny nevymáhej a žádné si nedomýšlej; když je řemeslník řekne sám (třeba „6 hodin u Nováků“), ukaž navíc skutečnou hodinovku: remaining dělené těmi hodinami spočítej nástrojem calculate, ne z hlavy, jen z kladného remaining; jinak řekni, že na práci nic nezbývá; když je complete false, je neúplná i hodinovka. Jiný zisk než zbývá na práci neslibuj.';
 
     public const string NOT_OWNER = 'Náklady a peníze zakázky vidí jen vlastník firmy, nic se nespočítalo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.';
 

@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { useDeviceRegistration } from '@/device/useDeviceRegistration';
+import { useForgetDataOnSignOut } from '@/session/useForgetDataOnSignOut';
 import { backOnlyHeader } from '@/ui/screen/stackOptions';
 
 /** Dokument otevřený odkazem zvenku nebo po obnovení trasy se vrátí na hlavní obrazovku. */
@@ -8,13 +9,15 @@ export const unstable_settings = { anchor: 'index' };
 const drawerEntrySheet = { presentation: 'transparentModal', animation: 'none' } as const;
 
 /**
- * Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady. Dokument
+ * Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady; po odhlášení
+ * se odsud zapomenou data načtená ze serveru (#315). Dokument
  * k přečtení (#342) má hlavičku se zpět, ostatní obrazovky bez hlavičky (místnost #183 má
  * vlastní s pilulkou Báry). Vstup do šuplíku (#878) je spodní list přes rozhovor: trasa je
  * průhledná a bez vlastního přechodu, vyjetí a ztmavení dělá list sám.
  */
 export default function AppLayout() {
   useDeviceRegistration();
+  useForgetDataOnSignOut();
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -28,6 +31,7 @@ export default function AppLayout() {
       <Stack.Screen name="companies/[company]/drawer/jobs/[job]" />
       <Stack.Screen name="companies/[company]/drawer/people/[person]" />
       <Stack.Screen name="companies/[company]/drawer/days/[date]" />
+      <Stack.Screen name="companies/[company]/account" />
     </Stack>
   );
 }

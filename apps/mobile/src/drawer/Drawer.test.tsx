@@ -277,6 +277,15 @@ it('celý šuplík ukáže dlaždice v pořadí ze serveru, bez údaje, a „Zp�
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
+it('odkaz „Účet a předplatné“ pod dlaždicemi otevře Účet firmy jen jednou, i když se šuplík nenačetl (#315)', async () => {
+  const { screen } = await whole(() => 'network');
+
+  await tap(buttonNamed(screen, 'Účet a předplatné'));
+  await tap(buttonNamed(screen, 'Účet a předplatné'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/account', params: { company: COMPANY } } }]);
+});
+
 it('dlaždice aplikace neřadí: jiné pořadí ze serveru ukáže tak, jak přišlo, a po změně dat je nepřeskládá', async () => {
   const reversed = sections.toReversed();
   let served: Drawer = { ...drawer, sections: reversed };

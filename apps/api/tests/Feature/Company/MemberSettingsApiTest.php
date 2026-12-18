@@ -6,6 +6,7 @@ use App\Domain\Calendar\Actions\SetMemberWorkingHours;
 use App\Domain\Company\Actions\SetHomeBase;
 use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Company\Actions\SetTradesmanAddress;
+use App\Domain\Company\Actions\SetTradesmanSalutation;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\Persona\TradesmanAddress;
 use Illuminate\Testing\TestResponse;
@@ -47,6 +48,7 @@ it('čerstvá firma bez pracovní doby a místa: prázdný týden a null, ne chy
         'working_hours' => ['company' => [], 'member' => null, 'effective' => []],
         'home_base' => null,
         'address' => 'informal',
+        'salutation' => null,
     ]);
     ApiContract::matches($response, 'GET', SETTINGS_PATH);
 });
@@ -56,6 +58,7 @@ it('obor a region firmy, její pracovní doba a výchozí místo člena', functi
     CompanyActions::run($this->company, new SetCalendarSettings(weekOf(), 60, null));
     CompanyActions::run($this->company, new SetHomeBase(new HomeBase('Dílna, Polní 3, Olomouc'), 1), null, Actor::tradesman($this->companyId, $this->user->id));
     CompanyActions::run($this->company, new SetTradesmanAddress(TradesmanAddress::Formal), null, Actor::tradesman($this->companyId, $this->user->id));
+    CompanyActions::run($this->company, new SetTradesmanSalutation('Pepa'), null, Actor::tradesman($this->companyId, $this->user->id));
 
     $response = settingsOf($this)->assertOk();
 
@@ -71,6 +74,7 @@ it('obor a region firmy, její pracovní doba a výchozí místo člena', functi
         'working_hours' => ['company' => $company, 'member' => null, 'effective' => $company],
         'home_base' => ['address' => 'Dílna, Polní 3, Olomouc'],
         'address' => 'formal',
+        'salutation' => 'Pepa',
     ]);
     ApiContract::matches($response, 'GET', SETTINGS_PATH);
 });

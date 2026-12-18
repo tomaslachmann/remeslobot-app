@@ -52,6 +52,7 @@ use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
+use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -234,6 +235,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ReadReceiptTool::class,
             ClarifyCostTool::class,
             CancelCostTool::class,
+            NotebookTool::class,
             DiscardDraftTool::class,
             AssignDocumentToJobTool::class,
             ProposeCreditNoteTool::class,

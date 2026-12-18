@@ -19,7 +19,10 @@ export function bareDrawerSection(name: string): DrawerSectionModule {
   return bare;
 }
 
-/** Kostra přihrádky bez obsahu s lištou hledání jako na obrazovce: otázka jde Báře s touhle přihrádkou a výsledek se otevře nad ní. */
+/**
+ * Kostra přihrádky bez obsahu s lištou hledání jako na obrazovce: otázka jde Báře s touhle přihrádkou a výsledek se otevře nad ní. Zapojení opakuje `DrawerSectionScreen`, protože ta bere přihrádku z registru podle jména a nejde jí podstrčit modul bez obsahu;
+ * sdílet ho by znamenalo sáhnout do produkční obrazovky kvůli testům.
+ */
 export function BareDrawerSectionScreen({ companyId, name }: { companyId: string; name: string }) {
   const router = useRouter();
   const once = useLeaveOnce();

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection, isTemporaryFailure } from '@/api/rejection';
@@ -11,7 +11,7 @@ import type { NotebookEntry, NotebookState } from './NotebookContent';
 /** Odškrtnutí a vrácení věci: spustit, která věc zrovna běží a proč poslední pokus neprošel (věta pro řemeslníka, nebo `null`). */
 export type EntryStateChange = {
   readonly change: (entry: NotebookEntry) => void;
-  /** Adresa věci, jejíž změna právě běží. */
+  /** Adresa věci, jejíž změna právě běží, včetně znovunačtení zápisníku po odpovědi serveru. */
   readonly running: string | null;
   readonly failure: string | null;
 };
@@ -29,6 +29,7 @@ export function useNotebookEntryState(companyId: string): EntryStateChange {
   const { api } = useServices();
   const client = useQueryClient();
   const drawerKey = useDrawerKey(companyId, []);
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   const last = useRef<{ entry: string; state: NotebookState } | null>(null);
   const refresh = () => client.invalidateQueries({ queryKey: drawerKey });
   const { mutate, resetKey, isPending, variables, error } = useIdempotentMutation(async (key, { entry, state }: { entry: string; state: NotebookState }) => {
@@ -45,9 +46,19 @@ export function useNotebookEntryState(companyId: string): EntryStateChange {
       const next = { entry: entry.entry, state: targetState(entry) };
       if (last.current?.entry !== next.entry || last.current.state !== next.state) resetKey();
       last.current = next;
-      mutate(next, { onSuccess: refresh });
+      mutate(next, {
+        // Řádek zůstává neaktivní i během znovunačtení: dokud neskončí, `mutate` další ťuknutí zahazuje, a to nesmí být tiché.
+        onSuccess: async () => {
+          setRefreshing(next.entry);
+          try {
+            await refresh();
+          } finally {
+            setRefreshing(null);
+          }
+        },
+      });
     },
-    running: isPending ? (variables?.entry ?? null) : null,
+    running: isPending ? (variables?.entry ?? null) : refreshing,
     failure: isRejection(error) ? error.message : null,
   };
 }

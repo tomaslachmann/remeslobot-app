@@ -11,7 +11,7 @@ import { buttonNamed, byLabel, readableOf, renderNative, tap, textsOf, unmountAl
 import { provideServices } from '@/testSupport/servicesMock';
 import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
 import { WholeDrawerScreen } from '../../whole/WholeDrawerScreen';
-import { allDone, emptyNotebook, GLUE, notebook, SILICONE, TILES } from './notebookFixtures';
+import { allDone, emptyNotebook, glue, GLUE, notebook, SILICONE, TILES } from './notebookFixtures';
 import type { DrawerNotebook } from './NotebookContent';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -182,4 +182,58 @@ it.each([
 
 it('dlaždice bez počtu ze serveru nemá údaj', async () => {
   expect(byLabel(await openTiles(undefined), 'Zápisník')).toBeDefined();
+});
+
+it('řádek je neaktivní i během znovunačtení po odpovědi serveru, takže ťuknutí se nezahodí tiše', async () => {
+  let arrive: (reply: Reply) => void = () => undefined;
+  let reading = 0;
+  const { screen, puts } = await openNotebook(() => {
+    reading += 1;
+
+    return reading === 1 ? { status: 200, body: notebook } : (new Promise<Reply>((resolve) => (arrive = resolve)) as never);
+  });
+
+  await tap(byLabel(screen, GLUE_ROW));
+  await settle();
+
+  expect(byLabel(screen, GLUE_ROW)?.props.accessibilityState).toEqual({ checked: false, disabled: true });
+  expect(byLabel(screen, SILICONE_ROW)?.props.accessibilityState.disabled).toBe(false);
+
+  arrive({ status: 200, body: notebook });
+  await settle();
+
+  expect(byLabel(screen, GLUE_ROW)?.props.accessibilityState.disabled).toBe(false);
+  expect(puts()).toHaveLength(1);
+});
+
+it('přepnutí téže věci tam a zpět nese vždy nový klíč', async () => {
+  let checked = false;
+  const shown = (): DrawerNotebook => ({ lists: [{ name: 'Nákup', open_count: 1, done_count: 0, entries: [{ ...glue, state: checked ? 'done' : 'open' }] }] });
+  const { screen, puts } = await openNotebook(() => ({ status: 200, body: shown() }), (request) => {
+    checked = (request.body as { state: string }).state === 'done';
+
+    return { status: 200, body: {} };
+  });
+
+  await tap(byLabel(screen, GLUE_ROW));
+  await settle();
+  await tap(byLabel(screen, GLUE_ROW));
+  await settle();
+
+  expect(puts().map(({ body }) => body)).toEqual([{ state: 'done' }, { state: 'open' }]);
+  expect(new Set(puts().map(({ key }) => key)).size).toBe(2);
+});
+
+it('věta o chybě zmizí po dalším úspěšném ťuknutí', async () => {
+  const replies: Reply[] = ['network'];
+  const { screen } = await openNotebook(serving(notebook), () => replies.shift() ?? { status: 200, body: {} });
+
+  await tap(byLabel(screen, GLUE_ROW));
+  await settle();
+  expect(textsOf(screen)).toContain(networkFailure.message);
+
+  await tap(byLabel(screen, SILICONE_ROW));
+  await settle();
+
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
 });

@@ -18,7 +18,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 /**
  * Karta „říkej mi Pepo“ (#1651, UC-3): jak parťák oslovuje řemeslníka v rozhovoru s ním. Čí oslovení to je, ve vstupu není:
  * zapíše ho člen, který kartu schválil ({@see SetTradesmanSalutation}). Bez podpisu zařízení (zakladatel 25. 11. 2026).
- * Texty zákazníkům se nemění.
+ * Prázdné oslovení ho zruší (zpátky jméno účtu). Texty zákazníkům se nemění.
  */
 final readonly class SetTradesmanSalutationCommand implements ComposesText, LabelsKind
 {
@@ -47,7 +47,9 @@ final readonly class SetTradesmanSalutationCommand implements ComposesText, Labe
     public function text(array $input): ?string
     {
         try {
-            return sprintf('Oslovovat v rozhovoru „%s“?', self::salutation($input));
+            $salutation = self::salutation($input);
+
+            return $salutation === '' ? 'Oslovovat v rozhovoru zase jménem?' : sprintf('Oslovovat v rozhovoru „%s“?', $salutation);
         } catch (Rejection) {
             return null;
         }
@@ -87,8 +89,8 @@ final readonly class SetTradesmanSalutationCommand implements ComposesText, Labe
     private static function salutation(array $input): string
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
-        $salutation = is_string($input['salutation']) ? trim($input['salutation']) : '';
+        $salutation = is_string($input['salutation']) ? trim($input['salutation']) : null;
 
-        return NameForms::storable($salutation) ? $salutation : throw new Rejection('invalid_payload', 'Oslovení musí být neprázdné, krátké a bez řídicích znaků.');
+        return $salutation !== null && NameForms::salutationAllowed($salutation) ? $salutation : throw new Rejection('invalid_payload', 'Oslovení musí být krátké a bez řídicích znaků (prázdné ho zruší).');
     }
 }

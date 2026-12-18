@@ -27,24 +27,41 @@ final readonly class StepFacts
     public function of(array $entries): array
     {
         $stepIds = array_values(array_unique(array_filter(array_map(fn (ConversationEntry $entry) => $entry->step_id, $entries))));
-        $steps = $stepIds === [] ? [] : AssistantStep::query()->whereKey($stepIds)->get()->keyBy('id')->all();
-        $messageIds = array_values(array_filter(array_map(fn (AssistantStep $step) => $step->result['message_id'] ?? null, $steps), is_string(...)));
-        $messages = $messageIds === [] ? [] : RoomMessage::query()->whereKey($messageIds)->get()->keyBy('id')->all();
-        $rooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(fn (RoomMessage $message) => $message->room_id, $messages))));
+        $steps = $this->ofSteps($stepIds === [] ? [] : AssistantStep::query()->whereKey($stepIds)->get()->all());
 
         $facts = [];
         foreach ($entries as $entry) {
             $step = $steps[$entry->step_id ?? ''] ?? null;
             if ($step !== null) {
-                $result = $step->result ?? [];
-                $messageId = $result['message_id'] ?? null;
-                $message = is_string($messageId) ? $messages[$messageId] ?? null : null;
-                $facts[$entry->id] = ['step' => self::present([
-                    'kind' => $step->kind->value,
-                    ...array_diff_key($result, self::HIDDEN),
-                    'message' => $message === null ? null : self::message($message, $rooms[$message->room_id]['customer'] ?? null),
-                ])];
+                $facts[$entry->id] = ['step' => $step];
             }
+        }
+
+        return $facts;
+    }
+
+    /**
+     * Kroky `$steps` jako data pro model, stejně jako v historii (#1717: i výčet kroků tahu ve výtce vrácené odpovědi).
+     *
+     * @param  array<int, AssistantStep>  $steps
+     * @return array<string, array<string, mixed>> podle ID kroku, v pořadí `$steps`
+     */
+    public function ofSteps(array $steps): array
+    {
+        $messageIds = array_values(array_filter(array_map(fn (AssistantStep $step) => $step->result['message_id'] ?? null, $steps), is_string(...)));
+        $messages = $messageIds === [] ? [] : RoomMessage::query()->whereKey($messageIds)->get()->keyBy('id')->all();
+        $rooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(fn (RoomMessage $message) => $message->room_id, $messages))));
+
+        $facts = [];
+        foreach ($steps as $step) {
+            $result = $step->result ?? [];
+            $messageId = $result['message_id'] ?? null;
+            $message = is_string($messageId) ? $messages[$messageId] ?? null : null;
+            $facts[$step->id] = self::present([
+                'kind' => $step->kind->value,
+                ...array_diff_key($result, self::HIDDEN),
+                'message' => $message === null ? null : self::message($message, $rooms[$message->room_id]['customer'] ?? null),
+            ]);
         }
 
         return $facts;

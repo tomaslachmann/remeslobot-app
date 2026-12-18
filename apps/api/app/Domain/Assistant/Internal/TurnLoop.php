@@ -42,7 +42,8 @@ use InvalidArgumentException;
  * jako výtka režimu, se stejným stropem a zálohou.
  *
  * Konec tahu předá režim ({@see TurnMode::finish()}). Když odpověď vrátí s výtkou (#923), dostane ji
- * Bára jako další zprávu tahu a smyčka běží dál, i s nástroji, dokud režim konec nepřijme; nejvýš
+ * Bára jako další zprávu tahu i s tím, co z odpovědi platí dál ({@see ReturnedAnswer}), a smyčka běží dál,
+ * i s nástroji, dokud režim konec nepřijme; nejvýš
  * {@see self::MAX_RETURNED_ANSWERS}krát, pak tah skončí zálohou stropu vrácených odpovědí.
  *
  * Co řemeslník dopíše, než tah znovu zavolá model ({@see TurnMode::takesInputsMidTurn()}), přijde
@@ -88,6 +89,7 @@ final readonly class TurnLoop
         private TurnRestore $restore,
         private TurnAnswer $answer,
         private TurnBudget $budget,
+        private ReturnedAnswer $returnedAnswer,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -183,7 +185,7 @@ final readonly class TurnLoop
             }
             if ($finish->retry !== null) {
                 // Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky ({@see Prompt::followedBy()}).
-                $rebuked = $prompt->followedBy(Message::assistant($reply), Message::user($finish->retry));
+                $rebuked = $prompt->followedBy(Message::assistant($reply), Message::user($this->returnedAnswer->message($turn, $finish->retry)));
 
                 if (TurnRounds::reached($rebuked)) {
                     $this->atLimit($turn, $subject, $inputs, $mode, $prompt, $reply);

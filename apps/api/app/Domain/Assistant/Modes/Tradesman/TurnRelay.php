@@ -95,10 +95,11 @@ final class TurnRelay
     }
 
     /**
-     * Přemýšlení je text před voláním nástroje, jak ho model píše. K odpovědi se uloží, jen když tah žádnou odpověď nevrátil
-     * k přepsání a nesčítal peníze (`TurnThinking::kept()`).
-     * TODO(#1717): stream posílá i přemýšlení pokusů, které kontrola potom vrátila; stažení po výtce (`TextRetracted`) bere
-     * jen text odpovědi, takže řemeslník během tahu vidí nezkontrolovanou úvahu a po znovunačtení rozhovoru zmizí.
+     * Přemýšlení je text před voláním nástroje, jak ho model píše. K odpovědi ani k poslednímu bloku se uloží, jen když tah
+     * žádnou odpověď nevrátil k přepsání a nesčítal peníze (`TurnThinking::kept()`).
+     * TODO(#1717): stream posílá přemýšlení všech pokusů a stažení po výtce (`TextRetracted`) bere jen text odpovědi. V tahu
+     * s vrácenou odpovědí se přitom neuloží žádné přemýšlení, ani pokusu, který prošel: řemeslník během tahu vidí úvahu
+     * všech pokusů (i nezkontrolovanou) a po znovunačtení rozhovoru zmizí celá.
      *
      * @return array<string, mixed>|null
      */

@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\TurnEnd;
@@ -44,7 +45,7 @@ it('vrácená odpověď jde Báře s výtkou jako další zpráva tahu a nová o
     $retried = $model->prompts()[1]->messages;
 
     expect($model->remaining())->toBe(0)
-        ->and(array_slice($retried, 1))->toEqual([Message::assistant($first), Message::user('Tohle neprošlo, napiš to znovu.')])
+        ->and(array_slice($retried, 1))->toEqual([Message::assistant($first), Message::user('Tohle neprošlo, napiš to znovu. '.ReturnedAnswer::KEEP)])
         ->and(array_map(fn (TurnEnd $end) => $end->reply->text(), TradesmanTestMode::$ended))->toBe(['Máš tam 9 000 Kč.', 'Částku ti teď neřeknu.'])
         ->and(returnedAtEnds())->toBe([0, 1])
         ->and(Turns::steps($a))->toBe(['model_reply', 'model_reply'])

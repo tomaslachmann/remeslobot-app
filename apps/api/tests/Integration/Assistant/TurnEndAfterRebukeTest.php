@@ -3,13 +3,19 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
+use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
+use App\Domain\Steps\StepChange;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -31,6 +37,10 @@ use Tests\TestCase;
  * |---|---|---|---|
  * | kontrola odmítne oba pokusy s otázkou (i s chybnou otázkou) | náhradní věta bez přemýšlení a bez tlačítek | náhradní věta bez přemýšlení | bez `ask_for_decision` (ani chybné), výpis dlužníků ano |
  * | druhý pokus po výtce projde | otázka s tlačítky, bez přemýšlení | text s otázkou a tlačítka, bez přemýšlení | bez `ask_for_decision` |
+ *
+ * Vrácená odpověď (nález B2 živého ověření 18. 12.): výtka nese, že se vrací jen jmenované tvrzení a zbytek odpovědi
+ * platí (`ReturnedAnswer::KEEP`), a tah se zápisem k ní dostane kroky tahu z deníku, které má nová odpověď potvrdit.
+ * Blok tahu s vrácenou odpovědí přemýšlení nedostane.
  */
 
 uses(CleanDatabase::class);
@@ -88,6 +98,16 @@ function turnEndMemory(string $system): string
     return substr($system, (int) $at);
 }
 
+/** Zpráva, se kterou šla odpověď zpět Báře: poslední zpráva volání tahu `$at`. */
+function turnEndRebuke(FakeModel $model, int $at): string
+{
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    $rebuke = array_last($turn[$at]->messages)->content[0];
+    expect($rebuke)->toBeInstanceOf(Text::class);
+
+    return $rebuke->text;
+}
+
 /** @return array<string, mixed> */
 function turnEndLast(Appointments $scene): array
 {
@@ -101,6 +121,7 @@ it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou př
     $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Poslat upomínku na 15 100 Kč?', 'options' => ['Jen jedna']], id: 'call_bad'),
         turnEndAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'Částka v nabídce nesedí, mělo to být 15 100 Kč.', 'call_first'),
+        turnEndAsk('Mám mu rovnou zavolat kvůli 15 100 Kč?', '', 'call_second'),
         Reply::withText('Adam ti dluží 15 100 Kč.'),
         ReplyTurns::checkFinds('15 100 Kč'),
         turnEndAsk('Mám Adamovi poslat upomínku na 15 000 Kč?', 'Tak tedy 15 000 Kč.', 'call_again'),
@@ -109,7 +130,12 @@ it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou př
     ]);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_column(ReplyTurns::results($model), 1))->toBe([true, false, false])
+        ->and(ReplyTurns::results($model))->toBe([
+            [sprintf(QuestionInAnswer::OPTIONS, QuickReplies::MIN, QuickReplies::MAX, QuickReplies::MAX_LENGTH), true],
+            [QuestionInAnswer::ASKED, false],
+            [QuestionInAnswer::ONE_PER_ANSWER, true],
+            [QuestionInAnswer::ASKED, false],
+        ])
         ->and(turnEndLast($scene))->toMatchArray(['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.', 'thinking' => null])
         ->not->toHaveKey(QuickReplies::FIELD);
 
@@ -122,12 +148,13 @@ it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou př
         ->and($memory)->toContain('] '.ListRecordsTool::NAME.' ')
         ->not->toContain('] '.AskForDecisionTool::NAME.' ')
         ->not->toContain(QuestionInAnswer::ASKED)
-        ->not->toContain('Poslat upomínku na 15 100 Kč?');
+        ->not->toContain('Poslat upomínku na 15 100 Kč?')
+        ->not->toContain('Mám mu rovnou zavolat kvůli 15 100 Kč?');
 });
 
 it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese záznam odpovědi a paměť nástrojů ji nemá', function () {
     $scene = turnEndScene($this);
-    TradesmanTurns::ask($scene, 'Co s Adamem?', [
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
         turnEndAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'Částka v nabídce nesedí, mělo to být 15 100 Kč.', 'call_first'),
         Reply::withText('Adam ti dluží 15 100 Kč.'),
         ReplyTurns::checkFinds('15 100 Kč'),
@@ -136,7 +163,9 @@ it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese 
         ReplyTurns::checkPasses(),
     ]);
 
-    expect(turnEndLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']])
+    // Tah bez zápisu: výtka nese, co platí dál, kroky deníku ne.
+    expect(turnEndRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE.' '.ReturnedAnswer::KEEP)
+        ->and(turnEndLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']])
         ->and(turnEndLast($scene)['thinking'])->toBeNull();
 
     $system = turnEndNext($this, $scene);
@@ -147,4 +176,37 @@ it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese 
     ])
         ->not->toHaveKey('thinking')
         ->and(turnEndMemory($system))->not->toContain('] '.AskForDecisionTool::NAME.' ');
+});
+
+it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co platí dál, a nese krok tahu z deníku', function () {
+    $scene = turnEndScene($this);
+    $model = TradesmanTurns::ask($scene, 'Jsem pryč od středy do pátku. Kolik mi dluží Adam?', [
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
+        Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti dluží 15 100 Kč.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+    $rebuke = turnEndRebuke($model, 2);
+    [$said, $json] = explode(' '.sprintf(ReturnedAnswer::DONE, ''), $rebuke);
+    $steps = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($model->remaining())->toBe(0)
+        ->and($said)->toContain('15 100 Kč')->toEndWith(ReturnedAnswer::KEEP)
+        ->and($steps)->toHaveCount(1)
+        ->and($steps[0])->toMatchArray(['kind' => 'did', 'change' => StepChange::AbsenceRecorded->value])->toHaveKey('period')
+        ->and(turnEndLast($scene)['text'])->toBe('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti pořád dluží.');
+});
+
+it('tah, který vrátil odpověď a skončil jen blokem, nepřiloží přemýšlení ani k bloku', function () {
+    $scene = turnEndScene($this);
+    TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [
+        Reply::withToolCall(FreeTimeTool::NAME, ['from' => '2026-09-02', 'to' => '2026-09-02'], text: 'Mrknu do kalendáře.'),
+        new Reply([new Text('Zítra máš')], StopReason::MaxTokens),
+        Reply::withText(''),
+    ]);
+    $blocks = array_values(array_filter(TradesmanTurns::api($scene), fn (array $entry) => $entry['kind'] === 'block'));
+
+    expect($blocks)->not->toBeEmpty()
+        ->and(end($blocks)['thinking'])->toBeNull();
 });

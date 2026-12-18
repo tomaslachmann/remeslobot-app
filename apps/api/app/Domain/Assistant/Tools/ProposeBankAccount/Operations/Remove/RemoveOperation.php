@@ -13,6 +13,7 @@ use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\BankAccounts\CzechAccountNumber;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\RemoveBankAccount\RemoveBankAccountCommand;
+use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
@@ -51,7 +52,7 @@ final readonly class RemoveOperation implements BankAccountOperation
             return ToolOutcome::error(ProposeBankAccountTool::NOT_PROPOSED.self::NOT_HELD);
         }
         try {
-            return ProposeBankAccountTool::card($this->remove, RemoveBankAccountCommand::input(Company::current()->version, $held->id), $subject);
+            return ProposeBankAccountTool::card($this->remove, SetDefaultBankAccountCommand::input(Company::current()->version, $held->id), $subject);
         } catch (Rejection $rejection) {
             if ($rejection->reasonCode !== RemoveBankAccount::IS_DEFAULT) {
                 throw $rejection;

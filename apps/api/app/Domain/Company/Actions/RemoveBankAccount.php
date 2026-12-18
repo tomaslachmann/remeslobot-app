@@ -33,8 +33,9 @@ use App\Support\Json\CanonicalJson;
  * (`bank_account_is_default`): na který účet budou zákazníci platit, určí řemeslník podepsaným
  * {@see SetDefaultBankAccount}, akce ho nevybírá sama.
  *
- * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
- * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
+ * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí. Zakladatel (22. 11. 2026 v #271) rozhodl podpis
+ * u přidání účtu a změny výchozího účtu ({@see AddBankAccount}); u zrušení je podpis převzatý z této akce (#1842)
+ * a čeká na rozhodnutí zakladatele.
  *
  * Z rozhovoru ji navrhne Bára kartou `remove_bank_account` (#1558, {@see self::fromApproved()}) a podepsaná je
  * zpráva souhlasu s kartou, stejně jako u {@see AddBankAccount}.
@@ -64,6 +65,12 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
         return new self($input['bank_account_id'], $input['expected_version'], $command->signedMessage());
     }
 
+    /** Má firma kromě tohoto účtu jiný živý účet? Jedna definice pro odmítnutí výchozího i text karty zrušení. */
+    public static function firmHasOthers(BankAccount $account): bool
+    {
+        return BankAccount::live()->whereKeyNot($account->id)->exists();
+    }
+
     /**
      * Výchozí účet se neodebere, dokud má firma jiný živý účet: jedno pravidlo pro akci i kartu, která ji navrhuje.
      *
@@ -71,8 +78,8 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
      */
     public static function refuseDefault(BankAccount $account): void
     {
-        if ($account->is_default && BankAccount::live()->whereKeyNot($account->id)->exists()) {
-            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde odebrat, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
+        if ($account->is_default && self::firmHasOthers($account)) {
+            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde zrušit, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
         }
     }
 

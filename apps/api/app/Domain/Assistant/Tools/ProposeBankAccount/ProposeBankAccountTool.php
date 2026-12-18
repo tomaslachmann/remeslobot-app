@@ -31,8 +31,9 @@ use App\Domain\Proposals\Types\CommandCall;
  * Bára pošle číslo účtu nebo český IBAN, jak ho řekl řemeslník, a co s účtem udělat. Co se stane, určuje argument
  * `operation`: operace jsou moduly v registru {@see BankAccountOperations} (přidat nebo nastavit výchozí, zrušit),
  * nástroj jen najde tu pravou. Číslo ověří a IBAN dopočítá kód ({@see ToldAccountNumber}, {@see CzechAccountNumber}),
- * ne model; IBAN jiné země odmítne. Všechny karty chtějí vždy podpis zařízení (zakladatel 22. 11. 2026 v #271:
- * „Vždy potvrdit + podpis“), povolení oblasti ho nenahradí. Jen v režimu řemeslník; zákazník účet nemění.
+ * ne model; IBAN jiné země odmítne. Všechny karty chtějí vždy podpis zařízení, povolení oblasti ho nenahradí (zakladatel
+ * 22. 11. 2026 v #271 rozhodl podpis u přidání a změny výchozího účtu; u zrušení je podpis převzatý z akce #1842
+ * a čeká na jeho rozhodnutí). Jen v režimu řemeslník; zákazník účet nemění.
  *
  * Na firmu čeká nejvýš jedna karta každého příkazu: nová čekající nahradí. Dva účty v jedné větě tak dají jednu kartu
  * (druhou) a Bára dostane, který účet se stáhl, ať se na něj zeptá ({@see self::REPLACED_ACCOUNT}).

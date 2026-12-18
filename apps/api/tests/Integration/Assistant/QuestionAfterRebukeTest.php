@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
@@ -112,7 +113,7 @@ it('nález v otázce: po výtce Bára otázku položí znovu bez částky a řem
     $checks = rebukeQuestionChecks($model);
 
     expect($model->remaining())->toBe(0)
-        ->and(rebukeQuestionRebuke($model, 2))->toContain('15 100 Kč')->toEndWith(QuestionInAnswer::IN_REBUKE)
+        ->and(rebukeQuestionRebuke($model, 2))->toContain('15 100 Kč')->toEndWith(QuestionInAnswer::IN_REBUKE.' '.ReturnedAnswer::NAMED_ONLY)
         ->and(ReplyTurns::results($model))->toBe([[QuestionInAnswer::ASKED, false], [QuestionInAnswer::ASKED, false]])
         ->and(rebukeQuestionSubject($checks[0])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku na 15 100 Kč?\n– Pošli\n– Zatím ne")
         ->and(rebukeQuestionSubject($checks[1])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?\n– Pošli\n– Zatím ne")
@@ -232,7 +233,7 @@ it('částka bez opory v možnostech: kontrola dostane i možnosti a po výtce s
     ]);
 
     expect(rebukeQuestionSubject(rebukeQuestionChecks($model)[0])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?\n– Ano, na 15 100 Kč\n– Ne")
-        ->and(rebukeQuestionRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE)
+        ->and(rebukeQuestionRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE.' '.ReturnedAnswer::NAMED_ONLY)
         ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
 });
 

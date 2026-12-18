@@ -51,12 +51,18 @@ final class DrawerNotebookController extends Controller
     {
         $company = strtolower($company);
         $entry = strtolower($entry);
-        $result = $actions->run(Actor::tradesman($company, UserContext::active()), new ChangeNotebookEntryState($entry, $request->state(), keepCancelled: true), RequireIdempotencyKey::key($request));
+        // Aplikace jen odškrtává a vrací; zrušenou věc (zruší a vrátí ji jen věta) odmítne dřív, než se akce zavolá. Neexistující nebo cizí věc je 404.
+        $current = CompanyContext::run($company, fn () => AggregateLookup::find(NotebookEntry::class, $entry));
+        if ($current->state === NotebookEntry::CANCELLED) {
+            throw new Rejection('entry_cancelled', 'Tahle věc je zrušená, odškrtnout ani vrátit ji tady nejde.');
+        }
+        $result = $actions->run(Actor::tradesman($company, UserContext::active()), new ChangeNotebookEntryState($entry, $request->state()), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }
 
-        // Akce otevřela vlastní transakci; věc pro odpověď se čte v kontextu téže firmy.
+        // Akce otevřela vlastní transakci; věc pro odpověď se čte v kontextu téže firmy. Při souběhu dvou ťuknutí může
+        // odpověď ukázat stav po tom druhém; aplikace si ho tak vezme, jaký doopravdy je.
         return new DrawerNotebookEntryResource(CompanyContext::run($company, fn () => Notebook::entry(AggregateLookup::find(NotebookEntry::class, $entry)->loadMissing('job'))));
     }
 }

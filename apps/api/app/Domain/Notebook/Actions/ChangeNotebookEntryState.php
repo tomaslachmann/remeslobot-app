@@ -18,9 +18,6 @@ use Illuminate\Support\Facades\DB;
  * Změní stav záznamu Zápisníku (#299, story #70 UC-3, UC-5): odškrtnout (`done`), vrátit (`open`), zrušit
  * (`cancelled`). Zrušení je stav, ne smazání; vrátit jde i zrušený záznam. Záznam, který už ve stavu je (třeba
  * mezitím odškrtnutý z telefonu), se nemění (`unchanged`). Bára mění sama na výslovný pokyn; nic nejde ven.
- *
- * Ťuknutí v aplikaci jde stejnou akcí s `$keepCancelled`: aplikace jen odškrtává a vrací, zrušené věci nevrací
- * (zruší a vrátí je jen věta); zrušený záznam je pak odmítnutí `entry_cancelled`.
  */
 final readonly class ChangeNotebookEntryState implements Action, CustomerNever, FreeForUser
 {
@@ -28,10 +25,10 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
 
     public const string UNCHANGED = 'unchanged';
 
-    public function __construct(public string $entryId, public string $state, public bool $keepCancelled = false) {}
+    public function __construct(public string $entryId, public string $state) {}
 
     /**
-     * @throws Rejection neznámý stav, zrušený záznam při `$keepCancelled`, nebo vrácení věci, která už je otevřená znovu
+     * @throws Rejection neznámý stav, nebo vrácení věci, která už je otevřená znovu
      * @throws ModelNotFoundException cizí nebo neexistující záznam (404)
      */
     public function handle(ActionContext $context): array
@@ -41,9 +38,6 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
             throw new Rejection('invalid_state', 'Stav záznamu je open, done, nebo cancelled.');
         }
         $entry = LockedAggregate::find(NotebookEntry::class, $this->entryId);
-        if ($this->keepCancelled && $entry->state === NotebookEntry::CANCELLED) {
-            throw new Rejection('entry_cancelled', 'Tahle věc je zrušená, odškrtnout ani vrátit ji tady nejde.');
-        }
         if ($entry->state === $this->state) {
             return ['entry_id' => $entry->id, 'outcome' => self::UNCHANGED, 'state' => $this->state];
         }

@@ -172,3 +172,35 @@ it('věc cizí firmy je 404 a nic se nezmění; bez klíče a bez tokenu se nepr
 
     expect(($this->version)($this->silicone))->toBe(1);
 });
+
+it('seznam je týž bez ohledu na velikost písmen (jako zápis): věci s „nákup“ a „Nákup“ jsou v jednom seznamu pod jménem první věci', function () {
+    CompanyActions::run($this->firm, new InsertRow('notebook_entries', [
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company, 'list' => 'nákup', 'text' => 'pěna', 'origin' => 'conversation', 'state' => 'open', 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    CompanyActions::run($this->firm, new InsertRow('notebook_entries', [
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company, 'list' => 'NÁKUP', 'text' => 'páska', 'origin' => 'conversation', 'state' => 'done', 'created_at' => now(), 'updated_at' => now(),
+    ]));
+
+    $lists = drawerNotebook($this)->assertOk()->json('lists');
+
+    expect(array_column($lists, 'name'))->toBe(['Nákup', 'Půjčovna', 'Vrátit'])
+        ->and([$lists[0]['open_count'], $lists[0]['done_count']])->toBe([2, 2])
+        ->and(array_column($lists[0]['entries'], 'text'))->toBe(['silikon bílý', 'pěna', 'páska', 'lepidlo']);
+});
+
+it('otevřené věci jdou od nejstarší, i když byly zapsány později', function () {
+    CompanyActions::run($this->firm, new InsertRow('notebook_entries', [
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company, 'list' => 'Nákup', 'text' => 'hřebíky', 'origin' => 'conversation', 'state' => 'open', 'created_at' => '2020-01-01', 'updated_at' => '2020-01-01',
+    ]));
+
+    expect(array_column(drawerNotebook($this)->assertOk()->json('lists.0.entries'), 'text'))->toBe(['hřebíky', 'silikon bílý', 'lepidlo']);
+});
+
+it('vrátit hotovou věc, když už je v seznamu stejná otevřená, je odmítnutí already_open a věc zůstává hotová', function () {
+    CompanyActions::run($this->firm, new AddNotebookEntry('Nákup', 'lepidlo', null, null, null, 'conversation'), actor: $this->writer);
+
+    $reopen = tapNotebookEntry($this, $this->glue, 'open')->assertUnprocessable();
+
+    expect($reopen->json('code'))->toBe('already_open')
+        ->and(CompanyContext::run($this->company, fn () => DB::table('notebook_entries')->where('id', $this->glue)->value('state')))->toBe('done');
+});

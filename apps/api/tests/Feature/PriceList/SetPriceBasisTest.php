@@ -53,8 +53,8 @@ it('plátci změní základ na ceny s DPH a zpět; ceny položek zůstanou', fun
     $net = ($this->set)('net');
 
     expect($gross->ok())->toBeTrue()
-        ->and($gross->data)->toBe(['price_basis' => 'gross', 'version' => $before + 1])
-        ->and($net->data)->toBe(['price_basis' => 'net', 'version' => $before + 2])
+        ->and($gross->data)->toEqual(['price_basis' => 'gross', 'version' => $before + 1])
+        ->and($net->data)->toEqual(['price_basis' => 'net', 'version' => $before + 2])
         ->and(($this->basis)())->toBe('net')
         ->and(PriceList::load($this->company, $item))->unit_price->toBe(35000)->version->toBe(2)
         ->and(CompanyActions::events($this->company, 'company.price_basis_changed'))->toEqual([

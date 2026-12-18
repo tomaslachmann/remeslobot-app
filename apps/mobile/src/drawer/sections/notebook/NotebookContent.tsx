@@ -3,9 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { answer } from '@/api/answer';
 import { useServices } from '@/services/ServicesContext';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
-import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../../drawerTexts';
+import { useDrawerNotice } from '../../notice/DrawerNotice';
 import { useDrawerRead, type DrawerRead } from '../../source/useDrawerRead';
 import { ReadStatus } from '../../status/DrawerStatus';
 import type { DrawerSectionContentProps } from '../drawerSection';
@@ -41,12 +41,13 @@ type ViewProps = {
   readonly entryState: EntryStateChange;
 };
 
-/** Zápisník nad daty odkudkoli (přihrádka, Storybook): stav čtení, věta o neúspěšné změně a pod ní seznamy, když jsou. */
+/** Zápisník nad daty odkudkoli (přihrádka, Storybook): stav čtení a seznamy, když jsou; věta o neúspěšné změně je přilepená nad lištou dole (`useDrawerNotice`). */
 export function NotebookView({ read: { data, loading, failure, retry }, entryState }: ViewProps) {
+  useDrawerNotice(entryState.failure);
+
   return (
     <View style={styles.content}>
       <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} loadingLabel={notebookTexts.loading} />
-      {entryState.failure === null ? null : <InfoStrip kind="warning" message={entryState.failure} />}
       {data === null ? null : data.lists.every(({ entries }) => entries.length === 0) ? (
         <EmptyState {...drawerTexts.sections.notebook.empty} />
       ) : (

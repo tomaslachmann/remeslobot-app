@@ -6,8 +6,8 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byLabel, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
 import { WholeDrawerScreen } from '../../whole/WholeDrawerScreen';
@@ -133,6 +133,10 @@ it('zrušenou věc server odmítne a přihrádka řekne jeho větu celou; zápis
 
   expect(textsOf(screen)).toContain(CANCELLED);
   expect(reads()).toBe(2);
+  // Věta je přilepená nad lištou dole, ne v posuvném obsahu, takže ji řemeslník uvidí i s odscrollovaným seznamem.
+  const [scrolling] = byType(screen, 'ScrollView');
+  expect(scrolling && textsOf(scrolling)).not.toContain(CANCELLED);
+  expect(nativeSystem.announcements).toContain(CANCELLED);
 });
 
 it('prázdný zápisník řekne, jak věci přibývají (větou Báře), a nemá žádný formulář přidání', async () => {

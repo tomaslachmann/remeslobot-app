@@ -23,11 +23,11 @@ use Tests\Support\CompanyActions;
  * | otevřené záznamy ve dvou seznamech | řádek na seznam: jméno, počet otevřených, záznamy od nejstaršího se `written_at` |
  * | hotový nebo zrušený záznam | není; vrácený do open je zpět |
  * | seznam jen s hotovými záznamy | řádek chybí |
- * | seznamy se liší velikostí písmen | jeden řádek pod jménem prvního zápisu |
+ * | seznamy se liší velikostí písmen (i Ž/Č) | jeden řádek pod jménem prvního zápisu |
  * | složka firmy | záznamy všech seznamů, i bez zakázky |
  * | složka zakázky | jen záznamy k zakázce; bez nich část chybí |
  * | složka člověka | nic |
- * | víc záznamů než limit | nejvýš limit záznamů, `open_count` říká, kolik jich je |
+ * | víc záznamů než limit | nejvýš limit záznamů, `open_count` říká, kolik jich je; velký starý seznam nevytlačí ostatní |
  * | žádný záznam; druhá firma | část chybí; cizí záznamy ve složce nejsou |
  */
 
@@ -60,7 +60,8 @@ it('složka firmy nese otevřené záznamy po seznamech od nejstaršího, s poč
         ->and(array_column($lists, 'list'))->toBe(['Nákup', 'Půjčovna'])
         ->and(array_column($lists, 'open_count'))->toBe([2, 1])
         ->and(array_column($lists[0]['entries'], 'entry_id'))->toBe([$silicone, $glue])
-        ->and($lists[0]['entries'][0])->toMatchArray(['text' => 'silikon bílý', 'amount' => '2 ks', 'job_id' => $this->job, 'state' => 'open'])
+        ->and($lists[0]['entries'][0])->toMatchArray(['text' => 'silikon bílý', 'amount' => '2 ks', 'job_id' => $this->job])
+        ->and($lists[0]['entries'][0])->not->toHaveKeys(['list', 'state'])
         ->and($lists[0]['entries'][0]['written_at'])->toStartWith('2026-11-05T10:01:00')
         ->and($lists[1]['entries'][0]['entry_id'])->toBe($tool);
 });
@@ -122,6 +123,30 @@ it('záznamů je víc, než se vejde: ve složce je nejvýš limit a open_count 
         ->and($lists[0]['open_count'])->toBe($limit + 2)
         ->and($lists[0]['entries'])->toHaveCount($limit)
         ->and($lists[0]['entries'][0]['text'])->toBe('věc 1');
+});
+
+it('starý velký seznam nevytlačí ostatní: každý seznam má řádek, záznamy se dělí v rámci limitu', function () {
+    foreach (range(1, Dossier::PER_PART + 2) as $n) {
+        ($this->add)('Nákup', "věc {$n}");
+    }
+    $tool = ($this->add)('Půjčovna', 'vrtací kladivo');
+
+    $lists = ($this->notebook)();
+
+    expect(array_column($lists, 'list'))->toBe(['Nákup', 'Půjčovna'])
+        ->and(array_column($lists, 'open_count'))->toBe([Dossier::PER_PART + 2, 1])
+        ->and($lists[0]['entries'])->toHaveCount(Dossier::PER_PART / 2)
+        ->and(array_column($lists[1]['entries'], 'entry_id'))->toBe([$tool]);
+});
+
+it('seznamy s diakritikou ve velikosti písmen (Žňě, Čerpadla) se slévají jako jeden řádek', function () {
+    ($this->add)('Žádanky', 'čerpadlo');
+    ($this->add)('žádanky', 'ždímačka');
+    ($this->add)('ŽÁDANKY', 'čep');
+
+    $lists = ($this->notebook)();
+
+    expect($lists)->toHaveCount(1)->and($lists[0]['list'])->toBe('Žádanky')->and($lists[0]['open_count'])->toBe(3);
 });
 
 it('cizí záznamy druhé firmy ve složce nejsou', function () {

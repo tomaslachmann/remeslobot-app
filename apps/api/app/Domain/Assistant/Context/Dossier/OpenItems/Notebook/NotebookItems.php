@@ -16,7 +16,9 @@ use Carbon\CarbonImmutable;
  * a kdy byl zapsán). Je to fakt, ne pokyn: kdy a jestli věc připomenout (ráno, ve volné chvíli podle kalendáře), rozhoduje
  * Bára z kalendáře a složky, kód žádné pravidlo ani „volnou chvíli“ nemá. Hotový a zrušený záznam ve složce není. Ve složce
  * firmy (porada) všechny seznamy, ve složce zakázky jen záznamy k ní; člověk nic. Víc záznamů, než je `$limit`, složka nenese
- * (kolik jich je, říká `open_count`; zbytek přes `list_records` nad druhem `notebook`).
+ * (kolik jich je, říká `open_count`; zbytek přes `list_records` nad druhem `notebook`): každý seznam má řádek a podíl
+ * z limitu, ať starý velký seznam ostatní nevytlačí. Seznam a stav se v záznamu neopakují (seznam je řádek, stav je vždy open).
+ * TODO(#746): eval, že Bára věc z Zápisníku ráno zmíní a už připomenutou znovu nepřipomene.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -38,16 +40,20 @@ final readonly class NotebookItems implements OpenItemSource
             }
             $open->where('job_id', $focus['job_id']);
         }
-        $counts = (clone $open)->selectRaw('lower(list) as list_key, count(*) as open_count')->groupBy('list_key')->pluck('open_count', 'list_key');
+        // Klíč seznamu dává DB pro všechny záznamy stejně jako `NotebookEntry::inList` (jedna definice slévání).
+        $entries = $open->selectRaw('notebook_entries.*, lower(list) as list_key')->orderBy('created_at')->orderBy('id')->get();
+        /** @var \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, NotebookEntry>> $groups */
+        $groups = $entries->groupBy('list_key')->take($limit);
+        $perList = max(1, intdiv($limit, max(1, $groups->count())));
         $timezone = Company::current()->timezone;
 
-        $lists = [];
-        foreach ($open->orderBy('created_at')->orderBy('id')->limit($limit)->get() as $entry) {
-            $key = mb_strtolower($entry->list);
-            $lists[$key] ??= ['list' => $entry->list, 'open_count' => is_numeric($count = $counts[$key] ?? 0) ? (int) $count : 0, 'entries' => []];
-            $lists[$key]['entries'][] = [...$entry->described(), 'written_at' => IsoTimeRange::instantIn($entry->created_at, $timezone)];
-        }
-
-        return array_values($lists);
+        return $groups->map(fn (\Illuminate\Support\Collection $group): array => [
+            'list' => $group->first()->list,
+            'open_count' => $group->count(),
+            'entries' => $group->take($perList)->map(fn (NotebookEntry $entry): array => [
+                ...array_diff_key($entry->described(), ['list' => 1, 'state' => 1]),
+                'written_at' => IsoTimeRange::instantIn($entry->created_at, $timezone),
+            ])->values()->all(),
+        ])->values()->all();
     }
 }

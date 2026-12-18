@@ -40,7 +40,9 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const OFFER = 'Schváleno, je to hotové. Výchozí dohody, které firma ještě nemá, mám pro obory: flooring. Když obor firmy mezi nimi je, nabídni je jednou přes propose_rule_templates; když ne, nic nenavrhuj.';
+// Jméno jedinečné v celé sadě: globální konstanta se stejným jménem v jiném souboru (AcceptedTimeOfferTest) by ve stejném
+// procesu zůstala s cizí hodnotou.
+const RULE_TEMPLATES_OFFER = 'Schváleno, je to hotové. Výchozí dohody, které firma ještě nemá, mám pro obory: flooring. Když obor firmy mezi nimi je, nabídni je jednou přes propose_rule_templates; když ne, nic nenavrhuj.';
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -64,7 +66,7 @@ beforeEach(function () {
 afterEach(fn () => Turns::repairInserts());
 
 it('zapsaný obor a firma bez šablony: věta souhlasu nese pobídku s obory, které šablonu mají', function () {
-    expect(($this->writeTrade)('podlahy'))->toBe(OFFER);
+    expect(($this->writeTrade)('podlahy'))->toBe(RULE_TEMPLATES_OFFER);
 });
 
 it('firma šablonu už potvrdila: bez pobídky', function () {
@@ -83,7 +85,7 @@ it('firma ze šablony dohodu měla a ukončila ji: bez pobídky', function () {
 });
 
 it('firma kartu s dohodami oboru odmítla: další zápis oboru ji znovu nepobídne', function () {
-    expect(($this->writeTrade)('podlahy'))->toBe(OFFER);
+    expect(($this->writeTrade)('podlahy'))->toBe(RULE_TEMPLATES_OFFER);
     TradesmanTurns::ask($this->scene, 'Ano, nabídni dohody.', [Reply::withToolCall(ProposeRuleTemplatesTool::NAME, ['trade' => 'flooring'], id: 'call_templates'), Reply::withText('Máš to na kartě.')]);
     Turns::drainEvents();
     $id = CompanyContext::run($this->company->id, fn () => (string) DB::table('proposals')->whereRaw("payload->'command'->>'type' = 'adopt_rule_templates'")->value('id'));
@@ -99,7 +101,7 @@ it('obor firmy smazaný nebo zápis neprovedený: bez pobídky', function () {
     $rejected = ($this->note)(Outcome::Rejected);
     ($this->setTrade)(null);
 
-    expect($written)->toBe(substr(OFFER, strlen('Schváleno, je to hotové. ')))
+    expect($written)->toBe(substr(RULE_TEMPLATES_OFFER, strlen('Schváleno, je to hotové. ')))
         ->and($rejected)->toBeNull()
         ->and(($this->note)())->toBeNull();
 });

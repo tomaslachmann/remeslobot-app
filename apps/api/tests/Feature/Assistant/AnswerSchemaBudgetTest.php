@@ -52,7 +52,9 @@ it('reply_customer má jako schéma odpovědi své parametry a vejde se v obou r
 
     expect($tools->answerSchema($reply)->name)->toBe(ReplyCustomerTool::NAME)
         ->and($tools->answerSchema($reply)->schema)->toBe($reply->definition()->parametersSchema)
-        ->and($forced->schemaSize)->toBe(60)
+        // Otisk velikosti vynucené odpovědi, ne strop: ten hlídá violations() proti MAX_SCHEMA_SIZE. 61 = navíc druh
+        // tvrzení `invoice_lines` (#635, PR #2099), který zvětšil i katalog režimu customer na živě ověřených 87.
+        ->and($forced->schemaSize)->toBe(61)
         ->and($forced->violations())->toBe([])
         ->and($customer->schemaSize)->toBe(SchemaBudget::MAX_SCHEMA_SIZE)
         ->and($customer->violations())->toBe([]);

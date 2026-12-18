@@ -4,7 +4,7 @@ import { amountOf } from '@/text/figures';
 const money = (hellers: number, currency?: string) => amountOf(hellers, currency);
 
 /** Co dostane zákazník v úsporném režimu (příběh 150): stejné ve všech důvodech. */
-const customersAcknowledged = 'Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.';
+const customersAcknowledged = 'Bára zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.';
 
 /**
  * Texty obrazovky Účet (#315, návrh 22a) a obrazovky pro uživatele bez firmy. Tykání. Vše, co čtou
@@ -31,11 +31,6 @@ export const accountTexts = {
   overageCapTitle: 'Strop doplatku',
   overageCapNote: 'Změníš ho přes Báru.',
 
-  spendTitle: 'Útrata za AI tento měsíc',
-  spendValue: (spent: number, hardCap: number) => `${money(spent)} / ${money(hardCap)}`,
-  spendSpoken: (spent: number, hardCap: number) => `${money(spent)} ze stropu ${money(hardCap)}`,
-  spendCaps: (softCap: number, hardCap: number) => `Od ${money(softCap)} se šetří, od ${money(hardCap)} je úsporný režim.`,
-  spendUnknown: 'Útratu teď nejde spočítat, chybí kurz ČNB.',
 
   paymentTitle: 'Platba',
   /** Období platby podle jména z API; neznámé období se nevypíše. */

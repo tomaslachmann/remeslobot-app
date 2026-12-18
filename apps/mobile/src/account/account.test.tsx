@@ -114,18 +114,17 @@ const headings = (screen: Screen) => visibleToReaderOf(screen).filter((node) => 
 const labels = (screen: Screen) => readableOf(screen).map((node) => plain(String(node.props.accessibilityLabel)));
 const progressBars = (screen: Screen) => visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'progressbar');
 
-it('přehled čte jedním dotazem a ukáže tarif, stav, minuty, strop doplatku a útratu proti stropům; pilot je bez řádku platby', async () => {
+it('přehled čte jedním dotazem a ukáže tarif, stav, minuty, strop doplatku; pilot je bez řádku platby', async () => {
   const { screen, server } = await open(serving(pilot));
 
   expect(server.requests.filter(({ path }) => path === ACCOUNT_PATH).map(({ method }) => method)).toEqual(['GET']);
   expect(headings(screen)).toEqual(['Účet', 'Tarif Parťák', 'Dokumenty']);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['František Hájek · Hájek', 'Běží naplno', '0 / 60', '200 Kč', 'Změníš ho přes Báru.', 'Od 100 Kč se šetří, od 300 Kč je úsporný režim.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['František Hájek · Hájek', 'Běží naplno', '0 / 60', '200 Kč', 'Změníš ho přes Báru.']));
   expect(labels(screen)).toEqual(
-    expect.arrayContaining(['Minuty tento měsíc, použito 0, v ceně 60', 'Strop doplatku, Změníš ho přes Báru., 200 Kč', 'Útrata za AI tento měsíc, 42,50 Kč ze stropu 300 Kč']),
+    expect.arrayContaining(['Minuty tento měsíc, použito 0, v ceně 60', 'Strop doplatku, Změníš ho přes Báru., 200 Kč']),
   );
   expect(progressBars(screen).map(({ props }) => [props.accessibilityLabel, props.accessibilityValue.now])).toEqual([
     ['Minuty tento měsíc', 0],
-    ['Útrata za AI tento měsíc', 14],
   ]);
   expect(textsOf(screen).join(' ')).not.toContain('Platba');
 });
@@ -134,7 +133,7 @@ it('firma v úsporném režimu z tvrdého stropu řekne stav a proč', async () 
   const { screen } = await open(serving({ ...pilot, mode: 'reduced', mode_reason: 'hard_cap', model_spend: { ...pilot.model_spend, spent: 30_100, state: 'hard' } }));
 
   expect(textsOf(screen)).toEqual(
-    expect.arrayContaining(['Úsporný režim', 'Útrata za AI dosáhla tvrdého stropu. Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě. Začátkem dalšího měsíce se to samo vrátí.']),
+    expect.arrayContaining(['Úsporný režim', 'Útrata za AI dosáhla tvrdého stropu. Bára zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě. Začátkem dalšího měsíce se to samo vrátí.']),
   );
   expect(textsOf(screen)).not.toContain('Běží naplno');
 });
@@ -148,7 +147,7 @@ it('přes měkký strop Bára šetří a řekne, co to znamená', async () => {
 it('úsporný režim s důvodem, který aplikace nezná, řekne jen, co dostanou zákazníci', async () => {
   const { screen } = await open(serving({ ...pilot, mode: 'reduced', mode_reason: 'brand_new_reason' }));
 
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Úsporný režim', 'Zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Úsporný režim', 'Bára zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.']));
 });
 
 it('se zapnutými platbami ukáže řádek platby s DPH, bez DPH, obdobím a koncem zkušebního období', async () => {
@@ -156,13 +155,6 @@ it('se zapnutými platbami ukáže řádek platby s DPH, bez DPH, obdobím a kon
   const { screen } = await open(serving({ ...pilot, payment }));
 
   expect(labels(screen)).toContain('Platba, 499 Kč bez DPH · Zkušební období do 31. prosince, 603,79 Kč s DPH měsíčně');
-});
-
-it('bez kurzu ČNB útratu neodhaduje: řekne, že ji teď nejde spočítat, a proužek útraty není', async () => {
-  const { screen } = await open(serving({ ...pilot, model_spend: { ...pilot.model_spend, spent: null } }));
-
-  expect(textsOf(screen)).toContain('Útratu teď nejde spočítat, chybí kurz ČNB.');
-  expect(progressBars(screen).map(({ props }) => props.accessibilityLabel)).toEqual(['Minuty tento měsíc']);
 });
 
 it('když se přehled nenačte, řekne to a „Zkusit znovu“ ho načte; dokumenty a odhlášení jsou vidět i tak', async () => {

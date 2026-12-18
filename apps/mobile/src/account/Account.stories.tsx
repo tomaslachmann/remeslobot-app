@@ -67,8 +67,6 @@ export const Payments: Story = {
   },
 };
 
-/** Bez kurzu ČNB útrata chybí, nic se neodhaduje. */
-export const UnknownSpend: Story = { name: 'Útrata bez kurzu', args: { read: loaded({ ...pilot, model_spend: { ...pilot.model_spend, spent: null } }) } };
 
 export const Loading: Story = { name: 'Načítá se', args: { read: { overview: null, loading: true, failure: null, retry: noop } } };
 

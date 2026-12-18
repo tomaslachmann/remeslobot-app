@@ -32,11 +32,11 @@ const stateOf = ({ mode, mode_reason: reason, model_spend: { state } }: AccountO
 
 /**
  * Přehled účtu nahoře na obrazovce Účet (návrh 22a, #315): tarif a jeho stav, minuty tento měsíc
- * číslem a proužkem, strop doplatku jen ke čtení (mění se přes Báru), útrata za AI proti stropům
+ * číslem a proužkem, strop doplatku jen ke čtení (mění se přes Báru)
  * a řádek platby jen se zapnutými platbami (pilot ho nemá). Všechna čísla jsou z API, nic se nepočítá.
  */
 export function AccountOverviewCard({ overview }: Props) {
-  const { plan, minutes, overage_cap: overageCap, model_spend: spend, payment } = overview;
+  const { plan, minutes, overage_cap: overageCap, payment } = overview;
   const state = stateOf(overview);
 
   return (
@@ -52,18 +52,6 @@ export function AccountOverviewCard({ overview }: Props) {
       </View>
       <Meter title={texts.minutesTitle} value={texts.minutesValue(minutes.used, minutes.included)} spoken={texts.minutesSpoken(minutes.used, minutes.included)} done={minutes.used} total={minutes.included} />
       <ListRow title={texts.overageCapTitle} subtitle={texts.overageCapNote} trailing={{ kind: 'value', text: amountOf(overageCap) }} />
-      {spend.spent === null ? (
-        <ListRow title={texts.spendTitle} subtitle={texts.spendUnknown} />
-      ) : (
-        <Meter
-          title={texts.spendTitle}
-          value={texts.spendValue(spend.spent, spend.hard_cap)}
-          spoken={texts.spendSpoken(spend.spent, spend.hard_cap)}
-          done={spend.spent}
-          total={spend.hard_cap}
-          note={texts.spendCaps(spend.soft_cap, spend.hard_cap)}
-        />
-      )}
       {payment === null ? null : (
         <ListRow
           title={texts.paymentTitle}
@@ -77,13 +65,13 @@ export function AccountOverviewCard({ overview }: Props) {
   );
 }
 
-type MeterProps = { title: string; value: string; spoken: string; done: number; total: number; note?: string };
+type MeterProps = { title: string; value: string; spoken: string; done: number; total: number };
 
 /**
- * Údaj s proužkem (minuty, útrata): název a hodnota na řádku, pod nimi proužek a případně věta.
+ * Údaj s proužkem (minuty): název a hodnota na řádku, pod nimi proužek.
  * Čtečka přečte název s hodnotou jako celek a proužek zvlášť s procenty.
  */
-function Meter({ title, value, spoken, done, total, note }: MeterProps) {
+function Meter({ title, value, spoken, done, total }: MeterProps) {
   return (
     <View style={styles.block}>
       <View accessible accessibilityLabel={`${title}, ${spoken}`} style={styles.heading}>
@@ -91,7 +79,6 @@ function Meter({ title, value, spoken, done, total, note }: MeterProps) {
         <Text style={styles.value}>{value}</Text>
       </View>
       <Progress kind="line" done={done} total={total} label={title} />
-      {note === undefined ? null : <Text style={styles.note}>{note}</Text>}
     </View>
   );
 }

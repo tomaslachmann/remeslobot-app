@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Kinds\StepRef;
 
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\RoomCustomer;
@@ -65,6 +66,28 @@ final readonly class StepFacts
         }
 
         return $facts;
+    }
+
+    /**
+     * Krok `$fact` ({@see ofSteps()}) s částkou k vyslovení ({@see SpokenAmount}) místo haléřů. Peníze nese jen krok
+     * nákladu (`total` v haléřích s `currency`, `CostStep`); výsledek nástroje mu říká stejně. Holé haléře model
+     * čte jako koruny (#2059). Pro výčet kroků tahu ve výtce vrácené odpovědi (#1717).
+     *
+     * TODO(#1717): historie kroky dál dostává v haléřích (od #1546); převést i ji je změna mimo tento PR.
+     *
+     * @param  array<string, mixed>  $fact
+     * @return array<string, mixed>
+     */
+    public static function spoken(array $fact): array
+    {
+        $total = $fact['total'] ?? null;
+        $currency = $fact['currency'] ?? null;
+        if (! is_int($total)) {
+            return $fact;
+        }
+        unset($fact['currency']);
+
+        return [...$fact, 'total' => SpokenAmount::inCurrency($total, is_string($currency) ? $currency : null)];
     }
 
     /**

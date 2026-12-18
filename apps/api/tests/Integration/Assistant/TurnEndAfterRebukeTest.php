@@ -13,7 +13,9 @@ use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
+use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Steps\StepChange;
 use Tests\Support\Appointments;
@@ -38,9 +40,10 @@ use Tests\TestCase;
  * | kontrola odmítne oba pokusy s otázkou (i s chybnou otázkou) | náhradní věta bez přemýšlení a bez tlačítek | náhradní věta bez přemýšlení | bez `ask_for_decision` (ani chybné), výpis dlužníků ano |
  * | druhý pokus po výtce projde | otázka s tlačítky, bez přemýšlení | text s otázkou a tlačítka, bez přemýšlení | bez `ask_for_decision` |
  *
- * Vrácená odpověď (nález B2 živého ověření 18. 12.): výtka nese, že se vrací jen jmenované tvrzení a zbytek odpovědi
- * platí (`ReturnedAnswer::KEEP`), a tah se zápisem k ní dostane kroky tahu z deníku, které má nová odpověď potvrdit.
- * Blok tahu s vrácenou odpovědí přemýšlení nedostane.
+ * Vrácená odpověď (nález B2 živého ověření 18. 12.): nález kontroly vrací jen jmenované částky, takže výtka nese, že
+ * se vrací jen jmenované a co Bára v tahu udělala, má říct znovu (`ReturnedAnswer::NAMED_ONLY`); tah se zápisem k ní
+ * dostane kroky tohoto tahu z deníku (dřívější tahy ne), peníze ve tvaru k vyslovení. Výtka, která vrací celou odpověď
+ * (useknutá), jde beze změny i v tahu se zápisem. Blok tahu s vrácenou odpovědí přemýšlení nedostane.
  */
 
 uses(CleanDatabase::class);
@@ -163,8 +166,8 @@ it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese 
         ReplyTurns::checkPasses(),
     ]);
 
-    // Tah bez zápisu: výtka nese, co platí dál, kroky deníku ne.
-    expect(turnEndRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE.' '.ReturnedAnswer::KEEP)
+    // Tah bez zápisu: výtka nese, co zůstává, kroky deníku ne.
+    expect(turnEndRebuke($model, 2))->toEndWith(QuestionInAnswer::IN_REBUKE.' '.ReturnedAnswer::NAMED_ONLY)
         ->and(turnEndLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']])
         ->and(turnEndLast($scene)['thinking'])->toBeNull();
 
@@ -178,7 +181,7 @@ it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese 
         ->and(turnEndMemory($system))->not->toContain('] '.AskForDecisionTool::NAME.' ');
 });
 
-it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co platí dál, a nese krok tahu z deníku', function () {
+it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co zůstává, a nese krok tahu z deníku', function () {
     $scene = turnEndScene($this);
     $model = TradesmanTurns::ask($scene, 'Jsem pryč od středy do pátku. Kolik mi dluží Adam?', [
         Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
@@ -192,10 +195,51 @@ it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co pl
     $steps = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 
     expect($model->remaining())->toBe(0)
-        ->and($said)->toContain('15 100 Kč')->toEndWith(ReturnedAnswer::KEEP)
+        ->and($said)->toContain('15 100 Kč')->toEndWith(ReturnedAnswer::NAMED_ONLY)
         ->and($steps)->toHaveCount(1)
         ->and($steps[0])->toMatchArray(['kind' => 'did', 'change' => StepChange::AbsenceRecorded->value])->toHaveKey('period')
         ->and(turnEndLast($scene)['text'])->toBe('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti pořád dluží.');
+});
+
+it('výčet nese jen kroky tohoto tahu a částku nákladu ve tvaru k vyslovení, ne v haléřích', function () {
+    $scene = turnEndScene($this);
+    $earlier = TradesmanTurns::ask($scene, 'Jsem pryč od 10. do 11. září.', [
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-09-10', 'return_date' => '2026-09-12'], id: 'call_earlier'),
+        Reply::withText('Zapsala jsem, že jsi pryč od 10. do 11. září.'),
+        ReplyTurns::checkPasses(),
+    ]);
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-09-01 10:06');
+    $model = TradesmanTurns::ask($scene, 'Zapiš náklad 1 250 Kč za cestu. Kolik mi dluží Adam?', [
+        Reply::withToolCall(RecordCostTool::NAME, ['job_id' => null, 'overhead' => true, 'total' => 1250, 'currency' => 'CZK', 'description' => 'cesta', 'purchased_on' => '2026-09-01'], id: 'call_cost'),
+        Reply::withText('Zapsala jsem náklad 1 250 Kč za cestu. Adam ti dluží 15 100 Kč.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        Reply::withText('Zapsala jsem náklad 1 250 Kč za cestu. Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+    [, $json] = explode(' '.sprintf(ReturnedAnswer::DONE, ''), turnEndRebuke($model, 2));
+    $steps = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($earlier->remaining())->toBe(0)
+        ->and($model->remaining())->toBe(0)
+        ->and($steps)->toHaveCount(1)
+        ->and($steps[0])->toMatchArray(['kind' => 'did', 'change' => StepChange::CostRecorded->value, 'total' => '1 250 Kč'])
+        ->not->toHaveKey('currency')
+        ->and($json)->not->toContain(StepChange::AbsenceRecorded->value);
+});
+
+it('useknutá odpověď v tahu se zápisem jde zpět s výtkou beze změny: vrací celou odpověď, nic se nepřidá', function () {
+    $scene = turnEndScene($this);
+    $model = TradesmanTurns::ask($scene, 'Jsem pryč od středy do pátku.', [
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
+        new Reply([new Text('Zapsala jsem, že jsi pryč od')], StopReason::MaxTokens),
+        Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(turnEndRebuke($model, 2))->toBe(UnfinishedReply::CUT_REBUKE)
+        ->and(turnEndLast($scene)['text'])->toBe('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září.');
 });
 
 it('tah, který vrátil odpověď a skončil jen blokem, nepřiloží přemýšlení ani k bloku', function () {

@@ -8,7 +8,6 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
@@ -79,7 +78,7 @@ it('model po nástrojích vrátí prázdnou odpověď: jádro ji vrátí modelu 
     $model = TradesmanTurns::ask($scene, 'Kdy mám volno?', [unfinishedFailingCall(), Reply::withText(''), Reply::withText('Kalendář se mi teď nepovedlo přečíst.')]);
 
     expect($model->remaining())->toBe(0)
-        ->and(unfinishedLastSaid($model, 2))->toEqual(Message::user(UnfinishedReply::EMPTY_REBUKE.' '.ReturnedAnswer::KEEP))
+        ->and(unfinishedLastSaid($model, 2))->toEqual(Message::user(UnfinishedReply::EMPTY_REBUKE))
         ->and(unfinishedAnswers($scene))->toBe(['Kalendář se mi teď nepovedlo přečíst.'])
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
@@ -120,7 +119,7 @@ it('odpověď useknutá limitem délky neodejde jako hotová: model ji dostane z
     $model = TradesmanTurns::ask($scene, 'Co mám zítra?', [unfinishedCut('Zítra máš ráno Nováka a pak'), Reply::withText('Zítra máš ráno Nováka a odpoledne volno.')]);
 
     expect($model->remaining())->toBe(0)
-        ->and(unfinishedLastSaid($model, 1))->toEqual(Message::user(UnfinishedReply::CUT_REBUKE.' '.ReturnedAnswer::KEEP))
+        ->and(unfinishedLastSaid($model, 1))->toEqual(Message::user(UnfinishedReply::CUT_REBUKE))
         ->and(unfinishedAnswers($scene))->toBe(['Zítra máš ráno Nováka a odpoledne volno.'])
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
@@ -144,7 +143,7 @@ it('limit délky uprostřed volání nástroje: nástroj se neprovede a „zapí
     ]);
 
     expect($model->remaining())->toBe(0)
-        ->and(unfinishedLastSaid($model, 1))->toEqual(Message::user(UnfinishedReply::CUT_REBUKE.' '.ReturnedAnswer::KEEP))
+        ->and(unfinishedLastSaid($model, 1))->toEqual(Message::user(UnfinishedReply::CUT_REBUKE))
         ->and(UnfinishedReply::CUT_REBUKE)->toContain('to volání se neprovedlo')
         ->and(unfinishedAnswers($scene))->toBe(['Zítra máš volno od deseti.'])
         ->and(Turns::steps($scene->company))->toBe(['model_reply', 'model_reply', 'gate_decision:execute', 'tool_result', 'model_reply']);

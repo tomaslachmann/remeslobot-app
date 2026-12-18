@@ -23,6 +23,10 @@ use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
  * ({@see TotalsCheck}). Tlačítka nedostane odpověď, kterou kontrola nahradila jinou větou (patřila k původní
  * otázce), ani tah, který jednal kartou: ťuknuté „Ano“ vedle čekající karty by Bára mohla vzít jako odpověď
  * na ni (review #1869 S3).
+ *
+ * Záznam nese jen to, co doopravdy odešlo (#1717): přemýšlení z posledního pokusu ({@see TurnThinking}), a když
+ * kontrola odpověď nahradila větou, žádné. Nezkontrolované úvahy z odmítnutých pokusů by jinak řemeslník viděl
+ * po rozbalení a Bára je v dalším tahu dostala v historii jako svoje řečené.
  */
 final class AnswerBody
 {
@@ -72,9 +76,10 @@ final class AnswerBody
     public function of(TurnEnd $end, string $composed, string $sent): array
     {
         $turn = $end->turn;
-        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
+        $replaced = $sent !== $composed;
+        $thinking = $replaced || $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $options = $this->question($turn)['options'] ?? [];
-        $replies = $options === [] || $sent !== $composed || $this->journal->steps($turn)->proposalActedOn() !== null ? null : $options;
+        $replies = $options === [] || $replaced || $this->journal->steps($turn)->proposalActedOn() !== null ? null : $options;
 
         return ['text' => $sent]
             + ($thinking === null ? [] : [EntryThinking::FIELD => $thinking->body()])

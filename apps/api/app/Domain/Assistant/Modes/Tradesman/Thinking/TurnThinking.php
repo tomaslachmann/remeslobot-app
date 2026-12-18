@@ -14,7 +14,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
 /**
- * Co si parťák v tahu promýšlel (#705): text, který napsal před voláním nástrojů, a jak dlouho to
+ * Co si parťák v tahu promýšlel (#705): text, který napsal před voláním nástrojů v posledním pokusu (#1717), a jak dlouho to
  * trvalo, od začátku tahu do začátku volání, které píše odpověď (nebo do konce posledního volání
  * modelu, které volá nástroj). Skládá se z deníku tahu, takže obnovený tah dostane totéž. O tom, co
  * je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu (ADR 0041). Záznam volání, který
@@ -31,8 +31,9 @@ final readonly class TurnThinking
     {
         $steps = $this->journal->steps($turn);
         // I poslední odpověď: tah, který došel na pojistku kol, končí voláním nástroje a její text je přemýšlení.
+        // Jen poslední pokus: odpověď vrácená k přepsání neodešla, a co si Bára promýšlela před ní, k odeslané nepatří (#1717).
         // TODO(#214): `finish()` s textem u tahu ukončeného nástrojem by dal stejný text do odpovědi i do přemýšlení.
-        $ids = $steps->replyCallIds();
+        $ids = $steps->lastAttemptReplyCallIds();
         $calls = $ids === [] ? [] : CompanyContext::run($turn->companyId, fn () => ModelCalls::readable(...$ids));
         $texts = array_filter(array_map($this->text(...), $calls), fn (string $text) => $text !== '');
 

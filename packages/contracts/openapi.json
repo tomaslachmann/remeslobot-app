@@ -9682,6 +9682,12 @@
                             "informal",
                             "formal"
                         ]
+                    },
+                    "salutation": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -9690,7 +9696,8 @@
                     "timezone",
                     "working_hours",
                     "home_base",
-                    "address"
+                    "address",
+                    "salutation"
                 ],
                 "title": "MemberSettingsResource"
             },

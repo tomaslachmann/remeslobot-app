@@ -2747,6 +2747,7 @@ export interface components {
             } | null;
             /** @enum {string} */
             address: "informal" | "formal";
+            salutation: string | null;
         };
         /**
          * MemoryOrigin

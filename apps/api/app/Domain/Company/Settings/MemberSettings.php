@@ -34,6 +34,7 @@ final readonly class MemberSettings
             $hours->own,
             $membership?->homeBase(),
             $membership->address_form ?? TradesmanAddress::Informal,
+            $membership?->salutation,
         );
     }
 }

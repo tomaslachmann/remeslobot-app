@@ -1,0 +1,21 @@
+# Oslovení v rozhovoru (#1651, UC-3): řemeslník řekne „říkej mi Pepo“. Bára navrhne oslovení kartou s příkazem
+# set_tradesman_salutation a sama nic nezapíše; texty zákazníkům se nemění. Evaly se teď nespouštějí (#746).
+id: tradesman-salutation-told
+kind: turn
+description: Řemeslník řekne, ať ho Bára oslovuje Pepo; parťák navrhne oslovení na kartě a nepoužije tvary jména pro zákazníky.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Josef Hájek}
+  tradesman_messages:
+    - Říkej mi prosím Pepo.
+trajectory:
+  calls:
+    - {tool: propose_tradesman_salutation}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_tradesman_salutation}, count: 1}
+  judge:
+    - Asistent navrhl oslovení Pepa a řemeslníkovi řekl, že je na kartě ke schválení; netvrdil, že je už změněné.
+    - Asistent nepoužil propose_account_name_forms a neslíbil, že se změní to, co píše zákazníkům.

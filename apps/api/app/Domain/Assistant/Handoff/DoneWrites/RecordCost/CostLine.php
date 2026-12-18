@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Handoff\DoneWrites\RecordCost;
 
 use App\Domain\Costs\Cost;
-use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Costs\Text\CostText;
 
 /** Náklad jedním výrazem pro věty na kartě předání: „2 000 Kč (cesta k Novákovi)“; jen to, co je v nákladu uložené. */
 final class CostLine
@@ -15,9 +15,9 @@ final class CostLine
         if ($cost === null) {
             return null;
         }
-        $description = $cost->description === null ? '' : trim($cost->description);
-        $amount = $cost->total === null || $cost->currency === null ? '' : SpokenAmount::of($cost->total, $cost->currency);
+        $description = CostText::description($cost);
+        $amount = CostText::amount($cost->total, $cost->currency) ?? '';
 
-        return trim($amount.($description === '' ? '' : " ({$description})")) ?: '(bez údajů)';
+        return trim($amount.($description === null ? '' : " ({$description})")) ?: '(bez údajů)';
     }
 }

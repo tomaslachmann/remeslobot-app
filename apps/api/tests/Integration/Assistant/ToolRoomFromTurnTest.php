@@ -132,6 +132,8 @@ const TOOL_ARGUMENTS = [
     'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
+    // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
@@ -168,6 +170,8 @@ const TOOL_ARGUMENTS = [
     'propose_trade_and_region' => ['region', 'trade'],
     // Jen režim řemeslníka (#1646): tykání, nebo vykání; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_tradesman_address' => ['address'],
+    // Jen režim řemeslníka (#1651): oslovení v rozhovoru; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_tradesman_salutation' => ['salutation'],
     // Jen režim řemeslníka (#1644): dny a časy pracovní doby; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_working_hours' => ['days', 'days.day', 'days.ranges', 'days.ranges.from', 'days.ranges.to', 'scope'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.

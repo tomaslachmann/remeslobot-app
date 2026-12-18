@@ -16,6 +16,9 @@ final readonly class NameForms
     /** Víc se do textů nevejde; delší hodnota je chyba modelu, ne jméno. */
     public const int MAX_LENGTH = 120;
 
+    /** Oslovení v rozhovoru je přezdívka, ne jméno s tvary: kratší strop než u tvarů jména. */
+    public const int MAX_SALUTATION_LENGTH = 40;
+
     /** Iniciála je jedno písmeno, v češtině i dvojznak „Ch“. */
     private const int MAX_INITIAL_LETTERS = 2;
 
@@ -98,6 +101,12 @@ final readonly class NameForms
         }
 
         return $parsed;
+    }
+
+    /** Jde oslovení v rozhovoru uložit? Prázdné je platné: znamená zpátky jméno účtu (#1651). */
+    public static function salutationAllowed(string $value): bool
+    {
+        return $value === '' || (self::storable($value) && mb_strlen($value) <= self::MAX_SALUTATION_LENGTH);
     }
 
     /** Jde hodnotu od modelu uložit? Neprázdná, v mezích, bez řídicích znaků (NUL databáze odmítne). */

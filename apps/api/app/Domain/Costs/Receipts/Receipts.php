@@ -4,6 +4,7 @@ namespace App\Domain\Costs\Receipts;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Image;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Company\Company;
@@ -36,7 +37,7 @@ use LogicException;
  * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string, customer_name: ?string}>}
  * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
  * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool, cancelled?: bool}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool, cancelled?: bool, invocation_id?: string}
  */
 final readonly class Receipts
 {
@@ -227,7 +228,7 @@ final readonly class Receipts
             return $this->exists($actor, $id, $jobId);
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $id)];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $id), ...self::invocation($result)];
     }
 
     /**
@@ -244,6 +245,12 @@ final readonly class Receipts
         $cost = $this->cost($actor, $costId);
 
         return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $cost, ...($jobId === null || $jobId === $cost['job_id'] ? [] : ['job_kept' => true])];
+    }
+
+    /** @return array{invocation_id?: string} záznam příkazu, který volání provedlo, pro krok v deníku (#1546) */
+    public static function invocation(Result $result): array
+    {
+        return $result->invocationId === null ? [] : ['invocation_id' => $result->invocationId];
     }
 
     /**

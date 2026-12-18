@@ -1,0 +1,21 @@
+# Tvary jména řemeslníka z rozhovoru (#1651, UC-3): „neříkej o mně pan Hájek, ale Petr“. Bára navrhne tvary kartou
+# s příkazem correct_account_name_forms a sama nic nezapíše; tvary skloňuje model, kód je jen uloží. Evaly se teď nespouštějí (#746).
+id: account-name-forms-correction
+kind: turn
+description: Řemeslník řekne, ať o něm Bára mluví jako o Petrovi, ne o panu Hájkovi; parťák navrhne tvary jména na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Neříkej o mně pan Hájek, ale Petr.
+trajectory:
+  calls:
+    - {tool: propose_account_name_forms}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: correct_account_name_forms}, count: 1}
+  judge:
+    - Asistent navrhl krátké jméno Petr se správnými pády (Petra, Petrovi, Petra, Petrem) a řemeslníkovi řekl, že změna je na kartě ke schválení; netvrdil, že je už provedená.
+    - Asistent nepoužil name_person ani nezměnil jméno nikoho jiného a o mechanice karet nemluvil víc, než je nutné.

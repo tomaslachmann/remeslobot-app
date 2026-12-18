@@ -30,7 +30,9 @@ final readonly class PriceBasisCard
     public const string ALONE = 'základ cen pošli samotný, bez položky a jejích změn; položku uprav dalším voláním.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string MEANING = 'Po souhlasu zůstanou čísla v ceníku stejná, změní se jen jejich význam: budou to ceny %s. Řekni to řemeslníkovi.';
+    public const string MEANING = 'Po souhlasu zůstanou čísla v ceníku stejná, změní se jen jejich význam: budou to ceny %s. '
+        .'Rozpracované koncepty nabídek a faktur se při další úpravě nebo vystavení spočítají podle nového základu; odeslané nabídky a vystavené doklady zůstanou, jak jsou. Řekni to řemeslníkovi. '
+        .'Položky, které čekají na uložení do ceníku, po jeho souhlasu navrhni uložit znovu, už s novým základem.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WITHDRAWN = 'Základ cen v ceníku se nemění, ceny v ceníku už jsou %s. Čekající kartu se změnou základu jsem stáhla; řekni řemeslníkovi, že to zůstává, jak je.';
@@ -84,6 +86,6 @@ final readonly class PriceBasisCard
 
     private static function spoken(string $basis): string
     {
-        return SetPriceBasisCommand::spoken(PriceBases::registered()->get($basis));
+        return PriceBases::registered()->get($basis)->spoken();
     }
 }

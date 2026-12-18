@@ -86,7 +86,7 @@ final readonly class EditPriceListItemTool implements TurnTool
         .'U potvrzené položky začne změna platit až po jeho souhlasu s kartou „Změnit v ceníku?“. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Novou cenu potvrzené položky ve stejné jednotce pošli samotnou; název nebo sazbu k ní pošli, až řemeslník schválí cenu. Se změnou jednotky pošli i cenu v nové jednotce. '
         .'Ceny patří do ceníku, ne do paměti: cenu si přes remember nezapisuj. '
-        .'Když known_so_far.price_list_vat_mismatch není nula, některým potvrzeným položkám nesedí sazba DPH k plátcovství firmy a zákazník jejich cenu neuslyší: nabídni řemeslníkovi, že sazbu opravíš. '
+        .'Když known_so_far.price_list_vat_mismatch není nula, některým potvrzeným položkám nesedí sazba DPH k plátcovství firmy a zákazník jejich cenu neuslyší: nabídni řemeslníkovi, že sazbu opravíš. Když se firma stala plátcem, zeptej se ho i na to, jestli ceny v ceníku myslí s DPH, nebo bez DPH. '
         .'Když ti plátce DPH řekne, že ceny v ceníku myslí s DPH (nebo bez DPH), pošli jen price_basis a všechno ostatní null: platí pro celý ceník a začne platit až po jeho souhlasu s kartou.';
 
     public function __construct(

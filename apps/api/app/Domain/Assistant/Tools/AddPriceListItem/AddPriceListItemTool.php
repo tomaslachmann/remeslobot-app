@@ -27,7 +27,6 @@ use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
-use App\Domain\Proposals\Commands\SetPriceBasis\SetPriceBasisCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Units\Money\MoneyInput;
@@ -151,7 +150,7 @@ final readonly class AddPriceListItemTool implements TurnTool
             return null;
         }
 
-        return sprintf(self::FIRST_ITEM, SetPriceBasisCommand::spoken(PriceBases::registered()->get($company->price_basis)));
+        return sprintf(self::FIRST_ITEM, PriceBases::registered()->get($company->price_basis)->spoken());
     }
 
     /** Karta „Uložit do ceníku?“ k zapsané nebo čekající položce, nebo proč nevznikla. Volá se ve firmě tahu. */

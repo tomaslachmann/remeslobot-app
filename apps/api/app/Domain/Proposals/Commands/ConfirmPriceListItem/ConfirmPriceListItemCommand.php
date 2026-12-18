@@ -17,6 +17,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
@@ -93,13 +94,17 @@ final readonly class ConfirmPriceListItemCommand implements ComposesText, Labels
      * Co se k ceně řekne o dani: „ bez DPH, DPH 21 %“ nebo „ včetně DPH 21 %“ podle základu ceny firmy, „, bez DPH“
      * bez sazby; `null`, když sazba ke dnešku neplatí nebo firma nemá známý základ ceny. Totéž říká karta úpravy
      * potvrzené položky (`edit_confirmed_price_list_item`, #525).
+     *
+     * Základ čte se zámkem řádku firmy: při vzniku karty (kontrola textu proti vstupu, `ComposedText`) se tak karta
+     * složená souběžně se změnou základu porovná až s novým základem a se starou větou nevznikne, nebo vznikne dřív
+     * a změna základu ji stáhne (`SetPriceBasisCommand`, review #2113 L2).
      */
     public static function spokenVat(mixed $vatCode): ?string
     {
         if ($vatCode === null) {
             return ', bez DPH';
         }
-        $company = Company::current();
+        $company = Company::query()->lockForUpdate()->findOrFail(CompanyContext::active());
         $basisName = $company->getAttribute('price_basis');
         $basis = is_string($basisName) ? PriceBases::registered()->find($basisName) : null;
         if (! is_string($vatCode) || $basis === null) {

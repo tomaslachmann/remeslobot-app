@@ -37,4 +37,9 @@ final class GrossBasis implements PriceBasis
     {
         return false;
     }
+
+    public function spoken(): string
+    {
+        return 's DPH';
+    }
 }

@@ -10,18 +10,20 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Actions\SetPriceBasis;
 use App\Domain\Company\Company;
 use App\Domain\Documents\PriceBases\PriceBases;
-use App\Domain\Documents\PriceBases\PriceBasis;
+use App\Domain\PriceList\PriceListItem;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Withdrawals\PriceBasis\PriceBasisWithdrawal;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 
 /**
  * Karta „Brát ceny v ceníku jako ceny s DPH?“ (#526, story #524 UC-9): základ ceny firmy změní souhlas s Face ID
@@ -37,6 +39,10 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
     /** Příkazy karet, jejichž text říká cenu podle základu ({@see ConfirmPriceListItemCommand::spokenVat()}). */
     private const array SPOKEN_WITH_BASIS = [ConfirmPriceListItemCommand::NAME, EditConfirmedPriceListItemCommand::NAME];
 
+    private const string ADDS_VAT = 'Čísla zůstanou stejná a DPH se k nim připočítá.';
+
+    private const string INCLUDES_VAT = 'Čísla zůstanou stejná, DPH se k nim už nepřipočítá.';
+
     public function __construct(private Actions $actions) {}
 
     public function name(): string
@@ -49,19 +55,17 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
         return 'základ cen v ceníku';
     }
 
-    /** „Brát ceny v ceníku jako ceny s DPH? Čísla v ceníku zůstanou stejná.“, u základu bez DPH „… jako ceny bez DPH? …“. */
+    /**
+     * „Brát ceny v ceníku jako ceny s DPH? Čísla zůstanou stejná, DPH se k nim už nepřipočítá.“, u základu bez DPH
+     * „Brát ceny v ceníku jako ceny bez DPH? Čísla zůstanou stejná a DPH se k nim připočítá.“ (rozhodnutí orchestrátora
+     * v review #2113, schvaluje zakladatel).
+     */
     public function text(array $input): ?string
     {
         $name = $input['price_basis'] ?? null;
         $basis = is_string($name) ? PriceBases::registered()->find($name) : null;
 
-        return $basis === null ? null : sprintf('Brát ceny v ceníku jako ceny %s? Čísla v ceníku zůstanou stejná.', self::spoken($basis));
-    }
-
-    /** Jak se o cenách se základem `$basis` mluví: „bez DPH“, nebo „s DPH“. Totéž říkají Báře nástroje ceníku. */
-    public static function spoken(PriceBasis $basis): string
-    {
-        return $basis->excludesVat() ? 'bez DPH' : 's DPH';
+        return $basis === null ? null : sprintf('Brát ceny v ceníku jako ceny %s? %s', $basis->spoken(), $basis->excludesVat() ? self::ADDS_VAT : self::INCLUDES_VAT);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -93,7 +97,7 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
     {
         $result = $this->actions->run($actor, SetPriceBasis::fromApproved($command), $command->idempotencyKey, $command->signature);
         if ($result->ok()) {
-            self::withdrawSpokenWithOldBasis($command);
+            $this->withdrawSpokenWithOldBasis($command);
         }
 
         return $result;
@@ -101,14 +105,23 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
 
     /**
      * Stáhne čekající karty ceníku, které cenu říkají podle starého základu („… bez DPH, DPH 21 %?“): s novým základem
-     * by řemeslník podepsal větu, která už neplatí. Karta, kterou mezitím vyřídil, zůstane, jak je.
+     * by řemeslník podepsal větu, která už neplatí. Stahuje za toho, kdo základ schválil, s důvodem
+     * ({@see PriceBasisWithdrawal}): Bára to uvidí v jeho rozhovoru a kartu založí znovu s novým základem (review #2113
+     * S1). Karta, kterou mezitím vyřídil, zůstane, jak je; souběh s kartou, která vzniká právě teď, hlídá zámek firmy ve
+     * {@see ConfirmPriceListItemCommand::spokenVat()}.
      */
-    private static function withdrawSpokenWithOldBasis(ApprovedCommand $command): void
+    private function withdrawSpokenWithOldBasis(ApprovedCommand $command): void
     {
-        $stale = CompanyContext::run($command->companyId, fn (): array => Proposal::query()->where('type', ApprovalType::NAME)
-            ->where('status', ProposalStatus::Pending)->whereIn('payload->command->type', self::SPOKEN_WITH_BASIS)->get()->map(fn (Proposal $card): string => $card->id)->all());
-        foreach ($stale as $id) {
-            app(Proposals::class)->withdraw(Actor::assistant($command->companyId), $id, "{$command->idempotencyKey}:stale:{$id}");
-        }
+        CompanyContext::run($command->companyId, function () use ($command): void {
+            $prices = PriceBases::registered()->get(Company::current()->price_basis)->spoken();
+            $stale = Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+                ->whereIn('payload->command->type', self::SPOKEN_WITH_BASIS)->orderBy('created_at')->get();
+            foreach ($stale as $card) {
+                $item = data_get($card->payload, 'command.input.item_id');
+                $name = is_string($item) && Str::isUuid($item) ? PriceListItem::query()->whereKey($item)->value('name') : null;
+                $reason = PriceBasisWithdrawal::of(is_string($name) ? $name : null, $prices);
+                $this->actions->run(Actor::assistantFor($command->companyId, $command->approvedBy), new WithdrawProposal($card->id, withdrawal: $reason), "{$command->idempotencyKey}:stale:{$card->id}");
+            }
+        });
     }
 }

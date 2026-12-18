@@ -5,12 +5,17 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Actions\SetPriceBasis;
+use App\Domain\Documents\Document;
+use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\SetPriceBasis\SetPriceBasisCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\Issuing;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /*
@@ -26,6 +31,8 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | zastaralá verze firmy | konflikt |
  * | člen bez role vlastníka, zákazník | odmítnuto |
  * | karta | text „Brát ceny v ceníku jako ceny s DPH? …“; nevznikne u neplátce, beze změny ani se zastaralou verzí |
+ * | karta „Uložit do ceníku“ se starou větou založená až po změně základu | nevznikne (věta nesedí se vstupem, review #2113 L2) |
+ * | koncept faktury s náhledem, pak změna základu | starý souhlas s vystavením neprojde, koncept zůstane (otisk náhledu) |
  */
 
 beforeEach(function () {
@@ -120,8 +127,8 @@ describe('karta', function () {
     });
 
     it('říká, jak se budou ceny brát, s podpisem', function () {
-        expect($this->command->text(($this->input)('gross', 1)))->toBe('Brát ceny v ceníku jako ceny s DPH? Čísla v ceníku zůstanou stejná.')
-            ->and($this->command->text(($this->input)('net', 1)))->toBe('Brát ceny v ceníku jako ceny bez DPH? Čísla v ceníku zůstanou stejná.')
+        expect($this->command->text(($this->input)('gross', 1)))->toBe('Brát ceny v ceníku jako ceny s DPH? Čísla zůstanou stejná, DPH se k nim už nepřipočítá.')
+            ->and($this->command->text(($this->input)('net', 1)))->toBe('Brát ceny v ceníku jako ceny bez DPH? Čísla zůstanou stejná a DPH se k nim připočítá.')
             ->and($this->command->text(['price_basis' => 'brutto']))->toBeNull()
             ->and($this->command->requiresSignature())->toBeTrue()
             ->and(($this->check)(($this->input)('gross')))->toBeNull();
@@ -138,4 +145,45 @@ describe('karta', function () {
         'pole navíc' => [fn (): array => [...($this->input)('gross'), 'item_id' => 'x'], true, 'invalid_payload'],
         'základ není text' => [fn (): array => ['price_basis' => 1, 'expected_version' => ($this->version)()], true, 'invalid_payload'],
     ]);
+});
+
+describe('po změně základu', function () {
+    beforeEach(function () {
+        // Potvrzená nebo nepotvrzená položka plátce se sazbou; vrátí její ID.
+        $this->item = function (mixed $company, string $name, bool $confirmed = false): string {
+            $id = CompanyActions::string(PriceList::add($company, $name, vatCode: 'standard')->data['item_id'] ?? null, 'Položka nevznikla.');
+            if ($confirmed) {
+                PriceList::confirm($company, $id);
+            }
+
+            return $id;
+        };
+    });
+
+    it('karta „Uložit do ceníku“ se starou větou po změně základu nevznikne, s novou ano', function () {
+        $input = PriceList::confirmCommand(($this->item)($this->company, 'Lišty'))['input'];
+        $old = CompanyContext::run($this->company->id, fn (): ?string => app(ConfirmPriceListItemCommand::class)->text($input));
+
+        ($this->set)('gross');
+        $stale = Proposals::raise($this->company, 'approval', ['text' => (string) $old, 'command' => ['type' => ConfirmPriceListItemCommand::NAME, 'input' => $input]], Proposals::room($this->company), requiresSignature: true);
+        $fresh = Proposals::raise($this->company, 'approval', ['command' => ['type' => ConfirmPriceListItemCommand::NAME, 'input' => $input]], Proposals::room($this->company), requiresSignature: true);
+
+        expect($old)->toBe('Uložit do ceníku „Lišty“ za 350 Kč/m² bez DPH, DPH 21 %?')
+            ->and($stale->outcome)->toBe(Outcome::Rejected)
+            ->and($fresh->ok())->toBeTrue()
+            ->and(Proposals::load($this->company, Proposals::id($fresh))->payload['text'])->toBe('Uložit do ceníku „Lišty“ za 350 Kč/m² včetně DPH 21 %?');
+    });
+
+    it('koncept faktury: starý souhlas s vystavením po změně základu neprojde a koncept zůstane', function () {
+        $vinyl = ($this->item)($this->company, 'Pokládka vinylu', confirmed: true);
+        $draft = Issuing::draft($this->company, [Issuing::listedRow($vinyl, vatCode: 'standard')]);
+        $seen = Issuing::preview($this->company, $draft);
+
+        ($this->set)('gross');
+        $result = Issuing::run($this->company, Issuing::input($this->company, $draft, $seen->totals->payable, $seen->digest()));
+
+        expect($result->outcome)->toBe(Outcome::Rejected)
+            ->and(DocumentDrafts::load($this->company, $draft)->state)->toBe(Document::DRAFT)
+            ->and(Issuing::preview($this->company, $draft)->totals->payable)->toBeLessThan($seen->totals->payable);
+    });
 });

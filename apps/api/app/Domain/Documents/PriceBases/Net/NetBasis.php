@@ -30,4 +30,9 @@ final class NetBasis implements PriceBasis
     {
         return true;
     }
+
+    public function spoken(): string
+    {
+        return 'bez DPH';
+    }
 }

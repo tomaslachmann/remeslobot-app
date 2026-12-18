@@ -38,4 +38,7 @@ interface PriceBasis extends Named
 
     /** Je DPH nad cenou položky, takže ji člověku musí cena říct „bez DPH“? */
     public function excludesVat(): bool;
+
+    /** Jak se o cenách s tímto základem mluví: „bez DPH“, nebo „s DPH“ (#526, review #2113 L1). */
+    public function spoken(): string;
 }

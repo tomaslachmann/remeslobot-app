@@ -47,7 +47,7 @@ use Tests\Support\Quotes;
  * | úprava položek na kartě | v jeho rozhovoru výsledek staré karty před odkazem na novou (v pořadí, jak se to stalo) |
  * | schválení nové karty, další tah | vstup tahu: výsledek nové karty s `replaces` (stará karta, její znění, `card_edit`, `by: tradesman`); historie: stará karta s `edited_on_card.by` |
  * | Bára bez důvodu stáhne vlastní kartu z jeho rozhovoru | žádný záznam při stažení ani po vyřízení, jako dřív (review #2125 r2) |
- * | kontrola odpovědi v tom tahu | znění staré karty dostane zvlášť (`replaced_cards`), ne ve slovech řemeslníka (`tradesman_said`), a pokyn říká, že je to, co platilo dřív (review #2125 S1) |
+ * | kontrola odpovědi v tom tahu | znění staré karty dostane mezi kartami (`cards`, s `replaced_by`), ne ve slovech řemeslníka (`tradesman_said`), a pokyn říká, že je to, co platilo dřív (review #2125 S1); další tahy hlídá `SeenCardsCheckTest` |
  */
 
 uses(CleanDatabase::class);
@@ -134,11 +134,15 @@ it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontr
     // Kontrola má starou částku jen jako znění nahrazené karty: opírá „dřív bylo 7 000 Kč“, ne „7 000 Kč platí teď“.
     $subject = replacementFactCheckSubject($checks[0]);
     expect($subject['text'])->toBe($answer)
-        ->and($subject['replaced_cards'] ?? null)->toBe([$replaces])
+        ->and(array_map(fn (array $card) => array_diff_key($card, ['text' => true]), $subject['cards'] ?? []))->toBe([
+            ['card_id' => $old->id, 'state' => 'withdrawn', 'replaced_by' => $new->id],
+            ['card_id' => $new->id, 'state' => 'approved'],
+        ])
+        ->and($subject['cards'][0]['text'] ?? '')->toBe($replaces['text'] ?? null)
         ->and($subject['tradesman_said'][0]['outcome'] ?? [])->not->toHaveKey('replaces')
         ->and($subject['tradesman_said'][0]['outcome']['result'] ?? null)->toBe('approved')
         ->and(json_encode($subject['tradesman_said'], JSON_UNESCAPED_UNICODE))->not->toContain('7 000 Kč')
-        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $checks[0]->stablePrefix)))->toContain('Znění nahrazené karty v replaced_cards je to, co platilo dřív: částka z něj má oporu, když ji text uvádí jako dřívější („dřív bylo X“) a slova u ní sedí na to, čeho se ta nahrazená karta týká');
+        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $checks[0]->stablePrefix)))->toContain('Karta s replaced_by je znění, které platilo dřív, platí karta, která ji nahradila: částka z ní má oporu, když ji text uvádí jako dřívější („dřív bylo X“), ne když tvrdí, že X platí teď.');
 })->with([
     'stará částka vydávaná za platnou' => ['Nabídka na 7 000 Kč odešla.'],
     'srovnání dřív a teď' => ['Dřív to bylo 7 000 Kč, teď 7 600 Kč a odešla.'],

@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Outgoing\TradesmanAnswer;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Subjects\Conversation\ReplacedCards;
+use App\Domain\Assistant\Subjects\Conversation\SeenCards;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Support\Tenancy\CompanyContext;
 
@@ -16,40 +16,38 @@ use App\Support\Tenancy\CompanyContext;
  * Obal vstupu tohoto tahu nese i `in_reply_to` se zněním karty záměrně: když řemeslník právě odpověděl „Jo“ na kartu
  * s částkou, je její znění to, co schválil, a Bára ho smí říct (rozhodnutí orchestrátora 3. 12. 2026).
  *
- * Co nová karta nahradila (`outcome.replaces` u výsledku karty ve vstupu, {@see ReplacedCards}) jeho slova nejsou: je
- * to znění, které platilo dřív. Kontrola ho dostane zvlášť (`replaced_cards`, review #2125 S1), ať starou částku nebere
- * jako tu, kterou řemeslník řekl; bez nahrazené karty klíč chybí.
+ * Karty, o kterých tah ví (okno historie, vstupy, čekající karty a karty, které nahradily, {@see SeenCards}), jeho slova
+ * nejsou: kontrola je dostane zvlášť (`cards`, živé ověření 18. 12. 2026 B1), ve stejném rozsahu v každém tahu, ne jen
+ * v tahu s výsledkem karty. Co nová karta nahradila (`outcome.replaces` u výsledku karty ve vstupu) je v `cards` jako
+ * karta s `replaced_by`, proto z obalu vstupu vypadne (review #2125 S1). Bez karet klíč chybí.
  */
 final readonly class TradesmanWords
 {
-    public const string REPLACED = 'replaced_cards';
+    public const string CARDS = 'cards';
 
     public function __construct(private ConversationTurnSubject $conversation) {}
 
     /**
-     * @return array{tradesman_said: list<array<string, mixed>>, replaced_cards?: list<array<string, mixed>>, tradesman_earlier: list<array{text: string, at: string}>}
+     * @return array{tradesman_said: list<array<string, mixed>>, cards?: list<array<string, mixed>>, tradesman_earlier: list<array{text: string, at: string}>}
      */
     public function of(AssistantTurn $turn, TurnInputs $inputs): array
     {
         return CompanyContext::run($turn->companyId, function () use ($turn, $inputs): array {
             $said = [];
-            $replaced = [];
             foreach ($inputs->envelopes() as $envelope) {
                 $outcome = $envelope['outcome'] ?? null;
-                if (is_array($outcome) && is_array($outcome['replaces'] ?? null)) {
-                    /** @var array<string, mixed> $replaces data výsledku karty ({@see ReplacedCards}) */
-                    $replaces = $outcome['replaces'];
-                    $replaced[] = $replaces;
+                if (is_array($outcome) && array_key_exists('replaces', $outcome)) {
                     unset($outcome['replaces']);
                     $envelope = [...$envelope, 'outcome' => $outcome];
                 }
                 $said[] = $envelope;
             }
+            $seen = $this->conversation->seenInHistory($turn, $inputs);
 
             return [
                 'tradesman_said' => $said,
-                ...($replaced === [] ? [] : [self::REPLACED => $replaced]),
-                'tradesman_earlier' => $this->conversation->tradesmanHistory($turn, $inputs),
+                ...($seen['cards'] === [] ? [] : [self::CARDS => $seen['cards']]),
+                'tradesman_earlier' => $seen['tradesman_earlier'],
             ];
         });
     }

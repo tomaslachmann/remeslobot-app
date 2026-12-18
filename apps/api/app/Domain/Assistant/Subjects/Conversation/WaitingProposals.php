@@ -54,10 +54,9 @@ final readonly class WaitingProposals
      */
     public function of(string $userId, string $timezone): array
     {
-        [$waiting, $total, $notices, $noticeTotal] = UserContext::run($userId, fn (): array => [
-            $this->proposals->waiting(self::LIMIT),
+        [$waiting, $notices, $total, $noticeTotal] = UserContext::run($userId, fn (): array => [
+            ...$this->shown(),
             $this->proposals->open()->count(),
-            $this->proposals->waiting(self::NOTICES, listing: Listing::Information),
             $this->proposals->notices()->count(),
         ]);
         $unlisted = $total - count($waiting);
@@ -68,6 +67,27 @@ final readonly class WaitingProposals
             ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $notices)]),
             ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),
         ];
+    }
+
+    /**
+     * Karty, které tah dostane v `open_proposals` a `recent_notices` ({@see of()}), jako návrhy: podklad kontroly
+     * odpovědi o kartách, které Bára v tahu viděla ({@see SeenCards}, #1717).
+     *
+     * @return list<Proposal>
+     */
+    public function cards(string $userId): array
+    {
+        return UserContext::run($userId, fn (): array => array_map(fn (OpenProposal $open) => $open->proposal, array_merge(...$this->shown())));
+    }
+
+    /**
+     * Čekající karty a čerstvá oznámení, jak je tah ukáže, každé nejvýš do svého stropu.
+     *
+     * @return array{0: list<OpenProposal>, 1: list<OpenProposal>}
+     */
+    private function shown(): array
+    {
+        return [$this->proposals->waiting(self::LIMIT), $this->proposals->waiting(self::NOTICES, listing: Listing::Information)];
     }
 
     /** @return array<string, mixed> */

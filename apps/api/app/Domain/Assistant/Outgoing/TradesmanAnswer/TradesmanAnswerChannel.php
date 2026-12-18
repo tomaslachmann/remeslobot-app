@@ -29,7 +29,8 @@ use App\Support\Tenancy\CompanyContext;
  * větu bez částky.
  *
  * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve slovech řemeslníka z rozhovoru, který
- * tah dostal, nebo ve stálé paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Paměť nástrojů
+ * tah dostal, ve znění karet, o kterých tah ví (i nahrazených, jako dřívější znění; #1717), nebo ve stálé paměti Báry
+ * (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Paměť nástrojů
  * z dřívějších tahů ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
  * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), v tahu, který přečetl
  * záznam s penězi ({@see MeasuredReads}, #850: částku z faktury může zopakovat špatně), a v tahu, jehož rozhovor nesl
@@ -103,7 +104,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
 
     /**
      * Text odpovědi, dnešek, výsledky čtecích nástrojů tahu ({@see CheckFacts::results()}), co řemeslník napsal v tahu
-     * i dřív v rozhovoru ({@see TradesmanWords}, ze vstupů od režimu) a stálá paměť Báry, jak ji tah dostal
+     * i dřív v rozhovoru a karty, o kterých tah ví ({@see TradesmanWords}, ze vstupů od režimu), a stálá paměť Báry, jak ji tah dostal
      * (`standing_memory`, prázdná bez ní).
      */
     public function evidence(AssistantTurn $turn, Draft $draft): array

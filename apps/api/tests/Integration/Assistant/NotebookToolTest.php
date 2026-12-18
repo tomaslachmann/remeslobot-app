@@ -236,9 +236,10 @@ it('připomínka (#300): čas a opakování pošle model strukturovaně, záznam
     $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
 
     expect($error)->toBeFalse()
-        ->and($text)->toStartWith('Zapsáno.')->toContain('"remind_at":"'.$when->format('Y-m-d\TH:i:sP').'"')->toContain('"repeat":{"unit":"monthly","every":1,"day":'.$when->day.',"time":"08:00"}')
+        ->and($text)->toStartWith('Zapsáno.')->toContain('"remind_at":"'.$when->format('Y-m-d\TH:i:sP').'"')->toContain('"repeat":{')
         ->and(($this->entries)())->toBe([['Připomínky', 'záloha na DPH', 'open']])
         ->and($row->remind_at?->equalTo($when))->toBeTrue()
+        ->and($row->recurrence)->toEqual(['unit' => 'monthly', 'every' => 1, 'day' => $when->day, 'time' => '08:00'])
         ->and(($this->changes)())->toBe(['notebook_entry_added'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 });

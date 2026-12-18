@@ -110,8 +110,11 @@ final readonly class NotebookTool implements TurnTool
             'state' => ['type' => 'string', 'enum' => NotebookEntry::STATES, 'description' => 'open nový nebo vrácený, done hotový, cancelled zrušený.'],
         ];
 
+        // Připomínka je nepovinná: pole času a opakování model posílá, jen když ho řemeslník řekl.
+        $required = array_values(array_diff(array_keys($properties), ['remind_at', 'repeat', 'repeat_every', 'repeat_day']));
+
         // Nestriktní schéma jako `update_job_contact`: strict nástroje režimu řemeslník mají rozpočet nullable polí vyčerpaný.
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode(['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode(['type' => 'object', 'properties' => $properties, 'required' => $required], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public function riskType(): string

@@ -46,9 +46,9 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
             // Savepoint: vrácený záznam může narazit na týž už otevřený (index `notebook_entries_open_unique`).
             DB::transaction(fn () => DB::table('notebook_entries')->where('id', $entry->id)
                 ->update([
-                'state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1'),
-                ...($this->state === NotebookEntry::OPEN ? [] : ['remind_at' => null, 'recurrence' => null]),
-            ]));
+                    'state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1'),
+                    ...($this->state === NotebookEntry::OPEN ? [] : ['remind_at' => null, 'recurrence' => null]),
+                ]));
         } catch (UniqueConstraintViolationException) {
             throw new Rejection('already_open', 'Tahle věc už v seznamu otevřená je, vrátit ji nejde.');
         }

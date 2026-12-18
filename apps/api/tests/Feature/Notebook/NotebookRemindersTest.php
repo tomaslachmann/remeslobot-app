@@ -10,6 +10,7 @@ use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
@@ -133,7 +134,7 @@ it('odškrtnutý záznam před časem nic nepošle; databáze nepustí čas u z�
     $insert = fn () => CompanyContext::run($this->company->id, fn () => DB::table('notebook_entries')->where('id', $id)->update(['remind_at' => now()]));
 
     expect(($this->notices)())->toBe([])
-        ->and($insert)->toThrow(Illuminate\Database\QueryException::class);
+        ->and($insert)->toThrow(QueryException::class);
 });
 
 it('opakování ve firmě s pásmem drží čas dne přes změnu času a jarní den bez půlnoci', function () {

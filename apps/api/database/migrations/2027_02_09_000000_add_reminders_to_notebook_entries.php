@@ -2,6 +2,7 @@
 
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -16,7 +17,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('notebook_entries', function ($table) {
+        Schema::table('notebook_entries', function (Blueprint $table) {
             $table->timestampTz('remind_at')->nullable();
             $table->jsonb('recurrence')->nullable();
         });
@@ -47,6 +48,6 @@ return new class extends Migration
         DB::statement('drop function if exists notebook_reminders_due(timestamptz, integer)');
         DB::statement('drop index if exists notebook_entries_remind_at_index');
         DB::statement('alter table notebook_entries drop constraint if exists notebook_entries_recurrence_check, drop constraint if exists notebook_entries_remind_state_check');
-        Schema::table('notebook_entries', fn ($table) => $table->dropColumn(['remind_at', 'recurrence']));
+        Schema::table('notebook_entries', fn (Blueprint $table) => $table->dropColumn(['remind_at', 'recurrence']));
     }
 };

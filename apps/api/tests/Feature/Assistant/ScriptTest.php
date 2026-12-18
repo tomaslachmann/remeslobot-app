@@ -148,7 +148,7 @@ it('položka za 0 Kč: sazba ani rozpětí se neřeknou', function () {
         ->and($script->promptText())->not->toContain('0 Kč');
 });
 
-it('plátce DPH s cenami bez daně: sazba, rozpětí i jeho meze řeknou „bez DPH“, ostatní ne', function (bool $payer, string $basis, string $rate, string $estimate, string $note) {
+it('plátce DPH: sazba, rozpětí i jeho meze řeknou základ ceny („bez DPH“, „s DPH“), neplátce DPH nezmíní', function (bool $payer, string $basis, string $rate, string $estimate, string $note) {
     $company = Companies::create('Hájek podlahy');
     PriceList::run($company, new RunStatement('update companies set vat_payer = ?, price_basis = ? where id = ?', [$payer ? 'true' : 'false', $basis, $company->id]));
     // Položka se sazbou podle plátcovství (plátce bez sazby cenu zákazníkovi nedá, #525).
@@ -162,7 +162,7 @@ it('plátce DPH s cenami bez daně: sazba, rozpětí i jeho meze řeknou „bez 
         ->and($price?->estimateBounds('20'))->toBe(['from' => "7 000 Kč{$note}", 'to' => "9 000 Kč{$note}"]);
 })->with([
     'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', '7–9 tisíc bez DPH', ' bez DPH'],
-    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', '7–9 tisíc', ''],
+    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m² s DPH', '7–9 tisíc s DPH', ' s DPH'],
     'neplátce' => [false, 'net', 'od 350 Kč/m²', '7–9 tisíc', ''],
 ]);
 

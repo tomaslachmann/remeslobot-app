@@ -5,7 +5,7 @@ import type { DrawerStep } from '../useSteps';
 type SubjectName = keyof typeof stepLogTexts.subjects;
 
 /**
- * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou.
+ * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou, Zápisník blokem.
  * Nový název v `stepLogTexts.subjects` = nový záznam tady (typ to vynutí).
  */
 const icons: { readonly [Name in SubjectName]: IconName } = {
@@ -29,6 +29,10 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   notice: 'bell',
   contact_refused: 'warningTriangle',
   contact_allowed: 'chatText',
+  notebook_entry_added: 'notepadLine',
+  notebook_entry_done: 'notepadLine',
+  notebook_entry_reopened: 'notepadLine',
+  notebook_entry_cancelled: 'notepadLine',
 };
 
 /** Krok, o kterém aplikace neví, co byl (nový příkaz i druh návrhu): obecný název a ikona. */

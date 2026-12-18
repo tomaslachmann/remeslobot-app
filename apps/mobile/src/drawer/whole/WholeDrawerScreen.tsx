@@ -1,5 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import { accountTexts } from '@/account/accountTexts';
+import { Button } from '@/ui/controls/button/Button';
 import { DrawerTile } from '@/ui/drawer/drawerTile/DrawerTile';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
@@ -31,8 +33,9 @@ export function WholeDrawerScreen({ companyId }: { companyId: string }) {
     once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: name } }))();
 
   const question = useDrawerQuestion(companyId, null, (search) => once(() => router.push(drawerSearchHref(companyId, search.id)))());
+  const openAccount = once(() => router.navigate({ pathname: '/(app)/companies/[company]/account', params: { company: companyId } }));
 
-  return <WholeDrawerView state={state} question={question} onBack={once(() => router.back())} onOpenSection={openSection} />;
+  return <WholeDrawerView state={state} question={question} onBack={once(() => router.back())} onOpenSection={openSection} onOpenAccount={openAccount} />;
 }
 
 type ViewProps = {
@@ -42,6 +45,8 @@ type ViewProps = {
   onBack: () => void;
   /** Bez něj dlaždice není tlačítko, jen se čte. */
   onOpenSection?: (name: string) => void;
+  /** Odkaz „Účet a předplatné“ pod dlaždicemi (návrh 10b, #315); bez něj tam odkaz není. */
+  onOpenAccount?: () => void;
 };
 
 /**
@@ -52,10 +57,12 @@ type ViewProps = {
  * ho nemá, ukáže jen název. Dlaždice drží šířku třetiny řádku při jakémkoli počtu: neúplný
  * poslední řádek doplní prázdná místa.
  *
+ * Pod dlaždicemi je odkaz „Účet a předplatné“ (návrh 10b), i když se šuplík nenačetl: na účet
+ * a odhlášení se jde dostat vždycky.
+ *
  * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
- * TODO(#315): karta „Účet a předplatné“ pod dlaždicemi (návrh 10b); obrazovku účtu dodá #315.
  */
-export function WholeDrawerView({ state, question, onBack, onOpenSection }: ViewProps) {
+export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount }: ViewProps) {
   const { drawer } = state;
   const known = (drawer?.sections ?? []).flatMap(({ name, count }) => {
     const section = drawerSection(name);
@@ -80,6 +87,11 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection }: View
           ))}
         </View>
       ) : null}
+      {onOpenAccount ? (
+        <View style={styles.account}>
+          <Button label={accountTexts.entry} variant="link" onPress={onOpenAccount} />
+        </View>
+      ) : null}
     </DrawerPage>
   );
 }
@@ -89,4 +101,5 @@ const styles = StyleSheet.create({
   // Tři sloupce jako v návrhu: základ pod třetinou, ať se s mezerami vejdou právě tři, a růst je
   // dorovná na stejnou šířku. Při velkém písmu dlaždice roste do výšky.
   cell: { flexBasis: '30%', flexGrow: 1 },
+  account: { alignItems: 'center' },
 });

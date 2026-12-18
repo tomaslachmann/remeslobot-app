@@ -7,6 +7,7 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Membership;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
@@ -16,6 +17,7 @@ use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -106,9 +108,12 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $now = TurnClock::now();
         [$summary, $history, $omitted] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
+        $salutation = CompanyContext::run($turn->companyId, fn (): ?string => Membership::salutationOf($turn->subjectId));
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
             ...($name === null ? [] : ['tradesman_name' => $name]),
+            // Jak ho má oslovovat, když to řekl (#1651): jeho slovy, vokativ si tvoří model; chybí, dokud to neřekl.
+            ...($salutation === null ? [] : ['tradesman_salutation' => $salutation]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.

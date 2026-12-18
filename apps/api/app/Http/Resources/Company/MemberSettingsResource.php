@@ -12,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `from`–`to` v místním čase firmy (`timezone`); den bez úseků v seznamu není a prázdný seznam je týden bez pracovní doby.
  * `working_hours.company` je týden firmy, `member` vlastní týden člena (`null`, dokud ho nemá) a `effective` ten, podle
  * kterého se členovi nabízí čas. `home_base` je výchozí místo jen přihlášeného člena (adresa, jak ji řekl), `null`,
- * dokud ho neřekl; souřadnice se nevrací. `address` je oslovení člena (`informal` tyká, `formal` vyká, #1646).
+ * dokud ho neřekl; souřadnice se nevrací. `address` je oslovení člena (`informal` tyká, `formal` vyká, #1646); `salutation` je oslovení v rozhovoru, jak ho člen řekl, `null`, dokud ho neřekl (#1651).
  *
  * @property MemberSettingsSnapshot $resource
  *
@@ -23,7 +23,7 @@ final class MemberSettingsResource extends JsonResource
     public static $wrap = null;
 
     /**
-     * @return array{trade: string|null, region: string|null, timezone: string, working_hours: array{company: Week, member: Week|null, effective: Week}, home_base: array{address: string}|null, address: string}
+     * @return array{trade: string|null, region: string|null, timezone: string, working_hours: array{company: Week, member: Week|null, effective: Week}, home_base: array{address: string}|null, address: string, salutation: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -40,6 +40,7 @@ final class MemberSettingsResource extends JsonResource
             ],
             'home_base' => $settings->homeBase === null ? null : ['address' => $settings->homeBase->address],
             'address' => $settings->address->value,
+            'salutation' => $settings->salutation,
         ];
     }
 

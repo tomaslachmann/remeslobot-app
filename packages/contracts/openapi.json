@@ -2687,6 +2687,54 @@
                 }
             }
         },
+        "/companies/{company}/drawer/money": {
+            "get": {
+                "operationId": "companies.drawer.money.show",
+                "description": "Finance vid\u00ed jen vlastn\u00edk firmy, ostatn\u00edm je odm\u00edtnut\u00ed `records_owner_only` jako u v\u00fdpisu faktur.\n\nPen\u00edze po\u010d\u00edt\u00e1 server ze stavu \u00fahrady a zape\u010det\u011bn\u00fdch \u010d\u00e1stek; aplikace je jen uk\u00e1\u017ee. \u010c\u00e1stky jsou v hal\u00e9\u0159\u00edch\ns DPH a v m\u011bn\u011b `month.currency` (doklady i platby jsou jen v CZK). `month` je kalend\u00e1\u0159n\u00ed m\u011bs\u00edc dne\u0161ka firmy\n(`from` a\u017e `to` v\u010detn\u011b). `invoiced`, `waiting` a `overdue` jsou po faktur\u00e1ch vystaven\u00fdch v tom m\u011bs\u00edci: `invoiced`\njejich \u010d\u00e1stky k \u00fahrad\u011b, `waiting` zbytek t\u011bch k \u00fahrad\u011b a `overdue` zbytek t\u011bch po splatnosti; co ubral dobropis,\nv nich nen\u00ed. `invoices_count` je po\u010det t\u011bch faktur. `paid` jsou pen\u00edze, kter\u00e9 v tom m\u011bs\u00edci p\u0159i\u0161ly: platn\u00e9 platby\n(stornovan\u00e9 ne) s dnem platby v m\u011bs\u00edci, a\u0165 \u0161ly na fakturu z kter\u00e9hokoli m\u011bs\u00edce. `costs` jsou n\u00e1klady s n\u00e1kupem\nv tomt\u00e9\u017e m\u011bs\u00edci v CZK (bez n\u00e1klad\u016f s nejasnou \u010d\u00e1stkou), `count` kolik se jich se\u010detlo. `debtors` jsou v\u0161echny\notev\u0159en\u00e9 faktury (k \u00fahrad\u011b nebo po splatnosti, i z d\u0159\u00edv\u011bj\u0161\u00edch m\u011bs\u00edc\u016f), nap\u0159ed po splatnosti, pak k \u00fahrad\u011b, v obou\nod nejd\u0159\u00edv\u011bj\u0161\u00ed splatnosti; `days_overdue` je `null` u faktury ve splatnosti, `reminders_sent` kolik p\u0159ipom\u00ednek\nz\u00e1kazn\u00edkovi ode\u0161lo nebo mohlo odej\u00edt (i odes\u00edlan\u00e9 a s nezn\u00e1m\u00fdm stavem, sta\u017een\u00e9 ne) a `last_reminder_on` den t\u00e9\nposledn\u00ed v \u010dase firmy. `recent_payments` je nejv\u00fd\u0161 p\u011bt posledn\u00edch platn\u00fdch plateb od nejnov\u011bj\u0161\u00edho dne platby\ns doklady, na kter\u00e9 \u0161ly, a se zdrojem (`source`); dal\u0161\u00ed \u010dte v\u00fdpis druhu `payments`.\nAdresy (`invoices/\u2026`, `people/\u2026`, `payments/\u2026`) jdou p\u0159e\u010d\u00edst cel\u00e9 z\u00e1znamy \u0161upl\u00edku.",
+                "summary": "Souhrn m\u011bs\u00edce, kdo dlu\u017e\u00ed a naposledy zaplaceno",
+                "tags": [
+                    "DrawerMoney"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerMoneyResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerMoneyResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
@@ -7922,6 +7970,205 @@
                 ],
                 "title": "DrawerJobResource"
             },
+            "DrawerMoneyResource": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "object",
+                        "properties": {
+                            "month": {
+                                "type": "string"
+                            },
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            },
+                            "invoiced": {
+                                "type": "integer"
+                            },
+                            "paid": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "overdue": {
+                                "type": "integer"
+                            },
+                            "invoices_count": {
+                                "type": "integer"
+                            },
+                            "costs": {
+                                "type": "object",
+                                "properties": {
+                                    "spent": {
+                                        "type": "integer"
+                                    },
+                                    "count": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "spent",
+                                    "count"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "month",
+                            "from",
+                            "to",
+                            "currency",
+                            "invoiced",
+                            "paid",
+                            "waiting",
+                            "overdue",
+                            "invoices_count",
+                            "costs"
+                        ]
+                    },
+                    "debtors": {
+                        "type": "array",
+                        "description": "`billing_state` je `payable` (k \u00fahrad\u011b), nebo `overdue` (po splatnosti).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "invoice": {
+                                    "type": "string"
+                                },
+                                "number": {
+                                    "type": "string"
+                                },
+                                "buyer": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "customer": {
+                                    "type": "string"
+                                },
+                                "payable": {
+                                    "type": "integer"
+                                },
+                                "outstanding": {
+                                    "type": "integer"
+                                },
+                                "due_date": {
+                                    "type": "string"
+                                },
+                                "billing_state": {
+                                    "$ref": "#/components/schemas/BillingState"
+                                },
+                                "days_overdue": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "reminders_sent": {
+                                    "type": "integer"
+                                },
+                                "last_reminder_on": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "invoice",
+                                "number",
+                                "buyer",
+                                "customer",
+                                "payable",
+                                "outstanding",
+                                "due_date",
+                                "billing_state",
+                                "days_overdue",
+                                "reminders_sent",
+                                "last_reminder_on"
+                            ]
+                        }
+                    },
+                    "recent_payments": {
+                        "type": "array",
+                        "description": "`source` \u0159\u00edk\u00e1, odkud o platb\u011b B\u00e1ra v\u00ed: `manual` (\u0159ekl \u0159emesln\u00edk), nebo `bank` (z banky).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "payment": {
+                                    "type": "string"
+                                },
+                                "paid_on": {
+                                    "type": "string"
+                                },
+                                "amount": {
+                                    "type": "integer"
+                                },
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "source": {
+                                    "type": "string"
+                                },
+                                "invoices": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "invoice": {
+                                                "type": "string"
+                                            },
+                                            "number": {
+                                                "type": "string"
+                                            },
+                                            "buyer": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "customer": {
+                                                "type": "string"
+                                            },
+                                            "allocated": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "invoice",
+                                            "number",
+                                            "buyer",
+                                            "customer",
+                                            "allocated"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "payment",
+                                "paid_on",
+                                "amount",
+                                "currency",
+                                "source",
+                                "invoices"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "month",
+                    "debtors",
+                    "recent_payments"
+                ],
+                "title": "DrawerMoneyResource"
+            },
             "DrawerPersonResource": {
                 "type": "object",
                 "properties": {
@@ -8889,6 +9136,22 @@
                             "ends_at"
                         ]
                     },
+                    "cost": {
+                        "type": "object",
+                        "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. Chyb\u00ed u kroku bez n\u00e1kladu.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "text": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "text"
+                        ]
+                    },
                     "proposal": {
                         "type": [
                             "object",
@@ -9689,6 +9952,12 @@
                             "informal",
                             "formal"
                         ]
+                    },
+                    "salutation": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -9697,7 +9966,8 @@
                     "timezone",
                     "working_hours",
                     "home_base",
-                    "address"
+                    "address",
+                    "salutation"
                 ],
                 "title": "MemberSettingsResource"
             },
@@ -12325,7 +12595,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -12348,7 +12618,14 @@
                     "notebook_entry_added",
                     "notebook_entry_done",
                     "notebook_entry_reopened",
-                    "notebook_entry_cancelled"
+                    "notebook_entry_cancelled",
+                    "cost_recorded",
+                    "cost_receipt_attached",
+                    "cost_receipt_detached",
+                    "cost_clarified",
+                    "cost_corrected",
+                    "cost_cancelled",
+                    "cost_restored"
                 ],
                 "title": "StepChange"
             },

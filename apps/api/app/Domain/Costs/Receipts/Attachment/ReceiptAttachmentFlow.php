@@ -136,7 +136,7 @@ final readonly class ReceiptAttachmentFlow
             return ['status' => Receipts::ATTACHMENT_REJECTED];
         }
 
-        return ['status' => Receipts::ATTACHED, 'cost_id' => $costId, ...($comparison->differs() ? ['comparison' => $comparison] : [])];
+        return ['status' => Receipts::ATTACHED, 'cost_id' => $costId, ...($comparison->differs() ? ['comparison' => $comparison] : []), ...Receipts::invocation($result)];
     }
 
     /**
@@ -184,6 +184,7 @@ final readonly class ReceiptAttachmentFlow
             'status' => ($result->data['already_corrected'] ?? false) === true ? Receipts::AMOUNT_ALREADY_CORRECTED : Receipts::AMOUNT_CORRECTED,
             'cost_id' => $costId,
             ...(is_int($previous) && is_string($currency) ? ['previous' => ['total' => $previous, 'currency' => $currency]] : []),
+            ...Receipts::invocation($result),
         ];
     }
 
@@ -211,7 +212,7 @@ final readonly class ReceiptAttachmentFlow
 
         return [
             'status' => Receipts::DETACHED, 'cost_id' => $costId, ...($others === null ? [] : ['candidates' => $others]),
-            'amount_restored' => ($result->data['amount_restored'] ?? false) === true,
+            'amount_restored' => ($result->data['amount_restored'] ?? false) === true, ...Receipts::invocation($result),
         ];
     }
 }

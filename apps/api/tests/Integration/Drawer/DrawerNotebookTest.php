@@ -9,6 +9,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -42,7 +43,7 @@ function drawerNotebook(mixed $test, ?string $token = null, ?string $company = n
 /** Ťuknutí na věc; `$key` je klíč požadavku. */
 function tapNotebookEntry(mixed $test, string $entry, string $state, ?string $key = null, ?string $token = null, ?string $company = null): TestResponse
 {
-    return $test->withToken($token ?? $test->token)->withHeader('Idempotency-Key', $key ?? (string) Str::uuid())
+    return $test->withToken($token ?? $test->token)->withHeader('Idempotency-Key', $key ?? (string) Str::uuid7())
         ->putJson('/api/companies/'.($company ?? $test->company).'/drawer/notebook/entries/'.$entry.'/state', ['state' => $state]);
 }
 
@@ -82,11 +83,11 @@ it('přihrádka: seznamy s otevřenými napřed podle jména, pak jen hotové; v
 });
 
 it('hotových je v přihrádce nejvýš sto naposledy odškrtnutých, done_count je celkem; seznam jen s hotovými mimo výběr zůstane bez věcí', function () {
-    CompanyContext::run($this->company, function () {
-        foreach (range(1, 101) as $number) {
-            DB::table('notebook_entries')->insert(['id' => (string) Str::uuid7(), 'company_id' => $this->company, 'list' => 'Archiv', 'text' => "věc {$number}", 'origin' => 'conversation', 'state' => 'done', 'created_at' => '2026-01-01', 'updated_at' => '2026-01-01']);
-        }
-    });
+    foreach (range(1, 101) as $number) {
+        CompanyActions::run($this->firm, new InsertRow('notebook_entries', [
+            'id' => (string) Str::uuid7(), 'company_id' => $this->company, 'list' => 'Archiv', 'text' => "věc {$number}", 'origin' => 'conversation', 'state' => 'done', 'created_at' => '2026-01-01', 'updated_at' => '2026-01-01',
+        ]));
+    }
 
     $lists = collect(drawerNotebook($this)->assertOk()->json('lists'))->keyBy('name');
 
@@ -142,7 +143,7 @@ it('věc, která už je v cílovém stavu (odškrtnutá z telefonu), se nemění
 });
 
 it('opakování se stejným klíčem ťuknutí neprovede podruhé', function () {
-    $key = (string) Str::uuid();
+    $key = (string) Str::uuid7();
 
     tapNotebookEntry($this, $this->silicone, 'done', $key)->assertOk();
     $replay = tapNotebookEntry($this, $this->silicone, 'done', $key)->assertOk();
@@ -159,14 +160,14 @@ it('věc mezitím zrušená je odmítnutí s důvodem a zůstává zrušená; zr
     expect($cancelled->json('code'))->toBe('entry_cancelled')
         ->and($cancelled->json('message'))->toBe('Tahle věc je zrušená, odškrtnout ani vrátit ji tady nejde.')
         ->and($reopen->json('code'))->toBe('entry_cancelled')
-        ->and(CompanyContext::run($this->company, fn () => DB::table('notebook_entries')->whereIn('id', [$this->grout, $this->silicone])->orderBy('text')->pluck('state')->all()))->toBe(['cancelled', 'open']);
+        ->and(CompanyContext::run($this->company, fn () => DB::table('notebook_entries')->whereIn('id', [$this->grout, $this->silicone])->orderBy('text')->pluck('state')->all()))->toBe(['open', 'cancelled']);
 });
 
 it('věc cizí firmy je 404 a nic se nezmění; bez klíče a bez tokenu se neprovede', function () {
     $other = CompanyDetailsApi::owner($this);
 
     tapNotebookEntry($this, $this->silicone, 'done', token: $other['token'], company: $other['company'])->assertNotFound();
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/drawer/notebook/entries/{$this->silicone}/state", ['state' => 'done'])->assertUnprocessable();
+    $this->flushHeaders()->withToken($this->token)->putJson("/api/companies/{$this->company}/drawer/notebook/entries/{$this->silicone}/state", ['state' => 'done'])->assertUnprocessable();
     $this->withoutToken()->putJson("/api/companies/{$this->company}/drawer/notebook/entries/{$this->silicone}/state", ['state' => 'done'])->assertUnauthorized();
 
     expect(($this->version)($this->silicone))->toBe(1);

@@ -21,7 +21,7 @@ final readonly class NotebookSection implements Section
         return 'notebook';
     }
 
-    public function count(Actor $actor): ?int
+    public function count(Actor $actor): int
     {
         return $this->records->of(NotebookRecordKind::NAME, ['state' => NotebookEntry::OPEN], $actor);
     }

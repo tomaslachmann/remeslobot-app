@@ -18,17 +18,34 @@ final class DrawerNotebookEntryResource extends JsonResource
     /** @return array{entry: string, text: string, amount: string|null, state: string, origin: string, job: string|null, job_title: string|null, version: int} */
     public function toArray(Request $request): array
     {
+        $entry = $this->resource;
+
+        // Tvar pole bere kontrakt z inline `@var`.
         return [
-            'entry' => $this->resource['entry'],
-            'text' => $this->resource['text'],
-            'amount' => $this->resource['amount'],
-            /** `open` otevřená, `done` odškrtnutá (zrušené se neukazují). */
-            'state' => $this->resource['state'],
-            /** `conversation` z rozhovoru, `quote` převzatá z nabídky zakázky. */
-            'origin' => $this->resource['origin'],
-            'job' => $this->resource['job'],
-            'job_title' => $this->resource['job_title'],
-            'version' => $this->resource['version'],
+            /** @var string */
+            'entry' => $entry['entry'],
+            /** @var string */
+            'text' => $entry['text'],
+            /** @var string|null */
+            'amount' => $entry['amount'],
+            /**
+             * `open` otevřená, `done` odškrtnutá (zrušené se neukazují).
+             *
+             * @var string
+             */
+            'state' => $entry['state'],
+            /**
+             * `conversation` z rozhovoru, `quote` převzatá z nabídky zakázky.
+             *
+             * @var string
+             */
+            'origin' => $entry['origin'],
+            /** @var string|null */
+            'job' => $entry['job'],
+            /** @var string|null */
+            'job_title' => $entry['job_title'],
+            /** @var int */
+            'version' => $entry['version'],
         ];
     }
 }

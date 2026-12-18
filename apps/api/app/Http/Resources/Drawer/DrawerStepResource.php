@@ -134,7 +134,7 @@ final class DrawerStepResource extends JsonResource
         }
         $total = $result['total'] ?? null;
         $currency = $result['currency'] ?? null;
-        $job = $cost->job?->title ?? (in_array('job', $cost->unclear_fields, true) ? null : 'režie');
+        $job = $cost->job->title ?? (in_array('job', $cost->unclear_fields, true) ? null : 'režie');
         $parts = [is_int($total) && is_string($currency) ? SpokenAmount::of($total, $currency) : null, $cost->description === null ? null : trim($cost->description), $job];
 
         return ['id' => $cost->id, 'text' => implode(', ', array_filter($parts, fn (?string $part): bool => $part !== null && $part !== ''))];

@@ -14,7 +14,7 @@ final class RecordCostStep extends CostStep
         return RecordCostTool::NAME;
     }
 
-    protected function change(array $data): ?StepChange
+    protected function change(array $data): StepChange
     {
         return StepChange::CostRecorded;
     }

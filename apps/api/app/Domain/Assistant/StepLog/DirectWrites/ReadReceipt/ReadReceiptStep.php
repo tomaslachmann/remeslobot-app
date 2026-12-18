@@ -19,6 +19,14 @@ use App\Domain\Steps\StepChange;
  */
 final class ReadReceiptStep extends CostStep
 {
+    /** Klíč, který nese jen výsledek daného příkazu, a jeho změna. */
+    private const array CHANGES = [
+        'already_attached' => StepChange::CostReceiptAttached,
+        'already_corrected' => StepChange::CostCorrected,
+        'amount_restored' => StepChange::CostReceiptDetached,
+        'unclear' => StepChange::CostRecorded,
+    ];
+
     public function name(): string
     {
         return ReadReceiptTool::NAME;
@@ -26,12 +34,15 @@ final class ReadReceiptStep extends CostStep
 
     protected function change(array $data): ?StepChange
     {
-        return match (true) {
-            array_key_exists('already_attached', $data) => $data['already_attached'] === false ? StepChange::CostReceiptAttached : null,
-            array_key_exists('already_corrected', $data) => $data['already_corrected'] === false ? StepChange::CostCorrected : null,
-            array_key_exists('amount_restored', $data) => StepChange::CostReceiptDetached,
-            array_key_exists('unclear', $data) => StepChange::CostRecorded,
-            default => null,
-        };
+        if (($data['already_attached'] ?? false) === true || ($data['already_corrected'] ?? false) === true) {
+            return null;
+        }
+        foreach (self::CHANGES as $key => $change) {
+            if (array_key_exists($key, $data)) {
+                return $change;
+            }
+        }
+
+        return null;
     }
 }

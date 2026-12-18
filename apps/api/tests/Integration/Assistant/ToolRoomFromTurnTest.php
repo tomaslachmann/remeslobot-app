@@ -64,6 +64,8 @@ const TOOL_ARGUMENTS = [
     'change_job_status_on_answer' => ['card_id', 'close_reason', 'job_id', 'note', 'status'],
     // Jen režim řemeslníka (#1551): položka ceníku firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'change_price_list_item_price' => ['price_list_item_id', 'unit_price'],
+    // Dvojice jméno a hlas (#1649): klíč z pevného výčtu; firmu bere akce z kontextu, ne z argumentu.
+    'choose_assistant_pair' => ['pair'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
     'clarify_cost' => ['cost_id', 'currency', 'description', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
@@ -126,6 +128,8 @@ const TOOL_ARGUMENTS = [
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
     'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    // Čtecí nabídka čtyř dvojic jméno a hlas (#1649): bez argumentů.
+    'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

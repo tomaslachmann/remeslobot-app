@@ -34,7 +34,11 @@ final readonly class TurnSteps
         return $replies === [] ? null : $replies[array_key_last($replies)];
     }
 
-    /** @return list<string> id záznamů volání, která po poslední uložené odpovědi modelu selhala (krok `model_failure`), v pořadí tahu */
+    /**
+     * Id záznamů volání, která po poslední uložené odpovědi modelu selhala (krok `model_failure`), v pořadí tahu.
+     *
+     * @return list<string>
+     */
     public function failedCallsSinceLastReply(): array
     {
         $last = $this->lastReply();
@@ -43,13 +47,10 @@ final readonly class TurnSteps
         return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $failed));
     }
 
-    /** @return list<string> id záznamů volání modelu odpovědí posledního pokusu (za poslední odpovědí vrácenou k přepsání, {@see returnedAnswers()}, #1717), v pořadí tahu */
-    public function lastAttemptReplyCallIds(): array
+    /** @return list<string> id záznamů volání modelu všech uložených odpovědí, v pořadí tahu */
+    public function replyCallIds(): array
     {
-        $attempt = $this->returnedAnswers((int) $this->lastReply()?->seq);
-        $replies = array_filter($this->of(TurnStepKind::ModelReply), fn (TurnStepRecord $step) => $this->returnedAnswers($step->seq) === $attempt);
-
-        return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $replies));
+        return array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $this->of(TurnStepKind::ModelReply));
     }
 
     /** Čas posledního kroku před poslední odpovědí modelu: tehdy začalo poslední volání; `null` = nebylo před ním nic. */

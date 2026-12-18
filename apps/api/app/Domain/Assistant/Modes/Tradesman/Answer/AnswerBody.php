@@ -24,9 +24,9 @@ use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
  * otázce), ani tah, který jednal kartou: ťuknuté „Ano“ vedle čekající karty by Bára mohla vzít jako odpověď
  * na ni (review #1869 S3).
  *
- * Záznam nese jen to, co doopravdy odešlo (#1717): přemýšlení z posledního pokusu ({@see TurnThinking}), a když
- * kontrola odpověď nahradila větou, žádné. Nezkontrolované úvahy z odmítnutých pokusů by jinak řemeslník viděl
- * po rozbalení a Bára je v dalším tahu dostala v historii jako svoje řečené.
+ * Záznam nese jen to, co doopravdy odešlo a co smí (#1717): přemýšlení podle {@see TurnThinking::kept()} (ne po součtu
+ * peněz ani po vrácené odpovědi), a když kontrola odpověď nahradila větou, žádné. Nezkontrolované úvahy by jinak
+ * řemeslník viděl po rozbalení a Bára je v dalším tahu dostala v historii jako svoje řečené.
  */
 final class AnswerBody
 {
@@ -37,7 +37,6 @@ final class AnswerBody
     private ?string $askedTurn = null;
 
     public function __construct(
-        private readonly TotalsCheck $totals,
         private readonly TurnThinking $thinking,
         private readonly QuestionInAnswer $questions,
         private readonly TurnJournal $journal,
@@ -77,7 +76,7 @@ final class AnswerBody
     {
         $turn = $end->turn;
         $replaced = $sent !== $composed;
-        $thinking = $replaced || $this->totals->summed($turn) ? null : $this->thinking->of($turn);
+        $thinking = $replaced ? null : $this->thinking->kept($turn);
         $options = $this->question($turn)['options'] ?? [];
         $replies = $options === [] || $replaced || $this->journal->steps($turn)->proposalActedOn() !== null ? null : $options;
 

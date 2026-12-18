@@ -60,3 +60,16 @@ it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; o
         ->and($notified->pendingNotice)->toBeNull()
         ->and(outcomeCopyFields($notified, 'proposalId', 'pendingNotice'))->toEqual(outcomeCopyFields($source, 'proposalId', 'pendingNotice'));
 });
+
+it('příznak „součást odpovědi“ přežije každou kopii, i chyby (#1717)', function () {
+    $answer = (new ToolOutcome('Otázku řemeslník uvidí.'))->inAnswer();
+    $error = ToolOutcome::error('Nic se nepoložilo.')->inAnswer();
+
+    expect($answer->partOfAnswer)->toBeTrue()
+        ->and($answer->saying('Jinak.')->partOfAnswer)->toBeTrue()
+        ->and($answer->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005'))->partOfAnswer)->toBeTrue()
+        ->and($answer->inputOnly()->partOfAnswer)->toBeTrue()
+        ->and($error->isError)->toBeTrue()
+        ->and($error->partOfAnswer)->toBeTrue()
+        ->and((new ToolOutcome('x'))->partOfAnswer)->toBeFalse();
+});

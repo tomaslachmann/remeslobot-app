@@ -22,14 +22,15 @@ use Tests\TestCase;
 
 /*
  * Konec tahu po výtce kontroly částek (#1717, varianta A2): co tah zapíše, odpovídá tomu, co doopravdy odešlo.
- * Přemýšlení se bere jen z pokusu, který odešel; když kontrola odpověď nahradí větou, žádné. Otázka v odpovědi
- * (`ask_for_decision`) se do paměti nástrojů neukládá, co z ní odešlo, nese záznam odpovědi v historii.
+ * Přemýšlení kontrolou nejde: tah, který vrátil odpověď k přepsání, ho nepřikládá (stejně jako tah se součtem peněz),
+ * a záloha také ne. Otázka v odpovědi (`ask_for_decision`), položená i odmítnutá, se do paměti nástrojů neukládá;
+ * co z ní odešlo, nese záznam odpovědi v historii.
  * Kontrola běží díky paměti nástrojů z první zprávy (výpis dlužníků).
  *
  * | Situace | Záznam odpovědi | Další tah: historie | Další tah: paměť nástrojů |
  * |---|---|---|---|
- * | kontrola odmítne oba pokusy s otázkou | náhradní věta bez přemýšlení a bez tlačítek | náhradní věta bez přemýšlení | bez `ask_for_decision`, výpis dlužníků ano |
- * | druhý pokus projde | přemýšlení jen z druhého pokusu, otázka s tlačítky | text s otázkou a tlačítka | bez `ask_for_decision` |
+ * | kontrola odmítne oba pokusy s otázkou (i s chybnou otázkou) | náhradní věta bez přemýšlení a bez tlačítek | náhradní věta bez přemýšlení | bez `ask_for_decision` (ani chybné), výpis dlužníků ano |
+ * | druhý pokus po výtce projde | otázka s tlačítky, bez přemýšlení | text s otázkou a tlačítka, bez přemýšlení | bez `ask_for_decision` |
  */
 
 uses(CleanDatabase::class);
@@ -98,6 +99,7 @@ function turnEndLast(Appointments $scene): array
 it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou přemýšlení ani otázku odmítnutých pokusů', function () {
     $scene = turnEndScene($this);
     $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Poslat upomínku na 15 100 Kč?', 'options' => ['Jen jedna']], id: 'call_bad'),
         turnEndAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'Částka v nabídce nesedí, mělo to být 15 100 Kč.', 'call_first'),
         Reply::withText('Adam ti dluží 15 100 Kč.'),
         ReplyTurns::checkFinds('15 100 Kč'),
@@ -107,7 +109,7 @@ it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou př
     ]);
 
     expect($model->remaining())->toBe(0)
-        ->and(ReplyTurns::results($model))->toBe([[QuestionInAnswer::ASKED, false], [QuestionInAnswer::ASKED, false]])
+        ->and(array_column(ReplyTurns::results($model), 1))->toBe([true, false, false])
         ->and(turnEndLast($scene))->toMatchArray(['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.', 'thinking' => null])
         ->not->toHaveKey(QuickReplies::FIELD);
 
@@ -119,10 +121,11 @@ it('kontrola odmítne oba pokusy s otázkou: záznam ani další tah nenesou př
         ->not->toHaveKey(QuickReplies::FIELD)
         ->and($memory)->toContain('] '.ListRecordsTool::NAME.' ')
         ->not->toContain('] '.AskForDecisionTool::NAME.' ')
-        ->not->toContain(QuestionInAnswer::ASKED);
+        ->not->toContain(QuestionInAnswer::ASKED)
+        ->not->toContain('Poslat upomínku na 15 100 Kč?');
 });
 
-it('druhý pokus projde: přemýšlení jen z něj, otázku nese záznam odpovědi a paměť nástrojů ji nemá', function () {
+it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese záznam odpovědi a paměť nástrojů ji nemá', function () {
     $scene = turnEndScene($this);
     TradesmanTurns::ask($scene, 'Co s Adamem?', [
         turnEndAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'Částka v nabídce nesedí, mělo to být 15 100 Kč.', 'call_first'),
@@ -134,14 +137,14 @@ it('druhý pokus projde: přemýšlení jen z něj, otázku nese záznam odpově
     ]);
 
     expect(turnEndLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']])
-        ->and(turnEndLast($scene)['thinking']['text'])->toBe('Částku vynechám, zeptám se jen na upomínku.');
+        ->and(turnEndLast($scene)['thinking'])->toBeNull();
 
     $system = turnEndNext($this, $scene);
 
     expect(turnEndAnswerInHistory($system))->toMatchArray([
         'text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?",
-        'thinking' => 'Částku vynechám, zeptám se jen na upomínku.',
         QuickReplies::FIELD => ['Pošli', 'Zatím ne'],
     ])
+        ->not->toHaveKey('thinking')
         ->and(turnEndMemory($system))->not->toContain('] '.AskForDecisionTool::NAME.' ');
 });

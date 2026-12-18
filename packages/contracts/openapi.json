@@ -9297,6 +9297,12 @@
                     },
                     "count": {
                         "type": "integer"
+                    },
+                    "figures": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
                     }
                 },
                 "required": [

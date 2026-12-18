@@ -15,6 +15,8 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\AssignDocumentToJob\AssignDocumentToJobTool;
+use App\Domain\Assistant\Tools\AssistantPairs\ChooseAssistantPairTool;
+use App\Domain\Assistant\Tools\AssistantPairs\OfferAssistantPairsTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\CalculateDate\CalculateDateTool;
@@ -191,6 +193,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             FreeTimeTool::class,
             VisitsTool::class,
             NamePersonTool::class,
+            OfferAssistantPairsTool::class, ChooseAssistantPairTool::class,
             RecordPersonTool::class,
             PersonContactTool::class,
             OpenPersonRoomTool::class,

@@ -3,6 +3,7 @@ import { Button } from '@/ui/controls/button/Button';
 import { Widget } from '@/ui/conversation/widget/Widget';
 import { spacing } from '@/ui/theme';
 import type { BlockContent, BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
+import { assistantPairsBlock } from './kinds/assistantPairs/assistantPairsBlock';
 import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
 import { learnedWeekBlock } from './kinds/learnedWeek/learnedWeekBlock';
 import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';
@@ -22,6 +23,7 @@ export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Typ
   free_time: freeTimeBlock,
   visits: visitsBlock,
   learned_week: learnedWeekBlock,
+  assistant_pairs: assistantPairsBlock,
 };
 
 /** Druh, který tahle verze aplikace zná; novější server může poslat i jiný, ten se přeskočí. */

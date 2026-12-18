@@ -13,18 +13,23 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
 use App\Domain\Proposals\Commands\RetirePriceListItem\RetirePriceListItemCommand;
+use App\Domain\Proposals\Commands\SetPriceBasis\SetPriceBasisCommand;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Proposals\Withdrawals\PriceBasis\PriceBasisWithdrawal;
+use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul ceníku (CONTEXT: Ceník): typy událostí položky a odložené příkazy návrhů „Změň ceník“,
- * „Uložit do ceníku?“, úpravy potvrzené položky a „Vyřadit z ceníku?“ (#525).
+ * „Uložit do ceníku?“, úpravy potvrzené položky, „Vyřadit z ceníku?“ (#525) a základu cen v ceníku (#526) s důvodem stažení
+ * karet se starým základem.
  */
 final class PriceListServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->tag([PriceListItemAdded::class, PriceListItemConfirmed::class, PriceListItemCorrected::class, PriceListItemEdited::class, PriceListItemPriceChanged::class, PriceListItemRetired::class], EventsServiceProvider::TYPES);
-        $this->app->tag([ChangePriceListItemPriceCommand::class, ConfirmPriceListItemCommand::class, EditConfirmedPriceListItemCommand::class, RetirePriceListItemCommand::class], ProposalsServiceProvider::COMMANDS);
+        $this->app->tag([ChangePriceListItemPriceCommand::class, ConfirmPriceListItemCommand::class, EditConfirmedPriceListItemCommand::class, RetirePriceListItemCommand::class, SetPriceBasisCommand::class], ProposalsServiceProvider::COMMANDS);
+        $this->app->tag([PriceBasisWithdrawal::class], WithdrawalReasons::TAG);
     }
 }

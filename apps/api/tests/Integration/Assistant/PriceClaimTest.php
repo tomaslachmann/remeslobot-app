@@ -22,11 +22,13 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
@@ -137,6 +139,28 @@ it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprá
     'plocha 12 m², bez „za práci“' => [12, 'Pokládka vyjde orientačně {claim:1}.', '4–5 tisíc'],
     'desetinná plocha' => [12.5, 'Pokládka vyjde orientačně {claim:1}.', '4–5 tisíc'],
     'bez množství sazba' => [null, 'Pokládka je {claim:1}.', 'od 350 Kč/m²'],
+]);
+
+it('plátce DPH uslyší základ ceny ze sazby i z rozpětí, neplátce DPH ne; kontrola dostane týž tvar', function (bool $payer, string $basis, int|float|null $quantity, string $phrase, string $rate) {
+    $company = Companies::create('Hájek podlahy');
+    PriceList::run($company, new RunStatement('update companies set vat_payer = ?, price_basis = ? where id = ?', [$payer ? 'true' : 'false', $basis, $company->id]));
+    $id = CompanyActions::string(PriceList::add($company, vatCode: $payer ? 'standard' : null)->data['item_id'] ?? null, 'Položka nevznikla.');
+    PriceList::confirm($company, $id);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true, onlyFor: priceClaimCustomer($company, $room), onlyType: PriceClaim::class);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, $quantity)]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+    $checked = ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0];
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde {$phrase}."])
+        ->and($checked)->toMatchArray(['kind' => 'price', 'id' => $id, 'phrase' => $phrase, 'rate' => $rate]);
+})->with([
+    'plátce, ceny s DPH, sazba' => [true, 'gross', null, 'od 350 Kč/m² s DPH', 'od 350 Kč/m² s DPH'],
+    'plátce, ceny s DPH, rozpětí' => [true, 'gross', 12, '4–5 tisíc s DPH', 'od 350 Kč/m² s DPH'],
+    'plátce, ceny bez DPH, sazba' => [true, 'net', null, 'od 350 Kč/m² bez DPH', 'od 350 Kč/m² bez DPH'],
+    'plátce, ceny bez DPH, rozpětí' => [true, 'net', 12, '4–5 tisíc bez DPH', 'od 350 Kč/m² bez DPH'],
+    'neplátce, sazba' => [false, 'net', null, 'od 350 Kč/m²', 'od 350 Kč/m²'],
 ]);
 
 it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou předání a otázkou řemeslníkovi', function (string $case, int|float|null $quantity) {

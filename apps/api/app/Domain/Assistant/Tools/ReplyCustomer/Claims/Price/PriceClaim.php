@@ -39,7 +39,7 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}: bez množství se doplní sazba i s „od“, třeba „od 350 Kč/m²“ (rate z prices); s množstvím jen rozpětí, třeba „4–5 tisíc“, a že je to odhad, napiš sám před {claim:n}, třeba „Vyjde to orientačně {claim:1}.“ Když cena nezahrnuje DPH, doplní se i „bez DPH“. Částku, „od“ ani „bez DPH“ kolem {claim:n} nepiš.'],
+            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}: bez množství se doplní sazba i s „od“, třeba „od 350 Kč/m²“ (rate z prices); s množstvím jen rozpětí, třeba „4–5 tisíc“, a že je to odhad, napiš sám před {claim:n}, třeba „Vyjde to orientačně {claim:1}.“ Když cena nezahrnuje DPH, doplní se i „bez DPH“. Když ji plátce DPH uvádí s DPH, doplní se „s DPH“. Částku, „od“, „bez DPH“ ani „s DPH“ kolem {claim:n} nepiš.'],
             'quantity' => [
                 'type' => ['number', 'null'],
                 'description' => 'Kolik toho zákazník chce, v jednotce položky (unit), třeba 12 pro 12 m². Bez množství null: doplní se sazba „od“.',

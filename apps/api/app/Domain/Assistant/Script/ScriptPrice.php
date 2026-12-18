@@ -55,7 +55,7 @@ final readonly class ScriptPrice
     }
 
     /**
-     * Meze téhož rozpětí jako {@see estimate()} jako částky („7 000 Kč“, „9 000 Kč“, u cen bez daně i s „bez DPH“
+     * Meze téhož rozpětí jako {@see estimate()} jako částky („7 000 Kč“, „9 000 Kč“, u plátce i se základem ceny
      * jako sazba): opora tvrzení `price` je nese, aby kontrola tvrzení meze nepřepočítávala ze sazby a množství (#1180).
      *
      * @return array{from: string, to: string}|null
@@ -104,8 +104,12 @@ final readonly class ScriptPrice
         return SpokenAmount::number($lower).'–'.SpokenAmount::of($upper);
     }
 
+    /**
+     * U plátce základ ceny slovy z {@see PriceBasis::spoken()} („bez DPH“, „s DPH“), aby zákazník poznal, jestli je
+     * cena konečná (živá zkouška #2113); neplátce DPH nezmiňuje, základ je pak `null`.
+     */
     private function taxNote(): string
     {
-        return $this->priceBasis?->excludesVat() === true ? ' bez DPH' : '';
+        return $this->priceBasis === null ? '' : ' '.$this->priceBasis->spoken();
     }
 }

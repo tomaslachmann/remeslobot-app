@@ -21,11 +21,14 @@ use App\Domain\PriceList\PriceListItem;
  *
  * `price_list_vat_mismatch` (#525) je počet potvrzených položek, kterým po změně plátcovství nesedí sazba
  * ({@see PriceListItem::fitsVatPayer()}): zákazník je neuslyší a Bára nabídne opravu sazby (`edit_price_list_item`).
+ *
+ * `price_basis` (#526) je základ cen v ceníku plátce (jméno modulu z `PriceBases`: `net` bez DPH, `gross` s DPH), ať Bára
+ * na „mám ceny s DPH, nebo bez?“ odpoví z dat; neplátce se netýká, proto `null`.
  */
 final readonly class KnownSoFar
 {
     /**
-     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool, price_list_vat_mismatch: int}
+     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool, price_list_vat_mismatch: int, price_basis: string|null}
      */
     public function of(Company $company): array
     {
@@ -39,6 +42,7 @@ final readonly class KnownSoFar
             'bank_accounts' => BankAccount::live()->count(),
             'default_bank_account' => BankAccount::defaultAccount() !== null,
             'price_list_vat_mismatch' => PriceListItem::confirmedVatMismatch($company->vat_payer)->count(),
+            'price_basis' => $company->vat_payer ? $company->price_basis : null,
         ];
     }
 }

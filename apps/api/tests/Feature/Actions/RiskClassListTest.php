@@ -102,6 +102,8 @@ function approvedActionClasses(): array
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
         'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
+        // Základ cen v ceníku (#526, zakladatel 25. 11. 2026): změna kartou s Face ID, jako změna ceny položky.
+        'App\Domain\Company\Actions\SetPriceBasis' => $settings,
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Oslovení člena (#1646): nastavení jako výchozí místo člena, zákazník ho nezmění nikdy.
         'App\Domain\Company\Actions\SetTradesmanAddress' => $settings,

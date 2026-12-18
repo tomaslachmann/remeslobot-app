@@ -40,8 +40,18 @@ final readonly class ComposedText
      */
     public static function check(?string $text, DeferredCommand $command, array $input): void
     {
-        if ($command instanceof ComposesText && $text !== null && $text !== $command->text($input)) {
+        if (self::differs($text, $command, $input)) {
             throw new Rejection('invalid_payload', 'Text karty se u tohoto příkazu skládá ze vstupu; vynech ho, nebo pošli přesně ten.');
         }
+    }
+
+    /**
+     * Říká text karty něco jiného, než co příkaz ze vstupu složí teď? Třeba po změně základu cen (#526).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function differs(?string $text, DeferredCommand $command, array $input): bool
+    {
+        return $command instanceof ComposesText && $text !== null && $text !== $command->text($input);
     }
 }

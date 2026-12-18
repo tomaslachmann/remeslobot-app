@@ -21,6 +21,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
 use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\Sentences\Item\FreeItemCard;
+use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -58,6 +59,9 @@ final readonly class AddPriceListItemTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WAITING_OTHER_PRICE = 'Tahle položka se stejnou jednotkou už čeká na potvrzení s cenou %s, nic jsem neměnila. Řekni to řemeslníkovi.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string FIRST_ITEM = 'Je to první položka ceníku a firma je plátce DPH; ceny v ceníku teď znamenají ceny %s. Zeptej se řemeslníka, jestli své ceny uvádí s DPH, nebo bez DPH. Když je myslí jinak, změň základ cen přes edit_price_list_item (price_basis).';
 
     private const string FAILED = 'Návrh nešel založit';
 
@@ -128,7 +132,25 @@ final readonly class AddPriceListItemTool implements TurnTool
         $key = InvocationKeys::fromMessage('price_list_item', $run->turn->lastInput(), hash('sha256', $name), $unit, (string) $price, $vat ?? 'none');
         $written = $this->actions->run($run->actor(), new AddPriceListItem($name, $unit, $price, $vat, PriceListItemOrigin::Conversation), $key);
 
-        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->proposal($written, $price, $vat, $saidVat, $run), self::FAILED, self::REPLACING, cardInResult: true);
+        $outcome = $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->proposal($written, $price, $vat, $saidVat, $run), self::FAILED, self::REPLACING, cardInResult: true);
+        $first = $outcome->isError || ! $written->ok() ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => self::firstItemOfPayer());
+
+        return $first === null ? $outcome : $outcome->saying($outcome->text.' '.$first);
+    }
+
+    /**
+     * Věta pro model u první položky ceníku plátce DPH (#526, zakladatel 25. 11. 2026: „U první položky (Doporučeno)“):
+     * ať se zeptá, jestli řemeslník ceny uvádí s DPH, nebo bez. Volá se jen po zápisu nové položky; když v ceníku je
+     * i jiná položka (v jakémkoli stavu), nebo u neplátce `null`. Volá se ve firmě tahu.
+     */
+    private static function firstItemOfPayer(): ?string
+    {
+        $company = Company::current();
+        if (! $company->vat_payer || PriceListItem::query()->count() !== 1) {
+            return null;
+        }
+
+        return sprintf(self::FIRST_ITEM, PriceBases::registered()->get($company->price_basis)->spoken());
     }
 
     /** Karta „Uložit do ceníku?“ k zapsané nebo čekající položce, nebo proč nevznikla. Volá se ve firmě tahu. */

@@ -117,8 +117,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   thinkingTrace: ({ thought, fresh }) => (
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
-  block: ({ block, today, fresh }, _speaking, { openSection, openPerson }) => (
-    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} arriving={fresh} />
+  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, quickReplies }) => (
+    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
     <ProposalCard

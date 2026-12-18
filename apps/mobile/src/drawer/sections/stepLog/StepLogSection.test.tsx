@@ -177,6 +177,19 @@ it('zapnutí a zrušení zákazu kontaktu jsou kroky s vlastním názvem podle `
   expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'chatText' || name === 'warningTriangle' || name === 'checks')).toEqual(['chatText', 'warningTriangle']);
 });
 
+it('změny Zápisníku jsou kroky s vlastním názvem podle `change` a ikonou bloku, ne „Krok“ (#1585)', async () => {
+  const changed = (id: string, change: DrawerStep['change']) => step({ id, change });
+  const { screen } = await openLog(serving([changed('s-4', 'notebook_entry_cancelled'), changed('s-3', 'notebook_entry_reopened'), changed('s-2', 'notebook_entry_done'), changed('s-1', 'notebook_entry_added')]));
+
+  expect(rows(screen)).toEqual([
+    '15:07, Zrušení věci v Zápisníku, udělala sama',
+    '15:07, Vrácení věci v Zápisníku, udělala sama',
+    '15:07, Odškrtnutí v Zápisníku, udělala sama',
+    '15:07, Zápis do Zápisníku, udělala sama',
+  ]);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'notepadLine' || name === 'checks')).toEqual(['notepadLine', 'notepadLine', 'notepadLine', 'notepadLine']);
+});
+
 it('zpráva stažená kvůli zákazu kontaktu řekne proč (#1038)', async () => {
   const { screen } = await openLog(serving([step({ room_id: 'room-1', customer: horakova, message: message({ status: 'withdrawn', status_reason: 'contact_refused' }) })]));
 

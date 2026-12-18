@@ -13,7 +13,10 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
@@ -206,10 +209,72 @@ it('nejvýš pět posledních plateb', function () {
     expect(drawerMoney($this)->assertOk()->json('recent_payments'))->toHaveCount(5);
 });
 
-it('dlaždice Peníze nese počet otevřených faktur', function () {
-    $sections = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections');
+/** Dlaždice Peníze v šuplíku firmy, jak ji čte přihlášený řemeslník. */
+function moneyTile(mixed $test, ?string $token = null, ?string $company = null): array
+{
+    $drawer = $test->withToken($token ?? $test->token)->getJson('/api/companies/'.($company ?? $test->company).'/drawer')->assertOk();
+    ApiContract::matches($drawer, 'GET', '/companies/{company}/drawer');
 
-    expect(collect($sections)->firstWhere('name', 'money')['count'] ?? null)->toBe(3);
+    return collect($drawer->json('sections'))->firstWhere('name', 'money');
+}
+
+it('dlaždice Peníze nese počet otevřených faktur, dlužnou částku a počet po splatnosti', function () {
+    // A zbývá 1 375 Kč a C 1 200 Kč po splatnosti, D 2 300 Kč k úhradě; stejný součet jako „kdo dluží“.
+    $debtors = drawerMoney($this)->assertOk()->json('debtors');
+
+    expect(moneyTile($this))->toBe(['name' => 'money', 'count' => 3, 'figures' => ['owed' => 487500, 'overdue_count' => 2]])
+        ->and(array_sum(array_column($debtors, 'outstanding')))->toBe(487500);
+});
+
+it('dlužná částka je zbytek: částečná platba, dobropis i stornovaná platba se počítají, uhrazená faktura ne', function () {
+    ($this->pay)($this->d, 100000);
+    expect(moneyTile($this)['figures'])->toBe(['owed' => 387500, 'overdue_count' => 2]);
+
+    ($this->pay)($this->c, null);
+    expect(moneyTile($this))->toMatchArray(['count' => 2, 'figures' => ['owed' => 267500, 'overdue_count' => 1]]);
+});
+
+it('stornovaná platba dluh vrátí', function () {
+    $payment = ($this->pay)($this->c, null);
+    expect(moneyTile($this)['figures']['owed'])->toBe(367500);
+
+    expect(CompanyActions::run($this->firm, new ReversePayment($payment), actor: $this->tradesman)->ok())->toBeTrue();
+    expect(moneyTile($this)['figures'])->toBe(['owed' => 487500, 'overdue_count' => 2]);
+});
+
+it('součet dluhu, který se nevejde do bigint, nesmí shodit šuplík: dlaždice Peníze zůstane s počtem a bez částky', function () {
+    // Zásah do dat mimo aplikaci (příkaz vlastníka bez triggeru neměnnosti): dva doklady po 5 · 10^18 haléřů se do bigint nevejdou.
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('alter table documents disable trigger document_immutable');
+    try {
+        foreach ([$this->a, $this->c] as $invoice) {
+            $owner->update("update documents set totals = jsonb_set(totals, '{payable}', '5000000000000000000') where id = ?", [$invoice]);
+        }
+    } finally {
+        $owner->statement('alter table documents enable trigger document_immutable');
+    }
+    $exceptions = Exceptions::fake();
+
+    $drawer = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
+
+    expect(collect($drawer->json('sections'))->firstWhere('name', 'money'))->toBe(['name' => 'money', 'count' => 3])
+        ->and(collect($drawer->json('sections'))->pluck('name')->all())->toContain('jobs', 'people');
+    $exceptions->assertReported(LogicException::class);
+});
+
+it('po splatnosti je podle dne firmy: den splatnosti ještě po splatnosti není, další den už ano', function () {
+    // D je vystavena 10. 12. se splatností 24. 12.
+    $this->travelTo('2026-12-24 12:00:00');
+    expect(moneyTile($this)['figures']['overdue_count'])->toBe(2);
+
+    $this->travelTo('2026-12-25 00:30:00');
+    expect(moneyTile($this)['figures']['overdue_count'])->toBe(3);
+});
+
+it('cizí firma má vlastní dlaždici: naše faktury v ní nejsou', function () {
+    $other = CompanyDetailsApi::owner($this);
+
+    expect(moneyTile($this, $other['token'], $other['company']))->toBe(['name' => 'money', 'count' => 0, 'figures' => ['owed' => 0, 'overdue_count' => 0]]);
 });
 
 it('prázdná firma: nuly, nikdo nedluží, nic nepřišlo', function () {
@@ -236,5 +301,5 @@ it('finance jen vlastník: členovi je přihrádka odmítnutí records_owner_onl
 
     expect(drawerMoney($this, $memberToken)->assertUnprocessable()->json('code'))->toBe('records_owner_only');
     $sections = $this->withToken($memberToken)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections');
-    expect(collect($sections)->firstWhere('name', 'money'))->not->toHaveKey('count');
+    expect(collect($sections)->firstWhere('name', 'money'))->toBe(['name' => 'money']);
 });

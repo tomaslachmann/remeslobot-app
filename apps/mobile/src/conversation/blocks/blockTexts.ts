@@ -65,7 +65,17 @@ export const blockTexts = {
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
   learnedWeek: { title: 'Tento týden jsem se naučila', agreementFromProposal: 'Z mého návrhu', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
   /** Nabídka dvojic jméno a hlas (#1649). */
-  assistantPairs: { title: 'Vyber si jméno a hlas' },
+  assistantPairs: {
+    title: 'Vyber si jméno a hlas',
+    /** Věta Báře po ťuknutí na dvojici; jméno se neskloňuje (tvary jmen jsou na serveru, #457). */
+    choose: (name: string, voice: string) => `Vybírám dvojici ${name}, ${voice}.`,
+    chooseHint: 'Vybere tuhle dvojici jméno a hlas',
+    chosen: 'Zvoleno',
+    play: 'Ukázka',
+    stop: 'Zastavit',
+    playLabel: (name: string) => `Přehrát ukázku hlasu: ${name}`,
+    stopLabel: (name: string) => `Zastavit ukázku hlasu: ${name}`,
+  },
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */

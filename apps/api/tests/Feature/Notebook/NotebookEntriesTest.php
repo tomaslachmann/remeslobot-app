@@ -65,7 +65,7 @@ it('stejný otevřený záznam znovu se nezapíše, ani s jinou velikostí písm
     $again = notebookAdd($company, $actor, 'silikon', 'nákup');
     $other = notebookAdd($company, $actor, 'tmel', 'nákup');
 
-    expect($again->data)->toEqual(['entry_id' => $first->data['entry_id'], 'outcome' => AddNotebookEntry::ALREADY_OPEN, 'amount_differs' => false])
+    expect($again->data)->toEqual(['entry_id' => $first->data['entry_id'], 'outcome' => AddNotebookEntry::ALREADY_OPEN, 'amount_differs' => false, 'reminder_changed' => false])
         ->and(notebookRow($company, $other->data['entry_id'])->list)->toBe('Nákup')
         ->and(CompanyActions::count($company, 'notebook_entries'))->toBe(2);
 });

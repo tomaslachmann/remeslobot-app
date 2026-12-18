@@ -2735,6 +2735,137 @@
                 }
             }
         },
+        "/companies/{company}/drawer/notebook": {
+            "get": {
+                "operationId": "companies.drawer.notebook.show",
+                "description": "Seznamy si pojmenov\u00e1v\u00e1 \u0159emesln\u00edk nebo B\u00e1ra (t\u0159eba N\u00e1kup, P\u016fj\u010dovna), pevn\u00e9 druhy nejsou. Nap\u0159ed jsou seznamy\ns otev\u0159en\u00fdmi v\u011bcmi podle jm\u00e9na, pak seznamy jen s hotov\u00fdmi. V seznamu jsou nap\u0159ed otev\u0159en\u00e9 v\u011bci od nejstar\u0161\u00ed\n(`open_count` jich je), na konci hotov\u00e9 od naposledy od\u0161krtnut\u00e9; hotov\u00fdch uk\u00e1\u017ee p\u0159ihr\u00e1dka nejv\u00fd\u0161 sto\nnaposledy od\u0161krtnut\u00fdch ve v\u0161ech seznamech dohromady, `done_count` je jejich po\u010det v seznamu celkem\n(star\u0161\u00ed jsou ve v\u00fdpisu z\u00e1znam\u016f druhu `notebook`). Zru\u0161en\u00e9 v\u011bci se neukazuj\u00ed. V\u011bc nese adresu z\u00e1znamu\n(`notebook/\u2026`), text, mno\u017estv\u00ed s jednotkou (`amount`), `state` (`open`, `done`), p\u016fvod, zak\u00e1zku\n(adresa `jobs/\u2026` a jej\u00ed n\u00e1zev) a `version`.",
+                "summary": "Seznamy Z\u00e1pisn\u00edku s v\u011bcmi",
+                "tags": [
+                    "DrawerNotebook"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerNotebookResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerNotebookResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/notebook/entries/{entry}/state": {
+            "put": {
+                "operationId": "companies.drawer.notebook.entries.state",
+                "description": "`state` je c\u00edlov\u00fd stav: `done` v\u011bc od\u0161krtne, `open` ji vr\u00e1t\u00ed; zru\u0161it ji jde jen v\u011btou. Je to t\u00e1\u017e akce jako v\u011bta\n\u201elepidlo m\u00e1m\u201c, tak\u017ee v\u011bc, kter\u00e1 u\u017e v c\u00edlov\u00e9m stavu je (t\u0159eba ji mezit\u00edm od\u0161krtl telefon), se nem\u011bn\u00ed a odpov\u011b\u010f\nji vr\u00e1t\u00ed, jak je. Zru\u0161en\u00e1 v\u011bc je odm\u00edtnut\u00ed `entry_cancelled`, vr\u00e1cen\u00ed v\u011bci, kter\u00e1 u\u017e je otev\u0159en\u00e1 znovu,\n`already_open`. V\u011bc jin\u00e9 firmy nebo neexistuj\u00edc\u00ed je 404. Odpov\u011b\u010f je v\u011bc, jak je po \u0165uknut\u00ed.",
+                "summary": "Od\u0161krtne v\u011bc, nebo ji vr\u00e1t\u00ed (\u0165uknut\u00ed)",
+                "tags": [
+                    "DrawerNotebook"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entry",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeNotebookEntryStateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`DrawerNotebookEntryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerNotebookEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
@@ -6377,6 +6508,23 @@
                 ],
                 "title": "CardLinesRequest"
             },
+            "ChangeNotebookEntryStateRequest": {
+                "type": "object",
+                "description": "\u0164uknut\u00ed na v\u011bc v Z\u00e1pisn\u00edku (#1584): c\u00edlov\u00fd stav `done` (od\u0161krtnout), nebo `open` (vr\u00e1tit); zru\u0161it jde jen v\u011btou.",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "done"
+                        ]
+                    }
+                },
+                "required": [
+                    "state"
+                ],
+                "title": "ChangeNotebookEntryStateRequest"
+            },
             "CompanyDetailsRequest": {
                 "type": "object",
                 "description": "\u00dadaje firmy \u0159e\u010den\u00e9 ru\u010dn\u011b: registr subjekt nena\u0161el, je to nov\u00e1 \u017eivnost, nebo registr neodpov\u00edd\u00e1.\nI\u010cO a s\u00eddlo jsou nepovinn\u00e9; DI\u010c a st\u00e1t se jen kontroluj\u00ed tvarem (strukturovan\u00e9 identifik\u00e1tory).\n\u00dadaj o z\u00e1pisu v rejst\u0159\u00edku (#1473) je text pro doklad, jak ho \u0159emesln\u00edk napsal; nechyb\u00ed-li, m\u00e1 p\u0159ednost\np\u0159ed v\u011btou z registru. \u00dadaje se nahrazuj\u00ed cel\u00e9, tak\u017ee chyb\u011bj\u00edc\u00ed \u00fadaj sma\u017ee i d\u0159\u00edv\u011bj\u0161\u00ed.",
@@ -8169,6 +8317,140 @@
                 ],
                 "title": "DrawerMoneyResource"
             },
+            "DrawerNotebookEntryResource": {
+                "type": "object",
+                "properties": {
+                    "entry": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "`open` otev\u0159en\u00e1, `done` od\u0161krtnut\u00e1 (zru\u0161en\u00e9 se neukazuj\u00ed)."
+                    },
+                    "origin": {
+                        "type": "string",
+                        "description": "`conversation` z rozhovoru, `quote` p\u0159evzat\u00e1 z nab\u00eddky zak\u00e1zky."
+                    },
+                    "job": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "job_title": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "entry",
+                    "text",
+                    "amount",
+                    "state",
+                    "origin",
+                    "job",
+                    "job_title",
+                    "version"
+                ],
+                "title": "DrawerNotebookEntryResource"
+            },
+            "DrawerNotebookResource": {
+                "type": "object",
+                "properties": {
+                    "lists": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "open_count": {
+                                    "type": "integer"
+                                },
+                                "done_count": {
+                                    "type": "integer"
+                                },
+                                "entries": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "entry": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "amount": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "state": {
+                                                "type": "string"
+                                            },
+                                            "origin": {
+                                                "type": "string"
+                                            },
+                                            "job": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "job_title": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "version": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "entry",
+                                            "text",
+                                            "amount",
+                                            "state",
+                                            "origin",
+                                            "job",
+                                            "job_title",
+                                            "version"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "open_count",
+                                "done_count",
+                                "entries"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "lists"
+                ],
+                "title": "DrawerNotebookResource"
+            },
             "DrawerPersonResource": {
                 "type": "object",
                 "properties": {
@@ -9015,6 +9297,12 @@
                     },
                     "count": {
                         "type": "integer"
+                    },
+                    "figures": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
                     }
                 },
                 "required": [

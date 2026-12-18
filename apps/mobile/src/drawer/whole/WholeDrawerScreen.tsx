@@ -64,10 +64,10 @@ type ViewProps = {
  */
 export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount }: ViewProps) {
   const { drawer } = state;
-  const known = (drawer?.sections ?? []).flatMap(({ name, count }) => {
+  const known = (drawer?.sections ?? []).flatMap(({ name, count, figures = {} }) => {
     const section = drawerSection(name);
 
-    return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count) }] : [];
+    return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count, figures), attention: count !== undefined && (section.tileAttention?.(count, figures) ?? false) }] : [];
   });
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
@@ -77,9 +77,9 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
       <DrawerStatus state={state} />
       {drawer ? (
         <View style={styles.grid}>
-          {known.map(({ name, icon, title, count }) => (
+          {known.map(({ name, icon, title, count, attention }) => (
             <View key={name} style={styles.cell}>
-              <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} onPress={onOpenSection && (() => onOpenSection(name))} />
+              <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} attention={attention} onPress={onOpenSection && (() => onOpenSection(name))} />
             </View>
           ))}
           {Array.from({ length: spare }, (_, index) => (

@@ -112,4 +112,16 @@ export const blockSamples = {
       agreements: [{ id: '0192f0c1-7a3e-7000-8000-000000000011', sentence: 'S Janou Horákovou si tykáme.', scope: 'Jana Horáková', agreed_at: '2026-10-28T10:00:00+01:00' }],
     },
   },
+  /** Čtyři dvojice jméno a hlas, jak je posílá server; ukázky jsou zatím prázdné (TODO(#18)). */
+  assistantPairs: {
+    type: 'assistant_pairs',
+    slots: {
+      pairs: [
+        { key: 'bara', name: 'Bára', gender: 'female', voice: 'ženský hlas', description: 'klidná, vlídná', sample_url: null },
+        { key: 'eva', name: 'Eva', gender: 'female', voice: 'ženský hlas', description: 'rázná, rychlá', sample_url: null },
+        { key: 'tomas', name: 'Tomáš', gender: 'male', voice: 'mužský hlas', description: 'klidný, hluboký', sample_url: null },
+        { key: 'petr', name: 'Petr', gender: 'male', voice: 'mužský hlas', description: 'věcný, stručný', sample_url: null },
+      ],
+    },
+  },
 } as const satisfies Record<string, ConversationBlock>;

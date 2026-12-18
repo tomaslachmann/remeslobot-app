@@ -1,10 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
+import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerNoticeProvider, DrawerNoticeStrip } from '../notice/DrawerNotice';
 import { DrawerPage } from '../page/DrawerPage';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
@@ -54,12 +57,22 @@ type ViewProps = {
  */
 export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
   const { toggle } = section;
+  const [notice, setNotice] = useState<string | null>(null);
 
   return (
-    <DrawerPage bar={<DrawerSearchBar question={question} />}>
-      <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-      {toggle ? <ToggledBody key={`${section.name}:${companyId}`} companyId={companyId} section={section} toggle={toggle} /> : <SectionBody companyId={companyId} section={section} view={null} />}
-    </DrawerPage>
+    <DrawerNoticeProvider value={setNotice}>
+      <DrawerPage
+        bar={
+          <View style={styles.bar}>
+            <DrawerNoticeStrip message={notice} />
+            <DrawerSearchBar question={question} />
+          </View>
+        }
+      >
+        <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
+        {toggle ? <ToggledBody key={`${section.name}:${companyId}`} companyId={companyId} section={section} toggle={toggle} /> : <SectionBody companyId={companyId} section={section} view={null} />}
+      </DrawerPage>
+    </DrawerNoticeProvider>
   );
 }
 
@@ -91,3 +104,5 @@ function ToggledBody({ companyId, section, toggle }: Omit<BodyProps, 'view'> & {
     </>
   );
 }
+
+const styles = StyleSheet.create({ bar: { gap: spacing.s } });

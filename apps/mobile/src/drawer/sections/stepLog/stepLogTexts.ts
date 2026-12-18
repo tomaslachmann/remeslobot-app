@@ -71,6 +71,11 @@ export const stepLogTexts = {
     /** Krok bez příkazu, zprávy i návrhu: co změnil, říká `change` (#1038). Zákazník Báře zakázal psát, nebo jí to zase dovolil. */
     contact_refused: subject('Zákaz zpráv od Báry', ({ accusative }) => `Zákaz zpráv od Báry pro ${accusative}`),
     contact_allowed: subject('Zrušení zákazu zpráv od Báry', ({ accusative }) => `Zrušení zákazu zpráv od Báry pro ${accusative}`),
+    /** Změny Zápisníku (#1585): která věc to byla, nese přihrádka Zápisník, ne název kroku. */
+    notebook_entry_added: subject('Zápis do Zápisníku', () => 'Zápis do Zápisníku'),
+    notebook_entry_done: subject('Odškrtnutí v Zápisníku', () => 'Odškrtnutí v Zápisníku'),
+    notebook_entry_reopened: subject('Vrácení věci v Zápisníku', () => 'Vrácení věci v Zápisníku'),
+    notebook_entry_cancelled: subject('Zrušení věci v Zápisníku', () => 'Zrušení věci v Zápisníku'),
   },
   /** Krok, jehož příkaz aplikace nezná. */
   unknownSubject: subject('Krok', ({ accusative }) => `Krok pro ${accusative}`),

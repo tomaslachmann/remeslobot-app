@@ -86,13 +86,14 @@ final readonly class SetDefaultBankAccountCommand implements ComposesText, Label
     }
 
     /**
-     * Účet firmy ze vstupu; účet jiné firmy pod RLS neexistuje.
+     * Účet firmy ze vstupu karty účtu (společné pro změnu výchozího i zrušení); účet jiné firmy pod RLS neexistuje,
+     * zrušený se nenabízí.
      *
      * @param  array<string, mixed>  $input
      *
      * @throws Rejection
      */
-    private static function account(array $input): BankAccount
+    public static function account(array $input): BankAccount
     {
         PayloadFields::only($input, ['expected_version', 'bank_account_id'], [], self::CODE);
         PayloadFields::count($input, 'expected_version', self::CODE);

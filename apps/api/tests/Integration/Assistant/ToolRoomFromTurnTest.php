@@ -138,8 +138,8 @@ const TOOL_ARGUMENTS = [
     'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
-    // Jen režim řemeslníka (#1557): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_bank_account' => ['account_number', 'make_default'],
+    // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_bank_account' => ['account_number', 'make_default', 'operation'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
     // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.

@@ -96,7 +96,7 @@ final class DrawerStepResource extends JsonResource
              *
              * @optional
              */
-            'cost' => $this->cost($step->result ?? []) ?? new MissingValue,
+            'cost' => $this->cost($step->result ?? [], $entry->cost) ?? new MissingValue,
             /**
              * Jestli krok teď jde vrátit z deníku (`POST …/drawer/steps/{step}/undo`): zápis nákladu zrušením, zrušení
              * nákladu obnovením, doložení účtenky odpojením, dokud to stav nákladu dovolí. O tom rozhoduje server,
@@ -133,10 +133,8 @@ final class DrawerStepResource extends JsonResource
      * @param  array<string, mixed>  $result
      * @return array{id: string, text: string, cancelled: bool}|null
      */
-    private function cost(array $result): ?array
+    private function cost(array $result, ?Cost $cost): ?array
     {
-        $id = $result['cost_id'] ?? null;
-        $cost = is_string($id) ? Cost::query()->with('job:id,title')->find($id, ['id', 'job_id', 'description', 'unclear_fields', 'cancelled_at']) : null;
         if ($cost === null) {
             return null;
         }

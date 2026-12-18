@@ -28,8 +28,8 @@ final class CancelledCostUndo extends CostStepUndo
         return $cost->cancelled_at === null ? self::NOT_CANCELLED : null;
     }
 
-    public function action(AssistantStep $step): Action
+    public function action(AssistantStep $step): ?Action
     {
-        return new RestoreCost($this->costId($step));
+        return ($id = $this->costId($step)) === null ? null : new RestoreCost($id);
     }
 }

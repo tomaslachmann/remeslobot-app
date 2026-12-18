@@ -1,16 +1,12 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { answer } from '@/api/answer';
-import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { isRejection, isTemporaryFailure } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { announce } from '@/ui/accessibility/useAnnouncement';
-import { useDrawerKey } from '../../../source/useDrawerRead';
 import { stepLogTexts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';
-import type { StepUndo } from './useUndoStep';
+import { useStepUndoMutation, type StepUndoMutation } from './useStepUndoMutation';
 
-/** Vrácení kroku deníku, který nenese zprávu: stejné jako u zprávy (`StepUndo`), jen se spouští nad krokem. */
-export type DrawerStepUndo = Omit<StepUndo, 'run'> & { readonly run: (step: Pick<DrawerStep, 'id'>) => void };
+/** Vrácení kroku deníku, který nenese zprávu: stejný tvar jako u zprávy (`StepUndo`), jen se spouští nad krokem. */
+export type DrawerStepUndo = StepUndoMutation<Pick<DrawerStep, 'id'>>;
 
 /**
  * Vrácení kroku s `undoable` (`POST …/drawer/steps/{step}/undo`, #1549): zápis nákladu se zruší, zrušení obnoví,
@@ -21,28 +17,11 @@ export type DrawerStepUndo = Omit<StepUndo, 'run'> & { readonly run: (step: Pick
  */
 export function useUndoDrawerStep(companyId: string): DrawerStepUndo {
   const { api } = useServices();
-  const client = useQueryClient();
-  const drawerKey = useDrawerKey(companyId, []);
-  const refresh = () => client.invalidateQueries({ queryKey: drawerKey });
-  const { mutate, isPending, error } = useIdempotentMutation(async (key, step: Pick<DrawerStep, 'id'>) => {
-    try {
-      return await answer(api.POST('/companies/{company}/drawer/steps/{step}/undo', { params: { path: { company: companyId, step: step.id }, header: key.headers() } }));
-    } catch (failure) {
-      if (!isTemporaryFailure(failure)) void refresh();
-      throw failure;
-    }
-  });
 
-  return {
-    run: (step) =>
-      mutate(step, {
-        onSuccess: async ({ change }) => {
-          announce((change === undefined ? undefined : stepLogTexts.stepUndone[change]) ?? stepLogTexts.stepUndoneOther);
-          await refresh();
-        },
-      }),
-    running: isPending,
-    refresh,
-    failure: isRejection(error) ? error.message : null,
-  };
+  return useStepUndoMutation(
+    companyId,
+    (key, step: Pick<DrawerStep, 'id'>) => answer(api.POST('/companies/{company}/drawer/steps/{step}/undo', { params: { path: { company: companyId, step: step.id }, header: key.headers() } })),
+    ({ change }) => announce((change === undefined ? undefined : stepLogTexts.stepUndone[change]) ?? stepLogTexts.stepUndoneOther),
+    (refused) => refused.message,
+  );
 }

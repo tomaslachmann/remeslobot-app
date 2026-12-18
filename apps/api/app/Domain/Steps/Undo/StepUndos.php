@@ -40,11 +40,50 @@ final class StepUndos extends NamedRegistry
         return $step->kind === StepKind::Did && is_string($change) ? $this->find($change) : null;
     }
 
-    /** Jde krok `$step` teď vrátit? Totéž, podle čeho vrácení rozhodne ({@see StepUndo::refusal()}). */
-    public function undoable(AssistantStep $step): bool
+    /**
+     * Proč kroky `$steps` teď vrátit nejdou (totéž, podle čeho vrácení rozhodne), nebo `null`, když jdou; podle ID
+     * kroku. Krok bez registrované změny dostane {@see NOT_UNDOABLE_TEXT}. Varianta čte svá data pro všechny své
+     * kroky najednou.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return array<string, string|null>
+     */
+    public function refusals(array $steps): array
     {
-        $undo = $this->of($step);
+        $refusals = [];
+        $undos = [];
+        $grouped = [];
+        foreach ($steps as $step) {
+            $undo = $this->of($step);
+            if ($undo === null) {
+                $refusals[$step->id] = self::NOT_UNDOABLE_TEXT;
 
-        return $undo !== null && $undo->refusal($step) === null;
+                continue;
+            }
+            $undos[$undo->name()] = $undo;
+            $grouped[$undo->name()][] = $step;
+        }
+        foreach ($grouped as $name => $group) {
+            $refusals += $undos[$name]->refusals($group);
+        }
+
+        return $refusals;
+    }
+
+    /** Proč krok `$step` teď vrátit nejde, nebo `null`, když jde. */
+    public function refusal(AssistantStep $step): ?string
+    {
+        return $this->refusals([$step])[$step->id];
+    }
+
+    /**
+     * Které z kroků `$steps` teď jdou vrátit, podle ID kroku.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return array<string, bool>
+     */
+    public function undoable(array $steps): array
+    {
+        return array_map(fn (?string $refusal): bool => $refusal === null, $this->refusals($steps));
     }
 }

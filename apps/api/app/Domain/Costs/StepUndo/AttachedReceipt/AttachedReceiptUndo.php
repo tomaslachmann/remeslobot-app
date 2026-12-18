@@ -11,7 +11,6 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepChange;
-use LogicException;
 
 /**
  * Vrácení doložení účtenky k nákladu z věty (`cost_receipt_attached`) z deníku: fotka se odpojí akcí
@@ -30,23 +29,40 @@ final class AttachedReceiptUndo extends CostStepUndo
         return StepChange::CostReceiptAttached->value;
     }
 
+    /**
+     * Fotku, kterou krok doložil, říká poslední událost doložení nákladu, a to jen když je pořád u nákladu: události
+     * všech nákladů stránky se čtou jedním dotazem. Dřívější doložení téhož nákladu vrátit nejde, novější je přebilo.
+     */
+    protected function refusalsFor(array $steps, array $costs): array
+    {
+        $attached = $this->events->latestOf(CostReceiptAttached::class, array_values(array_map(fn (Cost $cost) => $cost->id, array_filter($costs, fn (Cost $cost) => $cost->file_id !== null))));
+        $refusals = [];
+        foreach ($steps as $step) {
+            $event = $attached[$this->costId($step) ?? ''] ?? null;
+            $refusals[$step->id] = $event !== null && $event->causationId === $step->action_invocation_id && ($event->payload['file_id'] ?? null) === $costs[$this->costId($step) ?? '']->file_id ? null : self::NOT_ATTACHED;
+        }
+
+        return $refusals;
+    }
+
     protected function refusalFor(Cost $cost, AssistantStep $step): ?string
+    {
+        return $this->refusalsFor([$step], [$cost->id => $cost])[$step->id];
+    }
+
+    public function action(AssistantStep $step): ?Action
     {
         $file = $this->file($step);
 
-        return $file !== null && $cost->file_id === $file ? null : self::NOT_ATTACHED;
+        return $file === null ? null : new DetachCostReceipt($file);
     }
 
-    public function action(AssistantStep $step): Action
-    {
-        return new DetachCostReceipt($this->file($step) ?? throw new LogicException('Krok doložení bez události doložení.'));
-    }
-
-    /** Fotka, kterou příkaz kroku doložil; `null`, když událost doložení k příkazu není. */
+    /** Fotka, kterou příkaz kroku doložil; `null`, když krok nenese náklad nebo událost doložení k příkazu není. */
     private function file(AssistantStep $step): ?string
     {
-        $attached = array_values(array_filter(
-            $this->events->matching(CostReceiptAttached::class, aggregateId: $this->costId($step)),
+        $cost = $this->costId($step);
+        $attached = $cost === null ? [] : array_values(array_filter(
+            $this->events->matching(CostReceiptAttached::class, aggregateId: $cost),
             fn (StoredEvent $event): bool => $event->causationId === $step->action_invocation_id,
         ));
         $file = $attached === [] ? null : $attached[0]->payload['file_id'] ?? null;

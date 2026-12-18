@@ -69,15 +69,15 @@ final class DrawerStepsController extends Controller
         }
         $undo = $undos->of($entry->step) ?? throw new Rejection(StepUndos::NOT_UNDOABLE, StepUndos::NOT_UNDOABLE_TEXT);
         $action = $undo->action($entry->step);
-        /** @var array<string, mixed> $input */
-        $input = get_object_vars($action);
         // Opakování po vrácení: krok už vrátit nejde, výsledek je uložený u klíče. Týž klíč u jiného kroku je jiný
         // požadavek (`idempotency_key_reused`), ne opakování.
-        $result = $actions->completedWith($actor, $action::class, $key, $input);
+        /** @var array<string, mixed> $input */
+        $input = $action === null ? [] : get_object_vars($action);
+        $result = $action === null ? null : $actions->completedWith($actor, $action::class, $key, $input);
         if ($result === null) {
-            $refusal = $undo->refusal($entry->step);
-            if ($refusal !== null) {
-                throw new Rejection(StepUndos::NOT_UNDOABLE, $refusal);
+            $refusal = $undos->refusal($entry->step);
+            if ($refusal !== null || $action === null) {
+                throw new Rejection(StepUndos::NOT_UNDOABLE, $refusal ?? StepUndos::NOT_UNDOABLE_TEXT);
             }
             $result = $actions->run($actor, $action, $key);
         }

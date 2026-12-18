@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Sections\StepLog;
 
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Conversation;
+use App\Domain\Costs\Cost;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
@@ -116,14 +117,34 @@ final readonly class StepLog
             ...array_filter(array_map(fn (AssistantStep $step) => self::stepRoom($step), $steps)),
         ])));
         $timezone = Company::current()->timezone->name;
+        $costs = $this->costs($steps);
+        $undoable = $this->undos->undoable($steps);
 
-        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $rooms, $timezone): StepLogEntry {
+        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $rooms, $timezone, $costs, $undoable): StepLogEntry {
             $proposal = $proposals[$step->proposal_id ?? ''] ?? null;
             $message = $messages[$step->id] ?? null;
             $room = ($message === null ? null : $rooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? $rooms[self::stepRoom($step) ?? ''] ?? null;
 
-            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message), $this->undos->undoable($step));
+            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message), $undoable[$step->id], $costs[is_string($step->result['cost_id'] ?? null) ? $step->result['cost_id'] : ''] ?? null);
         }, $steps);
+    }
+
+    /**
+     * Náklady kroků stránky (`result.cost_id`) jedním dotazem i se zakázkou, podle ID nákladu. Zrušený náklad je mezi nimi.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return array<string, Cost>
+     */
+    private function costs(array $steps): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->result['cost_id'] ?? null, $steps), is_string(...))));
+
+        $costs = [];
+        foreach ($ids === [] ? [] : Cost::query()->with('job:id,title')->whereIn('id', $ids)->get(['id', 'job_id', 'description', 'unclear_fields', 'cancelled_at']) as $cost) {
+            $costs[$cost->id] = $cost;
+        }
+
+        return $costs;
     }
 
     /**

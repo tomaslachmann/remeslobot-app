@@ -36,8 +36,8 @@ uses(CleanDatabase::class);
 const OLD_FORMS = ['short_name' => 'Hájek', 'initial' => 'H', 'genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem'];
 const PETR_FORMS = ['short_name' => 'Petr', 'initial' => 'P', 'genitive' => 'Petra', 'dative' => 'Petrovi', 'accusative' => 'Petra', 'instrumental' => 'Petrem'];
 
-/** Tvary seřazené podle klíče, jak je vrací {@see accountForms()} (jsonb pořadí nezachová). */
-function sortedForms(array $forms): array
+/** Tvary seřazené podle klíče, jak je vrací {@see storedNameForms()} (jsonb pořadí nezachová). */
+function sortedNameForms(array $forms): array
 {
     ksort($forms);
 
@@ -45,7 +45,7 @@ function sortedForms(array $forms): array
 }
 
 /** @return array<string, mixed> tvary jména účtu `$userId`, jak jsou uložené */
-function accountForms(string $userId): array
+function storedNameForms(string $userId): array
 {
     return UserContext::run($userId, function () use ($userId): array {
         $user = User::query()->findOrFail($userId);
@@ -81,7 +81,7 @@ afterEach(fn () => Turns::repairInserts());
 it('„o mně říkej Petr“: karta, po souhlasu má účet nové tvary a kolega ne', function () {
     $colleague = Companies::user();
     Companies::addMember($this->scene->company, $colleague, 'member');
-    $colleagueBefore = accountForms($colleague->id);
+    $colleagueBefore = storedNameForms($colleague->id);
 
     [, $error] = ($this->propose)(PETR_FORMS);
     [$card] = ($this->cards)();
@@ -89,12 +89,12 @@ it('„o mně říkej Petr“: karta, po souhlasu má účet nové tvary a koleg
     expect($error)->toBeFalse()
         ->and($card['payload']['text'])->toBe('Jméno v textech: Petr (Petra, Petrovi, Petra, Petrem)?')
         ->and($card['payload']['command'])->toEqual(['type' => CorrectAccountNameFormsCommand::NAME, 'input' => PETR_FORMS])
-        ->and(accountForms($this->scene->workerId))->toBe(sortedForms(OLD_FORMS));
+        ->and(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(OLD_FORMS));
 
     ($this->answer)('approve');
 
-    expect(accountForms($this->scene->workerId))->toBe(sortedForms(PETR_FORMS))
-        ->and(accountForms($colleague->id))->toBe($colleagueBefore);
+    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(PETR_FORMS))
+        ->and(storedNameForms($colleague->id))->toBe($colleagueBefore);
 });
 
 it('odmítnutá karta tvary nezmění', function () {
@@ -102,7 +102,7 @@ it('odmítnutá karta tvary nezmění', function () {
 
     ($this->answer)('decline');
 
-    expect(accountForms($this->scene->workerId))->toBe(sortedForms(OLD_FORMS))
+    expect(storedNameForms($this->scene->workerId))->toBe(sortedNameForms(OLD_FORMS))
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Declined->value);
 });
 

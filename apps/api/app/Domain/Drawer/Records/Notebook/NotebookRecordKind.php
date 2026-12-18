@@ -46,7 +46,7 @@ final readonly class NotebookRecordKind implements NothingToExclude, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            self::LIST => ['type' => 'string', 'maxLength' => AddNotebookEntry::LIST_LIMIT, 'description' => 'Název seznamu přesně, jak je u záznamů (třeba Nákup).'],
+            self::LIST => ['type' => 'string', 'maxLength' => AddNotebookEntry::LIST_LIMIT, 'description' => 'Název seznamu, jak je u záznamů (třeba Nákup); na velikosti písmen nezáleží.'],
             self::STATE => FilterSchema::oneOf(NotebookEntry::STATES, 'open otevřené, done hotové (odškrtnuté), cancelled zrušené. Bez filtru přijdou otevřené i hotové, zrušené ne.'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, ke které záznamy patří.'),
         ]);
@@ -113,10 +113,13 @@ final readonly class NotebookRecordKind implements NothingToExclude, RecordKind
     {
         $state = $query->filter(self::STATE);
         $state === null ? $records->where('state', '!=', NotebookEntry::CANCELLED) : $records->where('state', $state);
-        foreach ([self::LIST => 'list', FilterSchema::JOB => 'job_id'] as $filter => $column) {
-            if ($query->filter($filter) !== null) {
-                $records->where($column, $query->filter($filter));
-            }
+        $list = $query->filter(self::LIST);
+        if (is_string($list)) {
+            // Stejně jako zápis (AddNotebookEntry): seznam se porovnává bez ohledu na velikost písmen, bez další normalizace.
+            NotebookEntry::inList($records, $list);
+        }
+        if ($query->filter(FilterSchema::JOB) !== null) {
+            $records->where('job_id', $query->filter(FilterSchema::JOB));
         }
 
         return $records;

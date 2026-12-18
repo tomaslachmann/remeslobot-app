@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
@@ -78,6 +80,59 @@ it('stejná otevřená položka znovu: nic nového a Bára to ví, krok přibyl 
         ->and($text)->toStartWith('Tahle věc už v seznamu otevřená je')
         ->and(($this->entries)())->toBe([['Nákup', 'silikon', 'open']])
         ->and(($this->changes)())->toBe(['notebook_entry_added']);
+});
+
+it('stejná otevřená věc s jiným množstvím: záznam zůstane původní a Bára dostane, že množství je jiné, aby se zeptala', function () {
+    ($this->call)(['text' => 'silikon', 'quantity' => 2, 'unit' => 'piece']);
+
+    [$other, $error] = ($this->call)(['text' => 'silikon', 'quantity' => 5, 'unit' => 'piece']);
+    [$same] = ($this->call)(['text' => 'silikon', 'quantity' => 2, 'unit' => 'piece']);
+    [$noAmount] = ($this->call)(['text' => 'silikon']);
+    $row = CompanyContext::run($this->scene->company->id, fn () => NotebookEntry::query()->sole());
+
+    expect($error)->toBeFalse()
+        ->and($other)->toStartWith('Tahle věc už v seznamu otevřená je, ale s jiným množstvím')->toContain('"amount":"2 ks"')->toContain('zeptej se')
+        ->and($same)->toStartWith('Tahle věc už v seznamu otevřená je, nic nového')
+        ->and($noAmount)->toStartWith('Tahle věc už v seznamu otevřená je, nic nového')
+        ->and((float) $row->quantity)->toBe(2.0)
+        ->and(($this->changes)())->toBe(['notebook_entry_added']);
+});
+
+it('hotovo, otevřeno, hotovo v jedné zprávě projde celé: klíč třetího volání není klíč prvního', function () {
+    ($this->call)(['text' => 'lepidlo']);
+    $id = ($this->first)();
+    BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+    $change = fn (string $state) => ($this->call)(['entry_id' => $id, 'list' => null, 'state' => $state], 'Lepidlo: hotovo, ne, hotovo.');
+
+    $change('done');
+    $change('open');
+    [$text] = $change('done');
+
+    expect($text)->toStartWith('Stav záznamu je změněný.')
+        ->and(($this->entries)())->toBe([['Nákup', 'lepidlo', 'done']])
+        ->and(($this->changes)())->toBe(['notebook_entry_added', 'notebook_entry_done', 'notebook_entry_reopened', 'notebook_entry_done']);
+});
+
+it('vrácení záznamu, který už je znovu otevřený jinde, se odmítne s radou a nic se nezmění', function () {
+    ($this->call)(['text' => 'silikon']);
+    $id = ($this->first)();
+    BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má z výsledku zápisu, test ten krok vynechává');
+    ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'done'], 'Silikon mám.');
+    ($this->call)(['text' => 'silikon'], 'Na nákup silikon znovu.');
+
+    [$text, $error] = ($this->call)(['entry_id' => $id, 'list' => null, 'state' => 'open'], 'Vrať ten první silikon.');
+
+    expect($error)->toBeTrue()
+        ->and($text)->toContain('už v seznamu otevřená je')
+        ->and(($this->entries)())->toBe([['Nákup', 'silikon', 'done'], ['Nákup', 'silikon', 'open']]);
+});
+
+it('zákazník nástroj Zápisníku nemá, řemeslník ano', function () {
+    $names = fn (AssistantMode $mode): array => array_map(fn ($tool) => $tool->name(), app(TurnTools::class)->forMode($mode));
+
+    expect($names(AssistantMode::Customer))->not->toContain(NotebookTool::NAME)
+        ->and($names(AssistantMode::Phone))->not->toContain(NotebookTool::NAME)
+        ->and($names(AssistantMode::Tradesman))->toContain(NotebookTool::NAME);
 });
 
 it('tentýž zápis z téže zprávy se neprovede podruhé', function () {

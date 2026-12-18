@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Notebook\NotebookEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,7 +28,7 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
     public function __construct(public string $entryId, public string $state) {}
 
     /**
-     * @throws Rejection neznámý stav
+     * @throws Rejection neznámý stav, nebo vrácení věci, která už je otevřená znovu
      * @throws ModelNotFoundException cizí nebo neexistující záznam (404)
      */
     public function handle(ActionContext $context): array
@@ -40,8 +41,13 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
         if ($entry->state === $this->state) {
             return ['entry_id' => $entry->id, 'outcome' => self::UNCHANGED, 'state' => $this->state];
         }
-        DB::table('notebook_entries')->where('id', $entry->id)
-            ->update(['state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
+        try {
+            // Savepoint: vrácený záznam může narazit na týž už otevřený (index `notebook_entries_open_unique`).
+            DB::transaction(fn () => DB::table('notebook_entries')->where('id', $entry->id)
+                ->update(['state' => $this->state, 'updated_at' => now(), 'version' => DB::raw('version + 1')]));
+        } catch (UniqueConstraintViolationException) {
+            throw new Rejection('already_open', 'Tahle věc už v seznamu otevřená je, vrátit ji nejde.');
+        }
 
         return ['entry_id' => $entry->id, 'outcome' => self::CHANGED, 'state' => $this->state, 'previous_state' => $entry->state];
     }

@@ -18,12 +18,14 @@ use App\Domain\Steps\StepChange;
  */
 final class NotebookStep implements DirectWriteStep
 {
-    /** Výsledek akce (`outcome` nového záznamu, jinak nový stav) => změna v deníku. */
+    /** Výsledek akce a stav záznamu po ní => změna v deníku; nový záznam je otevřený. */
     private const array CHANGES = [
-        AddNotebookEntry::ADDED => StepChange::NotebookEntryAdded,
-        NotebookEntry::DONE => StepChange::NotebookEntryDone,
-        NotebookEntry::OPEN => StepChange::NotebookEntryReopened,
-        NotebookEntry::CANCELLED => StepChange::NotebookEntryCancelled,
+        AddNotebookEntry::ADDED => [NotebookEntry::OPEN => StepChange::NotebookEntryAdded],
+        ChangeNotebookEntryState::CHANGED => [
+            NotebookEntry::DONE => StepChange::NotebookEntryDone,
+            NotebookEntry::OPEN => StepChange::NotebookEntryReopened,
+            NotebookEntry::CANCELLED => StepChange::NotebookEntryCancelled,
+        ],
     ];
 
     public function name(): string
@@ -34,8 +36,8 @@ final class NotebookStep implements DirectWriteStep
     public function result(Result $result, AssistantTurn $turn): ?array
     {
         $outcome = $result->data['outcome'] ?? null;
-        $key = $outcome === ChangeNotebookEntryState::CHANGED ? ($result->data['state'] ?? null) : $outcome;
-        $change = is_string($key) ? (self::CHANGES[$key] ?? null) : null;
+        $state = $result->data['state'] ?? NotebookEntry::OPEN;
+        $change = is_string($outcome) && is_string($state) ? (self::CHANGES[$outcome][$state] ?? null) : null;
 
         return $change === null ? null : ['change' => $change->value];
     }

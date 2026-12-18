@@ -13,6 +13,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Units\Unit;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -60,21 +61,59 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         if ($this->jobId !== null) {
             AggregateLookup::shared(Job::class, $this->jobId);
         }
-        $list = DB::table('notebook_entries')->whereRaw('lower(list) = lower(?)', [$list])->orderBy('created_at')->value('list') ?? $list;
-        $existing = DB::table('notebook_entries')->where('list', $list)->whereRaw('lower(text) = lower(?)', [$text])
-            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->value('id');
-        if (is_string($existing)) {
-            return ['entry_id' => $existing, 'outcome' => self::ALREADY_OPEN];
+        $known = NotebookEntry::inList(DB::table('notebook_entries'), $list)->orderBy('created_at')->value('list');
+        $list = is_string($known) ? $known : $list;
+        $existing = $this->openEntry($list, $text);
+        if ($existing !== null) {
+            return $this->alreadyOpen($existing);
         }
 
         $id = (string) Str::uuid7();
-        DB::table('notebook_entries')->insert([
-            'id' => $id, 'company_id' => $context->companyId(), 'job_id' => $this->jobId, 'list' => $list, 'text' => $text,
-            'quantity' => $this->quantity === null ? null : number_format($this->quantity, 3, '.', ''), 'unit' => $this->unit?->value,
-            'origin' => $this->origin, 'state' => NotebookEntry::OPEN, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        try {
+            // Savepoint: porušený unikátní index nesmí shodit celou transakci akce.
+            DB::transaction(fn () => DB::table('notebook_entries')->insert([
+                'id' => $id, 'company_id' => $context->companyId(), 'job_id' => $this->jobId, 'list' => $list, 'text' => $text,
+                'quantity' => $this->quantity === null ? null : number_format($this->quantity, 3, '.', ''), 'unit' => $this->unit?->value,
+                'origin' => $this->origin, 'state' => NotebookEntry::OPEN, 'created_at' => now(), 'updated_at' => now(),
+            ]));
+        } catch (UniqueConstraintViolationException $race) {
+            // Souběžný tah zapsal tutéž otevřenou věc mezi kontrolou a vložením (index `notebook_entries_open_unique`).
+            $existing = $this->openEntry($list, $text) ?? throw $race;
+
+            return $this->alreadyOpen($existing);
+        }
 
         return ['entry_id' => $id, 'outcome' => self::ADDED];
+    }
+
+    /**
+     * Otevřený záznam téhož seznamu, textu (bez ohledu na velikost písmen) a zakázky, jinak `null`.
+     *
+     * @return array{id: string, quantity: string|null, unit: string|null}|null
+     */
+    private function openEntry(string $list, string $text): ?array
+    {
+        $row = NotebookEntry::inList(DB::table('notebook_entries'), $list)->whereRaw('lower(text) = lower(?)', [$text])
+            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->first(['id', 'quantity', 'unit']);
+        /** @var array{id: string, quantity: string|null, unit: string|null}|null $found */
+        $found = $row === null ? null : (array) $row;
+
+        return $found;
+    }
+
+    /**
+     * Dosavadní záznam se nemění; když řemeslník řekl jiné množství nebo jednotku než u něj, výsledek to nese
+     * (`amount_differs`), ať se Bára zeptá, jestli ho má změnit.
+     *
+     * @param  array{id: string, quantity: string|null, unit: string|null}  $existing
+     * @return array{entry_id: string, outcome: string, amount_differs: bool}
+     */
+    private function alreadyOpen(array $existing): array
+    {
+        $requested = $this->quantity === null ? null : number_format($this->quantity, 3, '.', '');
+        $differs = $requested !== null && ($requested !== number_format((float) $existing['quantity'], 3, '.', '') || $this->unit?->value !== $existing['unit']);
+
+        return ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs];
     }
 
     /** @throws Rejection */

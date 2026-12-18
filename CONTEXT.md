@@ -1042,7 +1042,7 @@ _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 ## Zápisník
 
-Věci řemeslníka samotného v seznamech, které si pojmenuje on nebo parťák („Nákup“, „Půjčovna“); jdou odškrtnout. Seznamy nejsou pevné druhy: kód podle názvu seznamu nic nerozlišuje (zakladatel 18. 12. 2026).
+Věci řemeslníka samotného v seznamech, které si pojmenuje on nebo parťák („Nákup“, „Půjčovna“); jdou odškrtnout. Seznamy nejsou pevné druhy: kód podle názvu seznamu nic nerozlišuje (zakladatel 18. 12. 2026, PR #2118).
 
 **Záznam Zápisníku**:
 Jedna věc v seznamu: text, volitelně množství s jednotkou a zakázka, původ (z rozhovoru, z nabídky) a stav otevřeno, hotovo nebo zrušeno. Zrušení je stav, ne smazání.

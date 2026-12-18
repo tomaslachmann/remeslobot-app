@@ -65,9 +65,53 @@ it('stejný otevřený záznam znovu se nezapíše, ani s jinou velikostí písm
     $again = notebookAdd($company, $actor, 'silikon', 'nákup');
     $other = notebookAdd($company, $actor, 'tmel', 'nákup');
 
-    expect($again->data)->toEqual(['entry_id' => $first->data['entry_id'], 'outcome' => AddNotebookEntry::ALREADY_OPEN])
+    expect($again->data)->toEqual(['entry_id' => $first->data['entry_id'], 'outcome' => AddNotebookEntry::ALREADY_OPEN, 'amount_differs' => false])
         ->and(notebookRow($company, $other->data['entry_id'])->list)->toBe('Nákup')
         ->and(CompanyActions::count($company, 'notebook_entries'))->toBe(2);
+});
+
+it('stejná otevřená věc s jiným množstvím: záznam zůstane a výsledek to nese (amount_differs)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $actor = notebookOwner($company);
+    $first = notebookAdd($company, $actor, 'silikon', 'Nákup', ['quantity' => 2.0, 'unit' => Unit::Piece]);
+
+    $other = notebookAdd($company, $actor, 'silikon', 'Nákup', ['quantity' => 5.0, 'unit' => Unit::Piece]);
+    $otherUnit = notebookAdd($company, $actor, 'silikon', 'Nákup', ['quantity' => 2.0, 'unit' => Unit::Package]);
+    $same = notebookAdd($company, $actor, 'silikon', 'Nákup', ['quantity' => 2.0, 'unit' => Unit::Piece]);
+    $none = notebookAdd($company, $actor);
+
+    expect([$other->data['amount_differs'], $otherUnit->data['amount_differs'], $same->data['amount_differs'], $none->data['amount_differs']])->toBe([true, true, false, false])
+        ->and($other->data['entry_id'])->toBe($first->data['entry_id'])
+        ->and((float) notebookRow($company, $first->data['entry_id'])->quantity)->toBe(2.0)
+        ->and(CompanyActions::count($company, 'notebook_entries'))->toBe(1);
+});
+
+it('unikátní index: tatáž otevřená věc se nedá vložit podruhé ani mimo akci (souběh), odškrtnutá a jiná zakázka ano', function () {
+    $company = Companies::create('Hájek podlahy');
+    $actor = notebookOwner($company);
+    $job = Jobs::create($company, People::create($company, 'Jan Novák', '+420777000001'));
+    $first = notebookAdd($company, $actor, 'Silikon', 'Nákup')->data['entry_id'];
+    $row = ['id' => (string) Str::uuid7(), 'company_id' => $company->id, 'list' => 'nákup', 'text' => 'silikon', 'origin' => 'conversation', 'state' => 'open', 'created_at' => now(), 'updated_at' => now()];
+    $insert = fn (array $with) => CompanyActions::run($company, new InsertRow('notebook_entries', [...$row, 'id' => (string) Str::uuid7(), ...$with]));
+
+    expect(fn () => $insert([]))->toThrow(QueryException::class, 'notebook_entries_open_unique')
+        ->and(fn () => $insert(['job_id' => $job]))->not->toThrow(QueryException::class)
+        ->and(fn () => $insert(['state' => 'done']))->not->toThrow(QueryException::class)
+        ->and(notebookRow($company, $first)->state)->toBe('open');
+});
+
+it('vrátit odškrtnutý záznam, když už je tatáž věc otevřená, se odmítne (index) a záznam zůstane hotový', function () {
+    $company = Companies::create('Hájek podlahy');
+    $actor = notebookOwner($company);
+    $done = notebookAdd($company, $actor)->data['entry_id'];
+    CompanyActions::run($company, new ChangeNotebookEntryState($done, NotebookEntry::DONE), actor: $actor);
+    notebookAdd($company, $actor);
+
+    $reopen = CompanyActions::run($company, new ChangeNotebookEntryState($done, NotebookEntry::OPEN), actor: $actor);
+
+    expect($reopen->ok())->toBeFalse()
+        ->and($reopen->rejectionCode('x'))->toBe('already_open')
+        ->and(notebookRow($company, $done)->state)->toBe('done');
 });
 
 it('stejný text u jiné zakázky nebo jiného seznamu je nový záznam; odškrtnutý se zapíše znovu', function () {

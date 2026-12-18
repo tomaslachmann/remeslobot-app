@@ -62,6 +62,13 @@ it('filtry: seznam, stav (zrušené jen výslovně) a zakázka', function () {
         ->and(($this->ids)(($this->list)(['job_id' => $this->job])))->toBe([$this->silicone]);
 });
 
+it('filtr seznamu porovnává jako zápis, bez ohledu na velikost písmen, a nic dalšího nenormalizuje', function () {
+    expect(($this->ids)(($this->list)(['list' => 'nákup'])))->toBe([$this->glue, $this->silicone])
+        ->and(($this->ids)(($this->list)(['list' => 'NÁKUP'])))->toBe([$this->glue, $this->silicone])
+        ->and(($this->ids)(($this->list)(['list' => 'Nakup'])))->toBe([])
+        ->and(($this->ids)(($this->search)('lepidlo', ['list' => 'nákup'])))->toBe([$this->glue]);
+});
+
 it('hledání najde podle textu i názvu seznamu, zrušené jen s filtrem stavu', function () {
     expect(($this->ids)(($this->search)('silikon')))->toBe([$this->silicone])
         ->and(($this->ids)(($this->search)('Půjčovna')))->toBe([$this->tool])

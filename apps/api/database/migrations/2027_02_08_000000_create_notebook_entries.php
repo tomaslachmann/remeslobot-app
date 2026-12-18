@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Zápisník (CONTEXT: Zápisník, #299): záznamy řemeslníka v seznamech, které si pojmenuje on nebo Bára („Nákup“,
- * „Půjčovna“…); seznam je jen jméno u záznamu, žádné pevné druhy (zakladatel 18. 12. 2026). Záznam má stav
+ * „Půjčovna“…); seznam je jen jméno u záznamu, žádné pevné druhy (zakladatel 18. 12. 2026, PR #2118). Záznam má stav
  * otevřeno, hotovo, nebo zrušeno: zrušení je stav, ne smazání. Volitelně množství s jednotkou z výčtu `Unit`,
  * zakázku téže firmy (složený cizí klíč) a původ (z rozhovoru, nebo z nabídky). `version` posouvá každá akce,
  * která řádek mění (ADR 0038). Zapisuje se jen akcemi v `Actions::run` (RLS).
@@ -39,6 +39,8 @@ return new class extends Migration
                 add constraint notebook_entries_text_check check (length(btrim(list)) > 0 and length(btrim(text)) > 0),
                 add constraint notebook_entries_quantity_check check (quantity > 0 and (unit is null or quantity is not null))
             SQL);
+        // Tatáž otevřená věc (seznam, text bez ohledu na velikost písmen, zakázka) je ve firmě jen jednou; stejné porovnání jako v akci.
+        DB::statement("create unique index notebook_entries_open_unique on notebook_entries (company_id, lower(list), lower(text), coalesce(job_id, '00000000-0000-0000-0000-000000000000'::uuid)) where state = 'open'");
         CompanyTable::enableRls('notebook_entries');
     }
 

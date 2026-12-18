@@ -13,8 +13,6 @@ use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Jobs;
-use Tests\Support\People;
 
 /*
  * Otevřené záznamy Zápisníku ve složce (#1587, story #70 UC-4): po seznamech, jak je řemeslník pojmenoval (volné seznamy,
@@ -37,12 +35,11 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     test()->travelTo(Appointments::at('2026-11-05 10:00'));
-    $this->company = Companies::create('Hájek podlahy');
-    $owner = Companies::user();
-    Companies::addMember($this->company, $owner);
-    $this->writer = Actor::tradesman($this->company->id, $owner->id);
-    $this->person = People::create($this->company, 'Jan Nováková', '+420777000001');
-    $this->job = Jobs::create($this->company, $this->person, 'Koupelna Nováková');
+    $scene = Appointments::scene();
+    $this->company = $scene->company;
+    $this->writer = Actor::tradesman($scene->company->id, $scene->workerId);
+    $this->person = $scene->customerId;
+    $this->job = $scene->jobId;
     $this->add = function (string $list, string $text, array $more = [], mixed $company = null): string {
         test()->travel(1)->minutes();
 

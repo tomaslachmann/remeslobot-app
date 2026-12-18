@@ -45,7 +45,7 @@ final readonly class WaitingProposals
     /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
     public const int NOTICES = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -60,11 +60,13 @@ final readonly class WaitingProposals
             $this->proposals->notices()->count(),
         ]);
         $unlisted = $total - count($waiting);
+        // Co čekající karta nahradila, jako u výsledku karty v historii (`replaces`, review #2125 L2).
+        $replaced = $this->replaced->of(array_map(fn (OpenProposal $open) => $open->proposal, [...$waiting, ...$notices]));
 
         return [
-            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $waiting)]),
+            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $waiting)]),
             ...($unlisted > 0 ? ['open_proposals_not_listed' => $unlisted] : []),
-            ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $notices)]),
+            ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $notices)]),
             ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),
         ];
     }
@@ -90,8 +92,11 @@ final readonly class WaitingProposals
         return [$this->proposals->waiting(self::LIMIT), $this->proposals->waiting(self::NOTICES, listing: Listing::Information)];
     }
 
-    /** @return array<string, mixed> */
-    private function brief(OpenProposal $open, string $timezone): array
+    /**
+     * @param  array<string, array<string, mixed>>  $replaced  `replaces` podle ID karty ({@see ReplacedCards})
+     * @return array<string, mixed>
+     */
+    private function brief(OpenProposal $open, string $timezone, array $replaced): array
     {
         $message = $open->customerMessage;
 
@@ -100,6 +105,7 @@ final readonly class WaitingProposals
             ...$this->digest->proposal($open->proposal, $timezone),
             ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
+            ...(isset($replaced[$open->proposal->id]) ? ['replaces' => $replaced[$open->proposal->id]] : []),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),
         ];

@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CommandSignature;
+use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
@@ -30,6 +31,7 @@ use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
+use App\Domain\Proposals\Types\WordedFromData;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
@@ -44,7 +46,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
@@ -76,6 +78,16 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
             return ComposedText::complete($payload, ApprovalCall::of($payload), $this->commands);
         } catch (Rejection) {
             return $payload; // obsah bez příkazu odmítne až validate
+        }
+    }
+
+    /** Znění z dat má karta příkazu, který text skládá sám ({@see ComposedText}): jiný text by schválení odmítlo. */
+    public function wordedFromData(Proposal $proposal): bool
+    {
+        try {
+            return $this->commands->find(ApprovalCall::of($proposal->payload)->name) instanceof ComposesText;
+        } catch (Rejection) {
+            return false;
         }
     }
 

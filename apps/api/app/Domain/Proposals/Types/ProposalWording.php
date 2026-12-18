@@ -33,6 +33,17 @@ final readonly class ProposalWording
     }
 
     /**
+     * Znění karty jen tehdy, když ho složil kód z dat ({@see WordedFromData}); jinak `null`. Opora částky v kontrole
+     * odpovědi (#1717, review #2125 S1): co Bára napsala do karty sama, oporou není.
+     */
+    public function fromData(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof WordedFromData && $type->wordedFromData($proposal) ? $this->of($proposal) : null;
+    }
+
+    /**
      * Co odpověď řekla, slovy modulu druhu ({@see SpokenAnswerType::spokenAnswer()}); druh, jehož odpověď řeč
      * není, nic. Kdo kartu vyřídil, neřeší: výtah v rozhovoru vynechá odpověď kolegy (#777), složka firmy ne.
      */

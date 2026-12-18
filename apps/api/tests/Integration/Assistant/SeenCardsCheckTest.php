@@ -6,6 +6,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Proposals\CardLines\CardLineEditors;
@@ -25,6 +26,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Proposals;
@@ -43,6 +45,9 @@ use Tests\Support\Quotes;
  * | úprava na kartě a schválení nové karty | stará karta `withdrawn` s `replaced_by` nové, nová `approved` |
  * | úprava na kartě a odmítnutí nové karty větou | stará `withdrawn` s `replaced_by`, nová `declined` |
  * | dvě úpravy po sobě, nic nevyřízeno | A s `replaced_by` B, B s `replaced_by` C, C `pending` |
+ * | čekající otázka větou s částkou, kterou Bára napsala sama | otázka chybí (znění není z dat, review #2125 S1), karta nabídky je |
+ * | karta z cizího rozhovoru; karta jen z čekajících (zakázka, bez odkazu v jeho rozhovoru) | cizí chybí, čekající je |
+ * | vyřízená karta vytlačená z okna historie | žádná karta, klíč chybí (bez karet klíč chybí hlídá i `TradesmanAnswerAmountsTest`) |
  */
 
 uses(CleanDatabase::class);
@@ -177,4 +182,35 @@ it('dvě úpravy po sobě: kontrola má oporu pro A i B jako dřívější zněn
         ->and($texts[$first->id])->toContain('7 000 Kč')
         ->and($texts[$second->id])->toContain('7 600 Kč')
         ->and($texts[$third->id])->toContain('8 000 Kč');
+});
+
+it('čekající otázka větou s částkou, kterou Bára napsala sama: kontrola ji mezi kartami nemá, kartu nabídky z dat ano', function () {
+    $card = seenCardsPending($this);
+    Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Mám zákazníkovi potvrdit montáž za 9 000 Kč?'], $this->scene->workerId, subjectType: 'conversation');
+
+    $cards = seenCardsChecked($this, 'Kolik stojí montáž?', 'Montáž stojí 9 000 Kč.');
+
+    expect(array_column($cards ?? [], 'card_id'))->toBe([$card->id])
+        ->and(json_encode($cards, JSON_UNESCAPED_UNICODE))->not->toContain('9 000');
+});
+
+it('rozsah: karta z cizího rozhovoru chybí, karta jen z čekajících bez odkazu v jeho rozhovoru je', function () {
+    $card = seenCardsPending($this);
+    $foreign = Proposals::id(Proposals::raise($this->company, 'approval', $card->payload, Proposals::tradesman($this->company), subjectType: 'conversation'));
+    $waiting = Proposals::id(Proposals::raise($this->company, 'approval', $card->payload, Quotes::load($this->company, $this->quote)->job_id, subjectType: 'job'));
+
+    $ids = array_column(seenCardsChecked($this, 'Co čeká?', 'Nabídka za 7 000 Kč čeká na podpis.') ?? [], 'card_id');
+
+    expect($ids)->toBe([$card->id, $waiting])->and($ids)->not->toContain($foreign);
+});
+
+it('rozsah: vyřízená karta vytlačená z okna historie mezi kartami není a klíč chybí', function () {
+    $card = seenCardsPending($this);
+    Proposals::answer($this->company, $this->scene->workerId, $card->id, ['decision' => 'decline']);
+    Turns::drainEvents();
+    FakeModel::swap([Reply::withText('Dobře, neodešla.'), ReplyTurns::checkPasses()]);
+    TradesmanTurns::run($this->scene);
+    Conversations::assistantTexts($this->company, $this->scene->workerId, ConversationTurnSubject::HISTORY_LIMIT);
+
+    expect(seenCardsChecked($this, 'A co ta nabídka?', 'Nabídka za 7 000 Kč neodešla.'))->toBeNull();
 });

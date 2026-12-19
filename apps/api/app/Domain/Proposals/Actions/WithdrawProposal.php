@@ -40,7 +40,7 @@ final readonly class WithdrawProposal implements Action, Free
     {
         $withdrawn = Decisions::withdraw($context, $this->proposalId, $this->anyOpen ? ProposalStatus::open() : ProposalStatus::Pending, ActorKind::Assistant);
         $for = $context->actor->assistsUser() ? (string) $context->actor->id : ($this->withdrawal === null ? $this->owner() : throw new LogicException('Kartu s důvodem stahuje parťák za uživatele.'));
-        $withdrawal = [...($this->withdrawal ?? SystemWithdrawal::of()), ...($for === null ? [] : ['for' => $for])];
+        $withdrawal = [...($this->withdrawal ?? ['reason' => SystemWithdrawal::NAME, 'facts' => []]), ...($for === null ? [] : ['for' => $for])];
         Proposal::query()->whereKey($this->proposalId)->update(['withdrawal' => json_encode($withdrawal, JSON_THROW_ON_ERROR)]);
 
         return $withdrawn;

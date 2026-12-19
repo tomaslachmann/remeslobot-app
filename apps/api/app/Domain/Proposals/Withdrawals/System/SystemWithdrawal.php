@@ -16,6 +16,7 @@ use App\Domain\Proposals\Withdrawals\WithdrawalReason;
  */
 final readonly class SystemWithdrawal implements WithdrawalReason
 {
+    /** Jméno důvodu; uloží ho akce stažení i s tím, za koho ({@see WithdrawProposal}). */
     public const string NAME = 'system';
 
     /** Kdo kartu stáhl: systém, žádný člověk. */
@@ -24,16 +25,6 @@ final readonly class SystemWithdrawal implements WithdrawalReason
     public function name(): string
     {
         return self::NAME;
-    }
-
-    /**
-     * Důvod stažení bez člověka; za koho, doplní akce ({@see WithdrawProposal}).
-     *
-     * @return array{reason: string, facts: array<string, mixed>}
-     */
-    public static function of(): array
-    {
-        return ['reason' => self::NAME, 'facts' => []];
     }
 
     public function facts(Proposal $card, array $facts): array

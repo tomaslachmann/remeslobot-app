@@ -25,7 +25,6 @@ final readonly class TradesmanFinish
     public function __construct(
         private ConversationDelivery $delivery,
         private TurnThinking $thinking,
-        private TotalsCheck $totals,
         private ContactQuestionBrief $contactQuestions,
     ) {}
 
@@ -35,8 +34,8 @@ final readonly class TradesmanFinish
      *
      * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
      * ve výsledku nástroje z tohoto tahu nebo ve slovech řemeslníka. Při nálezu vrátí odpověď Báře s výtkou; když ani
-     * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923),
-     * ji předá bez přemýšlení (mohlo by nést odhad částky; manažer k #923, varianta a). Po zaznamenané odpovědi
+     * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923)
+     * nebo vrátil odpověď k přepsání (#1717), ji předá bez přemýšlení (mohlo by nést částku bez opory; {@see TurnThinking::kept()}). Po zaznamenané odpovědi
      * označí otázky „soukromý i zákazník“, které tah dostal ({@see ContactQuestionBrief::raise()}, #1571).
      */
     public function finish(TurnEnd $end): TurnFinish
@@ -67,11 +66,11 @@ final readonly class TradesmanFinish
 
     /**
      * Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. Tah, který
-     * sečetl peníze, ho nepřikládá nikam, stejně jako k odpovědi ({@see finish()}): mohla by v něm být částka.
+     * sečetl peníze nebo vrátil odpověď k přepsání, ho nepřikládá nikam, stejně jako k odpovědi ({@see TurnThinking::kept()}).
      */
     public function keepThinkingOnLastBlock(AssistantTurn $turn): void
     {
-        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
+        $thinking = $this->thinking->kept($turn);
 
         if ($thinking !== null) {
             $this->delivery->attachThinking($turn, BlockKind::NAME, $thinking);

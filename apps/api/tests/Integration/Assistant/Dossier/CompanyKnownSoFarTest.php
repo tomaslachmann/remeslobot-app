@@ -27,6 +27,7 @@ use Tests\Support\PriceList;
  * | firma s jedním nevýchozím účtem (#1557) | `bank_accounts: 1`, `default_bank_account: false`; firma B účet firmy A nevidí; čísla účtů tu nejsou |
  * | po změně plátcovství potvrzené položky bez sazby (plátce) nebo se sazbou (neplátce), oba směry (#525) | `price_list_vat_mismatch` je jejich počet; nepotvrzené a položky beze změny plátcovství se nepočítají |
  * | plátce s cenami bez DPH / s DPH, neplátce s kterýmkoli základem (#526) | `price_basis` `net` / `gross` / `null` |
+ * | firma bez vybrané dvojice, pracovní doby a dohod (#1647) | `assistant_pair: false`, `working_hours: false`, `free_agreements: 0`, `template_agreements: false`; s údaji člena to drží `UntaughtKnowledgeTest` |
  */
 
 uses(CleanDatabase::class);
@@ -46,8 +47,8 @@ it('počítá jen potvrzený ceník a lidi vlastní firmy', function () {
     $ofA = Dossiers::of($a, CueSubject::COMPANY, $a->id)['who']['known_so_far'];
     $ofB = Dossiers::of($b, CueSubject::COMPANY, $b->id)['who']['known_so_far'];
 
-    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false, 'bank_accounts' => 1, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null])
-        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null]);
+    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false, 'bank_accounts' => 1, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null, 'assistant_pair' => false, 'working_hours' => false, 'free_agreements' => 0, 'template_agreements' => false])
+        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null, 'assistant_pair' => false, 'working_hours' => false, 'free_agreements' => 0, 'template_agreements' => false]);
 });
 
 it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná IČO', function () {
@@ -59,7 +60,7 @@ it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná 
     ]);
 
     expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['known_so_far'])
-        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null]);
+        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null, 'assistant_pair' => false, 'working_hours' => false, 'free_agreements' => 0, 'template_agreements' => false]);
 });
 
 it('po změně plátcovství počítá potvrzené položky, kterým nesedí sazba', function (bool $payerBefore, bool $payerAfter, int $mismatch) {

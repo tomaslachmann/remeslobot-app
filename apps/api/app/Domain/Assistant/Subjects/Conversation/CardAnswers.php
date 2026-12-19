@@ -47,7 +47,8 @@ final readonly class CardAnswers
      * Výtah vyřízené karty jako v historii ({@see CardOutcomes}) u vstupu, který je výsledkem karty od systému ({@see SystemInput},
      * #1820, #1828): jak odpověděl a kudy (`answer`, `answered_via`) a jak to dopadlo. Odpověď nese i fakta výsledku, která
      * dřív nesla věta za něj (číslo dokladu, co neodešlo). Bez znění, to nese `in_reply_to` vstupu ({@see self::answers()}),
-     * a bez zprávy zákazníka: obal vstupu je opora částek (#1717).
+     * a bez zprávy zákazníka: obal vstupu je opora částek (#1717). Znění karty, kterou tahle nahradila (`replaces.text`),
+     * zůstává: srovnání se starou kartou má mít oporu.
      *
      * @param  list<ConversationEntry>  $entries  vstupy tahu
      * @return array<string, array<string, mixed>> podle ID záznamu; záznam bez vyřízené karty chybí

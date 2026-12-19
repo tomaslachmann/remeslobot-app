@@ -48,6 +48,7 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
+use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
@@ -260,6 +261,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ListRecordsTool::class,
             GetRecordTool::class,
             GetTotalTool::class,
+            JobWorkBalanceTool::class,
             CalculateTool::class,
             CalculateDateTool::class,
             AnswerSearchTool::class,

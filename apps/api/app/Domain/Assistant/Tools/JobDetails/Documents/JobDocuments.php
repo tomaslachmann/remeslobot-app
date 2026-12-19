@@ -8,8 +8,8 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Support\Time\LocalDate;
-use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -86,7 +86,7 @@ final class JobDocuments
      * (desetinný řetězec sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní
      * u plátce, takže položky dají dohromady částku dokladu před zaokrouhlením hotovosti). Částky ve tvaru k vyslovení, nic se nepočítá.
      *
-     * @return list<array{name: string, quantity: string, unit: string, unit_price: string, total: string}>
+     * @return list<array<string, string>>
      */
     public static function lines(Document $document, string $currency): array
     {
@@ -95,13 +95,13 @@ final class JobDocuments
         return array_map(function (object $line, int $index) use ($document, $currency): array {
             $total = data_get($document->totals, "lines.{$index}.total");
 
-            return [
-                'name' => Str::squish($line->name),
+            return SpokenCardPreview::line([
+                'name' => $line->name,
                 'quantity' => $line->quantity,
                 'unit' => $line->unit,
-                'unit_price' => SpokenAmount::of($line->unit_price, $currency),
-                'total' => SpokenAmount::of(is_int($total) ? $total : throw new LogicException('Snímek součtů nemá částku položky dokladu.'), $currency),
-            ];
+                'unit_price' => $line->unit_price,
+                'total' => is_int($total) ? $total : throw new LogicException('Snímek součtů nemá částku položky dokladu.'),
+            ], $currency);
         }, $lines, array_keys($lines));
     }
 }

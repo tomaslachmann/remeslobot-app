@@ -28,6 +28,10 @@ use InvalidArgumentException;
  * s výtkou ({@see TurnSteps::returnedAnswers()}) ale neodešla, takže po ní smí otázku položit znovu a do odpovědi jde
  * poslední (#1889: otázka jde kontrolou částek s odpovědí a jinak by v ní částku opravit nešlo). Obnovený tah čte
  * totéž z deníku a vlastní volání pod týmž klíčem za druhou otázku nepovažuje.
+ *
+ * Otázka, položená i odmítnutá, je součást odpovědi ({@see ToolOutcome::inAnswer()}, #1717): do paměti nástrojů se neuloží. Co
+ * z ní odešlo, nese záznam odpovědi (text a rychlé odpovědi); otázka z odmítnutého pokusu nebo z odpovědi, kterou
+ * kontrola nahradila větou, by v paměti zůstala jako položená, i když ji řemeslník neviděl.
  */
 final readonly class QuestionInAnswer
 {
@@ -56,18 +60,18 @@ final readonly class QuestionInAnswer
                 QuickReplies::check($options);
             }
         } catch (Rejection) {
-            return ToolOutcome::error(sprintf(self::OPTIONS, QuickReplies::MIN, QuickReplies::MAX, QuickReplies::MAX_LENGTH));
+            return ToolOutcome::error(sprintf(self::OPTIONS, QuickReplies::MIN, QuickReplies::MAX, QuickReplies::MAX_LENGTH))->inAnswer();
         }
 
         $steps = $this->journal->steps($run->turn);
         $attempt = $steps->returnedAnswers((int) $steps->lastReply()?->seq);
         foreach ($this->asked($run->turn, except: $run->idempotencyKey) as $asked) {
             if ($steps->returnedAnswers($asked['reply_seq']) === $attempt) {
-                return ToolOutcome::error(self::ONE_PER_ANSWER);
+                return ToolOutcome::error(self::ONE_PER_ANSWER)->inAnswer();
             }
         }
 
-        return new ToolOutcome(self::ASKED);
+        return (new ToolOutcome(self::ASKED))->inAnswer();
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Outgoing\Draft;
@@ -48,7 +49,11 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     /** Klíč podkladu, pod kterým režim předá vstupy tahu ({@see TurnInputs}); slova řemeslníka z nich složí až {@see evidence()}. */
     public const string INPUTS = 'inputs';
 
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak napiš rovnou novou odpověď řemeslníkovi; o kontrole, opravě ani o své předchozí odpovědi v ní nemluv.';
+    /**
+     * Výtka nálezu. Vrací jen jmenované částky, takže co zůstává a že o kontrole se nemluví, přidá jádro
+     * ({@see Malformed::$namedOnly}, {@see ReturnedAnswer}).
+     */
+    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
 
     public function __construct(
         private TotalsCheck $totals,
@@ -92,7 +97,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
 
     public function finding(string $listed): Malformed
     {
-        return new Malformed(sprintf(self::REBUKE, $listed));
+        return new Malformed(sprintf(self::REBUKE, $listed), namedOnly: true);
     }
 
     public function checks(AssistantTurn $turn, Draft $draft): bool

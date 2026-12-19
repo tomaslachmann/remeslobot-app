@@ -76,6 +76,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             pendingNotice: $pending,
             conversationNote: $outcome->conversationNote,
             replaysInputOnly: $outcome->replaysInputOnly,
+            partOfAnswer: $outcome->partOfAnswer,
         );
     }
 

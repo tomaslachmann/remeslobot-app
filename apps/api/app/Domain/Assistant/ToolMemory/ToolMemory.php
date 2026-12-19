@@ -25,7 +25,7 @@ use Throwable;
  *
  * Zápis ({@see record()}) volá {@see ToolCalls} u volání, které brána pustila, před krokem s výsledkem; ukládá
  * čistý text výsledku (bez vybavené paměti a připomínek tahu), i chybu, která nese data. Nástroj na odpověď režimu
- * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
+ * ani výsledek, který je součást odpovědi ({@see ToolOutcome::$partOfAnswer}, #1717), se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), režim, subjekty a zákazníci
  * z dosahu režimu ({@see RemembersToolResults::toolMemoryReach()}, #1719: co je teď jeden rozhovor), jen tahy založené
  * před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
@@ -42,7 +42,7 @@ final readonly class ToolMemory
      */
     public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): void
     {
-        if (! $mode instanceof RemembersToolResults || $call->name === $mode->answerTool()) {
+        if (! $mode instanceof RemembersToolResults || $call->name === $mode->answerTool() || $outcome->partOfAnswer) {
             return;
         }
         $replayed = [

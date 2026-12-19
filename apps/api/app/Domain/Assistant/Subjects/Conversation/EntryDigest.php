@@ -8,6 +8,7 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Proposal;
 use App\Support\Text\Shortened;
 
@@ -25,7 +26,7 @@ final readonly class EntryDigest
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
-     * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
+     * Bára napsala před nástrojem, a s tlačítky pod odpovědí (otázka v odpovědi je jen tady, paměť nástrojů ji nenese, #1717); návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
      * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
      * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
@@ -59,6 +60,7 @@ final readonly class EntryDigest
                 'id' => in_array($entry->kind, $tradesman, true) || $saidOnCard !== null ? $entry->id : null,
                 'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
                 'text' => $view->text ?? $saidOnCard,
+                QuickReplies::FIELD => $view->quickReplies,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,

@@ -26,7 +26,7 @@ const drawer: Drawer = {
     { date: '2026-10-28', things: 9, line: 'středa · 9 věcí' },
     { date: '2026-10-27', things: 6, line: 'úterý · 6 věcí' },
   ],
-  sections: ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'].map((name): Drawer['sections'][number] => (name === 'jobs' ? { name, count: 3 } : { name })),
+  sections: ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'].map((name): Drawer['sections'][number] => (name === 'jobs' ? { name, count: 3 } : name === 'money' ? { name, count: 3, figures: { owed: 8974000, overdue_count: 1 } } : { name })),
 };
 
 const loaded: DrawerState = { drawer, loading: false, failure: null, retry: noop };

@@ -2,11 +2,14 @@
 
 namespace App\Domain\Notebook;
 
+use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
+use App\Domain\Notebook\Reminders\Recurrence;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +31,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $origin {@see self::ORIGINS}
  * @property string $state {@see self::STATES}
  * @property int $version posouvá výslovně každá akce, která řádek mění (ADR 0038)
+ * @property CarbonImmutable|null $remind_at okamžik příštího upozornění, `null` = nic nepřipomíná (#300)
+ * @property array<string, mixed>|null $recurrence opakování připomínky ({@see Recurrence})
  * @property CarbonImmutable $created_at
  * @property-read Job|null $job
  */
@@ -56,6 +61,8 @@ final class NotebookEntry extends Model
         return [
             'unit' => Unit::class,
             'version' => 'integer',
+            'remind_at' => 'immutable_datetime',
+            'recurrence' => 'array',
             'created_at' => 'immutable_datetime',
         ];
     }
@@ -100,13 +107,18 @@ final class NotebookEntry extends Model
     /**
      * Záznam pro výsledek nástroje a čtení v šuplíku.
      *
-     * @return array{entry_id: string, list: string, text: string, amount: string|null, job_id: string|null, state: string, origin: string}
+     * Připomínka (#300) je u záznamu, který ji má: `remind_at` v pásmu firmy a `repeat` (četnost, krok, den, čas dne).
+     *
+     * @return array{entry_id: string, list: string, text: string, amount: string|null, job_id: string|null, state: string, origin: string, remind_at?: string, repeat?: array<string, mixed>}
      */
     public function described(): array
     {
+        $reminder = $this->remind_at === null ? [] : ['remind_at' => IsoTimeRange::instantIn($this->remind_at, Company::current()->timezone)];
+
         return [
             'entry_id' => $this->id, 'list' => $this->list, 'text' => $this->text, 'amount' => $this->amount(),
             'job_id' => $this->job_id, 'state' => $this->state, 'origin' => $this->origin,
+            ...$reminder, ...($this->recurrence === null ? [] : ['repeat' => $this->recurrence]),
         ];
     }
 }

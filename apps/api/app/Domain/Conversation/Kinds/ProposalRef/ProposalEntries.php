@@ -17,6 +17,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -41,7 +42,9 @@ use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
  * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
  * Karta stažená s důvodem ({@see WithdrawalReasons}, třeba nahrazená jeho úpravou na kartě, #2055) zapíše výsledek od systému
- * do rozhovoru toho, za koho se stáhla, bez tahu: Bára to uvidí v dalším tahu, nic mu kvůli tomu nepíše.
+ * do rozhovoru toho, za koho se stáhla, bez tahu: Bára to uvidí v dalším tahu, nic mu kvůli tomu nepíše. Zapíše ho už
+ * stažení ({@see ProposalWithdrawn}), ne až vyřízení exekutorem: nástupce vzniká týmž příkazem hned po stažení, takže
+ * záznam stažení je v rozhovoru před odkazem na nástupce, v pořadí, v jakém se to stalo (#1717).
  * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
@@ -65,7 +68,8 @@ final readonly class ProposalEntries implements Consumer
     public function handle(StoredEvent $event): void
     {
         $raised = $event->is(ProposalRaised::class);
-        if (! $raised && ! $event->is(ProposalSettled::class)) {
+        $withdrawn = $event->is(ProposalWithdrawn::class);
+        if (! $raised && ! $withdrawn && ! $event->is(ProposalSettled::class)) {
             return;
         }
         $proposal = Proposal::query()->find($event->aggregateId);
@@ -74,9 +78,11 @@ final readonly class ProposalEntries implements Consumer
             return;
         }
         $noted = $raised ? null : $this->withdrawals->recipientOf($proposal);
-        if ($noted !== null) {
+        if ($withdrawn && $noted !== null) {
             $this->appendOutcome($event, $proposal, $noted, []);
-
+        }
+        // Stažení bez důvodu čeká na vyřízení; stažení s důvodem zapsalo záznam už při stažení a vyřízení nic nepřidá.
+        if ($withdrawn || $noted !== null) {
             return;
         }
         $userId = $this->cards->owner($proposal);

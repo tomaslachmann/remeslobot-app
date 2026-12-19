@@ -2,6 +2,7 @@
 
 namespace App\Domain\Drawer\Sections\StepLog;
 
+use App\Domain\Costs\Cost;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\UndoDeadline;
@@ -15,7 +16,9 @@ use Carbon\CarbonInterface;
  * vznikl, `message` zpráva zákazníkovi, kterou krok nese, `roomId` a `customer` místnost zákazníka
  * a její člověk (jako u výpisu návrhů). `undoUntil` je konec okna na vrácení té zprávy
  * ({@see UndoDeadline}); `null`, když vrátit nejde: krok zprávu nemá, nebo už k zákazníkovi
- * odešla či odejít nemůže. `at` je čas zápisu kroku v pásmu firmy.
+ * odešla či odejít nemůže. `at` je čas zápisu kroku v pásmu firmy. `undoable` říká, jestli krok teď jde vrátit
+ * z deníku (`StepUndos`, #1549); zpráva se vrací svou cestou podle `undoUntil`. `cost` je náklad kroku (#1546),
+ * i zrušený, s názvem zakázky.
  */
 final readonly class StepLogEntry
 {
@@ -27,5 +30,7 @@ final readonly class StepLogEntry
         public ?string $roomId,
         public ?Person $customer,
         public ?CarbonImmutable $undoUntil,
+        public bool $undoable,
+        public ?Cost $cost,
     ) {}
 }

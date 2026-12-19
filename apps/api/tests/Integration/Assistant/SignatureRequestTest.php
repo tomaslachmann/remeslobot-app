@@ -134,7 +134,7 @@ function signatureRequestStreamed(): array
 }
 
 it('karta s podpisem z jeho pokynu v rozhovoru: žádost hned, ve výpisu i ve streamu jen jemu; nic se nezapíše', function () {
-    $results = signatureRequestTurn($this, 'Účet mám 2000145399/0800.', Reply::withToolCall(ProposeBankAccountTool::NAME, ['account_number' => '2000145399/0800'], id: 'call_bank'));
+    $results = signatureRequestTurn($this, 'Účet mám 2000145399/0800.', Reply::withToolCall(ProposeBankAccountTool::NAME, ['operation' => 'add', 'account_number' => '2000145399/0800'], id: 'call_bank'));
     $card = CompanyContext::run($this->company->id, fn () => Proposal::query()->where('requires_signature', true)->sole());
 
     expect($results[0][1])->toBeFalse()

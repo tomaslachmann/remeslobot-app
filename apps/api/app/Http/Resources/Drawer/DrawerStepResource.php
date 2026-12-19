@@ -21,7 +21,8 @@ use Illuminate\Http\Resources\MissingValue;
  * aplikace ze stálých hodnot: co krok byl (`kind`, `command`, šablona zprávy), čeho se týkal
  * (`customer`) a jak dopadl (`proposal.outcome`, `command_outcome`, `message.status`). Krok bez zprávy, návrhu
  * i příkazu pojmenuje podle `change` (zákaz kontaktu #1038, obsazeno a nepřítomnost #1606) a `period`. Krok nákladu
- * (#1546) nese navíc `cost`: id nákladu a výčet „částka, popis, zakázka“, který skládá kód z dat nákladu.
+ * (#1546) nese navíc `cost`: id nákladu, výčet „částka, popis, zakázka“, který skládá kód z dat nákladu, a jestli je
+ * náklad teď zrušený. `undoable` říká, jestli krok teď jde vrátit z deníku (`POST …/drawer/steps/{step}/undo`, #1549).
  * `customer` je člověk místnosti `room_id` ve tvaru `person` hlavičky místnosti; chybí u kroku bez
  * místnosti i u místnosti bez člověka (skryté číslo).
  *
@@ -31,7 +32,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string}|MissingValue, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -88,13 +89,21 @@ final class DrawerStepResource extends JsonResource
             /**
              * Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,
              * zakázka“ (bez zakázky „režie“) pro řádek deníku. Částka je ta po změně, kterou krok zapsal; popis a zakázka
-             * jsou aktuální. Dodavatele ani datum nákupu nenese. Chybí u kroku bez nákladu.
+             * jsou aktuální. Dodavatele ani datum nákupu nenese. `cancelled` je, jestli je náklad teď zrušený (třeba po
+             * vrácení zápisu z deníku), ať řádek řekne, jak to s ním je. Chybí u kroku bez nákladu.
              *
-             * @var array{id: string, text: string}
+             * @var array{id: string, text: string, cancelled: bool}
              *
              * @optional
              */
-            'cost' => $this->cost($step->result ?? []) ?? new MissingValue,
+            'cost' => $this->cost($step->result ?? [], $entry->cost) ?? new MissingValue,
+            /**
+             * Jestli krok teď jde vrátit z deníku (`POST …/drawer/steps/{step}/undo`): zápis nákladu zrušením, zrušení
+             * nákladu obnovením, doložení účtenky odpojením, dokud to stav nákladu dovolí. O tom rozhoduje server,
+             * aplikace jen ukáže „Vrátit“. Zpráva zákazníkovi se vrací svou cestou podle `message.undo_until`, tady je
+             * `false`.
+             */
+            'undoable' => $entry->undoable,
             /** Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             'proposal' => $proposal === null ? null : ['id' => $proposal->id, 'type' => $proposal->type, 'outcome' => $proposal->outcome],
             /** Aktuální místnost zákazníka, kterého se krok týká; `null`, když krok zákazníka nemá. */
@@ -122,19 +131,17 @@ final class DrawerStepResource extends JsonResource
      * Náklad kroku a jeho výčet z částky kroku, popisu a zakázky nákladu ({@see CostText}).
      *
      * @param  array<string, mixed>  $result
-     * @return array{id: string, text: string}|null
+     * @return array{id: string, text: string, cancelled: bool}|null
      */
-    private function cost(array $result): ?array
+    private function cost(array $result, ?Cost $cost): ?array
     {
-        $id = $result['cost_id'] ?? null;
-        $cost = is_string($id) ? Cost::query()->with('job:id,title')->find($id, ['id', 'job_id', 'description', 'unclear_fields']) : null;
         if ($cost === null) {
             return null;
         }
         $total = $result['total'] ?? null;
         $currency = $result['currency'] ?? null;
 
-        return ['id' => $cost->id, 'text' => CostText::stepLine($cost, is_int($total) ? $total : null, is_string($currency) ? $currency : null)];
+        return ['id' => $cost->id, 'text' => CostText::stepLine($cost, is_int($total) ? $total : null, is_string($currency) ? $currency : null), 'cancelled' => $cost->cancelled_at !== null];
     }
 
     /**

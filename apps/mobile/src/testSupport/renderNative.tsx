@@ -61,8 +61,8 @@ export const readableOf = (container: TestInstance) => visibleToReaderOf(contain
 export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));
 
 /** Tlačítko s popiskem, na které jde ťuknout (`accessibilityRole="button"`). */
-export const buttonNamed = (container: TestInstance, label: string) =>
-  touchableOf(container).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label);
+export const buttonNamed = (container: TestInstance, label: string | RegExp) =>
+  touchableOf(container).find((node) => node.props.accessibilityRole === 'button' && (typeof label === 'string' ? node.props.accessibilityLabel === label : label.test(String(node.props.accessibilityLabel))));
 
 /** Prvek, který čtečka přečte s daným popiskem (řádek, odkaz, dlaždice); `undefined`, když tam není. */
 export const byLabel = (container: TestInstance, label: string) => visibleToReaderOf(container).find((node) => node.props.accessibilityLabel === label);

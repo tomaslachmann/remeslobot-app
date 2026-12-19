@@ -28,7 +28,7 @@ use Illuminate\Support\Str;
  * Úprava zapsaného nákladu: `clarify_cost(cost_id, …)`. Upřesnění nákladu z účtenky (#504 B2): na nejasné údaje
  * z `read_receipt` se Bára doptá sama (otázkou v rozhovoru, na zakázku klidně kartou s možnostmi); co řemeslník
  * odpoví, pochopí model (ADR 0041) a pošle ve struktuře. Kód údaje jen ověří a doplní akcí {@see ClarifyCost}:
- * přečtený údaj se nepřepíše. Oprava částky, popisu a dne nákupu nákladu z věty (#1545) je tentýž nástroj
+ * přečtený údaj se nepřepíše. Oprava částky, popisu a dne nákupu nákladu z věty (#1545) i zakázky nákladu (#1462) je tentýž nástroj
  * (nástroj na entitu) s akcí {@see CorrectCost}, viz {@see CostCorrection}. Částku bere jako číslo, jak zní, a převede ji
  * jednou, tady ({@see MoneyInput}, #2080); upřesnění i oprava dostanou už nejmenší jednotku měny.
  *
@@ -38,11 +38,13 @@ final readonly class ClarifyCostTool implements TurnTool
 {
     public const string NAME = 'clarify_cost';
 
-    /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2, oprava (#1545) živě neověřená. Co Bára smí sama, řeší dohody, ne tento popis. */
+    /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2, oprava (#1545, #1462) živě neověřená. Co Bára smí sama, řeší dohody, ne tento popis. */
     private const string DESCRIPTION = 'Upraví zapsaný náklad podle slov řemeslníka; pošli jen to, co řekl, ostatní nech null. '
         .'Upřesnění: u účtenky z fotky doplní údaje, které read_receipt nepřečetl jistě (seznam je ve výsledku read_receipt); u nejasné zakázky pošli job_id jedné z jeho zakázek, nebo overhead true pro režii. '
-        .'Oprava: u nákladu zapsaného z jeho slov opraví částku, popis nebo den nákupu, když řekne, že je jinak („ta cesta byla za 2 500, ne 2 000“); mění se tentýž náklad. Dodavatele, měnu ani zakázku oprava nezmění a údaje jistě přečtené z fotky platí podle účtenky. '
-        .'cost_id je z výsledku record_cost nebo read_receipt, nebo z list_records či search_records nad druhem costs. '
+        .'Oprava: u nákladu zapsaného z jeho slov opraví částku, popis nebo den nákupu, když řekne, že je jinak („ta cesta byla za 2 500, ne 2 000“); mění se tentýž náklad. '
+        .'Když řekne, že náklad nebo účtenka patří k jiné zakázce nebo do režie, pošli job_id té zakázky, nebo overhead true; částka, doklad i cost_id zůstanou. Nejasnou zakázku nehádej, najdi ji přes search_records nebo se zeptej. '
+        .'Dodavatele ani měnu oprava nezmění a údaje jistě přečtené z fotky platí podle účtenky. '
+        .'cost_id je z výsledku record_cost nebo read_receipt, nebo z list_records či search_records nad druhem costs; když jeho slovům sedí víc nákladů, nevolej to a zeptej se, který myslí. '
         .'Výsledek nese zapsané údaje; částku z nich zopakuj přesně tak, jak je zapsaná. '
         .'Částku z doložené účtenky („vezmi to podle účtenky“) nastaví read_receipt s file_id té fotky a mode use_receipt_amount.';
 
@@ -53,8 +55,8 @@ final readonly class ClarifyCostTool implements TurnTool
         .'"purchased_on":{"type":["string","null"],"description":"Den nákupu RRRR-MM-DD; jinak null."},'
         .'%s,'
         .'"currency":{"type":["string","null"],"description":"Měna jako kód ISO 4217 (CZK, EUR); jinak null."},'
-        .'"job_id":{"type":["string","null"],"description":"ID zakázky, ke které účtenka patří; jinak null."},'
-        .'"overhead":{"type":"boolean","description":"true, když účtenka nepatří k žádné zakázce (režie); jinak false."}'
+        .'"job_id":{"type":["string","null"],"description":"ID zakázky, ke které náklad patří; jinak null."},'
+        .'"overhead":{"type":"boolean","description":"true, když náklad nepatří k žádné zakázce (režie); jinak false."}'
         .'},"required":["cost_id","supplier","purchased_on","total","currency","job_id","overhead"]}';
 
     /** Co je pole `total`; jednotku doplní {@see MoneyInput::schema()}. TODO(#746): změna textu pro model bez evalu. */
@@ -70,7 +72,7 @@ final readonly class ClarifyCostTool implements TurnTool
     /** Popis u účtenky z fotky (review #1982 S2): upřesnění se zapíše, popis se odmítne zvlášť. */
     public const string NO_DESCRIPTION = ' Popis se nezměnil: účtenka z fotky popis nemá, ten je jen u nákladu zapsaného z věty.';
 
-    public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezměnil. Vyber job_id z otevřených zakázek ve výsledku read_receipt.';
+    public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezměnil. Vyber job_id z otevřených zakázek ve výsledku read_receipt, najdi zakázku přes search_records, nebo se řemeslníka zeptej.';
 
     public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku record_cost nebo read_receipt; když ho nemáš, najdi náklad přes list_records nebo search_records nad druhem costs, '
         .'u fotky účtenky zavolej read_receipt se stejným file_id znovu, účtenku podruhé nečte ani nezapíše.'
@@ -137,7 +139,7 @@ final readonly class ClarifyCostTool implements TurnTool
         $cost = CompanyContext::run($run->turn->companyId, fn (): ?Cost => Cost::query()->whereNull('cancelled_at')->find(strtolower($costId)));
         // Hotové upřesnění se přehraje upřesněním, i když náklad po něm už nejasné údaje nemá.
         $clarified = $this->actions->completed($run->actor(), ClarifyCost::class, $run->idempotencyKey) !== null;
-        if ($cost !== null && ! $clarified && CostCorrection::applies($cost)) {
+        if ($cost !== null && ! $clarified && CostCorrection::applies($cost, $input, $jobId)) {
             return $this->correction->run($input, $total, $jobId, $run, $cost);
         }
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
@@ -153,7 +155,10 @@ final readonly class ClarifyCostTool implements TurnTool
             return ToolOutcome::error(self::NOT_FOUND);
         }
         if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, (string) $result->reason.$note);
+            // Přesun s nejasným údajem: upřesnění odmítne celé volání, zakázka se přeřadí samostatně (review #2134 L2).
+            $moved = $result->rejectionCode('') === 'not_unclear' && $cost !== null && CostCorrection::movesJob($cost, $input, $jobId);
+
+            return ToolOutcome::fromAction($result, $moved ? CostCorrection::NOT_CHANGED.(string) $result->reason.$note.CostCorrection::JOB_SEPARATELY : (string) $result->reason.$note);
         }
         $cost = $this->receipts->cost($run->actor(), $clarify->costId);
         $text = ($result->data['unchanged'] ?? false) === true ? self::UNCHANGED : self::CLARIFIED;

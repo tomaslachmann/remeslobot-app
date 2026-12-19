@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { Button } from '@/ui/controls/button/Button';
 import { accountTexts } from './accountTexts';
+import { CompanyView } from './company/CompanySection';
+import { registered } from './company/companyFixtures';
 import { AccountView } from './AccountScreen';
 import { NoCompanyScreen } from './noCompany/NoCompanyScreen';
 import type { AccountOverview, AccountRead } from './overview/useAccountOverview';
@@ -31,6 +33,7 @@ function Account({ read }: { read: AccountRead }) {
       read={read}
       lead="František Hájek · Hájek podlahy"
       onBack={noop}
+      company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
       signOut={<Button label={accountTexts.signOut} variant="link" onPress={noop} />}
     />

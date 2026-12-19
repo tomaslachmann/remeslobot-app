@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Handoff\DoneWrites\ClarifyCost\ClarifyCostSummary;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\ClarifyCost\CostCorrection;
+use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Costs\Actions\AttachCostReceipt;
@@ -32,7 +33,7 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * Oprava částky, popisu a dne nákupu nákladu z věty (#1545, story #65): tentýž nástroj `clarify_cost` jako upřesnění
+ * Oprava částky, popisu a dne nákupu nákladu z věty (#1545, story #65) a zakázky nákladu z věty i z účtenky (#1462): tentýž nástroj `clarify_cost` jako upřesnění
  * (nástroj na entitu), akce `CorrectCost`. Bára opravuje sama na výslovný pokyn (zakladatel 25. 11. 2026), bez karty.
  * Co řemeslník řekl, pozná model (měří eval); kód hlídá meze, stejnou hodnotu a údaje přečtené z fotky.
  * „Teď“ je pondělí 23. 11. 2026 10:00 v pásmu firmy.
@@ -49,7 +50,10 @@ use Tests\Support\People;
  * | náklad cizí firmy | nenalezený, nic se nezmění |
  * | obnovené upřesnění účtenky | vezme hotové upřesnění, ne opravu |
  * | náklad z věty s doloženou fotkou | opraví se (zakladatel 8. 12. 2026: „Povolit opravu“) |
- * | dodavatel, měna, jiná zakázka (#1462) | odmítnuto, nic se nezmění; stejná hodnota z paměti nevadí |
+ * | dodavatel, měna | odmítnuto, nic se nezmění; stejná hodnota z paměti nevadí |
+ * | „Tu cestu přesuň k Malému“, do režie, z režie (#1462) | tentýž náklad u jiné zakázky, částka a cost_id zůstanou, událost se starou i novou zakázkou |
+ * | účtenka z fotky s jistou zakázkou (#1462) | přeřadí se, přečtené údaje, fotka i nejasné údaje zůstanou |
+ * | zakázka i režie zároveň | odmítnuto, nic se nezmění |
  * | obnovený tah | vezme hotovou opravu, podruhé nic nezapíše |
  */
 
@@ -72,11 +76,11 @@ beforeEach(function () {
     $this->corrected = fn (): array => CompanyActions::events($this->scene->company, 'cost.corrected');
 
     // Účtenka z fotky přečtená bez `$unclear` (ty zůstanou prázdné).
-    $this->photoCost = function (array $unclear): string {
+    $this->photoCost = function (array $unclear, ?string $job = null): string {
         $read = ['purchased_on' => '2026-11-20', 'total' => 123450];
         $value = fn (string $field) => in_array($field, $unclear, true) ? null : ($read[$field] ?? null);
         $recorded = CompanyActions::run($this->scene->company, new RecordCost(
-            CostOrigin::ReceiptPhoto, $this->turns->png('uctenka-'.implode('-', $unclear)), null, 'Hornbach Brno', $value('purchased_on'), $value('total'), 'CZK', 21425, $unclear,
+            CostOrigin::ReceiptPhoto, $this->turns->png('uctenka-'.implode('-', $unclear)), $job, 'Hornbach Brno', $value('purchased_on'), $value('total'), 'CZK', 21425, $unclear,
         ), actor: $this->scene->tradesman());
         $cost = CompanyActions::string($recorded->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
         BlindFake::knows($cost, 'účtenka z přípravy testu; v rozhovoru je cost_id ve výsledku read_receipt');
@@ -127,7 +131,7 @@ it('popis a den nákupu opraví a karta předání řekne, že je náklad oprave
 it('oprava na stejnou hodnotu nic nezmění a nic nezapíše', function (array $input) {
     $cost = $this->turns->spoken(200000);
 
-    $outcome = ($this->correct)($cost, $input);
+    $outcome = ($this->correct)($cost, array_map(fn (mixed $value) => $value === 'JOB' ? strtoupper($this->scene->jobId) : $value, $input));
 
     expect($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Nic se nezměnilo: poslané údaje už na nákladu takhle jsou.')
@@ -137,6 +141,7 @@ it('oprava na stejnou hodnotu nic nezmění a nic nezapíše', function (array $
     'stejná částka' => [['total' => 2000]],
     'stejný popis a den' => [['description' => 'cesta k Novákovi', 'purchased_on' => '2026-11-23']],
     'jen stejná měna z paměti' => [['currency' => 'czk']],
+    'stejná zakázka z paměti' => [['job_id' => 'JOB']],
 ]);
 
 it('údaj mimo meze odmítne s důvodem akce a nic nezmění', function (array $input, string $reason) {
@@ -155,27 +160,106 @@ it('údaj mimo meze odmítne s důvodem akce a nic nezmění', function (array $
     'dlouhý popis' => [['description' => str_repeat('a', RecordCost::DESCRIPTION_LIMIT + 1)], 'Krátce popiš náklad'],
 ]);
 
-it('dodavatele, měnu ani jinou zakázku jistého nákladu nezmění a řekne, co opravit jde', function (Closure $input, string $fields, bool $job = true) {
-    $cost = $this->turns->spoken(200000, job: $job);
-    $input = $input->call($this);
-    if (is_string($input['job_id'] ?? null)) {
-        BlindFake::knows($input['job_id'], 'jiná zakázka firmy, kterou řemeslník řekl; Bára ji má z hledání, test ten krok vynechává');
-    }
+it('dodavatele ani měnu jistého nákladu nezmění, ani se zakázkou, a řekne, co opravit jde', function (array $input, string $fields) {
+    $cost = $this->turns->spoken(200000);
 
     $outcome = ($this->correct)($cost, ['total' => 2500, ...$input]);
 
     expect([$outcome->text, $outcome->isError])->toBe([sprintf(CostCorrection::NOT_CORRECTABLE, $fields), true])
-        ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'job_id' => $job ? $this->scene->jobId : null, 'version' => 1]);
+        ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'job_id' => $this->scene->jobId, 'version' => 1]);
 })->with([
-    'dodavatel' => [fn () => ['supplier' => 'Shell'], 'supplier'],
-    'měna' => [fn () => ['currency' => 'EUR'], 'currency'],
-    'režie' => [fn () => ['overhead' => true], 'job'],
-    // U režijního nákladu: rozpor se nepočítá jako stejná režie.
-    'zakázka i režie' => [fn () => ['job_id' => $this->scene->jobId, 'overhead' => true], 'job', false],
-    'zakázka u režie' => [fn () => ['job_id' => $this->scene->jobId], 'job', false],
-    'jiná zakázka' => [fn () => ['job_id' => Jobs::create($this->scene->company, People::create($this->scene->company, 'Jiná zákaznice', '+420602555997'), 'Jiná zakázka')], 'job'],
-    'dodavatel i režie' => [fn () => ['supplier' => 'Shell', 'overhead' => true], 'supplier, job'],
+    'dodavatel' => [['supplier' => 'Shell'], 'supplier'],
+    'měna' => [['currency' => 'EUR'], 'currency'],
+    'dodavatel i režie' => [['supplier' => 'Shell', 'overhead' => true], 'supplier'],
 ]);
+
+it('„tu cestu přesuň k Malému“ přeřadí tentýž náklad; částka, cost_id i doklad zůstanou a událost nese obě zakázky', function () {
+    $cost = $this->turns->spoken(200000);
+    $file = $this->turns->png('doklad-k-ceste');
+    CompanyActions::run($this->scene->company, new AttachCostReceipt($cost, $file, 200000, 'CZK', 200000, 'CZK'), actor: $this->scene->tradesman());
+    $other = Jobs::create($this->scene->company, People::create($this->scene->company, 'Pavel Malý', '+420602555997'), 'Střecha u Malého');
+    BlindFake::knows($other, 'zakázka, kterou řemeslník řekl; Bára ji má z hledání, test ten krok vynechává');
+
+    $outcome = ($this->correct)($cost, ['job_id' => strtoupper($other), 'total' => 2000]);
+    $result = CompanyActions::run($this->scene->company, new CorrectCost($cost, 3, overhead: true), actor: $this->scene->tradesman());
+    $sentence = CompanyContext::run($this->scene->company->id, fn () => (new ClarifyCostSummary)->sentence($result, RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner)->turn));
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith('Náklad je opravený.')->toContain('"title":"Střecha u Malého"', '"total":"2 000 Kč"')
+        ->and($this->turns->costs())->toBe([['file_id' => $file, 'job_id' => null, 'total' => 200000, 'origin' => 'spoken']])
+        ->and(($this->corrected)())->toEqual([
+            ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $other,
+            ]],
+            ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $other, 'job_id' => null,
+            ]],
+        ])
+        ->and($sentence)->toBe('Náklad 2 000 Kč (cesta k Novákovi) je opravený.');
+});
+
+it('do režie a z režie k zakázce přesune tentýž náklad', function () {
+    $onJob = $this->turns->spoken(200000);
+    $overhead = $this->turns->spoken(50000, 'telefon', job: false);
+
+    $toOverhead = ($this->correct)($onJob, ['overhead' => true]);
+    $toJob = ($this->correct)($overhead, ['job_id' => $this->scene->jobId]);
+
+    expect([$toOverhead->isError, $toJob->isError])->toBe([false, false])
+        ->and(($this->row)($onJob))->toMatchArray(['total' => 200000, 'job_id' => null, 'version' => 2])
+        ->and(($this->row)($overhead))->toMatchArray(['total' => 50000, 'job_id' => $this->scene->jobId, 'version' => 2])
+        ->and($this->turns->costIds())->toHaveCount(2);
+});
+
+it('zakázka i režie zároveň je rozpor: odmítne a nic nezmění', function (bool $job) {
+    $cost = $this->turns->spoken(200000, job: $job);
+
+    $outcome = ($this->correct)($cost, ['job_id' => $this->scene->jobId, 'overhead' => true]);
+
+    expect([$outcome->text, $outcome->isError])->toBe([CostCorrection::NOT_CHANGED.'Zakázka je buď vybraná, nebo režie.', true])
+        ->and(($this->row)($cost))->toMatchArray(['job_id' => $job ? $this->scene->jobId : null, 'version' => 1])
+        ->and(($this->corrected)())->toBe([]);
+})->with(['u zakázky' => [true], 'u režie' => [false]]);
+
+it('účtenku z fotky s jistou zakázkou přeřadí; přečtené údaje, fotka i nejasná částka zůstanou a věta ji připomene', function (array $unclear, string $reminder) {
+    $cost = ($this->photoCost)($unclear);
+    $before = ($this->row)($cost);
+
+    $outcome = ($this->correct)($cost, ['job_id' => $this->scene->jobId, 'supplier' => 'Hornbach Brno']);
+    $after = CompanyContext::run($this->scene->company->id, fn (): Cost => Cost::query()->findOrFail($cost));
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith('Náklad je opravený.')->toEndWith('}'.$reminder)
+        ->and(($this->row)($cost))->toBe([...$before, 'job_id' => $this->scene->jobId, 'version' => 2])
+        ->and($after->unclear_fields)->toBe($unclear)
+        ->and(($this->corrected)())->toHaveCount(1);
+})->with([
+    'vše přečtené' => [[], ' Řekni řemeslníkovi, co teď u nákladu platí, ať případnou chybu uvidí.'],
+    'nejasná částka' => [['total'], ' Řekni řemeslníkovi, co teď u nákladu platí, ať případnou chybu uvidí.'.sprintf(ReceiptOutcomeText::UNCLEAR, 'total')],
+]);
+
+it('přesun s popisem u účtenky z fotky odmítne celé volání a řekne, že zakázka projde bez popisu', function () {
+    $cost = ($this->photoCost)([]);
+
+    $outcome = ($this->correct)($cost, ['job_id' => $this->scene->jobId, 'description' => 'materiál na koupelnu']);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toStartWith('Nic se nezměnilo: u účtenky z fotky platí údaje z účtenky')->toEndWith(CostCorrection::JOB_WITHOUT_DESCRIPTION)
+        ->and(($this->row)($cost))->toMatchArray(['job_id' => null, 'description' => null, 'version' => 1])
+        ->and(($this->corrected)())->toBe([]);
+});
+
+it('účtenka s nejasnou částkou a stejnou jistou zakázkou z paměti zůstane v upřesnění a věta připomene nejasnou částku', function () {
+    $cost = ($this->photoCost)(['total'], $this->scene->jobId);
+
+    $outcome = ($this->correct)($cost, ['job_id' => strtoupper($this->scene->jobId)]);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith('Nic se nezměnilo: poslané údaje už na nákladu takhle jsou.')->toContain(sprintf(ReceiptOutcomeText::UNCLEAR, 'total'))
+        ->and(($this->row)($cost))->toMatchArray(['job_id' => $this->scene->jobId, 'total' => null, 'version' => 1])
+        ->and(($this->corrected)())->toBe([])
+        ->and(CompanyActions::events($this->scene->company, 'cost.clarified'))->toBe([]);
+});
 
 it('jistě přečtený údaj účtenky z fotky neopraví, ani popis u účtenky s nejasnými údaji: platí účtenka', function (array $unclear, array $input) {
     $cost = ($this->photoCost)($unclear);
@@ -281,4 +365,8 @@ it('náklad cizí firmy nástroj nenajde a nic na něm nezmění', function () {
 
     expect([$outcome->text, $outcome->isError])->toBe([ClarifyCostTool::NOT_FOUND, true])
         ->and($row)->toBe(['total' => 200000, 'version' => 1]);
+});
+
+it('popis nástroje: když slovům řemeslníka sedí víc nákladů, nic neopraví a zeptá se (živá zkouška #2134, stejná věta jako u termínů)', function () {
+    expect(app(ClarifyCostTool::class)->definition()->description)->toContain('když jeho slovům sedí víc nákladů, nevolej to a zeptej se, který myslí');
 });

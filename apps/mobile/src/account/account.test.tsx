@@ -118,7 +118,7 @@ it('přehled čte jedním dotazem a ukáže tarif, stav, minuty, strop doplatku;
   const { screen, server } = await open(serving(pilot));
 
   expect(server.requests.filter(({ path }) => path === ACCOUNT_PATH).map(({ method }) => method)).toEqual(['GET']);
-  expect(headings(screen)).toEqual(['Účet', 'Tarif Parťák', 'Dokumenty']);
+  expect(headings(screen)).toEqual(['Účet', 'Tarif Parťák', 'Firma', 'Dokumenty']);
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['František Hájek · Hájek', 'Běží naplno', '0 / 60', '200 Kč', 'Změníš ho přes Báru.']));
   expect(labels(screen)).toEqual(
     expect.arrayContaining(['Minuty tento měsíc, použito 0, v ceně 60', 'Strop doplatku, Změníš ho přes Báru., 200 Kč']),
@@ -246,8 +246,9 @@ it('ovládání má roli tlačítka, popisek a dotykový cíl aspoň 44 bodů', 
   expect(buttons.map(({ props }) => props.accessibilityLabel)).toEqual(expect.arrayContaining(['Šuplík', 'Ochrana osobních údajů', SIGN_OUT]));
   for (const button of buttons) {
     const style = Object.assign({}, ...[button.props.style].flat(Infinity).filter(Boolean)) as { minHeight?: number; height?: number };
-    const slop = (button.props.hitSlop as { top?: number; bottom?: number } | undefined) ?? {};
-    expect((style.minHeight ?? style.height ?? 0) + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(minimumTouchTarget);
+    const slop = button.props.hitSlop as number | { top?: number; bottom?: number } | undefined;
+    const extra = typeof slop === 'number' ? 2 * slop : (slop?.top ?? 0) + (slop?.bottom ?? 0);
+    expect((style.minHeight ?? style.height ?? 0) + extra).toBeGreaterThanOrEqual(minimumTouchTarget);
   }
 });
 

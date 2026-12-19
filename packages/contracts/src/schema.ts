@@ -1120,12 +1120,40 @@ export interface paths {
          *     vybere jen jeden druh kroků. `count` je počet všech kroků výběru, ne jen na stránce, a `days`
          *     počet kroků výběru za celý den firmy u každého dne na stránce. Další
          *     stránku načte `cursor` z `next_cursor` (krok, před kterým se pokračuje); `null` znamená poslední
-         *     stránku. Vrátit jde jen zprávu, která ještě neodešla: má `message.undo_until` a vrací se
-         *     stejně jako v místnosti.
+         *     stránku. Zprávu, která ještě neodešla, jde vrátit podle `message.undo_until` stejně jako v místnosti;
+         *     jiný krok s `undoable` vrátí `POST …/drawer/steps/{step}/undo`.
          */
         get: operations["companies.drawer.steps.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/steps/{step}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vrátí krok deníku
+         * @description Vrátit ho mohou všichni aktivní členové firmy.
+         *
+         *     Vrací se tímtéž příkazem, jakým by to udělala Bára: zápis nákladu se zruší, zrušený náklad obnoví a doložená
+         *     účtenka od nákladu odpojí. O tom, jestli krok vrátit jde, rozhoduje server podle toho, jak to teď je (`undoable`
+         *     v deníku); když nejde, je to odmítnutí `step_not_undoable` s větou pro řemeslníka. Zpráva zákazníkovi se tudy
+         *     nevrací (`POST …/rooms/{room}/messages/{message}/undo`). Vrácení samo krok do deníku nepřidává; řádek
+         *     vráceného kroku ukáže, jak to teď je (`cost.cancelled`). Krok, který čtenář v deníku nevidí, i krok jiné firmy je
+         *     404. Opakovaný požadavek se stejným `Idempotency-Key` nic znovu neprovede a vrátí krok, jak je teď. Odpověď je
+         *     krok ve tvaru deníku po vrácení.
+         */
+        post: operations["companies.drawer.steps.undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2750,12 +2778,21 @@ export interface components {
             /**
              * @description Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,
              *     zakázka“ (bez zakázky „režie“) pro řádek deníku. Částka je ta po změně, kterou krok zapsal; popis a zakázka
-             *     jsou aktuální. Dodavatele ani datum nákupu nenese. Chybí u kroku bez nákladu.
+             *     jsou aktuální. Dodavatele ani datum nákupu nenese. `cancelled` je, jestli je náklad teď zrušený (třeba po
+             *     vrácení zápisu z deníku), ať řádek řekne, jak to s ním je. Chybí u kroku bez nákladu.
              */
             cost?: {
                 id: string;
                 text: string;
+                cancelled: boolean;
             };
+            /**
+             * @description Jestli krok teď jde vrátit z deníku (`POST …/drawer/steps/{step}/undo`): zápis nákladu zrušením, zrušení
+             *     nákladu obnovením, doložení účtenky odpojením, dokud to stav nákladu dovolí. O tom rozhoduje server,
+             *     aplikace jen ukáže „Vrátit“. Zpráva zákazníkovi se vrací svou cestou podle `message.undo_until`, tady je
+             *     `false`.
+             */
+            undoable: boolean;
             /** @description Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             proposal: {
                 id: string;
@@ -5696,6 +5733,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerStepPageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.steps.undo": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                step: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerStepResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerStepResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

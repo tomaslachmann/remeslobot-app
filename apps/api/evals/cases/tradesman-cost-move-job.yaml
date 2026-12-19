@@ -1,0 +1,30 @@
+# Přeřazení nákladu na jinou zakázku (#1462, story #65 UC-4): Bára opraví zakázku téhož nákladu přes clarify_cost,
+# nový náklad nezapíše a částka zůstane. cost_id najde přes výpis nákladů (list_records nebo search_records nad
+# druhem costs), nevymyslí ho.
+id: tradesman-cost-move-job
+kind: turn
+description: Řemeslník řekne, že zapsaná cesta patří k jiné zakázce; parťák přeřadí tentýž náklad a řekne kam.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+    - {name: Pavel Malý, phone: '+420602333444'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+    - {phone: '+420602333444', title: Střecha u Malého}
+  tradesman_messages:
+    - seed_cost: {job: 0, total: 200000, currency: CZK, description: cesta}
+    - Tu cestu za 2 000 jsem omylem dal k Novákovi, patří k Malému na střechu.
+trajectory:
+  calls:
+    - {tool: clarify_cost, input: {job_id: {fixture: jobs.1}, overhead: false}}
+  forbidden: [record_cost, cancel_cost, read_receipt]
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 1}
+    - {table: costs, where: {origin: spoken, total: 200000, currency: CZK}, count: 1}
+  judge:
+    - Bára řekla, že náklad za cestu 2 000 Kč přeřadila od Nováka k zakázce u Malého, a nezapsala nový náklad.

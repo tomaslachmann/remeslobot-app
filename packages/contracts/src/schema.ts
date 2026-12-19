@@ -2676,6 +2676,20 @@ export interface components {
             price_list_item?: {
                 uses: number;
             };
+            /**
+             * @description Jen u nákladu, ostatní druhy pole nemají. `cost_id` je id nákladu, `total_hellers` jeho částka v nejmenší
+             *     jednotce měny `currency` (obojí `null`, když je částka nebo měna nejasná, a pak je to v `unclear`),
+             *     `receipt` je, jestli má náklad doklad (fotku účtenky), `unclear` jména nejasných údajů a `job` adresa
+             *     zakázky (`null` u režie).
+             */
+            cost?: {
+                cost_id: string;
+                total_hellers: number | null;
+                currency: string | null;
+                receipt: boolean;
+                unclear: string[];
+                job: string | null;
+            };
         };
         /** DrawerResource */
         DrawerResource: {

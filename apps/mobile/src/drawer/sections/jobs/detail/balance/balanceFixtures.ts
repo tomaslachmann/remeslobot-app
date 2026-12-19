@@ -16,14 +16,15 @@ export const balanceOf = (extra: Partial<WorkBalance> = {}): WorkBalance => ({
 });
 
 /** Řádek nákladu z výpisu `costs`: název, věta ze serveru a stav (`complete`, `missing_receipt`, `needs_clarification`). */
-export const costRow = (id: number, title: string, subtitle: string, status: string, date: string | null = '2026-11-05T00:00:00+01:00'): RecordRow => ({
+export const costRow = (id: number, title: string, hellers: number | null, status: string, unclear: string[] = []): RecordRow => ({
   address: `costs/${id}`,
   kind: 'costs',
   title,
-  subtitle,
-  date,
+  subtitle: null,
+  date: '2026-11-05T00:00:00+01:00',
   status,
   initial: null,
   origin: null,
   job: null,
+  cost: { cost_id: `cost-${id}`, total_hellers: hellers, currency: hellers === null ? null : 'CZK', receipt: status === 'complete', unclear, job: 'jobs/1' },
 });

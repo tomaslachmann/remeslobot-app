@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
@@ -15,7 +15,7 @@ import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
 import { jobBadge } from '../sentence/jobBadge';
-import { JobCosts, useJobCosts } from './balance/JobCosts';
+import { JobCosts } from './balance/JobCosts';
 import { WorkBalanceTile } from './balance/WorkBalanceTile';
 import { dayOf } from '@/time/calendar/dayOf';
 import { useJob, type Job, type JobState } from './useJob';
@@ -34,20 +34,18 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const state = useJob(companyId, jobId);
   // K zakázce patří i to, co Bára ví o jejím zákazníkovi (filtr zakázky v `memories`), jedním čtením.
   const memories = useMemories(companyId, { 'filters[job_id]': jobId });
-  // Náklady zakázky čte jen vlastník; kdo `work_balance` nemá, oddíl nevidí a výpis nepotřebuje.
-  const costs = useJobCosts(companyId, jobId);
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} memories={memories} costs={costs} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
   state: JobState;
   /** Co si Bára pamatuje o zakázce a jejím zákazníkovi. */
   memories: RecordsState;
-  /** Náklady zakázky (výpis druhu `costs`); ukáže je jen zakázka s `work_balance`. */
-  costs: RecordsState;
+  /** Náklady zakázky; vykreslí se jen u zakázky s `work_balance`, ostatním se výpis ani nečte. */
+  costs: ReactNode;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
   /** Pilulka zpět; kam vede, určuje obrazovka. */
@@ -129,7 +127,7 @@ function StatusLine({ job, year }: { job: Job; year: number }) {
  * Zbývá na práci a náklady (jen vlastník, jinak `work_balance` chybí), pod nimi kroky zakázky; starší návštěvy,
  * které server neposlal, řekne řádek nad nimi.
  */
-function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; costs: RecordsState; onOpenRoom: (() => void) | undefined }) {
+function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; costs: ReactNode; onOpenRoom: (() => void) | undefined }) {
   const steps = visitSteps(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
@@ -138,7 +136,7 @@ function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; cos
       {job.work_balance === null ? null : (
         <>
           <WorkBalanceTile balance={job.work_balance} />
-          <JobCosts costs={costs} />
+          {costs}
         </>
       )}
       {steps.length === 0 ? null : (

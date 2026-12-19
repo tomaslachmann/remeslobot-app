@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtures';
 import { balanceOf, costRow } from './balance/balanceFixtures';
+import { CostsList } from './balance/JobCosts';
 import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
 
@@ -46,16 +47,16 @@ const remembered = [
 
 /** Náklady zakázky z výpisu `costs`: hotový, bez dokladu a k upřesnění. */
 const spent = [
-  costRow(3, 'Lepidlo a lišty', 'Podlaha 2026, 1 245 Kč, bez dokladu', 'missing_receipt'),
-  costRow(2, 'Parkování', 'Podlaha 2026, částka k upřesnění', 'needs_clarification'),
-  costRow(1, 'Vinyl 24 m²', 'Podlaha 2026, 21 000 Kč', 'complete'),
+  costRow(3, 'Lepidlo a lišty', 124_500, 'missing_receipt'),
+  costRow(2, 'Parkování', null, 'needs_clarification', ['total']),
+  costRow(1, 'Vinyl 24 m²', 2_100_000, 'complete'),
 ];
 
 const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: memoryRecords([]) },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} /> },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -82,7 +83,7 @@ export const LastYear = storyOf('Loňská', { ...settled, data: { ...floor, stat
 export const Loading = storyOf('Načítá', { ...settled, data: null, loading: true });
 export const Failed = storyOf('Chyba čtení', { ...settled, data: null, failure: networkFailure.message });
 
-const owned = (work_balance: Job['work_balance'], costs = memoryRecords(spent)): Story => ({ args: { state: { ...settled, data: { ...floor, work_balance } }, costs } });
+const owned = (work_balance: Job['work_balance'], costs = memoryRecords(spent)): Story => ({ args: { state: { ...settled, data: { ...floor, work_balance } }, costs: <CostsList costs={costs} /> } });
 
 export const Balance: Story = { name: 'Zbývá na práci a náklady', ...owned(balanceOf()) };
 export const BalanceNoCosts: Story = { name: 'Zbývá na práci, zatím bez nákladů (návrh ke schválení)', ...owned(balanceOf({ costs_hellers: 0, remaining_hellers: 8_500_000 }), memoryRecords([])) };

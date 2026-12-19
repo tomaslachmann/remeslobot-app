@@ -102,8 +102,7 @@ it('čte zakázku ze serveru a ukáže nad názvem odznak stavu s datem založen
     { method: 'GET', path: JOB_PATH, query: {} },
     // Paměť k zakázce i k jejímu zákazníkovi jedním výpisem: filtr zakázky bere i zákazníka.
     { method: 'GET', path: RECORDS_PATH, query: { kind: 'memories', 'filters[job_id]': JOB } },
-    // Náklady zakázky: výpis druhu `costs` zúžený na zakázku.
-    { method: 'GET', path: RECORDS_PATH, query: { kind: 'costs', 'filters[job_id]': JOB } },
+    // Bez `work_balance` se náklady nečtou.
   ]);
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Probíhá', 'od 29. 10.', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
@@ -314,7 +313,7 @@ it('když si Bára o zakázce ani zákaznici nic nepamatuje, oddíl tam není, a
 });
 
 const owned = (work_balance: Job['work_balance'], spent: RecordRow[] = []) => open(serving(() => ({ status: 200, body: { ...floor, work_balance } }), memories([]), { status: 200, body: memories(spent) }));
-const costs = [costRow(2, 'Lepidlo a lišty', 'Podlaha 2026, 1 245 Kč, bez dokladu', 'missing_receipt'), costRow(1, 'Parkování', 'Podlaha 2026, částka k upřesnění', 'needs_clarification'), costRow(0, 'Vinyl', 'Podlaha 2026, 21 000 Kč', 'complete')];
+const costs = [costRow(2, 'Lepidlo a lišty', 124_500, 'missing_receipt'), costRow(1, 'Parkování', null, 'needs_clarification', ['total']), costRow(0, 'Vinyl', 2_100_000, 'complete')];
 const NBSP = '\u00A0';
 const MINUS = '\u2212';
 
@@ -328,6 +327,8 @@ it('bez `work_balance` (kdo náklady nevidí) není dlaždice ani náklady', asy
 it('ukáže vyfakturováno, náklady a zbývá částkami ze serveru bez přepočtu; čtečka přečte výsledek jednou větou', async () => {
   const shown = await owned(balanceOf(), costs);
 
+  expect(shown.server.requests.map(({ query }) => query.kind)).toEqual([undefined, 'memories', 'costs']);
+  expect(shown.server.requests.at(-1)?.query).toEqual({ kind: 'costs', 'filters[job_id]': JOB });
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Zbývá na práci', 'Náklady zakázky', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(
     expect.arrayContaining([`61${NBSP}550${NBSP}Kč`, 'Vyfakturováno', `85${NBSP}000${NBSP}Kč`, 'Náklady', `23${NBSP}450${NBSP}Kč`, 'Částky jsou s DPH. Přehled je pro řemeslníka, ne pro daně; daně řeší účetní.']),
@@ -339,7 +340,7 @@ it('ukáže vyfakturováno, náklady a zbývá částkami ze serveru bez přepo�
 it('u nákladů řekne slovy, který je bez dokladu a který k upřesnění; hotový slovo nemá', async () => {
   const shown = await owned(balanceOf(), costs);
 
-  expect(spoken(shown)).toEqual(expect.arrayContaining(['Lepidlo a lišty, Podlaha 2026, 1 245 Kč, bez dokladu, Bez dokladu', 'Parkování, Podlaha 2026, částka k upřesnění, K upřesnění', 'Vinyl, Podlaha 2026, 21 000 Kč']));
+  expect(spoken(shown)).toEqual(expect.arrayContaining([`Lepidlo a lišty, Bez dokladu, 1${NBSP}245${NBSP}Kč`, 'Parkování, K upřesnění, částka k upřesnění', `Vinyl, 21${NBSP}000${NBSP}Kč`]));
 });
 
 it('neúplný výsledek řekne slovy, co chybí, a cizí měnu dá zvlášť mimo rozdíl', async () => {

@@ -1,0 +1,82 @@
+<?php
+
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
+use App\Domain\Assistant\Tools\ReadReceipt\ReceiptLinesText;
+use App\Domain\Costs\Receipts\Lines\ReceiptLines;
+use App\Domain\Costs\Receipts\ReceiptReader;
+use App\Domain\Costs\Receipts\Receipts;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Assistant\ReceiptTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Files\FileFixtures;
+
+/*
+ * Položky účtenky v rozhovoru (#1463) přes šev tahu s fake modelem: řemeslník chce položky už zapsané účtenky, Bára
+ * zavolá `read_receipt` s `mode lines` a položky přečte další volání modelu. Výsledek nese položky s `line_id`,
+ * částky a množství jako hotový text a nejasné údaje. Náklad se nemění; podruhé se fotka nečte.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->turns = ReceiptTurns::install();
+    // Řemeslník chce položky fotky `$file`; `$reading` je odpověď modelu, který je čte.
+    $this->lines = fn (string $file, ?Reply $reading = null) => $this->turns->turn('Co je na té účtence za položky?', [
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'mode' => ReceiptLines::MODE], id: 'call_lines'),
+        ...($reading === null ? [] : [$reading]),
+    ]);
+    $this->lineIds = fn (): array => CompanyContext::run($this->turns->scene->company->id, fn () => DB::table('cost_receipt_lines')->orderBy('position')->pluck('id')->all());
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** @param list<array<string, mixed>> $lines */
+function linesToolReply(array $lines): Reply
+{
+    return Reply::withText(json_encode(['lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+}
+
+it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, náklad se nezmění a podruhé se fotka nečte', function () {
+    $file = $this->turns->png('polozky');
+    $this->turns->read($file, $this->turns->receipt());
+    $before = $this->turns->costs();
+    $cost = $this->turns->costIds()[0];
+
+    $model = ($this->lines)($file, linesToolReply([
+        ['name' => 'Lepidlo Ceresit CM 11', 'quantity' => 2, 'unit' => 'package', 'unit_price' => 389.9, 'total' => 779.8],
+        ['name' => 'Lišta', 'quantity' => 2.5, 'unit' => 'metre', 'unit_price' => null, 'total' => 250],
+    ]));
+    $again = ($this->lines)($file);
+
+    [$first, $second] = ($this->lineIds)();
+    $expected = sprintf(ReceiptLinesText::LINES, $cost, json_encode([
+        ['line_id' => $first, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'unit_price' => '389,90 Kč', 'total' => '779,80 Kč'],
+        ['line_id' => $second, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'unit_price' => null, 'total' => '250 Kč', 'unclear' => ['unit_price']],
+    ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR;
+    expect(ReplyTurns::results($model))->toBe([[$expected, false]])
+        ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::LINES_PURPOSE)
+        ->and(ReplyTurns::results($again))->toBe([[$expected, false]])
+        ->and(array_column($again->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE)
+        ->and($this->turns->costs())->toBe($before);
+});
+
+it('fotka bez nákladu: položky nečte a Bára ví, že ji má nejdřív zapsat', function () {
+    $file = $this->turns->png('volna');
+
+    $model = ($this->lines)($file);
+
+    expect(ReplyTurns::results($model))->toBe([[ReceiptLinesText::of(['status' => ReceiptLines::NOT_RECORDED])->text, false]])
+        ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE)
+        ->and($this->turns->costs())->toBe([]);
+});
+
+it('každý stav položek účtenky má pro model větu', function (string $status) {
+    expect(ReceiptLinesText::of(['status' => $status, 'cost_id' => 'c', 'lines' => [], 'currency' => null])->text)->not->toBe('');
+})->with([
+    ...array_values(array_filter((new ReflectionClass(ReceiptLines::class))->getConstants(), fn (mixed $value, string $name): bool => is_string($value) && $name !== 'MODE', ARRAY_FILTER_USE_BOTH)),
+    Receipts::COST_CANCELLED, Receipts::UNREADABLE, Receipts::UNSUPPORTED_IMAGE, Receipts::OWNER_REQUIRED,
+]);

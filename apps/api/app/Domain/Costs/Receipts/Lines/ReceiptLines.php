@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Domain\Costs\Receipts\Lines;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\CompanyRoles;
+use App\Domain\Costs\Actions\RecordReceiptLines;
+use App\Domain\Costs\CostLookup;
+use App\Domain\Costs\Receipts\ReceiptReader;
+use App\Domain\Costs\Receipts\Receipts;
+use App\Domain\Files\Files;
+use App\Domain\Units\Quantity\Quantity;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/**
+ * Položky účtenky pro přeúčtování (#1463): při výslovné práci s položkami je přečte model ({@see ReceiptReader::lines()}),
+ * kód je ověří ({@see ReceiptLinesReading}) a uloží pod nákladem ({@see RecordReceiptLines}). Platí pro zapsanou účtenku
+ * z fotky (#504) i pro doklad dodatečně připojený k nákladu z věty (#1461): obojí je fotka u nákladu.
+ *
+ * Fotka se na položky čte jednou: když už podklad pod nákladem je, vrátí ho bez dalšího čtení. Náklad ani jeho
+ * součet se nemění. Co dál s položkami (koncept faktury), řeší #1464 a #1465.
+ *
+ * @phpstan-import-type ReceiptLine from ReceiptLinesReading
+ *
+ * @phpstan-type StoredLine array{id: string, position: int, name: ?string, quantity: ?string, unit: ?string, unit_price: ?int, total: ?int, unclear: list<string>}
+ * @phpstan-type LinesOutcome array{status: string, cost_id?: string, currency?: ?string, lines?: list<StoredLine>, invocation_id?: string}
+ */
+final readonly class ReceiptLines
+{
+    /** Hodnota `mode` nástroje `read_receipt`, která chce položky účtenky. */
+    public const string MODE = 'lines';
+
+    public const string LINES = 'lines';
+
+    /** Fotka účtenka je, ale položky na ní model nepřečetl: nic se neuložilo. */
+    public const string NO_LINES = 'no_lines';
+
+    /** Fotka není u žádného nákladu: nejdřív ji zapsat nebo doložit. */
+    public const string NOT_RECORDED = 'not_recorded';
+
+    public function __construct(private Files $files, private Actions $actions, private ReceiptReader $reader) {}
+
+    /**
+     * Položky účtenky z fotky `$fileId`, která je u nákladu; bez uloženého podkladu je přečte a uloží.
+     *
+     * @return LinesOutcome
+     *
+     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
+     */
+    public function read(Actor $actor, string $fileId): array
+    {
+        $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
+        if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
+            return ['status' => Receipts::OWNER_REQUIRED];
+        }
+        $costId = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
+        if ($costId === null) {
+            return ['status' => self::NOT_RECORDED];
+        }
+        if (CompanyContext::run($company, fn (): bool => CostLookup::cancelled($actor, $costId))) {
+            return ['status' => Receipts::COST_CANCELLED, 'cost_id' => $costId];
+        }
+        if (CompanyContext::run($company, fn (): array => self::stored($costId, $fileId)) !== []) {
+            return $this->outcome($actor, $company, $costId, $fileId);
+        }
+        $photo = $this->files->image($actor, $fileId);
+        if ($photo === null) {
+            return ['status' => Receipts::UNSUPPORTED_IMAGE];
+        }
+        $reading = CompanyContext::actingFor($company, fn (): ?ReceiptLinesReading => $this->reader->lines($photo));
+        if ($reading === null) {
+            return ['status' => Receipts::UNREADABLE];
+        }
+        if ($reading->lines === []) {
+            return ['status' => self::NO_LINES, 'cost_id' => $costId];
+        }
+        $result = $this->actions->run($actor, new RecordReceiptLines($costId, $fileId, $reading->lines), "receipt_lines:{$costId}:{$fileId}");
+        if (! $result->ok()) {
+            // Mezitím se náklad zrušil nebo se od něj fotka odpojila: platí aktuální stav fotky.
+            return $result->rejectionCode('') === 'cost_cancelled' ? ['status' => Receipts::COST_CANCELLED, 'cost_id' => $costId] : ['status' => self::NOT_RECORDED];
+        }
+
+        return [...$this->outcome($actor, $company, $costId, $fileId), ...Receipts::invocation($result)];
+    }
+
+    /** @return LinesOutcome */
+    private function outcome(Actor $actor, string $company, string $costId, string $fileId): array
+    {
+        return CompanyContext::run($company, fn (): array => [
+            'status' => self::LINES, 'cost_id' => $costId, 'currency' => CostLookup::details($actor, $costId)['currency'], 'lines' => self::stored($costId, $fileId),
+        ]);
+    }
+
+    /**
+     * Uložené položky fotky `$fileId` u nákladu `$costId` v pořadí na účtence, ve firmě z kontextu.
+     *
+     * @return list<StoredLine>
+     */
+    public static function stored(string $costId, string $fileId): array
+    {
+        return DB::table('cost_receipt_lines')->where('cost_id', $costId)->where('file_id', $fileId)->orderBy('position')
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'total', 'unclear_fields'])
+            ->map(fn (object $row): array => [
+                'id' => (string) $row->id, 'position' => (int) $row->position,
+                'name' => is_string($row->name) ? $row->name : null,
+                'quantity' => is_string($row->quantity) ? Quantity::fromDecimal($row->quantity)->decimal() : null,
+                'unit' => is_string($row->unit) ? $row->unit : null,
+                'unit_price' => is_int($row->unit_price) ? $row->unit_price : null,
+                'total' => is_int($row->total) ? $row->total : null,
+                'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
+            ])->values()->all();
+    }
+}

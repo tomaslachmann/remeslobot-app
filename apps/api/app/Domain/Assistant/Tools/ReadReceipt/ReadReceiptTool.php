@@ -13,12 +13,14 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
+use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Receipts;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
 /**
- * Fotka účtenky z rozhovoru (#504 B1, #1461): `read_receipt(file_id, job_id?, cost_id?, mode?)`. Fotku řemeslník
+ * Fotka účtenky z rozhovoru (#504 B1, #1461): `read_receipt(file_id, job_id?, cost_id?, mode?)`. S `mode lines` vrátí
+ * položky účtenky, která už je u nákladu ({@see ReceiptLines}, #1463). Fotku řemeslník
  * poslal do rozhovoru (záznam `file_user`), tah ji vidí jako `file_id` ve vstupu i v historii. Že jde o účtenku,
  * pozná model tahu; nástroj ji přečte a zapíše jako náklad, nebo ji doloží k nákladu z věty {@see Receipts}.
  * Výsledek pro model skládá {@see ReceiptOutcomeText}.
@@ -46,6 +48,7 @@ final readonly class ReadReceiptTool implements TurnTool
         .'mode new: řemeslník řekl, že je to jiný, nový nákup, nebo to z výsledku čtení vyplynulo. '
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
         .'mode detach: řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. '
+        .'mode lines: řemeslník chce jednotlivé položky z účtenky, která už je u nákladu (třeba aby je přeúčtoval zákazníkovi); nástroj je přečte jen poprvé a vrátí je s line_id, náklad se nemění. '
         .'Zakázku v otevřených zakázkách z výsledku poznáš podle názvu i podle zákazníka (customer_name). '
         .'Údaje ber z výsledku a nic nedopočítávej.';
 
@@ -56,7 +59,7 @@ final readonly class ReadReceiptTool implements TurnTool
     private const string COST_DESCRIPTION = 'cost_id nákladu z výsledku read_receipt nebo record_cost, ke kterému fotka podle řemeslníka patří; jinak null.';
 
     private const string MODE_DESCRIPTION = 'null při prvním čtení, když řemeslník předem neřekl, kam fotka patří; jinak: attach = fotka je doklad k nákladu, který už zapsal; new = jiný, nový nákup; '
-        .'use_receipt_amount = přepiš zapsanou částku částkou z účtenky; detach = fotka k nákladu, u kterého je, nepatří.';
+        .'use_receipt_amount = přepiš zapsanou částku částkou z účtenky; detach = fotka k nákladu, u kterého je, nepatří; lines = položky z účtenky u nákladu.';
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, účtenka se nečetla. Pošli job_id zakázky, kterou řemeslník řekl, nebo job_id vynech.';
 
@@ -66,7 +69,7 @@ final readonly class ReadReceiptTool implements TurnTool
 
     public const string INVALID_TARGET = 'Nic se nezměnilo. Pošli buď cost_id nákladu, ke kterému fotka patří, nebo mode new pro nový nákup, ne obojí.';
 
-    public function __construct(private Receipts $receipts) {}
+    public function __construct(private Receipts $receipts, private ReceiptLines $receiptLines) {}
 
     public function name(): string
     {
@@ -81,7 +84,7 @@ final readonly class ReadReceiptTool implements TurnTool
                 'file_id' => ['type' => 'string', 'description' => self::FILE_DESCRIPTION],
                 'job_id' => ['type' => ['string', 'null'], 'description' => self::JOB_DESCRIPTION],
                 'cost_id' => ['type' => ['string', 'null'], 'description' => self::COST_DESCRIPTION],
-                'mode' => ['type' => ['string', 'null'], 'enum' => [...ReceiptRequest::MODES, null], 'description' => self::MODE_DESCRIPTION],
+                'mode' => ['type' => ['string', 'null'], 'enum' => [...ReceiptRequest::MODES, ReceiptLines::MODE, null], 'description' => self::MODE_DESCRIPTION],
             ],
             'required' => ['file_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -123,6 +126,9 @@ final readonly class ReadReceiptTool implements TurnTool
         }
         $costId = $given('cost_id');
         $mode = $given('mode');
+        if ($mode === ReceiptLines::MODE) {
+            return $this->lines($run, strtolower($fileId));
+        }
         if ($costId !== null && (! is_string($costId) || ! Str::isUuid($costId))) {
             return ToolOutcome::error(self::NO_TARGET);
         }
@@ -138,5 +144,15 @@ final readonly class ReadReceiptTool implements TurnTool
         }
 
         return ReceiptOutcomeText::of($outcome);
+    }
+
+    /** Položky účtenky u nákladu (#1463): zakázku ani náklad nemění, proto `job_id` a `cost_id` nepotřebuje. */
+    private function lines(ToolRun $run, string $fileId): ToolOutcome
+    {
+        try {
+            return ReceiptLinesText::of($this->receiptLines->read($run->actor(), $fileId));
+        } catch (ModelNotFoundException) {
+            return ToolOutcome::error(self::NOT_FOUND);
+        }
     }
 }

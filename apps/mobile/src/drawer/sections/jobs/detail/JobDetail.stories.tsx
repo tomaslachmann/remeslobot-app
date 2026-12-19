@@ -31,6 +31,7 @@ const floor: Job = {
   visits_count: 2,
   visits: [visit(2, '2026-11-08T08:00:00+01:00', '2026-11-09T15:00:00+01:00'), visit(1, '2026-10-29T14:00:00+01:00', '2026-10-29T15:00:00+01:00')],
   room_id: 'room-1',
+  work_balance: null,
 };
 
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<JobState>;

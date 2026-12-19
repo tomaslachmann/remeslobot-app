@@ -32,6 +32,9 @@ use Throwable;
  *
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se neuloží; u čekající karty se uloží jen věta s jejím id (adresa, ne text karty), blok ji vypíše za značkou. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
+ *
+ * Každý záznam nese, čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions}, #1717); záznam, jehož záznam se od té doby
+ * změnil jinou cestou, blok přehraje jako dřívější stav ({@see ToolMemoryBlock::STALE}).
  */
 final readonly class ToolMemory
 {
@@ -54,6 +57,8 @@ final readonly class ToolMemory
         ];
 
         try {
+            $about = CompanyContext::run($turn->companyId, fn (): array => SnapshotVersions::of($outcome));
+            $replayed['about'] = $about === [] ? null : json_encode($about, JSON_THROW_ON_ERROR);
             CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
                 'id' => (string) Str::uuid7(),
                 'company_id' => $turn->companyId,
@@ -130,7 +135,9 @@ final readonly class ToolMemory
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();
 
-        return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+        $records = array_values($records);
+
+        return ToolMemoryBlock::of($records, $policy, TurnClock::timezone(), SnapshotVersions::changed($records));
     }
 
     /**

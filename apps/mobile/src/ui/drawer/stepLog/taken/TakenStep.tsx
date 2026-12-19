@@ -23,10 +23,10 @@ export type TakenStepProps = {
 
 /**
  * Krok, který Bára udělala. „Vrátit“ je samostatné tlačítko vedle odkazu, aby se k němu
- * čtečka dostala.
+ * čtečka dostala; čtečka k němu přečte i krok, kterého se týká („Vrátit: Zápis nákladu · …“).
  */
 export function TakenStep({ time, icon, step, origin, onOpen, onUndo }: TakenStepProps) {
-  const undo = onUndo ? <Button label="Vrátit" variant="link" size="S" onPress={onUndo} /> : null;
+  const undo = onUndo ? <Button label="Vrátit" accessibilityLabel={`Vrátit: ${step}`} variant="link" size="S" onPress={onUndo} /> : null;
 
   return <StepLogFrame time={time} step={step} origin={origin} icon={icon} tint={colors.text.ink} onOpen={onOpen} after={undo} />;
 }

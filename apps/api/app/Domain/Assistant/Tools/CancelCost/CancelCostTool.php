@@ -40,6 +40,8 @@ final readonly class CancelCostTool implements TurnTool
         .'S restore true zrušení vrátí: jen když řemeslník výslovně chce dřív zrušený náklad zpátky. '
         .'Zrušený náklad se přestane počítat do součtů a vypisovat, z evidence nezmizí a doklad u něj zůstane. '
         .'cost_id je id nákladu z list_records nebo search_records nad druhem costs, nebo z výsledku record_cost či read_receipt. '
+        .'Zrušený náklad se ve výpisu ani hledání neukazuje, takže jeho cost_id často nemáš. Když řemeslník chce vrátit zrušený náklad a cost_id nemáš, nehádej a náklad znovu nezapisuj (po vrácení původního by platil dvakrát): '
+        .'řekni mu, že ho vrátí v šuplíku v Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu. '
         .'Na výslovný pokyn zruš rovnou a znovu se neptej, jestli opravdu; zeptej se, jen když není jasné, který náklad myslí (sedí na víc nákladů). '
         .'Po volání řekni, co jsi zrušila nebo obnovila.';
 
@@ -58,11 +60,10 @@ final readonly class CancelCostTool implements TurnTool
 
     /**
      * Vrácení s `cost_id`, které nesedí (#1544 review S2): zrušený náklad výpis ani hledání neukáže, takže tam Báru
-     * neposílá. TODO(#1549): trvalé vrácení přinese krok v deníku; do té doby jde vrátit jen s `cost_id` z paměti nástrojů.
-     * Po zavedení vrácení z deníku nabídku nového zápisu nahradit odkazem na deník, jinak obnovení původního nákladu tiše zdvojí náklad zapsaný znovu.
+     * neposílá. Trvalá cesta zpět je krok zrušení v deníku (#1549, „Vrátit“ v Co udělala Bára); Bára na něj odkáže
+     * a náklad znovu nezapisuje, jinak by po obnovení z deníku platil dvakrát (tichá duplicita v součtech).
      */
-    public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Zrušené náklady se ve výpisu ani v hledání nákladů neukazují, takže jejich cost_id tam nenajdeš. '
-        .'Když cost_id zrušeného nákladu z dřívějška nemáš, řekni řemeslníkovi, že ho vrátit neumíš, a nabídni, že náklad zapíšeš znovu přes record_cost.';
+    public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Řekni řemeslníkovi, že zrušený náklad vrátí v šuplíku v Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu, a náklad znovu nezapisuj.';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
 

@@ -1,18 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { answer } from '@/api/answer';
-import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { byCode, isRejection, isTemporaryFailure } from '@/api/rejection';
+import { byCode } from '@/api/rejection';
 import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { useServices } from '@/services/ServicesContext';
 import { announce } from '@/ui/accessibility/useAnnouncement';
-import { useDrawerKey } from '../../../source/useDrawerRead';
 import { stepLogTexts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';
+import { useStepUndoMutation, type StepUndoMutation } from './useStepUndoMutation';
 
 type StepMessage = Pick<NonNullable<DrawerStep['message']>, 'id' | 'room_id'>;
 
 /** Vrácení zprávy jednoho kroku: spustit, běží, a proč neprošlo (věta pro řemeslníka, nebo `null`). */
-export type StepUndo = { readonly run: (message: StepMessage) => void; readonly running: boolean; readonly failure: string | null; readonly refresh: () => Promise<void> };
+export type StepUndo = StepUndoMutation<StepMessage>;
 
 /**
  * Vrácení zprávy, kterou krok nese, tímtéž příkazem jako v místnosti (`POST …/messages/{message}/undo`,
@@ -25,30 +23,14 @@ export type StepUndo = { readonly run: (message: StepMessage) => void; readonly 
  */
 export function useUndoStep(companyId: string): StepUndo {
   const { api } = useServices();
-  const client = useQueryClient();
-  const drawerKey = useDrawerKey(companyId, []);
-  const refresh = () => client.invalidateQueries({ queryKey: drawerKey });
-  const { mutate, isPending, error } = useIdempotentMutation(async (key, message: StepMessage) => {
-    try {
-      return await answer(api.POST('/companies/{company}/rooms/{room}/messages/{message}/undo', { params: { path: { company: companyId, room: message.room_id, message: message.id }, header: key.headers() } }));
-    } catch (failure) {
-      if (!isTemporaryFailure(failure)) void refresh();
-      throw failure;
-    }
-  });
-  const refused = isRejection(error) ? error : null;
 
-  return {
-    run: (message) =>
-      mutate(message, {
-        onSuccess: async ({ status }) => {
-          const { notice } = undoResultOf(status);
-          if (notice !== null) announce(notice);
-          await refresh();
-        },
-      }),
-    running: isPending,
-    refresh,
-    failure: refused === null ? null : (byCode(stepLogTexts.undoRefused, refused.code) ?? refused.message),
-  };
+  return useStepUndoMutation(
+    companyId,
+    (key, message: StepMessage) => answer(api.POST('/companies/{company}/rooms/{room}/messages/{message}/undo', { params: { path: { company: companyId, room: message.room_id, message: message.id }, header: key.headers() } })),
+    ({ status }) => {
+      const { notice } = undoResultOf(status);
+      if (notice !== null) announce(notice);
+    },
+    (refused) => byCode(stepLogTexts.undoRefused, refused.code) ?? refused.message,
+  );
 }

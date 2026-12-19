@@ -42,6 +42,7 @@ const step = (at: string, overrides: Partial<LoggedStep>): LoggedStep => ({
   room_id: 'room-1',
   customer: horakova,
   message: null,
+  undoable: false,
   dayCount: null,
   ...overrides,
 });
@@ -147,6 +148,14 @@ export const ContactRefusal = storyOf('Zákaz kontaktu', [
   step('12:10', { change: 'contact_allowed' }),
   step('11:40', { message: message({ status: 'withdrawn', status_reason: 'contact_refused' }) }),
   step('11:30', { change: 'contact_refused' }),
+]);
+/** Náklady (#1549): krok nese výčet nákladu; „Vrátit“ je, když to server dovolí, a vrácený zápis řekne, že je náklad zrušený. */
+const trip = (cancelled: boolean) => ({ id: 'c-1', text: '2 000 Kč, cesta, Koupelna Horákovi', cancelled });
+export const Costs = storyOf('Náklady', [
+  step('16:20', { change: 'cost_cancelled', cost: trip(true), undoable: true, room_id: null, customer: undefined }),
+  step('16:10', { change: 'cost_receipt_attached', cost: trip(true), room_id: null, customer: undefined }),
+  step('16:00', { change: 'cost_recorded', cost: trip(true), room_id: null, customer: undefined }),
+  step('15:50', { change: 'cost_corrected', cost: { id: 'c-2', text: '450 Kč, parkování, režie', cancelled: false }, room_id: null, customer: undefined }),
 ]);
 export const UndoRefused = storyOf('Vrácení neprošlo', [reply('14:40', { status: 'dispatching' })], {}, 'Už je na cestě k zákazníkovi, vrátit ji nejde.');
 export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as LoggedStep]);

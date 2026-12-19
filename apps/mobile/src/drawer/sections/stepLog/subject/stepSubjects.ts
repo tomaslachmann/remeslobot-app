@@ -5,7 +5,8 @@ import type { DrawerStep } from '../useSteps';
 type SubjectName = keyof typeof stepLogTexts.subjects;
 
 /**
- * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou, Zápisník blokem.
+ * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou, Zápisník blokem,
+ * náklady účtenkou.
  * Nový název v `stepLogTexts.subjects` = nový záznam tady (typ to vynutí).
  */
 const icons: { readonly [Name in SubjectName]: IconName } = {
@@ -33,6 +34,13 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   notebook_entry_done: 'notepadLine',
   notebook_entry_reopened: 'notepadLine',
   notebook_entry_cancelled: 'notepadLine',
+  cost_recorded: 'receipt',
+  cost_receipt_attached: 'receipt',
+  cost_receipt_detached: 'receipt',
+  cost_clarified: 'receipt',
+  cost_corrected: 'receipt',
+  cost_cancelled: 'receipt',
+  cost_restored: 'receipt',
 };
 
 /** Krok, o kterém aplikace neví, co byl (nový příkaz i druh návrhu): obecný název a ikona. */
@@ -46,13 +54,14 @@ export type StepSubject = { readonly title: string; readonly icon: IconName };
 /**
  * Co krok byl a koho se týkal: první, co aplikace zná, z příkazu (`command`), změny bez zprávy a návrhu
  * (`change`, #1038), zprávy, kterou krok nese, a druhu návrhu, ze kterého vznikl. Zákazník je v pádě, který dodal model (`name_forms`);
- * bez tvarů stojí jméno za názvem tak, jak je, a bez zákazníka jen název.
+ * bez tvarů stojí jméno za názvem tak, jak je. Krok nákladu bez zákazníka má za názvem výčet nákladu ze serveru (`cost.text`, #1549),
+ * jinak je jen název.
  */
-export function stepSubject({ command, change, message, proposal, customer }: DrawerStep): StepSubject {
+export function stepSubject({ command, change, message, proposal, customer, cost }: DrawerStep): StepSubject {
   const name = [command, change ?? null, message === null ? null : 'message', proposal?.type ?? null].find(isSubjectName);
   const { texts, icon } = name === undefined ? unknownSubject : { texts: stepLogTexts.subjects[name], icon: icons[name] };
   const forms = customer?.name_forms ?? null;
-  const shown = customer?.name ?? customer?.short_name ?? null;
+  const shown = customer?.name ?? customer?.short_name ?? cost?.text ?? null;
 
   return { title: forms !== null ? texts.named(forms) : shown !== null ? stepLogTexts.unnamed(texts.plain, shown) : texts.plain, icon };
 }

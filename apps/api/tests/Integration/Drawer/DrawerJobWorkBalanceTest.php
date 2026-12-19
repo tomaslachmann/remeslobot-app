@@ -15,6 +15,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
+use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\PriceList;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -26,6 +28,7 @@ use Tests\Support\Users\SignIns;
  * | faktura 15 130 Kč, náklad 2 000 Kč z věty | vyfakturováno 1 513 000, náklady 200 000, zbývá 1 313 000, kompletní |
  * | bez faktury, náklad 2 000 Kč | zbývá -200 000, `nothing_invoiced` |
  * | náklad s nejasnou měnou a náklad v EUR | neúplné (`unclear_costs`), EUR zvlášť |
+ * | plátce DPH: faktura bez DPH 7 000 Kč, náklad z věty 1 000 Kč, náklad s nejasnou měnou 500 Kč (do rozdílu nejde) | `without_vat`, zbývá 600 000 haléřů, mezera `unclear_costs` |
  * | člen firmy čte detail | `null` |
  * | zakázka jiné firmy | 404 |
  */
@@ -95,6 +98,25 @@ it('nejasná měna je neúplnost, náklad v EUR je zvlášť a do rozdílu nejde
         ->and($balance['gaps'])->toBe([['kind' => 'unclear_costs', 'count' => 1]])
         ->and($balance['costs_hellers'])->toBe(200000)
         ->and($balance['other_currencies'])->toBe([['currency' => 'EUR', 'costs_hellers' => 4000, 'count' => 1]]);
+});
+
+it('plátce DPH: základ bez DPH a náklad s nejasnou měnou je mezera; mezera costs_without_vat_base má testy v #1467 (potřebuje fotku účtenky)', function () {
+    PriceList::vatPayer($this->firm, true);
+    $id = DocumentDrafts::create($this->firm, job: $this->job);
+    GoldenDocuments::billedBuyer($this->firm, $id);
+    GoldenDocuments::issue($this->firm, $id, GoldenTotals::all()['payer-net']['input']);
+    ($this->cost)(100000);
+    ($this->cost)(50000);
+    // Nejasnou měnu zapíše jen účtenka z fotky; tady stačí stav, ve kterém náklad skončí (mimo hranice aplikace).
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 50000)->update(['currency' => null]);
+
+    $read = ($this->detail)()->assertOk();
+
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+    expect($read->json('work_balance'))->toMatchArray([
+        'basis' => 'without_vat', 'invoiced_hellers' => 700000, 'costs_hellers' => 100000, 'remaining_hellers' => 600000,
+        'complete' => false, 'gaps' => [['kind' => 'unclear_costs', 'count' => 1]],
+    ]);
 });
 
 it('člen firmy náklady nevidí: work_balance je null, ostatní detail je celý', function () {

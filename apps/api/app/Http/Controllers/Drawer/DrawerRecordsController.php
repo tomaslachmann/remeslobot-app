@@ -85,9 +85,9 @@ final class DrawerRecordsController extends Controller
      */
     public function job(string $company, string $job): DrawerJobResource
     {
-        $record = $this->record(JobsRecordKind::NAME, $job, $this->reader($company)) ?? throw new NotFoundHttpException;
-
         $reader = $this->reader($company);
+        $record = $this->record(JobsRecordKind::NAME, $job, $reader) ?? throw new NotFoundHttpException;
+
         // Náklady a „zbývá na práci“ jen vlastníkovi (#1547), počítá je jediná definice (#1467).
         $workBalance = CompanyRoles::ownerActs($reader) ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
 

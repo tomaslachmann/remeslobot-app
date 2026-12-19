@@ -73,8 +73,8 @@ beforeEach(function () {
         return array_map(fn (array $result) => [explode("\n\nV tomto tahu", $result[0])[0], $result[1]], ReplyTurns::results($model));
     };
     $this->send = fn (?string $quote = null): array => [SendQuoteTool::NAME, ['quote_id' => $quote ?? $this->quote]];
-    // Karty odeslání nabídky firmy: stav a verze, ke které karta je.
-    $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', SendQuoteCommand::NAME)->orderBy('created_at')->get()
+    // Karty odeslání nabídky firmy: stav a verze, ke které karta je. Ve stejné vteřině rozhodne ID (UUIDv7), ne pořadí v tabulce.
+    $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', SendQuoteCommand::NAME)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Proposal $card) => [$card->status, data_get($card->payload, 'command.input.expected_version'), $card->requires_signature])->all());
     $this->sent = fn (): bool => Quotes::revision($company, $this->quote)->sent_at !== null;
     Turns::drainEvents();

@@ -37,11 +37,10 @@ final readonly class GetAccountOverviewTool implements Free, SumsMoney
         .'Nic nepřepočítávej ani nezaokrouhluj, částky řekni tak, jak jsou. Odpověz číslem a jednou větou, co z něj plyne, a odkaž řemeslníka na stránku Účet v aplikaci. '
         .'minutes.counted je false, dokud se minuty nepočítají: pak řekni, že se zatím nepočítají a kolik jich je v ceně (included); nehádej, kolik jich zbývá ani kolik jich padlo. '
         .'model_spend.spent je kolik Bára tento měsíc stála; null znamená, že se zatím nedá spočítat, řekni to a částku si nedomýšlej. '
-        .'model_spend.state: below je pod stropy, soft je přes měkký strop (Bára šetří), hard je tvrdý strop. '
+        .'model_spend.state: below je pod stropy, soft je měkký strop překročený nebo útrata neznámá, hard je tvrdý strop; když je spent null, neříkej, že je strop překročený. '
         .'mode je stav firmy: trial je zkušební období, active běží, reduced je úsporný režim. Na otázku, proč Bára šetří, řekni stav a důvod z mode_reason: '
         .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba; bez mode_reason a při state below Bára nešetří, řekni to. '
-        .'Když payments_enabled je false, platby v aplikaci se zatím neplatí a o ceně předplatného nemluv. Nástroj nic nemění, strop doplatku ani tarif jím nezměníš. '
-        .'Zákazníkovi z tohoto účtu nic neříkej.';
+        .'Když payments_enabled je false, platby v aplikaci se zatím neplatí a o ceně předplatného nemluv. Nástroj nic nemění, strop doplatku ani tarif jím nezměníš.';
 
     public const string NOT_LOADED = 'Účet se nenačetl, řekni řemeslníkovi, že ho teď nevidíš, a žádné číslo nehádej.';
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
 use App\Domain\Company\Actions\SwitchReducedMode;
@@ -123,4 +124,10 @@ it('pokyny pro model jsou v popisu nástroje, ne ve výsledku, a nástroj mají 
     expect($description)->toContain('minutes.counted')->toContain('mode_reason')->toContain('model_spend.spent')->toContain('payments_enabled')
         ->and($text)->not->toContain('řekni')->not->toContain('nehádej')
         ->and($tool->modes())->toBe([AssistantMode::Tradesman]);
+});
+
+it('výsledek se v dalším tahu nepřehraje: paměť nástrojů dostane jen vstup volání (útrata a stav firmy se mezi zprávami mění)', function () {
+    $outcome = (new GetAccountOverviewTool)->run(new ToolCall('call_direct', GetAccountOverviewTool::NAME, '{}'), RecordTools::run($this->scene, AssistantMode::Tradesman, $this->scene->tradesman()));
+
+    expect($outcome->isError)->toBeFalse()->and($outcome->replaysInputOnly)->toBeTrue();
 });

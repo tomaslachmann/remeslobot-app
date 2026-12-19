@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\GetAccountOverview;
 
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Overview\AccountSnapshot;
 use App\Domain\Subscriptions\Overview\PaymentTerms;
 use App\Support\Time\Timezone;
@@ -28,11 +27,7 @@ final class AccountSpoken
                 'spent' => $account->spend->spent === null ? null : SpokenAmount::of($account->spend->spent),
                 'soft_cap' => SpokenAmount::of($account->spend->softCap),
                 'hard_cap' => SpokenAmount::of($account->spend->hardCap),
-                'state' => match ($account->spend->state) {
-                    SpendingCapState::Below => 'below',
-                    SpendingCapState::Soft => 'soft',
-                    SpendingCapState::Hard => 'hard',
-                },
+                'state' => $account->spend->state->key(),
             ],
             'mode' => $account->mode->value,
             'mode_reason' => $account->modeReason,

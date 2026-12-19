@@ -18,8 +18,7 @@ use Illuminate\Http\Resources\MissingValue;
  * odkud to Bára ví, slovo k němu má aplikace, a `memory` (#285): kdo to Báře řekl a dokdy platí.
  * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení. U položky ceníku
  * je `price_list_item` (#1553): kolikrát byla použita.
- * TODO(#1548): u nákladu (`costs`, #1543) přidat `cost` z řádku ({@see RecordRow}): `cost_id`, částka, měna, doklad,
- * nejasné údaje a zakázka. Model ho už dostává, aplikace zatím jen stav, podtitul a datum.
+ * U nákladu (`costs`, #1543, #1548) je `cost`: částka, měna, doklad, nejasné údaje a zakázka.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace
@@ -27,13 +26,13 @@ use Illuminate\Http\Resources\MissingValue;
  * #949 `job` nemá, i u zakázky je pak `null`; paměť v odpovědi uložené před #285 nemá `memory`, položka ceníku
  * v odpovědi uložené před #1553 nemá `price_list_item`.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>, cost?: array<string, mixed>} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -93,6 +92,27 @@ final class DrawerRecordRowResource extends JsonResource
              * @optional
              */
             'price_list_item' => $row['price_list_item'] ?? new MissingValue,
+            /**
+             * Jen u nákladu, ostatní druhy pole nemají. `cost_id` je id nákladu, `total_hellers` jeho částka v nejmenší
+             * jednotce měny `currency` (obojí `null`, když je částka nebo měna nejasná, a pak je to v `unclear`),
+             * `work_balance_hellers` je částka, kterou náklad vstupuje do „zbývá na práci“ zakázky ve stejném základu jako
+             * `work_balance` (u plátce DPH bez DPH, jinak celková, vždy v CZK); `null`, když do výpočtu nevstoupí (režie,
+             * nejasná částka nebo měna, jiná měna než CZK). `receipt` je, jestli má náklad doklad (fotku účtenky), `unclear` jména nejasných údajů a `job` adresa
+             * zakázky (`null` u režie).
+             *
+             * @var array{cost_id: string, total_hellers: int|null, work_balance_hellers: int|null, currency: string|null, receipt: bool, unclear: list<string>, job: string|null}
+             *
+             * @optional
+             */
+            'cost' => isset($row['cost']) ? [
+                'cost_id' => $row['cost']['cost_id'],
+                'total_hellers' => $row['cost']['total'],
+                'work_balance_hellers' => $row['cost']['work_balance'] ?? null,
+                'currency' => $row['cost']['currency'],
+                'receipt' => $row['cost']['receipt'],
+                'unclear' => $row['cost']['unclear'],
+                'job' => $row['cost']['job'],
+            ] : new MissingValue,
         ];
     }
 }

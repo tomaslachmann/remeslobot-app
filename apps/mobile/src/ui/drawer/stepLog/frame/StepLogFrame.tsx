@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { useLargeText } from '@/ui/accessibility/useLargeText';
 import { Icon } from '@/ui/icon/Icon';
 import type { IconName } from '@/ui/icon/icons';
 import { colors, drawerSizes, minimumTouchTarget, spacing, typography, type TextColor } from '@/ui/theme';
@@ -24,9 +25,8 @@ type Props = {
  * Ťuknutí vede zpět do rozhovoru; čtečka přečte čas, krok i původ jako jeden odkaz.
  */
 export function StepLogFrame({ time, step, origin, icon, tint, stepStyle, onOpen, after }: Props) {
-  const { fontScale } = useWindowDimensions();
   // Při velkém písmu je sloupec s krokem vedle času, ikony a tlačítka tak úzký, že se text láme po písmenech: tlačítko jde pod text.
-  const stacked = fontScale >= LARGE_TEXT_SCALE;
+  const stacked = useLargeText();
 
   return (
     <View style={[styles.row, stacked && styles.stacked]}>
@@ -42,9 +42,6 @@ export function StepLogFrame({ time, step, origin, icon, tint, stepStyle, onOpen
     </View>
   );
 }
-
-/** Od jakého zvětšení systémového písma jde tlačítko pod text (největší písmo je kolem 3). */
-const LARGE_TEXT_SCALE = 1.5;
 
 const styles = StyleSheet.create({
   openStacked: { flex: 0, alignSelf: 'stretch' },

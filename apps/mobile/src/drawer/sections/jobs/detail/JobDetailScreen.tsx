@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
@@ -15,6 +15,8 @@ import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
 import { jobBadge } from '../sentence/jobBadge';
+import { JobCosts } from './balance/JobCosts';
+import { WorkBalanceTile } from './balance/WorkBalanceTile';
 import { dayOf } from '@/time/calendar/dayOf';
 import { useJob, type Job, type JobState } from './useJob';
 import { visitSteps } from './visitSteps';
@@ -35,13 +37,15 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} memories={memories} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
   state: JobState;
   /** Co si Bára pamatuje o zakázce a jejím zákazníkovi. */
   memories: RecordsState;
+  /** Náklady zakázky; vykreslí se jen u zakázky s `work_balance`, ostatním se výpis ani nečte. */
+  costs: ReactNode;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
   /** Pilulka zpět; kam vede, určuje obrazovka. */
@@ -61,10 +65,11 @@ type ViewProps = {
  *
  * Odznak říká totéž co karta v přihrádce: větu stavu, nebo slovo stavu u uzavřené zakázky a tam,
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
+ * „Zbývá na práci“ a náklady (#1548) jsou nad kroky, jen když server pošle `work_balance` (vlastník).
  * TODO(#1526): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  */
-export function JobDetailView({ state, memories, now, back, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, memories, costs, now, back, onOpenRoom }: ViewProps) {
   const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
 
@@ -80,7 +85,7 @@ export function JobDetailView({ state, memories, now, back, onOpenRoom }: ViewPr
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {job === null ? null : (
         <>
-          <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
+          <JobBody job={job} year={now.getFullYear()} costs={costs} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
           <MemorySection records={memories} now={now} />
         </>
       )}
@@ -118,13 +123,22 @@ function StatusLine({ job, year }: { job: Job; year: number }) {
   );
 }
 
-/** Kroky zakázky; starší návštěvy, které server neposlal, řekne řádek nad nimi. */
-function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom: (() => void) | undefined }) {
+/**
+ * Zbývá na práci a náklady (jen vlastník, jinak `work_balance` chybí), pod nimi kroky zakázky; starší návštěvy,
+ * které server neposlal, řekne řádek nad nimi.
+ */
+function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; costs: ReactNode; onOpenRoom: (() => void) | undefined }) {
   const steps = visitSteps(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
     <>
+      {job.work_balance === null ? null : (
+        <>
+          <WorkBalanceTile balance={job.work_balance} />
+          {costs}
+        </>
+      )}
       {steps.length === 0 ? null : (
         <>
           <Text accessibilityRole="header" style={styles.heading}>

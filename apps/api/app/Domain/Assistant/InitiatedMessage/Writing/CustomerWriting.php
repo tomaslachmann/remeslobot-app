@@ -85,8 +85,8 @@ interface CustomerWriting extends Named
      */
     public function facts(ToolCall $call, ToolRun $run, array $target): array|string;
 
-    /** Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. */
-    public function origin(ToolCall $call): InitiatedBy;
+    /** Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. Čte ve firmě tahu sám. */
+    public function origin(ToolCall $call, ToolRun $run): InitiatedBy;
 
     /** Text pro model, když zprávu po kontrole odmítnou odchozí zprávy; `%s` je jejich důvod. */
     public function notSent(): string;

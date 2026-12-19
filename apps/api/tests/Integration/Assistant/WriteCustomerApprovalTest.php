@@ -114,16 +114,18 @@ function wcaNovakova(Appointments $scene): array
     return ['person' => $person, 'room' => $room];
 }
 
-/** @param array<string, mixed> $input @return array<string, mixed> */
+/** Argumenty volání na pokyn řemeslníka: odkaz na jeho poslední zprávu (návrh #2064 díl 2). @param array<string, mixed> $input @return array<string, mixed> */
 function wcaInput(array $input = []): array
 {
-    return array_filter([...['name' => 'Jana Nováková', 'text' => WCA_TEXT, 'topic' => 'messages', 'on_instruction' => true], ...$input], fn (mixed $value) => $value !== null);
+    $said = TradesmanTurns::lastSaid(test()->scene);
+
+    return array_filter([...['name' => 'Jana Nováková', 'text' => WCA_TEXT, 'topic' => 'messages', TradesmanWriting::MESSAGE_IDS => $said === '' ? null : [$said]], ...$input], fn (mixed $value) => $value !== null);
 }
 
-/** @param array<string, mixed> $input */
-function wcaWrite(string $id = 'call_write', array $input = []): Reply
+/** Volání až v čase tahu, kdy jeho zpráva je. @param array<string, mixed> $input @return Closure(Prompt): Reply */
+function wcaWrite(string $id = 'call_write', array $input = []): Closure
 {
-    return Reply::withToolCall(WriteCustomerTool::NAME, wcaInput($input), id: $id);
+    return fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, wcaInput($input), id: $id);
 }
 
 /** @param list<Reply|Closure(Prompt): Reply> $replies */
@@ -223,7 +225,7 @@ it('vlastní iniciativa ve 21:00 nebo nad denním stropem: karta z téhož zněn
     Outbound::dispatch('2026-11-09 10:10');
     Outbound::at($at);
 
-    $model = wcaAsk($this->scene, [wcaWrite(input: ['on_instruction' => null]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    $model = wcaAsk($this->scene, [wcaWrite(input: [TradesmanWriting::MESSAGE_IDS => null]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
 
     expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING, false]])
         ->and(wcaChecks($model))->toBe(1)

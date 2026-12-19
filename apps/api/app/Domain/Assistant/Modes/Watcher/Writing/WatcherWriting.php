@@ -123,7 +123,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
-    public function origin(ToolCall $call): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run): InitiatedBy
     {
         return InitiatedBy::Assistant;
     }

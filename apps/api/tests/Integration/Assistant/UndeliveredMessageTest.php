@@ -338,8 +338,9 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     undeliveredAfterOpening($scene->company, $room);
 
     $model = TradesmanTurns::ask($scene, 'Novákové nedošla SMS, pošli jí to e-mailem.', [
-        undeliveredWrite(['name' => 'Jana Nováková', 'on_instruction' => true]),
-        Reply::withToolCall(WriteCustomerTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Posílám znovu: pan Hájek potřebuje fotky koupelny.', 'topic' => 'messages', 'channel' => 'email', 'on_instruction' => true], id: 'call_again'),
+        // Na jeho pokyn: odkaz na jeho zprávu tohoto tahu, která je až v čase volání (návrh #2064 díl 2).
+        fn (Prompt $prompt): Reply => undeliveredWrite(['name' => 'Jana Nováková', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($scene)]]),
+        fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Posílám znovu: pan Hájek potřebuje fotky koupelny.', 'topic' => 'messages', 'channel' => 'email', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($scene)]], id: 'call_again'),
         ReplyTurns::checkPasses(), Reply::withText('Poslala jsem jí to e-mailem.'),
     ]);
     $results = ReplyTurns::results($model);

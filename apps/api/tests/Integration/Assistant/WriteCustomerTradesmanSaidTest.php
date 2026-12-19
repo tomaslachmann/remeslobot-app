@@ -55,7 +55,7 @@ use Tests\Support\Rules;
  * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek vede na kartu |
  * | odkaz na zprávu cizího rozhovoru, kolegy, Báry nebo podvržené ID | dopadne stejně jako starý vstup |
  * | ťukl „Ano“ na otázku Báry, zpráva odkáže na výsledek karty | kontrola dostane jeho odpověď i otázku |
- * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane |
+ * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane, zpráva odejde s původem `assistant` |
  * | Hlídač pošle pole s ID jeho zprávy | pole nečte, kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  */
 
@@ -94,7 +94,7 @@ afterEach(function () {
 function wcsWrite(?Closure $said, string $text = WCS_TEXT, string $id = 'call_write'): Closure
 {
     return fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, [
-        'name' => 'Jana Nováková', 'text' => $text, 'topic' => 'appointments', 'on_instruction' => true,
+        'name' => 'Jana Nováková', 'text' => $text, 'topic' => 'appointments',
         ...($said === null ? [] : [TradesmanWriting::MESSAGE_IDS => $said()]),
     ], id: $id);
 }
@@ -196,15 +196,18 @@ it('zpráva cizího rozhovoru, kolegy, Báry ani podvržené ID oporou nejsou a 
     'ID, které neexistuje' => [fn (): string => (string) Str::uuid7()],
 ]);
 
-it('doptání bez odkazu: kontrola podklad tradesman_said nedostane a zpráva odejde jako dřív', function () {
+it('doptání bez odkazu: kontrola podklad tradesman_said nedostane a zpráva odejde z vlastní iniciativy', function () {
     $ask = 'Dobrý den, paní Nováková, pošlete nám prosím fotky koupelny.';
     $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
         wcsWrite(null, $ask), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí, ať pošle fotky.'),
     ]);
+    $own = array_values(array_filter(Outbound::outgoing($this->scene->company, $this->room), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Assistant && $message->template === null));
 
+    // Bez odkazu není pokyn (návrh #2064 díl 2): původ `assistant`, v okně zpráv pod stropem odejde.
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
         ->and(wcsSaid(wcsFacts($model)[0]))->toBe([])
-        ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
+        ->and(wcsSent($this->scene, $this->room))->toBe([])
+        ->and($own)->toHaveCount(1);
 });
 
 it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku, takže „Ano“ něco znamená', function () {

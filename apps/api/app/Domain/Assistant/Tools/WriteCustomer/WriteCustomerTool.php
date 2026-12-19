@@ -222,7 +222,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
                 replyRoom: $room,
-                replyOrigin: $writing->origin($call),
+                replyOrigin: $writing->origin($call, $run),
                 replyNotSent: $writing->notSent(),
             );
     }

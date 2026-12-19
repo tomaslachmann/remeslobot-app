@@ -15,10 +15,31 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * člověk podle {@see PersonTargets::certain()} (`person_id`, číslo nebo e-mail přesnou shodou, celé jméno). Místnost,
  * která ve firmě není nebo nemá člověka, neurčuje nikoho. Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí
  * obojí dát téhož jistého člověka; jinak selže zavřeně a zpráva nejde nikomu. Platí i pro místnost, která nikoho
- * neurčuje: rozpor, ne „nikdo“. Čte ve firmě volajícího (`CompanyContext`).
+ * neurčuje: rozpor, ne „nikdo“. Čte ve firmě volajícího (`CompanyContext`). Pole schématu, kterými ho model určí, jsou
+ * tady jednou pro oba nástroje (`write_customer` i `draft_customer_message`, návrh #2064 díl 2).
  */
 final class CustomerRecipient
 {
+    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
+
+    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
+
+    private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
+
+    /**
+     * Pole schématu, kterými model určí zákazníka z rozhovoru s řemeslníkem; čte je {@see of()}.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function fields(): array
+    {
+        return [
+            'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
+            'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
+            'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
+        ];
+    }
+
     /**
      * Jistý příjemce `[člověk, []]`, kandidáti `[null, kandidáti]` (nejvýš `$candidates`), nebo chyba volání s textem
      * `$conflict`, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk.

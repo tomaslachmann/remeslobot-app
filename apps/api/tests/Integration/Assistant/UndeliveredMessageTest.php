@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -74,6 +76,7 @@ use Tests\Support\Rules;
  * | Hlídač: kanál z volání u zákazníka „mluvím jen já“ | odmítnutí pojistky, bez kontroly, nic neodejde |
  * | Hlídač: SMS s představením už došla, e-mail ještě ne, `channel` email | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem |
  * | řemeslník: „pošli jí to e-mailem“, SMS s představením už jí došla, e-mail ještě ne | první volání dostane větu o představení pro e-mail (`OpeningCheck`), po přepsání zpráva e-mailem s původem `tradesman`; když nedojde, je ve složce s `author: assistant` |
+ * | řemeslník ve 21:00: `resend` s odkazem, který není jeho zprávou z tohoto tahu | pokyn nedoložený, původ `assistant`: karta z téhož znění, nic neodejde (návrh #2064 díl 2) |
  * | Hlídač: `write_customer` s `resend` (ID ze složky) a `channel` email, dohoda „sama a dej vědět“ | tatáž zpráva e-mailem beze změny znění (text z volání se nebere), bez kontroly tvrzení, s jejím tématem; řemeslník dostane oznámení |
  * | nedoručená začínala oznámením AI | znovu se zařadí text bez něj; o oznámení v e-mailu rozhodne převzetí jednou |
  * | dohoda o zprávách „zeptej se“ / zákaz kontaktu | odmítnuto (`ASK_FIRST` / zákaz), nic neodejde |
@@ -354,6 +357,29 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     // Zpráva na jeho pokyn je Bářina: když nedojde, složka ji neoznačí jako „Píšu sám“.
     Dossiers::patchMessage($own[0]->id, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'email_bounced']);
     expect(array_map(fn (array $item) => [$item['channel'], $item['author']], undeliveredItems($scene->company, $room)))->toBe([['sms', 'assistant'], ['email', 'assistant']]);
+});
+
+it('řemeslník ve 21:00: resend s odkazem, který není jeho zprávou z tohoto tahu, pokyn nedoloží: karta, nic neodejde', function () {
+    TradesmanTurns::install();
+    $scene = Appointments::scene();
+    Rules::messagesDefault($scene->company);
+    $person = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    $room = (string) Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kdy se můžete podívat?')->roomId;
+    People::run($scene->company, new AddPersonIdentifier($person, 'email', 'jana.novakova@example.cz'));
+    $failed = undeliveredMessage($scene->company, $room);
+    $foreign = (string) Str::uuid7();
+    BlindFake::knows($failed, 'nedoručená zpráva z přípravy testu');
+    BlindFake::knows($foreign, 'schválně ID, které není jeho zprávou z tohoto tahu: test hlídá, že pokyn nedoloží');
+    Outbound::at('2026-11-09 21:00');
+
+    $model = TradesmanTurns::ask($scene, 'Novákové nedošla SMS.', [
+        undeliveredResend($failed, ['name' => 'Jana Nováková', TradesmanWriting::MESSAGE_IDS => [$foreign]]),
+        Reply::withText('Připravila jsem jí to e-mailem, odejde, až to potvrdíš.'),
+    ]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING, false])
+        ->and(array_filter(undeliveredOwn($scene->company, $room), fn (RoomMessage $message) => $message->channel === 'email'))->toBe([])
+        ->and(Outbound::proposals($scene->company))->toHaveCount(1);
 });
 
 it('Hlídač pošle tutéž zprávu e-mailem: znění beze změny, text z volání se nebere, bez kontroly; řemeslník dostane oznámení', function () {

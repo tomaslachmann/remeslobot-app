@@ -196,11 +196,12 @@ it('bez pokynu v okně zpráv pod stropem: doptání odejde s původem asistenta
     $novakova = wctNovakova($this->scene);
 
     $model = wctAsk($this->scene, [wctWrite(input: [TradesmanWriting::MESSAGE_IDS => null]), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
-    [$mine] = wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant);
+    $mine = wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant);
+    expect($mine)->toHaveCount(1);
     Outbound::dispatch('2026-11-09 10:20');
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
-        ->and(Outbound::message($this->scene->company, $mine->id))->status->toBe(OutboundStatus::Sent)
+        ->and(Outbound::message($this->scene->company, $mine[0]->id))->status->toBe(OutboundStatus::Sent)
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 });
 

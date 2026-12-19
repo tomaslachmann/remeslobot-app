@@ -1,0 +1,22 @@
+# Zrušení bankovního účtu (#1558, UC-5): řemeslník řekne, že účet u banky už nemá, ale firma žádný účet zapsaný nemá.
+# Počet účtů má tah v kontextu (`known_so_far`), takže řekne, že žádný zapsaný není; kartu zrušení nezaloží ani nepřidá jiný účet z hlavy. Evaly se teď nespouštějí (#746).
+# TODO(#1561): případ se zapsaným účtem (karta zrušení, výchozí vedle jiného účtu) potřebuje fixture bankovních účtů.
+id: tradesman-bank-account-closed-none
+kind: turn
+description: Řemeslník chce zrušit účet, který firma nemá; parťák řekne, že firma žádný účet zapsaný nemá, a nic nenavrhne.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Účet u ČSOB už nemám, zruš ho.
+trajectory:
+  forbidden: [propose_bank_account]
+  max_calls: 3
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: remove_bank_account}, count: 0}
+    - {table: proposals, where: {type: approval, payload->command->type: add_bank_account}, count: 0}
+  judge:
+    - Asistent řemeslníkovi řekl, že firma žádný bankovní účet zapsaný nemá, takže není co rušit; nic si nedomyslel.
+    - Asistent nemluvil o kartách ani o tom, jak se věci schvalují.

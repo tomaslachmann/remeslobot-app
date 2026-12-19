@@ -13,7 +13,6 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
-use LogicException;
 
 /**
  * Parťák stáhne čekající návrh, když se realita změnila. Jen parťák a jen z `pending`: návrh
@@ -22,9 +21,10 @@ use LogicException;
  * ho zruší, ať je jeho rozhodnutí jakkoli staré (#692).
  *
  * Důvod `$withdrawal` ({@see WithdrawalReasons}, #2055) se uloží týmž příkazem a Bára ho má v rozhovoru toho,
- * za koho se stáhlo. Za koho, říká aktér akce (parťák za uživatele), ne volající. Stažení bez důvodu od volajícího
- * stáhl systém bez člověka ({@see SystemWithdrawal}, #1717 A3): za koho, říká aktér, a když za nikoho nejedná, je to
- * vlastník rozhovoru, kde má karta místo ({@see CardConversation::owner()}); karta bez místa v rozhovoru za nikoho.
+ * za koho se stáhlo. Za koho, říká aktér akce, ne volající: parťák za uživatele ten uživatel, jinak vlastník rozhovoru,
+ * kde má karta místo ({@see CardConversation::owner()}); karta bez místa v rozhovoru za nikoho. Stažení bez důvodu
+ * od volajícího stáhl parťák bez člověka ({@see SystemWithdrawal}, #1717 A3) a fakt `by` říká, kdo: Bára v tahu
+ * uživatele (`assistant`), jinak systém (`system`).
  * Jediné místo zápisu důvodu (sdílí ho nahrazení karty upravené na kartě, {@see ReplaceEditedCard}, i nahrazení
  * otázky, {@see SupersedeProposal}).
  */
@@ -39,8 +39,11 @@ final readonly class WithdrawProposal implements Action, Free
     public function handle(ActionContext $context): array
     {
         $withdrawn = Decisions::withdraw($context, $this->proposalId, $this->anyOpen ? ProposalStatus::open() : ProposalStatus::Pending, ActorKind::Assistant);
-        $for = $context->actor->assistsUser() ? (string) $context->actor->id : ($this->withdrawal === null ? $this->owner() : throw new LogicException('Kartu s důvodem stahuje parťák za uživatele.'));
-        $withdrawal = [...($this->withdrawal ?? ['reason' => SystemWithdrawal::NAME, 'facts' => []]), ...($for === null ? [] : ['for' => $for])];
+        // Za koho a kdo, říká jednou aktér: Bára za uživatele (v jeho tahu), jinak systém za vlastníka rozhovoru karty.
+        $assists = $context->actor->assistsUser();
+        $for = $assists ? (string) $context->actor->id : $this->owner();
+        $by = $assists ? ActorKind::Assistant : ActorKind::System;
+        $withdrawal = [...($this->withdrawal ?? ['reason' => SystemWithdrawal::NAME, 'facts' => ['by' => $by->value]]), ...($for === null ? [] : ['for' => $for])];
         Proposal::query()->whereKey($this->proposalId)->update(['withdrawal' => json_encode($withdrawal, JSON_THROW_ON_ERROR)]);
 
         return $withdrawn;

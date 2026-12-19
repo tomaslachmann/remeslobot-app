@@ -163,7 +163,7 @@ it('systém bez člověka stáhne kartu z jeho rozhovoru: Bára má fakt v histo
     $afterWithdrawal = TradesmanTurns::entries($this->scene);
     Turns::drainEvents();
 
-    expect(Proposals::load($this->company, $card->id)->withdrawal)->toBe(['for' => strtolower($this->scene->workerId), 'facts' => [], 'reason' => 'system'])
+    expect(Proposals::load($this->company, $card->id)->withdrawal)->toEqual(['for' => strtolower($this->scene->workerId), 'facts' => ['by' => 'system'], 'reason' => 'system'])
         ->and($afterWithdrawal)->toBe([...$before, ['proposal_outcome', []]])
         ->and(TradesmanTurns::entries($this->scene))->toBe($afterWithdrawal)
         ->and(replacementFactSeq($this, 'proposal_ref', $card->id))->toBeLessThan(replacementFactSeq($this, 'proposal_outcome', $card->id));
@@ -175,3 +175,4 @@ it('systém bez člověka stáhne kartu z jeho rozhovoru: Bára má fakt v histo
 
     expect(array_map(fn (array $outcome) => [$outcome['result'] ?? null, $outcome['withdrawn'] ?? null], $outcomes))->toBe([['withdrawn', ['by' => 'system']]]);
 });
+

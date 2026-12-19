@@ -330,7 +330,7 @@ it('výpis čte totéž co Bára: co druh záznamu nedrží, aplikace nedostane'
         ->and($memories->json('items.*.address'))->not->toContain("memories/{$forgotten}");
 });
 
-it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny počet dnů s věcmi, Ceník počet položek, Peníze počet otevřených faktur, Dohody počet platných dohod, Co udělala Bára počet kroků, ostatní přihrádky údaj nemají', function () {
+it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Doklady počet faktur a nabídek, Dny počet dnů s věcmi, Ceník počet položek, Peníze počet otevřených faktur, Dohody počet platných dohod, Co udělala Bára počet kroků', function () {
     $entry = fn (): TestResponse => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
     $counts = fn (TestResponse $response): array => array_column(array_filter($response->json('sections'), fn (array $section) => array_key_exists('count', $section)), 'count', 'name');
 
@@ -339,8 +339,8 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny
     $busy = $entry();
 
     // Registrace dá firmě výchozí dohody o samostatnosti v termínech a o částce, splatnosti a položkách faktury (#1791, #1930, #635).
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 

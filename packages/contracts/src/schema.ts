@@ -2693,6 +2693,21 @@ export interface components {
                 unclear: string[];
                 job: string | null;
             };
+            /**
+             * @description Jen u faktury a nabídky, ostatní druhy pole nemají. `summary` je věta pod názvem (odběratel nebo zákazník,
+             *     částka, u faktury zbývá) bez data a `date` datum zvlášť, `null`, když doklad žádné nemá: `kind` říká, co
+             *     den znamená (`due` splatnost faktury, `valid_until` platnost nabídky, `lapsed` platnost už skončila), `day`
+             *     je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
+             *     (s ISO datem) je pro Báru.
+             */
+            document?: {
+                summary: string;
+                date: {
+                    /** @enum {string} */
+                    kind: "due" | "valid_until" | "lapsed";
+                    day: string;
+                } | null;
+            };
         };
         /** DrawerResource */
         DrawerResource: {

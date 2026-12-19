@@ -162,6 +162,7 @@ it('částka dopočítaná z paměti neodejde: Bára dostane radu přečíst sta
     expect($model->remaining())->toBe(0)
         ->and($rebuke)->toBeInstanceOf(Text::class)
         ->and($rebuke->text)->toContain('15 100 Kč')->toContain('přečti si ji teď znovu')
+        ->and($rebuke->text)->toContain('ve slovech řemeslníka, ve znění karet, o kterých v rozhovoru víš, ani ve tvé stálé paměti')
         ->and(amountsSubject($checks[0])['results'])->toBe([])
         ->and(array_column(amountsSubject($checks[1])['results'], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and(amountsAnswers($scene))->toBe(['Dluží ti Adam a Bedřich.', 'Adam ti dluží 12 100 Kč a Bedřich 3 000 Kč.'])

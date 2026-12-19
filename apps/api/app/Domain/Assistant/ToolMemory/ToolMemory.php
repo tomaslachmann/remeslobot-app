@@ -32,6 +32,9 @@ use Throwable;
  *
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se neuloží; u čekající karty se uloží jen věta s jejím id (adresa, ne text karty), blok ji vypíše za značkou. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
+ *
+ * Každý záznam nese, čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions}, #1717); záznam, jehož záznam se od té doby
+ * změnil jinou cestou, blok přehraje jako dřívější stav ({@see ToolMemoryBlock::STALE}).
  */
 final readonly class ToolMemory
 {
@@ -53,6 +56,7 @@ final readonly class ToolMemory
             'created_at' => CarbonImmutable::now(),
         ];
 
+        $replayed['about'] = self::about($turn, $outcome);
         try {
             CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
                 'id' => (string) Str::uuid7(),
@@ -70,6 +74,23 @@ final readonly class ToolMemory
             ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
         } catch (Throwable $e) {
             report($e);
+        }
+    }
+
+    /**
+     * Čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions::of()}) jako JSON, nebo `null`: výsledek bez agregátu,
+     * nebo selhalo čtení logu. Selhání se nahlásí a záznam se uloží bez verze, přehraje se tedy jako před #1717.
+     */
+    private static function about(AssistantTurn $turn, ToolOutcome $outcome): ?string
+    {
+        try {
+            $about = CompanyContext::run($turn->companyId, fn (): array => SnapshotVersions::of($outcome));
+
+            return $about === [] ? null : json_encode($about, JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
     }
 
@@ -130,7 +151,9 @@ final readonly class ToolMemory
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();
 
-        return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+        $records = array_values($records);
+
+        return ToolMemoryBlock::of($records, $policy, TurnClock::timezone(), SnapshotVersions::changed($records));
     }
 
     /**

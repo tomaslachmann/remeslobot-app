@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $result
  * @property bool $is_error
  * @property string $replay
+ * @property array<string, int>|null $about čeho se výsledek týká: id agregátu → seq jeho poslední události při zápisu ({@see SnapshotVersions})
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $retain_until
  */
@@ -70,6 +71,7 @@ final class ToolRecord extends Model
             'reply_seq' => 'integer',
             'tool_index' => 'integer',
             'is_error' => 'boolean',
+            'about' => 'array',
             'created_at' => 'immutable_datetime',
             'retain_until' => 'immutable_datetime',
         ];

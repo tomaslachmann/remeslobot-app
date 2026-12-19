@@ -3,6 +3,7 @@
 namespace App\Domain\HandoverProtocols\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -11,7 +12,7 @@ use App\Domain\Events\Schema\Field;
  * z #1452): trvalá stopa pro ruční ověření. Nese jen vazbu, počet pokusů a druh výjimky, ne její text ani obsah
  * protokolu. Na protokol je nejvýš jedna.
  */
-final class HandoverProtocolPdfRenderFailed implements EventType, LinksAggregates
+final class HandoverProtocolPdfRenderFailed implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToHandoverProtocol;
 

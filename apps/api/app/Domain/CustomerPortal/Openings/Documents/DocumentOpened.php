@@ -4,6 +4,7 @@ namespace App\Domain\CustomerPortal\Openings\Documents;
 
 use App\Domain\Documents\Events\BelongsToDocument;
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 
 /**
@@ -11,7 +12,7 @@ use App\Domain\Events\LinksAggregates;
  * příběh dokladu (#1511). Jen jednou za doklad ({@see DocumentOpening}). Nese jen vazby dokladu, ne obsah stránky ani
  * IP; kdo otevřel, říká příčina události (zákazník přes odkaz).
  */
-final class DocumentOpened implements EventType, LinksAggregates
+final class DocumentOpened implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToDocument;
 

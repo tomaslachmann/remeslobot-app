@@ -265,6 +265,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             cost: [
                 'cost_id' => $cost->id,
                 'total' => new AppOnly($cost->total),
+                'work_balance' => new AppOnly($cost->workBalanceAmount(Company::current()->vat_payer)),
                 'currency' => $cost->currency,
                 'receipt' => $cost->file_id !== null,
                 'unclear' => $cost->unclear_fields,

@@ -36,6 +36,7 @@ export const workBalanceTexts = {
     title: 'Náklady zakázky',
     loading: 'Načítám náklady',
     moreFailed: 'Další náklady se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+    outsideBalance: 'není v rozdílu',
     unclearAmount: 'částka k upřesnění',
     state: { needs_clarification: 'K upřesnění', missing_receipt: 'Bez dokladu' } as Readonly<Record<string, string>>,
   },

@@ -3,6 +3,7 @@
 namespace App\Domain\Costs;
 
 use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,24 @@ final class Cost extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(Job::class);
+    }
+
+    /**
+     * Částka nákladu, jak vstupuje do součtu: celková, nebo u plátce DPH základ bez DPH (celková minus zapsané DPH).
+     * Jediná definice pro {@see CostTotals} i pro řádek nákladu v šuplíku; volat jen s jistou částkou ({@see amountKnown()}).
+     */
+    public function baseAmount(bool $withoutVat): int
+    {
+        return (int) $this->total - ($withoutVat ? (int) $this->vat_amount : 0);
+    }
+
+    /**
+     * Částka, kterou náklad vstupuje do „zbývá na práci“ zakázky ({@see JobWorkBalance}): ve stejném základu a jen v CZK;
+     * `null`, když do výpočtu nevstoupí (režie, nejasná částka nebo měna, jiná měna než CZK).
+     */
+    public function workBalanceAmount(bool $withoutVat): ?int
+    {
+        return $this->job_id === null || ! $this->amountKnown() || $this->currency !== 'CZK' ? null : $this->baseAmount($withoutVat);
     }
 
     /** Má náklad jistou částku i měnu, takže smí do součtu? */

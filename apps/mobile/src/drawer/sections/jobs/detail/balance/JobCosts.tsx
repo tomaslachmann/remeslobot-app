@@ -13,11 +13,25 @@ const texts = workBalanceTexts.list;
 /** Náklady zakázky z výpisu druhu `costs` (`filters[job_id]`), od nejnovějšího; čte je jen vlastník. */
 const useJobCosts = (companyId: string, jobId: string): RecordsState => useRecords(companyId, 'costs', { 'filters[job_id]': jobId } satisfies RecordFilters);
 
-/** Stav nákladu slovem pod názvem; hotový náklad (s dokladem a jistou částkou) žádné slovo nemá. */
-const stateOf = (row: RecordRow) => (row.status === null ? undefined : texts.state[row.status]);
+/** Slova pod názvem: stav nákladu (hotový žádný nemá) a že se do rozdílu nezapočítal (jiná měna); čtečka je přečte s názvem. */
+function wordsOf({ status, cost }: RecordRow): string | undefined {
+  const state = status === null ? undefined : texts.state[status];
+  const outside = cost !== undefined && cost.total_hellers !== null && cost.work_balance_hellers === null ? texts.outsideBalance : undefined;
+  const words = [state, outside].filter((word) => word !== undefined);
 
-/** Částka nákladu vpravo z `cost` (haléře ze serveru); nejasná částka řekne slovy, že je k upřesnění. */
-const amountOfCost = ({ cost }: RecordRow) => (cost === undefined ? undefined : cost.total_hellers === null ? texts.unclearAmount : amountOf(cost.total_hellers, cost.currency ?? undefined));
+  return words.length === 0 ? undefined : words.join(', ');
+}
+
+/**
+ * Částka vpravo z `cost`: ta, kterou náklad vstupuje do „zbývá na práci“ (základ jako v dlaždici, počítá server);
+ * náklad mimo výpočet (jiná měna) ukáže svou částku, nejasná částka řekne slovy, že je k upřesnění.
+ */
+function amountOfCost({ cost }: RecordRow): string | undefined {
+  if (cost === undefined) return undefined;
+  if (cost.work_balance_hellers !== null) return amountOf(cost.work_balance_hellers);
+
+  return cost.total_hellers === null ? texts.unclearAmount : amountOf(cost.total_hellers, cost.currency ?? undefined);
+}
 
 /**
  * Náklady zakázky `jobId` pod dlaždicí. Výpis se čte až tady, takže zakázka bez `work_balance` (kdo náklady nevidí)
@@ -44,14 +58,14 @@ export function CostsList({ costs }: { costs: RecordsState }) {
         {(rows) => (
           <RowGroup>
             {rows.map((row) => {
-              const state = stateOf(row);
+              const words = wordsOf(row);
               const amount = amountOfCost(row);
 
               return (
                 <ListRow
                   key={row.address}
                   title={row.title}
-                  {...(state === undefined ? {} : { subtitle: state })}
+                  {...(words === undefined ? {} : { subtitle: words })}
                   {...(amount === undefined ? {} : { trailing: { kind: 'value' as const, text: amount } })}
                 />
               );

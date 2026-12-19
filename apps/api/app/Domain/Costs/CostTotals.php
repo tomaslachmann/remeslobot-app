@@ -58,7 +58,7 @@ final readonly class CostTotals
         foreach ($costs->clone()->get(['total', 'currency', 'vat_amount', 'origin', 'file_id']) as $cost) {
             if ($cost->amountKnown()) {
                 $currency = (string) $cost->currency;
-                $amounts[$currency][] = (int) $cost->total - ($base ? (int) $cost->vat_amount : 0);
+                $amounts[$currency][] = $cost->baseAmount($base);
                 if ($base && $cost->vat_amount === null && ($cost->origin === CostOrigin::ReceiptPhoto || $cost->file_id !== null)) {
                     $withoutBase[$currency] = ($withoutBase[$currency] ?? 0) + 1;
                 }

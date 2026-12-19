@@ -3,12 +3,15 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\PriceList;
 
 /*
  * Šev 1 (#1548): řádek nákladu ve výpisu `costs` nese v HTTP odpovědi pole `cost`, ze kterého mobil ukáže částku
@@ -19,6 +22,9 @@ use Tests\Support\Documents\DocumentDrafts;
  * | náklad z věty 2 000 Kč k zakázce | `total_hellers` 200000, `CZK`, `receipt` false, zakázka |
  * | režie bez zakázky | `job` je `null` |
  * | jiný druh (zakázky) | pole `cost` v řádku není |
+ * | plátce DPH, náklad 2 420 Kč s DPH 420 Kč | `work_balance_hellers` 200000 (základ), součet řádků = `costs_hellers` zakázky |
+ * | neplátce, tentýž náklad | `work_balance_hellers` 242000, součet řádků = `costs_hellers` zakázky |
+ * | náklad v EUR, nejasná částka, režie | `work_balance_hellers` je `null` |
  * | firma B čte výpis | náklady firmy A tam nejsou |
  */
 
@@ -35,6 +41,11 @@ beforeEach(function () {
     };
     $this->list = fn (array $query, ?string $token = null, ?string $company = null) => $this->withToken($token ?? $this->token)
         ->getJson('/api/companies/'.($company ?? $this->company).'/drawer/records?'.http_build_query($query));
+    /** Součet částek, kterými řádky nákladů zakázky vstupují do „zbývá na práci“, a `costs_hellers` dlaždice téže zakázky. */
+    $this->sums = fn () => [
+        array_sum(array_map(fn (array $row) => $row['cost']['work_balance_hellers'] ?? 0, ($this->list)(['kind' => 'costs', 'filters' => ['job_id' => $this->job]])->assertOk()->json('items'))),
+        $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$this->job}")->assertOk()->json('work_balance.costs_hellers'),
+    ];
 });
 
 it('řádek nákladu nese částku v haléřích, měnu, doklad, nejasné údaje a zakázku, shodně s kontraktem', function () {
@@ -64,4 +75,35 @@ it('firma B náklady firmy A nevidí', function () {
     $other = CompanyDetailsApi::owner($this);
 
     expect(($this->list)(['kind' => 'costs'], $other['token'], $other['company'])->assertOk()->json('items'))->toBe([]);
+});
+
+it('plátce DPH: řádek nese základ bez DPH a součet řádků je „Náklady“ dlaždice', function () {
+    PriceList::vatPayer($this->firm, true);
+    ($this->cost)($this->job, 242000);
+    ($this->cost)($this->job, 100000);
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 242000)->update(['vat_amount' => 42000]);
+
+    $rows = ($this->list)(['kind' => 'costs', 'filters' => ['job_id' => $this->job]])->assertOk()->json('items');
+
+    expect(array_map(fn (array $row) => $row['cost']['work_balance_hellers'], $rows))->toEqualCanonicalizing([200000, 100000])
+        ->and(($this->sums)())->toBe([300000, 300000]);
+});
+
+it('neplátce DPH: řádek nese celkovou částku a součet řádků je „Náklady“ dlaždice', function () {
+    ($this->cost)($this->job, 242000);
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 242000)->update(['vat_amount' => 42000]);
+
+    expect(($this->sums)())->toBe([242000, 242000]);
+});
+
+it('náklad v jiné měně, s nejasnou částkou a režie do výpočtu nevstupují', function () {
+    ($this->cost)($this->job, 5000);
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 5000)->update(['currency' => 'EUR']);
+    ($this->cost)($this->job, 7000);
+    DB::connection(Connections::OWNER)->table('costs')->where('total', 7000)->update(['total' => null]);
+    ($this->cost)(null, 9000);
+
+    $rows = ($this->list)(['kind' => 'costs'])->assertOk()->json('items');
+
+    expect(array_map(fn (array $row) => $row['cost']['work_balance_hellers'], $rows))->each->toBeNull();
 });

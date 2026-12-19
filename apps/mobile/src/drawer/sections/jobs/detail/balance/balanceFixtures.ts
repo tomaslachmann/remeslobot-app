@@ -16,7 +16,7 @@ export const balanceOf = (extra: Partial<WorkBalance> = {}): WorkBalance => ({
 });
 
 /** Řádek nákladu z výpisu `costs`: název, věta ze serveru a stav (`complete`, `missing_receipt`, `needs_clarification`). */
-export const costRow = (id: number, title: string, hellers: number | null, status: string, unclear: string[] = []): RecordRow => ({
+export const costRow = (id: number, title: string, hellers: number | null, status: string, unclear: string[] = [], counted: number | null | undefined = hellers): RecordRow => ({
   address: `costs/${id}`,
   kind: 'costs',
   title,
@@ -26,5 +26,5 @@ export const costRow = (id: number, title: string, hellers: number | null, statu
   initial: null,
   origin: null,
   job: null,
-  cost: { cost_id: `cost-${id}`, total_hellers: hellers, currency: hellers === null ? null : 'CZK', receipt: status === 'complete', unclear, job: 'jobs/1' },
+  cost: { cost_id: `cost-${id}`, total_hellers: hellers, work_balance_hellers: counted, currency: hellers === null ? null : 'CZK', receipt: status === 'complete', unclear, job: 'jobs/1' },
 });

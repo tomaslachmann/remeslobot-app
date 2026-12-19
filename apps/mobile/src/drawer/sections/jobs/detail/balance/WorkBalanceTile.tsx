@@ -11,7 +11,7 @@ export type WorkBalance = NonNullable<Job['work_balance']>;
 
 /** Věta pod výsledkem: proč je výsledek, jaký je (nic nevyfakturováno, záporný, bez nákladů); jinak žádná. */
 function verdictOf(balance: WorkBalance): string | undefined {
-  if (balance.nothing_invoiced) return texts.nothingInvoiced;
+  if (balance.nothing_invoiced && balance.costs_hellers > 0) return texts.nothingInvoiced;
   if (balance.remaining_hellers < 0) return texts.negative;
   if (balance.costs_hellers === 0 && balance.other_currencies.length === 0 && balance.gaps.length === 0) return texts.noCosts;
 

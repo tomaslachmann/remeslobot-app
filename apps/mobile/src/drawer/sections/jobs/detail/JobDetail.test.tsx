@@ -397,3 +397,26 @@ it('výpadek čtení nákladů řekne obecný stav čtení a dlaždice zůstane'
   expect(textsOf(shown.screen)).toEqual(expect.arrayContaining(['Zbývá na práci', networkFailure.message]));
   expect(buttonNamed(shown.screen, RETRY)).toBeDefined();
 });
+
+it('částky řádků jsou ty, které vstupují do výpočtu: u plátce základ bez DPH, takže součet řádků je „Náklady“ dlaždice', async () => {
+  // Hornbach 2 420 Kč s DPH je pro plátce 2 000 Kč; server dal řádku základ, aplikace nic neodečítá.
+  const payer = [costRow(2, 'Hornbach', 242_000, 'complete', [], 200_000), costRow(1, 'Lepidlo', 100_000, 'missing_receipt')];
+  const shown = await owned(balanceOf({ basis: 'without_vat', costs_hellers: 300_000, invoiced_hellers: 1_000_000, remaining_hellers: 700_000 }), payer);
+  const texts = textsOf(shown.screen);
+
+  expect(texts).toEqual(expect.arrayContaining([`2${NBSP}000${NBSP}Kč`, `1${NBSP}000${NBSP}Kč`, `3${NBSP}000${NBSP}Kč`, 'Částky jsou bez DPH. Přehled je pro řemeslníka, ne pro daně; daně řeší účetní.']));
+  expect(texts).not.toContain(`2${NBSP}420${NBSP}Kč`);
+});
+
+it('náklad v jiné měně ukáže svou částku a řekne slovy, že není v rozdílu; částka bez měny je v korunách', async () => {
+  const shown = await owned(balanceOf(), [costRow(2, 'Zásilka z Německa', 12_000, 'complete', [], null), { ...costRow(1, 'Parkování', 5_000, 'complete'), cost: { ...costRow(1, '', 5_000, 'complete').cost!, currency: null } }]);
+
+  expect(spoken(shown)).toEqual(expect.arrayContaining([`Zásilka z Německa, není v rozdílu, 120${NBSP}Kč`, `Parkování, 50${NBSP}Kč`]));
+});
+
+it('zakázka bez faktury a bez nákladů neříká nic o mínusu nákladů', async () => {
+  const shown = await owned(balanceOf({ nothing_invoiced: true, invoiced_hellers: 0, costs_hellers: 0, remaining_hellers: 0 }));
+
+  expect(spoken(shown)).toContain(`Zbývá na práci, 0${NBSP}Kč, Zatím žádné náklady.`);
+  expect(textsOf(shown.screen).join(' ')).not.toContain('mínus');
+});

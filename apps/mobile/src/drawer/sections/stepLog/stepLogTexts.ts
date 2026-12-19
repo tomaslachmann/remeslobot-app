@@ -86,7 +86,7 @@ export const stepLogTexts = {
     cost_restored: subject('Obnovení nákladu', () => 'Obnovení nákladu'),
   },
   /** Náklad kroku je teď jinak, než ho krok nechal (třeba po „Vrátit“, #1549): druhý řádek to řekne místo „udělala sama“. */
-  costNow: { cancelled: 'náklad je teď zrušený', valid: 'náklad teď zase platí' },
+  costNow: { cancelled: 'náklad je teď zrušený', valid: 'náklad teď zase platí', receiptDetached: 'účtenka je teď od nákladu odpojená' },
   /** Co čtečka ohlásí po vrácení kroku (ne zprávy) podle změny kroku; jiná změna jen „Vráceno.“. */
   stepUndone: {
     cost_recorded: 'Vráceno, náklad je zrušený.',

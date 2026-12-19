@@ -29,7 +29,8 @@ const STEPS_PATH = `/companies/${COMPANY}/drawer/steps`;
 const UNDO_PATH = `/companies/${COMPANY}/rooms/room-1/messages/m-1/undo`;
 const STEP_UNDO_PATH = `/companies/${COMPANY}/drawer/steps/s-1/undo`;
 const isUndo = (path: string) => path === UNDO_PATH || path === STEP_UNDO_PATH;
-const UNDO = 'Vrátit';
+/** „Vrátit“ čtečka čte i s krokem, kterého se týká („Vrátit: Zápis nákladu · …“). */
+const UNDO = /^Vrátit/;
 const LATER = '2099-01-01T00:00:00.000000Z';
 const PAST = '2000-01-01T00:00:00.000000Z';
 
@@ -202,7 +203,7 @@ it('změny nákladu jsou kroky s vlastním názvem, výčtem nákladu a ikonou �
 
   expect(rows(screen)).toEqual([
     '15:07, Zápis nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
-    '15:07, Doložení účtenky · 2 000 Kč, cesta, Koupelna, udělala sama',
+    '15:07, Doložení účtenky · 2 000 Kč, cesta, Koupelna, účtenka je teď od nákladu odpojená',
     '15:07, Odpojení účtenky · 2 000 Kč, cesta, Koupelna, udělala sama',
     '15:07, Doplnění nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
     '15:07, Oprava nákladu · 2 000 Kč, cesta, Koupelna, udělala sama',
@@ -452,7 +453,7 @@ it('čtečka čte nadpis dne, krok jako odkaz a „Vrátit“ jako samostatné t
   expect(reader.slice(day, day + 3).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel ?? node.children.join('')])).toEqual([
     ['header', 'Dnes · 1 krok'],
     ['link', '15:07, Odpověď Horákové, čeká na odeslání'],
-    ['button', UNDO],
+    ['button', 'Vrátit: Odpověď Horákové'],
   ]);
 });
 

@@ -23,7 +23,7 @@ it('krok, který ještě nedošel k zákazníkovi, jde vrátit; vrácení neotev
     <StepLogRow state="taken" time="14:40" icon="email" step="Odeslán e-mail Svobodovi" origin="schválil jsi ty" onOpen={onOpen} onUndo={onUndo} />,
   );
 
-  await tap(buttonNamed(row, 'Vrátit'));
+  await tap(buttonNamed(row, 'Vrátit: Odeslán e-mail Svobodovi'));
 
   expect(onUndo).toHaveBeenCalledOnce();
   expect(onOpen).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ it('čtečka přečte krok jako odkaz a „Vrátit“ jako samostatné tlačítk
 
   expect(labelledOf(row).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([
     ['link', '14:40, Odeslán e-mail Svobodovi, schválil jsi ty'],
-    ['button', 'Vrátit'],
+    ['button', 'Vrátit: Odeslán e-mail Svobodovi'],
   ]);
 });
 

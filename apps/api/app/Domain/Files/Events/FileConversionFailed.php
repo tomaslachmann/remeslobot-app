@@ -3,11 +3,12 @@
 namespace App\Domain\Files\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /** Obrázek nejde převést na JPEG pro PDF (#1961): poškozený obsah nebo vyčerpané pokusy. Originál zůstává. */
-final class FileConversionFailed implements EventType, LinksAggregates
+final class FileConversionFailed implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use LinksJobFromPayload;
 

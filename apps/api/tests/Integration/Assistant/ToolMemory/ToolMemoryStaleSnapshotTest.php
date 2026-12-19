@@ -64,7 +64,8 @@ use Tests\Support\Quotes;
  * | výpis nabídek (první stránka), pak úprava položek na kartě | výpis v paměti se značkou dřívějšího stavu |
  * | po čtení nabídky přijde otevření v portálu nebo vyrenderované PDF | beze značky: typ stav záznamu nemění (`LeavesRecordUnchanged`) |
  * | po čtení nabídky přijde úprava položek | se značkou |
- * | po čtení zakázky se změní nabídka na zakázce (událost jiného agregátu s vazbou `job_id`) | čtení zakázky se značkou |
+ * | po čtení zakázky se změní nabídka na zakázce (událost jiného agregátu s vazbou `job_id`) | beze značky: hlídá se jen změna samotného záznamu |
+ * | po čtení zakázky se zakázka sama změní (přejmenování) | se značkou |
  * | čtení logu při zápisu selže | záznam se uloží bez verze a přehraje se jako dřív |
  */
 
@@ -256,13 +257,29 @@ it('událost po čtení nabídky: značku dá jen typ, který stav záznamu měn
     'úprava položek' => ['quote.edited', true],
 ]);
 
-it('čtení zakázky, pak změna nabídky na zakázce (vazba job_id): čtení zakázky je dřívější stav', function () {
-    $job = (string) Quotes::load($this->company, $this->quote)->job_id;
+/** Řemeslník si přečte zakázku nabídky; vrátí id zakázky a uložený výsledek čtení. */
+function staleSnapshotReadJob(mixed $test): array
+{
+    $job = (string) Quotes::load($test->company, $test->quote)->job_id;
     BlindFake::knows($job, 'zakázka nabídky z přípravy testu');
-    ToolMemories::say($this->scene, 'Jak je na tom ta zakázka?', Reply::withToolCall(GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$job], id: 'call_job'));
-    $read = staleSnapshotStored($this, GetRecordTool::NAME);
+    ToolMemories::say($test->scene, 'Jak je na tom ta zakázka?', Reply::withToolCall(GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$job], id: 'call_job'));
+
+    return [$job, staleSnapshotStored($test, GetRecordTool::NAME)];
+}
+
+it('čtení zakázky, pak změna nabídky na zakázce: snímek zakázky zůstane beze značky (navázané záznamy se nehlídají)', function () {
+    [$job, $read] = staleSnapshotReadJob($this);
     $this->travel(2)->minutes();
     staleSnapshotEvent($this, $this->quote, 'quote.edited');
+
+    expect($read)->toContain($job)
+        ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe($read);
+});
+
+it('čtení zakázky, pak změna samotné zakázky: čtení zakázky je dřívější stav', function () {
+    [$job, $read] = staleSnapshotReadJob($this);
+    $this->travel(2)->minutes();
+    staleSnapshotEvent($this, $job, 'job.renamed');
 
     expect($read)->toContain($job)
         ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\GetAccountOverview;
 
+use App\Domain\Company\CompanyMode;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Subscriptions\Overview\AccountSnapshot;
 use App\Domain\Subscriptions\Overview\PaymentTerms;
@@ -15,7 +16,7 @@ use App\Support\Time\Timezone;
 final class AccountSpoken
 {
     /**
-     * @return array{plan: string, minutes: array{included: int, counted: bool}, overage_cap: string, model_spend: array{spent: string|null, soft_cap: string, hard_cap: string, state: string}, mode: string, mode_reason: string|null, payments_enabled: bool, payment?: array{price_with_vat: string, billing_period: string, trial_ends_on: string|null}}
+     * @return array{plan: string, minutes: array{included: int, used: null, left: null, counted: false}, overage_cap: string, model_spend: array{spent: string|null, soft_cap: string, hard_cap: string, state: string}, saving: bool, mode: string, mode_reason: string|null, payments_enabled: bool, payment?: array{price_with_vat: string, billing_period: string, trial_ends_on: string|null}}
      */
     public static function of(AccountSnapshot $account, Timezone $timezone): array
     {
@@ -29,6 +30,8 @@ final class AccountSpoken
                 'hard_cap' => SpokenAmount::of($account->spend->hardCap),
                 'state' => $account->spend->state->key(),
             ],
+            // Šetří Bára, říká jen tohle pole: úsporný režim firmy, nebo strop útraty od měkkého výš (i při neznámé útratě).
+            'saving' => $account->mode === CompanyMode::Reduced || $account->spend->state->saving(),
             'mode' => $account->mode->value,
             'mode_reason' => $account->modeReason,
             'payments_enabled' => $account->payment !== null,
@@ -39,14 +42,14 @@ final class AccountSpoken
 
     /**
      * Minuty měsíce zatím nic nepočítá, takže `minutesUsed` je 0 jen proto, že se nic nepřičítá, ne proto, že řemeslník
-     * nic nevyčerpal: takové číslo model nesmí dostat, jen kolik je v ceně a že se zatím nepočítají.
-     * TODO(#321): po počítání minut z převzatých hovorů vrátit `used` a `left` (zbývá `included - used`) a `counted: true`.
+     * nic nevyčerpal: takové číslo model nesmí dostat, jen kolik je v ceně a výslovně neznámé `used` a `left`.
+     * TODO(#321): po počítání minut z převzatých hovorů vrátit `used` a `left` (zbývá `included - used`) jako čísla a `counted: true`.
      *
-     * @return array{included: int, counted: bool}
+     * @return array{included: int, used: null, left: null, counted: false}
      */
     private static function minutes(AccountSnapshot $account): array
     {
-        return ['included' => $account->minutesIncluded, 'counted' => false];
+        return ['included' => $account->minutesIncluded, 'used' => null, 'left' => null, 'counted' => false];
     }
 
     /** @return array{price_with_vat: string, billing_period: string, trial_ends_on: string|null} */

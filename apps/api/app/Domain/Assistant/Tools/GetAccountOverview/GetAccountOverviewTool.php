@@ -35,11 +35,12 @@ final readonly class GetAccountOverviewTool implements Free, SumsMoney
     private const string DESCRIPTION = 'Přečte účet firmy řemeslníka: tarif, kolik minut je v ceně, strop doplatku, kolik Bára tento měsíc stála proti stropům útraty a jestli Bára šetří a proč. '
         .'Použij ho na otázku řemeslníka na jeho účet (třeba „kolik mi zbývá minut“, „proč šetříš“, „kolik jsi mě stála“, „jaký mám tarif“); číslo o účtu neříkej odjinud ani z hlavy. '
         .'Nic nepřepočítávej ani nezaokrouhluj, částky řekni tak, jak jsou. Odpověz číslem a jednou větou, co z něj plyne, a odkaž řemeslníka na stránku Účet v aplikaci. '
-        .'minutes.counted je false, dokud se minuty nepočítají: pak řekni, že se zatím nepočítají a kolik jich je v ceně (included); nehádej, kolik jich zbývá ani kolik jich padlo. '
+        .'Když je minutes.counted false, minuty se zatím nepočítají a nikdo neví, kolik jich zbývá ani kolik jich padlo (used a left jsou null), aplikace to také neukazuje: řekni to a řekni jen, kolik jich je v ceně (included). '
         .'model_spend.spent je kolik Bára tento měsíc stála; null znamená, že se zatím nedá spočítat, řekni to a částku si nedomýšlej. '
         .'model_spend.state: below je pod stropy, soft je měkký strop překročený nebo útrata neznámá, hard je tvrdý strop; když je spent null, neříkej, že je strop překročený. '
+        .'O tom, jestli Bára šetří, rozhoduje jen pole saving, ne state: saving true znamená, že šetříš (třeba i když útrata není známá), saving false, že nešetříš. '
         .'mode je stav firmy: trial je zkušební období, active běží, reduced je úsporný režim. Na otázku, proč Bára šetří, řekni stav a důvod z mode_reason: '
-        .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba; bez mode_reason a při state below Bára nešetří, řekni to. '
+        .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba; bez mode_reason ho nevymýšlej. '
         .'Když payments_enabled je false, platby v aplikaci se zatím neplatí a o ceně předplatného nemluv. Nástroj nic nemění, strop doplatku ani tarif jím nezměníš.';
 
     public const string NOT_LOADED = 'Účet se nenačetl, řekni řemeslníkovi, že ho teď nevidíš, a žádné číslo nehádej.';

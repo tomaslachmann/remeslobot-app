@@ -5,6 +5,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Subscriptions\Overview\AccountOverview;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -24,8 +25,8 @@ use Tests\Support\Subscriptions;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „kolik mi zbývá minut“ | minuty v ceně; minuty se zatím nepočítají (#321), takže `counted: false` a žádné `used` ani `left` |
- * | „proč šetříš“ | stav stropu, stav firmy a důvod z účtu |
+ * | „kolik mi zbývá minut“ | minuty v ceně; minuty se zatím nepočítají (#321), takže `counted: false` a `used` i `left` výslovně `null` (z výsledku nejde vyčíst „zbývá 30“) |
+ * | „proč šetříš“ | `saving` (jediná definice šetření), stav stropu, stav firmy a důvod z účtu |
  * | útrata bez kurzu ČNB | `spent` je `null`, nic se neodhaduje |
  * | platby vypnuté (pilot) | `payments_enabled: false`, řádek platby chybí |
  * | platby zapnuté | cena s DPH k vyslovení a konec zkoušky |
@@ -58,7 +59,7 @@ it('minuty se zatím nepočítají: Bára dostane, kolik jich je v ceně, a že 
     $body = accountBody($this->scene);
 
     expect($body['plan'])->toBe($subscription->plan)
-        ->and($body['minutes'])->toBe(['included' => $subscription->minutes_included, 'counted' => false])
+        ->and($body['minutes'])->toBe(['included' => $subscription->minutes_included, 'used' => null, 'left' => null, 'counted' => false])
         ->and($body['overage_cap'])->toBe(number_format($subscription->overage_cap / 100, 0, ',', ' ').' Kč');
 });
 
@@ -69,7 +70,7 @@ it('útrata modelu proti stropům a stav jdou ve tvaru k vyslovení, haléře mo
     $body = json_decode($result['text'], true, flags: JSON_THROW_ON_ERROR)['body'];
 
     expect($body['model_spend'])->toBe(['spent' => '150 Kč', 'soft_cap' => '100 Kč', 'hard_cap' => '300 Kč', 'state' => 'soft'])
-        ->and($body['mode'])->toBe('trial')->and($body['mode_reason'])->toBeNull()
+        ->and($body['mode'])->toBe('trial')->and($body['mode_reason'])->toBeNull()->and($body['saving'])->toBeTrue()
         ->and($result['text'])->not->toContain('15000')->not->toContain('30000');
 });
 
@@ -78,13 +79,28 @@ it('úsporný režim z tvrdého stropu: stav firmy, důvod i stav stropu z účt
 
     $body = accountBody($this->scene);
 
-    expect($body['mode'])->toBe('reduced')->and($body['mode_reason'])->toBe('hard_cap')->and($body['model_spend']['state'])->toBe('hard');
+    expect($body['mode'])->toBe('reduced')->and($body['mode_reason'])->toBe('hard_cap')->and($body['model_spend']['state'])->toBe('hard')->and($body['saving'])->toBeTrue();
 });
 
 it('bez kurzu ČNB je útrata neznámá a nic se neodhaduje', function () {
     CompanySpends::spent($this->scene->company, (string) $this->scene->company->today(), 50 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
 
-    expect(accountBody($this->scene)['model_spend']['spent'])->toBeNull();
+    $body = accountBody($this->scene);
+
+    // Útrata neznámá: strop je z opatrnosti `soft` a Bára šetří, jak ji řídí kód (`CompanySpendingCap`).
+    expect($body['model_spend']['spent'])->toBeNull()->and($body['model_spend']['state'])->toBe('soft')->and($body['saving'])->toBeTrue();
+});
+
+it('pod stropy a ve zkušebním období Bára nešetří', function () {
+    expect(accountBody($this->scene)['saving'])->toBeFalse();
+});
+
+it('úsporný režim z konce zkoušky: Bára šetří, i když je útrata pod stropy', function () {
+    CompanyActions::run($this->scene->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+
+    $body = accountBody($this->scene);
+
+    expect($body['saving'])->toBeTrue()->and($body['model_spend']['state'])->toBe('below');
 });
 
 it('platby vypnuté (pilot): řádek platby chybí a nástroj to říká příznakem', function () {
@@ -121,7 +137,7 @@ it('pokyny pro model jsou v popisu nástroje, ne ve výsledku, a nástroj mají 
     $description = $tool->definition()->description;
     $text = RecordTools::ask($this->scene, GetAccountOverviewTool::NAME, [])['text'];
 
-    expect($description)->toContain('minutes.counted')->toContain('mode_reason')->toContain('model_spend.spent')->toContain('payments_enabled')
+    expect($description)->toContain('minutes.counted')->toContain('saving')->toContain('mode_reason')->toContain('model_spend.spent')->toContain('payments_enabled')
         ->and($text)->not->toContain('řekni')->not->toContain('nehádej')
         ->and($tool->modes())->toBe([AssistantMode::Tradesman]);
 });

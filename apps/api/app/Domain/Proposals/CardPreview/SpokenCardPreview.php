@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\CardPreview;
 
+use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
 use App\Domain\Documents\Totals\SpokenAmount;
 use Illuminate\Support\Str;
 
@@ -44,10 +45,14 @@ final class SpokenCardPreview
     }
 
     /**
-     * @param  array<array-key, mixed>  $line  položka náhledu ({@see DocumentCardPreview::line()})
+     * Tvar jedné položky pro model, jediná definice pro karty i detail dokladu ({@see JobDocuments::lines()}): `unit_price`
+     * je jednotková cena BEZ DPH, `total` cena celé položky (u plátce s DPH). Označení u položky nemá ani detail dokladu,
+     * proto ho nemají ani fakta karty.
+     *
+     * @param  array<array-key, mixed>  $line  `name`, `quantity` (řetězec), `unit`, `unit_price` a `total` (haléře), např. položka náhledu ({@see DocumentCardPreview::line()})
      * @return array<string, string>
      */
-    private static function line(array $line, string $currency): array
+    public static function line(array $line, string $currency): array
     {
         return array_filter([
             'name' => is_string($line['name'] ?? null) ? Str::squish($line['name']) : null,

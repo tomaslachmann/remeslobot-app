@@ -13,6 +13,9 @@ use App\Domain\Proposals\Proposal;
  */
 interface WordedFromData extends ProposalType
 {
+    /** Složil kód znění karty z dat? Levně, bez faktů (ty u nabídky čtou databázi): jen pro otázku „je znění oporou“. */
+    public function isWordedFromData(Proposal $proposal): bool;
+
     /**
      * `null`, když znění karty nesložil kód z dat; jinak fakta, ze kterých je složené, ve tvaru k vyslovení (položky,
      * součty), prázdné, když je druh nebo příkaz nevydá.

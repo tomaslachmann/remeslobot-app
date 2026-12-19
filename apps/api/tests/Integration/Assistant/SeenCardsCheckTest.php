@@ -276,7 +276,7 @@ it('po schválení upravené karty: kontrola i model mají položky staré i nov
     $oldInHistory = array_values(array_filter($history, fn (array $entry) => ($entry['proposal_id'] ?? null) === $old->id && isset($entry['outcome'])))[0]['outcome'];
     $line = ['name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre'];
 
-    expect(seenCardsFacts($cards, $old->id))->toMatchArray(['lines' => [[...$line, 'unit_price' => '350 Kč', 'total' => '7 000 Kč']], 'total' => '7 000 Kč'])
+    expect(seenCardsFacts($cards, $old->id))->toMatchArray(['lines' => [[...$line, 'unit_price' => '350 Kč', 'total' => '7 000 Kč']], 'total' => '7 000 Kč', 'payable' => '7 000 Kč'])
         ->and(seenCardsFacts($cards, $new->id))->toMatchArray(['lines' => [[...$line, 'unit_price' => '380 Kč', 'total' => '7 600 Kč']], 'total' => '7 600 Kč'])
         // Model tahu má fakta staré karty u jejího výsledku v historii, ve stejném tvaru jako kontrola.
         ->and($oldInHistory['facts'])->toBe(seenCardsFacts($cards, $old->id))

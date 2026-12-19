@@ -40,7 +40,7 @@ final readonly class ProposalWording
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof WordedFromData && $type->factsFromData($proposal) !== null ? $this->of($proposal) : null;
+        return $type instanceof WordedFromData && $type->isWordedFromData($proposal) ? $this->of($proposal) : null;
     }
 
     /**

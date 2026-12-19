@@ -86,6 +86,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return ComposedText::factsOf($proposal->payload, $this->commands);
     }
 
+    public function isWordedFromData(Proposal $proposal): bool
+    {
+        return ComposedText::composedFromData($proposal->payload, $this->commands);
+    }
+
     public function payloadSchema(string $object): string
     {
         return PayloadSchema::json(self::shape(json_decode($object, true, flags: JSON_THROW_ON_ERROR)));

@@ -54,17 +54,38 @@ final readonly class ComposedText
      */
     public static function factsOf(array $payload, DeferredCommands $commands): ?array
     {
-        try {
-            $call = ApprovalCall::of($payload);
-        } catch (Rejection) {
-            return null;
-        }
-        $command = $commands->find($call->name);
-        if (! self::composes($command)) {
+        $call = self::callOf($payload);
+        $command = $call === null ? null : $commands->find($call->name);
+        if ($call === null || ! self::composes($command)) {
             return null;
         }
 
         return $command instanceof ComposesFacts ? $command->composedFacts($call->input) : [];
+    }
+
+    /**
+     * Složil znění karty s obsahem `$payload` příkaz z dat? Levná otázka bez faktů ({@see self::factsOf()} u nabídky
+     * sahá do databáze), pravidlo je {@see self::composes()}.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function composedFromData(array $payload, DeferredCommands $commands): bool
+    {
+        $call = self::callOf($payload);
+
+        return $call !== null && self::composes($commands->find($call->name));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function callOf(array $payload): ?CommandCall
+    {
+        try {
+            return ApprovalCall::of($payload);
+        } catch (Rejection) {
+            return null;
+        }
     }
 
     /**

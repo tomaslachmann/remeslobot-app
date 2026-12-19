@@ -98,6 +98,8 @@ const TOOL_ARGUMENTS = [
     'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
+    // Jen režim řemeslníka (#1631): účet firmy tahu, argument žádný.
+    'get_account_overview' => [],
     'get_day_schedule' => ['date'],
     'get_free_time' => ['from', 'to'],
     'get_job_details' => ['job_id'],

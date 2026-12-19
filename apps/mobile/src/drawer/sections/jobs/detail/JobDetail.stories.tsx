@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtures';
+import { balanceOf, costRow } from './balance/balanceFixtures';
 import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
 
@@ -43,11 +44,18 @@ const remembered = [
   memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: null } }),
 ];
 
+/** Náklady zakázky z výpisu `costs`: hotový, bez dokladu a k upřesnění. */
+const spent = [
+  costRow(3, 'Lepidlo a lišty', 'Podlaha 2026, 1 245 Kč, bez dokladu', 'missing_receipt'),
+  costRow(2, 'Parkování', 'Podlaha 2026, částka k upřesnění', 'needs_clarification'),
+  costRow(1, 'Vinyl 24 m²', 'Podlaha 2026, 21 000 Kč', 'complete'),
+];
+
 const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]) },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: memoryRecords([]) },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -73,3 +81,26 @@ export const Lost = storyOf('Ztracená', { ...settled, data: { ...floor, status:
 export const LastYear = storyOf('Loňská', { ...settled, data: { ...floor, status: 'completed', created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] } });
 export const Loading = storyOf('Načítá', { ...settled, data: null, loading: true });
 export const Failed = storyOf('Chyba čtení', { ...settled, data: null, failure: networkFailure.message });
+
+const owned = (work_balance: Job['work_balance'], costs = memoryRecords(spent)): Story => ({ args: { state: { ...settled, data: { ...floor, work_balance } }, costs } });
+
+export const Balance: Story = { name: 'Zbývá na práci a náklady', ...owned(balanceOf()) };
+export const BalanceNoCosts: Story = { name: 'Zbývá na práci, zatím bez nákladů (návrh ke schválení)', ...owned(balanceOf({ costs_hellers: 0, remaining_hellers: 8_500_000 }), memoryRecords([])) };
+export const BalanceNothingInvoiced: Story = { name: 'Zbývá na práci, nic nevyfakturováno', ...owned(balanceOf({ nothing_invoiced: true, invoiced_hellers: 0, remaining_hellers: -2_345_000 })) };
+export const BalanceNegative: Story = { name: 'Zbývá na práci, záporné', ...owned(balanceOf({ remaining_hellers: -345_000, invoiced_hellers: 2_000_000 })) };
+export const BalanceIncomplete: Story = {
+  name: 'Zbývá na práci, neúplné a v jiné měně',
+  ...owned(
+    balanceOf({
+      basis: 'without_vat',
+      complete: false,
+      gaps: [
+        { kind: 'unclear_costs', count: 2 },
+        { kind: 'costs_without_vat_base', count: 1 },
+      ],
+      other_currencies: [{ currency: 'EUR', costs_hellers: 12_000, count: 1 }],
+    }),
+  ),
+};
+export const BalanceCostsMore: Story = { name: 'Náklady na víc stránek', ...owned(balanceOf(), memoryRecords(spent, { hasMore: true })) };
+export const BalanceCostsFailed: Story = { name: 'Náklady se nenačetly', ...owned(balanceOf(), memoryRecords(null, { failure: networkFailure.message })) };

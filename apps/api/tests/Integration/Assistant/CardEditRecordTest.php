@@ -49,7 +49,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | dvě úpravy po sobě (A → B → C), schválení C | C nese jen přímého předchůdce B, B nese A a `edited_on_card` s C; každé znění v historii jednou |
  * | odmítnutí nové karty větou v rozhovoru | vstup tahu (výsledek od systému) nese `replaces` se zněním staré karty a `answered_via: conversation` |
  * | Bára nahradí svou otázku (`SupersedeProposal`) | nástupce nese jen `card_id` a `text`, bez `reason` a `by` |
- * | stažení bez důvodu (zrušení člověkem) | žádný záznam při stažení ani po vyřízení, jako dřív; stažení systémem bez člověka hlídá `SystemWithdrawalFactTest` (#1717 A3) |
+ * | stažení bez důvodu (zrušení člověkem) | žádný záznam při stažení ani po vyřízení, jako dřív (díl A3) |
  * | zastaralá verze (konflikt) | žádný záznam, karta čeká dál bez důvodu stažení |
  * | opakování se stejným klíčem | jeden záznam |
  *
@@ -210,7 +210,7 @@ it('Bára nahradí svou otázku: nástupce nese předchůdce a jeho znění, bez
         ->and($outcome['replaces'] ?? null)->toBe(['card_id' => $prior, 'text' => $priorText]);
 });
 
-it('zrušení člověkem: záznam v rozhovoru nevznikne při stažení ani po vyřízení, jako dřív', function () {
+it('stažení bez důvodu: záznam v rozhovoru nevznikne při stažení ani po vyřízení, jako dřív', function () {
     Proposals::registerTestModules();
     $card = Proposals::approval($this->company, $this->room);
     app(EventConsumers::class)->run();

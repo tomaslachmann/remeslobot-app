@@ -268,7 +268,8 @@ it('nahrazená (stažená) otázka odpověď do rozhovoru nepíše, zodpovězen�
 
     answerDrain();
 
-    expect(answerEntries($this->scene))->toEqual([['proposal_ref', []], ['proposal_ref', []], ANSWER_OUTCOME])
+    // Stažení předchůdce zapíše výsledek od systému bez tahu (#1717 A3).
+    expect(answerEntries($this->scene))->toEqual([['proposal_ref', []], ['proposal_outcome', []], ['proposal_ref', []], ANSWER_OUTCOME])
         ->and(Proposals::load($company, $old)->outcome?->value)->toBe('withdrawn');
 });
 

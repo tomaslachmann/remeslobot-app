@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Assistant\Internal\ReturnedAnswer;
 use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -21,6 +22,7 @@ final readonly class TurnFinish
         public ?string $retry = null,
         public bool $answer = false,
         private FallbackReason $exhausted = FallbackReason::RetryLimit,
+        public bool $namedOnly = false,
     ) {}
 
     public static function done(): self
@@ -37,10 +39,20 @@ final readonly class TurnFinish
      * `$rebuke` dostane Bára jako další zprávu tahu: co v odpovědi neprošlo a jak ji napsat. `$exhausted` je záloha,
      * když další pokus jádro nepustí ({@see withoutRetry()}): výchozí strop vrácených odpovědí, vlastní důvod má
      * třeba odpověď, která neskončila řádně ({@see UnfinishedReply}, #1712).
+     *
+     * `$namedOnly` říká ten, kdo odpověď vrací: výtka vrací jen tvrzení, která jmenuje (nález kontroly odpovědi
+     * řemeslníkovi), a jádro k ní přidá, co zůstává, a kroky tahu z deníku ({@see ReturnedAnswer}, #1717). Výtka,
+     * která vrací celou odpověď (useknutá, prázdná, latinka, odpověď mimo nástroj), jde Báře beze změny.
      */
-    public static function retry(string $rebuke, FallbackReason $exhausted = FallbackReason::RetryLimit): self
+    public static function retry(string $rebuke, FallbackReason $exhausted = FallbackReason::RetryLimit, bool $namedOnly = false): self
     {
-        return new self(retry: $rebuke, exhausted: $exhausted);
+        return new self(retry: $rebuke, exhausted: $exhausted, namedOnly: $namedOnly);
+    }
+
+    /** Tentýž konec s výtkou doplněnou o `$sentence`; ostatní konce zůstanou. */
+    public function extended(string $sentence): self
+    {
+        return $this->retry === null ? $this : new self(retry: "{$this->retry} {$sentence}", exhausted: $this->exhausted, namedOnly: $this->namedOnly);
     }
 
     /**

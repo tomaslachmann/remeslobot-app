@@ -57,7 +57,7 @@ final readonly class OutgoingText
         }
 
         return $composed instanceof Malformed
-            ? $this->failed($channel, $turn, AttemptFailure::Formal, $composed->retry, $composed->reason)
+            ? $this->failed($channel, $turn, AttemptFailure::Formal, $composed)
             : $this->checked($channel, $turn, $composed);
     }
 
@@ -83,15 +83,14 @@ final readonly class OutgoingText
     {
         if ($draft->aboveGate) {
             // Bez návrhu: text nad stropem brány má zástupná místa nedoplněná a do zálohy kanálu nesmí.
-            return $this->failed($channel, $turn, AttemptFailure::Finding, self::rewrite($channel->unsent()), "{$channel->unsent()}.");
+            return $this->failed($channel, $turn, AttemptFailure::Finding, new Malformed(self::rewrite($channel->unsent()), "{$channel->unsent()}."));
         }
         $findings = $channel->checks($turn, $draft) ? $this->check->findings($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft)) : [];
         if ($findings === []) {
             return Verdict::pass($draft);
         }
-        $finding = $channel->finding(implode('; ', $findings));
 
-        return $this->failed($channel, $turn, AttemptFailure::Finding, $finding->retry, $finding->reason, $draft);
+        return $this->failed($channel, $turn, AttemptFailure::Finding, $channel->finding(implode('; ', $findings)), $draft);
     }
 
     /**
@@ -112,18 +111,19 @@ final readonly class OutgoingText
     }
 
     /**
-     * Neúspěch druhu `$failure`: dokud pokus zbývá, dostane Bára `$retry`. S posledním dostane větu o vyčerpaných
-     * pokusech a `$reason`, bez výzvy, kterou by už nikdo neplnil. Krok tahu uloží druh.
+     * Neúspěch druhu `$failure`: dokud pokus zbývá, dostane Bára výtku `$failed->retry` (i s tím, jestli vrací jen
+     * jmenovaná tvrzení). S posledním dostane větu o vyčerpaných pokusech a `$failed->reason`, bez výzvy, kterou by už
+     * nikdo neplnil. Krok tahu uloží druh.
      */
-    private function failed(OutgoingChannel $channel, AssistantTurn $turn, AttemptFailure $failure, string $retry, ?string $reason, ?Draft $draft = null): Verdict
+    private function failed(OutgoingChannel $channel, AssistantTurn $turn, AttemptFailure $failure, Malformed $failed, ?Draft $draft = null): Verdict
     {
         $limits = $channel->limits();
         if ($channel->tally()->count($turn, $failure) + 1 < $limits->of($failure)) {
-            return Verdict::fail(ToolOutcome::error($retry)->failedAs($failure));
+            return Verdict::fail(ToolOutcome::error($failed->retry)->failedAs($failure), $failed->namedOnly);
         }
         $fallback = $draft === null ? null : $channel->fallback($turn, $draft);
 
-        return Verdict::spent($this->ending($limits, trim("{$limits->spent} {$reason}"))->failedAs($failure), $fallback);
+        return Verdict::spent($this->ending($limits, trim("{$limits->spent} {$failed->reason}"))->failedAs($failure), $fallback);
     }
 
     /** Došly pokusy na nálezy, nebo formální? */

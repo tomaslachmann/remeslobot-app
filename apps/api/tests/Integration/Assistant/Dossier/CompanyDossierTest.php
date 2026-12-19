@@ -145,7 +145,7 @@ it('první porada: firma bez zakázek má ve složce nic otevřeného a žádné
 
     expect($dossier['who'])->toBe([
         'company_name' => 'Hájek podlahy', 'open_jobs' => 0, 'spending_cap' => 'below',
-        'known_so_far' => ['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null],
+        'known_so_far' => ['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false, 'price_list_vat_mismatch' => 0, 'price_basis' => null, 'assistant_pair' => false, 'working_hours' => false, 'free_agreements' => 0, 'template_agreements' => false],
     ])
         ->and($dossier['open_items'])->toBe([])
         ->and($dossier['what_you_decided'])->toBe([]);

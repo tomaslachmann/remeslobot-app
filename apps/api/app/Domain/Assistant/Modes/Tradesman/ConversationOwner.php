@@ -20,6 +20,13 @@ final class ConversationOwner
         return self::active($turn->companyId, $turn->subjectId) ?? throw new LogicException("Rozhovor tahu {$turn->id} nepatří aktivnímu členovi firmy.");
     }
 
+    /** Členství vlastníka rozhovoru (čte ho jednou, ať ho tah nenačítá znovu); @throws LogicException jako {@see of()} */
+    public static function membership(AssistantTurn $turn): Membership
+    {
+        return CompanyContext::run($turn->companyId, fn () => Membership::activeFor($turn->subjectId))
+            ?? throw new LogicException("Rozhovor tahu {$turn->id} nepatří aktivnímu členovi firmy.");
+    }
+
     /** Vlastník rozhovoru `$userId`, když je aktivním členem firmy `$companyId`, jinak `null`. */
     public static function active(string $companyId, string $userId): ?string
     {

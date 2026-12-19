@@ -3,6 +3,7 @@
 namespace App\Domain\Costs;
 
 use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Drawer\Records\Measure;
 use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\BelongsToCompany;
@@ -77,7 +78,7 @@ final class Cost extends Model
      */
     public function workBalanceAmount(bool $withoutVat): ?int
     {
-        return $this->job_id === null || ! $this->amountKnown() || $this->currency !== 'CZK' ? null : $this->baseAmount($withoutVat);
+        return $this->job_id === null || ! $this->amountKnown() || $this->currency !== Measure::CZK ? null : $this->baseAmount($withoutVat);
     }
 
     /** Má náklad jistou částku i měnu, takže smí do součtu? */

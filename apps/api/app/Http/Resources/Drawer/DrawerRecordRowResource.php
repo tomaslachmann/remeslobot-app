@@ -107,7 +107,7 @@ final class DrawerRecordRowResource extends JsonResource
             'cost' => isset($row['cost']) ? [
                 'cost_id' => $row['cost']['cost_id'],
                 'total_hellers' => $row['cost']['total'],
-                'work_balance_hellers' => $row['cost']['work_balance'],
+                'work_balance_hellers' => $row['cost']['work_balance'] ?? null,
                 'currency' => $row['cost']['currency'],
                 'receipt' => $row['cost']['receipt'],
                 'unclear' => $row['cost']['unclear'],

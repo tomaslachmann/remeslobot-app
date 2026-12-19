@@ -37,13 +37,17 @@ const chevron: RowTrailing = { kind: 'chevron' };
  * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
  */
 export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress, onLongPress, disabled, selected, hint }: Props) {
-  // Při velkém písmu je vedle obsahu vpravo název tak úzký, že se láme po písmenech: obsah vpravo jde pod text.
-  const stacked = useLargeText();
+  const large = useLargeText();
   const end = trailing ?? (onPress ? chevron : undefined);
-  const label = [spoken ?? title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
+  const spokenEnd = end ? spokenTrailing(end) : null;
+  // Při velkém písmu je vedle textu vpravo název tak úzký, že se láme po písmenech: text nebo akce vpravo jdou pod text.
+  // Avatar vlevo a samotná šipka (ozdoba bez textu) zůstávají vedle textu jako při běžném písmu.
+  const trailingBelow = large && spokenEnd !== null;
+  const actionBelow = large && action !== undefined;
+  const label = [spoken ?? title, subtitle, spokenEnd].filter(Boolean).join(', ');
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, actionBelow && styles.rowStacked]}>
       <Pressable
         accessible
         accessibilityRole={onPress ? 'button' : undefined}
@@ -53,18 +57,19 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
         onLongPress={onLongPress}
         disabled={disabled}
         accessibilityState={disabled || selected ? { ...(disabled ? { disabled: true } : {}), ...(selected ? { selected: true } : {}) } : undefined}
-        style={[styles.content, stacked && styles.contentStacked]}
+        style={[styles.content, actionBelow && styles.contentFull]}
       >
         {leading ? (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {leading}
           </View>
         ) : null}
-        <View style={[styles.texts, stacked && styles.textsStacked]}>
+        <View style={styles.texts}>
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          {end && trailingBelow ? <View style={styles.trailingBelow}>{renderTrailing(end)}</View> : null}
         </View>
-        {end ? <View style={[styles.trailing, stacked && styles.trailingStacked]}>{renderTrailing(end)}</View> : null}
+        {end && !trailingBelow ? <View style={styles.trailing}>{renderTrailing(end)}</View> : null}
       </Pressable>
       {action ? <Button label={action.label} accessibilityLabel={action.accessibilityLabel} variant="outline" size="S" onPress={action.onPress} /> : null}
     </View>
@@ -74,12 +79,12 @@ export function ListRow({ leading, title, spoken, subtitle, trailing, action, on
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingHorizontal: spacing.l },
   content: { flex: 1, minHeight: minimumTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m },
-  contentStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: spacing.xs },
+  contentFull: { flex: 0, alignSelf: 'stretch' },
+  rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   texts: { flex: 1, minWidth: 0 },
-  textsStacked: { flex: 0, alignSelf: 'stretch' },
   /** S velkým písmem dostane obsah vpravo nejvýš necelou polovinu, název se nezmáčkne. */
   trailing: { flexShrink: 1, maxWidth: '45%', alignItems: 'flex-end' },
-  trailingStacked: { maxWidth: '100%', alignItems: 'flex-start' },
+  trailingBelow: { alignItems: 'flex-start', marginTop: spacing.xs },
   title: { ...typography.calloutStrong, color: colors.text.ink },
   subtitle: { ...typography.footnote, color: colors.text.gray },
 });

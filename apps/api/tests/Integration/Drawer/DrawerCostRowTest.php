@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Http\Resources\Drawer\DrawerRecordRowResource;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ApiContract;
@@ -25,6 +26,7 @@ use Tests\Support\PriceList;
  * | plátce DPH, náklad 2 420 Kč s DPH 420 Kč | `work_balance_hellers` 200000 (základ), součet řádků = `costs_hellers` zakázky |
  * | neplátce, tentýž náklad | `work_balance_hellers` 242000, součet řádků = `costs_hellers` zakázky |
  * | náklad v EUR, nejasná částka, režie | `work_balance_hellers` je `null` |
+ * | uložená odpověď hledání z doby před #1548 (cost bez `work_balance`) | `work_balance_hellers` je `null`, bez pádu |
  * | firma B čte výpis | náklady firmy A tam nejsou |
  */
 
@@ -106,4 +108,13 @@ it('náklad v jiné měně, s nejasnou částkou a režie do výpočtu nevstupuj
     $rows = ($this->list)(['kind' => 'costs'])->assertOk()->json('items');
 
     expect(array_map(fn (array $row) => $row['cost']['work_balance_hellers'], $rows))->each->toBeNull();
+});
+
+it('uložená odpověď hledání z doby před #1548 nemá work_balance a řádek se vykreslí s null', function () {
+    $stored = ['address' => 'costs/1', 'kind' => 'costs', 'title' => 'materiál', 'subtitle' => null, 'date' => null,
+        'cost' => ['cost_id' => 'c1', 'total' => 200000, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => null]];
+
+    $json = (new DrawerRecordRowResource($stored))->toArray(request());
+
+    expect($json['cost'])->toMatchArray(['total_hellers' => 200000, 'work_balance_hellers' => null]);
 });

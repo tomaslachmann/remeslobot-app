@@ -5,6 +5,7 @@ namespace App\Domain\Drawer\Records\Quotes;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\AppOnly;
+use App\Domain\Drawer\Records\Documents\DocumentDateKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Jobs\Job;
@@ -20,11 +21,6 @@ use LogicException;
  */
 final readonly class QuoteFacts
 {
-    /** Co říká datum řádku pro aplikaci ({@see forApp()}): platnost nabídky, nebo že platnost už skončila. */
-    public const string VALID_UNTIL = 'valid_until';
-
-    public const string LAPSED = 'lapsed';
-
     public function __construct(
         public Quote $quote,
         public string $jobTitle,
@@ -75,7 +71,7 @@ final readonly class QuoteFacts
     public function summary(): string
     {
         $validity = $this->validity();
-        $text = $validity === null ? null : ($validity['kind'] === self::LAPSED ? 'platnost skončila ' : 'platí do ').$validity['day'];
+        $text = $validity === null ? null : ($validity['kind'] === DocumentDateKind::Lapsed->value ? 'platnost skončila ' : 'platí do ').$validity['day'];
 
         return self::joined([$this->undated(), $text]);
     }
@@ -90,7 +86,7 @@ final readonly class QuoteFacts
      * Řádek pro aplikaci: věta bez data a datum zvlášť, aby seznam i detail ukazovaly den jedním formátem a aplikace
      * žádný text neparsovala (#2066).
      *
-     * @return array{summary: string, date: array{kind: string, day: string}|null}
+     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null}
      */
     public function forApp(): array
     {
@@ -114,7 +110,7 @@ final readonly class QuoteFacts
      * Platnost se říká jen u nabídky, která ještě může platit (koncept, odeslaná): přijatá, odmítnutá ani stažená „platí
      * do“ nemá. Propadlá má platnost skončenou.
      *
-     * @return array{kind: string, day: string}|null
+     * @return array{kind: value-of<DocumentDateKind>, day: string}|null
      */
     private function validity(): ?array
     {
@@ -123,7 +119,7 @@ final readonly class QuoteFacts
             return null;
         }
 
-        return ['kind' => $this->lapsed ? self::LAPSED : self::VALID_UNTIL, 'day' => $until];
+        return ['kind' => ($this->lapsed ? DocumentDateKind::Lapsed : DocumentDateKind::ValidUntil)->value, 'day' => $until];
     }
 
     /** @param  list<string|null>  $parts */

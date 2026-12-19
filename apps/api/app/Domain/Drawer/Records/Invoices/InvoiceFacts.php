@@ -4,13 +4,11 @@ namespace App\Domain\Drawer\Records\Invoices;
 
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\Documents\DocumentDateKind;
 
 /** Co Bára o faktuře ví: číslo, odběratel ze snímku, částka k úhradě, kolik zbývá a stav úhrady (#52 část B2). */
 final readonly class InvoiceFacts
 {
-    /** Co říká datum řádku pro aplikaci: splatnost faktury ({@see forApp()}). */
-    public const string DUE = 'due';
-
     public function __construct(
         public string $number,
         public ?string $buyer,
@@ -36,11 +34,11 @@ final readonly class InvoiceFacts
      * Řádek pro aplikaci: věta bez data a datum zvlášť, aby seznam i detail ukazovaly den jedním formátem a aplikace
      * žádný text neparsovala (#2066).
      *
-     * @return array{summary: string, date: array{kind: string, day: string}|null}
+     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null}
      */
     public function forApp(?string $dueDate): array
     {
-        return ['summary' => $this->undated(), 'date' => $dueDate === null ? null : ['kind' => self::DUE, 'day' => $dueDate]];
+        return ['summary' => $this->undated(), 'date' => $dueDate === null ? null : ['kind' => DocumentDateKind::Due->value, 'day' => $dueDate]];
     }
 
     /** @param  list<string|null>  $parts */

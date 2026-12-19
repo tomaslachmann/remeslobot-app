@@ -2,14 +2,23 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Sections\Documents\DocumentsSection;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -95,3 +104,65 @@ it('člen ani Hlídač doklady nečtou a dlaždice přihrádky pro ně nemá úd
         ->and(CompanyContext::run($this->company->id, fn () => app(DocumentsSection::class)->count($as)))->toBeNull()
         ->and(CompanyContext::run($this->company->id, fn () => app(DocumentsSection::class)->count($this->asOwner)))->toBe(2);
 })->with(['člen', 'Hlídač']);
+
+it('shodný čas faktury a nabídky: pořadí podle ID sestupně, stránky po jednom bez duplicit a děr', function () {
+    test()->travelTo(Appointments::at('2026-11-10 12:00'));
+    $invoice = DocumentDrafts::create($this->company, job: DocumentDrafts::job($this->company));
+    expect(CompanyActions::run($this->company, new IssueDocumentContent($invoice, lumpSum: 100000))->ok())->toBeTrue();
+    $quote = Quotes::create($this->company, '777222333');
+    $tied = ["invoices/{$invoice}", "quotes/{$quote}"];
+    usort($tied, fn (string $a, string $b) => strcmp(explode('/', $b)[1], explode('/', $a)[1]));
+
+    $seen = [];
+    $cursor = null;
+    do {
+        $page = ($this->list)(['limit' => 1, 'cursor' => $cursor]);
+        $seen[] = $page->addresses()[0]->toString();
+        $cursor = $page->nextCursor;
+    } while ($cursor !== null && count($seen) < 10);
+
+    expect($seen)->toBe([...$tied, "quotes/{$this->quote}", "invoices/{$this->invoice}"])
+        ->and(($this->list)()->count)->toBe(4);
+});
+
+it('cizí firma nic nevidí: výpis i počet obou firem jsou jen jejich', function () {
+    $other = Companies::create('Novák instalace');
+    $otherOwner = Companies::user();
+    Companies::addMember($other, $otherOwner);
+    $theirInvoice = DocumentDrafts::create($other, job: DocumentDrafts::job($other));
+    expect(CompanyActions::run($other, new IssueDocumentContent($theirInvoice, lumpSum: 90000))->ok())->toBeTrue();
+    $theirQuote = Quotes::create($other, '777444555');
+    $theirs = Actor::assistantFor($other->id, $otherOwner->id);
+
+    $ours = ($this->list)();
+    $page = CompanyContext::run($other->id, fn () => app(RecordKinds::class)->list(app(RecordKinds::class)->query('documents'), $theirs));
+
+    expect($ours->count)->toBe(2)
+        ->and(array_map(fn ($address) => $address->toString(), $ours->addresses()))->not->toContain("invoices/{$theirInvoice}", "quotes/{$theirQuote}")
+        ->and($page->count)->toBe(2)
+        ->and(array_map(fn ($address) => $address->toString(), $page->addresses()))->toEqualCanonicalizing(["invoices/{$theirInvoice}", "quotes/{$theirQuote}"])
+        ->and(CompanyContext::run($other->id, fn () => app(DocumentsSection::class)->count($theirs)))->toBe(2);
+});
+
+it('model druh documents nedostane: list_records a search_records ho brána odmítne, get_record nic nenajde a schéma ho nenabízí', function () {
+    TradesmanTurns::install();
+    $scene = Appointments::scene($this->company, '777999000', $this->owner->id);
+    $uuid = (string) Str::uuid7();
+    BlindFake::knows($uuid, 'ID nikdy neexistovalo: test hlídá, že druh documents model nenajde');
+
+    $model = TradesmanTurns::ask($scene, 'Ukaž mi všechny doklady.', [
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'documents'], id: 'call_list'),
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['documents']], id: 'call_search'),
+        Reply::withToolCall(GetRecordTool::NAME, ['address' => "documents/{$uuid}"], id: 'call_get'),
+        Reply::withText('Doklady z šuplíku nemám.'),
+    ]);
+    [$list, $search, $read] = RecordTools::results($model);
+    $schema = fn (string $tool) => app(TurnTools::class)->get($tool)->definition()->parametersSchema;
+
+    expect([$list['error'], $search['error']])->toBe([true, true])
+        ->and($list['text'])->not->toContain('Faktura 2026000001')
+        ->and($search['text'])->not->toContain('Faktura 2026000001')
+        ->and($read['text'])->not->toContain('Faktura 2026000001')
+        ->and(RecordTools::body($read['text'])['record'])->toBeNull()
+        ->and([$schema(ListRecordsTool::NAME), $schema(SearchRecordsTool::NAME), $schema(GetRecordTool::NAME)])->each->not->toContain('"documents"');
+});

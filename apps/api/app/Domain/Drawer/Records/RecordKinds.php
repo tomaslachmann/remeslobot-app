@@ -23,8 +23,8 @@ use Throwable;
  * nevětví: schéma výpisu skládá z {@see names()} a {@see RecordKind::filters()}, takže nový druh
  * stačí zaregistrovat.
  *
- * Registr nevznikne, když některý druh nechává hranici mlčky prázdnou: buď dotaz zužuje, nebo nese značku
- * {@see NothingToExclude} s důvodem.
+ * Registr nevznikne, a aplikace tak nenastartuje, když některý druh nechává hranici mlčky
+ * prázdnou: buď dotaz zužuje, nebo nese značku {@see NothingToExclude} s důvodem.
  *
  * @extends NamedRegistry<RecordKind<Model>>
  */
@@ -68,7 +68,8 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Záznamy druhu z dotazu, které odpovídají textu a filtrům: nejvýš `limit` řádků od nejlepší shody a počet všech shod.
+     * Záznamy druhu z dotazu, které odpovídají textu a filtrům: nejvýš `limit` řádků od nejlepší
+     * shody a počet všech shod.
      *
      * @throws Rejection druh dotazu registr nezná
      */
@@ -92,8 +93,8 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Celý záznam podle adresy pro aplikaci, i s tím, co druh dal jen ke kreslení ({@see AppOnly}); `null`, když záznam není.
-     * Pro model je {@see readForModel()}.
+     * Celý záznam podle adresy pro aplikaci, i s tím, co druh dal jen ke kreslení ({@see AppOnly});
+     * `null`, když záznam není. Pro model je {@see readForModel()}.
      *
      * @return array<string, mixed>|null
      *
@@ -105,7 +106,7 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Celý záznam podle adresy pro model, bez toho, co druh dal jen aplikaci ke kreslení.
+     * Celý záznam podle adresy, jak ji poslal model, bez toho, co druh dal jen aplikaci ke kreslení.
      *
      * @return array<string, mixed>|null
      *
@@ -117,8 +118,9 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Řádek záznamu podle adresy, jak ji poslal model (#845); `null`, když záznam není. Platí pro něj totéž co pro
-     * {@see read()}: firma aktéra, zdroj druhu i pevná hranice.
+     * Řádek záznamu podle adresy, jak ji poslal model, i s tím, co záznam dosazuje do věty Báry
+     * (#845); `null`, když záznam není. Platí pro něj totéž co pro {@see read()}: firma aktéra,
+     * zdroj druhu (návštěvy jen toho, za koho se čte) i pevná hranice.
      *
      * @throws Rejection adresa nemá tvar `druh/uuid` nebo druh registr nezná (text říká povolené druhy); nic se nenačte
      */
@@ -153,7 +155,7 @@ final class RecordKinds extends NamedRegistry
             throw new Rejection('totals_owner_only', 'Finance vidí jen vlastník firmy, nic se nespočítalo.');
         }
         $module = $this->known($kind);
-        $summed = self::measure($module, $measure);
+        $summed = Measure::named($module, $measure);
         $query = $this->query($kind, $filters);
         $records = $this->records($module, $actor);
         $amounts = $summed->amounts($records->clone(), $query);
@@ -162,7 +164,8 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Součet podle `total_id` ({@see RecordTotal::id()}), spočítaný znovu týmž dotazem z dnešních záznamů.
+     * Součet podle `total_id` ({@see RecordTotal::id()}), spočítaný znovu týmž dotazem: hodnota je
+     * vždy z dnešních záznamů, ne z toho, co kdo o součtu dřív řekl.
      *
      * @throws Rejection ID není ze součtu; jinak totéž co {@see total()}
      */
@@ -191,7 +194,10 @@ final class RecordKinds extends NamedRegistry
         return ($this->find($kind)?->measures() ?? []) !== [];
     }
 
-    /** Nesou záznamy druhu `$kind` peníze? Druh, který se sčítá, vždy; jinak druh se značkou {@see CarriesMoney}. Neznámý druh ne. */
+    /**
+     * Nesou záznamy druhu `$kind` peníze? Druh, který se sčítá, vždy; jinak druh se značkou {@see CarriesMoney}
+     * (platby, dobropisy). Neznámý druh ne.
+     */
     public function carriesMoney(string $kind): bool
     {
         return $this->measured($kind) || $this->find($kind) instanceof CarriesMoney;
@@ -214,6 +220,8 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
+     * Druh podle jména ze vstupu.
+     *
      * @return RecordKind<Model>
      *
      * @throws Rejection druh registr nezná; text říká povolené druhy
@@ -228,31 +236,6 @@ final class RecordKinds extends NamedRegistry
         $allowed = $this->names() === [] ? 'Žádné druhy záznamů zatím nejsou.' : 'Povolené druhy: '.implode(', ', $this->names()).'.';
 
         return new Rejection('unknown_record_kind', "Druh záznamu {$name} neexistuje, nic se nenačetlo. {$allowed}", ['kinds' => $this->names()]);
-    }
-
-    /**
-     * @param  RecordKind<Model>  $kind
-     *
-     * @throws Rejection druh se nesčítá, nebo tuhle míru nemá; text říká, které má
-     */
-    private static function measure(RecordKind $kind, string $name): Measure
-    {
-        $names = [];
-
-        foreach ($kind->measures() as $measure) {
-            if ($measure->name === $name) {
-                return $measure;
-            }
-            $names[] = $measure->name;
-        }
-
-        throw new Rejection(
-            'unknown_measure',
-            $names === []
-                ? "Druh záznamu {$kind->name()} se nesčítá, nic se nespočítalo."
-                : "Druh záznamu {$kind->name()} součet {$name} nemá, nic se nespočítalo. Sčítat jde: ".implode(', ', $names).'.',
-            ['kind' => $kind->name(), 'measures' => $names],
-        );
     }
 
     /**

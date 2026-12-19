@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Drawer;
 
+use App\Domain\Drawer\Records\Documents\DocumentDateKind;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Users\Gender\AccountGender;
@@ -121,7 +122,7 @@ final class DrawerRecordRowResource extends JsonResource
              * je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
              * (s ISO datem) je pro Báru.
              *
-             * @var array{summary: string, date: array{kind: 'due'|'valid_until'|'lapsed', day: string}|null}
+             * @var array{summary: string, date: array{kind: DocumentDateKind, day: string}|null}
              *
              * @optional
              */

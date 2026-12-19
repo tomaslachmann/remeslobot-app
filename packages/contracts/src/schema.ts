@@ -2276,6 +2276,17 @@ export interface components {
                 end_ms: number;
             }[];
         };
+        /**
+         * DocumentDateKind
+         * @description Co říká datum řádku faktury a nabídky pro aplikaci (#2066): jediný slovník pro řádky druhů `invoices` a `quotes`, pro pohled „Vše“ i pro kontrakt. Slovo k dni (splatnost, platí do, platnost skončila) skládá aplikace.
+         *     | |
+         *     |---|
+         *     | `due` <br/> Splatnost faktury. |
+         *     | `valid_until` <br/> Platnost nabídky, která ještě platí. |
+         *     | `lapsed` <br/> Platnost nabídky už skončila. |
+         * @enum {string}
+         */
+        DocumentDateKind: "due" | "valid_until" | "lapsed";
         /** DocumentStoryResource */
         DocumentStoryResource: {
             /** @description Kroky příběhu od nejstaršího: kód kroku, čas v pásmu firmy (ISO 8601), kanál u odeslání a dobropis u kroku dobropisu. */
@@ -2703,8 +2714,7 @@ export interface components {
             document?: {
                 summary: string;
                 date: {
-                    /** @enum {string} */
-                    kind: "due" | "valid_until" | "lapsed";
+                    kind: components["schemas"]["DocumentDateKind"];
                     day: string;
                 } | null;
             };

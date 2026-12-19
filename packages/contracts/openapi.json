@@ -7689,6 +7689,16 @@
                 ],
                 "title": "DictationWindowRequest"
             },
+            "DocumentDateKind": {
+                "type": "string",
+                "description": "Co \u0159\u00edk\u00e1 datum \u0159\u00e1dku faktury a nab\u00eddky pro aplikaci (#2066): jedin\u00fd slovn\u00edk pro \u0159\u00e1dky druh\u016f `invoices` a `quotes`, pro pohled \u201eV\u0161e\u201c i pro kontrakt. Slovo k dni (splatnost, plat\u00ed do, platnost skon\u010dila) skl\u00e1d\u00e1 aplikace.\n| |\n|---|\n| `due` <br/> Splatnost faktury. |\n| `valid_until` <br/> Platnost nab\u00eddky, kter\u00e1 je\u0161t\u011b plat\u00ed. |\n| `lapsed` <br/> Platnost nab\u00eddky u\u017e skon\u010dila. |",
+                "enum": [
+                    "due",
+                    "valid_until",
+                    "lapsed"
+                ],
+                "title": "DocumentDateKind"
+            },
             "DocumentStoryResource": {
                 "type": "object",
                 "properties": {
@@ -9346,12 +9356,7 @@
                                 ],
                                 "properties": {
                                     "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "due",
-                                            "valid_until",
-                                            "lapsed"
-                                        ]
+                                        "$ref": "#/components/schemas/DocumentDateKind"
                                     },
                                     "day": {
                                         "type": "string"

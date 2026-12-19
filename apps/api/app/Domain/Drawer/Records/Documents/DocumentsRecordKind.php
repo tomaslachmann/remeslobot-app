@@ -27,7 +27,7 @@ use WeakMap;
  * Druh záznamu `documents` (#2066): pohled „Vše“ v přihrádce Doklady, vystavené faktury a nabídky jedním výpisem od
  * nejnovějšího (faktura podle vystavení, nabídka podle vzniku). Řádek je přesně řádek druhu `invoices` nebo `quotes`
  * ({@see InvoiceBilling::row()}, {@see QuoteFacts::row()}), tedy s adresou toho druhu: ťuknutí vede na jeho detail.
- * Druh nemá vlastní záznam, proto `read()` nic nevrací, a nehledá se v něm: hledá se v druzích samých.
+ * Druh nemá vlastní záznam, proto `read()` nic nevrací, a nehledá se v něm (hledání je vždy prázdné): hledá se v druzích samých.
  *
  * Je jen pro aplikaci ({@see AppOnlyKind}): Bára čte doklady přímo u jejich druhů. Druh jako jejich sjednocení
  * ({@see DocumentListing}) nese peníze ({@see CarriesMoney}) a čte ho jen vlastník ({@see OwnerOnly}) stejně jako
@@ -78,7 +78,7 @@ final readonly class DocumentsRecordKind implements AppOnlyKind, CarriesMoney, O
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
-        throw new LogicException('V druhu documents se nehledá, hledá se v druzích faktur a nabídek.');
+        return new RecordPage([], 0);
     }
 
     public function list(Builder $records, RecordQuery $query): RecordPage

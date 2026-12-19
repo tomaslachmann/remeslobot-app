@@ -2,6 +2,7 @@
 
 namespace App\Domain\Drawer\Records;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Support\Registry\Named;
 use Closure;
@@ -77,5 +78,32 @@ final readonly class Measure
     public function notes(Builder $records, RecordQuery $query): array
     {
         return $this->notes === null ? [] : ($this->notes)($records, $query);
+    }
+
+    /**
+     * Míra druhu podle jména ze vstupu.
+     *
+     * @param  RecordKind<Model>  $kind
+     *
+     * @throws Rejection druh se nesčítá, nebo tuhle míru nemá; text říká, které má
+     */
+    public static function named(RecordKind $kind, string $name): self
+    {
+        $names = [];
+
+        foreach ($kind->measures() as $measure) {
+            if ($measure->name === $name) {
+                return $measure;
+            }
+            $names[] = $measure->name;
+        }
+
+        throw new Rejection(
+            'unknown_measure',
+            $names === []
+                ? "Druh záznamu {$kind->name()} se nesčítá, nic se nespočítalo."
+                : "Druh záznamu {$kind->name()} součet {$name} nemá, nic se nespočítalo. Sčítat jde: ".implode(', ', $names).'.',
+            ['kind' => $kind->name(), 'measures' => $names],
+        );
     }
 }

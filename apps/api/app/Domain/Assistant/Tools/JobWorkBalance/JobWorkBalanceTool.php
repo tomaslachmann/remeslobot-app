@@ -33,13 +33,16 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
     /** TODO(#746): text pro model bez evalu. */
     private const string DESCRIPTION = 'Spočítá u zakázky, kolik je vyfakturováno, kolik jsou zapsané náklady a kolik zbývá na práci (vyfakturováno minus náklady). '
         .'Použij ho na otázku, kolik řemeslníkovi u zakázky zbývá na práci nebo jak na tom zakázka je. Počítá kód, ty nic nepřepočítávej. '
-        .'job_id je id zakázky z search_records nebo list_records nad druhem jobs nebo z výsledku jiného nástroje.';
+        .'job_id je id zakázky z search_records nebo list_records nad druhem jobs nebo z výsledku jiného nástroje. '
+        .'Hodiny nevymáhej a žádné si nedomýšlej; když řemeslník sám řekne hodiny u zakázky (třeba „6 hodin u Nováků“), i v dalším tahu po přečtení zůstatku, ukaž navíc skutečnou hodinovku: '
+        .'zavolej job_work_balance a remaining dělené těmi hodinami spočítej nástrojem calculate, ne z hlavy, jen z kladného remaining; jinak řekni, že na práci nic nezbývá; když je complete false, je neúplná i hodinovka. '
+        .'Jiný zisk než zbývá na práci neslibuj.';
 
     /** TODO(#746): text pro model bez evalu. */
     private const string USE = 'Spočítal to kód, ty nic nepřepočítávej ani nezaokrouhluj; částky řekni tak, jak jsou. basis říká, z čeho se počítalo: without_vat částky bez DPH, with_vat celkové částky; řekni to. '
         .'Když je nothing_invoiced, nic zatím není vyfakturováno a remaining jsou jen náklady se záporným znaménkem. Když complete je false, výsledek je neúplný: gaps říká, kolik nákladů nemá jistou částku (unclear_costs) '
         .'nebo kolik účtenek nemá zapsané DPH a vstoupily celou částkou (costs_without_vat_base); řekni to. Náklady v jiných měnách (other_currencies) v rozdílu nejsou, řekni je zvlášť. '
-        .'Přehled je pro řemeslníka, ne pro daně; daně řeší účetní. Hodiny nevymáhej a žádné si nedomýšlej; když je řemeslník řekne sám (třeba „6 hodin u Nováků“), ukaž navíc skutečnou hodinovku: remaining dělené těmi hodinami spočítej nástrojem calculate, ne z hlavy, jen z kladného remaining; jinak řekni, že na práci nic nezbývá; když je complete false, je neúplná i hodinovka. Jiný zisk než zbývá na práci neslibuj.';
+        .'Přehled je pro řemeslníka, ne pro daně; daně řeší účetní.';
 
     public const string NOT_OWNER = 'Náklady a peníze zakázky vidí jen vlastník firmy, nic se nespočítalo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.';
 

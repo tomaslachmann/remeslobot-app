@@ -24,6 +24,7 @@ use Tests\Support\Documents\GoldenDocuments;
  * | Situace | Výsledek |
  * |---|---|
  * | zakázka s fakturou a náklady | částky, základ, příznaky, pokyn „daně řeší účetní“ |
+ * | hodinovka v dalším tahu | pokyn je v popisu nástroje (model ho vidí v každém tahu), ne jen ve výsledku, který se nepřehrává |
  * | zakázka bez faktury | příznak „nic nevyfakturováno“ a záporný rozdíl |
  * | zakázka jiné firmy nebo vymyšlené id | nic se nespočítalo, žádná data cizí firmy |
  */
@@ -55,6 +56,15 @@ it('u zakázky s fakturou a náklady vrátí vyfakturováno, náklady a zbývá 
         ->and($body['body']['use'])->toContain('daně řeší účetní')
         // Haléře modelu nejdou (#2059).
         ->and($result['text'])->not->toContain('1513000')->not->toContain('1140000');
+});
+
+it('pokyn k hodinovce je v popisu nástroje, který model vidí v každém tahu, ne jen ve výsledku, který se v dalším tahu nepřehraje', function () {
+    $description = (new JobWorkBalanceTool)->definition()->description;
+    $this->turns->spoken(1140000, 'materiál');
+    $result = RecordTools::ask($this->scene, JobWorkBalanceTool::NAME, ['job_id' => $this->scene->jobId]);
+
+    expect($description)->toContain('hodinovku')->toContain('calculate')->toContain('kladného remaining')
+        ->and(json_decode($result['text'], true, flags: JSON_THROW_ON_ERROR)['body']['use'])->not->toContain('hodinov');
 });
 
 it('u zakázky bez vystavené faktury řekne, že nic není vyfakturováno', function () {

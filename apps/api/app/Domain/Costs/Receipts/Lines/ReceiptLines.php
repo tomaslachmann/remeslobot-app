@@ -25,9 +25,10 @@ use LogicException;
  * součet se nemění. Co dál s položkami (koncept faktury), řeší #1464 a #1465.
  *
  * @phpstan-import-type ReceiptLine from ReceiptLinesReading
+ * @phpstan-import-type ReceiptCost from Receipts
  *
  * @phpstan-type StoredLine array{id: string, position: int, name: ?string, quantity: ?string, unit: ?string, unit_price: ?int, total: ?int, unclear: list<string>}
- * @phpstan-type LinesOutcome array{status: string, cost_id?: string, currency?: ?string, lines?: list<StoredLine>, invocation_id?: string}
+ * @phpstan-type LinesOutcome array{status: string, cost_id?: string, cost?: ReceiptCost, lines?: list<StoredLine>, invocation_id?: string}
  */
 final readonly class ReceiptLines
 {
@@ -42,10 +43,11 @@ final readonly class ReceiptLines
     /** Fotka není u žádného nákladu: nejdřív ji zapsat nebo doložit. */
     public const string NOT_RECORDED = 'not_recorded';
 
-    public function __construct(private Files $files, private Actions $actions, private ReceiptReader $reader) {}
+    public function __construct(private Files $files, private Actions $actions, private ReceiptReader $reader, private Receipts $receipts) {}
 
     /**
-     * Položky účtenky z fotky `$fileId`, která je u nákladu; bez uloženého podkladu je přečte a uloží.
+     * Položky účtenky z fotky `$fileId`, která je u nákladu; bez uloženého podkladu je přečte a uloží. Kde náklad je,
+     * nese výsledek i jeho zapsané údaje ({@see Receipts::cost()}) jako ostatní výsledky nákladů, ať čtení dopadne jakkoli.
      *
      * @return LinesOutcome
      *
@@ -62,28 +64,28 @@ final readonly class ReceiptLines
             return ['status' => self::NOT_RECORDED];
         }
         if (CompanyContext::run($company, fn (): bool => CostLookup::cancelled($actor, $costId))) {
-            return ['status' => Receipts::COST_CANCELLED, 'cost_id' => $costId];
+            return $this->withCost($actor, Receipts::COST_CANCELLED, $costId);
         }
         if (CompanyContext::run($company, fn (): array => self::stored($costId, $fileId)) !== []) {
             return $this->outcome($actor, $company, $costId, $fileId);
         }
         $photo = $this->files->image($actor, $fileId);
         if ($photo === null) {
-            return ['status' => Receipts::UNSUPPORTED_IMAGE];
+            return $this->withCost($actor, Receipts::UNSUPPORTED_IMAGE, $costId);
         }
         $reading = CompanyContext::actingFor($company, fn (): ?ReceiptLinesReading => $this->reader->lines($photo));
         if ($reading === null) {
-            return ['status' => Receipts::UNREADABLE];
+            return $this->withCost($actor, Receipts::UNREADABLE, $costId);
         }
         if ($reading->lines === []) {
-            return ['status' => self::NO_LINES, 'cost_id' => $costId];
+            return $this->withCost($actor, self::NO_LINES, $costId);
         }
         // Bez idempotenčního klíče: vstup je odpověď modelu a ta se při dalším čtení liší. Jednou uložit drží zámek fotky
         // a kontrola uložených položek v akci, takže souběžné čtení vrátí ty první.
         $result = $this->actions->run($actor, new RecordReceiptLines($costId, $fileId, $reading->lines));
         if (! $result->ok()) {
             // Mezitím se náklad zrušil nebo se od něj fotka odpojila: platí aktuální stav fotky.
-            return $result->rejectionCode('') === 'cost_cancelled' ? ['status' => Receipts::COST_CANCELLED, 'cost_id' => $costId] : ['status' => self::NOT_RECORDED];
+            return $result->rejectionCode('') === 'cost_cancelled' ? $this->withCost($actor, Receipts::COST_CANCELLED, $costId) : ['status' => self::NOT_RECORDED];
         }
 
         return [...$this->outcome($actor, $company, $costId, $fileId), ...Receipts::invocation($result)];
@@ -92,9 +94,13 @@ final readonly class ReceiptLines
     /** @return LinesOutcome */
     private function outcome(Actor $actor, string $company, string $costId, string $fileId): array
     {
-        return CompanyContext::run($company, fn (): array => [
-            'status' => self::LINES, 'cost_id' => $costId, 'currency' => CostLookup::details($actor, $costId)['currency'], 'lines' => self::stored($costId, $fileId),
-        ]);
+        return [...$this->withCost($actor, self::LINES, $costId), 'lines' => CompanyContext::run($company, fn (): array => self::stored($costId, $fileId))];
+    }
+
+    /** @return LinesOutcome */
+    private function withCost(Actor $actor, string $status, string $costId): array
+    {
+        return ['status' => $status, 'cost_id' => $costId, 'cost' => $this->receipts->cost($actor, $costId)];
     }
 
     /**

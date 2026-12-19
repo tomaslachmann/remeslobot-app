@@ -4,8 +4,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Company\Company;
@@ -100,7 +102,7 @@ it('přečte položky zapsané účtenky, uloží je pod nákladem se stabilním
     $outcome = app(ReceiptLines::class)->read($owner, $photo);
 
     $ids = CompanyContext::run($company->id, fn () => DB::table('cost_receipt_lines')->orderBy('position')->pluck('id')->all());
-    expect($outcome)->toMatchArray(['status' => ReceiptLines::LINES, 'cost_id' => $cost, 'currency' => 'CZK', 'lines' => [
+    expect($outcome)->toMatchArray(['status' => ReceiptLines::LINES, 'cost_id' => $cost, 'cost' => app(Receipts::class)->cost($owner, $cost), 'lines' => [
         ['id' => $ids[0], 'position' => 1, 'name' => 'Lepidlo Ceresit CM 11, 25 kg', 'quantity' => '2', 'unit' => 'package', 'unit_price' => 38990, 'total' => 77980, 'unclear' => []],
         ['id' => $ids[1], 'position' => 2, 'name' => 'Spárovačka', 'quantity' => '1', 'unit' => 'piece', 'unit_price' => 45470, 'total' => 45470, 'unclear' => []],
     ]])
@@ -115,7 +117,16 @@ it('přečte položky zapsané účtenky, uloží je pod nákladem se stabilním
         ->and($prompt->tools)->toBe([])
         ->and($prompt->messages[0]->content)->toHaveCount(1)
         ->and($prompt->messages[0]->content[0])->toBeInstanceOf(Image::class)
-        ->and(json_decode((string) $prompt->outputSchema?->schema, true)['properties']['lines']['items']['properties']['unit']['enum'])->toBe([...Unit::values(), null]);
+        ->and(json_decode((string) $prompt->outputSchema?->schema, true)['properties']['lines']['items']['properties']['unit']['anyOf'])->toBe([
+            ['type' => 'string', 'enum' => Unit::values(), 'description' => 'Jednotka množství; null, když na dokladu není nebo žádná nesedí.'], ['type' => 'null'],
+        ]);
+});
+
+it('schéma odpovědi s výčtem u více typů port odmítne už při sestavení (poskytovatel ho vrací s HTTP 400)', function () {
+    $schema = json_encode(StrictSchema::object(['unit' => ['type' => ['string', 'null'], 'enum' => ['piece', null]]]), StrictSchema::JSON_FLAGS);
+
+    expect(fn () => new OutputSchema('lines', $schema))->toThrow(InvalidArgumentException::class, '/properties/unit')
+        ->and(new OutputSchema('lines', ReceiptLinesReading::schema()))->toBeInstanceOf(OutputSchema::class);
 });
 
 it('opakované čtení vrátí tytéž položky a fotku znovu nečte', function () {
@@ -199,7 +210,7 @@ it('náklad zrušený během čtení: po obnovení nové čtení s jinou odpově
         return linesReply();
     }, linesReply([['name' => 'Silikon', 'quantity' => 3, 'unit' => 'piece', 'unit_price' => 150, 'total' => 450]])]);
 
-    expect(app(ReceiptLines::class)->read($owner, $photo))->toBe(['status' => Receipts::COST_CANCELLED, 'cost_id' => $cost])
+    expect(app(ReceiptLines::class)->read($owner, $photo))->toBe(['status' => Receipts::COST_CANCELLED, 'cost_id' => $cost, 'cost' => app(Receipts::class)->cost($owner, $cost)])
         ->and(CompanyActions::run($company, new RestoreCost($cost), actor: $owner)->ok())->toBeTrue()
         ->and(app(ReceiptLines::class)->read($owner, $photo))->toMatchArray(['status' => ReceiptLines::LINES, 'cost_id' => $cost])
         ->and(CompanyContext::run($company->id, fn () => DB::table('cost_receipt_lines')->pluck('name')->all()))->toBe(['Silikon'])
@@ -253,12 +264,12 @@ it('bez nákladu, u zrušeného nákladu a pro člena se nic nečte ani neulož�
     }, ReceiptLines::NOT_RECORDED],
 ]);
 
-it('nepoužitelné čtení nic neuloží a další požadavek čte znovu', function (Reply|Closure $reply, string $status) {
+it('nepoužitelné čtení nic neuloží, nese údaje nákladu a další požadavek čte znovu', function (Reply|Closure $reply, string $status) {
     [$company, $owner] = linesOwner();
-    [, $photo] = linesReceipt($company, $owner);
+    [$cost, $photo] = linesReceipt($company, $owner);
     $fake = FakeModel::swap([$reply, linesReply()]);
 
-    expect(app(ReceiptLines::class)->read($owner, $photo)['status'])->toBe($status)
+    expect(app(ReceiptLines::class)->read($owner, $photo))->toBe(['status' => $status, 'cost_id' => $cost, 'cost' => app(Receipts::class)->cost($owner, $cost)])
         ->and(CompanyActions::count($company, 'cost_receipt_lines'))->toBe(0)
         ->and(app(ReceiptLines::class)->read($owner, $photo)['status'])->toBe(ReceiptLines::LINES)
         ->and($fake->prompts())->toHaveCount(2);

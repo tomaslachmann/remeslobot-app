@@ -3,6 +3,8 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptLinesText;
+use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
+use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
@@ -14,6 +16,7 @@ use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 
 /*
  * Položky účtenky v rozhovoru (#1463) přes šev tahu s fake modelem: řemeslník chce položky už zapsané účtenky, Bára
@@ -34,6 +37,12 @@ beforeEach(function () {
 });
 
 afterEach(fn () => Turns::repairInserts());
+
+/** Zapsané údaje nákladu, jak je výsledek položek nese za textem. */
+function linesToolCost(ReceiptTurns $turns, string $cost): string
+{
+    return sprintf(ReceiptLinesText::COST, ReceiptOutcomeText::cost(app(Receipts::class)->cost($turns->scene->tradesman(), $cost)));
+}
 
 /** @param list<array<string, mixed>> $lines */
 function linesToolReply(array $lines): Reply
@@ -57,7 +66,7 @@ it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, 
     $expected = sprintf(ReceiptLinesText::LINES, $cost, json_encode([
         ['line_id' => $first, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'unit_price' => '389,90 Kč', 'total' => '779,80 Kč'],
         ['line_id' => $second, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'unit_price' => null, 'total' => '250 Kč', 'unclear' => ['unit_price']],
-    ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR;
+    ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR.linesToolCost($this->turns, $cost);
     expect(ReplyTurns::results($model))->toBe([[$expected, false]])
         ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::LINES_PURPOSE)
         ->and(ReplyTurns::results($again))->toBe([[$expected, false]])
@@ -78,6 +87,19 @@ it('položky nepotřebují zakázku: s neznámým job_id je Bára stejně dostan
 
     expect(ReplyTurns::results($model)[0][0] ?? '')->toStartWith(sprintf(ReceiptLinesText::LINES, $this->turns->costIds()[0], ''))
         ->and(($this->lineIds)())->toHaveCount(1);
+});
+
+it('zrušený náklad: Bára ví, že je zrušený a jak ho obnovit, a má jeho částku jako oporu', function () {
+    $file = $this->turns->png('zruseny');
+    $this->turns->read($file, $this->turns->receipt());
+    $cost = $this->turns->costIds()[0];
+    CompanyActions::run($this->turns->scene->company, new CancelCost($cost), actor: $this->turns->scene->tradesman());
+
+    $model = ($this->lines)($file);
+
+    expect(ReplyTurns::results($model))->toBe([[sprintf(ReceiptLinesText::COST_CANCELLED, $cost).linesToolCost($this->turns, $cost), false]])
+        ->and(linesToolCost($this->turns, $cost))->toContain('1 234,50 Kč')
+        ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE);
 });
 
 it('fotka bez nákladu: položky nečte a Bára ví, že ji má nejdřív zapsat', function () {

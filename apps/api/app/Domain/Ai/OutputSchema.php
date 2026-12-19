@@ -16,7 +16,7 @@ final readonly class OutputSchema
      * @param  string  $name  jméno schématu (písmena, číslice, `_` a `-`, nejvýš 64 znaků)
      * @param  string  $schema  JSON Schema odpovědi (JSON objekt s `"type": "object"`)
      *
-     * @throws InvalidArgumentException když jméno nesedí nebo schéma není platné JSON Schema
+     * @throws InvalidArgumentException když jméno nesedí nebo schéma není platné JSON Schema pro strukturovaný výstup
      */
     public function __construct(
         public string $name,
@@ -26,6 +26,6 @@ final readonly class OutputSchema
             throw new InvalidArgumentException("Jméno schématu odpovědi `{$name}` smí mít jen písmena, číslice, `_` a `-` (nejvýš 64 znaků).");
         }
 
-        JsonSchema::compile($schema, 'Schéma odpovědi');
+        JsonSchema::compileStrict($schema, 'Schéma odpovědi');
     }
 }

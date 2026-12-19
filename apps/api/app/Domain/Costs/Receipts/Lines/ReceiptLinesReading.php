@@ -40,7 +40,8 @@ final readonly class ReceiptLinesReading
             'lines' => ['type' => 'array', 'description' => 'Nakoupené položky v pořadí, jak jsou na dokladu.', 'items' => StrictSchema::object([
                 'name' => $nullable('string', 'Název položky, jak je na dokladu, latinkou; null, když ho nepřečteš jistě.'),
                 'quantity' => $nullable('number', 'Množství, jak je na dokladu; null, když ho nepřečteš jistě.'),
-                'unit' => ['type' => ['string', 'null'], 'enum' => [...Unit::values(), null], 'description' => 'Jednotka množství; null, když na dokladu není nebo žádná nesedí.'],
+                // Volitelný výčet jako u Routeru krystalizace: strukturovaný výstup nebere `enum` u `type` s víc typy.
+                'unit' => ['anyOf' => [['type' => 'string', 'enum' => Unit::values(), 'description' => 'Jednotka množství; null, když na dokladu není nebo žádná nesedí.'], ['type' => 'null']]],
                 'unit_price' => MoneyInput::schema('Cena za jednotku, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
                 'total' => MoneyInput::schema('Cena položky celkem, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
             ])],

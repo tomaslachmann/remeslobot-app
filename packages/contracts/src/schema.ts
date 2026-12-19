@@ -933,7 +933,11 @@ export interface paths {
          *     `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
          *     (věta, průběh a `quoted_at` jsou `null` a `muted` je `false` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
          *     nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
-         *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
+         *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. `work_balance` (jen vlastník, jinak `null`) je vyfakturováno,
+         *     náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
+         *     `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
+         *     `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
+         *     Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
         put?: never;
@@ -2399,6 +2403,31 @@ export interface components {
                 ends_at: string;
             }[];
             room_id: string | null;
+            /**
+             * @description Náklady a „zbývá na práci“ (vyfakturováno minus náklady, #1467) v haléřích CZK; jen vlastník, jinak `null`.
+             *     `remaining_hellers` je záporné, když náklady převyšují vyfakturované; `nothing_invoiced` říká, že nic
+             *     nevyfakturováno (rozdíl jsou jen záporné náklady); `complete` je `false` při neúplných podkladech
+             *     (`gaps`: druh a počet nákladů); `other_currencies` jsou náklady v jiných měnách zvlášť. `basis` je
+             *     `without_vat` u plátce DPH a `with_vat` u neplátce. Přehled je pro řemeslníka, ne pro daně.
+             */
+            work_balance: {
+                basis: string;
+                currency: string;
+                invoiced_hellers: number;
+                costs_hellers: number;
+                remaining_hellers: number;
+                nothing_invoiced: boolean;
+                complete: boolean;
+                gaps: {
+                    kind: string;
+                    count: number;
+                }[];
+                other_currencies: {
+                    currency: string;
+                    costs_hellers: number;
+                    count: number;
+                }[];
+            } | null;
         };
         /** DrawerMoneyResource */
         DrawerMoneyResource: {

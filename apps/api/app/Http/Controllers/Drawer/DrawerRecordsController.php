@@ -4,18 +4,21 @@ namespace App\Http\Controllers\Drawer;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerInvoiceResource;
 use App\Http\Resources\Drawer\DrawerJobResource;
+use App\Http\Resources\Drawer\DrawerJobWorkBalance;
 use App\Http\Resources\Drawer\DrawerPersonResource;
 use App\Http\Resources\Drawer\DrawerQuoteResource;
 use App\Http\Resources\Drawer\DrawerRecordPageResource;
@@ -72,14 +75,24 @@ final class DrawerRecordsController extends Controller
      * `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
      * (věta, průběh a `quoted_at` jsou `null` a `muted` je `false` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
      * nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
-     * kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
+     * kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. `work_balance` (jen vlastník, jinak `null`) je vyfakturováno,
+     * náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
+     * `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
+     * `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
+     * Zakázka jiné firmy je 404.
+     *
+     * @throws Rejection
      */
     public function job(string $company, string $job): DrawerJobResource
     {
-        $record = $this->record(JobsRecordKind::NAME, $job, $this->reader($company)) ?? throw new NotFoundHttpException;
+        $reader = $this->reader($company);
+        $record = $this->record(JobsRecordKind::NAME, $job, $reader) ?? throw new NotFoundHttpException;
+
+        // Náklady a „zbývá na práci“ jen vlastníkovi (#1547), počítá je jediná definice (#1467).
+        $workBalance = CompanyRoles::ownerActs($reader) ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
 
         // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
-        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job))]);
+        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance]);
     }
 
     /**

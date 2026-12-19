@@ -11,7 +11,7 @@ use App\Domain\Steps\StepChange;
 /**
  * Úprava nákladu z věty řemeslníka (`clarify_cost`, #504, #1545) jako krok v deníku: `cost_clarified` za doplněné
  * nejasné údaje ({@see ClarifyCost}), `cost_corrected` za opravu jistých ({@see CorrectCost}, výsledek nese `fields`),
- * i přeřazení na jinou zakázku, až ho nástroj dostane (#1462). Úprava na tytéž hodnoty (`unchanged`) krok nemá.
+ * i za přeřazení na jinou zakázku nebo do režie (#1462). Úprava na tytéž hodnoty (`unchanged`) krok nemá.
  */
 final class ClarifyCostStep extends CostStep
 {

@@ -111,6 +111,8 @@ const TOOL_ARGUMENTS = [
     'get_total' => ['filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.to', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
+    // Jen režim řemeslníka (#1467): kolik zbývá na práci u zakázky tahu.
+    'job_work_balance' => ['job_id'],
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],
@@ -138,8 +140,8 @@ const TOOL_ARGUMENTS = [
     'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
-    // Jen režim řemeslníka (#1557): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_bank_account' => ['account_number', 'make_default'],
+    // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_bank_account' => ['account_number', 'make_default', 'operation'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
     // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.

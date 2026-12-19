@@ -3,6 +3,7 @@
 namespace App\Domain\HandoverProtocols\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -11,7 +12,7 @@ use App\Domain\Events\Schema\Field;
  * `handover_protocol_renders`, který se už nemění. Log nese jen vazby (zakázka, soubor, záznam renderu), obsah
  * protokolu ani PDF ne (ADR 0040).
  */
-final class HandoverProtocolPdfRendered implements EventType, LinksAggregates
+final class HandoverProtocolPdfRendered implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToHandoverProtocol;
 

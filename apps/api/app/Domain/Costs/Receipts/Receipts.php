@@ -232,11 +232,9 @@ final readonly class Receipts
     }
 
     /**
-     * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše: nejasnou doplní `clarify_cost`,
-     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila; když řemeslník řekl
-     * tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
-     *
-     * TODO(#1462): přeřazení jistě přečtené zakázky na jinou.
+     * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše, zaslání staré fotky zůstává čtením:
+     * nejasnou zakázku doplní a jistou přeřadí `clarify_cost` (#1462). `job_kept` řekne Báře, že se zakázka nezměnila;
+     * když řemeslník řekl tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
      *
      * @return ReceiptOutcome
      */

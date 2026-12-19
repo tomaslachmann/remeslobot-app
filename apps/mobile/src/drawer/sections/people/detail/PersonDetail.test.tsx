@@ -79,6 +79,7 @@ const floor: Job = {
   visits_count: 1,
   visits: [{ address: 'visits/1', starts_at: '2026-10-29T14:00:00+01:00', ends_at: '2026-10-29T15:00:00+01:00' }],
   room_id: 'r-5',
+  work_balance: null,
 };
 
 const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });

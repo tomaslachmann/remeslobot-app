@@ -3,6 +3,7 @@
 namespace App\Domain\CustomerPortal\Openings\Quotes;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Quotes\Events\BelongsToQuote;
 
@@ -16,7 +17,7 @@ use App\Domain\Quotes\Events\BelongsToQuote;
  * téže nabídky. Verze odeslaná po otevření novou událost nezaloží (předmětem je nabídka, jádro je společné s dokladem),
  * takže rozdíl čísel říká „viděl starší verzi, novou ne“.
  */
-final class QuoteOpened implements EventType, LinksAggregates
+final class QuoteOpened implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToQuote;
 

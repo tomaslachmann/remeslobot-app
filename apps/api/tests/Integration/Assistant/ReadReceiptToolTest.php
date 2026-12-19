@@ -131,8 +131,8 @@ it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se n
         ->and($sentences)->toBe($kept === null ? [] : [$kept]);
 })->with([
     'nejasná zakázka: pošle ji přes clarify_cost' => [['job' => 'unclear'], false, ReceiptOutcomeText::JOB_KEPT_UNCLEAR],
-    'jistá zakázka: přeřadit zatím nejde' => [['job' => 'job'], false, ReceiptOutcomeText::JOB_KEPT],
-    'režie: přeřadit zatím nejde' => [['job' => 'overhead'], false, ReceiptOutcomeText::JOB_KEPT],
+    'jistá zakázka: přeřadí ji clarify_cost' => [['job' => 'job'], false, ReceiptOutcomeText::JOB_KEPT],
+    'režie: přeřadí ji clarify_cost' => [['job' => 'overhead'], false, ReceiptOutcomeText::JOB_KEPT],
     'stejná zakázka: nic se nemění a výsledek o tom nemluví' => [['job' => 'job'], true, null],
 ]);
 

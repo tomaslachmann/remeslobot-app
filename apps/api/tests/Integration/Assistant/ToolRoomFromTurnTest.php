@@ -116,6 +116,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],
+    // Jen režim řemeslníka (#1633): zařízení řemeslníka, se kterým Bára mluví, argument žádný.
+    'list_devices' => [],
     // Jen režim zákazníka (#1919): doklady bez zakázky zákazníka místnosti, argument žádný.
     'list_documents_without_job' => [],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
@@ -142,6 +144,8 @@ const TOOL_ARGUMENTS = [
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default', 'operation'],
+    // Jen režim řemeslníka (#1633): zařízení řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_device_sign_out' => ['device_id'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
     // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.

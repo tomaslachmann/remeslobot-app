@@ -74,6 +74,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
+ * Svá zařízení přečte `list_devices` a jiné zařízení navrhne odhlásit kartou s podpisem `propose_device_sign_out` (#1633), jen v režimu řemeslník.
  * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551) jen při myšlení Hlídače (#1224); řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2).
  * Položku ceníku opraví (nepotvrzenou hned, potvrzenou kartou s podpisem, i samotnou cenu) `edit_price_list_item` a vyřadí kartou s podpisem `retire_price_list_item` (#525), jen v režimu řemeslník.
@@ -165,6 +166,7 @@ const MODE_TOOLS = [
         'job_work_balance',
         'list_bank_accounts',
         'list_calendar_entries',
+        'list_devices',
         'list_records',
         'list_visits',
         'name_person',
@@ -177,6 +179,7 @@ const MODE_TOOLS = [
         'propose_billing_details',
         'propose_company_details',
         'propose_credit_note',
+        'propose_device_sign_out',
         'propose_invoice',
         'propose_person_merge',
         'propose_rule',

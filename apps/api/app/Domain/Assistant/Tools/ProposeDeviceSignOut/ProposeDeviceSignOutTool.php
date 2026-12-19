@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ProposeDeviceSignOut;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\Devices\DevicesTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Users\Devices\OwnDevices;
+use App\Support\Tenancy\UserContext;
+
+/**
+ * Návrh odhlášení zařízení `propose_device_sign_out(device_id)` (#1633, story #82 UC-5, „ztratil jsem starý iPhone“):
+ * Bára vybere zařízení ze seznamu {@see DevicesTool} a navrhne ho odhlásit kartou s podpisem ({@see SignOutDeviceCommand},
+ * stejná akce jako odhlášení z Účtu). Které zařízení řemeslník myslí, pozná model z jeho slov; kód jen ověří, že zařízení
+ * je jeho a přihlášené. Odhlášené (nebo cizí) zařízení i jediné zařízení řemeslníka (to, ze kterého píše) kartu nedají,
+ * Bára dostane větu proč. Odhlásí se až po souhlasu s podpisem; zařízení, které souhlas podepíše, odhlásit nejde. Jen
+ * v režimu řemeslník. Karta stejného zařízení nevznikne dvakrát, karty různých zařízení čekají vedle sebe.
+ */
+final readonly class ProposeDeviceSignOutTool implements TurnTool
+{
+    public const string NAME = 'propose_device_sign_out';
+
+    /** Výsledek bez karty: zařízení uživatel nemá. TODO(#746): změna textu pro model bez evalu. */
+    public const string ALREADY_SIGNED_OUT = 'Takové zařízení mezi přihlášenými zařízeními řemeslníka není: už je odhlášené.';
+
+    /** Výsledek bez karty: zařízení je jediné, tedy to, ze kterého řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
+    public const string ONLY_DEVICE = 'Je to jediné přihlášené zařízení řemeslníka, tedy to, ze kterého teď píše.';
+
+    private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+
+    private const string FAILED = 'Návrh nešel založit';
+
+    /** Karta téhož zařízení nevznikne podruhé; různá zařízení se nenahrazují. */
+    private const array REPLACING = ['device_id'];
+
+    /** TODO(#746): změna textu pro model bez evalu; TODO(#1638): případ v eval sadě. */
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi odhlásit jeho jiné přihlášené zařízení, třeba ztracený nebo prodaný telefon: přestane na něm platit přihlášení i podpis. '
+        .'device_id vezmi z list_devices. Když jeho slovům odpovídá víc zařízení nebo žádné, zeptej se ho, které myslí (platforma, kdy ho naposledy použil), a nehádej. '
+        .'Zařízení, ze kterého teď píše, tím neodhlásíš, to se odhlašuje v Účtu. Když výsledek řekne, že zařízení už odhlášené je, řekni mu to a nic nenavrhuj. '
+        .'Odhlásí se až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED;
+
+    public function __construct(private CommandCards $cards, private SignOutDeviceCommand $command) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode([
+            'type' => 'object',
+            'properties' => [
+                'device_id' => ['type' => 'string', 'description' => 'id zařízení z list_devices.'],
+            ],
+            'required' => ['device_id'],
+        ], StrictSchema::JSON_FLAGS));
+    }
+
+    public function riskType(): string
+    {
+        return RaiseProposal::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
+            // Subjekt karty je rozhovor řemeslníka a jeho ID je uživatel, kterému rozhovor patří.
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            $device = SignOutDeviceCommand::device($subject->id, is_string($call->input['device_id'] ?? null) ? $call->input['device_id'] : '');
+            if ($device === null) {
+                return new ToolOutcome(self::ALREADY_SIGNED_OUT);
+            }
+            if (count(UserContext::run($subject->id, fn (): array => OwnDevices::all(null))) === 1) {
+                return new ToolOutcome(self::ONLY_DEVICE);
+            }
+            $input = SignOutDeviceCommand::input($device);
+            try {
+                $this->command->validate($input, $subject);
+            } catch (Rejection $rejection) {
+                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+            }
+
+            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SignOutDeviceCommand::NAME, $input));
+        }, self::FAILED, self::REPLACING, cardInResult: true);
+    }
+}

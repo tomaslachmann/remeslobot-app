@@ -150,7 +150,7 @@ it('podepsaná zpráva odpovídá vektoru pro telefon', function () {
     $file = json_decode(Contracts::read('signatures/device-sign-out.json'), true, flags: JSON_THROW_ON_ERROR);
 
     foreach ($file['vectors'] as $vector) {
-        expect((new SignOutOtherDevice(strtoupper($vector['device_id']), $vector['signed_in_at'], null))->signedMessage(Actor::user($vector['user_id'])))
+        expect(SignOutOtherDevice::direct(strtoupper($vector['device_id']), $vector['signed_in_at'], null)->signedMessage(Actor::user($vector['user_id'])))
             ->toBe($vector['signed_message']);
     }
 });

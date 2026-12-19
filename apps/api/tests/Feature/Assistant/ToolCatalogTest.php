@@ -116,6 +116,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Kontaktní osobu zakázky přidá z věty řemeslníka `update_job_contact` (#1567), jen v režimu řemeslník; zákazník ji jen předá.
  * Zápisník (seznamy věcí řemeslníka, třeba nákup) zapisuje a odškrtává z věty řemeslníka `notebook` (#299), jen v režimu řemeslník; zákazník ho nemá.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
+ * Kolik u zakázky zbývá na práci spočítá `job_work_balance` (#1467), jen v režimu řemeslník; finance zakázky zákazník nevidí.
  * Součet, rozdíl a násobek částek spočítá `calculate` (#1890), jen v režimu řemeslník; zákazník nástroj nemá.
  * Počítání s daty `calculate_date` (#1896: den k datu, posun, rozdíl, pracovní dny) mají řemeslník i zákazník; kalendář firmy nečte, tak ho nemá ani Hlídač ani telefon.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
@@ -161,6 +162,7 @@ const MODE_TOOLS = [
         'get_record',
         'get_total',
         'get_week_schedule',
+        'job_work_balance',
         'list_bank_accounts',
         'list_calendar_entries',
         'list_records',

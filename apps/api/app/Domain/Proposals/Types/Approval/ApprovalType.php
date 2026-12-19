@@ -30,6 +30,7 @@ use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
+use App\Domain\Proposals\Types\WordedFromData;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
@@ -44,7 +45,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
@@ -77,6 +78,17 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         } catch (Rejection) {
             return $payload; // obsah bez příkazu odmítne až validate
         }
+    }
+
+    /** Znění z dat má karta příkazu, který text skládá sám, s fakty, ze kterých ho složil ({@see ComposedText::factsOf()}). */
+    public function factsFromData(Proposal $proposal): ?array
+    {
+        return ComposedText::factsOf($proposal->payload, $this->commands);
+    }
+
+    public function isWordedFromData(Proposal $proposal): bool
+    {
+        return ComposedText::composedFromData($proposal->payload, $this->commands);
     }
 
     public function payloadSchema(string $object): string

@@ -42,7 +42,7 @@ final readonly class EntryDigest
         $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals)
             + ($citable ? $this->saidOnCard($entries, $proposals) : []);
         [$carriers, $answered] = $this->outcomePlaces($entries, $answers);
-        $outcomes = $this->outcomes->of($proposals, $answered);
+        $outcomes = self::replacedOnce($this->outcomes->of($proposals, $answered), $carriers);
         $facts = $this->facts($entries);
 
         return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman, $carriers): array {
@@ -67,6 +67,29 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Znění nahrazené karty v historii jen jednou (#1717, review #2125 L2): když historie ukazuje výsledek předchůdce i se
+     * zněním, nese ho tam a nástupce u `replaces` nechá jen `card_id`, který na ten záznam (`proposal_id`) odkazuje. Ve
+     * vstupu tahu a v kontrole odpovědi `replaces.text` zůstává.
+     *
+     * @param  array<string, array<string, mixed>>  $outcomes  podle ID karty
+     * @param  array<string, string>  $carriers  záznam, který výsledek karty nese, podle ID karty
+     * @return array<string, array<string, mixed>>
+     */
+    private static function replacedOnce(array $outcomes, array $carriers): array
+    {
+        foreach ($outcomes as $card => $outcome) {
+            $replaces = $outcome['replaces'] ?? null;
+            $prior = is_array($replaces) ? $replaces['card_id'] ?? null : null;
+            if (is_array($replaces) && is_string($prior) && isset($carriers[$prior], $outcomes[$prior]['text'])) {
+                unset($replaces['text']);
+                $outcomes[$card]['replaces'] = $replaces;
+            }
+        }
+
+        return $outcomes;
     }
 
     /**

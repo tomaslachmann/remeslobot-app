@@ -16,6 +16,7 @@ use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
@@ -85,6 +86,16 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
         ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
+});
+
+it('fakta karty (#1717 B1\'): položka s cenou za jednotku i celkem, součty a k úhradě ve tvaru k vyslovení, ze snímku na kartě', function () {
+    $proposal = Proposals::load($this->company, ($this->card)());
+
+    $facts = CompanyContext::run($this->company->id, fn () => app(ProposalWording::class)->facts($proposal));
+
+    expect($facts['lines'] ?? null)->toBe([['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => '1 400 Kč', 'total' => '2 800 Kč']])
+        ->and($facts['payable'] ?? null)->toBe('2 800 Kč')
+        ->and($facts['total'] ?? null)->toBe('2 800 Kč');
 });
 
 it('koncept faktury na člověka bez zakázky: výchozí kanál jako u zakázky, karta fakturu vystaví i pošle (#1907)', function () {

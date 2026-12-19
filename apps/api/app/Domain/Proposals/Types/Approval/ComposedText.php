@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -28,9 +29,63 @@ final readonly class ComposedText
             return $payload;
         }
         $handler = $commands->find($call->name);
-        $text = $handler instanceof ComposesText ? $handler->text($call->input) : null;
+        $text = self::composes($handler) ? $handler->text($call->input) : null;
 
         return $text === null ? $payload : ['text' => $text, ...$payload];
+    }
+
+    /**
+     * Skládá příkaz text karty ze vstupu? Jediné místo tohoto pravidla.
+     *
+     * @phpstan-assert-if-true ComposesText $command
+     */
+    public static function composes(?DeferredCommand $command): bool
+    {
+        return $command instanceof ComposesText;
+    }
+
+    /**
+     * Fakta, ze kterých příkaz karty s obsahem `$payload` text složil ({@see ComposesFacts}, #1717 B1'): `null`, když text
+     * nesložil příkaz z dat (píše ho Bára, nebo obsah nemá čitelný příkaz); prázdné, když příkaz text skládá, ale fakta
+     * nevydá. Jediné místo, kde znění karty platí jako složené z dat.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    public static function factsOf(array $payload, DeferredCommands $commands): ?array
+    {
+        $call = self::callOf($payload);
+        $command = $call === null ? null : $commands->find($call->name);
+        if ($call === null || ! self::composes($command)) {
+            return null;
+        }
+
+        return $command instanceof ComposesFacts ? $command->composedFacts($call->input) : [];
+    }
+
+    /**
+     * Složil znění karty s obsahem `$payload` příkaz z dat? Levná otázka bez faktů ({@see self::factsOf()} u nabídky
+     * sahá do databáze), pravidlo je {@see self::composes()}.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function composedFromData(array $payload, DeferredCommands $commands): bool
+    {
+        $call = self::callOf($payload);
+
+        return $call !== null && self::composes($commands->find($call->name));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function callOf(array $payload): ?CommandCall
+    {
+        try {
+            return ApprovalCall::of($payload);
+        } catch (Rejection) {
+            return null;
+        }
     }
 
     /**
@@ -52,6 +107,6 @@ final readonly class ComposedText
      */
     public static function differs(?string $text, DeferredCommand $command, array $input): bool
     {
-        return $command instanceof ComposesText && $text !== null && $text !== $command->text($input);
+        return self::composes($command) && $text !== null && $text !== $command->text($input);
     }
 }

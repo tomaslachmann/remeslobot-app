@@ -78,7 +78,9 @@ final readonly class ReceiptLines
         if ($reading->lines === []) {
             return ['status' => self::NO_LINES, 'cost_id' => $costId];
         }
-        $result = $this->actions->run($actor, new RecordReceiptLines($costId, $fileId, $reading->lines), "receipt_lines:{$costId}:{$fileId}");
+        // Bez idempotenčního klíče: vstup je odpověď modelu a ta se při dalším čtení liší. Jednou uložit drží zámek fotky
+        // a kontrola uložených položek v akci, takže souběžné čtení vrátí ty první.
+        $result = $this->actions->run($actor, new RecordReceiptLines($costId, $fileId, $reading->lines));
         if (! $result->ok()) {
             // Mezitím se náklad zrušil nebo se od něj fotka odpojila: platí aktuální stav fotky.
             return $result->rejectionCode('') === 'cost_cancelled' ? ['status' => Receipts::COST_CANCELLED, 'cost_id' => $costId] : ['status' => self::NOT_RECORDED];

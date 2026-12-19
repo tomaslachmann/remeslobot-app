@@ -119,16 +119,16 @@ final readonly class ReadReceiptTool implements TurnTool
         }
         // Nepovinný údaj posílá model i jako text „null“ nebo prázdný: to je vynechaný údaj, ne chybné ID.
         $given = fn (string $key): mixed => in_array($call->input[$key] ?? null, ['', 'null'], true) ? null : ($call->input[$key] ?? null);
+        $mode = $given('mode');
+        if ($mode === ReceiptLines::MODE) {
+            return $this->lines($run, strtolower($fileId));
+        }
         // Zakázku, kterou řemeslník řekl, ověří kód jako u `record_payment`; model ji jen předá.
         $jobId = $given('job_id') === null ? null : JobPerson::knownJobId($call, $run->turn);
         if ($given('job_id') !== null && $jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
         $costId = $given('cost_id');
-        $mode = $given('mode');
-        if ($mode === ReceiptLines::MODE) {
-            return $this->lines($run, strtolower($fileId));
-        }
         if ($costId !== null && (! is_string($costId) || ! Str::isUuid($costId))) {
             return ToolOutcome::error(self::NO_TARGET);
         }

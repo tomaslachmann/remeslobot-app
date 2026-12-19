@@ -8,6 +8,8 @@ use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -61,6 +63,21 @@ it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, 
         ->and(ReplyTurns::results($again))->toBe([[$expected, false]])
         ->and(array_column($again->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE)
         ->and($this->turns->costs())->toBe($before);
+});
+
+it('položky nepotřebují zakázku: s neznámým job_id je Bára stejně dostane', function () {
+    $file = $this->turns->png('bez-zakazky');
+    $this->turns->read($file, $this->turns->receipt());
+    $invented = (string) Str::uuid7();
+    BlindFake::knows($invented, 'vymyšlená zakázka je záměr testu');
+
+    $model = $this->turns->turn('Co je na té účtence za položky?', [
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'mode' => ReceiptLines::MODE, 'job_id' => $invented], id: 'call_lines'),
+        linesToolReply([['name' => 'Lepidlo', 'quantity' => 1, 'unit' => 'package', 'unit_price' => 100, 'total' => 100]]),
+    ]);
+
+    expect(ReplyTurns::results($model)[0][0] ?? '')->toStartWith(sprintf(ReceiptLinesText::LINES, $this->turns->costIds()[0], ''))
+        ->and(($this->lineIds)())->toHaveCount(1);
 });
 
 it('fotka bez nákladu: položky nečte a Bára ví, že ji má nejdřív zapsat', function () {

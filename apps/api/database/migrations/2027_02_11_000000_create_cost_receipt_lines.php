@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Schema;
  * položky, na který se odkáže řádek konceptu (#1464). Co model nepřečetl, je prázdné a v `unclear_fields`.
  *
  * Zapisuje se jen akcí {@see RecordReceiptLines} v `Actions::run` (RLS); náklad i fotka jsou složené cizí klíče na tutéž firmu.
+ *
+ * Fotku s položkami nejde smazat (`restrict`) ani po odpojení od nákladu: položky na ni ukazují dál.
+ * TODO(#73): výmaz fotky s položkami má skončit doménovým odmítnutím jako u `costs.file_id`, ne chybou cizího klíče.
  */
 return new class extends Migration
 {

@@ -14,6 +14,7 @@ use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\DetachCostReceipt;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Actions\RecordReceiptLines;
+use App\Domain\Costs\Actions\RestoreCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Lines\ReceiptLinesReading;
@@ -187,6 +188,39 @@ it('akce položky téže fotky uloží jednou a u zrušeného nákladu je odmít
         ->and(CompanyActions::run($company, new CancelCost($cost), actor: $owner)->ok())->toBeTrue()
         ->and(CompanyActions::run($company, new RecordReceiptLines($cost, $photo, [[...$lines[0], 'position' => 2]]), actor: $owner)->data)->toMatchArray(['code' => 'cost_cancelled'])
         ->and(CompanyActions::run($company, new RecordReceiptLines($cost, $photo, []), actor: $owner)->data)->toMatchArray(['code' => 'invalid_receipt_lines']);
+});
+
+it('náklad zrušený během čtení: po obnovení nové čtení s jinou odpovědí modelu položky uloží', function () {
+    [$company, $owner] = linesOwner();
+    [$cost, $photo] = linesReceipt($company, $owner);
+    $fake = FakeModel::swap([function () use ($company, $owner, $cost) {
+        CompanyActions::run($company, new CancelCost($cost), actor: $owner);
+
+        return linesReply();
+    }, linesReply([['name' => 'Silikon', 'quantity' => 3, 'unit' => 'piece', 'unit_price' => 150, 'total' => 450]])]);
+
+    expect(app(ReceiptLines::class)->read($owner, $photo))->toBe(['status' => Receipts::COST_CANCELLED, 'cost_id' => $cost])
+        ->and(CompanyActions::run($company, new RestoreCost($cost), actor: $owner)->ok())->toBeTrue()
+        ->and(app(ReceiptLines::class)->read($owner, $photo))->toMatchArray(['status' => ReceiptLines::LINES, 'cost_id' => $cost])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('cost_receipt_lines')->pluck('name')->all()))->toBe(['Silikon'])
+        ->and($fake->prompts())->toHaveCount(2);
+});
+
+it('dvě souběžná čtení téže fotky uloží položky jednou a obě vrátí ty první', function () {
+    [$company, $owner] = linesOwner();
+    [, $photo] = linesReceipt($company, $owner);
+    $parallel = null;
+    FakeModel::swap([function () use ($owner, $photo, &$parallel) {
+        $parallel = app(ReceiptLines::class)->read($owner, $photo);
+
+        return linesReply();
+    }, linesReply([['name' => 'Silikon', 'quantity' => 3, 'unit' => 'piece', 'unit_price' => 150, 'total' => 450]])]);
+
+    $outcome = app(ReceiptLines::class)->read($owner, $photo);
+
+    expect(CompanyContext::run($company->id, fn () => DB::table('cost_receipt_lines')->pluck('name')->all()))->toBe(['Silikon'])
+        ->and($outcome['lines'] ?? null)->toBe($parallel['lines'] ?? [])
+        ->and($outcome['status'])->toBe(ReceiptLines::LINES);
 });
 
 it('bez nákladu, u zrušeného nákladu a pro člena se nic nečte ani neuloží', function (Closure $prepare, string $status) {

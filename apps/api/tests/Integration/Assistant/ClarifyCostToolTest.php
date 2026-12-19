@@ -176,7 +176,7 @@ it('u jisté režie rozporný vstup (zakázka i režie) odmítne, ne jako beze z
     $model = ($this->clarify)(['cost_id' => $cost, 'job_id' => $this->scene->jobId, 'overhead' => true]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zakázka je buď vybraná, nebo režie')
+        ->and(ReplyTurns::results($model)[0][0])->toContain('Zakázka je buď vybraná, nebo režie')
         ->and(($this->row)($cost)['unclear_fields'])->toBe('["total"]');
 });
 

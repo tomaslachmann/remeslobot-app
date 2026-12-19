@@ -8,6 +8,9 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Drawer\Records\AppOnly;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordRow;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use WeakMap;
@@ -84,6 +87,24 @@ final class InvoiceBilling
         $buyer = $document->buyer_snapshot['name'] ?? null;
 
         return new InvoiceFacts($payment->documentNumber, is_string($buyer) ? $buyer : null, $payment->payable, $balance['outstanding'], $payment->currency, $balance['state']);
+    }
+
+    /**
+     * „Faktura 2026000001“, pod ní odběratel, částka, zbytek a splatnost; aplikace dostane větu a splatnost zvlášť
+     * (#2066). Jediná definice řádku faktury pro druh `invoices` i pohled „Vše“.
+     */
+    public function row(Document $document): RecordRow
+    {
+        $facts = $this->facts($document);
+
+        return new RecordRow(
+            new RecordAddress(InvoicesRecordKind::NAME, $document->id),
+            'Faktura '.$facts->number,
+            $facts->summary($document->due_date),
+            $document->issued_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
+            $facts->state->value,
+            document: AppOnly::each($facts->forApp($document->due_date)),
+        );
     }
 
     /** @return array{state: BillingState, outstanding: int} */

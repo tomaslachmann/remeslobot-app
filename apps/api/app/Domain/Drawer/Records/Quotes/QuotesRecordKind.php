@@ -114,12 +114,12 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
         $records->whereIn('job_id', $text->apply(Job::query(), ['title'], ['customer' => PersonSearch::COLUMNS])->select('id'));
         $found = $this->filtered($records, $query)->orderByDesc('created_at')->orderByDesc('id');
 
-        return $query->top($found, fn (Quote $quote) => $this->row($quote));
+        return $query->top($found, fn (Quote $quote) => $this->factsOf($quote)->row());
     }
 
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
-        return $query->page($this->filtered($records, $query), fn (Quote $quote) => $this->row($quote));
+        return $query->page($this->filtered($records, $query), fn (Quote $quote) => $this->factsOf($quote)->row());
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
@@ -167,7 +167,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
 
     public function rowOf(Model $record): RecordRow
     {
-        return $this->row($record);
+        return $this->factsOf($record)->row();
     }
 
     public function measures(): array
@@ -201,20 +201,6 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
         }
 
         return $records;
-    }
-
-    /** „Nabídka: Pokládka vinylu“, pod ní zákazník, částka a platnost („Jan Novák, 8 470 Kč s DPH, platí do 2026-12-05“). */
-    private function row(Quote $quote): RecordRow
-    {
-        $facts = $this->factsOf($quote);
-
-        return new RecordRow(
-            new RecordAddress(self::NAME, $quote->id),
-            'Nabídka: '.$facts->jobTitle,
-            $facts->summary(),
-            $quote->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
-            $quote->state,
-        );
     }
 
     private function factsOf(Quote $quote): QuoteFacts

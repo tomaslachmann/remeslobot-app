@@ -2276,6 +2276,17 @@ export interface components {
                 end_ms: number;
             }[];
         };
+        /**
+         * DocumentDateKind
+         * @description Co říká datum řádku faktury a nabídky pro aplikaci (#2066): jediný slovník pro řádky druhů `invoices` a `quotes`, pro pohled „Vše“ i pro kontrakt. Slovo k dni (splatnost, platí do, platnost skončila) skládá aplikace.
+         *     | |
+         *     |---|
+         *     | `due` <br/> Splatnost faktury. |
+         *     | `valid_until` <br/> Platnost nabídky, která ještě platí. |
+         *     | `lapsed` <br/> Platnost nabídky už skončila. |
+         * @enum {string}
+         */
+        DocumentDateKind: "due" | "valid_until" | "lapsed";
         /** DocumentStoryResource */
         DocumentStoryResource: {
             /** @description Kroky příběhu od nejstaršího: kód kroku, čas v pásmu firmy (ISO 8601), kanál u odeslání a dobropis u kroku dobropisu. */
@@ -2692,6 +2703,20 @@ export interface components {
                 receipt: boolean;
                 unclear: string[];
                 job: string | null;
+            };
+            /**
+             * @description Jen u faktury a nabídky, ostatní druhy pole nemají. `summary` je věta pod názvem (odběratel nebo zákazník,
+             *     částka, u faktury zbývá) bez data a `date` datum zvlášť, `null`, když doklad žádné nemá: `kind` říká, co
+             *     den znamená (`due` splatnost faktury, `valid_until` platnost nabídky, `lapsed` platnost už skončila), `day`
+             *     je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
+             *     (s ISO datem) je pro Báru.
+             */
+            document?: {
+                summary: string;
+                date: {
+                    kind: components["schemas"]["DocumentDateKind"];
+                    day: string;
+                } | null;
             };
         };
         /** DrawerResource */

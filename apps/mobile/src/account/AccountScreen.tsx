@@ -46,8 +46,9 @@ type ViewProps = {
 
 /**
  * Podoba obrazovky Účet nad daty odkudkoli (obrazovka, Storybook): hlavička se zpět do šuplíku,
- * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíl Firma, dokumenty a odhlášení. Dokumenty
- * a odhlášení jsou vidět i bez přehledu: odhlásit se jde i bez spojení se serverem přehledu.
+ * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíl Firma, dokumenty a odhlášení. Firma,
+ * dokumenty a odhlášení jsou vidět i bez přehledu: Firma si čte sama a odhlásit se jde i bez spojení
+ * se serverem přehledu.
  *
  * TODO(#1632): oddíl Zařízení pod přehledem.
  * TODO(#1636): oddíl Přístupy s vypínači pod přehledem (návrh 22a).

@@ -10,6 +10,7 @@ import { useCountdown } from '@/ui/useCountdown';
 import type { StepForm } from '../kinds/stepKinds';
 import { stepState } from '../state/stepStates';
 import { stepSubject, type StepSubject } from '../subject/stepSubjects';
+import { useUndoDrawerStep } from '../undo/useUndoDrawerStep';
 import { useUndoStep } from '../undo/useUndoStep';
 import type { DrawerStep } from '../useSteps';
 
@@ -29,14 +30,16 @@ type Props = {
 };
 
 /**
- * Jeden krok deníku firmy `companyId` s vrácením. „Vrátit“ je jen u zprávy, která ještě nedošla
+ * Jeden krok deníku firmy `companyId` s vrácením. „Vrátit“ je u zprávy, která ještě nedošla
  * k zákazníkovi: server pošle `undo_until` a tlačítko zmizí, jakmile uplyne (hodiny telefonu se
- * můžou lišit, konečné slovo má server), a deník se jednou načte znovu, ať řádek neříká „čeká na odeslání“. Když vrácení neprojde, řekne to věta přímo pod krokem;
- * zůstane, i když se seznam mezitím obnoví.
+ * můžou lišit, konečné slovo má server), a deník se jednou načte znovu, ať řádek neříká „čeká na odeslání“.
+ * Jiný krok vrátit jde, když to server řekne (`undoable`, kroky nákladu #1549), a vrací se svou cestou. Když vrácení
+ * neprojde, řekne to věta přímo pod krokem; zůstane, i když se seznam mezitím obnoví.
  */
 export function StepEntry({ companyId, step, onOpen }: Props) {
   const { message } = step;
   const undo = useUndoStep(companyId);
+  const stepUndo = useUndoDrawerStep(companyId);
   const reader = useReaderGender();
   const deadline = Date.parse(message?.undo_until ?? '');
   const { remaining } = useCountdown(Number.isNaN(deadline) ? 0 : (deadline - Date.now()) / 1000);
@@ -52,8 +55,10 @@ export function StepEntry({ companyId, step, onOpen }: Props) {
     }
   }, [remaining, stillQueued, undo]);
   const undoable = stillQueued && (remaining > 0 || undo.running);
+  // Krok s `undoable` se vrací svou cestou; věta o odmítnutí zůstane, i když po obnovení deníku `undoable` zmizí.
+  const onUndo = step.undoable || stepUndo.running ? () => stepUndo.run(step) : undoable ? () => undo.run(message) : null;
 
-  return <StepEntryView step={step} reader={reader} onOpen={() => onOpen(step)} failure={undo.failure} {...(undoable ? { onUndo: () => undo.run(message) } : {})} />;
+  return <StepEntryView step={step} reader={reader} onOpen={() => onOpen(step)} failure={stepUndo.failure ?? undo.failure} {...(onUndo === null ? {} : { onUndo })} />;
 }
 
 type ViewProps = {

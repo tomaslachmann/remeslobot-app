@@ -111,6 +111,8 @@ const TOOL_ARGUMENTS = [
     'get_total' => ['filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.due_from', 'filters.due_to', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.to', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
+    // Jen režim řemeslníka (#1467): kolik zbývá na práci u zakázky tahu.
+    'job_work_balance' => ['job_id'],
     // Jen režim řemeslníka (#1557): účty firmy tahu, argument žádný.
     'list_bank_accounts' => [],
     'list_calendar_entries' => ['from', 'to'],

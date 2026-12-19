@@ -14,6 +14,7 @@ use App\Support\Time\Timezone;
  * který nástroj označil `jen vstup` ({@see ToolRecord::REPLAY_INPUT_ONLY}), se nepřehrává záměrně a má jinou značku
  * ({@see MARKER_INPUT_ONLY}, #1714): „zavolej znovu“ by u karty radilo zopakovat zápis. Značku určuje záznam, ne jméno
  * nástroje. Značek je nejvýš {@see MARKERS}, starší zmizí. Strop platí na celý blok včetně hlavičky a značek. Text výsledku se nečte.
+ * Výsledek, jehož záznam se od té doby změnil, nese před sebou {@see STALE} (i u značky).
  */
 final class ToolMemoryBlock
 {
@@ -32,6 +33,14 @@ final class ToolMemoryBlock
 
     public const string ERROR = '(chyba) ';
 
+    /**
+     * Záznam, kterého se výsledek týká, se od té doby změnil jinou cestou ({@see SnapshotVersions}, #1717): výsledek se
+     * přehraje celý jako dřívější stav (jako znění nahrazené karty, `replaced_by`), ne jako to, co platí teď.
+     *
+     * TODO(#746): nový text pro model bez evalu.
+     */
+    public const string STALE = '(dřívější stav: záznam se od té doby změnil, co platí teď, zjisti čtením) ';
+
     /** Nejvíc značek v bloku. */
     public const int MARKERS = 10;
 
@@ -49,17 +58,18 @@ final class ToolMemoryBlock
 
     /**
      * @param  list<ToolRecord>  $records  od nejstaršího
+     * @param  array<string, true>  $changed  id záznamů, jejichž záznam se od té doby změnil ({@see SnapshotVersions::changed()}): dostanou {@see STALE}
      * @return string|null blok, nebo `null`, když se nevejde nic
      */
-    public static function of(array $records, ToolMemoryPolicy $policy, Timezone $timezone): ?string
+    public static function of(array $records, ToolMemoryPolicy $policy, Timezone $timezone, array $changed = []): ?string
     {
         $budget = $policy->totalChars - mb_strlen(self::HEADER);
         $markers = 0;
         $lines = [];
 
         foreach (array_reverse($records) as $record) {
-            $head = self::head($record, $timezone);
-            $full = $head."\n→ ".str_replace("\n", "\n".self::INDENT, ($record->is_error ? self::ERROR : '').$record->result);
+            $head = self::head($record, $timezone)."\n→ ".(isset($changed[$record->id]) ? self::STALE : '');
+            $full = $head.str_replace("\n", "\n".self::INDENT, ($record->is_error ? self::ERROR : '').$record->result);
             $replays = $record->replay === ToolRecord::REPLAY_FULL && mb_strlen($record->result) <= $policy->resultChars;
 
             if ($replays && mb_strlen($full) + 1 <= $budget) {
@@ -67,7 +77,7 @@ final class ToolMemoryBlock
 
                 continue;
             }
-            $marker = $head."\n→ ".($record->replay === ToolRecord::REPLAY_INPUT_ONLY ? self::MARKER_INPUT_ONLY.($record->result === '' ? '' : ' '.$record->result) : self::MARKER);
+            $marker = $head.($record->replay === ToolRecord::REPLAY_INPUT_ONLY ? self::MARKER_INPUT_ONLY.($record->result === '' ? '' : ' '.$record->result) : self::MARKER);
             if ($markers < self::MARKERS && mb_strlen($marker) + 1 <= $budget) {
                 [$lines[], $budget, $markers] = [$marker, $budget - mb_strlen($marker) - 1, $markers + 1];
             }

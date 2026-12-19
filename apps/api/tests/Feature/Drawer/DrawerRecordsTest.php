@@ -210,6 +210,7 @@ it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte,
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-11-04T08:00:00+01:00', 'ends_at' => '2026-11-04T09:00:00+01:00']],
             'room_id' => $room,
+            'work_balance' => ['basis' => 'with_vat', 'currency' => 'CZK', 'invoiced_hellers' => 0, 'costs_hellers' => 0, 'remaining_hellers' => 0, 'nothing_invoiced' => true, 'complete' => true, 'gaps' => [], 'other_currencies' => []],
         ]);
     ApiContract::matches($silent, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
@@ -338,8 +339,8 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny
     $busy = $entry();
 
     // Registrace dá firmě výchozí dohody o samostatnosti v termínech a o částce, splatnosti a položkách faktury (#1791, #1930, #635).
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'money' => 0, 'days' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'money' => 0, 'days' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 

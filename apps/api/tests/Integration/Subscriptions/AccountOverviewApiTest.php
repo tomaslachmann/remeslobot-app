@@ -68,9 +68,9 @@ it('útrata modelu za měsíc přes měkký strop: částka v haléřích a stav
         ->toBe(['spent' => 15_000, 'soft_cap' => 10_000, 'hard_cap' => 30_000, 'state' => 'soft']);
 });
 
-it('stav stropu útraty má jeden převod na klíč a jednu definici šetření', function () {
+it('stav stropu útraty má jeden převod na klíč a jednu definici pozastavených věcí navíc', function () {
     expect(array_map(fn (SpendingCapState $state) => $state->key(), SpendingCapState::cases()))->toBe(['below', 'soft', 'hard'])
-        ->and(array_map(fn (SpendingCapState $state) => $state->saving(), SpendingCapState::cases()))->toBe([false, true, true]);
+        ->and(array_map(fn (SpendingCapState $state) => $state->extrasPaused(), SpendingCapState::cases()))->toBe([false, true, true]);
 });
 
 it('bez kurzu ČNB je útrata neznámá, nic se neodhaduje', function () {

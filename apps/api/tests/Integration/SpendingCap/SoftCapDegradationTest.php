@@ -5,6 +5,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
+use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation;
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
@@ -13,6 +14,8 @@ use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Domain\SpendingCap\Degradations\EveningBriefing\EveningBriefingDegradation;
 use App\Domain\SpendingCap\Degradations\LiveDictation\LiveDictationDegradation;
 use App\Domain\SpendingCap\Degradations\MemoryConsolidation\MemoryConsolidationDegradation;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -64,6 +67,17 @@ it('registr: každá degradace jede jen pod měkkým stropem', function () {
         LiveDictationDegradation::NAME, ChangeSentenceDegradation::NAME, ConversationSummaryDegradation::NAME, MemoryConsolidationDegradation::NAME, EveningBriefingDegradation::NAME,
     ])->and(array_map(fn (Degradation $degradation) => [$degradation->runsAt(SpendingCapState::Below), $degradation->runsAt(SpendingCapState::Soft), $degradation->runsAt(SpendingCapState::Hard)], $degradations->all()))
         ->each->toBe([true, false, false]);
+});
+
+it('neznámá útrata (chybí kurz ČNB): stav je soft a žádná degradace nejede, úsporný režim ale neplatí', function () {
+    $company = Companies::create('Bez kurzu');
+    CompanySpends::spent($company, (string) $company->today(), 50 * CompanySpends::MICRO_USD_PER_CROWN_AT_20);
+
+    $state = CompanyContext::run($company->id, fn () => app(SpendingCap::class)->state($company->id));
+
+    expect($state)->toBe(SpendingCapState::Soft)->and($state->extrasPaused())->toBeTrue()
+        ->and(array_map(fn (Degradation $degradation) => $degradation->runsAt($state), app(Degradations::class)->all()))->each->toBeFalse()
+        ->and(app(ReducedModeInEffect::class)->for($company->id))->toBeFalse();
 });
 
 describe('diktát', function () {

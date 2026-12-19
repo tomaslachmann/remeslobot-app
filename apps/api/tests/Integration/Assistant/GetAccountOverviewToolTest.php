@@ -26,7 +26,7 @@ use Tests\Support\Subscriptions;
  * | Situace | Výsledek |
  * |---|---|
  * | „kolik mi zbývá minut“ | minuty v ceně; minuty se zatím nepočítají (#321), takže `counted: false` a `used` i `left` výslovně `null` (z výsledku nejde vyčíst „zbývá 30“) |
- * | „proč šetříš“ | `saving` (jediná definice šetření), stav stropu, stav firmy a důvod z účtu |
+ * | „proč šetříš“ | `reduced_mode` a `extras_paused`, stav stropu, stav firmy a důvod z účtu |
  * | útrata bez kurzu ČNB | `spent` je `null`, nic se neodhaduje |
  * | platby vypnuté (pilot) | `payments_enabled: false`, řádek platby chybí |
  * | platby zapnuté | cena s DPH k vyslovení a konec zkoušky |
@@ -70,7 +70,7 @@ it('útrata modelu proti stropům a stav jdou ve tvaru k vyslovení, haléře mo
     $body = json_decode($result['text'], true, flags: JSON_THROW_ON_ERROR)['body'];
 
     expect($body['model_spend'])->toBe(['spent' => '150 Kč', 'soft_cap' => '100 Kč', 'hard_cap' => '300 Kč', 'state' => 'soft'])
-        ->and($body['mode'])->toBe('trial')->and($body['mode_reason'])->toBeNull()->and($body['saving'])->toBeTrue()
+        ->and($body['mode'])->toBe('trial')->and($body['mode_reason'])->toBeNull()->and($body['extras_paused'])->toBeTrue()->and($body['reduced_mode'])->toBeFalse()
         ->and($result['text'])->not->toContain('15000')->not->toContain('30000');
 });
 
@@ -79,7 +79,7 @@ it('úsporný režim z tvrdého stropu: stav firmy, důvod i stav stropu z účt
 
     $body = accountBody($this->scene);
 
-    expect($body['mode'])->toBe('reduced')->and($body['mode_reason'])->toBe('hard_cap')->and($body['model_spend']['state'])->toBe('hard')->and($body['saving'])->toBeTrue();
+    expect($body['mode'])->toBe('reduced')->and($body['mode_reason'])->toBe('hard_cap')->and($body['model_spend']['state'])->toBe('hard')->and($body['reduced_mode'])->toBeTrue();
 });
 
 it('bez kurzu ČNB je útrata neznámá a nic se neodhaduje', function () {
@@ -87,20 +87,22 @@ it('bez kurzu ČNB je útrata neznámá a nic se neodhaduje', function () {
 
     $body = accountBody($this->scene);
 
-    // Útrata neznámá: strop je z opatrnosti `soft` a Bára šetří, jak ji řídí kód (`CompanySpendingCap`).
-    expect($body['model_spend']['spent'])->toBeNull()->and($body['model_spend']['state'])->toBe('soft')->and($body['saving'])->toBeTrue();
+    // Útrata neznámá: strop je z opatrnosti `soft` a věci navíc jsou pozastavené, úsporný režim ale neplatí.
+    expect($body['model_spend']['spent'])->toBeNull()->and($body['model_spend']['state'])->toBe('soft')->and($body['extras_paused'])->toBeTrue()->and($body['reduced_mode'])->toBeFalse();
 });
 
-it('pod stropy a ve zkušebním období Bára nešetří', function () {
-    expect(accountBody($this->scene)['saving'])->toBeFalse();
+it('pod stropy a ve zkušebním období nic nepozastaveno', function () {
+    $body = accountBody($this->scene);
+
+    expect($body['extras_paused'])->toBeFalse()->and($body['reduced_mode'])->toBeFalse();
 });
 
-it('úsporný režim z konce zkoušky: Bára šetří, i když je útrata pod stropy', function () {
+it('úsporný režim z konce zkoušky: úsporný režim platí, věci navíc ale nejsou pozastavené', function () {
     CompanyActions::run($this->scene->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     $body = accountBody($this->scene);
 
-    expect($body['saving'])->toBeTrue()->and($body['model_spend']['state'])->toBe('below');
+    expect($body['reduced_mode'])->toBeTrue()->and($body['extras_paused'])->toBeFalse()->and($body['model_spend']['state'])->toBe('below');
 });
 
 it('platby vypnuté (pilot): řádek platby chybí a nástroj to říká příznakem', function () {
@@ -137,7 +139,7 @@ it('pokyny pro model jsou v popisu nástroje, ne ve výsledku, a nástroj mají 
     $description = $tool->definition()->description;
     $text = RecordTools::ask($this->scene, GetAccountOverviewTool::NAME, [])['text'];
 
-    expect($description)->toContain('minutes.counted')->toContain('saving')->toContain('mode_reason')->toContain('model_spend.spent')->toContain('payments_enabled')
+    expect($description)->toContain('minutes.counted')->toContain('neměří')->not->toContain('aplikace to také neukazuje')->toContain('reduced_mode')->toContain('extras_paused')->toContain('mode_reason')->toContain('model_spend.spent')->toContain('payments_enabled')
         ->and($text)->not->toContain('řekni')->not->toContain('nehádej')
         ->and($tool->modes())->toBe([AssistantMode::Tradesman]);
 });

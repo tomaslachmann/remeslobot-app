@@ -2,8 +2,9 @@
 
 namespace App\Domain\Assistant\Tools\GetAccountOverview;
 
-use App\Domain\Company\CompanyMode;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Domain\Subscriptions\Overview\AccountSnapshot;
 use App\Domain\Subscriptions\Overview\PaymentTerms;
 use App\Support\Time\Timezone;
@@ -16,9 +17,9 @@ use App\Support\Time\Timezone;
 final class AccountSpoken
 {
     /**
-     * @return array{plan: string, minutes: array{included: int, used: null, left: null, counted: false}, overage_cap: string, model_spend: array{spent: string|null, soft_cap: string, hard_cap: string, state: string}, saving: bool, mode: string, mode_reason: string|null, payments_enabled: bool, payment?: array{price_with_vat: string, billing_period: string, trial_ends_on: string|null}}
+     * @return array{plan: string, minutes: array{included: int, used: null, left: null, counted: false}, overage_cap: string, model_spend: array{spent: string|null, soft_cap: string, hard_cap: string, state: string}, reduced_mode: bool, extras_paused: bool, mode: string, mode_reason: string|null, payments_enabled: bool, payment?: array{price_with_vat: string, billing_period: string, trial_ends_on: string|null}}
      */
-    public static function of(AccountSnapshot $account, Timezone $timezone): array
+    public static function of(AccountSnapshot $account, Timezone $timezone, bool $reducedMode): array
     {
         $spoken = [
             'plan' => $account->plan,
@@ -30,8 +31,10 @@ final class AccountSpoken
                 'hard_cap' => SpokenAmount::of($account->spend->hardCap),
                 'state' => $account->spend->state->key(),
             ],
-            // Šetří Bára, říká jen tohle pole: úsporný režim firmy, nebo strop útraty od měkkého výš (i při neznámé útratě).
-            'saving' => $account->mode === CompanyMode::Reduced || $account->spend->state->saving(),
+            // Dva různé fakty, každý z jediné definice: úsporný režim obsluhy zákazníka ({@see ReducedModeInEffect}) a věci navíc pozastavené od měkkého stropu
+            // nebo při neznámé útratě ({@see SpendingCapState::extrasPaused()}).
+            'reduced_mode' => $reducedMode,
+            'extras_paused' => $account->spend->state->extrasPaused(),
             'mode' => $account->mode->value,
             'mode_reason' => $account->modeReason,
             'payments_enabled' => $account->payment !== null,

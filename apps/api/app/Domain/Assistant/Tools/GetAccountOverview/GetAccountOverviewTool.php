@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Domain\Subscriptions\Overview\AccountOverview;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,11 +35,12 @@ final readonly class GetAccountOverviewTool implements Free, SumsMoney
     /** TODO(#746): text pro model bez evalu. */
     private const string DESCRIPTION = 'Přečte účet firmy řemeslníka: tarif, kolik minut je v ceně, strop doplatku, kolik Bára tento měsíc stála proti stropům útraty a jestli Bára šetří a proč. '
         .'Použij ho na otázku řemeslníka na jeho účet (třeba „kolik mi zbývá minut“, „proč šetříš“, „kolik jsi mě stála“, „jaký mám tarif“); číslo o účtu neříkej odjinud ani z hlavy. '
-        .'Nic nepřepočítávej ani nezaokrouhluj, částky řekni tak, jak jsou. Odpověz číslem a jednou větou, co z něj plyne, a odkaž řemeslníka na stránku Účet v aplikaci. '
-        .'Když je minutes.counted false, minuty se zatím nepočítají a nikdo neví, kolik jich zbývá ani kolik jich padlo (used a left jsou null), aplikace to také neukazuje: řekni to a řekni jen, kolik jich je v ceně (included). '
+        .'Nic nepřepočítávej ani nezaokrouhluj, částky řekni tak, jak jsou. Odpověz číslem a jednou větou, co z něj plyne, a u jiných údajů než minuty odkaž řemeslníka na stránku Účet v aplikaci. '
+        .'Když je minutes.counted false, minuty se zatím nepočítají a nikdo neví, kolik jich zbývá ani kolik jich padlo (used a left jsou null): využití se zatím neměří, řekni to a řekni jen, kolik jich je v ceně (included); na Účet u minut neodkazuj. '
         .'model_spend.spent je kolik Bára tento měsíc stála; null znamená, že se zatím nedá spočítat, řekni to a částku si nedomýšlej. '
-        .'model_spend.state: below je pod stropy, soft je měkký strop překročený nebo útrata neznámá, hard je tvrdý strop; když je spent null, neříkej, že je strop překročený. '
-        .'O tom, jestli Bára šetří, rozhoduje jen pole saving, ne state: saving true znamená, že šetříš (třeba i když útrata není známá), saving false, že nešetříš. '
+        .'model_spend.state: below je pod stropy, soft je měkký strop překročený nebo útrata neznámá, hard je tvrdý strop. '
+        .'reduced_mode true znamená úsporný režim, který platí i pro obsluhu zákazníků; jen tehdy ho smíš říct. extras_paused true znamená, že Bára teď nedělá některé věci navíc, protože je útrata nad měkkým stropem nebo ji nezná. '
+        .'Když je spent null, neříkej, že je strop překročený, a úsporný režim nezmiňuj, pokud reduced_mode není true: řekni, že některé věci navíc teď nedělá, protože útratu nezná. '
         .'mode je stav firmy: trial je zkušební období, active běží, reduced je úsporný režim. Na otázku, proč Bára šetří, řekni stav a důvod z mode_reason: '
         .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba; bez mode_reason ho nevymýšlej. '
         .'Když payments_enabled je false, platby v aplikaci se zatím neplatí a o ceně předplatného nemluv. Nástroj nic nemění, strop doplatku ani tarif jím nezměníš.';
@@ -89,7 +91,7 @@ final readonly class GetAccountOverviewTool implements Free, SumsMoney
             }
 
             // Mezi zprávami se může změnit útrata i stav firmy: výsledek se v paměti nástrojů nepřehraje (#1663).
-            return SourcedResult::of(self::NAME, AccountSpoken::of($account, $company->timezone))->inputOnly();
+            return SourcedResult::of(self::NAME, AccountSpoken::of($account, $company->timezone, app(ReducedModeInEffect::class)->for($company->id)))->inputOnly();
         });
     }
 }

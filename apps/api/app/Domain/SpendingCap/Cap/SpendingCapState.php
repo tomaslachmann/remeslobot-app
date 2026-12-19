@@ -3,6 +3,7 @@
 namespace App\Domain\SpendingCap\Cap;
 
 use App\Domain\SpendingCap\Degradations\OffFromSoftCap;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 
 enum SpendingCapState
 {
@@ -10,8 +11,8 @@ enum SpendingCapState
     case Soft;
     case Hard;
 
-    /** Šetří se: od měkkého stropu (i při neznámé útratě) nejedou funkce degradací ({@see OffFromSoftCap}); jediná definice. */
-    public function saving(): bool
+    /** Věci navíc jsou pozastavené: od měkkého stropu, i při neznámé útratě, nejedou degradace ({@see OffFromSoftCap}); jediná definice. Úsporný režim obsluhy zákazníka je jiný fakt ({@see ReducedModeInEffect}). */
+    public function extrasPaused(): bool
     {
         return $this !== self::Below;
     }

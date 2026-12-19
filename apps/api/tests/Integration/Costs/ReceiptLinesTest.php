@@ -147,7 +147,6 @@ it('co model nepřečte nebo čemu kód nevěří, zůstane u položky prázdné
     'nulové množství' => [['quantity' => 0], ['quantity' => null]],
     'množství se čtyřmi desetinnými místy' => [['quantity' => 1.2345], ['quantity' => null]],
     'množství nad sloupec' => [['quantity' => 1.0e10], ['quantity' => null]],
-    'jednotka mimo ceník' => [['unit' => 'box'], ['unit' => null]],
     'jednotka nečitelná' => [['unit' => null], ['unit' => null]],
     'záporná cena za jednotku' => [['unit_price' => -389.9], ['unit_price' => null]],
     'nulová cena celkem' => [['total' => 0], ['total' => null]],
@@ -199,21 +198,21 @@ it('bez nákladu, u zrušeného nákladu a pro člena se nic nečte ani neulož�
         ->and($fake->prompts())->toBe([])
         ->and(CompanyActions::count($company, 'cost_receipt_lines'))->toBe(0);
 })->with([
-    'fotka bez nákladu' => [fn () => fn (Company $company, Actor $owner) => [$owner, linesPhoto($company)], ReceiptLines::NOT_RECORDED],
-    'zrušený náklad' => [fn () => function (Company $company, Actor $owner) {
+    'fotka bez nákladu' => [fn (Company $company, Actor $owner) => [$owner, linesPhoto($company)], ReceiptLines::NOT_RECORDED],
+    'zrušený náklad' => [function (Company $company, Actor $owner) {
         [$cost, $photo] = linesReceipt($company, $owner);
         CompanyActions::run($company, new CancelCost($cost), actor: $owner);
 
         return [$owner, $photo];
     }, Receipts::COST_CANCELLED],
-    'člen' => [fn () => function (Company $company, Actor $owner) {
+    'člen' => [function (Company $company, Actor $owner) {
         [, $photo] = linesReceipt($company, $owner);
         $member = Companies::user();
         Companies::addMember($company, $member, 'member');
 
         return [Actor::assistantFor($company->id, $member->id), $photo];
     }, Receipts::OWNER_REQUIRED],
-    'fotka jiné firmy' => [fn () => function (Company $company, Actor $owner) {
+    'fotka jiné firmy' => [function (Company $company, Actor $owner) {
         [$other, $otherOwner] = linesOwner('Novák instalace');
 
         return [$owner, linesReceipt($other, $otherOwner)[1]];

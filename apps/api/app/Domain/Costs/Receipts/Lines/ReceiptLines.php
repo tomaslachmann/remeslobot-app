@@ -102,16 +102,16 @@ final readonly class ReceiptLines
      */
     public static function stored(string $costId, string $fileId): array
     {
-        return DB::table('cost_receipt_lines')->where('cost_id', $costId)->where('file_id', $fileId)->orderBy('position')
+        return array_values(DB::table('cost_receipt_lines')->where('cost_id', $costId)->where('file_id', $fileId)->orderBy('position')
             ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'total', 'unclear_fields'])
             ->map(fn (object $row): array => [
-                'id' => (string) $row->id, 'position' => (int) $row->position,
+                'id' => is_string($row->id) ? $row->id : '', 'position' => is_int($row->position) ? $row->position : 0,
                 'name' => is_string($row->name) ? $row->name : null,
                 'quantity' => is_string($row->quantity) ? Quantity::fromDecimal($row->quantity)->decimal() : null,
                 'unit' => is_string($row->unit) ? $row->unit : null,
                 'unit_price' => is_int($row->unit_price) ? $row->unit_price : null,
                 'total' => is_int($row->total) ? $row->total : null,
                 'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
-            ])->values()->all();
+            ])->all());
     }
 }

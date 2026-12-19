@@ -12,7 +12,6 @@ use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Files\FileFixtures;
 
 /*
  * Položky účtenky v rozhovoru (#1463) přes šev tahu s fake modelem: řemeslník chce položky už zapsané účtenky, Bára

@@ -44,7 +44,7 @@ final readonly class ClarifyCostTool implements TurnTool
         .'Oprava: u nákladu zapsaného z jeho slov opraví částku, popis nebo den nákupu, když řekne, že je jinak („ta cesta byla za 2 500, ne 2 000“); mění se tentýž náklad. '
         .'Když řekne, že náklad nebo účtenka patří k jiné zakázce nebo do režie, pošli job_id té zakázky, nebo overhead true; částka, doklad i cost_id zůstanou. Nejasnou zakázku nehádej, najdi ji přes search_records nebo se zeptej. '
         .'Dodavatele ani měnu oprava nezmění a údaje jistě přečtené z fotky platí podle účtenky. '
-        .'cost_id je z výsledku record_cost nebo read_receipt, nebo z list_records či search_records nad druhem costs. '
+        .'cost_id je z výsledku record_cost nebo read_receipt, nebo z list_records či search_records nad druhem costs; když jeho slovům sedí víc nákladů, nevolej to a zeptej se, který myslí. '
         .'Výsledek nese zapsané údaje; částku z nich zopakuj přesně tak, jak je zapsaná. '
         .'Částku z doložené účtenky („vezmi to podle účtenky“) nastaví read_receipt s file_id té fotky a mode use_receipt_amount.';
 

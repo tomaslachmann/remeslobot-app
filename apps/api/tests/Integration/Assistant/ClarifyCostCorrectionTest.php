@@ -366,3 +366,7 @@ it('náklad cizí firmy nástroj nenajde a nic na něm nezmění', function () {
     expect([$outcome->text, $outcome->isError])->toBe([ClarifyCostTool::NOT_FOUND, true])
         ->and($row)->toBe(['total' => 200000, 'version' => 1]);
 });
+
+it('popis nástroje: když slovům řemeslníka sedí víc nákladů, nic neopraví a zeptá se (živá zkouška #2134, stejná věta jako u termínů)', function () {
+    expect(app(ClarifyCostTool::class)->definition()->description)->toContain('když jeho slovům sedí víc nákladů, nevolej to a zeptej se, který myslí');
+});

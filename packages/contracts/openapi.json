@@ -3502,7 +3502,7 @@
         "/companies/{company}/drawer/steps": {
             "get": {
                 "operationId": "companies.drawer.steps.index",
-                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nDen\u00edk ukazuje, co par\u0165\u00e1k ud\u011blal, navrhl a zahodil, a stejn\u011b jako p\u0159ihr\u00e1dka Dny jen kroky z rozhovoru\n\u0159emesln\u00edka: kroky a kroky n\u00e1vrh\u016f, na kter\u00e9 jeho rozhovor ukazuje. Kroky z rozhovoru kolegy tu nejsou,\nstejn\u011b jako odchoz\u00ed zpr\u00e1vy bez n\u00e1vrhu. `step_kind`\nvybere jen jeden druh krok\u016f. `count` je po\u010det v\u0161ech krok\u016f v\u00fdb\u011bru, ne jen na str\u00e1nce, a `days`\npo\u010det krok\u016f v\u00fdb\u011bru za cel\u00fd den firmy u ka\u017ed\u00e9ho dne na str\u00e1nce. Dal\u0161\u00ed\nstr\u00e1nku na\u010dte `cursor` z `next_cursor` (krok, p\u0159ed kter\u00fdm se pokra\u010duje); `null` znamen\u00e1 posledn\u00ed\nstr\u00e1nku. Vr\u00e1tit jde jen zpr\u00e1vu, kter\u00e1 je\u0161t\u011b neode\u0161la: m\u00e1 `message.undo_until` a vrac\u00ed se\nstejn\u011b jako v m\u00edstnosti.",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nDen\u00edk ukazuje, co par\u0165\u00e1k ud\u011blal, navrhl a zahodil, a stejn\u011b jako p\u0159ihr\u00e1dka Dny jen kroky z rozhovoru\n\u0159emesln\u00edka: kroky a kroky n\u00e1vrh\u016f, na kter\u00e9 jeho rozhovor ukazuje. Kroky z rozhovoru kolegy tu nejsou,\nstejn\u011b jako odchoz\u00ed zpr\u00e1vy bez n\u00e1vrhu. `step_kind`\nvybere jen jeden druh krok\u016f. `count` je po\u010det v\u0161ech krok\u016f v\u00fdb\u011bru, ne jen na str\u00e1nce, a `days`\npo\u010det krok\u016f v\u00fdb\u011bru za cel\u00fd den firmy u ka\u017ed\u00e9ho dne na str\u00e1nce. Dal\u0161\u00ed\nstr\u00e1nku na\u010dte `cursor` z `next_cursor` (krok, p\u0159ed kter\u00fdm se pokra\u010duje); `null` znamen\u00e1 posledn\u00ed\nstr\u00e1nku. Zpr\u00e1vu, kter\u00e1 je\u0161t\u011b neode\u0161la, jde vr\u00e1tit podle `message.undo_until` stejn\u011b jako v m\u00edstnosti;\njin\u00fd krok s `undoable` vr\u00e1t\u00ed `POST \u2026/drawer/steps/{step}/undo`.",
                 "summary": "Kroky par\u0165\u00e1ka po str\u00e1nk\u00e1ch, od nejnov\u011bj\u0161\u00edho",
                 "tags": [
                     "DrawerSteps"
@@ -3574,6 +3574,79 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/steps/{step}/undo": {
+            "post": {
+                "operationId": "companies.drawer.steps.undo",
+                "description": "Vr\u00e1tit ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nVrac\u00ed se t\u00edmt\u00e9\u017e p\u0159\u00edkazem, jak\u00fdm by to ud\u011blala B\u00e1ra: z\u00e1pis n\u00e1kladu se zru\u0161\u00ed, zru\u0161en\u00fd n\u00e1klad obnov\u00ed a dolo\u017een\u00e1\n\u00fa\u010dtenka od n\u00e1kladu odpoj\u00ed. O tom, jestli krok vr\u00e1tit jde, rozhoduje server podle toho, jak to te\u010f je (`undoable`\nv den\u00edku); kdy\u017e nejde, je to odm\u00edtnut\u00ed `step_not_undoable` s v\u011btou pro \u0159emesln\u00edka. Zpr\u00e1va z\u00e1kazn\u00edkovi se tudy\nnevrac\u00ed (`POST \u2026/rooms/{room}/messages/{message}/undo`). Vr\u00e1cen\u00ed samo krok do den\u00edku nep\u0159id\u00e1v\u00e1; \u0159\u00e1dek\nvr\u00e1cen\u00e9ho kroku uk\u00e1\u017ee, jak to te\u010f je (`cost.cancelled`). Krok, kter\u00fd \u010dten\u00e1\u0159 v den\u00edku nevid\u00ed, i krok jin\u00e9 firmy je\n404. Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` nic znovu neprovede a vr\u00e1t\u00ed krok, jak je te\u010f. Odpov\u011b\u010f je\nkrok ve tvaru den\u00edku po vr\u00e1cen\u00ed.",
+                "summary": "Vr\u00e1t\u00ed krok den\u00edku",
+                "tags": [
+                    "DrawerSteps"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "step",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerStepResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerStepResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -9426,19 +9499,27 @@
                     },
                     "cost": {
                         "type": "object",
-                        "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. Chyb\u00ed u kroku bez n\u00e1kladu.",
+                        "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. `cancelled` je, jestli je n\u00e1klad te\u010f zru\u0161en\u00fd (t\u0159eba po\nvr\u00e1cen\u00ed z\u00e1pisu z den\u00edku), a\u0165 \u0159\u00e1dek \u0159ekne, jak to s n\u00edm je. Chyb\u00ed u kroku bez n\u00e1kladu.",
                         "properties": {
                             "id": {
                                 "type": "string"
                             },
                             "text": {
                                 "type": "string"
+                            },
+                            "cancelled": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
                             "id",
-                            "text"
+                            "text",
+                            "cancelled"
                         ]
+                    },
+                    "undoable": {
+                        "type": "boolean",
+                        "description": "Jestli krok te\u010f jde vr\u00e1tit z den\u00edku (`POST \u2026/drawer/steps/{step}/undo`): z\u00e1pis n\u00e1kladu zru\u0161en\u00edm, zru\u0161en\u00ed\nn\u00e1kladu obnoven\u00edm, dolo\u017een\u00ed \u00fa\u010dtenky odpojen\u00edm, dokud to stav n\u00e1kladu dovol\u00ed. O tom rozhoduje server,\naplikace jen uk\u00e1\u017ee \u201eVr\u00e1tit\u201c. Zpr\u00e1va z\u00e1kazn\u00edkovi se vrac\u00ed svou cestou podle `message.undo_until`, tady je\n`false`."
                     },
                     "proposal": {
                         "type": [
@@ -9626,6 +9707,7 @@
                     "at",
                     "command",
                     "command_outcome",
+                    "undoable",
                     "proposal",
                     "room_id",
                     "message"

@@ -76,7 +76,24 @@ export const stepLogTexts = {
     notebook_entry_done: subject('Odškrtnutí v Zápisníku', () => 'Odškrtnutí v Zápisníku'),
     notebook_entry_reopened: subject('Vrácení věci v Zápisníku', () => 'Vrácení věci v Zápisníku'),
     notebook_entry_cancelled: subject('Zrušení věci v Zápisníku', () => 'Zrušení věci v Zápisníku'),
+    /** Změny nákladu (#1549): který náklad, říká `cost.text` za názvem („Zápis nákladu · 2 000 Kč, cesta, Novák“). */
+    cost_recorded: subject('Zápis nákladu', () => 'Zápis nákladu'),
+    cost_receipt_attached: subject('Doložení účtenky', () => 'Doložení účtenky'),
+    cost_receipt_detached: subject('Odpojení účtenky', () => 'Odpojení účtenky'),
+    cost_clarified: subject('Doplnění nákladu', () => 'Doplnění nákladu'),
+    cost_corrected: subject('Oprava nákladu', () => 'Oprava nákladu'),
+    cost_cancelled: subject('Zrušení nákladu', () => 'Zrušení nákladu'),
+    cost_restored: subject('Obnovení nákladu', () => 'Obnovení nákladu'),
   },
+  /** Náklad kroku je teď jinak, než ho krok nechal (třeba po „Vrátit“, #1549): druhý řádek to řekne místo „udělala sama“. */
+  costNow: { cancelled: 'náklad je teď zrušený', valid: 'náklad teď zase platí', receiptDetached: 'účtenka je teď od nákladu odpojená' },
+  /** Co čtečka ohlásí po vrácení kroku (ne zprávy) podle změny kroku; jiná změna jen „Vráceno.“. */
+  stepUndone: {
+    cost_recorded: 'Vráceno, náklad je zrušený.',
+    cost_cancelled: 'Vráceno, náklad zase platí.',
+    cost_receipt_attached: 'Vráceno, účtenka je od nákladu odpojená.',
+  } as Readonly<Partial<Record<components['schemas']['StepChange'], string>>>,
+  stepUndoneOther: 'Vráceno.',
   /** Krok, jehož příkaz aplikace nezná. */
   unknownSubject: subject('Krok', ({ accusative }) => `Krok pro ${accusative}`),
   /** Zákazník bez tvarů jména: název kroku a jméno, jak je. */

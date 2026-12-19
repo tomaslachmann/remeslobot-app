@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
+use App\Domain\Assistant\Tools\ClarifyCost\CostCorrection;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Costs\Actions\ClarifyCost;
 use App\Domain\Costs\Actions\RecordCost;
@@ -157,8 +158,10 @@ it('jistá částka nebo zakázka ve stejné hodnotě projde, v jiné se odmítn
 
     $model = ($this->clarify)(['cost_id' => $cost, ...$input]);
 
+    // Jiná jistá zakázka s nejasným údajem: nic se nezmění a Bára dostane, že zakázku přeřadí samostatně (review #2134 L2).
+    $moved = $settled === 'job';
     expect(ReplyTurns::results($model)[0])->toBe($settled === null ? [ReplyTurns::results($model)[0][0], false] : [
-        'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.$settled.'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.', true,
+        ($moved ? CostCorrection::NOT_CHANGED : '').'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.$settled.'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.'.($moved ? CostCorrection::JOB_SEPARATELY : ''), true,
     ])
         ->and(($this->row)($cost))->toBe($settled === null ? [...$before, 'unclear_fields' => '[]', ...($job ? [] : ['job_id' => null]), 'total' => 123450] : $before);
 })->with([

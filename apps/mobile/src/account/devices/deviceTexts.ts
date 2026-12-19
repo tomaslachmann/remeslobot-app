@@ -1,3 +1,5 @@
+import type { SigningFailureTexts } from '@/signature/signedAction';
+
 /**
  * Texty oddílu Zařízení v Účtu (#1632, UC-5). Tykání. Texty kolem podpisu jsou volby agenta ke kontrole
  * zakladatelem (PR „Texty ke schválení“); kód z nich nic neskládá z přirozeného jazyka, jen dosadí jména a časy.
@@ -19,6 +21,7 @@ export const deviceTexts = {
   signOut: 'Odhlásit',
   /** Co řekne čtečka u tlačítka na řádku: kterého zařízení se týká. */
   signOutSpoken: (name: string, lastUsed: string) => `Odhlásit ${name}, ${lastUsed}`,
+  notSignedIn: 'Nejsi přihlášený, nic se neodhlásilo.',
   signedOutNow: 'Zařízení odhlášené.',
   alreadySignedOut: 'Zařízení už bylo odhlášené.',
 
@@ -43,5 +46,5 @@ export const deviceTexts = {
     signing_key_exists: 'Server má pro tenhle telefon jiný klíč pro podpis, nic se neodhlásilo. Odhlas se a přihlas znovu.',
     rejected_signature: 'Podpis z tohohle telefonu neprošel, nic se neodhlásilo. Když se to opakuje, odhlas se a přihlas znovu.',
     current_device: 'Tenhle telefon se odhlásí tlačítkem „Odhlásit se“ dole na obrazovce.',
-  } as Readonly<Record<string, string>>,
+  } satisfies SigningFailureTexts,
 } as const;

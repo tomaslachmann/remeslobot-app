@@ -83,7 +83,7 @@ async function open(list: () => OwnDevice[] | 'network', signOut: () => Reply = 
   );
   await settle();
 
-  return { screen, server };
+  return { screen, server, services };
 }
 
 const labels = (screen: TestInstance) => readableOf(screen).map((node) => String(node.props.accessibilityLabel));
@@ -236,4 +236,16 @@ it('podpis odhlášení jiného zařízení sedí s vektorem kontraktu', async (
   await signDeviceSignOut(keys.signer, { userId: vector!.user_id.toUpperCase(), deviceId: vector!.device_id.toUpperCase(), signedInAt: vector!.signed_in_at, reason: 'x' });
 
   expect(keys.signed.map(({ message }) => message)).toEqual([vector!.signed_message]);
+});
+
+it('bez přihlášeného uživatele není koho podepsat: nic se nepodepíše ani neodešle', async () => {
+  const keys = phone();
+  const { screen, server, services } = await open(() => [thisPhone, lostPhone], undefined, keys.signer);
+
+  await press(screen, SIGN_OUT_LOST_LABEL);
+  await services.session.expire();
+  await press(screen, CONFIRM);
+
+  expect(keys.signed).toEqual([]);
+  expect(posts(server)).toEqual([]);
 });

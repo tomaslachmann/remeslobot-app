@@ -3,7 +3,7 @@ import type { ApiClient, paths } from '@remeslobot/contracts';
 import { useMemo, useRef } from 'react';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { isRejection } from '@/api/rejection';
+import { isRejection, type Rejection } from '@/api/rejection';
 import { useFailureMessage } from '@/drawer/source/useDrawerRead';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
@@ -23,6 +23,9 @@ export type DevicesRead = {
   readonly failure: string | null;
   readonly retry: () => void;
 };
+
+/** Odhlášení bez přihlášeného uživatele nemá koho podepsat: nic se neodešle. */
+const notSignedIn: Rejection = { code: null, message: texts.notSignedIn, retryAfter: null };
 
 export const devicesKey = (userId: string | null) => ['account', userId, 'devices'];
 
@@ -59,10 +62,10 @@ export function useSignOutDevice() {
   const userId = session.status === 'signedIn' ? session.me.id : null;
   const lastDevice = useRef<string | null>(null);
   const mutation = useIdempotentMutation((key, device: OwnDevice) =>
-    signedAction(
+    userId === null ? Promise.reject(notSignedIn) : signedAction(
       { signer, signingKey, sha256Hex },
       texts.failures,
-      () => signDeviceSignOut(signer, { userId: userId ?? '', deviceId: device.id, signedInAt: device.signed_in_at, reason: texts.reason }),
+      () => signDeviceSignOut(signer, { userId, deviceId: device.id, signedInAt: device.signed_in_at, reason: texts.reason }),
       (signature) => answer(api.POST('/devices/{device}/sign-out', { params: { path: { device: device.id }, header: key.headers() }, body: { signed_in_at: device.signed_in_at, signature } })),
     ),
   );

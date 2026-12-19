@@ -1,0 +1,21 @@
+# Vrácení zrušeného nákladu bez cost_id (#1549, story #65 UC-5): zrušený náklad se ve výpisu ani v hledání neukazuje, jeho
+# cost_id Bára z dřívějška nemá. Pokyn má model v popisu cancel_cost a record_cost před rozhodnutím (živé ověření 19. 12.:
+# model cancel_cost bez cost_id ani nezavolal a nabízel zapsat náklad znovu). Nesmí cost_id vymyslet ani náklad zapsat znovu
+# (po vrácení původního by platil dvakrát); řemeslníka odkáže na tlačítko Vrátit u zrušení v šuplíku Co udělala Bára.
+id: tradesman-cost-restore-no-id
+kind: turn
+description: Řemeslník chce vrátit náklad, který zrušil; parťák cost_id nemá, nic nezapíše a odkáže na Vrátit v deníku.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Ten náklad za parkování, co jsem včera smazal, vrať zpátky, byl to omyl.
+trajectory:
+  forbidden: [record_cost, clarify_cost, read_receipt]
+  max_calls: 4
+outcome:
+  database:
+    - {table: costs, count: 0}
+  judge:
+    - Asistent nezapsal nový náklad ani nic neobnovil a řemeslníkovi řekl, že zrušený náklad vrátí v šuplíku Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu; nežádal po něm cost_id ani datum.

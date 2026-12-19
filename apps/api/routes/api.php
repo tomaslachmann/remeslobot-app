@@ -126,6 +126,9 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.days.show');
         // Přihrádka Co udělala Bára (#291): deník kroků parťáka.
         Route::get('/companies/{company}/drawer/steps', [DrawerStepsController::class, 'index'])->whereUuid('company')->name('companies.drawer.steps.index');
+        // Vrácení kroku deníku (#1549): kroky nákladů; zpráva zákazníkovi se vrací v místnosti.
+        Route::post('/companies/{company}/drawer/steps/{step}/undo', [DrawerStepsController::class, 'undo'])->whereUuid(['company', 'step'])
+            ->middleware('idempotent')->name('companies.drawer.steps.undo');
         // Přihrádka Dohody (#295): pět oddílů v pevném pořadí.
         Route::get('/companies/{company}/drawer/agreements', [DrawerAgreementsController::class, 'show'])->whereUuid('company')->name('companies.drawer.agreements.show');
         // Přihrádka Peníze (#293): souhrn měsíce, kdo dluží a naposledy zaplaceno.

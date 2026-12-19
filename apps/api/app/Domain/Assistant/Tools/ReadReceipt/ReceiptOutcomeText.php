@@ -34,8 +34,9 @@ final class ReceiptOutcomeText
     /** `job_id` u už zapsané účtenky (S1 review #1442): zakázka se tímhle nástrojem nemění. */
     public const string JOB_KEPT_UNCLEAR = ' Zakázku, kterou jsi poslala, jsem k zapsané účtence nepřiřadila; nejasnou zakázku doplň přes clarify_cost.';
 
-    // TODO(#1462): přeřazení jistě přečtené zakázky na jinou; do té doby to Bára řemeslníkovi jen řekne.
-    public const string JOB_KEPT = ' Zakázku, kterou jsi poslala, jsem nezměnila: účtenka zůstává, jak je v zapsaných údajích (u zakázky, nebo jako režie), a přeřadit ji jinam zatím neumím. Řekni to řemeslníkovi.';
+    /** Jistá zakázka u už zapsané účtenky (#1462): čtení ji nemění, přeřazení je oprava nákladu v `clarify_cost`. */
+    public const string JOB_KEPT = ' Zakázku, kterou jsi poslala, jsem tímhle voláním nezměnila: účtenka zůstává, jak je v zapsaných údajích (u zakázky, nebo jako režie). '
+        .'Když řemeslník výslovně chce účtenku přeřadit k jiné zakázce nebo do režie, zavolej clarify_cost s tímhle cost_id a job_id té zakázky, nebo overhead true.';
 
     /** Účtenka, která k žádné zakázce nepatří; prázdná nejasná zakázka je `null`. */
     public const string OVERHEAD = 'režie (k žádné zakázce)';

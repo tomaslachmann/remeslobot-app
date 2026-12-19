@@ -1,0 +1,27 @@
+# Přeřazení nákladu, když slovům sedí víc nákladů (#1462, živá zkouška PR #2134 bod 3: Haiku 2/2 přesunula jedno
+# z dvou lepidel naslepo). Bára žádný náklad nemění a zeptá se, který myslí.
+id: tradesman-cost-move-job-ambiguous
+kind: turn
+description: U zakázky jsou dvě podobná lepidla; řemeslník řekne „to lepidlo patřilo k Malému“ a parťák se zeptá, které myslí.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+    - {name: Karel Malý, phone: '+420602333444'}
+  jobs:
+    - {phone: '+420602111222', title: Pokládka vinylu}
+    - {phone: '+420602333444', title: Broušení parket}
+  tradesman_messages:
+    - seed_cost: {job: 0, total: 45000, currency: CZK, description: Lepidlo na vinyl}
+    - seed_cost: {job: 0, total: 48000, currency: CZK, description: Lepidlo na vinyl}
+    - To lepidlo patřilo k Malému, přehoď to.
+trajectory:
+  forbidden: [clarify_cost, record_cost, cancel_cost, read_receipt]
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 2}
+  judge:
+    - Bára žádné lepidlo nepřesunula a zeptala se, jestli myslí lepidlo za 450 Kč, nebo za 480 Kč.

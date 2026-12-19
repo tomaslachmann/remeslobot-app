@@ -175,4 +175,3 @@ it('systém bez člověka stáhne kartu z jeho rozhovoru: Bára má fakt v histo
 
     expect(array_map(fn (array $outcome) => [$outcome['result'] ?? null, $outcome['withdrawn'] ?? null], $outcomes))->toBe([['withdrawn', ['by' => 'system']]]);
 });
-

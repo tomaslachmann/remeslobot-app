@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Drawer;
 
+use App\Domain\Drawer\Records\Documents\DocumentDateKind;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Users\Gender\AccountGender;
@@ -18,7 +19,8 @@ use Illuminate\Http\Resources\MissingValue;
  * odkud to Bára ví, slovo k němu má aplikace, a `memory` (#285): kdo to Báře řekl a dokdy platí.
  * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení. U položky ceníku
  * je `price_list_item` (#1553): kolikrát byla použita.
- * U nákladu (`costs`, #1543, #1548) je `cost`: částka, měna, doklad, nejasné údaje a zakázka.
+ * U nákladu (`costs`, #1543, #1548) je `cost`: částka, měna, doklad, nejasné údaje a zakázka. U faktury a nabídky je `document`
+ * (#2066): věta bez data a datum zvlášť.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace
@@ -26,13 +28,13 @@ use Illuminate\Http\Resources\MissingValue;
  * #949 `job` nemá, i u zakázky je pak `null`; paměť v odpovědi uložené před #285 nemá `memory`, položka ceníku
  * v odpovědi uložené před #1553 nemá `price_list_item`.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>, cost?: array<string, mixed>} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>, cost?: array<string, mixed>, document?: array<string, mixed>} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue, document: array<string, mixed>|MissingValue} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -113,6 +115,18 @@ final class DrawerRecordRowResource extends JsonResource
                 'unclear' => $row['cost']['unclear'],
                 'job' => $row['cost']['job'],
             ] : new MissingValue,
+            /**
+             * Jen u faktury a nabídky, ostatní druhy pole nemají. `summary` je věta pod názvem (odběratel nebo zákazník,
+             * částka, u faktury zbývá) bez data a `date` datum zvlášť, `null`, když doklad žádné nemá: `kind` říká, co
+             * den znamená (`due` splatnost faktury, `valid_until` platnost nabídky, `lapsed` platnost už skončila), `day`
+             * je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
+             * (s ISO datem) je pro Báru.
+             *
+             * @var array{summary: string, date: array{kind: DocumentDateKind, day: string}|null}
+             *
+             * @optional
+             */
+            'document' => $row['document'] ?? new MissingValue,
         ];
     }
 }

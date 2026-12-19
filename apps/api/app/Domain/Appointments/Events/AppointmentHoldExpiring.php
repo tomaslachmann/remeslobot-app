@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Events;
 
 use App\Domain\Events\Cueing;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -10,7 +11,7 @@ use App\Domain\Events\Schema\Field;
  * Lhůta na potvrzení termínu, který čeká na zákazníka, se blíží (#229). Jen podnět: zprávu
  * sama neposílá, jestli zákazníkovi termín připomenout, rozhodne myšlení (#231).
  */
-final class AppointmentHoldExpiring implements Cueing, LinksAggregates
+final class AppointmentHoldExpiring implements Cueing, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToAppointment;
 

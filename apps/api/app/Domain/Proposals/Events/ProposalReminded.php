@@ -3,11 +3,12 @@
 namespace App\Domain\Proposals\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 
 /**
  * Návrh bez odpovědi se připomněl (jednou; pak už jen ve večerním shrnutí).
  */
-final class ProposalReminded implements EventType
+final class ProposalReminded implements EventType, LeavesRecordUnchanged
 {
     public function name(): string
     {

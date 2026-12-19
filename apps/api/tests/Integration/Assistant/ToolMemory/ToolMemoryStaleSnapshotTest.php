@@ -4,13 +4,20 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\CardLines\CardLineEditors;
@@ -53,6 +60,12 @@ use Tests\Support\Quotes;
  * | čtení nabídky, nic se nezměnilo; další zpráva | výsledek beze značky, doslova jako dřív |
  * | koncept faktury s kartou (`propose_invoice`), pak úprava položek na kartě | volání v paměti se značkou dřívějšího stavu |
  * | kontrola odpovědi v tahu po úpravě | podklady nemají zastaralý snímek mezi výsledky (opora „teď“ je jen tento tah) |
+ * | týž `send_quote` v dalším tahu vrátí kartu založenou dřív (bez nové akce), pak úprava na kartě | oba výsledky `send_quote` se značkou |
+ * | výpis nabídek (první stránka), pak úprava položek na kartě | výpis v paměti se značkou dřívějšího stavu |
+ * | po čtení nabídky přijde otevření v portálu nebo vyrenderované PDF | beze značky: typ stav záznamu nemění (`LeavesRecordUnchanged`) |
+ * | po čtení nabídky přijde úprava položek | se značkou |
+ * | po čtení zakázky se změní nabídka na zakázce (událost jiného agregátu s vazbou `job_id`) | čtení zakázky se značkou |
+ * | čtení logu při zápisu selže | záznam se uloží bez verze a přehraje se jako dřív |
  */
 
 uses(CleanDatabase::class);
@@ -190,4 +203,80 @@ it('kontrola odpovědi po úpravě na kartě nedostane zastaralé čtení mezi v
     expect(ToolMemories::system($model))->toContain(ToolMemoryBlock::STALE)
         ->and($subject['results'])->toBe([])
         ->and(json_encode($subject, JSON_UNESCAPED_UNICODE))->not->toContain(ToolMemoryBlock::HEADER);
+});
+
+it('táž čekající karta vrácená v dalším tahu bez nové akce: po úpravě na kartě je i tenhle výsledek dřívější stav', function () {
+    ToolMemories::say($this->scene, 'Pošli tu nabídku Novákovi.', $this->send);
+    $this->travel(2)->minutes();
+    ToolMemories::say($this->scene, 'Poslala jsi ji?', $this->send);
+    $card = staleSnapshotCard($this, SendQuoteCommand::NAME);
+    $sends = array_values(array_filter(ToolMemories::records($this->company), fn ($record) => $record->tool_name === SendQuoteTool::NAME));
+    $this->travel(2)->minutes();
+    staleSnapshotEditQuote($this);
+    $this->travel(2)->minutes();
+
+    $model = ToolMemories::say($this->scene, 'Kolik ta nabídka teď dělá?', Reply::withText('Podívám se.'));
+
+    expect($sends)->toHaveCount(2)
+        ->and($sends[1]->about)->toHaveKey($card->id)
+        ->and(substr_count(ToolMemories::system($model), ToolMemoryBlock::STALE))->toBe(2);
+});
+
+it('výpis nabídek (první stránka), pak úprava položek na kartě: výpis je v paměti dřívější stav', function () {
+    ToolMemories::say($this->scene, 'Jaké mám nabídky? Pošli tu Novákovi.', Reply::withToolCall(ListRecordsTool::NAME, ['kind' => QuotesRecordKind::NAME], id: 'call_list'), $this->send);
+    $listed = staleSnapshotStored($this, ListRecordsTool::NAME);
+    $this->travel(2)->minutes();
+    staleSnapshotEditQuote($this);
+    $this->travel(2)->minutes();
+
+    expect($listed)->toContain($this->quote)
+        ->and(staleSnapshotRemembered($this, 'Kolik dělají?', ListRecordsTool::NAME))->toBe(ToolMemoryBlock::STALE.$listed);
+});
+
+/** Do logu připíše událost typu `$type` jako kopii poslední události agregátu `$aggregate` (obsah payloadu tu nehraje roli). */
+function staleSnapshotEvent(mixed $test, string $aggregate, string $type): void
+{
+    CompanyActions::run($test->company, new RunStatement(<<<'SQL'
+        insert into domain_events (id, company_id, type, schema_version, aggregate_type, aggregate_id, actor_kind, actor_id, causation_id, payload, job_id, occurred_at, local_date, tx_id)
+        select gen_random_uuid(), company_id, ?, schema_version, aggregate_type, aggregate_id, actor_kind, actor_id, causation_id, payload, job_id, now(), local_date, pg_current_xact_id()
+        from domain_events where aggregate_id = ? order by seq desc limit 1
+        SQL, [$type, $aggregate]));
+}
+
+it('událost po čtení nabídky: značku dá jen typ, který stav záznamu mění', function (string $type, bool $stale) {
+    ToolMemories::say($this->scene, 'Kolik dělá ta nabídka?', $this->read);
+    $read = staleSnapshotStored($this, GetRecordTool::NAME);
+    $this->travel(2)->minutes();
+    staleSnapshotEvent($this, $this->quote, $type);
+
+    expect(staleSnapshotRemembered($this, 'A kdy platí?', GetRecordTool::NAME))->toBe(($stale ? ToolMemoryBlock::STALE : '').$read);
+})->with([
+    'otevření v portálu' => ['quote.opened', false],
+    'vyrenderované PDF' => ['quote.pdf_rendered', false],
+    'úprava položek' => ['quote.edited', true],
+]);
+
+it('čtení zakázky, pak změna nabídky na zakázce (vazba job_id): čtení zakázky je dřívější stav', function () {
+    $job = (string) Quotes::load($this->company, $this->quote)->job_id;
+    BlindFake::knows($job, 'zakázka nabídky z přípravy testu');
+    ToolMemories::say($this->scene, 'Jak je na tom ta zakázka?', Reply::withToolCall(GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$job], id: 'call_job'));
+    $read = staleSnapshotStored($this, GetRecordTool::NAME);
+    $this->travel(2)->minutes();
+    staleSnapshotEvent($this, $this->quote, 'quote.edited');
+
+    expect($read)->toContain($job)
+        ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se bez verze', function () {
+    ToolMemories::say($this->scene, 'Kolik dělá ta nabídka?', $this->read);
+    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->sole()->turn());
+
+    // Id karty, které log nepřijme (není uuid): výpočet verze spadne na dotazu.
+    app(ToolMemory::class)->record($turn, app(TurnModes::class)->of($turn->mode), 99, 0, new ToolCall('call_broken', GetRecordTool::NAME, '{}'),
+        (new ToolOutcome('Výsledek, jehož verzi nejde zjistit.', proposalId: 'neni-uuid'))->waitingCard());
+    $stored = collect(ToolMemories::records($this->company))->firstWhere('result', 'Výsledek, jehož verzi nejde zjistit.');
+
+    expect($stored)->not->toBeNull()
+        ->and($stored->about)->toBeNull();
 });

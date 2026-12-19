@@ -56,9 +56,8 @@ final readonly class ToolMemory
             'created_at' => CarbonImmutable::now(),
         ];
 
+        $replayed['about'] = self::about($turn, $outcome);
         try {
-            $about = CompanyContext::run($turn->companyId, fn (): array => SnapshotVersions::of($outcome));
-            $replayed['about'] = $about === [] ? null : json_encode($about, JSON_THROW_ON_ERROR);
             CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
                 'id' => (string) Str::uuid7(),
                 'company_id' => $turn->companyId,
@@ -75,6 +74,23 @@ final readonly class ToolMemory
             ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
         } catch (Throwable $e) {
             report($e);
+        }
+    }
+
+    /**
+     * Čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions::of()}) jako JSON, nebo `null`: výsledek bez agregátu,
+     * nebo selhalo čtení logu. Selhání se nahlásí a záznam se uloží bez verze, přehraje se tedy jako před #1717.
+     */
+    private static function about(AssistantTurn $turn, ToolOutcome $outcome): ?string
+    {
+        try {
+            $about = CompanyContext::run($turn->companyId, fn (): array => SnapshotVersions::of($outcome));
+
+            return $about === [] ? null : json_encode($about, JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
     }
 

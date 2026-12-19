@@ -3,11 +3,12 @@
 namespace App\Domain\Proposals\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 
 /**
  * Schválení leží bez odpovědi: nabízí se zrušení. Samo se neprovede ani nezruší.
  */
-final class ProposalCancelOffered implements EventType
+final class ProposalCancelOffered implements EventType, LeavesRecordUnchanged
 {
     public function name(): string
     {

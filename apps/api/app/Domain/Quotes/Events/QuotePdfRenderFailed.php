@@ -3,6 +3,7 @@
 namespace App\Domain\Quotes\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -11,7 +12,7 @@ use App\Domain\Events\Schema\Field;
  * trvalá stopa pro ruční ověření. Nese jen vazby, počet pokusů a druh výjimky, ne její text ani obsah nabídky.
  * Na verzi je nejvýš jedna.
  */
-final class QuotePdfRenderFailed implements EventType, LinksAggregates
+final class QuotePdfRenderFailed implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToQuote;
 

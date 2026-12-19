@@ -7,6 +7,7 @@ import { useSessionState } from '@/session/useSession';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { colors, spacing, typography } from '@/ui/theme';
 import { accountTexts as texts } from './accountTexts';
+import { CompanySection } from './company/CompanySection';
 import { ReadableDocumentLinks } from './documents/ReadableDocumentLinks';
 import { AccountOverviewCard } from './overview/AccountOverviewCard';
 import { useAccountOverview, type AccountRead } from './overview/useAccountOverview';
@@ -26,7 +27,7 @@ export function AccountScreen({ companyId }: { companyId: string }) {
   const lead = [me?.name, company?.name].filter((part) => part !== undefined && part !== null).join(' · ');
 
   return (
-    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} documents={<ReadableDocumentLinks />} signOut={<SignOutAction />} />
+    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} company={<CompanySection companyId={companyId} />} documents={<ReadableDocumentLinks />} signOut={<SignOutAction />} />
   );
 }
 
@@ -35,6 +36,8 @@ type ViewProps = {
   /** Kdo a jaká firma („František Hájek · Hájek podlahy“); bez jména nic. */
   lead: string | undefined;
   onBack: () => void;
+  /** Oddíl Firma (`CompanySection`); Storybook dosadí vlastní. */
+  company: ReactNode;
   /** Odkazy na dokumenty k přečtení (`ReadableDocumentLinks`); Storybook dosadí vlastní. */
   documents: ReactNode;
   /** Odhlášení (`SignOutAction`); Storybook dosadí vlastní. */
@@ -43,15 +46,14 @@ type ViewProps = {
 
 /**
  * Podoba obrazovky Účet nad daty odkudkoli (obrazovka, Storybook): hlavička se zpět do šuplíku,
- * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, dokumenty a odhlášení. Dokumenty
+ * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíl Firma, dokumenty a odhlášení. Dokumenty
  * a odhlášení jsou vidět i bez přehledu: odhlásit se jde i bez spojení se serverem přehledu.
  *
- * TODO(#1560): oddíl Firma pod přehledem.
  * TODO(#1632): oddíl Zařízení pod přehledem.
  * TODO(#1636): oddíl Přístupy s vypínači pod přehledem (návrh 22a).
  * TODO(#72): odkaz „Smazat účet“ vedle odhlášení (návrh 22a, 22b).
  */
-export function AccountView({ read, lead, onBack, documents, signOut }: ViewProps) {
+export function AccountView({ read, lead, onBack, company, documents, signOut }: ViewProps) {
   const { overview, loading, failure, retry } = read;
 
   return (
@@ -59,6 +61,7 @@ export function AccountView({ read, lead, onBack, documents, signOut }: ViewProp
       <PageHeader title={texts.title} {...(lead === undefined ? {} : { lead })} back={{ label: texts.back, onPress: onBack }} />
       <ReadStatus loaded={overview !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {overview === null ? null : <AccountOverviewCard overview={overview} />}
+      {company}
       <View style={styles.section}>
         <Text accessibilityRole="header" style={styles.heading}>
           {texts.documentsTitle}

@@ -294,6 +294,14 @@ it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do vý
         ->and(($this->cancelledAt)($active))->toBeNull();
 });
 
+it('popis nástrojů říká modelu před rozhodnutím, že zrušený náklad se nezapisuje znovu a kde se vrací (#1549)', function () {
+    $cancel = app(CancelCostTool::class)->definition()->description;
+    $record = app(RecordCostTool::class)->definition()->description;
+
+    expect($cancel)->toContain('Co udělala Bára')->toContain('Vrátit')->toContain('znovu nezapisuj')
+        ->and($record)->toContain('Dřív zrušený náklad nezapisuj znovu')->toContain('Vrátit');
+});
+
 it('zrušení a obnovení mají stejnou třídu rizika (jeden nástroj s jedním riskType) a schéma se vejde do rozpočtu', function () {
     $tool = app(CancelCostTool::class);
 

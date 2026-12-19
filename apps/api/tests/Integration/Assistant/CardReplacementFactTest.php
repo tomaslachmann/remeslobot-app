@@ -7,6 +7,7 @@ use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Events\EventConsumers;
@@ -20,6 +21,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -46,7 +48,7 @@ use Tests\Support\Quotes;
  * |---|---|
  * | úprava položek na kartě | v jeho rozhovoru výsledek staré karty před odkazem na novou (v pořadí, jak se to stalo) |
  * | schválení nové karty, další tah | vstup tahu: výsledek nové karty s `replaces` (stará karta, její znění, `card_edit`, `by: tradesman`); historie: stará karta s `edited_on_card.by` |
- * | Bára bez důvodu stáhne vlastní kartu z jeho rozhovoru | žádný záznam při stažení ani po vyřízení, jako dřív (review #2125 r2) |
+ * | systém bez člověka stáhne kartu z jeho rozhovoru (#1717 A3) | jeden výsledek od systému už při stažení, bez tahu a za odkazem na kartu; další tah má u karty `withdrawn: {by: system}`; ostatní cesty hlídá `SystemWithdrawalFactTest` |
  * | kontrola odpovědi v tom tahu | znění staré karty dostane mezi kartami (`cards`, s `replaced_by`), ne ve slovech řemeslníka (`tradesman_said`), a pokyn říká, že je to, co platilo dřív (review #2125 S1); další tahy hlídá `SeenCardsCheckTest` |
  */
 
@@ -148,11 +150,12 @@ it('úprava položek na kartě nabídky a schválení nové karty: Bára i kontr
     'srovnání dřív a teď' => ['Dřív to bylo 7 000 Kč, teď 7 600 Kč a odešla.'],
 ]);
 
-it('Bára bez důvodu stáhne svou kartu z jeho rozhovoru: záznam nevznikne při stažení ani po vyřízení', function () {
+it('systém bez člověka stáhne kartu z jeho rozhovoru: Bára má fakt v historii, tah nevznikne (#1717 A3)', function () {
     TradesmanTurns::ask($this->scene, 'Pošli to Novákovi.', [Reply::withToolCall(SendQuoteTool::NAME, ['quote_id' => $this->quote], id: 'call_send'), Reply::withText('Máš to ke schválení.')]);
     Turns::drainEvents();
     $card = replacementFactPending($this);
     $before = TradesmanTurns::entries($this->scene);
+    Queue::fake();
 
     expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->company->id), $card->id, 'withdraw:'.$card->id)->ok())->toBeTrue();
     // První běh zpracuje stažení, vyřízení exekutorem doběhne až v dalším.
@@ -160,8 +163,15 @@ it('Bára bez důvodu stáhne svou kartu z jeho rozhovoru: záznam nevznikne př
     $afterWithdrawal = TradesmanTurns::entries($this->scene);
     Turns::drainEvents();
 
-    expect(Proposals::load($this->company, $card->id)->outcome)->not->toBeNull()
-        ->and(Proposals::load($this->company, $card->id)->withdrawal)->toBeNull()
-        ->and($afterWithdrawal)->toBe($before)
-        ->and(TradesmanTurns::entries($this->scene))->toBe($before);
+    expect(Proposals::load($this->company, $card->id)->withdrawal)->toBe(['for' => strtolower($this->scene->workerId), 'facts' => [], 'reason' => 'system'])
+        ->and($afterWithdrawal)->toBe([...$before, ['proposal_outcome', []]])
+        ->and(TradesmanTurns::entries($this->scene))->toBe($afterWithdrawal)
+        ->and(replacementFactSeq($this, 'proposal_ref', $card->id))->toBeLessThan(replacementFactSeq($this, 'proposal_outcome', $card->id));
+    Queue::assertNotPushed(RunAssistantTurn::class);
+
+    $model = TradesmanTurns::ask($this->scene, 'Co ta nabídka?', [Reply::withText('Zatím neodešla.'), ReplyTurns::checkPasses()]);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== ConversationAnswerCheck::NAME))[0];
+    $outcomes = array_values(array_filter(array_map(fn (array $brief) => $brief['outcome'] ?? null, TradesmanTurns::subject($turn->system)['conversation']['history'])));
+
+    expect(array_map(fn (array $outcome) => [$outcome['result'] ?? null, $outcome['withdrawn'] ?? null], $outcomes))->toBe([['withdrawn', ['by' => 'system']]]);
 });

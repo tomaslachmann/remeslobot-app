@@ -130,7 +130,8 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
 
     Artisan::call('events:work', ['--once' => true]);
     $trace = CompanyContext::run($company->id, fn () => DB::table('assistant_steps')->where('proposal_id', $old->id)->where('kind', 'discarded')->value('result'));
-    expect(json_decode((string) $trace, true))->toBe(['successor_id' => $new->id]);
+    // Nahrazení stáhl systém bez člověka (#1717 A3): Bára ve složce vidí i proč.
+    expect(json_decode((string) $trace, true))->toBe(['successor_id' => $new->id, 'withdrawn_because' => 'system']);
 });
 
 it('nahrazení respektuje vyřízenou, cizí a nenahraditelnou otázku a vrátí neplatnou náhradu', function () {

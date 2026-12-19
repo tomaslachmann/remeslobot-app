@@ -7,9 +7,11 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use LogicException;
 
@@ -19,9 +21,12 @@ use LogicException;
  * rozhodnutý návrh `already_decided`. S `$anyOpen` i návrh s nabídkou zrušení: vrácení přiřazení
  * ho zruší, ať je jeho rozhodnutí jakkoli staré (#692).
  *
- * S důvodem `$withdrawal` ({@see WithdrawalReasons}, #2055) se uloží týmž příkazem a Bára ho má v rozhovoru toho,
- * za koho se stáhlo. Za koho, říká aktér akce (parťák za uživatele), ne volající. Jediné místo zápisu důvodu (sdílí ho
- * nahrazení karty upravené na kartě, {@see ReplaceEditedCard}).
+ * Důvod `$withdrawal` ({@see WithdrawalReasons}, #2055) se uloží týmž příkazem a Bára ho má v rozhovoru toho,
+ * za koho se stáhlo. Za koho, říká aktér akce (parťák za uživatele), ne volající. Stažení bez důvodu od volajícího
+ * stáhl systém bez člověka ({@see SystemWithdrawal}, #1717 A3): za koho, říká aktér, a když za nikoho nejedná, je to
+ * vlastník rozhovoru, kde má karta místo ({@see CardConversation::owner()}); karta bez místa v rozhovoru za nikoho.
+ * Jediné místo zápisu důvodu (sdílí ho nahrazení karty upravené na kartě, {@see ReplaceEditedCard}, i nahrazení
+ * otázky, {@see SupersedeProposal}).
  */
 final readonly class WithdrawProposal implements Action, Free
 {
@@ -34,11 +39,16 @@ final readonly class WithdrawProposal implements Action, Free
     public function handle(ActionContext $context): array
     {
         $withdrawn = Decisions::withdraw($context, $this->proposalId, $this->anyOpen ? ProposalStatus::open() : ProposalStatus::Pending, ActorKind::Assistant);
-        if ($this->withdrawal !== null) {
-            $for = $context->actor->assistsUser() ? (string) $context->actor->id : throw new LogicException('Kartu s důvodem stahuje parťák za uživatele.');
-            Proposal::query()->whereKey($this->proposalId)->update(['withdrawal' => json_encode([...$this->withdrawal, 'for' => $for], JSON_THROW_ON_ERROR)]);
-        }
+        $for = $context->actor->assistsUser() ? (string) $context->actor->id : ($this->withdrawal === null ? $this->owner() : throw new LogicException('Kartu s důvodem stahuje parťák za uživatele.'));
+        $withdrawal = [...($this->withdrawal ?? SystemWithdrawal::of()), ...($for === null ? [] : ['for' => $for])];
+        Proposal::query()->whereKey($this->proposalId)->update(['withdrawal' => json_encode($withdrawal, JSON_THROW_ON_ERROR)]);
 
         return $withdrawn;
+    }
+
+    /** Vlastník rozhovoru, kde má stahovaná karta místo; karta z místnosti nebo od kódu žádného nemá. */
+    private function owner(): ?string
+    {
+        return app(CardConversation::class)->owner(Proposal::query()->findOrFail($this->proposalId));
     }
 }

@@ -24,7 +24,7 @@ final readonly class TurnEndVerdict
         }
         $outcome = $verdict->outcome();
         if (! $outcome->endsTurn) {
-            return TurnFinish::retry($outcome->text);
+            return TurnFinish::retry($outcome->text, namedOnly: $verdict->namedOnly);
         }
 
         return $verdict->fallback ?? throw new LogicException('Kanál textu na konci tahu nemá zálohu: řemeslník by dostal prázdnou odpověď.');

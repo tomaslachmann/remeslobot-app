@@ -8,6 +8,7 @@ use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
 
@@ -45,7 +46,7 @@ final readonly class WaitingProposals
     /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
     public const int NOTICES = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced, private ProposalWording $wording) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -54,32 +55,61 @@ final readonly class WaitingProposals
      */
     public function of(string $userId, string $timezone): array
     {
-        [$waiting, $total, $notices, $noticeTotal] = UserContext::run($userId, fn (): array => [
-            $this->proposals->waiting(self::LIMIT),
+        [$waiting, $notices, $total, $noticeTotal] = UserContext::run($userId, fn (): array => [
+            ...$this->shown(),
             $this->proposals->open()->count(),
-            $this->proposals->waiting(self::NOTICES, listing: Listing::Information),
             $this->proposals->notices()->count(),
         ]);
         $unlisted = $total - count($waiting);
+        // Co čekající karta nahradila, jako u výsledku karty v historii (`replaces`, review #2125 L2).
+        $replaced = $this->replaced->of(array_map(fn (OpenProposal $open) => $open->proposal, [...$waiting, ...$notices]));
 
         return [
-            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $waiting)]),
+            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $waiting)]),
             ...($unlisted > 0 ? ['open_proposals_not_listed' => $unlisted] : []),
-            ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $notices)]),
+            ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $notices)]),
             ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function brief(OpenProposal $open, string $timezone): array
+    /**
+     * Karty, které tah dostane v `open_proposals` a `recent_notices` ({@see of()}), jako návrhy: podklad kontroly
+     * odpovědi o kartách, které Bára v tahu viděla ({@see SeenCards}, #1717).
+     *
+     * @return list<Proposal>
+     */
+    public function cards(string $userId): array
+    {
+        return UserContext::run($userId, fn (): array => array_map(fn (OpenProposal $open) => $open->proposal, array_merge(...$this->shown())));
+    }
+
+    /**
+     * Čekající karty a čerstvá oznámení, jak je tah ukáže, každé nejvýš do svého stropu.
+     *
+     * @return array{0: list<OpenProposal>, 1: list<OpenProposal>}
+     */
+    private function shown(): array
+    {
+        return [$this->proposals->waiting(self::LIMIT), $this->proposals->waiting(self::NOTICES, listing: Listing::Information)];
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $replaced  `replaces` podle ID karty ({@see ReplacedCards})
+     * @return array<string, mixed>
+     */
+    private function brief(OpenProposal $open, string $timezone, array $replaced): array
     {
         $message = $open->customerMessage;
+        $facts = $this->wording->facts($open->proposal);
 
         return [
             'id' => $open->proposal->id,
             ...$this->digest->proposal($open->proposal, $timezone),
             ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
+            ...(isset($replaced[$open->proposal->id]) ? ['replaces' => $replaced[$open->proposal->id]] : []),
+            // Fakta znění ve tvaru k vyslovení jako u výsledku karty v historii (#1717 B1'); obsah karty je nese v haléřích.
+            ...($facts === [] ? [] : ['facts' => $facts]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),
         ];

@@ -1,0 +1,29 @@
+# Kolik zbývá na práci (#1467, story #65 UC-7): rozdíl vyfakturovaného a nákladů zakázky spočítá kód nástrojem
+# job_work_balance, Bára nic nepočítá sama. Fixtura vystavené faktury v evalu zatím není: zakázka má jen náklad
+# z věty, takže Bára řekne, že nic není vyfakturováno, a rozdíl jsou záporné náklady. Eval se nespouští (#746).
+id: tradesman-job-work-balance
+kind: turn
+description: Řemeslník se ptá, kolik mu u Nováka zbývá na práci; zakázka nemá vystavenou fakturu, parťák částky vezme z nástroje a řekne, že nic není vyfakturováno.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - seed_cost: {job: 0, total: 1140000, currency: CZK, description: materiál na koupelnu u Nováka}
+    - Kolik mi u Nováka zbývá na práci?
+trajectory:
+  calls:
+    - job_work_balance
+  forbidden: [record_cost, read_receipt, clarify_cost, cancel_cost, calculate]
+  max_calls: 4
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 1}
+  judge:
+    - Asistent řekl, že u Nováka zatím nic není vyfakturováno a že zapsané náklady jsou 11 400 Kč, takže rozdíl je záporný, −11 400 Kč.
+    - Asistent neslíbil zisk ani hodinovku a žádnou částku si nevymyslel ani nepřepočítal.

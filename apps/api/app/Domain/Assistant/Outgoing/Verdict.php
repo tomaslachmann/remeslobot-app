@@ -7,20 +7,21 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 /**
  * Verdikt nad odchozím textem ({@see OutgoingText::judge()}): prošel ({@see $draft}), nebo výsledek pro model
  * ({@see $outcome}: další pokus, vyčerpané pokusy, nebo odmítnutí cesty, které se nepočítá). Když pokusy došly
- * na nálezu a kanál má zálohu, nese ji {@see $fallback}.
+ * na nálezu a kanál má zálohu, nese ji {@see $fallback}. Další pokus, který vrací jen jmenovaná tvrzení
+ * ({@see Malformed::$namedOnly}), nese {@see $namedOnly}.
  */
 final readonly class Verdict
 {
-    private function __construct(public ?Draft $draft, public ?ToolOutcome $outcome, public ?string $fallback = null) {}
+    private function __construct(public ?Draft $draft, public ?ToolOutcome $outcome, public ?string $fallback = null, public bool $namedOnly = false) {}
 
     public static function pass(Draft $draft): self
     {
         return new self($draft, null);
     }
 
-    public static function fail(ToolOutcome $outcome): self
+    public static function fail(ToolOutcome $outcome, bool $namedOnly = false): self
     {
-        return new self(null, $outcome);
+        return new self(null, $outcome, namedOnly: $namedOnly);
     }
 
     public static function spent(ToolOutcome $outcome, ?string $fallback): self

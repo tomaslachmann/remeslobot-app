@@ -8,6 +8,7 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Proposal;
 use App\Support\Text\Shortened;
 
@@ -25,7 +26,7 @@ final readonly class EntryDigest
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
-     * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
+     * Bára napsala před nástrojem, a s tlačítky pod odpovědí (otázka v odpovědi je jen tady, paměť nástrojů ji nenese, #1717); návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
      * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
      * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují. Výsledek karty od systému, který
@@ -42,7 +43,7 @@ final readonly class EntryDigest
         $answers = $this->answers->of(array_filter($entries, fn (ConversationEntry $entry) => $this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman), $proposals)
             + ($citable ? $this->saidOnCard($entries, $proposals) : []);
         [$carriers, $answered] = $this->outcomePlaces($entries, $answers);
-        $outcomes = $this->outcomes->of($proposals, $answered);
+        $outcomes = self::replacedOnce($this->outcomes->of($proposals, $answered), $carriers);
         $facts = $this->facts($entries);
 
         return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman, $carriers): array {
@@ -59,6 +60,7 @@ final readonly class EntryDigest
                 'id' => in_array($entry->kind, $tradesman, true) || $saidOnCard !== null ? $entry->id : null,
                 'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
                 'text' => $view->text ?? $saidOnCard,
+                QuickReplies::FIELD => $view->quickReplies,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
@@ -67,6 +69,29 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Znění nahrazené karty v historii jen jednou (#1717, review #2125 L2): když historie ukazuje výsledek předchůdce i se
+     * zněním, nese ho tam a nástupce u `replaces` nechá jen `card_id`, který na ten záznam (`proposal_id`) odkazuje. Ve
+     * vstupu tahu a v kontrole odpovědi `replaces.text` zůstává.
+     *
+     * @param  array<string, array<string, mixed>>  $outcomes  podle ID karty
+     * @param  array<string, string>  $carriers  záznam, který výsledek karty nese, podle ID karty
+     * @return array<string, array<string, mixed>>
+     */
+    private static function replacedOnce(array $outcomes, array $carriers): array
+    {
+        foreach ($outcomes as $card => $outcome) {
+            $replaces = $outcome['replaces'] ?? null;
+            $prior = is_array($replaces) ? $replaces['card_id'] ?? null : null;
+            if (is_array($replaces) && is_string($prior) && isset($carriers[$prior], $outcomes[$prior]['text'])) {
+                unset($replaces['text']);
+                $outcomes[$card]['replaces'] = $replaces;
+            }
+        }
+
+        return $outcomes;
     }
 
     /**

@@ -41,6 +41,12 @@ final readonly class RuleInEffect
     }
 
     /** Popisek rozsahu dohody pro člověka (celá firma, jméno člověka…); výchozí věta bez dohody rozsah nemá. */
+    /** Je to dohoda druhu `$kind` s rozsahem `$scopeType`? (Pro počty ve výčtu {@see RulesInEffect::everything()}.) */
+    public function isOf(string $kind, string $scopeType): bool
+    {
+        return $this->kind === $kind && $this->scopeType === $scopeType;
+    }
+
     public function scopeLabel(ScopeTypes $scopes): ?string
     {
         return $this->scopeType === null || $this->scopeId === null ? null : $scopes->get($this->scopeType)->label($this->scopeId);

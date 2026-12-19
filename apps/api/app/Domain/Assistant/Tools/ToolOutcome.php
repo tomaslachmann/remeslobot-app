@@ -141,6 +141,11 @@ final readonly class ToolOutcome
         public ?InitiatedBy $replyOrigin = null,
         /** Text pro model, když zprávu do {@see $replyRoom} odmítnou odchozí zprávy (`CustomerWriting::notSent()`). */
         public ?string $replyNotSent = null,
+        /**
+         * Výsledek je součást odpovědi tahu (otázka v odpovědi, `QuestionInAnswer`, #1717): do paměti nástrojů
+         * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
+         */
+        public bool $partOfAnswer = false,
     ) {}
 
     public static function error(string $text): self
@@ -192,6 +197,12 @@ final readonly class ToolOutcome
         return $this->waitingCardId === null ? $this : $this->saying($this->text.' '.sprintf(self::CARD_ID, $this->waitingCardId));
     }
 
+    /** Totéž s tím, že výsledek je součást odpovědi tahu ({@see $partOfAnswer}). */
+    public function inAnswer(): self
+    {
+        return $this->copy(partOfAnswer: true);
+    }
+
     /** Totéž s druhem neúspěchu `$kind` ({@see $failure}); výsledek bez chyby žádný druh nemá. */
     public function failedAs(AttemptFailure $kind): self
     {
@@ -238,7 +249,7 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -266,6 +277,7 @@ final readonly class ToolOutcome
             replyRoom: $this->replyRoom,
             replyOrigin: $this->replyOrigin,
             replyNotSent: $this->replyNotSent,
+            partOfAnswer: $partOfAnswer || $this->partOfAnswer,
         );
     }
 }

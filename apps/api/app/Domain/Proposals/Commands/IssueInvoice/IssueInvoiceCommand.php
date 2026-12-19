@@ -17,7 +17,9 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
 use App\Domain\Proposals\Commands\IssuesDocument;
@@ -60,7 +62,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {
     use IssuesDraftInPlace;
 
@@ -137,6 +139,15 @@ final readonly class IssueInvoiceCommand implements ComposesText, ExplainsMissin
         $wording = new PortalMessageWording(self::TEXT, self::TEXTS_UNSENT, self::TEXT_UNSENT);
 
         return $wording->phrase($this->channels, $input['channel'] ?? null, data_get($input, 'preview.unsent'), SpokenAmount::of($payable), is_string($buyer) ? $buyer : self::NAMELESS);
+    }
+
+    /**
+     * Položky a součty konceptu, ze kterých je text karty složený (`preview` a `payable`, snímek z doby vzniku karty;
+     * #1717 B1'), částky stejně jako text karty.
+     */
+    public function composedFacts(array $input): array
+    {
+        return is_array($input['preview'] ?? null) ? SpokenCardPreview::facts(['payable' => $input['payable'] ?? null, ...$input['preview']]) : [];
     }
 
     /**

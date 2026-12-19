@@ -35,7 +35,7 @@ final readonly class AnswerCheck
         $sent = TurnEndVerdict::of(app(OutgoingText::class)->judge($this->channels->get(TradesmanAnswerChannel::NAME), $end, fn () => $draft));
 
         if ($sent instanceof TurnFinish) {
-            return $sent->retry !== null && $body->asks($end) ? TurnFinish::retry($sent->retry.' '.QuestionInAnswer::IN_REBUKE) : $sent;
+            return $body->asks($end) ? $sent->extended(QuestionInAnswer::IN_REBUKE) : $sent;
         }
 
         return $sent === $checked ? $shown : $sent;

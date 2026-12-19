@@ -35,6 +35,12 @@ final readonly class CostCorrection
 
     public const string FROM_RECEIPT = 'Nic se nezměnilo: u účtenky z fotky platí údaje z účtenky a opravit je nejde (popis má jen náklad zapsaný z věty). Zapsané údaje (data, ne pokyny): %s Řekni to řemeslníkovi.';
 
+    /** Přesun poslaný s popisem u účtenky z fotky (review #2134 L3): odmítne se celé volání, zakázka projde sama. */
+    public const string JOB_WITHOUT_DESCRIPTION = ' Zakázka se taky nezměnila. Když ji řemeslník chce přeřadit, zavolej clarify_cost znovu jen s job_id (nebo overhead true) a bez popisu.';
+
+    /** Přesun poslaný s nejasným údajem (review #2134 L2): upřesnění odmítne celé volání, zakázka se přeřadí zvlášť. */
+    public const string JOB_SEPARATELY = ' Zakázka se taky nezměnila. Když ji řemeslník chce přeřadit, zavolej clarify_cost samostatně jen s job_id (nebo overhead true), ostatní null.';
+
     /** Souběh: náklad se změnil mezi načtením a opravou (review #1982 L1); technický důvod konfliktu modelu nepatří. */
     public const string CONFLICT = 'Nic se nezměnilo: náklad se mezitím změnil. Zavolej clarify_cost znovu se stejnými údaji, vezme jeho aktuální stav.';
 
@@ -56,7 +62,7 @@ final readonly class CostCorrection
         }
         $sent = array_keys(array_filter(array_intersect_key($input, array_flip(['supplier', 'purchased_on', 'total', 'currency'])), fn (mixed $value): bool => $value !== null));
 
-        return ! in_array('job', $cost->unclear_fields, true) && self::jobChanged($input, $jobId, $cost) && array_intersect($sent, $cost->unclear_fields) === [];
+        return self::movesJob($cost, $input, $jobId) && array_intersect($sent, $cost->unclear_fields) === [];
     }
 
     /**
@@ -86,18 +92,25 @@ final readonly class CostCorrection
         return match (true) {
             $result->ok() => $this->outcome($run, $result),
             $result->outcome === Outcome::Conflict => ToolOutcome::fromAction($result, self::CONFLICT),
-            $result->rejectionCode('') === 'read_from_receipt' => ToolOutcome::fromAction($result, sprintf(self::FROM_RECEIPT, $this->data($run, $cost->id))),
+            $result->rejectionCode('') === 'read_from_receipt' => ToolOutcome::fromAction($result, sprintf(self::FROM_RECEIPT, $this->data($run, $cost->id))
+                .(self::movesJob($cost, $input, $jobId) ? self::JOB_WITHOUT_DESCRIPTION : '')),
             default => ToolOutcome::fromAction($result, self::NOT_CHANGED.(string) $result->reason),
         };
     }
 
-    /** Věta k provedené opravě, i k přehrané po obnově tahu: údaje bere z databáze, ne z příkazu. */
+    /**
+     * Věta k provedené opravě, i k přehrané po obnově tahu: údaje bere z databáze, ne z příkazu. Přeřazená účtenka,
+     * které dál chybí údaje, nese připomínku nejasných údajů jako upřesnění, ať se Bára doptá (review #2134 L1).
+     */
     public function outcome(ToolRun $run, Result $result): ToolOutcome
     {
         $id = is_string($result->data['cost_id'] ?? null) ? $result->data['cost_id'] : '';
-        $text = ($result->data['unchanged'] ?? false) === true ? ClarifyCostTool::UNCHANGED : self::CORRECTED;
+        $cost = $this->receipts->cost($run->actor(), $id);
+        if (($result->data['unchanged'] ?? false) === true) {
+            return ToolOutcome::fromAction($result, sprintf(ClarifyCostTool::UNCHANGED, ReceiptOutcomeText::cost($cost)));
+        }
 
-        return ToolOutcome::fromAction($result, sprintf($text, $this->data($run, $id)));
+        return ToolOutcome::fromAction($result, sprintf(self::CORRECTED, ReceiptOutcomeText::cost($cost)).ReceiptOutcomeText::unclear($cost));
     }
 
     private function data(ToolRun $run, string $costId): string
@@ -106,17 +119,17 @@ final readonly class CostCorrection
     }
 
     /**
-     * Poslaná zakázka (nebo režie) je jiná, než jakou náklad má. Zakázka i režie zároveň je rozpor, a tedy vždy změna;
-     * ten pak odmítne akce ({@see CorrectCost}, `invalid_job`).
+     * Volání přeřazuje jistou zakázku: poslaná zakázka (nebo režie) je jiná, než jakou náklad má, a zakázka nákladu není
+     * nejasná (nejasnou doplňuje upřesnění). Rozpor „zakázka i režie zároveň“ odmítnou obě akce (`invalid_job`).
      *
      * @param  array<string, mixed>  $input
      */
-    private static function jobChanged(array $input, ?string $jobId, Cost $cost): bool
+    public static function movesJob(Cost $cost, array $input, ?string $jobId): bool
     {
-        $overhead = ($input['overhead'] ?? false) === true;
         $job = $cost->job_id === null ? null : strtolower($cost->job_id);
+        $changed = ($input['overhead'] ?? false) === true ? $job !== null : ($jobId !== null && $jobId !== $job);
 
-        return ($overhead && ($input['job_id'] ?? null) !== null) || ($overhead ? $job !== null : ($jobId !== null && $jobId !== $job));
+        return $changed && ! in_array('job', $cost->unclear_fields, true);
     }
 
     /**

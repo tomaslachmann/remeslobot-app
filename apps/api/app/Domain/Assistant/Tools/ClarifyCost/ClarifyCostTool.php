@@ -155,7 +155,10 @@ final readonly class ClarifyCostTool implements TurnTool
             return ToolOutcome::error(self::NOT_FOUND);
         }
         if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, (string) $result->reason.$note);
+            // Přesun s nejasným údajem: upřesnění odmítne celé volání, zakázka se přeřadí samostatně (review #2134 L2).
+            $moved = $result->rejectionCode('') === 'not_unclear' && $cost !== null && CostCorrection::movesJob($cost, $input, $jobId);
+
+            return ToolOutcome::fromAction($result, $moved ? CostCorrection::NOT_CHANGED.(string) $result->reason.$note.CostCorrection::JOB_SEPARATELY : (string) $result->reason.$note);
         }
         $cost = $this->receipts->cost($run->actor(), $clarify->costId);
         $text = ($result->data['unchanged'] ?? false) === true ? self::UNCHANGED : self::CLARIFIED;

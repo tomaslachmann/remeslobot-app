@@ -49,11 +49,11 @@ final readonly class CardConversation
     /**
      * Vznikla karta v tahu rozhovoru parťáka s uživatelem `$userId` (#762)? Jedna definice pro to, co Bára smí vzít zpátky
      * (`withdraw_proposal`), i pro fakt `yours` u čekající věci v podkladech tahu (review #2153 S1): model původ nehádá.
-     * Karta bez tahu, z tahu zákazníka, Hlídače nebo z rozhovoru kolegy ne.
+     * Karta bez tahu, z tahu zákazníka, Hlídače nebo z rozhovoru kolegy ne; bez uživatele taky ne.
      */
-    public function raisedInConversationOf(Proposal $proposal, string $userId): bool
+    public function raisedInConversationOf(Proposal $proposal, ?string $userId): bool
     {
-        return $proposal->turn_id !== null && $this->origins->conversationOwner($proposal->turn_id) === strtolower($userId);
+        return $userId !== null && $proposal->turn_id !== null && $this->origins->conversationOwner($proposal->turn_id) === strtolower($userId);
     }
 
     /**

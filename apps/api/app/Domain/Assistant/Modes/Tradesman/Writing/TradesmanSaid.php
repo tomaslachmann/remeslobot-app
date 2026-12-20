@@ -48,10 +48,7 @@ final readonly class TradesmanSaid
         if ($ids === []) {
             return [];
         }
-        $inputs = [];
-        foreach ($this->words->inputs($run) as $input) {
-            $inputs[strtolower($input->id)] = $input;
-        }
+        $inputs = $this->inputs($run);
         $turn = $run->turn;
 
         return CompanyContext::run($turn->companyId, fn (): array|string => UserContext::run(ConversationOwner::of($turn), function () use ($ids, $inputs, $personId): array|string {
@@ -74,6 +71,48 @@ final readonly class TradesmanSaid
 
             return $facts;
         }));
+    }
+
+    /**
+     * Odkazuje aspoň jedno z `$ids` na jeho zprávu z tohoto tahu, kterou napsal on v rozhovoru vlastníka tahu? Podle toho
+     * jde zpráva na jeho pokyn s původem `tradesman` (návrh #2064 díl 2: pokyn je odkaz, ne tvrzení modelu). Stejný výběr
+     * jako opora ({@see of()}); neplatné ID tu nic neodmítá, jen nedokládá pokyn.
+     *
+     * @param  list<string>  $ids
+     */
+    public function instructs(ToolRun $run, array $ids): bool
+    {
+        if ($ids === []) {
+            return false;
+        }
+        $inputs = $this->inputs($run);
+        $turn = $run->turn;
+
+        return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run(ConversationOwner::of($turn), function () use ($ids, $inputs): bool {
+            foreach ($ids as $id) {
+                $input = $inputs[strtolower($id)] ?? null;
+                if ($input !== null && $this->fact($input, null) !== null) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
+    }
+
+    /**
+     * Jeho vstupy z tohoto tahu podle ID malými písmeny.
+     *
+     * @return array<string, TurnInput>
+     */
+    private function inputs(ToolRun $run): array
+    {
+        $inputs = [];
+        foreach ($this->words->inputs($run) as $input) {
+            $inputs[strtolower($input->id)] = $input;
+        }
+
+        return $inputs;
     }
 
     /**

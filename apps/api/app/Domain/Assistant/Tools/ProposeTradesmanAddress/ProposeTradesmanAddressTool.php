@@ -7,7 +7,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -18,8 +17,8 @@ use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Návrh oslovení `propose_tradesman_address` (#1646, UC-3): řemeslník řekne, jestli mu má parťák tykat, nebo vykat
@@ -90,36 +89,22 @@ final readonly class ProposeTradesmanAddressTool implements TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $worker = TradesmanCalendar::worker($run);
-        $withdraw = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $worker, &$withdraw): Deferral|ToolOutcome {
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $waiting = null;
+
+        return $this->cards->raiseUnlessUnchanged($call, $run, $this->command->name(), function (SubjectRef $subject) use ($call, $worker): Deferral|Rejection {
             try {
                 $address = TradesmanAddress::tryFrom(is_string($call->input['address'] ?? null) ? $call->input['address'] : '')
                     ?? throw new Rejection('invalid_address', 'Pošli address: informal (tykání), nebo formal (vykání).');
-                $membership = Membership::activeFor($worker) ?? throw new ModelNotFoundException;
-                $waiting = CommandCards::pending($subject, $this->command->name(), [])->last();
+                $membership = Membership::activeFor($worker) ?? throw new Rejection('no_member', 'řemeslník nemá aktivní členství ve firmě.');
                 $input = SetTradesmanAddressCommand::input($address);
                 if ($membership->address_form === $address) {
                     throw new Rejection('unchanged', 'Oslovení je už takhle nastavené, není co měnit.');
                 }
                 $this->command->validate($input, $subject);
+
+                return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradesmanAddressCommand::NAME, $input));
             } catch (Rejection $rejection) {
-                // Oslovení se vrátilo na stav člena: čekající karta s jiným by šla omylem schválit, stáhne se po složení karty.
-                if ($rejection->reasonCode === 'unchanged' && $waiting !== null) {
-                    $withdraw = $waiting->id;
-
-                    return ToolOutcome::error(self::WITHDRAWN);
-                }
-
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
-            } catch (ModelNotFoundException) {
-                return ToolOutcome::error(self::NOT_PROPOSED.'řemeslník nemá aktivní členství ve firmě.');
+                return $rejection;
             }
-
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradesmanAddressCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING, cardInResult: true);
-
-        return $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN) ?? $outcome;
+        }, self::FAILED, self::NOT_PROPOSED, self::WITHDRAWN, self::REPLACING);
     }
 }

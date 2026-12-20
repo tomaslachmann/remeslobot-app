@@ -101,7 +101,10 @@ export const mondayIndex = ({ weekday }: CalendarDay) => (weekday + 6) % 7;
 export const dateOf = (instant: string) => instant.slice(0, 10);
 
 /** Hodiny a minuty okamžiku v čase firmy („13:00“, „7:30“). */
-export const clockOf = (instant: string) => `${Number(instant.slice(11, 13))}:${instant.slice(14, 16)}`;
+export const clockOf = (instant: string) => clockFromTime(instant.slice(11, 16));
+
+/** Hodiny a minuty z času dne bez data („08:00“ je „8:00“), jak je píše API u pracovní doby. */
+export const clockFromTime = (time: string) => `${Number(time.slice(0, 2))}${time.slice(2, 5)}`;
 
 /** Minuta dne okamžiku v čase firmy (13:00 = 780). */
 export const minuteOf = (instant: string) => Number(instant.slice(11, 13)) * 60 + Number(instant.slice(14, 16));

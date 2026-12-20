@@ -22,6 +22,11 @@ export type RecordKindModule = {
   readonly detailHref?: (companyId: string, row: RecordRow) => Href | undefined;
   /** Co řádek nese vlevo (avatar člověka); bez něj text začíná u okraje. */
   readonly leading?: (row: RecordRow) => ReactNode;
+  /**
+   * Podtitulek řádku složený z údajů řádku (doklad: věta a datum slovy; `year` je rok, ve kterém se den říká bez roku);
+   * `undefined`, když druh podtitulek ze serveru nemění.
+   */
+  readonly subtitle?: (row: RecordRow, year: number) => string | undefined;
   /** Co řádek nese vpravo (slovo stavu); `undefined`, když u tohohle záznamu nic. */
   readonly trailing?: (row: RecordRow) => RowTrailing | undefined;
   /**

@@ -1,3 +1,4 @@
+import { countForm } from '@/text/countForm';
 import { amountOf } from '@/text/figures';
 
 /** Částka v haléřích jako text pro člověka („100 Kč“). */
@@ -25,12 +26,14 @@ export const accountTexts = {
   plans: { assistant: 'Tarif Parťák' } as Readonly<Record<string, string>>,
   unknownPlan: 'Tarif',
 
-  minutesTitle: 'Minuty tento měsíc',
-  minutesValue: (used: number, included: number) => `${used} / ${included}`,
-  minutesSpoken: (used: number, included: number) => `použito ${used}, v ceně ${included}`,
+  /**
+   * Minuty v ceně tarifu (zakladatel 20. 12. 2026: „Jen „30 minut v ceně“ (Doporučeno)“). Spotřeba se neukazuje,
+   * dokud ji server neměří: REST přehled zatím nenese, jestli se minuty měří, a `used` je do #321 vždy 0.
+   * TODO(#321): až přehled ponese, že se minuty měří (jako nástroj Báry `minutes.counted`), vrátit „použito z“ a proužek.
+   */
+  minutesIncluded: (included: number) => countForm(included, { zero: 'Žádné minuty v ceně', one: 'minuta v ceně', few: 'minuty v ceně', many: 'minut v ceně' }),
   overageCapTitle: 'Strop doplatku',
   overageCapNote: 'Změníš ho přes Báru.',
-
 
   paymentTitle: 'Platba',
   /** Období platby podle jména z API; neznámé období se nevypíše. */

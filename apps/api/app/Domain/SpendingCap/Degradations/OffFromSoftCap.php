@@ -12,6 +12,6 @@ abstract class OffFromSoftCap implements Degradation
 {
     final public function runsAt(SpendingCapState $state): bool
     {
-        return $state === SpendingCapState::Below;
+        return ! $state->extrasPaused();
     }
 }

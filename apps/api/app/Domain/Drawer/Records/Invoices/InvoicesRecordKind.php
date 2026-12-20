@@ -95,12 +95,12 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
         DocumentFilter::matching($records, $text);
         $found = $this->filtered($records, $query)->orderByDesc('issued_at')->orderByDesc('id');
 
-        return $query->top($found, fn (Document $document) => $this->row($document));
+        return $query->top($found, fn (Document $document) => $this->billing->row($document));
     }
 
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
-        return $query->page($this->filtered($records, $query), fn (Document $document) => $this->row($document), 'issued_at');
+        return $query->page($this->filtered($records, $query), fn (Document $document) => $this->billing->row($document), 'issued_at');
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
@@ -166,7 +166,7 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 
     public function rowOf(Model $record): RecordRow
     {
-        return $this->row($record);
+        return $this->billing->row($record);
     }
 
     public function measures(): array
@@ -221,19 +221,5 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
         }
 
         return $records;
-    }
-
-    /** „Faktura 2026000001“, pod ní odběratel, částka, zbytek a splatnost („Jan Novák, 2 375 Kč, zbývá 1 375 Kč, splatnost 2026-12-07“). */
-    private function row(Document $document): RecordRow
-    {
-        $facts = $this->billing->facts($document);
-
-        return new RecordRow(
-            new RecordAddress(self::NAME, $document->id),
-            'Faktura '.$facts->number,
-            $facts->summary($document->due_date),
-            $document->issued_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
-            $facts->state->value,
-        );
     }
 }

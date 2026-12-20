@@ -4,6 +4,10 @@ namespace App\Domain\Drawer\Records\Quotes;
 
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\AppOnly;
+use App\Domain\Drawer\Records\Documents\DocumentDateKind;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -66,13 +70,62 @@ final readonly class QuoteFacts
     /** „Jan Novák, 8 470 Kč s DPH, platí do 2026-12-05“; propadlá „platnost skončila 2026-12-05“; platnost jen u konceptu a odeslané nabídky. Chybějící údaj se vynechá. */
     public function summary(): string
     {
-        $payable = $this->shown->spokenPayable() ?? $this->payableWithoutTax();
-        $until = $this->shown->valid_until;
-        // Platnost se říká jen u nabídky, která ještě může platit: přijatá, odmítnutá ani stažená „platí do“ nemá.
-        $open = in_array($this->quote->state, [Quote::DRAFT, Quote::SENT], true);
-        $validity = $until === null || ! $open ? null : ($this->lapsed ? "platnost skončila {$until}" : "platí do {$until}");
+        $validity = $this->validity();
+        $text = $validity === null ? null : ($validity['kind'] === DocumentDateKind::Lapsed->value ? 'platnost skončila ' : 'platí do ').$validity['day'];
 
-        return implode(', ', array_filter([$this->customerName, $payable, $validity], fn (?string $part) => $part !== null && $part !== ''));
+        return self::joined([$this->undated(), $text]);
+    }
+
+    /** „Jan Novák, 8 470 Kč s DPH“: věta bez data, které aplikace říká sama ({@see forApp()}). */
+    public function undated(): string
+    {
+        return self::joined([$this->customerName, $this->shown->spokenPayable() ?? $this->payableWithoutTax()]);
+    }
+
+    /**
+     * Řádek pro aplikaci: věta bez data a datum zvlášť, aby seznam i detail ukazovaly den jedním formátem a aplikace
+     * žádný text neparsovala (#2066).
+     *
+     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null}
+     */
+    public function forApp(): array
+    {
+        return ['summary' => $this->undated(), 'date' => $this->validity()];
+    }
+
+    /** „Nabídka: Pokládka vinylu“, pod ní zákazník, částka a platnost. Jediná definice řádku nabídky pro druh `quotes` i pohled „Vše“ (#2066). */
+    public function row(): RecordRow
+    {
+        return new RecordRow(
+            new RecordAddress(QuotesRecordKind::NAME, $this->quote->id),
+            'Nabídka: '.$this->jobTitle,
+            $this->summary(),
+            $this->quote->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
+            $this->quote->state,
+            document: AppOnly::each($this->forApp()),
+        );
+    }
+
+    /**
+     * Platnost se říká jen u nabídky, která ještě může platit (koncept, odeslaná): přijatá, odmítnutá ani stažená „platí
+     * do“ nemá. Propadlá má platnost skončenou.
+     *
+     * @return array{kind: value-of<DocumentDateKind>, day: string}|null
+     */
+    private function validity(): ?array
+    {
+        $until = $this->shown->valid_until;
+        if ($until === null || ! in_array($this->quote->state, [Quote::DRAFT, Quote::SENT], true)) {
+            return null;
+        }
+
+        return ['kind' => ($this->lapsed ? DocumentDateKind::Lapsed : DocumentDateKind::ValidUntil)->value, 'day' => $until];
+    }
+
+    /** @param  list<string|null>  $parts */
+    private static function joined(array $parts): string
+    {
+        return implode(', ', array_filter($parts, fn (?string $part) => $part !== null && $part !== ''));
     }
 
     /** Částka bez věty o dani, když o dani nejde říct pravdivou větu ({@see QuoteRevision::spokenPayable()}); `null`, když verze částku nemá. */

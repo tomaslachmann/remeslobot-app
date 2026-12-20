@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -55,7 +56,7 @@ use Tests\Support\Rules;
  * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek vede na kartu |
  * | odkaz na zprávu cizího rozhovoru, kolegy, Báry nebo podvržené ID | dopadne stejně jako starý vstup |
  * | ťukl „Ano“ na otázku Báry, zpráva odkáže na výsledek karty | kontrola dostane jeho odpověď i otázku |
- * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane |
+ * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane, zpráva odejde s původem `assistant` |
  * | Hlídač pošle pole s ID jeho zprávy | pole nečte, kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  */
 
@@ -94,7 +95,7 @@ afterEach(function () {
 function wcsWrite(?Closure $said, string $text = WCS_TEXT, string $id = 'call_write'): Closure
 {
     return fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, [
-        'name' => 'Jana Nováková', 'text' => $text, 'topic' => 'appointments', 'on_instruction' => true,
+        'name' => 'Jana Nováková', 'text' => $text, 'topic' => 'appointments',
         ...($said === null ? [] : [TradesmanWriting::MESSAGE_IDS => $said()]),
     ], id: $id);
 }
@@ -125,7 +126,7 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
     ]);
     $said = wcsSaid(wcsFacts($model)[0]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content']['said'])->toBe(WCS_SAID)
         ->and($said[0]['content']['at'])->toMatchArray(['date' => '2026-11-09', 'time' => '10:05'])->toHaveKey('weekday')
@@ -196,15 +197,18 @@ it('zpráva cizího rozhovoru, kolegy, Báry ani podvržené ID oporou nejsou a 
     'ID, které neexistuje' => [fn (): string => (string) Str::uuid7()],
 ]);
 
-it('doptání bez odkazu: kontrola podklad tradesman_said nedostane a zpráva odejde jako dřív', function () {
+it('doptání bez odkazu: kontrola podklad tradesman_said nedostane a zpráva odejde z vlastní iniciativy', function () {
     $ask = 'Dobrý den, paní Nováková, pošlete nám prosím fotky koupelny.';
     $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
         wcsWrite(null, $ask), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí, ať pošle fotky.'),
     ]);
+    $own = array_values(array_filter(Outbound::outgoing($this->scene->company, $this->room), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Assistant && $message->template === null));
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+    // Bez odkazu není pokyn (návrh #2064 díl 2): původ `assistant`, v okně zpráv pod stropem odejde.
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsSaid(wcsFacts($model)[0]))->toBe([])
-        ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
+        ->and(wcsSent($this->scene, $this->room))->toBe([])
+        ->and($own)->toHaveCount(1);
 });
 
 it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku, takže „Ano“ něco znamená', function () {
@@ -223,7 +227,7 @@ it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku,
     TradesmanTurns::run($this->scene);
     $said = wcsSaid(wcsFacts($model)[0]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content'])->toMatchArray(['said' => 'Ano', 'question' => $question]);
 });
@@ -233,7 +237,7 @@ it('ID velkými písmeny a totéž ID dvakrát: jeden podklad a zpráva odejde',
         wcsWrite(fn () => [strtoupper(TradesmanTurns::lastSaid($this->scene)), TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.'),
     ]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT, false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 });

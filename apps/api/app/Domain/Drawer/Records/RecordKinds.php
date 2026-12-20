@@ -39,9 +39,20 @@ final class RecordKinds extends NamedRegistry
     {
         parent::__construct($items);
 
-        foreach ($this->all() as $kind) {
+        foreach (parent::all() as $kind) {
             ExclusionCheck::enforce($kind);
         }
+    }
+
+    /** Druhy, které vidí i model: druh jen pro aplikaci ({@see AppOnlyKind}) ve výčtu není, {@see find()} ho zná. */
+    public function all(): array
+    {
+        return array_values(array_filter(parent::all(), fn (RecordKind $kind) => ! $kind instanceof AppOnlyKind));
+    }
+
+    public function names(): array
+    {
+        return array_map(fn (RecordKind $kind) => $kind->name(), $this->all());
     }
 
     /**
@@ -144,7 +155,7 @@ final class RecordKinds extends NamedRegistry
             throw new Rejection('totals_owner_only', 'Finance vidí jen vlastník firmy, nic se nespočítalo.');
         }
         $module = $this->known($kind);
-        $summed = self::measure($module, $measure);
+        $summed = Measure::named($module, $measure);
         $query = $this->query($kind, $filters);
         $records = $this->records($module, $actor);
         $amounts = $summed->amounts($records->clone(), $query);
@@ -225,33 +236,6 @@ final class RecordKinds extends NamedRegistry
         $allowed = $this->names() === [] ? 'Žádné druhy záznamů zatím nejsou.' : 'Povolené druhy: '.implode(', ', $this->names()).'.';
 
         return new Rejection('unknown_record_kind', "Druh záznamu {$name} neexistuje, nic se nenačetlo. {$allowed}", ['kinds' => $this->names()]);
-    }
-
-    /**
-     * Míra druhu podle jména ze vstupu.
-     *
-     * @param  RecordKind<Model>  $kind
-     *
-     * @throws Rejection druh se nesčítá, nebo tuhle míru nemá; text říká, které má
-     */
-    private static function measure(RecordKind $kind, string $name): Measure
-    {
-        $names = [];
-
-        foreach ($kind->measures() as $measure) {
-            if ($measure->name === $name) {
-                return $measure;
-            }
-            $names[] = $measure->name;
-        }
-
-        throw new Rejection(
-            'unknown_measure',
-            $names === []
-                ? "Druh záznamu {$kind->name()} se nesčítá, nic se nespočítalo."
-                : "Druh záznamu {$kind->name()} součet {$name} nemá, nic se nespočítalo. Sčítat jde: ".implode(', ', $names).'.',
-            ['kind' => $kind->name(), 'measures' => $names],
-        );
     }
 
     /**

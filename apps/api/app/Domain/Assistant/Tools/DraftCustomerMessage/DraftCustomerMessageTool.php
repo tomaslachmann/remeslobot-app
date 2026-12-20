@@ -66,7 +66,7 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
     /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `list_visits`). */
     private const int CANDIDATES = 5;
 
-    private const string DESCRIPTION = 'Když ti řemeslník nadiktuje vzkaz, který má zákazník dostat jeho jménem („napiš Novákové, že přijdu později“), chce znění před odesláním vidět, nebo ti write_customer řekne, ať zprávu připravíš na kartu, připrav ji tímhle. Když se máš zákazníkovi ozvat nebo se ho doptat svými slovy, napiš mu přes write_customer. '
+    private const string DESCRIPTION = 'Jen když řemeslník chce znění před odesláním vidět, nebo ti write_customer řekne, ať zprávu připravíš na kartu, připrav ji tímhle. Když ti řekne, ať se zákazníkovi ozveš, něco mu vyřídíš nebo se ho zeptáš („napiš Novákové, že přijdu později“), napiš mu přes write_customer. '
         .'Na jeho pokyn ji připrav rovnou, i s cenou nebo odpovědí, kterou ti řekl: neptej se ho předem, jestli to máš napsat, schválí to na kartě se zprávou. '
         .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz a představení bys mu vkládala do úst. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
@@ -77,12 +77,6 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         .'Zpráva řemeslníka, která nese room_id, je psaná z místnosti zákazníka: „napiš mu“ a „řekni mu“ míří na něj, tak pošli ten room_id a nic dalšího. Jiné určení v jeho slovech (jiný člověk, číslo) má přednost a room_id vynech. '
         .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne. '
         .'Když řemeslník řekne, kudy to poslat („pošli mu to SMS“), nebo že si zákazník přál jiný kanál, dej ho do channel, jinak channel vynech. Přání zákazníka, kudy mu psát, si zapamatuj přes remember k jeho člověku, bez adresy a čísla.';
-
-    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
-
-    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
-
-    private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, jen to, co řemeslník vzkázal. Začni rovnou věcí; krátký pozdrav jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho. Odejde přesně takhle, jako zpráva řemeslníka.';
 
@@ -114,27 +108,12 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         return self::NAME;
     }
 
-    /**
-     * Pole schématu, kterými model určí zákazníka z rozhovoru s řemeslníkem; sdílí je `write_customer` (#1997), příjemce
-     * z nich určí {@see CustomerRecipient}.
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public static function recipientFields(): array
-    {
-        return [
-            'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
-            'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
-            'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
-        ];
-    }
-
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                ...self::recipientFields(),
+                ...CustomerRecipient::fields(),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
                 ChannelWish::FIELD => app(ChannelWish::class)->schema('Kanál, kterým to poslat, jen když ho řemeslník nebo zákazník řekl (SMS je sms, e-mail email).'),
                 'claims' => [
@@ -184,9 +163,8 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
             return ToolOutcome::error(self::NO_TEXT);
         }
         // Místnost jiná než ta, ze které se diktovalo, zprávu nepošle ani zákazníkovi bez jména, kterého karta nerozliší (#1212).
-        $elsewhere = app(DictationRoom::class)->mismatch($call, $run);
-        if ($elsewhere !== null) {
-            return $elsewhere;
+        if (app(DictationRoom::class)->mismatch($call, $run, DictationRoom::claimed($call))) {
+            return ToolOutcome::error(DictationRoom::MISMATCH);
         }
         $target = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run, $text));
         if ($target instanceof ToolOutcome) {

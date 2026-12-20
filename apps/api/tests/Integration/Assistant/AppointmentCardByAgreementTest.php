@@ -9,7 +9,9 @@ use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
@@ -203,9 +205,12 @@ it('bez platné dohody o termínech pro tohoto zákazníka karta čeká na řeme
     $scene = byAgreementScene($agreements);
 
     $model = byAgreementTurn($scene, $action);
+    $card = byAgreementCard($scene);
 
+    // Čekající karta dostane větu jádra o čekajícím kroku s id jako každá jiná (review #2153 S1).
     expect(byAgreementResult($model))->toBe($ready)
-        ->and(byAgreementCard($scene)->status)->toBe(ProposalStatus::Pending)
+        ->and(ReplyTurns::lastResult(array_last(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))))->toContain($ready.' '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $card->id))
+        ->and($card->status)->toBe(ProposalStatus::Pending)
         ->and(byAgreementArrived($model))->toBe([])
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene)))->toBe(array_fill(0, $appointments, AppointmentState::Agreed))
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);

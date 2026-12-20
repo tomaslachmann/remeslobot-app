@@ -17,7 +17,8 @@ use App\Domain\Proposals\Actions\AnswerCardByAgreement;
  * ({@see AnswerCardByAgreement}), když brána dohod úkon, který karta provede, pro jeho zákazníka povolí, a krátce počká na
  * výsledek ({@see CardOutcomeWait}, #1821) jako odpověď větou. Příkaz karty provede vykonavatel mimo tah stejně jako po
  * ťuknutí (ADR 0049 zásada 2); výsledek od systému si vezme běžící tah. Bez platné dohody karta čeká na řemeslníka
- * a výsledek nástroje je beze změny (`$ready`). Co karta provede a zda to dohoda povolí, zjistí akce z karty a brány;
+ * a výsledek nástroje je `$ready` s větou jádra o čekajícím kroku a id jako u každé čekající karty ({@see ToolOutcome::waitingCard()},
+ * review #2153 S1); vlastní větu o tom, jak řemeslník odpoví, `$ready` nenese. Co karta provede a zda to dohoda povolí, zjistí akce z karty a brány;
  * nástroj jí nepředává typ akce ani zákazníka (review #1858 S1).
  */
 final readonly class CardByAgreement
@@ -42,7 +43,7 @@ final readonly class CardByAgreement
      */
     public function outcome(ToolRun $run, Result $raised, string $ready, string $failed): ToolOutcome
     {
-        $waiting = ToolOutcome::ofProposal($raised, $ready, $failed);
+        $waiting = ToolOutcome::ofProposal($raised, $ready, $failed)->waitingCard();
         $card = $waiting->proposalId;
         if ($card === null) {
             return $waiting;

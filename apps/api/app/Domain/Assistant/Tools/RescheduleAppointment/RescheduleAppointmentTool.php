@@ -9,7 +9,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
-use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -73,7 +72,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     public const string UNREACHABLE = OfferAppointmentTool::NOT_RAISED.'Tomuhle zákazníkovi teď nemáš kam napsat, takže mu přesun nabídnout nejde. Přesun zapiš jako domluvený přes '.RecordAgreedRescheduleTool::NAME.' (stejný termín a čas) a řekni řemeslníkovi, že zákazníkovi to nenapíšeš.';
 
-    public const string READY = 'Karta je u něj. Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až kartu schválí, nový čas počká na zákazníka a zpráva odejde. Jednou větou: '.CardAnswerHints::ON_CARD_OR_HERE;
+    public const string READY = 'Karta je u něj. Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až kartu schválí, nový čas počká na zákazníka a zpráva odejde.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

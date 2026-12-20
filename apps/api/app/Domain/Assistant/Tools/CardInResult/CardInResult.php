@@ -19,10 +19,11 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class CardInResult
 {
     /**
-     * Znění karty jako fakt, ne pokyn citovat kartu (rozhodnutí zakladatele 9. 12. 2026: Bára nemluví o mechanice karet).
+     * Znění karty jako fakt, ne pokyn citovat kartu; popisek říká, že je to otázka pro řemeslníka, ne text zprávy zákazníkovi
+     * (review #2153 L4) (rozhodnutí zakladatele 9. 12. 2026: Bára nemluví o mechanice karet).
      * Že údaje ze znění říká přesně, stojí jednou v pokynu režimu. TODO(#746): změna textu pro model bez evalu.
      */
-    public const string ON_CARD = 'Připravené znění: „%s“';
+    public const string ON_CARD = 'Řemeslníka se ptáš: „%s“';
 
     /** Výsledek s textem karty, kterou založilo toto volání (i obnovený tah); chyba a výsledek bez karty beze změny. */
     public static function raised(ToolOutcome $outcome, string $companyId): ToolOutcome

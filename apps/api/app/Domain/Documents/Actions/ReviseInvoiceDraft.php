@@ -13,6 +13,8 @@ use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Sources\DraftLineSources;
+use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -32,6 +34,10 @@ use App\Domain\Documents\Types\DocumentTypes;
  * se volí až při vystavení, které částky spočítá znovu ({@see DraftLines}). Výsledek nese tytéž součty (základ, DPH po
  * sazbách, celkem; {@see ComputedTotals::toArray()}), aby karta (#1490) i odpověď na větu (#1160) nepočítaly podruhé, a tytéž
  * kódy změn jako událost ({@see DraftLines::changes()}), aby úprava větou řekla, co se změnilo (review #1946 S1).
+ *
+ * Přidání položek z účtenky (#1464) je táž akce: volající načte položky konceptu, připojí položky se zdrojem (náklad
+ * a položka účtenky) a pošle úplný seznam s verzí, kterou viděl. Zdroj položek, které v konceptu už jsou, drží akce sama
+ * ({@see KeptSources}); zdroje ověří {@see DraftLineSources} pod zámkem.
  */
 final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser
 {
@@ -42,6 +48,7 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
      * @return array{document_id: string, version: int, changes: list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>, totals: array<string, mixed>}
      *
      * @throws Rejection `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
+     *                   a jejich zdrojů ({@see DraftLineSources})
      */
     public function handle(ActionContext $context): array
     {
@@ -53,9 +60,12 @@ final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion
         if (app(DocumentTypes::class)->get($document->doc_type)->corrects() !== null) {
             throw new Rejection('corrective_document_not_supported', 'Položky dokladu, který opravuje jiný doklad, takhle upravit nejde.');
         }
+        $before = DraftLines::of($document);
+        $sent = KeptSources::onto($before, $this->lines);
         $prices = CompanyPrices::current([]);
-        $lines = DraftLines::priced($this->lines, $prices, $prices->taxableDate, PaymentMethod::Cashless);
-        $changes = $lines->changes(DraftLines::of($document));
+        $lines = DraftLines::priced($sent, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        DraftLineSources::assert($document, $sent);
+        $changes = $lines->changes($before);
         $lines->write($document);
         AggregateVersion::advance($document, $this->expectedVersion);
         $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];

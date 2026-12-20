@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  * - sazba je řečená, jinak z ceníku; volná položka plátce bez řečené sazby dostane výchozí sazbu firmy jako odhad
  *   (`vat_estimated`), Bára se doptá (#1485) a vystavení takový koncept odmítne; neplátce sazbu nemá.
  * Tvar a meze položek (název, množství, cena, sazba) ověří {@see DraftLines::priced()} jako úprava konceptu, ještě než
- * se koncept založí.
+ * se koncept založí. Zdroj přeúčtované položky (náklad a položka účtenky, #1464) se jen přenese.
  * Volá se ve firmě tahu.
  */
 final class SaidInvoiceLines
@@ -38,6 +38,12 @@ final class SaidInvoiceLines
      * TODO(#746): změna textu pro model bez evalu.
      */
     public const string ASK_RATE = 'Řekni to řemeslníkovi a zeptej se ho, jestli je u těch položek základní, nebo snížená sazba (snížená bývá u práce na bydlení). Sazbu sama nevybírej.';
+
+    /** Popis zdroje položky ve schématu faktury (#1464). TODO(#746): změna textu pro model bez evalu. */
+    private const string SOURCE_COST = 'Jen když přidáváš novou položku z nákladu: ID nákladu z výsledku nástroje. U položky, která v konceptu už je, null – její náklad zůstane sám. Jinak null.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string SOURCE_RECEIPT_LINE = 'Jen s cost_id u nové položky z účtenky: ID položky účtenky téhož nákladu z výsledku nástroje. Jinak null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
@@ -55,11 +61,13 @@ final class SaidInvoiceLines
     private const string PRICE_REQUIRED = 'Položka %d: chybí cena. Zeptej se řemeslníka, kolik za ni chce; sama ji nedomýšlej.';
 
     /**
-     * Schéma jedné položky ve vstupu nástroje, který položky převádí touto třídou (faktura i nabídka, #1529).
+     * Schéma jedné položky ve vstupu nástroje, který položky převádí touto třídou (faktura i nabídka, #1529). Faktura
+     * (`$sourced`) má navíc zdroj přeúčtované položky (#1464) jen k přidání nové položky z nákladu; zdroj položky, která
+     * v konceptu už je, drží server (`KeptSources`). Nabídka zdroj nemá.
      *
      * @return array<string, mixed>
      */
-    public static function schema(): array
+    public static function schema(bool $sourced = false): array
     {
         $nullable = fn (string $type, string $description) => ['type' => [$type, 'null'], 'description' => $description];
         $line = [
@@ -71,7 +79,14 @@ final class SaidInvoiceLines
             'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
         ];
 
-        return ['type' => 'object', 'properties' => $line, 'required' => array_keys($line), 'additionalProperties' => false];
+        $required = array_keys($line);
+        if ($sourced) {
+            // Volitelné (nástroj faktury není strict): běžná položka zdroj nemá a model ho posílá, jen když položku z nákladu přidává.
+            $line['cost_id'] = $nullable('string', self::SOURCE_COST);
+            $line['receipt_line_id'] = $nullable('string', self::SOURCE_RECEIPT_LINE);
+        }
+
+        return ['type' => 'object', 'properties' => $line, 'required' => $required, 'additionalProperties' => false];
     }
 
     /**
@@ -120,6 +135,8 @@ final class SaidInvoiceLines
         $price = self::price($line['unit_price'] ?? null, $position);
         $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
         $saidVat = $prices->vatPayer ? $saidVat : null;
+        // Zdroj (#1464) jen přenese; že náklad a položka účtenky sedí, ověří úprava konceptu (`DraftLineSources`).
+        [$costId, $receiptLineId] = [self::text($line['cost_id'] ?? null), self::text($line['receipt_line_id'] ?? null)];
         if ($reference !== null) {
             // TODO(#524): řádek konceptu odkazující na vyřazenou položku má při úpravě větou držet svou cenu (jako
             // `DraftLines::assertItemsExist` a `QuoteContent`), ne odmítnout celou úpravu jako neznámou položku.
@@ -129,7 +146,7 @@ final class SaidInvoiceLines
             }
             $listPrice = $price === null || $price === $item->unit_price;
 
-            return new DraftLine($name, $quantity, $item->unit, $price ?? $item->unit_price, $saidVat ?? $item->vat_code, ($listPrice ? PriceOrigin::PriceList : PriceOrigin::Said)->value, $item->id);
+            return new DraftLine($name, $quantity, $item->unit, $price ?? $item->unit_price, $saidVat ?? $item->vat_code, ($listPrice ? PriceOrigin::PriceList : PriceOrigin::Said)->value, $item->id, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
         }
         if ($price === null) {
             throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
@@ -138,7 +155,7 @@ final class SaidInvoiceLines
             throw new Rejection('invalid_unit', sprintf(self::UNIT_REQUIRED, $position));
         }
 
-        return new DraftLine($name, $quantity, $unit, $price, $saidVat ?? $prices->freeItemVatCode, PriceOrigin::Said->value, null, $saidVat === null && $prices->freeItemVatCode !== null);
+        return new DraftLine($name, $quantity, $unit, $price, $saidVat ?? $prices->freeItemVatCode, PriceOrigin::Said->value, null, $saidVat === null && $prices->freeItemVatCode !== null, $costId, $receiptLineId);
     }
 
     /**
@@ -170,6 +187,12 @@ final class SaidInvoiceLines
         }
 
         return MoneyInput::minorUnits($said) ?? throw new Rejection('invalid_document_line', "Položka {$position}: ".MoneyInput::INVALID);
+    }
+
+    /** Neprázdný text bez bílých znaků na okrajích, jinak `null`. */
+    private static function text(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /** Množství jako desetinný řetězec; tvar a kladnost ověří položka ({@see DraftLine::forTotals()}). */

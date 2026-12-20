@@ -17,13 +17,14 @@ export function RecordListRow({ row, onOpen }: Props) {
   const kind = recordKind(row.kind);
   const leading = kind?.leading?.(row);
   const trailing = kind?.trailing?.(row);
+  const subtitle = kind?.subtitle?.(row, new Date().getFullYear()) ?? row.subtitle;
   const opens = onOpen !== undefined && kind?.detailHref !== undefined;
 
   return (
     <ListRow
       leading={leading}
       title={row.title}
-      {...(row.subtitle === null ? {} : { subtitle: row.subtitle })}
+      {...(subtitle === null ? {} : { subtitle })}
       {...(trailing === undefined ? {} : { trailing })}
       {...(opens ? { onPress: () => onOpen(row) } : {})}
     />

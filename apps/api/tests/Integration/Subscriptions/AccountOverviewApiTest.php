@@ -4,6 +4,7 @@ use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Overview\AccountOverview;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
@@ -65,6 +66,11 @@ it('útrata modelu za měsíc přes měkký strop: částka v haléřích a stav
 
     expect(accountOf($this)->assertOk()->json('model_spend'))
         ->toBe(['spent' => 15_000, 'soft_cap' => 10_000, 'hard_cap' => 30_000, 'state' => 'soft']);
+});
+
+it('stav stropu útraty má jeden převod na klíč a jednu definici pozastavených věcí navíc', function () {
+    expect(array_map(fn (SpendingCapState $state) => $state->key(), SpendingCapState::cases()))->toBe(['below', 'soft', 'hard'])
+        ->and(array_map(fn (SpendingCapState $state) => $state->extrasPaused(), SpendingCapState::cases()))->toBe([false, true, true]);
 });
 
 it('bez kurzu ČNB je útrata neznámá, nic se neodhaduje', function () {

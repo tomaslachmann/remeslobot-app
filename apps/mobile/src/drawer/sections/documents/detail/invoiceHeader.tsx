@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { amountOf } from '@/text/figures';
-import { dayOf } from '@/time/calendar/dayOf';
 import { renderTrailing } from '@/ui/drawer/listRow/trailing/trailingKinds';
 import { drawerTexts } from '../../../drawerTexts';
+import { documentDateWords } from '../documentDate';
 import { billingTrailing } from '../record/invoiceRecordKind';
 import type { Invoice } from './useInvoice';
 
@@ -17,7 +17,7 @@ export function invoiceLead(invoice: Invoice, year: number): string | undefined 
   const { buyer, payable_hellers, outstanding_hellers, currency, due_date, billing_state } = invoice;
   const open = billing_state === 'payable' || billing_state === 'overdue';
   const balance = outstanding_hellers < 0 ? texts.overpaid(amountOf(-outstanding_hellers, currency)) : open && outstanding_hellers !== payable_hellers ? texts.remaining(amountOf(outstanding_hellers, currency)) : null;
-  const parts = [buyer, amountOf(payable_hellers, currency), balance, due_date === null ? null : texts.due(dayOf(due_date, year))].filter((part) => part !== null);
+  const parts = [buyer, amountOf(payable_hellers, currency), balance, due_date === null ? null : documentDateWords({ kind: 'due', day: due_date }, year)].filter((part) => part !== null);
 
   return parts.length === 0 ? undefined : parts.join(' · ');
 }

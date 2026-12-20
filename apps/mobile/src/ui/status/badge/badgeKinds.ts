@@ -36,6 +36,12 @@ export const badgeKinds = {
   /** Faktura, která čeká na úhradu a ještě není po splatnosti (návrh 11d): neutrální Plocha jako Koncept. */
   waiting: badgeKind('Čeká', null, { background: colors.fill.surface, foreground: colors.text.ink }),
   draft: badgeKind('Koncept', null, { background: colors.fill.surface, foreground: colors.text.ink }),
+  /** Stavy nabídky v Dokladech (#292, díl c): odeslaná je neutrální, přijatá Hotovo, odmítnutá a propadlá Pozor, stažená neutrální. Slova jsou volba agenta k #292. */
+  quoteSent: badgeKind('Odeslána', null, { background: colors.fill.surface, foreground: colors.text.ink }),
+  quoteAccepted: badgeKind('Přijata', 'checkCircle', colors.status.done),
+  quoteDeclined: badgeKind('Odmítnuta', null, colors.status.attention),
+  quoteExpired: badgeKind('Propadla', 'clock', colors.status.attention),
+  quoteWithdrawn: badgeKind('Stažena', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),
   /** Rozdělaná zakázka v kapitole (návrh „Kapitola (zakázka)“): neutrální Plocha, popředí inkSoft (rozhodnutí manažera k #427). */
   inProgress: badgeKind('Rozdělaná', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),
   ai: badgeKind('AI', 'sparkle', { background: colors.fill.ink, foreground: colors.text.onInk }),

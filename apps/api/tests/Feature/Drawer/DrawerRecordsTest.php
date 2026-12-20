@@ -9,18 +9,22 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Users\SignIns;
 
@@ -330,7 +334,7 @@ it('výpis čte totéž co Bára: co druh záznamu nedrží, aplikace nedostane'
         ->and($memories->json('items.*.address'))->not->toContain("memories/{$forgotten}");
 });
 
-it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny počet dnů s věcmi, Ceník počet položek, Peníze počet otevřených faktur, Dohody počet platných dohod, Co udělala Bára počet kroků, ostatní přihrádky údaj nemají', function () {
+it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Doklady počet faktur a nabídek, Dny počet dnů s věcmi, Ceník počet položek, Peníze počet otevřených faktur, Dohody počet platných dohod, Co udělala Bára počet kroků', function () {
     $entry = fn (): TestResponse => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
     $counts = fn (TestResponse $response): array => array_column(array_filter($response->json('sections'), fn (array $section) => array_key_exists('count', $section)), 'count', 'name');
 
@@ -339,9 +343,30 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny
     $busy = $entry();
 
     // Registrace dá firmě výchozí dohody o samostatnosti v termínech a o částce, splatnosti a položkách faktury (#1791, #1930, #635).
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'documents' => 0, 'money' => 0, 'days' => 0, 'notebook' => 0, 'price_list' => 0, 'agreements' => 3, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
+});
+
+it('výpis „Vše“ (kind=documents) nese faktury a nabídky s počtem, next_cursor a polem document; dlaždice Doklady počet', function () {
+    $invoice = DocumentDrafts::create($this->firm, job: DocumentDrafts::job($this->firm));
+    expect(CompanyActions::run($this->firm, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue();
+    $this->travel(1)->minutes();
+    $quote = Quotes::create($this->firm, '777555666');
+    expect(Quotes::run($this->firm, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+
+    $page = drawerRecords($this, ['kind' => 'documents'])->assertOk();
+    $tile = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
+
+    expect($page->json('count'))->toBe(2)
+        ->and($page->json())->toHaveKey('next_cursor')
+        ->and($page->json('next_cursor'))->toBeNull()
+        ->and($page->json('items.*.address'))->toBe(["quotes/{$quote}", "invoices/{$invoice}"])
+        ->and($page->json('items.0.document'))->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05']])
+        ->and($page->json('items.1.document'))->toBe(['summary' => 'Jan Novák, 2 375 Kč, zbývá 2 375 Kč', 'date' => ['kind' => 'due', 'day' => '2026-11-16']])
+        ->and(array_column($tile->json('sections'), 'count', 'name')['documents'])->toBe(2);
+    ApiContract::matches($page, 'GET', '/companies/{company}/drawer/records');
+    ApiContract::matches($tile, 'GET', '/companies/{company}/drawer');
 });
 
 /** Člověk ze scény s tvary jména od modelu (#458). */

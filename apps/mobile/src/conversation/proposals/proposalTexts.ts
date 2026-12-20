@@ -1,3 +1,4 @@
+import type { SigningFailureTexts } from '@/signature/signedAction';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
@@ -189,11 +190,11 @@ export const proposalTexts = {
       unsupported: 'Schválení s podpisem zatím umí jen iPhone, nic neodešlo.',
       unregistered: 'Klíč pro podpis se zatím nedostal na server, nic neodešlo. Zkontroluj připojení a zkus to znovu.',
       signature_required: 'Tohle se musí podepsat. Zkus to znovu.',
-      // TODO(#1632): obnova klíče v Zařízeních v Účtu; zatím odhlášení smaže starý klíč na serveru (oba texty).
+      // TODO(#50): obnova klíče v Zařízeních v Účtu; zatím odhlášení smaže starý klíč na serveru (oba texty).
       signing_key_exists: 'Server má pro tenhle telefon jiný klíč pro podpis, nic neodešlo. Odhlas se a přihlas znovu.',
       rejected_signature: 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.',
       payload_changed: 'Podpis se s návrhem nesešel, nic neodešlo. Dej mi vědět.',
-    } as Readonly<Record<string, string>>,
+    } satisfies SigningFailureTexts,
   },
   cancelOffer: { note: 'Čeká to na tebe už přes den. Mám to zrušit?', confirm: 'Zruš to.' },
   appointmentRequest: {

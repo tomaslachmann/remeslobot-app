@@ -4,6 +4,7 @@ use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
+use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -55,6 +56,7 @@ use Tests\Support\Rooms;
  * | totéž z téže zprávy znovu | nic dalšího, jeden krok |
  * | jeho slova v téhle zprávě nejsou | nic se nevypne |
  * | věta z dřívějšího tahu, jen v SMS zákazníka nebo jen v Bářině odpovědi | nic se nevypne: platí jen jeho zprávy tohoto tahu |
+ * | vypnutí druhu bez značky `ForgetsData` (oznámení, přesměrování) | výsledek netvrdí smazání |
  * | vypnutí přístupu, který Bára nemá | věta pro Báru, nic se nezmění, krok nevznikne |
  * | kolega a karta nabídky v cizím rozhovoru | neodpoví |
  * | přesměrování (přístup firmy) / kalendář kolegy | vypne kterýkoli člen / jen jeho držitel |
@@ -244,6 +246,16 @@ it('slova odjinud než z jeho zpráv tohoto tahu nic nevypnou', function (string
         ->and($said)->toBe(HisWordsInTurn::NOT_HIS_WORDS)
         ->and(($this->state)())->toBe('granted');
 })->with(['dřívější tah', 'SMS zákazníka', 'Bářina odpověď']);
+
+it('smazání tvrdí výsledek jen u druhu, který data maže (značka ForgetsData)', function (string $access, bool $forgets) {
+    ($this->grant)($access);
+
+    [$said, $error] = ($this->revoke)($access);
+
+    expect($error)->toBeFalse()
+        ->and(app(AccessKinds::class)->get($access) instanceof ForgetsData)->toBe($forgets)
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? RevokeAccessTool::FORGOTTEN : ''));
+})->with(['kontakty' => ['contacts', true], 'oznámení bez značky' => ['notifications', false]]);
 
 it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {
     if ($before === 'offered') {

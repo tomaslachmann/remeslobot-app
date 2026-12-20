@@ -3,6 +3,7 @@
 namespace App\Domain\AccessGrants\Kinds\Contacts;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
+use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\UserContext;
@@ -15,7 +16,7 @@ use App\Support\Tenancy\UserContext;
  * TODO(#1636): mobil po odebrání nesynchronizuje; server synchronizaci kontaktů (`SyncContacts`, #238) podle
  * přístupu nehlídá, takže telefon s oprávněním OS by hashe po odebrání nahrál znovu.
  */
-final readonly class ContactsAccess implements AccessKind
+final readonly class ContactsAccess implements AccessKind, ForgetsData
 {
     public const string NAME = 'contacts';
 

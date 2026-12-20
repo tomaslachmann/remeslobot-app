@@ -3,14 +3,13 @@
 namespace App\Domain\AccessGrants\Kinds\CallForwarding;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
-use App\Domain\AccessGrants\Kinds\HoldsNoData;
 use App\Domain\Actions\ActionContext;
 
 /**
  * Přesměrování hovorů: patří firmě, ne telefonu. Přesměrování se nastavuje u operátora, server z něj
  * žádná data nedrží, takže po odebrání není co mazat.
  */
-final readonly class CallForwardingAccess implements AccessKind, HoldsNoData
+final readonly class CallForwardingAccess implements AccessKind
 {
     public const string NAME = 'call_forwarding';
 

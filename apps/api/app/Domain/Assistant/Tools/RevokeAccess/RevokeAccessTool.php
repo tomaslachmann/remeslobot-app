@@ -7,7 +7,7 @@ use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
-use App\Domain\AccessGrants\Kinds\HoldsNoData;
+use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\InvocationKeys;
 use App\Domain\Ai\Schemas\StrictSchema;
@@ -42,8 +42,8 @@ final readonly class RevokeAccessTool implements TurnTool
     public const string NOT_GRANTED = 'Tenhle přístup nemáš, není co vypínat; nic se nezměnilo.';
 
     /**
-     * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé {@see FORGOTTEN}, nebo nic u druhu,
-     * ze kterého server nic nedrží ({@see HoldsNoData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED}).
+     * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé {@see FORGOTTEN}, jen u druhu,
+     * který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED}).
      * TODO(#746): změna textu pro model bez evalu. TODO(#1636): až budou vypínače v Účtu, „zapnout ho jde znovu v Účtu“.
      */
     public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj; sama ho teď znovu nabídnout nemůžeš.';
@@ -122,6 +122,6 @@ final readonly class RevokeAccessTool implements TurnTool
             return ToolOutcome::fromAction($result, self::FAILED.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof HoldsNoData ? '' : self::FORGOTTEN));
+        return ToolOutcome::fromAction($result, sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof ForgetsData ? self::FORGOTTEN : ''));
     }
 }

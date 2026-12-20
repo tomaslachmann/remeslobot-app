@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -53,7 +54,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string MESSAGE_IDS = 'tradesman_message_ids';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Píšeš za sebe jako jeho asistentka: co ti řekl o sobě („přijdu“), předej o něm („přijde“). Jen když chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
     public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu): té, ve které ti řekl, ať zákazníkovi napíšeš nebo se ho zeptáš (pak zpráva odejde hned i večer), a těch, ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
 
@@ -75,7 +76,8 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string AFTER_CANDIDATES = 'Nic neodešlo. Sedí-li jeho věta na jediného kandidáta, pošli to znovu s jeho person_id. Když je jich víc nebo věta nesedí, zeptej se řemeslníka, koho myslí.';
 
-    public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
+    /** `%s` je zákazník místnosti z `room_id` ({@see CustomerRecipient::of()}). */
+    public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka (zákazník místnosti z room_id: %s). Když řemeslník myslí jiného člověka, pošli to znovu jen s jeho jménem nebo person_id a room_id vynech; když myslí zákazníka té místnosti, pošli jen room_id.';
 
     public const string ROOM_NOBODY = 'Nic neodešlo: room_id neurčuje žádného zákazníka firmy. Urči ho jinak (person_id, číslo nebo celé jméno), nebo se zeptej řemeslníka, koho myslí.';
 
@@ -236,9 +238,10 @@ final readonly class TradesmanWriting implements CustomerWriting
         return self::NOT_SENT;
     }
 
-    public function queued(): string
+    /** Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3). */
+    public function queued(ToolRun $run, ?string $personId): string
     {
-        return self::SENT;
+        return self::SENT.app(CustomerCard::class)->recipientFact($run->turn->companyId, $personId);
     }
 
     public function endsTurn(): bool

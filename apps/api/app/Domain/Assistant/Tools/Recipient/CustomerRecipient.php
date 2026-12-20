@@ -20,6 +20,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 final class CustomerRecipient
 {
+    /** Za `%s` v textu rozporu, když místnost nikomu z firmy nepatří. */
+    public const string NOBODY = 'žádný';
+
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
     private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
@@ -42,7 +45,9 @@ final class CustomerRecipient
 
     /**
      * Jistý příjemce `[člověk, []]`, kandidáti `[null, kandidáti]` (nejvýš `$candidates`), nebo chyba volání s textem
-     * `$conflict`, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk.
+     * `$conflict`, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk. Obsahuje-li `$conflict`
+     * `%s`, dostane za něj, komu místnost patří ({@see Person::shownName()}), ať model ví, koho room_id určuje (živá
+     * zkouška #2142: bez toho poslal místnost diktátu místo jmenovaného člověka).
      *
      * @return array{0: ?Person, 1: list<Person>}|ToolOutcome
      */
@@ -61,11 +66,12 @@ final class CustomerRecipient
         if (self::given($call, 'person_id') === null && self::given($call, 'name') === null) {
             return [$customer, []];
         }
+        $refused = ToolOutcome::error(sprintf($conflict, $customer?->shownName() ?? self::NOBODY));
         if ($customer === null) {
-            return ToolOutcome::error($conflict);
+            return $refused;
         }
 
-        return PersonTargets::certain($call, $candidates)[0]?->id === $customer->id ? [$customer, []] : ToolOutcome::error($conflict);
+        return PersonTargets::certain($call, $candidates)[0]?->id === $customer->id ? [$customer, []] : $refused;
     }
 
     /** Neprázdný textový argument volání, jinak `null`. */

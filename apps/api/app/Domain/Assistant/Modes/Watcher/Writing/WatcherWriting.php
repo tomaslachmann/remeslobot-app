@@ -133,7 +133,8 @@ final readonly class WatcherWriting implements CustomerWriting
         return InitiatedDelivery::NOT_SENT;
     }
 
-    public function queued(): string
+    /** Hlídač píše zákazníkovi svého tahu, příjemce výsledku nepřidává. */
+    public function queued(ToolRun $run, ?string $personId): string
     {
         return WriteCustomerTool::QUEUED;
     }

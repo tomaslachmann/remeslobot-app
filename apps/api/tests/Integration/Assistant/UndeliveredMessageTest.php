@@ -350,7 +350,7 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     $own = undeliveredOwn($scene->company, $room);
 
     expect($results[0][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s').$room.' začne představení. Před tvoji odpověď')
-        ->and($results[1])->toBe([TradesmanWriting::SENT, false])
+        ->and($results[1])->toBe([TradesmanWriting::SENT.CustomerCard::recipient('Jana Nováková'), false])
         ->and($own)->toHaveCount(1)
         ->and($own[0])->channel->toBe('email')->initiated_by->toBe(InitiatedBy::Tradesman)->body->toBe('Posílám znovu: pan Hájek potřebuje fotky koupelny.');
 
@@ -377,7 +377,7 @@ it('řemeslník ve 21:00: resend s odkazem, který není jeho zprávou z tohoto 
         Reply::withText('Připravila jsem jí to e-mailem, odejde, až to potvrdíš.'),
     ]);
 
-    expect(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING, false])
+    expect(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false])
         ->and(array_filter(undeliveredOwn($scene->company, $room), fn (RoomMessage $message) => $message->channel === 'email'))->toBe([])
         ->and(Outbound::proposals($scene->company))->toHaveCount(1);
 });

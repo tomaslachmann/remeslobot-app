@@ -42,6 +42,12 @@ final readonly class CustomerCard
     /** TODO(#746): nový text pro model bez evalu. */
     public const string PENDING = 'Zpráva čeká na jeho souhlas, zákazníkovi zatím nic neodešlo. Řekni mu jednou větou, co jsi zákazníkovi připravila a že odejde, až ji potvrdí.';
 
+    /**
+     * Komu zpráva opravdu jde, jako fakt za výsledkem odeslání i karty (živá zkouška #2142: S3, zpráva šla zákazníkovi
+     * místnosti a Bára tvrdila jiné jméno z věty řemeslníka). `%s` je {@see Person::shownName()}. TODO(#746): text pro model bez evalu.
+     */
+    public const string RECIPIENT = ' Příjemce: %s. Komu jsi napsala, řekni řemeslníkovi podle toho; když myslel někoho jiného, řekni mu to po pravdě.';
+
     /** Začátek výsledku, když karta s vlastním textem nevznikla; za ním je důvod. */
     public const string NOT_PENDING = 'Zprávu ke schválení se nepodařilo připravit, nic neodešlo';
 
@@ -94,7 +100,21 @@ final readonly class CustomerCard
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call)),
         );
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING, self::NOT_PENDING);
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $personId), self::NOT_PENDING);
+    }
+
+    /** {@see self::RECIPIENT} pro člověka `$personId` firmy `$companyId`; prázdné, když ho nejde pojmenovat. */
+    public function recipientFact(string $companyId, ?string $personId): string
+    {
+        $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->shownName());
+
+        return $name === null ? '' : self::recipient($name);
+    }
+
+    /** {@see self::RECIPIENT} pro příjemce jménem `$name`. */
+    public static function recipient(string $name): string
+    {
+        return sprintf(self::RECIPIENT, $name);
     }
 
     /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */

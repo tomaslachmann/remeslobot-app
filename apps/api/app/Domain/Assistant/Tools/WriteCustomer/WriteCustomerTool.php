@@ -181,7 +181,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $writing = $this->writing($run->turn);
         // Obnovený tah: zpráva nebo karta pod klíčem volání už je, kontrola se neopakuje a nic se neposílá ani nezakládá znovu.
         if ($this->outbox->hasMessageIn($run->turn->companyId, [$run->idempotencyKey])) {
-            return new ToolOutcome($writing->queued(), endsTurn: $writing->endsTurn(), pendingNotice: $writing->notice($call, $run, $this->topic($call)));
+            return new ToolOutcome($writing->queued($run, null), endsTurn: $writing->endsTurn(), pendingNotice: $writing->notice($call, $run, $this->topic($call)));
         }
         $card = app(CustomerCard::class);
         // Karta pod klíčem volání vzniká jen v tahu řemeslníka; u Hlídače je to jeden dotaz, který nic nenajde.
@@ -217,7 +217,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         return $message['approval']
             ? app(CustomerCard::class)->ownText($call, $run, $room, $message['target']['person_id'], $message['text'], $message['topic'])
             : new ToolOutcome(
-                $writing->queued(),
+                $writing->queued($run, $message['target']['person_id']),
                 reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call)),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),

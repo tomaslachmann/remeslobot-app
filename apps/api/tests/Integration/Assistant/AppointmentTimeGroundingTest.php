@@ -172,7 +172,7 @@ it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dos
         ->and($words['said'])->toBe('Zruš Novákové středu, nestihnu to.')
         ->and(array_diff_key($words['at'], ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
         ->and($words['at']['calendar'][2])->toBe(['date' => '2026-11-11', 'weekday' => 'středa', 'week' => 'tento týden'])
-        ->and($prompt->system)->toContain((new DictatedMessageCheck)->instructions())
+        ->and($prompt->stablePrefix[0]->text)->toBe((new DictatedMessageCheck)->instructions())
         ->and((new DictatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
 });
 

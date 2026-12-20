@@ -114,10 +114,10 @@ function rescheduleStartsAt(mixed $test, string $id): CarbonImmutable
     return CompanyContext::run($test->scene->company->id, fn () => Appointment::query()->findOrFail($id)->startsAt());
 }
 
-/** @return list<Proposal> karty schválení firmy */
+/** @return list<Proposal> karty schválení firmy podle vzniku; stejný čas (zastavené hodiny testu) rozhodne id */
 function rescheduleCards(mixed $test): array
 {
-    return CompanyContext::run($test->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->orderBy('created_at')->get()->all());
+    return CompanyContext::run($test->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->orderBy('created_at')->orderBy('id')->get()->all());
 }
 
 /** @return list<RoomMessage> odchozí zprávy firmy */
@@ -415,6 +415,7 @@ it('obnovený tah se stejným klíčem volání: vrátí kartu, kterou volání 
 
     $again = app(RescheduleAppointmentTool::class)->run($call, $run);
 
-    expect([$again->text, $again->isError, $again->proposalId])->toBe([RescheduleAppointmentTool::READY, false, $card->id])
+    // Čekající karta dostane od jádra větu o čekajícím kroku s id jako každá jiná (review #2153 S1).
+    expect([$again->text, $again->isError, $again->proposalId, $again->waitingCardId])->toBe([RescheduleAppointmentTool::READY, false, $card->id, $card->id])
         ->and(rescheduleCards($this))->toHaveCount(1);
 });

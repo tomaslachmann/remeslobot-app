@@ -39,8 +39,12 @@ final readonly class OfferAccessTool implements TurnTool
 {
     public const string NAME = 'offer_access';
 
-    /** TODO(#746): změna textu pro model bez evalu. TODO(#1635): až telefon povolit umí, „povolí ho jen v telefonu“. */
-    public const string OFFERED = 'Nabídka je u řemeslníka. Přístup nemáš: povolit ho zatím nejde ani v telefonu, ani větou, aplikace to ještě neumí. Počítej s tím, že bez něj.';
+    /**
+     * Fakt o tom, co se stalo: nabídka vznikla a čeká (živá zkouška 20. 12. 2026: „přístup nemáš“ na začátku Bára četla
+     * jako nabídku, která nevznikla, a „teď ne“ pak nezapsala). TODO(#746): změna textu pro model bez evalu.
+     * TODO(#1635): až telefon povolit umí, „povolit ji může v telefonu“.
+     */
+    public const string OFFERED = 'Nabídka je u řemeslníka a čeká na jeho odpověď. Odmítnout ji může už teď, povolit zatím ne: to aplikace ještě neumí. Přístup proto nemáš.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string GRANTED = 'Tenhle přístup už máš, nenabízej ho.';

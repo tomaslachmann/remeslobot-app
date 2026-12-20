@@ -43,10 +43,11 @@ final readonly class RevokeAccessTool implements TurnTool
 
     /**
      * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé {@see FORGOTTEN}, jen u druhu,
-     * který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED}).
-     * TODO(#746): změna textu pro model bez evalu. TODO(#1636): až budou vypínače v Účtu, „zapnout ho jde znovu v Účtu“.
+     * který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED})
+     * a udělit ho dnes nejde nikde (živá zkouška 20. 12. 2026: na „dej si ho zpátky“ Bára posílala do nastavení, které není).
+     * TODO(#746): změna textu pro model bez evalu. TODO(#1635), TODO(#1636): až jde přístup udělit v telefonu a v Účtu, napsat kde.
      */
-    public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj; sama ho teď znovu nabídnout nemůžeš.';
+    public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj. Znovu zapnout ho teď nejde odnikud, ani v aplikaci, ani větou, a sama ho nabídnout nemůžeš.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string FORGOTTEN = ' a to, co jsi z něj měla, je smazané';

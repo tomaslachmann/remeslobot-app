@@ -7,7 +7,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -18,6 +17,8 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 
 /**
@@ -99,10 +100,7 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
     /** Karta se změnou, nebo proč nevznikla (nic neposlal, údaj moc dlouhý, nic se nemění). Stejnou čekající kartu nová nezdvojí, jinou nahradí ({@see CommandCards}). */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $withdraw = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, &$withdraw): Deferral|ToolOutcome {
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $waiting = null;
+        return $this->cards->raiseUnlessUnchanged($call, $run, $this->command->name(), function (SubjectRef $subject, ?Proposal $waiting) use ($call): Deferral|Rejection {
             try {
                 $sent = array_filter(['trade', 'region'], fn (string $key) => array_key_exists($key, $call->input) && (is_string($call->input[$key]) || $call->input[$key] === null));
                 if ($sent === []) {
@@ -114,7 +112,6 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
                 }
                 $company = Company::current();
                 // Čekající karta je základ, jen když vychází z dnešní verze firmy: zastaralá by nová přepsala novější stav.
-                $waiting = CommandCards::pending($subject, $this->command->name(), [])->last();
                 $base = $waiting !== null ? (array) data_get($waiting->payload, 'command.input') : [];
                 $fresh = ($base['expected_version'] ?? null) === $company->version;
                 $value = function (string $key, ?string $current) use ($call, $sent, $fresh, $base): ?string {
@@ -124,20 +121,11 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
                 };
                 $input = SetTradeAndRegionCommand::input($company->version, $value('trade', $company->trade), $value('region', $company->region));
                 $this->command->validate($input, $subject);
+
+                return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradeAndRegionCommand::NAME, $input));
             } catch (Rejection $rejection) {
-                // Údaje se vrátily na stav firmy: čekající karta s jinou změnou by šla omylem schválit, stáhne se po složení karty.
-                if ($rejection->reasonCode === 'unchanged' && $waiting !== null) {
-                    $withdraw = $waiting->id;
-
-                    return ToolOutcome::error(self::WITHDRAWN);
-                }
-
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+                return $rejection;
             }
-
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradeAndRegionCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING, cardInResult: true);
-
-        return $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN) ?? $outcome;
+        }, self::FAILED, self::NOT_PROPOSED, self::WITHDRAWN, self::REPLACING);
     }
 }

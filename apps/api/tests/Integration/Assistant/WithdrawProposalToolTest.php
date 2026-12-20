@@ -174,9 +174,9 @@ it('stažení navazující tah nespustí, řemeslníkovi nic nenapíše a není 
 
     withdrawToolAsk($this->scene, $card);
 
-    // Tahy ve frontě jsou jen z jeho dvou zpráv; stažení žádný nepřidalo a do rozhovoru nezapsalo.
+    // Tahy ve frontě jsou jen z jeho dvou zpráv; stažení žádný nepřidalo, do rozhovoru zapsalo jen výsledek od systému (#1717 A3).
     expect(withdrawToolQueuedTurns())->toBe(2)
-        ->and(array_column(TradesmanTurns::entries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant'])
+        ->and(array_column(TradesmanTurns::entries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant', 'proposal_outcome'])
         ->and(CompanyContext::run($this->scene->company->id, fn () => app(WithdrawnBy::class)->person($card)))->toBeNull();
 });
 

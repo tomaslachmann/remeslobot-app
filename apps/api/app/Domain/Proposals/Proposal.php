@@ -39,7 +39,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property SettlementOutcome|null $outcome
  * @property CarbonImmutable|null $settled_at
  * @property string|null $supersedes_id
- * @property array{reason: string, for: string, facts: array<string, mixed>}|null $withdrawal proč a za koho byla stažená ({@see Withdrawals\WithdrawalReasons})
+ * @property array{reason: string, for?: string, facts: array<string, mixed>}|null $withdrawal proč a za koho byla stažená (karta bez místa v rozhovoru stažená systémem za nikoho) ({@see Withdrawals\WithdrawalReasons})
  * @property string|null $group_key
  * @property string $idempotency_key
  * @property string|null $turn_id

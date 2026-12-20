@@ -106,6 +106,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Místnost člověka, kde řemeslník píše sám, otevře `open_person_room` (#1992) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Oslovení (tykání, vykání) z věty řemeslníka navrhne `propose_tradesman_address` (#1646), jen v režimu řemeslník.
+ * Výchozí místo, odkud řemeslník vyjíždí („vyjíždím z Řevnic“), navrhne `propose_home_base` (#870), jen v režimu řemeslník; zákazník adresu nikdy nevidí.
  * Oslovení v rozhovoru („říkej mi Pepo“) navrhne `propose_tradesman_salutation` (#1651), jen v režimu řemeslník.
  * Tvary jeho jména z věty řemeslníka navrhne `propose_account_name_forms` (#1651), jen v režimu řemeslník.
  * Výchozí dohody oboru při seznámení navrhne kartou `propose_rule_templates` (#305), jen v režimu řemeslník.
@@ -182,6 +183,7 @@ const MODE_TOOLS = [
         'propose_company_details',
         'propose_credit_note',
         'propose_device_sign_out',
+        'propose_home_base',
         'propose_invoice',
         'propose_person_merge',
         'propose_rule',

@@ -70,6 +70,7 @@ use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
+use App\Domain\Assistant\Tools\ProposeHomeBase\ProposeHomeBaseTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
@@ -272,6 +273,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeWorkingHoursTool::class,
             ProposeTradeAndRegionTool::class,
             ProposeTradesmanAddressTool::class,
+            ProposeHomeBaseTool::class,
             ProposeAccountNameFormsTool::class,
             DevicesTool::class,
             ProposeDeviceSignOutTool::class,

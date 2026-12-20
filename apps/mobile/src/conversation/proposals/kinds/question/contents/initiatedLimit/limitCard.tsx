@@ -14,13 +14,16 @@ type Withdrawal = NonNullable<QuestionPayloadOf<'initiated_limit'>['withdrawal']
 const { forCustomerWith } = proposalTexts.initiatedLimit;
 const { forCustomer } = proposalTexts.approval;
 
-/** Komu a kudy jako v 7j: avatar se jménem, pod ním řádek kanálu. Kanál bez ikony v registru má jen slovo. */
-function recipientRows(person: ProposalPerson, channel: ChannelName | undefined): readonly ReactElement[] {
+/**
+ * Komu a kudy jako v 7j: avatar se jménem, pod ním řádek kanálu a pod názvem kanálu adresa, kam zpráva půjde (číslo,
+ * e-mail), když ji server pošle. Kanál bez ikony v registru má jen slovo.
+ */
+function recipientRows(person: ProposalPerson, channel: ChannelName | undefined, address: string | undefined): readonly ReactElement[] {
   const whom = recipientRow(person);
   if (channel === undefined) return [whom];
   const { label, icon } = channelKinds[channel];
 
-  return [whom, <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} />];
+  return [whom, <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} {...(address ? { subtitle: address } : {})} />];
 }
 
 /** Text bez příjemce: popisek, s kanálem, když ho aplikace zná. */
@@ -32,13 +35,13 @@ function labelledText(body: string, channel: ChannelName | undefined) {
 }
 
 /**
- * Karta k stažené zprávě: komu, kudy a co odejde (7j). Kanál, který aplikace nezná, se vynechá.
- * Návrh bez místnosti nemá koho ukázat: zůstane popisek a text, bez textu karta není.
- * TODO(#788): adresa pod kanálem a text zprávy v bublině jako v 7j; výpis nese identifikátor člověka, ne adresu v tom kanálu.
+ * Karta k stažené zprávě: komu, kudy (kanál a adresa) a co odejde, text zprávy v šedé bublině (7j). Kanál, který
+ * aplikace nezná, se vynechá, adresa bez známého kanálu taky (nevíme, co je). Návrh bez místnosti nemá koho ukázat:
+ * zůstane popisek a text, bez textu karta není.
  */
-export function limitCard(person: ProposalPerson | null, { text, channel: name }: Withdrawal): ProposalWidget | undefined {
+export function limitCard(person: ProposalPerson | null, { text, channel: name, address }: Withdrawal): ProposalWidget | undefined {
   const channel = name === undefined ? undefined : channelNamed(name);
-  if (person !== null) return { kind: 'card', content: { lead: recipientRows(person, channel), ...(text ? { text: { body: text } } : {}) } };
+  if (person !== null) return { kind: 'card', content: { lead: recipientRows(person, channel, channel === undefined ? undefined : address), ...(text ? { quote: { text: { body: text } } } : {}) } };
   if (!text) return undefined;
 
   return { kind: 'card', content: { text: labelledText(text, channel) } };

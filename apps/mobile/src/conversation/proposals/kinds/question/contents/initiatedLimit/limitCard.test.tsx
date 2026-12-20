@@ -22,10 +22,10 @@ const known: Customer = { id: PERSON, name: 'Jana Horáková', short_name: 'Hor�
 const noForms: Customer = { ...known, short_name: null, name_forms: null };
 const onlyIdentifier: Customer = { id: PERSON, name: null, short_name: null, initial: null, name_forms: null, identifier: '+420603118427' };
 
-type Options = { readonly room?: string | null; readonly customer?: Customer; readonly channel?: string; readonly text?: string };
+type Options = { readonly room?: string | null; readonly customer?: Customer; readonly channel?: string; readonly address?: string; readonly text?: string };
 
 /** Otázka stropu; `customer` a `channel` jen když je server pošle, jinak pole chybí. */
-const limit = ({ room = 'r-1', customer, channel, text = MESSAGE }: Options = {}): OpenProposal => ({
+const limit = ({ room = 'r-1', customer, channel, address, text = MESSAGE }: Options = {}): OpenProposal => ({
   id: 'p-limit',
   type: 'question',
   status: 'pending',
@@ -35,7 +35,7 @@ const limit = ({ room = 'r-1', customer, channel, text = MESSAGE }: Options = {}
   created_at: '2026-11-06T09:00:00Z',
   room_id: room,
   turn_id: null,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === '' ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === '' ? {} : { text }), ...(channel === undefined ? {} : { channel }), ...(address === undefined ? {} : { address }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
   ...(customer ? { customer } : {}),
 });
@@ -136,4 +136,22 @@ it('bez textu zprávy, ale s místností karta řekne aspoň komu to je', async 
   const card = await show(limit({ customer: known, channel: 'sms', text: '' }));
 
   expect(textsOf(card)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', ...CHOICES]);
+});
+
+it('adresa stojí pod názvem kanálu: číslo u SMS, e-mail u e-mailu; čtečka ji řekne za kanálem', async () => {
+  const sms = await show(limit({ customer: known, channel: 'sms', address: '+420603118427' }));
+  const email = await show(limit({ customer: known, channel: 'email', address: 'jana@example.cz' }));
+
+  expect(textsOf(sms)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', '+420603118427', MESSAGE, ...CHOICES]);
+  expect(spokenOf(sms)).toContain('SMS, +420603118427');
+  expect(textsOf(email)).toContain('jana@example.cz');
+  expect(spokenOf(email)).toContain('e-mail, jana@example.cz');
+});
+
+it('adresa bez kanálu, který aplikace zná, se neukáže: nevíme, co to je', async () => {
+  const unknown = await show(limit({ customer: known, channel: 'holub', address: 'Louka 1' }));
+  const missing = await show(limit({ customer: known, address: 'Louka 1' }));
+
+  expect(textsOf(unknown)).not.toContain('Louka 1');
+  expect(textsOf(missing)).not.toContain('Louka 1');
 });

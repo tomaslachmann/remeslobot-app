@@ -3248,6 +3248,7 @@ export interface components {
                     attempt: number;
                     text?: string;
                     channel?: string;
+                    address?: string;
                 };
             } | {
                 /** @enum {string} */

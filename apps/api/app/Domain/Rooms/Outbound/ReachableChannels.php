@@ -43,6 +43,15 @@ final readonly class ReachableChannels
     }
 
     /**
+     * Adresa příjemce v kanálu `$channel` (číslo, e-mail), na kterou odeslání zprávu pošle: stejná cesta jako při odeslání
+     * ({@see Transport::address()}), žádné druhé hledání kontaktu. `null`, když kanál adresu nemá nebo ji člověk nemá.
+     */
+    public function addressIn(string $channel, Recipient $recipient): ?string
+    {
+        return $this->transports->find($channel)?->address($recipient);
+    }
+
+    /**
      * Kanál, kterým chce člověk příjemce dostávat, co mu zahajujeme (`persons.preferred_channel`, #1996), když jím jde
      * zprávu pro `$recipient` teď doručit ({@see self::reaches()}); jinak `null` a platí výchozí pravidlo kanálu. Jediné
      * místo přání kanálu pro nabídku kanálů člověka ({@see PersonContact::offer()}) i zahajovanou zprávu bez volby

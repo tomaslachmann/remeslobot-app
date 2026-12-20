@@ -11247,6 +11247,9 @@
                                                     },
                                                     "channel": {
                                                         "type": "string"
+                                                    },
+                                                    "address": {
+                                                        "type": "string"
                                                     }
                                                 },
                                                 "required": [

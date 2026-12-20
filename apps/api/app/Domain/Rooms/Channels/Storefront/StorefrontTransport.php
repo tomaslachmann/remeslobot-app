@@ -37,6 +37,11 @@ final readonly class StorefrontTransport implements Transport
      * TODO(#669): kdy výloha doručí, rozhodne relace zákazníka v cookie; teď jedna dávná zpráva
      * z výlohy znamená „doručitelné“ navždy.
      */
+    public function address(Recipient $recipient): ?string
+    {
+        return null;
+    }
+
     public function reaches(Recipient $recipient): bool
     {
         return $recipient->roomId !== null && CompanyContext::run($recipient->companyId, fn () => RoomMessage::query()

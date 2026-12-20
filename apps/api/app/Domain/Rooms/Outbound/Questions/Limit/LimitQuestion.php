@@ -13,12 +13,15 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
+use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;
+use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
 /**
@@ -32,14 +35,15 @@ use LogicException;
  * klíč za zprávu a pokus drží opakované zpracování téhož stažení na jediné otázce. Den je ten,
  * za který převzetí počítalo strop; nese ho událost stažení (review #186, kolo 3, O2).
  *
- * Karta nese text zprávy (`withdrawal.text`, #685) a její kanál (`withdrawal.channel`, #547), aby
- * řemeslník věděl, s čím a kudy souhlasí.
+ * Karta nese text zprávy (`withdrawal.text`, #685), její kanál (`withdrawal.channel`, #547) a adresu příjemce v něm
+ * (`withdrawal.address`, #788, číslo nebo e-mail: stejná cesta jako odeslání, {@see ReachableChannels::addressIn()}),
+ * aby řemeslník věděl, s čím a kudy souhlasí. Adresa chybí, když ji kanál nemá nebo ji člověk nemá.
  */
 final readonly class LimitQuestion implements WithdrawalQuestion
 {
     public const string NAME = InitiatedLimit::NAME;
 
-    public function __construct(private Proposals $proposals, private PendingProposals $pending) {}
+    public function __construct(private Proposals $proposals, private PendingProposals $pending, private ReachableChannels $reachable) {}
 
     public function name(): string
     {
@@ -87,7 +91,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
                 'kind' => InitiatedLimitContent::NAME,
                 'local_date' => $day,
                 'limit' => InitiatedLimit::PER_DAY,
-                'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body, 'channel' => $message->channel],
+                'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body, 'channel' => $message->channel, ...$this->address($message)],
             ],
             $key,
         ));
@@ -99,5 +103,19 @@ final readonly class LimitQuestion implements WithdrawalQuestion
         $questions = $this->pending->of(new SubjectRef(RoomSubject::NAME, $roomId), QuestionType::NAME);
 
         return array_values(array_filter($questions, fn (Proposal $question) => ($question->payload['kind'] ?? null) === InitiatedLimitContent::NAME));
+    }
+
+    /**
+     * Adresa příjemce zprávy v jejím kanálu pro obsah karty; bez adresy prázdné pole, ne `null` (obsah karty
+     * `null` u textu nezná).
+     *
+     * @return array{address?: string}
+     */
+    private function address(RoomMessage $message): array
+    {
+        $recipient = Addressee::recipient($message->company_id, $message->room_id, $message->reply_to_id);
+        $address = CompanyContext::run($message->company_id, fn (): ?string => $this->reachable->addressIn($message->channel, $recipient));
+
+        return $address === null ? [] : ['address' => $address];
     }
 }

@@ -20,7 +20,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["android.permission.WRITE_CONTACTS"]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,13 +34,13 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Bára se podívá do kalendáře, kdy máš obsazeno, ať ti nedomlouvá termíny přes jiné schůzky. Názvy, místa ani popisy událostí neuvidí.",
+          "calendarPermission": "Přístup ke kalendáři slouží k tomu, aby ti Bára nedomlouvala termíny přes jiné schůzky: potřebuje vědět, kdy máš obsazeno. Názvy, místa ani popisy událostí k tomu nepotřebuje.",
           "remindersPermission": false
         }
       ],
       [
         "expo-contacts",
-        { "contactsPermission": "Bára pozná, když píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
+        { "contactsPermission": "Přístup ke kontaktům slouží k tomu, aby Bára poznala, když ti píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
       ]
     ]
   }

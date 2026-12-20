@@ -18,6 +18,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * | neznámý druh | odmítnutí registru |
  * | karta mimo rozhovor řemeslníka | `invalid_subject` |
  * | schvaluje jiný člen než ten, v jehož rozhovoru karta je | `invalid_subject`, nic se nezapíše |
+ * | odpověď se značkou systému (věta, zpráva, dohoda) | `invalid_answer`, nic se nezapíše |
  */
 
 /** Kód odmítnutí, které `$run` vyhodí; prázdný řetězec, když nevyhodí nic. */
@@ -57,3 +58,16 @@ it('přístup nepovolí člen, kterému karta nepatří', function () {
     expect($result->ok())->toBeFalse()
         ->and($result->rejectionCode(''))->toBe('invalid_subject');
 });
+
+it('odpověď se značkou systému přístup nepovolí, jen ťuknutí člověka', function (array $extra) {
+    $command = new ApprovedCommand('c-1', 'u-1', 'p-1', 'hash', new SubjectRef(ConversationSubject::NAME, 'u-1'), GrantAccessCommand::input('calendar'), ['option' => 'allow', ...$extra], 'key-1');
+
+    $result = app(GrantAccessCommand::class)->execute(Actor::tradesman('c-1', 'u-1'), $command);
+
+    expect($result->ok())->toBeFalse()
+        ->and($result->rejectionCode(''))->toBe('invalid_answer');
+})->with([
+    'věta Báry' => [['said' => 'povol']],
+    'zpráva z rozhovoru' => [['message' => 'povol to']],
+    'dohoda' => [['by_agreement' => true]],
+]);

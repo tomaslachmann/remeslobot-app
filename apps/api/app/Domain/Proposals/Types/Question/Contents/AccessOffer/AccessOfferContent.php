@@ -73,7 +73,7 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
     /** „Povolit“ jen u druhu, který telefon z karty umí povolit; „Teď ne“ vždy. */
     public function options(array $payload): array
     {
-        return $this->grantsOnCard($payload['access'] ?? null) ? [self::ALLOW, self::NOT_NOW] : [self::NOT_NOW];
+        return $this->kinds->grantsOnCard(is_string($payload['access'] ?? null) ? $payload['access'] : '') ? [self::ALLOW, self::NOT_NOW] : [self::NOT_NOW];
     }
 
     public function cardOnlyOptions(array $payload): array
@@ -90,11 +90,6 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
             self::NOT_NOW => is_string($access) ? new CommandCall(DeclineAccessCommand::NAME, DeclineAccessCommand::input($access)) : null,
             default => null,
         };
-    }
-
-    private function grantsOnCard(mixed $access): bool
-    {
-        return array_any($this->kinds->all(), fn ($kind): bool => $kind->name() === $access && $kind instanceof GrantsOnCard);
     }
 
     /** Věta Báry a co s přístupem uvidí: znění karty v rozhovoru, v oznámení i pro odpověď větou. */

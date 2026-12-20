@@ -4,6 +4,7 @@ namespace App\Domain\AccessGrants;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
+use App\Domain\AccessGrants\Kinds\NotUsedYet;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Support\Database\TransactionLock;
@@ -59,6 +60,41 @@ final class AccessGrants
 
             return [...self::state($kind->name(), $holder), 'scope' => $holder === null ? self::SCOPE_COMPANY : self::SCOPE_MEMBER];
         }, $this->kinds->all());
+    }
+
+    /**
+     * Přehled přístupů pro tah řemeslníka `$userId` (#1634, živá zkouška 20. 12. 2026: bez stavu Bára tvrdila, že
+     * kontakty nemá, a nevěděla, že jí kalendář chybí): druh → stav a jestli ho teď smí nabídnout. Táž data a týž klid
+     * ({@see quiet()}) jako otevřená věc `missing_access` ve složce; nabídnout nejde udělený, čekající ani v klidu.
+     *
+     * Udělený druh, ze kterého zatím nic nechodí ({@see NotUsedYet}), nese navíc pravdivý fakt `note` (#1635): Báře
+     * „povolený“ nestačí, ať netvrdí, že se do kalendáře podívala.
+     *
+     * @return array<string, array{state: string, can_offer: bool, note?: string}>
+     */
+    public function overview(string $userId, CarbonImmutable $now): array
+    {
+        $overview = [];
+        foreach ($this->of($userId) as $grant) {
+            $offerable = ! in_array($grant['state'], [self::GRANTED, self::OFFERED], true) && ! self::quiet($grant, $now);
+            $kind = $this->kinds->get($grant['kind']);
+            $overview[$grant['kind']] = ['state' => $grant['state'], 'can_offer' => $offerable];
+            if ($grant['state'] === self::GRANTED && $kind instanceof NotUsedYet) {
+                $overview[$grant['kind']]['note'] = $kind->note();
+            }
+        }
+
+        return $overview;
+    }
+
+    /**
+     * Platí ještě klid po „Teď ne“ nebo po odebrání ({@see SNOOZE_DAYS})? Jedna definice pro přehled i složku.
+     *
+     * @param  array{snoozed_until: string|null}  $grant  stav z {@see of()} nebo {@see state()}
+     */
+    public static function quiet(array $grant, CarbonImmutable $now): bool
+    {
+        return $grant['snoozed_until'] !== null && CarbonImmutable::parse($grant['snoozed_until'])->greaterThan($now);
     }
 
     /**

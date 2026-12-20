@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Commands\GrantAccess;
 
 use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
-use App\Domain\AccessGrants\Kinds\GrantsOnCard;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
@@ -14,6 +13,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 
 /**
  * „Povolit“ na kartě nabídky přístupu (#1635, `access_offer`): stejná akce jako vypínač v Účtu ({@see GrantAccess}, #77).
@@ -42,7 +42,9 @@ final readonly class GrantAccessCommand implements DeferredCommand
     public function validate(array $input, SubjectRef $subject): void
     {
         PayloadFields::only($input, ['access'], [], 'invalid_payload');
-        if (! $this->kinds->get(PayloadFields::text($input, 'access', 'invalid_payload')) instanceof GrantsOnCard) {
+        $access = PayloadFields::text($input, 'access', 'invalid_payload');
+        $this->kinds->get($access);
+        if (! $this->kinds->grantsOnCard($access)) {
             throw new Rejection('invalid_payload', 'Tenhle přístup se z karty nepovoluje.');
         }
         if ($subject->type !== ConversationSubject::NAME) {
@@ -62,6 +64,11 @@ final readonly class GrantAccessCommand implements DeferredCommand
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
+        // Udělit smí jen ťuknutí držitele (`{"option": "allow"}`), ne věta ani dohoda: odpověď se značkou systému (`said`,
+        // `message`, `by_agreement`, `awaited`) nedal člověk sám. Druhá pojistka vedle filtru `QuestionType::sentenceAnswers`.
+        if (Answer::given($command->answer) !== $command->answer) {
+            return Result::rejected(new Rejection('invalid_answer', 'Přístup povolí jen ťuknutí na kartě v telefonu.'));
+        }
         if ($command->subject->id !== $command->approvedBy) {
             return Result::rejected(new Rejection('invalid_subject', 'Přístup povolí jen člen, kterému byl nabídnut.'));
         }

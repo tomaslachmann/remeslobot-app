@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\OfferAccess;
 use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
-use App\Domain\AccessGrants\Kinds\GrantsOnCard;
+use App\Domain\AccessGrants\Kinds\NotUsedYet;
 use App\Domain\Actions\Actions;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -30,7 +30,7 @@ use App\Domain\Proposals\Types\Question\QuestionType;
 /**
  * Nabídka přístupu `offer_access(access, text)` (#1634, story #82 UC-3): Bára nabídne řemeslníkovi, se kterým mluví, přístup
  * (kalendář, kontakty…) ve chvíli, kdy jí pomůže; kdy, rozhoduje ona, ne pravidlo (#77, zakladatel 3. 11. 2026). Zapíše
- * nabídku akcí {@see OfferAccess} a položí kartu „Povolit / Teď ne“ ({@see AccessOfferContent}; „Povolit“ jen u druhu, který telefon z karty povolí, {@see GrantsOnCard}) s její větou a s tím, co
+ * nabídku akcí {@see OfferAccess} a položí kartu „Povolit / Teď ne“ ({@see AccessOfferContent}; „Povolit“ jen u druhu, který telefon z karty povolí, {@see \App\Domain\AccessGrants\Kinds\GrantsOnCard}) s její větou a s tím, co
  * s přístupem uvidí. Udělený přístup ani přístup do 14 dní po „Teď ne“ nebo po vypnutí kartu nedá, Bára dostane větu proč.
  * Udělit přístup nemůže nikdo jiný než telefon uživatele. Karta je vždy v rozhovoru člena, kterému přístup patří (povolit ho
  * může jen jeho telefon). V rozhovoru s řemeslníkem a v myšlení (porada je pořád Bára, zakladatel 11. 12. 2026; nabídka
@@ -40,11 +40,15 @@ final readonly class OfferAccessTool implements TurnTool
 {
     public const string NAME = 'offer_access';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string OFFERED = 'Nabídka je u řemeslníka. Přístup nemáš, dokud ho v telefonu nepovolí: jde to jen ťuknutím v telefonu, větou ne. Počítej s tím, že bez něj.';
+    /**
+     * Fakt o tom, co se stalo: nabídka vznikla a čeká (živá zkouška 20. 12. 2026: „přístup nemáš“ na začátku Bára četla
+     * jako nabídku, která nevznikla, a „teď ne“ pak nezapsala). Povolit jde jen ťuknutím v telefonu (#1635).
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string OFFERED = 'Nabídka je u řemeslníka a čeká na jeho odpověď. Odmítnout ji může už teď, povolit jen v telefonu, větou ne. Přístup zatím nemáš.';
 
-    /** TODO(#746): změna textu pro model bez evalu. Druh bez „Povolit“ (oznámení, přesměrování hovorů). */
-    public const string OFFERED_NOT_ALLOWABLE = 'Nabídka je u řemeslníka. Přístup nemáš: povolit ho zatím nejde ani v telefonu, ani větou, aplikace to ještě neumí. Počítej s tím, že bez něj.';
+    /** Druh bez „Povolit“ (oznámení, přesměrování hovorů). TODO(#746): změna textu pro model bez evalu. */
+    public const string OFFERED_NOT_ALLOWABLE = 'Nabídka je u řemeslníka a čeká na jeho odpověď. Odmítnout ji může už teď, povolit zatím ne: to aplikace ještě neumí. Přístup proto nemáš.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string GRANTED = 'Tenhle přístup už máš, nenabízej ho.';
@@ -116,7 +120,7 @@ final readonly class OfferAccessTool implements TurnTool
         }
         $offered = $this->actions->run($run->actor(), new OfferAccess($access, $userId), $run->idempotencyKey);
         $refusal = $offered->ok() ? null : match ($offered->rejectionCode('')) {
-            OfferAccess::ALREADY_GRANTED => self::GRANTED,
+            OfferAccess::ALREADY_GRANTED => self::granted($this->kinds->get($access)),
             OfferAccess::SNOOZED => self::SNOOZED,
             default => "Nic se nenabídlo: {$offered->reason}",
         };
@@ -133,7 +137,13 @@ final readonly class OfferAccessTool implements TurnTool
             return ToolOutcome::fromAction($raised, self::PENDING);
         }
 
-        return ToolOutcome::ofProposal($raised, $this->kinds->get($access) instanceof GrantsOnCard ? self::OFFERED : self::OFFERED_NOT_ALLOWABLE, self::FAILED);
+        return ToolOutcome::ofProposal($raised, $this->kinds->grantsOnCard($access) ? self::OFFERED : self::OFFERED_NOT_ALLOWABLE, self::FAILED);
+    }
+
+    /** Udělený přístup: nenabízet; je-li z něj zatím jen povolení ({@see NotUsedYet}), pravdivě i to. */
+    private static function granted(AccessKind $kind): string
+    {
+        return self::GRANTED.($kind instanceof NotUsedYet ? " Je {$kind->note()}." : '');
     }
 
     /**

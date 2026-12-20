@@ -12,12 +12,13 @@ vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock'
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 /** Druhy přístupu, které telefon z karty povolí: zkouška si je podstrčí; `outcome` je odpověď systému. */
-const phone = vi.hoisted(() => ({ installed: true, outcome: 'granted' as 'granted' | 'denied', asked: 0 }));
+const phone = vi.hoisted(() => ({ installed: true, outcome: 'granted' as 'granted' | 'denied' | 'crash', asked: 0 }));
 vi.mock('@/access/accessKinds', () => {
   const calendar: AccessKind = {
     available: () => phone.installed,
     request: async (): Promise<AccessOutcome> => {
       phone.asked++;
+      if (phone.outcome === 'crash') throw new Error('Native module exploded');
 
       return phone.outcome;
     },
@@ -100,6 +101,17 @@ it('systém odmítne: na server nic nejde a ťuknutí řekne proč', async () =>
   await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied);
 
   expect(answer).not.toHaveBeenCalled();
+});
+
+it('nativní chyba při žádosti se ukáže jako zamítnutí česky, surový text jen v logu', async () => {
+  phone.outcome = 'crash';
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { answer, target: server } = target();
+
+  await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied);
+
+  expect(answer).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledOnce();
 });
 
 it('Teď ne o oprávnění nežádá a jde rovnou na server', async () => {

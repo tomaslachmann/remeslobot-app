@@ -4,6 +4,8 @@ namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 
@@ -42,5 +44,24 @@ final class ApprovalCall
         PayloadSchema::only($command, self::shape(['type' => 'object']), self::CODE);
 
         return new CommandCall(PayloadFields::text($command, 'type', self::CODE), PayloadFields::object($command, 'input', self::CODE));
+    }
+
+    /**
+     * Příkaz uloženého obsahu a jeho volání; `null`, když obsah dnešní tvar nepřečte nebo příkaz už neexistuje, ať karta
+     * ani výpis kvůli tomu nespadnou.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{DeferredCommand, CommandCall}|null
+     */
+    public static function stored(array $payload, DeferredCommands $commands): ?array
+    {
+        try {
+            $call = self::of($payload);
+        } catch (Rejection) {
+            return null;
+        }
+        $command = $commands->find($call->name);
+
+        return $command === null ? null : [$command, $call];
     }
 }

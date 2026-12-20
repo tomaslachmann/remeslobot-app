@@ -13,13 +13,16 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -38,6 +41,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -51,7 +55,8 @@ use Tests\Support\Rules;
  * | `propose_rule` založí kartu | výsledek nese její id; `withdraw_proposal` s tím id ji v témže tahu stáhne |
  * | další zpráva, v paměti je volání, které kartu založilo | řádek se vstupem, značkou „nepřehrává se, stav zjisti čtením, zápis neopakuj“ a větou s id karty, ne „zavolej znovu“; Bára kartu nezakládá znovu a stáhne ji podle id z paměti |
  * | karta už nečeká | `withdraw_proposal` s id z paměti vrátí chybu |
- * | věta s id | je na konci výsledku čekající karty (nová, táž čekající, obnovený tah), chyba a výsledek bez karty ji nemají; do otisku opakovaných volání nejde |
+ * | věta o čekajícím kroku s id | je na konci výsledku čekající karty (nová, táž čekající, obnovený tah), chyba a výsledek bez karty ji nemají; do otisku opakovaných volání nejde |
+ * | karta zprávy zákazníkovi (paměť přehrává celý výsledek) | další zpráva ji má v paměti i s větou o čekajícím kroku a id (review #2153 S3) |
  */
 
 uses(CleanDatabase::class);
@@ -129,9 +134,10 @@ function rawResults(FakeModel $model): array
     return $results;
 }
 
+/** Věta o čekajícím kroku bez podpisu s id karty, jak ji k výsledku připojí jádro tahu ({@see WaitingStepNote}). */
 function cardIdSentence(string $id): string
 {
-    return ' '.sprintf(ToolOutcome::CARD_ID, $id);
+    return ' '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $id);
 }
 
 it('další zpráva: Bára kartu stáhne podle id z paměti, bez open_proposals', function () {
@@ -182,8 +188,8 @@ it('věta s id je jen u čekající karty: chyba a výsledek bez karty ji nemaj�
     $results = rawResults($model);
     expect($results)->toHaveCount(2)
         ->and($results[0][1])->toBeTrue()
-        ->and($results[0][0])->not->toContain('Karta má id')
-        ->and($results[1][0])->not->toContain('Karta má id');
+        ->and($results[0][0])->not->toContain(WaitingStepNote::BY_WORD)->not->toContain('Id pro nástroje')
+        ->and($results[1][0])->not->toContain(WaitingStepNote::BY_WORD)->not->toContain('Id pro nástroje');
 });
 
 it('táž čekající karta (sloučení lidí, platba): výsledek nese její id i podruhé', function () {
@@ -224,6 +230,27 @@ it('obnovený tah: výsledek téhož volání nese id karty, kterou založilo', 
     $again = $gate();
 
     expect($first->waitingCardId)->toBe($first->proposalId)->not->toBeNull()
-        ->and($again->announcingCard()->text)->toEndWith(cardIdSentence((string) $first->proposalId))
+        ->and(app(WaitingStepNote::class)->noted($again, $this->scene->company->id)->text)->toEndWith(cardIdSentence((string) $first->proposalId))
         ->and(($this->cards)())->toHaveCount(1);
+});
+
+it('karta zprávy zákazníkovi: paměť přehrává celý výsledek i s větou o čekajícím kroku a id karty', function () {
+    People::create($this->scene->company, 'Jan Dvořák', '+420777000004');
+    Rooms::sms($this->scene->company, '+420777000004', 'Kdy dorazíte?');
+    Turns::drainEvents();
+    $draft = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jan Dvořák', 'text' => 'Přijdu ráno.', 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft');
+    TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu ráno.', [$draft, TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.')]);
+    Turns::drainEvents();
+    $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [CustomerReplyCommand::NAME])->value('id'));
+    TimeTravel::to($this, '2026-11-23 10:04');
+    $remembered = null;
+
+    ToolMemories::say($this->scene, 'Co je s tou zprávou?', function (Prompt $prompt) use (&$remembered): Reply {
+        $remembered = ToolMemories::remembered($prompt, DraftCustomerMessageTool::NAME)['result'];
+
+        return Reply::withText('Čeká na tebe.');
+    });
+
+    expect($card)->not->toBeNull()
+        ->and($remembered)->toStartWith(DraftCustomerMessageTool::READY)->toEndWith(cardIdSentence((string) $card));
 });

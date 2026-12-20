@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
+use App\Domain\Assistant\Tools\RevokeAccess\RevokeAccessTool;
 use App\Domain\Assistant\Tools\UpdateJob\UpdateJobTool;
 use App\Domain\Assistant\Tools\UpdateJobContact\UpdateJobContactTool;
 use App\Domain\Assistant\TurnFailed;
@@ -308,7 +309,7 @@ it('zápisník z věty řemeslníka: zápis, odškrtnutí, vrácení a zrušení
 });
 
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, ChangeJobStatusOnAnswerTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME, UpdateJobContactTool::NAME, RecordCostTool::NAME, ReadReceiptTool::NAME, ClarifyCostTool::NAME, CancelCostTool::NAME, NotebookTool::NAME]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME, HoldAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RecordPersonTool::NAME, CreateJobTool::NAME, ChangeJobStatusTool::NAME, ChangeJobStatusOnAnswerTool::NAME, DiscardDraftTool::NAME, UpdateJobTool::NAME, UpdateJobContactTool::NAME, RecordCostTool::NAME, ReadReceiptTool::NAME, ClarifyCostTool::NAME, CancelCostTool::NAME, NotebookTool::NAME, RevokeAccessTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

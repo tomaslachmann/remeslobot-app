@@ -142,6 +142,21 @@ it('vlastní kartu z téhož rozhovoru Bára stáhne: řemeslník ji už nevidí
         ->and(TestCommand::$executed)->toBe([]);
 });
 
+it('fakt `yours` v open_proposals říká totéž, co rozhodne withdraw_proposal: jedna definice původu (review #2153 S1)', function (Closure $turn, bool $yours) {
+    $card = withdrawToolCard($this->scene, $turn($this->scene));
+
+    $model = TradesmanTurns::ask($this->scene, 'Ne, středu ne, dej čtvrtek.', [Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => $card], id: 'call_withdraw'), Reply::withText('Dobře.')]);
+    $listed = array_values(array_filter(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['open_proposals'], fn (array $item) => $item['id'] === $card));
+    [[$result, $error]] = ReplyTurns::results($model);
+
+    expect($listed[0]['yours'])->toBe($yours)
+        ->and([explode("\n\n", $result)[0], $error])->toBe($yours ? [WithdrawProposalTool::WITHDRAWN, false] : [WithdrawProposalTool::NOT_YOURS, true]);
+})->with([
+    'věc z tohoto rozhovoru' => [fn (Appointments $scene) => withdrawToolSpokenTurn($scene), true],
+    'věc od Hlídače' => [fn (Appointments $scene) => Turns::finished($scene->company, AssistantMode::Watcher), false],
+    'věc z rozhovoru kolegy' => [fn (Appointments $scene) => withdrawToolColleagueTurn($scene, Proposals::tradesman($scene->company)), false],
+]);
+
 it('kartu `question` z tahu téhož rozhovoru (založenou přímo, ne nástrojem) vezme zpátky stejně jako schvalovací', function () {
     $turnId = withdrawToolSpokenTurn($this->scene);
     $question = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Středu, nebo čtvrtek?', 'topic_kind' => 'other'], Proposals::room($this->scene->company), turnId: $turnId)));

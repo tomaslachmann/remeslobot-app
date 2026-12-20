@@ -19,8 +19,11 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
  */
 final readonly class ToolOutcome
 {
-    /** Věta o čekající kartě; id je to, které přijímají nástroje nad kartou (`withdraw_proposal`). TODO(#746): změna textu pro model bez evalu. */
-    public const string CARD_ID = 'Karta má id %s (je pro nástroje, řemeslníkovi ho neříkej).';
+    /**
+     * Věta s id čekající karty, které přijímají nástroje nad kartou (`withdraw_proposal`); bez slovníku mechaniky, rozhodnutí
+     * zakladatele 9. 12. 2026. K výsledku ji s větou o čekajícím kroku připojí jádro tahu (`WaitingStepNote`). TODO(#746): bez evalu.
+     */
+    public const string CARD_ID = 'Id pro nástroje: %s (řemeslníkovi ho neříkej).';
 
     public function __construct(
         public string $text,
@@ -112,7 +115,7 @@ final readonly class ToolOutcome
         public bool $replaysInputOnly = false,
         /**
          * Id čekající karty, o které výsledek mluví: kartu založilo volání, nebo tatáž už čekala ({@see waitingCard()}).
-         * Větu s id k textu pro model připojí jádro tahu ({@see announcingCard()}, #1714), nástroje text neskládají.
+         * Větu o čekajícím kroku s id k textu pro model připojí jádro tahu (`WaitingStepNote`, #1714), nástroje text neskládají.
          */
         public ?string $waitingCardId = null,
         /**
@@ -186,15 +189,6 @@ final readonly class ToolOutcome
         $id = $cardId ?? $this->proposalId;
 
         return $this->isError || $id === null ? $this : $this->copy(waitingCardId: $id);
-    }
-
-    /**
-     * Text pro model s větou o id čekající karty ({@see waitingCard()}); výsledek bez ní beze změny. Volá jádro tahu
-     * u každého výsledku jednou, před zápisem do paměti nástrojů, takže id nese i výsledek přehraný z paměti.
-     */
-    public function announcingCard(): self
-    {
-        return $this->waitingCardId === null ? $this : $this->saying($this->text.' '.sprintf(self::CARD_ID, $this->waitingCardId));
     }
 
     /** Totéž s tím, že výsledek je součást odpovědi tahu ({@see $partOfAnswer}). */

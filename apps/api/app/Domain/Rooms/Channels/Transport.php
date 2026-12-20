@@ -29,4 +29,11 @@ interface Transport extends Named
      * v místnosti psal z výlohy)? Podle toho se kanál řemeslníkovi nabídne (#180).
      */
     public function reaches(Recipient $recipient): bool;
+
+    /**
+     * Adresa, na kterou odeslání zprávu pro `$recipient` pošle (SMS: číslo, e-mail: adresa), tou samou cestou, kterou
+     * vybírá při odeslání; `null`, když kanál adresu nemá (výloha: zákazník je v relaci) nebo ji člověk nemá.
+     * Ukazuje ji jen řemeslníkovi na kartě, nikdy zákazníkovi.
+     */
+    public function address(Recipient $recipient): ?string;
 }

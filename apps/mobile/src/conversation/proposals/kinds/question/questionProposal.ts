@@ -1,5 +1,6 @@
 import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { accessOfferContent } from './contents/accessOffer/accessOfferContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
@@ -42,9 +43,9 @@ export type QuestionFace = {
 
 /**
  * Na co otázka ve výpisu odkazuje: termíny (`appointments`), zpráva zákazníka (`customer_message`,
- * chybí, když na ni návrh neodkazuje) a zákazník v místnosti (`room_id`, `customer`).
+ * chybí, když na ni návrh neodkazuje), zákazník v místnosti (`room_id`, `customer`) a adresa, kam odejde zpráva, o které karta rozhoduje (`recipient`).
  */
-type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message' | 'room_id' | 'customer'>;
+type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message' | 'room_id' | 'customer' | 'recipient'>;
 
 /**
  * Obsah otázky s daty `Payload`: z nich a z odkazů výpisu složí, jak otázka vypadá; co říká o tom,
@@ -72,6 +73,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   weekend_reminders: weekendRemindersContent,
   initiated_limit: initiatedLimitContent,
   learning: learningContent,
+  access_offer: accessOfferContent,
 };
 
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;

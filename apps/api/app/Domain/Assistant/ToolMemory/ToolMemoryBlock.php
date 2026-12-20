@@ -29,7 +29,7 @@ final class ToolMemoryBlock
      *
      * TODO(#746): změna textu pro model bez evalu.
      */
-    public const string MARKER_INPUT_ONLY = 'výsledek se nepřehrává, stav se od té doby mohl změnit (karta mohla být vyřízená, součet se mohl změnit); aktuální stav zjisti čtením, zápis kvůli tomu neopakuj';
+    public const string MARKER_INPUT_ONLY = 'výsledek se nepřehrává, stav se od té doby mohl změnit (návrh mohl být vyřízený, součet se mohl změnit); aktuální stav zjisti čtením, zápis kvůli tomu neopakuj';
 
     public const string ERROR = '(chyba) ';
 

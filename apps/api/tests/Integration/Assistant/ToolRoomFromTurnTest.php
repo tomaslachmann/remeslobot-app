@@ -137,6 +137,9 @@ const TOOL_ARGUMENTS = [
     'notebook' => ['entry_id', 'from_quote', 'job_id', 'list', 'quantity', 'remind_at', 'repeat', 'repeat_day', 'repeat_every', 'state', 'text', 'unit'],
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
+    // Rozhovor i porada (#1634): přístup patří členovi; v rozhovoru je to řemeslník tahu, v poradě `user_id` aktivního člena
+    // firmy tahu ze složky (cizího odmítne akce). Žádný zákazník ani místnost; karta jde do rozhovoru toho člena.
+    'offer_access' => ['access', 'text', 'user_id'],
     'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Čtecí nabídka čtyř dvojic jméno a hlas (#1649): bez argumentů.
     'offer_assistant_pairs' => [],
@@ -226,6 +229,8 @@ const TOOL_ARGUMENTS = [
     'reverse_payment' => ['document_number', 'job_id', 'payment_id', 'person_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
+    // Jen režim řemeslníka (#1634): přístup řemeslníka tahu nebo firmy, žádný člověk ani místnost; vypne se hned na jeho slova.
+    'revoke_access' => ['access', 'said'],
     'save_customer_contact' => ['corrects_name', 'email', 'name', 'phone', 'preferred_channel'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],

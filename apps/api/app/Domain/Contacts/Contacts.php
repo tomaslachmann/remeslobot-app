@@ -144,14 +144,13 @@ final class Contacts
     }
 
     /**
-     * Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. Vstupy
-     * jeho dřívějších akcí vyprázdní `SyncContacts` sám na konci každé úspěšné dávky.
+     * Odebrání přístupu: zmizí otisky kontaktů z telefonu. Ruční označení soukromých čísel a odpovědi na otázky
+     * zůstávají, protože je člen řekl sám a z přístupu k telefonu nepocházejí (zakladatel 20. 12. 2026: „Smazat jen
+     * otisky z telefonu (Doporučeno)“, #1634). Vstupy jeho dřívějších akcí vyprázdní volající.
      */
     public static function forgetMember(string $userId): void
     {
         self::hashes($userId)->delete();
-        self::privacy($userId)->delete();
-        self::questions($userId)->delete();
     }
 
     /**

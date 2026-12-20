@@ -31,6 +31,11 @@ final readonly class StorefrontTransport implements Transport
         return DispatchResult::sent();
     }
 
+    public function address(Recipient $recipient): ?string
+    {
+        return null;
+    }
+
     /**
      * Zákazník do místnosti psal z výlohy, takže v ní má rozhovor své relace. Moje rozhodnutí
      * (implementace #180): rozhovor ve výloze se pozná podle příchozí zprávy z výlohy.

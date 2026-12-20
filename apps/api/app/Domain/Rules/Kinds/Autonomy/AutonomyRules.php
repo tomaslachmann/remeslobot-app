@@ -14,6 +14,7 @@ use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -32,7 +33,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class AutonomyRules implements AreaPermissions
 {
-    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas) {}
+    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes) {}
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
@@ -64,18 +65,37 @@ final readonly class AutonomyRules implements AreaPermissions
 
     /**
      * Všechny oblasti v pořadí registru s úrovní pro cíl `$target` a s tím, jestli dnes něco povolí (`allows`: úroveň
-     * jednat sama v oblasti, kterou deklaruje aspoň jeden typ úkonu); oblast bez dohody má úroveň „zeptá se“. Pro
-     * zákazníka „mluvím jen já“ nebo mimo firmu nic, jako u brány. Ve firmě z `CompanyContext::run()` volajícího.
+     * jednat sama v oblasti, kterou deklaruje aspoň jeden typ úkonu); oblast bez dohody má úroveň „zeptá se“. Je-li úroveň
+     * z dohody, která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (jméno zákazníka, role, skupina): u
+     * člověka se tak pozná, co je domluvené jen u něj (živá zkouška 20. 12. 2026, #1618). Pro zákazníka „mluvím jen já“
+     * nebo mimo firmu nic, jako u brány. Ve firmě z `CompanyContext::run()` volajícího.
      *
-     * @return list<array{area: string, level: string, allows: bool}>
+     * @return list<array{area: string, level: string, allows: bool, only_for?: string}>
      */
     public function overview(RuleTarget $target): array
     {
-        return self::withoutVersions($this->overviewWithVersions($target));
+        return self::unversioned($this->overviewWithVersions($target));
     }
 
     /**
-     * @param  list<array{area: string, level: string, allows: bool, version_id: ?string}>  $items
+     * Přehled z {@see overviewWithVersions()} bez ID verzí, v tvaru {@see overview()}.
+     *
+     * @param  list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>  $items
+     * @return list<array{area: string, level: string, allows: bool, only_for?: string}>
+     */
+    public static function unversioned(array $items): array
+    {
+        return array_map(function (array $item): array {
+            unset($item['version_id']);
+
+            return $item;
+        }, $items);
+    }
+
+    /**
+     * Jen oblast, úroveň a `allows` (přihrádka Dohody, ta čte jen celou firmu).
+     *
+     * @param  list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>  $items
      * @return list<array{area: string, level: string, allows: bool}>
      */
     public static function withoutVersions(array $items): array
@@ -89,7 +109,7 @@ final readonly class AutonomyRules implements AreaPermissions
      * také, s úrovní „zeptá se“ a bez ID (rozhodl zakladatel 9. 12. 2026). Dohoda, kterou přehled nepoužil
      * (třeba oblast, kterou server nezná), mezi ID není.
      *
-     * @return list<array{area: string, level: string, allows: bool, version_id: ?string}>
+     * @return list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>
      */
     public function overviewWithVersions(RuleTarget $target): array
     {
@@ -102,7 +122,14 @@ final readonly class AutonomyRules implements AreaPermissions
         foreach ($this->areas->names() as $area) {
             $rule = AreaAgreements::onTopic($layers, $area);
             $level = self::levelFrom($rule);
-            $overview[] = ['area' => $area, 'level' => $level, 'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true), 'version_id' => $rule?->versionId];
+            $onlyFor = $rule?->onlyFor($this->scopes);
+            $overview[] = [
+                'area' => $area,
+                'level' => $level,
+                'allows' => AutonomyKind::grants($level) && in_array($area, $declared, true),
+                'version_id' => $rule?->versionId,
+                ...($onlyFor === null ? [] : ['only_for' => $onlyFor]),
+            ];
         }
 
         return $overview;

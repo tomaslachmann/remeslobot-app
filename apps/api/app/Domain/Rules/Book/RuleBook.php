@@ -50,9 +50,8 @@ final readonly class RuleBook
     public function covering(RuleTarget $target, bool $beyondCompany = false): array
     {
         return array_values(array_filter($this->entries(), function (RuleBookEntry $entry) use ($target, $beyondCompany): bool {
-            $scope = $this->scopes->get((string) $entry->rule->scopeType);
-
-            return $scope->covers((string) $entry->rule->scopeId, $target) && ! ($beyondCompany && $scope->covers((string) $entry->rule->scopeId, new RuleTarget));
+            return $this->scopes->get((string) $entry->rule->scopeType)->covers((string) $entry->rule->scopeId, $target)
+                && ! ($beyondCompany && $entry->rule->coversEveryone($this->scopes));
         }));
     }
 

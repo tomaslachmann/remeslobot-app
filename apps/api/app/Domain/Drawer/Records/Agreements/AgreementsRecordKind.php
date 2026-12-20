@@ -17,6 +17,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -57,7 +58,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
      */
     private WeakMap $entries;
 
-    public function __construct(private RuleBook $book, private ScopeTypes $scopes)
+    public function __construct(private RuleBook $book, private ScopeTypes $scopes, private AutonomyRules $autonomy)
     {
         $this->entries = new WeakMap;
     }
@@ -131,22 +132,31 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     }
 
     /**
-     * Dohody, které platí jen pro člověka `$personId` nebo zakázku `$jobId` (jejich rozsah, role a skupiny zákazníka), ne pro celou
-     * firmu, jako řádky druhu: adresa, věta, pro koho platí. Čtení člověka a zakázky je nese jako fakt (živá zkouška 20. 12. 2026:
-     * Haiku na „co máme domluveno u paní Novákové?“ přečetl zakázku, dohody nehledal a řekl „nic“). Dohody celé firmy má tah
-     * řemeslníka v `autonomy` a druh je vypíše s filtrem.
+     * Co je s Bárou domluvené u zákazníka `$person` (u zakázky `$jobId` i u ní): `autonomy` je přehled samostatnosti
+     * spočítaný pro něj ({@see AutonomyRules::overview()}, táž funkce jako brána, tah řemeslníka a složka myšlení), v
+     * `agreements` další dohody jen pro něj (ne celé firmy), které přehled neukazuje (tón, „nikdy nezahajuj“, volné
+     * věty; jen když nějaké jsou). Čte to člověk, zakázka i `get_person_contact`: živá zkouška 20. 12. 2026 ukázala, že
+     * výčet syrových vět Haiku nespojil s firemním přehledem, hotovou úroveň ano. Bez zákazníka (skryté číslo) platí jen
+     * dohody firmy a zakázky.
      *
-     * @return list<array{address: string, sentence: string, applies_to: string}>
+     * @return array{autonomy: list<array{area: string, level: string, allows: bool, only_for?: string}>, agreements?: list<array{address: string, sentence: string, applies_to: string}>}
      */
-    public function beyondCompany(?string $personId, ?string $jobId): array
+    public function aboutCustomer(?Person $person, ?string $jobId = null): array
     {
-        $target = $this->target($personId, $jobId);
+        $target = RuleTarget::forCustomer($person, $jobId);
+        $levels = $this->autonomy->overviewWithVersions($target);
+        // Dohody, ze kterých přehled úroveň vzal, se v `agreements` neopakují (jako v přihrádce Dohody).
+        $shown = array_column($levels, 'version_id');
+        $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => ! in_array($entry->rule->versionId, $shown, true)));
 
-        return $target === null ? [] : array_map(fn (RuleBookEntry $entry): array => [
-            'address' => (new RecordAddress(self::NAME, (string) $entry->rule->versionId))->toString(),
-            'sentence' => $entry->rule->sentence,
-            'applies_to' => $entry->scopeLabel,
-        ], $this->book->covering($target, beyondCompany: true));
+        return [
+            'autonomy' => AutonomyRules::unversioned($levels),
+            ...($others === [] ? [] : ['agreements' => array_map(fn (RuleBookEntry $entry): array => [
+                'address' => (new RecordAddress(self::NAME, (string) $entry->rule->versionId))->toString(),
+                'sentence' => $entry->rule->sentence,
+                'applies_to' => $entry->scopeLabel,
+            ], $others)]),
+        ];
     }
 
     /** Události `RuleAgreed` a `RuleEnded` patří dohodě (`rule_id`), ne její verzi: podle nich paměť nástrojů pozná, že dohoda skončila. */

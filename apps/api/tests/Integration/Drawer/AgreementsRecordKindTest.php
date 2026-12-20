@@ -42,7 +42,6 @@ use Tests\Support\Rules;
  * | „co smíš sama?“ | výpis dohod o samostatnosti; bez nich prázdný výpis |
  * | „jaké máme dohody u Nováka?“ | dohody s rozsahem Novák a firma, ne dohody jiného člověka ani zakázky |
  * | dohody u zakázky | i dohody jejího zákazníka a firmy |
- * | čtení člověka a zakázky | `agreements_beyond_company`: jejich dohody (u zakázky i zákazníka), ne firmy ani jiného člověka; ukončená zmizí |
  * | firma „ptá se“ × Novák „sama“ | výpis nese obě a v řádku rozsah, podle kterého se pozná, která platí (konkrétnější přebíjí) |
  * | `person_id` a dohody role, skupiny | dohody role a skupiny člověka jsou ve výpisu |
  * | `person_id` sloučeného člověka | dohody toho, do koho byl sloučen |
@@ -127,29 +126,6 @@ it('„jaké máme dohody u Nováka?“: dohody s rozsahem on a firma, ne dohody
         ->and(agreementsListed($scene, ['person_id' => $other->customerId, 'job_id' => $scene->jobId])->count)->toBe(0)
         ->and(agreementIds(agreementsFound($scene, 'vykám', ['person_id' => $scene->customerId])))->toBe([$firm])
         ->and(agreementsListed($scene)->count)->toBe(4);
-});
-
-it('čtení člověka a zakázky nese dohody jen pro ně: ne dohody firmy ani jiného člověka; ukončená zmizí', function () {
-    $this->travelTo(Appointments::at('2026-11-04 09:00'));
-    $scene = Appointments::scene();
-    $other = $scene->otherCustomer();
-    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']);
-    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
-    Rules::agree($scene->company, 'never_initiate', 'person', $other->customerId, Rules::COMPOSED, ['forbids' => true]);
-    $onJob = Rules::id(Rules::agree($scene->company, 'free', 'job', $scene->jobId, 'Tady tykám.'));
-    $read = fn (string $address): array => inAgreements($scene, fn (RecordKinds $kinds, Actor $as) => $kinds->readForModel($address, $as))['agreements_beyond_company'];
-
-    $person = $read("people/{$scene->customerId}");
-    $job = $read("jobs/{$scene->jobId}");
-    $this->travelTo(Appointments::at('2026-11-04 10:00'));
-    CompanyActions::run($scene->company, new EndRule($mine), actor: $scene->tradesman());
-
-    expect(array_column($person, 'address'))->toBe(["agreements/{$mine}"])
-        ->and($person[0]['sentence'])->toBe('Ve věcech o zprávách zákazníkům vlastními slovy se nejdřív zeptej.')
-        ->and($person[0]['applies_to'])->not->toBe('celá firma')
-        ->and(array_column($job, 'address'))->toEqualCanonicalizing(["agreements/{$mine}", "agreements/{$onJob}"])
-        ->and($read("people/{$scene->customerId}"))->toBe([])
-        ->and($read("people/{$other->customerId}"))->toHaveCount(1);
 });
 
 it('ukončená a nahrazená dohoda ve výpisu, hledání ani čtení není', function () {

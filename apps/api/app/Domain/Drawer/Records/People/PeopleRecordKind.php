@@ -159,8 +159,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
                 'state' => $this->policy->isTerminal($job->status) ? JobsRecordKind::CLOSED : JobsRecordKind::OPEN,
                 'job_site_address' => $job->job_site_address,
             ])->all()),
-            // Dohody jen pro něj, ne celé firmy (#1618); pro model, aplikace je nečte (`DrawerPersonResource`).
-            'agreements_beyond_company' => $this->agreements->beyondCompany($person->id, null),
+            // Co je s Bárou domluvené u něj (#1618); pro model, aplikace to nečte (`DrawerPersonResource`).
+            ...$this->agreements->aboutCustomer($person),
         ];
     }
 

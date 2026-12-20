@@ -169,8 +169,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
                 ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
             ])->all()),
-            // Dohody jen pro zakázku a jejího zákazníka, ne celé firmy (#1618); jen pro model.
-            'agreements_beyond_company' => $this->agreements->beyondCompany(null, $job->id),
+            // Co je s Bárou domluvené u zákazníka zakázky (#1618); jen pro model, aplikace to nečte (`DrawerJobResource`).
+            ...$this->agreements->aboutCustomer($job->customer, $job->id),
         ];
     }
 

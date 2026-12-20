@@ -63,6 +63,21 @@ final readonly class RuleInEffect
         return new UnexpectedValueException("Dohoda {$this->kind} ({$this->versionId}) má neplatné parametry: {$detail}");
     }
 
+    /**
+     * Pro koho jen dohoda platí (popisek rozsahu, třeba jméno zákazníka), když neplatí pro celou firmu
+     * ({@see coversEveryone()}); jinak `null`.
+     */
+    public function onlyFor(ScopeTypes $scopes): ?string
+    {
+        return $this->coversEveryone($scopes) ? null : $this->scopeLabel($scopes);
+    }
+
+    /** Platí pro celou firmu: rozsah pokrývá i prázdný cíl. Výchozí věta bez dohody rozsah nemá a platí pro všechny. */
+    public function coversEveryone(ScopeTypes $scopes): bool
+    {
+        return $this->scopeType === null || $this->scopeId === null || $scopes->get($this->scopeType)->covers($this->scopeId, new RuleTarget);
+    }
+
     public static function fallback(string $kind, string $sentence): self
     {
         return new self($kind, $sentence, RuleSource::Default);

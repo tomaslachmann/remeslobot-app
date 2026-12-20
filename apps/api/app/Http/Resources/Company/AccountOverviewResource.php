@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Company;
 
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Overview\AccountSnapshot;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -43,11 +42,7 @@ final class AccountOverviewResource extends JsonResource
                 'spent' => $spend->spent,
                 'soft_cap' => $spend->softCap,
                 'hard_cap' => $spend->hardCap,
-                'state' => match ($spend->state) {
-                    SpendingCapState::Below => 'below',
-                    SpendingCapState::Soft => 'soft',
-                    SpendingCapState::Hard => 'hard',
-                },
+                'state' => $spend->state->key(),
             ],
             'mode' => $snapshot->mode->value,
             'mode_reason' => $snapshot->modeReason,

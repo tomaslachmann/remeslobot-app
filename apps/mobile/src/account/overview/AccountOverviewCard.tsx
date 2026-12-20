@@ -3,7 +3,6 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { Badge } from '@/ui/status/badge/Badge';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
-import { Progress } from '@/ui/status/progress/Progress';
 import { amountOf } from '@/text/figures';
 import { calendarDay, dateOf, longDate } from '@/time/calendar/calendarDates';
 import { colors, spacing, typography } from '@/ui/theme';
@@ -31,8 +30,8 @@ const stateOf = ({ mode, mode_reason: reason, model_spend: { state } }: AccountO
   mode === 'reduced' ? reduced(reason) : (bySpend[state] ?? running)(reason);
 
 /**
- * Přehled účtu nahoře na obrazovce Účet (návrh 22a, #315): tarif a jeho stav, minuty tento měsíc
- * číslem a proužkem, strop doplatku jen ke čtení (mění se přes Báru)
+ * Přehled účtu nahoře na obrazovce Účet (návrh 22a, #315): tarif a jeho stav, minuty v ceně
+ * (spotřeba se neukazuje, dokud ji server neměří, TODO(#321)), strop doplatku jen ke čtení (mění se přes Báru)
  * a řádek platby jen se zapnutými platbami (pilot ho nemá). Všechna čísla jsou z API, nic se nepočítá.
  */
 export function AccountOverviewCard({ overview }: Props) {
@@ -50,7 +49,7 @@ export function AccountOverviewCard({ overview }: Props) {
         </View>
         {state.sentence === null ? null : <Text style={styles.note}>{state.sentence}</Text>}
       </View>
-      <Meter title={texts.minutesTitle} value={texts.minutesValue(minutes.used, minutes.included)} spoken={texts.minutesSpoken(minutes.used, minutes.included)} done={minutes.used} total={minutes.included} />
+      <ListRow title={texts.minutesIncluded(minutes.included)} />
       <ListRow title={texts.overageCapTitle} subtitle={texts.overageCapNote} trailing={{ kind: 'value', text: amountOf(overageCap) }} />
       {payment === null ? null : (
         <ListRow
@@ -65,29 +64,9 @@ export function AccountOverviewCard({ overview }: Props) {
   );
 }
 
-type MeterProps = { title: string; value: string; spoken: string; done: number; total: number };
-
-/**
- * Údaj s proužkem (minuty): název a hodnota na řádku, pod nimi proužek.
- * Čtečka přečte název s hodnotou jako celek a proužek zvlášť s procenty.
- */
-function Meter({ title, value, spoken, done, total }: MeterProps) {
-  return (
-    <View style={styles.block}>
-      <View accessible accessibilityLabel={`${title}, ${spoken}`} style={styles.heading}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.value}>{value}</Text>
-      </View>
-      <Progress kind="line" done={done} total={total} label={title} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   block: { gap: spacing.s, paddingHorizontal: spacing.l, paddingVertical: spacing.m },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },
   plan: { ...typography.cardTitle, color: colors.text.ink },
-  title: { ...typography.calloutStrong, color: colors.text.ink },
-  value: { ...typography.amount, color: colors.text.ink },
   note: { ...typography.footnote, color: colors.text.gray },
 });

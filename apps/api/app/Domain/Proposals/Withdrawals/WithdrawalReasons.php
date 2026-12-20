@@ -9,8 +9,9 @@ use App\Support\Registry\NamedRegistry;
  * Registr důvodů stažení karty ({@see WithdrawalReason}) pod tagem {@see self::TAG}. Stažení s důvodem
  * ({@see Proposal::$withdrawal}) dostane v rozhovoru toho, za koho se stáhlo, záznam výsledku karty od systému, který
  * tah nespouští (`ProposalEntries`), a výtah výsledku nese fakta druhu (`CardOutcomes`); nástupce takové karty nese,
- * proč a kdo ji nahradil ({@see self::replacementOf()}). Stažení bez důvodu nebo
- * s důvodem, který registr nezná, nic z toho nemá.
+ * proč a kdo ji nahradil ({@see self::replacementOf()}). Stažení parťákem bez jiného důvodu má důvod „stáhl systém“
+ * (`System\SystemWithdrawal`, #1717 A3). Stažení člověkem (zrušení řemeslníkem) nebo s důvodem, který registr nezná,
+ * nic z toho nemá.
  *
  * @extends NamedRegistry<WithdrawalReason>
  */
@@ -19,12 +20,12 @@ final class WithdrawalReasons extends NamedRegistry
     /** Tag modulů registru v kontejneru. */
     public const string TAG = 'proposals.withdrawal_reasons';
 
-    /** Komu patří záznam o stažení karty `$card` v rozhovoru: za koho se stáhla; `null` bez známého důvodu. */
+    /** Komu patří záznam o stažení karty `$card` v rozhovoru: za koho se stáhla; `null` bez známého důvodu nebo za nikoho. */
     public function recipientOf(Proposal $card): ?string
     {
         $withdrawal = $card->withdrawal;
 
-        return $withdrawal === null || $this->find($withdrawal['reason']) === null ? null : strtolower($withdrawal['for']);
+        return $withdrawal === null || ! isset($withdrawal['for']) || $this->find($withdrawal['reason']) === null ? null : strtolower($withdrawal['for']);
     }
 
     /**

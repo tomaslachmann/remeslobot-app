@@ -23,6 +23,9 @@ export type BiometricGate = 'checking' | 'open' | 'offer' | 'locked';
 
 type Preference = 'enabled' | 'declined';
 
+/** Přepínač v Účtu (#1632): `unavailable` = telefon biometriku nemá (nebo ještě není načtená), přepínač se neukáže. */
+export type BiometricSetting = 'unavailable' | 'on' | 'off';
+
 const PREFERENCE_KEY = 'biometric.unlock';
 
 /**
@@ -63,6 +66,9 @@ export class BiometricLock {
     return this.preference === null && navigationGuards(state).ready ? 'offer' : 'open';
   };
 
+  /** Jestli se aplikace při otevření odemyká biometrikou; pro přepínač v Účtu (#1632). */
+  getSetting = (): BiometricSetting => (!this.loaded || this.available === null ? 'unavailable' : this.preference === 'enabled' ? 'on' : 'off');
+
   /** Texty obrazovek: co telefon používá. Bez biometriky se obrazovky neukazují. */
   kind(): BiometricKind {
     return this.available ?? 'fingerprint';
@@ -78,11 +84,21 @@ export class BiometricLock {
     this.notify();
   }
 
-  /** „Zapnout“ v nabídce. Odmítnutí nebo neúspěch jen nechá přihlášení bez biometriky. */
-  async enable(): Promise<void> {
+  /**
+   * „Zapnout“ v nabídce a v Účtu. Odmítnutí nebo neúspěch jen nechá přihlášení bez biometriky. Vrací,
+   * jak ověření dopadlo, ať Účet ví, jestli se přepínač zapnul.
+   */
+  async enable(): Promise<BiometricOutcome> {
     const outcome = await this.authenticate();
     this.unlocked = outcome === 'success';
     await this.remember(outcome === 'success' ? 'enabled' : 'declined');
+
+    return outcome;
+  }
+
+  /** Vypnutí v Účtu (#1632): další start aplikace se otevře bez ověření. Aplikace je právě odemčená, takže nic nezamyká. */
+  disable(): Promise<void> {
+    return this.remember('declined');
   }
 
   /** „Teď ne“ v nabídce. */

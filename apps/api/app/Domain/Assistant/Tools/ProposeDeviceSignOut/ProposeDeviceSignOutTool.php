@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Modes\Tradesman\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
@@ -20,14 +21,16 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Users\Actions\SignOutOtherDevice;
 
 /**
  * Návrh odhlášení zařízení `propose_device_sign_out(device_id)` (#1633, story #82 UC-5, „ztratil jsem starý iPhone“):
  * Bára vybere zařízení ze seznamu {@see DevicesTool} a navrhne ho odhlásit kartou s podpisem ({@see SignOutDeviceCommand},
  * stejná akce jako odhlášení z Účtu). Které zařízení řemeslník myslí, pozná model z jeho slov; kód jen ověří, že zařízení
- * je jeho a přihlášené. Zařízení, které mezi jeho zařízeními není (odhlášené, cizí), i jediné zařízení řemeslníka (to,
- * ze kterého píše) kartu nedají, Bára dostane větu proč. Odhlásí se až po souhlasu s podpisem; zařízení, které souhlas podepíše, odhlásit nejde. Jen
- * v režimu řemeslník. Karta stejného zařízení nevznikne dvakrát, karty různých zařízení čekají vedle sebe.
+ * je jeho a přihlášené. Zařízení, které mezi jeho zařízeními není (odhlášené, cizí), zařízení, ze kterého řemeslník píše
+ * ({@see TurnInputs::device()}, stejné pravidlo jako akce: {@see SignOutOtherDevice::assertNotCurrent()}), i jediné zařízení
+ * řemeslníka kartu nedají, Bára dostane větu proč. Odhlásí se až po souhlasu s podpisem; zařízení, které souhlas podepíše,
+ * odhlásit nejde. Jen v režimu řemeslník. Karta stejného zařízení nevznikne dvakrát, karty různých zařízení čekají vedle sebe.
  */
 final readonly class ProposeDeviceSignOutTool implements TurnTool
 {
@@ -38,6 +41,9 @@ final readonly class ProposeDeviceSignOutTool implements TurnTool
      * neznámého id ho rozlišit nejde, proto věta neříká, které z toho to je. TODO(#746): změna textu pro model bez evalu.
      */
     public const string NOT_AMONG_DEVICES = 'Zařízení s tímhle id mezi zařízeními řemeslníka není. Odhlášené zařízení ze seznamu zařízení zmizí.';
+
+    /** Výsledek bez karty před důvodem akce: z tohoto zařízení řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
+    public const string WRITING_FROM_IT = 'Z tohoto zařízení řemeslník právě píše. ';
 
     /** Výsledek bez karty: zařízení je jediné, tedy to, ze kterého řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
     public const string ONLY_DEVICE = 'Je to jediné přihlášené zařízení řemeslníka, tedy to, ze kterého teď píše.';
@@ -102,6 +108,11 @@ final readonly class ProposeDeviceSignOutTool implements TurnTool
             $device = SignOutDeviceCommand::device($devices, is_string($call->input['device_id'] ?? null) ? $call->input['device_id'] : '');
             if ($device === null) {
                 return new ToolOutcome(self::NOT_AMONG_DEVICES);
+            }
+            try {
+                SignOutOtherDevice::assertNotCurrent($device['id'], TurnInputs::device($run->turn));
+            } catch (Rejection $rejection) {
+                return new ToolOutcome(self::WRITING_FROM_IT.$rejection->getMessage());
             }
             if (count($devices) === 1) {
                 return new ToolOutcome(self::ONLY_DEVICE);

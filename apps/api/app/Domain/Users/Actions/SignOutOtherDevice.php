@@ -58,10 +58,7 @@ final readonly class SignOutOtherDevice implements RequiresSignature, UserAction
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $current = $this->approvedMessage === null ? $this->currentDeviceId : $context->signedBy?->deviceId;
-        if ($this->deviceId === $current) {
-            throw new Rejection(self::CURRENT_DEVICE, 'Tohle zařízení se odhlašuje obyčejným odhlášením.');
-        }
+        self::assertNotCurrent($this->deviceId, $this->approvedMessage === null ? $this->currentDeviceId : $context->signedBy?->deviceId);
         $signedInAt = OwnDevices::signedInAt($this->deviceId);
         if ($signedInAt !== null && $signedInAt !== $this->signedInAt && $this->approvedMessage !== null) {
             // Karta by jinak skončila „schválená“, i když zařízení zůstalo přihlášené (u ztraceného telefonu klamné).
@@ -72,6 +69,19 @@ final readonly class SignOutOtherDevice implements RequiresSignature, UserAction
         }
 
         return (new SignOutDevice($this->deviceId))->handle($context);
+    }
+
+    /**
+     * Zařízení `$current`, ze kterého uživatel právě jedná (požadavek, podpis souhlasu, zpráva tahu Báry), se touto cestou
+     * neodhlašuje ({@see self::CURRENT_DEVICE}). Jedna definice pro akci i pro návrh karty (#1633).
+     *
+     * @throws Rejection
+     */
+    public static function assertNotCurrent(string $deviceId, ?string $current): void
+    {
+        if ($deviceId === $current) {
+            throw new Rejection(self::CURRENT_DEVICE, 'Tohle zařízení se odhlašuje obyčejným odhlášením.');
+        }
     }
 
     /** Ze schválené karty je to zpráva souhlasu s kartou. */

@@ -212,8 +212,6 @@ it('Bára dohody přečte nástroji: výpis i hledání bez druhu, čtení; druh
         ->and($found['counts']['agreements'])->toBe(1)
         ->and($read['record'])->toMatchArray(['id' => $id, 'sentence' => 'Zákazníkům vykám.'])
         ->and(app(TurnTools::class)->get(SearchRecordsTool::NAME)->definition()->description)->toContain('agreements (přihrádka agreements): person_id, job_id')
-        // Živá zkouška 20. 12.: Haiku na „Co smíš dělat sama?“ nezavolal nástroj a odpověděl z hlavy; popis výpisu to říká.
-        ->and(app(TurnTools::class)->get(ListRecordsTool::NAME)->definition()->description)->toContain('nevíš zpaměti: přečti to výpisem druhu agreements')
         ->and(app(RecordKinds::class)->get('agreements')->section())->toBe('agreements');
 });
 

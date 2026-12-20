@@ -33,6 +33,8 @@ use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
+use App\Domain\Rules\RuleTarget;
 use Carbon\CarbonImmutable;
 use Closure;
 
@@ -76,6 +78,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
         private KnownSoFar $knownSoFar,
         private KnownAboutMember $knownAboutMember,
         private InitiatedDelivery $initiated,
+        private AutonomyRules $autonomy,
     ) {}
 
     public function name(): string
@@ -92,10 +95,18 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      * Za subjektem jako data otázka „soukromý i zákazník“ ({@see ContactQuestionBrief}, #1571) a co Bára o firmě ví a co ne
      * (`known_so_far`, stejně jako porada ve složce firmy, #1499) i co o řemeslníkovi ještě nemá ({@see KnownAboutMember}, #1647):
      * na chybějící údaj se doptá sama, když ho potřebuje.
+     *
+     * Vedle toho `autonomy`: co smí sama podle dohod celé firmy, po oblastech ({@see AutonomyRules::overview()}, táž
+     * definice jako brána, přihrádka Dohody a složka myšlení, #1618). Podle toho jedná, takže to má jako fakt v každém tahu;
+     * bez něj tah o dohodách nesl jen `free_agreements: 0` a `template_agreements: false` a Haiku řekl, že žádnou dohodu
+     * nemá (živá zkouška 20. 12. 2026). Dohody konkrétních lidí a zakázek tu nejsou, přečte je druhem záznamu `agreements`.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $known = json_encode([
+            'known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))],
+            'autonomy' => $this->autonomy->overview(new RuleTarget),
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);
     }

@@ -36,8 +36,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
-use Tests\Support\Rooms;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 
 /*
  * Nabídka a vypnutí přístupu přes Báru (#1634, story #82 UC-3 a UC-4) šev tahu s fake modelem nad záznamem přístupů (#77).

@@ -236,7 +236,7 @@ it('neprovedená karta bez odpovědi řečí (nepotvrzený termín, „Uvolnit�
         ->and($inputs[0]['outcome'])->toMatchArray(['result' => 'failed']);
 });
 
-it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (string $subjectType) {
+it('stažená karta odpověď do rozhovoru nepíše a tah nespustí, Bára má jen výsledek od systému (#1717 A3)', function (string $subjectType) {
     $company = $this->scene->company;
     $card = raiseCard($company, cardTurn($this->scene), $subjectType, $subjectType === 'room' ? Proposals::room($company) : $this->scene->workerId);
 
@@ -245,11 +245,11 @@ it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (
 
     expect($withdrawn->ok())->toBeTrue()
         ->and(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
-        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref', 'proposal_outcome']);
     expectConversationTurns(0);
 })->with(['místnost' => 'room', 'rozhovor' => 'conversation']);
 
-it('kartu stáhla Bára z tahu řemeslníka: i s jeho ID to jeho rozhodnutí není a tah nevznikne', function () {
+it('kartu stáhla Bára z tahu řemeslníka: i s jeho ID to jeho rozhodnutí není, tah nevznikne, Bára má výsledek od systému (#1717 A3)', function () {
     $card = roomCard($this->scene);
 
     // Tah řemeslníka jedná jako parťák za vlastníka rozhovoru, aktér události tedy ID má (#762).
@@ -258,7 +258,7 @@ it('kartu stáhla Bára z tahu řemeslníka: i s jeho ID to jeho rozhodnutí nen
 
     expect($withdrawn->ok())->toBeTrue()
         ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
-        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref', 'proposal_outcome']);
     expectConversationTurns(0);
 });
 
@@ -305,7 +305,7 @@ it('selhání po schválení kolegou má větu i u příkazu bez vlastních slov
     'bez jména' => [null, 'To má někdo z firmy schválené, ale nepovedlo se to.'],
 ]);
 
-it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespustí', function () {
+it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespustí, Bára má výsledek od systému (#1717 A3)', function () {
     $card = roomCard($this->scene);
     $this->travel(25)->hours();
     Proposals::followUp();
@@ -315,7 +315,7 @@ it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespus
 
     expect($closed->ok())->toBeTrue()
         ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
-        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref', 'proposal_outcome']);
     expectConversationTurns(0);
 });
 

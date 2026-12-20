@@ -1,13 +1,14 @@
 <?php
 
+use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Actions\SetPreferredChannel;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -37,6 +38,7 @@ use Tests\Support\Rules;
  * | strop zpráv | SMS / e-mail | kanál a adresa |
  * | strop zpráv | výloha (kanál bez adresy), kanál nedoručuje | výloha jen s kanálem, nedoručuje: chybí |
  * | schválení zprávy | odpověď na vstup SMS / e-mailem; na starší vstup; kanál na přání | kanál vstupu (přání) a jeho adresa |
+ * | schválení zprávy | zahajovaná zpráva bez vstupu, člověk si přeje kanál | kanál přání a jeho adresa |
  * | schválení zprávy | změna kontaktu před schválením | nová adresa |
  * | schválení zprávy | příjemce je kontaktní osoba | adresa i jméno kontaktní osoby |
  * | schválení zprávy | bez kontaktu, kanál nedoručuje, zákaz kontaktu, vstup zmizel | chybí |
@@ -179,6 +181,15 @@ it('kanál na přání, kterým teď nejde psát, kartu nenechá nic ukázat, st
     TestTransport::$reaches = false;
 
     expect(replyRecipient($this))->toBeNull();
+});
+
+it('zahajovaná zpráva bez vstupu jde kanálem, který si člověk přeje, stejně jako při odeslání (#1996)', function () {
+    TestTransport::$address = 'jan.novak@example.test';
+    $customer = Outbound::customer($this->company, 'sms');
+    People::run($this->company, new SetPreferredChannel($customer['person'], 'email'));
+    replyCard($this, $customer, null);
+
+    expect(replyRecipient($this))->toBe(['channel' => 'email', 'address' => 'jan.novak@example.test']);
 });
 
 it('člověk bez kontaktu ani zákaz kontaktu: karta schválení kanál ani adresu nemá', function () {

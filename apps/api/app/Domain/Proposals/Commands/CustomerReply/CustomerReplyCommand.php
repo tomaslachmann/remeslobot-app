@@ -190,11 +190,13 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
+        /** @var array<string, mixed>|null $reply objekt hlídá validate() */
         $reply = is_array($input['reply'] ?? null) ? $input['reply'] : null;
         $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
+        $content = $reply === null ? null : self::content($input);
 
-        return $reply === null || self::content($input)->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal);
+        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, ''));
     }
 
     /**

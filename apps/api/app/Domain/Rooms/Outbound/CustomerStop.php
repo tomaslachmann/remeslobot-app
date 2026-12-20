@@ -54,6 +54,23 @@ final readonly class CustomerStop
         return self::refusal($roomId, $origin) ?? self::agreement($roomId, $origin, $topic) ?? self::silent($roomId, $allowedWhenSilent);
     }
 
+    /**
+     * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
+     * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function queued(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template, ?string $topic): ?self
+    {
+        return self::of($roomId, $origin, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)));
+    }
+
+    /** Téma zprávy (#260), které zařazení uloží: téma šablony, jinak téma označené Bárou. */
+    public static function storedTopic(?string $template, ?string $topic): ?string
+    {
+        return $template === null ? $topic : self::topicOf($template);
+    }
+
     /** @throws ModelNotFoundException */
     public static function refusal(string $roomId, MessageOrigin $origin): ?self
     {

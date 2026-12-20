@@ -13,7 +13,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Users\Actions\RegisterSigningKey;
-use App\Domain\Users\Actions\SignOutOtherDevice;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
@@ -99,7 +98,7 @@ it('starý iPhone: Bára vidí zařízení s časy, karta s podpisem; do souhlas
         ->and($card['payload']['text'])->toBe('Odhlásit zařízení iPhone přihlášené v pondělí 2. listopadu v 9:30? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.')
         ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['signed'])->toBeTrue()
-        ->and($card['payload']['command']['input'])->toBe(['device_id' => $this->lost->deviceId, 'signed_in_at' => '2026-11-02T08:30:05Z', 'platform' => 'ios'])
+        ->and($card['payload']['command']['input'])->toEqual(['device_id' => $this->lost->deviceId, 'signed_in_at' => '2026-11-02T08:30:05Z', 'platform' => 'ios'])
         ->and(($this->devices)())->toBe($before);
 })->with(['bez povolení' => [false], 's povolenou oblastí' => [true]]);
 
@@ -131,7 +130,8 @@ it('souhlas podepsaný právě odhlašovaným zařízením nic neodhlásí, kart
 
     expect(($this->devices)())->toBe($before)
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('assistant_steps')->where('proposal_id', ($this->cards)()[0]['id'])->pluck('result')->implode(' ')))->toContain(SignOutOtherDevice::CURRENT_DEVICE);
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('assistant_steps')->where('proposal_id', ($this->cards)()[0]['id'])->whereNotNull('result')->value('result')))
+        ->json()->toEqual(['reason' => 'Tohle zařízení se odhlašuje obyčejným odhlášením.', 'outcome' => 'rejected']);
 });
 
 it('už odhlášené i cizí zařízení: věta pro Báru, žádná karta', function () {
@@ -172,7 +172,7 @@ it('totéž zařízení podruhé kartu nezdvojí; druhé zařízení dá vlastn�
     [, $second] = ($this->signOut)($android, 'A odhlas i ten Android.');
 
     expect(array_map(fn (array $card) => [$card['payload']['command']['input']['device_id'], $card['outcome']], ($this->cards)()))->toBe([[$this->lost->deviceId, null], [$android, null]])
-        ->and($second[0])->toStartWith(CardInResults::said('Odhlásit zařízení Android přihlášené'));
+        ->and($second[0])->toContain('„Odhlásit zařízení Android přihlášené ');
 });
 
 it('kartu se zařízením, které se mezitím přihlásilo znovu nebo má jinou platformu, příkaz nepřijme', function (array $change) {

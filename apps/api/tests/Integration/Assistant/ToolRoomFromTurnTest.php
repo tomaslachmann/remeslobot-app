@@ -144,8 +144,6 @@ const TOOL_ARGUMENTS = [
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default', 'operation'],
-    // Jen režim řemeslníka (#1633): zařízení řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_device_sign_out' => ['device_id'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
     // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.
@@ -158,6 +156,8 @@ const TOOL_ARGUMENTS = [
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů; karta jde do rozhovoru tahu a vystaví až
     // řemeslník po schválení s podpisem.
     'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'person_id', 'reason'],
+    // Jen režim řemeslníka (#1633): zařízení řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_device_sign_out' => ['device_id'],
     // Jen režim řemeslníka (#1506): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě jako
     // `name_person` a vezme jeho jedinou zakázku; osoba je zákazník zakázky z `job_id`, místnost žádná. Platební podmínky
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu. `without_job` (#1880) jen řekne, že faktura je

@@ -14,6 +14,7 @@ import { useSessionState } from '@/session/useSession';
 import { provideServices } from '@/testSupport/servicesMock';
 import { minimumTouchTarget } from '@/ui/theme';
 import { AccountScreen } from './AccountScreen';
+import { accountTexts } from './accountTexts';
 import type { AccountOverview } from './overview/useAccountOverview';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -270,4 +271,13 @@ it('uživatel bez firmy dostane místo rozhovoru text a odhlášení, nic jinéh
   await settle();
 
   expect(server.requests.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /me', 'DELETE /auth/token']);
+});
+
+it.each([
+  [0, 'Žádné minuty v ceně'],
+  [1, '1 minuta v ceně'],
+  [2, '2 minuty v ceně'],
+  [60, '60 minut v ceně'],
+])('minuty v ceně: %i je „%s“', (included, text) => {
+  expect(accountTexts.minutesIncluded(included)).toBe(text);
 });

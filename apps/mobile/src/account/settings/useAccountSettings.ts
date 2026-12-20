@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiClient, components } from '@remeslobot/contracts';
+import type { ApiClient, components, paths } from '@remeslobot/contracts';
 import { useMemo } from 'react';
 import { answer } from '@/api/answer';
 import { useFailureMessage } from '@/drawer/source/useDrawerRead';
@@ -12,13 +12,13 @@ import { accountKey } from '../overview/useAccountOverview';
 export type AccountSettings = components['schemas']['MemberSettingsResource'];
 
 /** Jak se o přihlášeném uživateli mluví (#1060): krátké jméno a jeho pády; `null`, dokud je model nenavrhl. */
-export type NameForms = { readonly name: string | null; readonly short_name: string | null; readonly initial: string | null; readonly name_forms: { readonly genitive: string; readonly dative: string; readonly accusative: string; readonly instrumental: string } | null };
+export type NameForms = paths['/me/name-forms']['get']['responses'][200]['content']['application/json'];
 
 /** Co oddíl Nastavení ví o čtení; `settings` je `null`, dokud nepřišla první odpověď. */
 export type SettingsRead = {
   readonly settings: AccountSettings | null;
-  /** `null`, dokud tvary nepřišly nebo je server nemá. */
-  readonly nameForms: NameForms | null;
+  /** Tvary jména: `null`, když je server nemá; `undefined`, dokud se čtou nebo když se nenačetly (řádek tvarů se pak nevypisuje). */
+  readonly nameForms: NameForms | null | undefined;
   readonly loading: boolean;
   readonly failure: string | null;
   readonly retry: () => void;
@@ -44,14 +44,16 @@ export function useAccountSettings(companyId: string): SettingsRead {
   const enabled = session.status === 'signedIn';
   const settings = useQuery({ queryKey: [...key, 'settings'], queryFn: () => readAccountSettings(api, companyId), throwOnError: throwUnlessRejection, enabled });
   const forms = useQuery({ queryKey: [...key, 'name-forms'], queryFn: () => readNameForms(api), throwOnError: throwUnlessRejection, enabled, retry: false });
-  const failure = useFailureMessage(settings);
+  const settingsFailure = useFailureMessage(settings);
+  const formsFailure = useFailureMessage(forms);
+  const failure = settingsFailure ?? formsFailure;
   const { refetch: readSettings } = settings;
   const { refetch: readForms } = forms;
 
   return useMemo(
     () => ({
-      settings: settings.data ?? null,
-      nameForms: forms.data ?? null,
+      settings: settings.data === undefined || forms.isPending ? null : settings.data,
+      nameForms: forms.isPending || forms.isError ? undefined : (forms.data ?? null),
       loading: settings.isFetching || forms.isFetching,
       failure,
       retry: () => {
@@ -59,6 +61,6 @@ export function useAccountSettings(companyId: string): SettingsRead {
         void readForms();
       },
     }),
-    [failure, forms.data, forms.isFetching, readForms, readSettings, settings.data, settings.isFetching],
+    [failure, forms.data, forms.isError, forms.isFetching, forms.isPending, readForms, readSettings, settings.data, settings.isFetching],
   );
 }

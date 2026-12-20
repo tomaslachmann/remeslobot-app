@@ -33,7 +33,7 @@ const CHANGE = 'Změnit nastavení přes Báru';
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-async function open(reply: (request: Recorded) => Reply) {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>) {
   const { server, services } = fakeServices(reply);
   provideServices(services);
   await services.session.signedIn('t-1');
@@ -60,7 +60,7 @@ it('čte nastavení a tvary jména a ukáže všechno, co o sobě řemeslník ř
     expect.arrayContaining([
       'Tykání, Oslovení',
       'pane Hájku, Oslovení v rozhovoru',
-      'Hájek, Hájka, Hájkovi, Hájka, Hájkem, Tvary jména (2., 3., 4. a 7. pád)',
+      'Hájka, Hájkovi, Hájka, Hájkem, Tvary jména (2., 3., 4. a 7. pád)',
       'po–čt 8:00–16:00, pá 8:00–12:00, Pracovní doba',
       'podlahář, Obor',
       'Brno a okolí, Region',
@@ -77,10 +77,36 @@ it('co člověk zatím neřekl, říká „Zatím neřečeno“; vykání a tvar
   );
 });
 
-it('když se tvary jména nenačtou, ostatní údaje zůstanou a řádek tvarů řekne „Zatím neřečeno“', async () => {
-  const { screen } = await open(serving(told, { status: 500 }));
+it('když se tvary jména nenačtou, řekne to s „Zkusit znovu“, řádek tvarů nemá a ostatní údaje zůstanou; po zdaru se tvary objeví', async () => {
+  let forms: Reply = 'network';
+  const { screen } = await open((request) => (request.path === FORMS_PATH ? forms : serving(told)(request)));
 
-  expect(labels(screen)).toEqual(expect.arrayContaining(['podlahář, Obor', 'Zatím neřečeno, Tvary jména (2., 3., 4. a 7. pád)']));
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(labels(screen)).toEqual(expect.arrayContaining(['podlahář, Obor']));
+  expect(labels(screen).join('|')).not.toContain('Tvary jména');
+  expect(labels(screen).join('|')).not.toContain('Zatím neřečeno, Tvary');
+
+  forms = { status: 200, body: hajek };
+  await tap(buttonNamed(screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+  expect(labels(screen)).toContain('Hájka, Hájkovi, Hájka, Hájkem, Tvary jména (2., 3., 4. a 7. pád)');
+});
+
+it('dokud se tvary jména čtou, nic se neukazuje (žádné „Zatím neřečeno“), jen načítání', async () => {
+  const { screen } = await open((request) => request.path === FORMS_PATH ? new Promise<Reply>(() => undefined) : serving(told)(request));
+
+  expect(labels(screen).join('|')).not.toContain('Zatím neřečeno');
+  expect(labels(screen).join('|')).not.toContain('Obor');
+  expect(buttonNamed(screen, CHANGE)).toBeUndefined();
+});
+
+it('oslovení, které aplikace nezná (novější server), nemá řádek a nehlásí „Zatím neřečeno“', async () => {
+  const { screen } = await open(serving({ ...told, address: 'casual' as never }));
+
+  expect(labels(screen).filter((label) => label.endsWith(', Oslovení'))).toEqual([]);
+  expect(labels(screen)).toContain('pane Hájku, Oslovení v rozhovoru');
 });
 
 it.each([

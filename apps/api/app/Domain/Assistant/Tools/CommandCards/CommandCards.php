@@ -3,8 +3,10 @@
 namespace App\Domain\Assistant\Tools\CommandCards;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -79,6 +81,38 @@ final readonly class CommandCards
         $outcome = ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $failed, $pending);
 
         return $cardInResult ? CardInResult::raised($outcome, $company) : $outcome;
+    }
+
+    /**
+     * {@see self::raise()} pro nastavení, které se může vrátit na dnešní stav: `$card` dostane subjekt tahu a čekající kartu
+     * příkazu `$command` (nebo `null`) a vrátí kartu, nebo `Rejection`. Rejection `unchanged` při čekající kartě
+     * tu kartu stáhne (jinak by šla omylem schválit) a modelu řekne `$withdrawn`; jiné odmítnutí je chyba `$notProposed`
+     * a jeho důvod. Společné kostře nástrojů `propose_*` pro oslovení, obor a region a výchozí místo.
+     *
+     * @param  Closure(SubjectRef, Proposal|null): (Deferral|Rejection)  $card  odmítnutí vrací, nevyhazuje (PHPStan by ho z closure nepřičetl)
+     * @param  list<string>|null  $replacing
+     */
+    public function raiseUnlessUnchanged(ToolCall $call, ToolRun $run, string $command, Closure $card, string $failed, string $notProposed, string $withdrawn, ?array $replacing = []): ToolOutcome
+    {
+        $withdraw = null;
+        $outcome = $this->raise($call, $run, function () use ($run, $command, $card, $notProposed, $withdrawn, &$withdraw): Deferral|ToolOutcome {
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            $waiting = self::pending($subject, $command, [])->last();
+            $deferral = $card($subject, $waiting);
+            if ($deferral instanceof Rejection) {
+                if ($deferral->reasonCode === 'unchanged' && $waiting !== null) {
+                    $withdraw = $waiting->id;
+
+                    return ToolOutcome::error($withdrawn);
+                }
+
+                return ToolOutcome::error($notProposed.$deferral->getMessage());
+            }
+
+            return $deferral;
+        }, $failed, $replacing, cardInResult: true);
+
+        return $this->withdrawn($run, $withdraw, $withdrawn) ?? $outcome;
     }
 
     /**

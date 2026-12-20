@@ -156,6 +156,8 @@ const TOOL_ARGUMENTS = [
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů; karta jde do rozhovoru tahu a vystaví až
     // řemeslník po schválení s podpisem.
     'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'person_id', 'reason'],
+    // Jen režim řemeslníka (#870): adresa, odkud vyjíždí, a místo z nabídky mapy; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_home_base' => ['address', 'place_id'],
     // Jen režim řemeslníka (#1506): zakázku ověří kód ve firmě tahu, bez ní zákazníka (`name`, `person_id`) určí jistě jako
     // `name_person` a vezme jeho jedinou zakázku; osoba je zákazník zakázky z `job_id`, místnost žádná. Platební podmínky
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu. `without_job` (#1880) jen řekne, že faktura je

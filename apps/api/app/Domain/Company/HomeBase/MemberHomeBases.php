@@ -45,7 +45,7 @@ final readonly class MemberHomeBases
      *   neodpověděl, teď místo ověří), má příkaz jiný vstup než pod klíčem uložený a skončí
      *   `IdempotencyKeyConflict`.
      *
-     * TODO(#870): volá krok seznámení, až se Bára člena zeptá, odkud vyjíždí.
+     * Z rozhovoru ji nevolá: tam je zápis až po souhlasu na kartě, geocoding proběhne před ní ({@see self::check()}).
      *
      * @throws IdempotencyKeyConflict klíč patří jinému příkazu nebo témuž s jiným výsledkem geocodingu
      */
@@ -62,19 +62,31 @@ final readonly class MemberHomeBases
             }
         }
         $companyId = $actor->companyId ?? throw new LogicException('Výchozí místo patří členství ve firmě, aktér musí mít firmu.');
-        // Stejně čistý odkaz, jaký akce uloží, aby se ověřovalo totéž místo.
-        $placeId = TradesmanProfile::clean($placeId);
-        $status = $placeId === null ? null : CompanyContext::actingFor($companyId, fn () => $this->geocoding->place($placeId)->status);
-        $verified = $status === GeocodingStatus::Resolved;
-        $result = $this->actions->run($actor, new SetHomeBase(new HomeBase($address, $verified ? $placeId : null), $expectedVersion), $idempotencyKey);
+        $check = $this->check($companyId, $address, $placeId);
+        $result = $this->actions->run($actor, new SetHomeBase($check->homeBase, $expectedVersion), $idempotencyKey);
         if (! $result->ok()) {
             return $result;
         }
 
         return new Result($result->outcome, $result->invocationId, [
             ...$result->data,
-            'unlocated_reason' => $verified ? null : $status?->value,
+            'unlocated_reason' => $check->unlocatedReason(),
         ], $result->reason, $result->replayed);
+    }
+
+    /**
+     * Ověří u geocodingu, jestli potvrzený návrh `$placeId` je místo, a složí z něj výchozí místo, které se smí uložit:
+     * s odkazem jen u ověřeného místa, jinak jen adresa. Nic nezapisuje, proto z něj jde založit i návrh k odsouhlasení
+     * (karta, jejíž zápis běží v transakci, geocoding volat nesmí). Volá síť, jako {@see self::confirm()}.
+     */
+    public function check(string $companyId, string $address, ?string $placeId): HomeBaseCheck
+    {
+        OutsideTransaction::assert('MemberHomeBases::check', self::NETWORK);
+        // Stejně čistý odkaz, jaký akce uloží, aby se ověřovalo totéž místo.
+        $placeId = TradesmanProfile::clean($placeId);
+        $status = $placeId === null ? null : CompanyContext::actingFor($companyId, fn () => $this->geocoding->place($placeId)->status);
+
+        return new HomeBaseCheck(new HomeBase($address, $status === GeocodingStatus::Resolved ? $placeId : null), $status);
     }
 
     /**
@@ -83,7 +95,7 @@ final readonly class MemberHomeBases
      * tedy ani do `CompanyContext::run()`; místo si volající přečte předem (`Membership::homeBase()`).
      *
      * TODO(#143): odtud vezmou dojezdy polohu, odkud člen vyjíždí (`Appointments\Travel\WindowTravel`
-     * zatím počítá jen sousední termíny dne); výchozí místa naplní seznámení (#870).
+     * zatím počítá jen sousední termíny dne); výchozí místa naplňuje rozhovor (`propose_home_base`, #870).
      */
     public function location(string $companyId, HomeBase $homeBase): ?GeoPoint
     {

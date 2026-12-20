@@ -21,7 +21,8 @@ use App\Support\Json\CanonicalJson;
  * Podpis váže uživatele, zařízení a jeho poslední přihlášení (`signed_in_at` ze seznamu zařízení, na sekundy,
  * {@see OwnDevices}): po novém přihlášení na zařízení (i se stejným ID, i bez odhlášení) starý podpis neplatí.
  * Podepsat smí klíč kteréhokoli zařízení uživatele, i odhlašovaného. Zařízení, které už není (odhlášené, cizí)
- * nebo se mezitím přihlásilo znovu, nic nemění a výsledek je `signed_out: false`.
+ * nebo se mezitím přihlásilo znovu, nic nemění a výsledek je `signed_out: false`; ze schválené karty je nové přihlášení
+ * odmítnutí ({@see self::SIGNED_IN_AGAIN}), aby karta neskončila jako úspěch.
  *
  * Z rozhovoru ji navrhne Bára kartou `sign_out_device` (#1633, {@see self::fromApproved()}): podepsaná je zpráva souhlasu
  * s kartou a aktuální je zařízení, které souhlas podepsalo (z něj uživatel kartu schvaluje).
@@ -30,6 +31,9 @@ final readonly class SignOutOtherDevice implements RequiresSignature, UserAction
 {
     /** Odhlašuje se zařízení, ze kterého požadavek přišel. */
     public const string CURRENT_DEVICE = 'current_device';
+
+    /** Na zařízení se mezi kartou a souhlasem s ní někdo znovu přihlásil (jen cesta z karty). */
+    public const string SIGNED_IN_AGAIN = 'signed_in_again';
 
     private function __construct(public string $deviceId, public string $signedInAt, public ?string $currentDeviceId, public ?string $approvedMessage = null) {}
 
@@ -58,7 +62,12 @@ final readonly class SignOutOtherDevice implements RequiresSignature, UserAction
         if ($this->deviceId === $current) {
             throw new Rejection(self::CURRENT_DEVICE, 'Tohle zařízení se odhlašuje obyčejným odhlášením.');
         }
-        if (OwnDevices::signedInAt($this->deviceId) !== $this->signedInAt) {
+        $signedInAt = OwnDevices::signedInAt($this->deviceId);
+        if ($signedInAt !== null && $signedInAt !== $this->signedInAt && $this->approvedMessage !== null) {
+            // Karta by jinak skončila „schválená“, i když zařízení zůstalo přihlášené (u ztraceného telefonu klamné).
+            throw new Rejection(self::SIGNED_IN_AGAIN, 'Na zařízení se mezitím někdo znovu přihlásil, takže zůstalo přihlášené.');
+        }
+        if ($signedInAt !== $this->signedInAt) {
             return ['signed_out' => false];
         }
 

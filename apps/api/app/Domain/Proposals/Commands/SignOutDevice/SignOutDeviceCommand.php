@@ -52,14 +52,23 @@ final readonly class SignOutDeviceCommand implements ComposesText, LabelsKind
     }
 
     /**
-     * Zařízení `$deviceId` uživatele `$userId` ze seznamu jeho zařízení, nebo `null`, když ho nemá.
+     * Zařízení uživatele `$userId` ze seznamu zařízení, jak ho vidí obrazovka Účet ({@see OwnDevices}).
      *
+     * @return list<array{id: string, platform: string, signed_in_at: string, last_used_at: string|null, current: bool}>
+     */
+    public static function devices(string $userId): array
+    {
+        return UserContext::run($userId, fn (): array => OwnDevices::all(null));
+    }
+
+    /**
+     * Zařízení `$deviceId` ze seznamu `$devices` ({@see self::devices()}), nebo `null`, když v něm není.
+     *
+     * @param  list<array{id: string, platform: string, signed_in_at: string, last_used_at: string|null, current: bool}>  $devices
      * @return array{id: string, platform: string, signed_in_at: string, last_used_at: string|null, current: bool}|null
      */
-    public static function device(string $userId, string $deviceId): ?array
+    public static function device(array $devices, string $deviceId): ?array
     {
-        $devices = UserContext::run($userId, fn (): array => OwnDevices::all(null));
-
         return array_values(array_filter($devices, fn (array $device): bool => $device['id'] === strtolower($deviceId)))[0] ?? null;
     }
 
@@ -73,7 +82,10 @@ final readonly class SignOutDeviceCommand implements ComposesText, LabelsKind
         return 'odhlášení zařízení';
     }
 
-    /** „Odhlásit zařízení iPhone přihlášené v pondělí 14. prosince v 8:30? …“; platforma bez názvu se vynechá. */
+    /**
+     * „Odhlásit zařízení iPhone (přihlášené pondělí 14. 12. 2026, 8:30)? …“: čas s rokem stejně jako seznam zařízení
+     * (`list_devices`); platforma bez názvu se vynechá.
+     */
     public function text(array $input): ?string
     {
         try {
@@ -85,9 +97,9 @@ final readonly class SignOutDeviceCommand implements ComposesText, LabelsKind
         $platform = OwnDevices::platformName(is_string($input['platform']) ? $input['platform'] : '');
 
         return sprintf(
-            'Odhlásit zařízení%s přihlášené %s? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.',
+            'Odhlásit zařízení%s (přihlášené %s)? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.',
             $platform === null ? '' : ' '.$platform,
-            SpokenTime::on($signedInAt, Company::current()->timezone),
+            SpokenTime::withYear($signedInAt->toDateTimeImmutable(), Company::current()->timezone),
         );
     }
 
@@ -98,7 +110,7 @@ final readonly class SignOutDeviceCommand implements ComposesText, LabelsKind
         if ($subject->type !== ConversationSubject::NAME) {
             throw new Rejection('invalid_subject', 'Odhlášení zařízení patří do rozhovoru řemeslníka.');
         }
-        $device = self::device($subject->id, PayloadFields::text($input, 'device_id', 'invalid_payload'));
+        $device = self::device(self::devices($subject->id), PayloadFields::text($input, 'device_id', 'invalid_payload'));
         if ($device === null || $device['signed_in_at'] !== $input['signed_in_at'] || $device['platform'] !== $input['platform']) {
             throw new Rejection(self::SIGNED_OUT, 'Takové přihlášené zařízení řemeslník nemá: už je odhlášené, nebo se na něm mezitím přihlásil znovu.');
         }

@@ -204,7 +204,7 @@ final readonly class ProposalExecutor implements Consumer
         $actor = $module->actor($approved)->under(VerdictCeiling::explicit());
 
         if (CommandSignature::required($module, $call->input) && ! self::signer($actor, $approved)) {
-            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
+            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za toho, kdo souhlasil.");
         }
 
         // Agregát, který mezitím zmizel, je odmítnutí karty, ne chyba k opakování (#1874).

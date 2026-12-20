@@ -2,7 +2,7 @@
 
 // Zařízení uživatele (#515): oznámení o novém zařízení. `:platform` je název platformy zařízení
 // z `platforms` podle hodnoty v datech; platforma, která tu chybí, je oznámení bez závorky.
-// TODO(#1632): „v Účtu v části Zařízení“ je obrazovka mobilu z #1632, odhlášení přes Báru #1633.
+// TODO(#1632): „v Účtu v části Zařízení“ je obrazovka mobilu z #1632 (PR #2139).
 return [
     'new_device' => [
         'title' => 'Nové zařízení',

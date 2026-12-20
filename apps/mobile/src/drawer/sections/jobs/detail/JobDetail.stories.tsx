@@ -9,7 +9,7 @@ import type { Job, JobState } from './useJob';
 /**
  * Detail zakázky (#914, #950, návrh 25b) nad daty v paměti, bez serveru a navigace: hlavička
  * s odznakem (věta stavu, nebo slovo stavu) a datem založení nad názvem, návštěvy jako kroky
- * „Co si pamatuju“ o zakázce a zákaznici (#285) a „Do místnosti“. Peníze, doklady a fotky z návrhu
+ * „Co si pamatuju“ o zakázce a zákaznici (#285) a „Do místnosti“. Doklady zakázky jsou pod kroky; peníze a fotky z návrhu
  * přijdou se svými tickety (TODO v `JobDetailScreen.tsx`).
  */
 const noop = () => undefined;
@@ -56,7 +56,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} /> },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;

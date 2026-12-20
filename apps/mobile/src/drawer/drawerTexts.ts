@@ -164,6 +164,8 @@ export const drawerTexts = {
       since: (date: string) => `od ${date}`,
       steps: 'Kroky',
       visit: 'Návštěva',
+      quoteSent: 'Nabídka odeslána',
+      invoiceIssued: (title: string) => `${title} vystavena`,
       olderVisits: older,
       openRoom: 'Do místnosti',
       // Sedmý pád krátkého jména, jak ho dodal model; aplikace ho ze jména neodvozuje (ADR 0041).

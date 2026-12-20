@@ -30,7 +30,7 @@ use LogicException;
  */
 final class ContactClassifier extends NamedRegistry
 {
-    /** Člen bez přístupu ke kontaktům nebo bez aktivního členství: o čísle nic neví. */
+    /** Člen bez aktivního členství, nebo bez přístupu ke kontaktům i bez ručních označení: o čísle nic neví. */
     private const array NOTHING = ['private' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
 
     /**
@@ -76,11 +76,17 @@ final class ContactClassifier extends NamedRegistry
         return ['classification' => $this->rule($facts)->name(), 'questions' => $questions];
     }
 
-    /** @return array{private: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool} */
+    /**
+     * Bez přístupu ke kontaktům nejsou otisky z telefonu, ale ruční označení soukromých čísel a odpovědi na otázky
+     * platí dál: řekl je člen sám (zakladatel 20. 12. 2026, #1634).
+     *
+     * @return array{private: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}
+     */
     private function read(string $userId, string $number, ?Person $person): array
     {
         $access = app(Contacts::class)->ownState()['access'];
-        if ($access === 'none') {
+        // Bez přístupu i bez označení není s čím porovnat a klíč (hlavní tajemství) se neodvozuje.
+        if ($access === 'none' && ! Contacts::privacy($userId)->exists()) {
             return self::NOTHING;
         }
         $hash = app(ContactKeys::class)->hash($userId, $number);

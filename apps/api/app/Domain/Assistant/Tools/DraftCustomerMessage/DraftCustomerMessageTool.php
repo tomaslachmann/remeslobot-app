@@ -82,7 +82,8 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
 
     private const string CLAIMS_DESCRIPTION = 'O co se zpráva opírá, aspoň jedno tvrzení.';
 
-    public const string READY = 'Karta je u něj. Bez jeho souhlasu zákazníkovi nic neodejde, tak neříkej, že už to odešlo. Řekni mu jednou větou, že to má ke schválení.';
+    /** Fakt bez slovníku mechaniky; na co zpráva čeká a id připojí jádro tahu (`WaitingStepNote`, review #2153 S3). TODO(#746): bez evalu. */
+    public const string READY = 'Zákazníkovi zatím nic neodešlo, tak neříkej, že odešlo.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeBillingDetails;
 
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -52,7 +53,7 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi zápis fakturačních údajů zákazníka, na které se mu bude fakturovat: fakturační název, adresu, IČO a DIČ. '
         .'Údaje firmy vezmi z výsledku search_business_register, i z dřívějšího, jinak jen to, co řekl řemeslník; nic si nedomýšlej. '
-        .'Údaje se nahradí celé: co nepošleš, smaže se, tak pošli všechny, které mají platit. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'Údaje se nahradí celé: co nepošleš, smaže se, tak pošli všechny, které mají platit. Zapíšou se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     public function __construct(private CommandCards $cards, private SetPersonBillingDetailsCommand $command) {}
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeHomeBase;
 
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -57,7 +58,7 @@ final readonly class ProposeHomeBaseTool implements TurnTool
         .'Pošli adresu jeho slovy, jak ji řekl, a nic k ní nedomýšlej; když nevíš, odkud vyjíždí, zeptej se. '
         .'Nejdřív pošli jen adresu: nástroj ji zkusí najít na mapě a vrátí buď návrhy míst k porovnání, nebo rovnou návrh k jeho souhlasu (místo se na mapě nenašlo, nebo ověřit nejde). '
         .'Když sedí jedno z nabídnutých míst, zavolej nástroj znovu se stejnou adresou a jeho place_id. Řemeslníkovi řekni, jestli jsi místo na mapě našla. '
-        .'Adresa je jeho osobní údaj: zákazníkům ji neříkej. Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+        .'Adresa je jeho osobní údaj: zákazníkům ji neříkej. Zapíše se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string COMPARE = 'Porovnej je s tím, co řemeslník řekl. Když jedno sedí, navrhni ho hned dalším voláním se stejnou adresou a jeho place_id a řemeslníka se neptej. '

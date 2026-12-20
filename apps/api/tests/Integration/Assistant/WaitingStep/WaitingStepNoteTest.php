@@ -1,6 +1,13 @@
 <?php
 
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
@@ -21,7 +28,9 @@ use Tests\Support\Proposals;
  * | Situace | Výsledek |
  * |---|---|
  * | čekající karta bez podpisu | za textem „stačí, když ho řekne v rozhovoru“ a id pro nástroje |
- * | čekající karta s podpisem (`requires_signature`) | za textem „ano v telefonu (Face ID nebo kód)“ a id |
+ * | čekající karta s podpisem a žádostí o podpis (vznikla v tahu řemeslníka) | za textem „ano v telefonu (Face ID nebo kód), telefon mu ho nabídne sám“ a id |
+ * | čekající karta s podpisem bez žádosti (třeba z Hlídače) | za textem, že ano potvrdí ještě v telefonu, bez „nabídne sám“ |
+ * | věty o čekajícím kroku | říkají výslovně, že čekají na ano řemeslníka, ne „jeho“ (review #2153 S1) |
  * | výsledek bez čekající karty, chyba | beze změny, karta se nečte |
  * | sdílené věty výsledků a popisů pro model | bez slovníku mechaniky (karta, tlačítko, schválit, podpis) |
  */
@@ -43,13 +52,33 @@ it('karta bez podpisu: za textem je, že stačí jeho ano v rozhovoru, a id pro 
         ->toBe('Hotovo. '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $card));
 });
 
-it('karta s podpisem: za textem je ano v telefonu, ne věta „stačí říct ano“', function () {
+it('karta s podpisem a žádostí o podpis: za textem je ano v telefonu, který ho nabídne sám', function () {
+    $card = Proposals::approval($this->company, $this->room, requiresSignature: true);
+    $hash = CompanyContext::run($this->company->id, fn () => Proposal::query()->whereKey($card)->value('payload_hash'));
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['signature_request' => json_encode(
+        ['requested_by' => (string) Str::uuid7(), 'requested_at' => now()->toIso8601ZuluString(), 'said' => null, 'payload_hash' => $hash], JSON_THROW_ON_ERROR,
+    )]);
+
+    expect(($this->note)((new ToolOutcome('Hotovo.'))->waitingCard($card)))
+        ->toBe('Hotovo. '.WaitingStepNote::IN_PHONE.' '.sprintf(ToolOutcome::CARD_ID, $card));
+});
+
+it('karta s podpisem bez žádosti o podpis: ano potvrdí v telefonu, ale netvrdí se, že mu ho telefon už nabízí', function () {
     $card = Proposals::approval($this->company, $this->room, requiresSignature: true);
 
     expect(($this->note)((new ToolOutcome('Hotovo.'))->waitingCard($card)))
-        ->toBe('Hotovo. '.WaitingStepNote::IN_PHONE.' '.sprintf(ToolOutcome::CARD_ID, $card))
-        ->not->toContain(WaitingStepNote::BY_WORD);
+        ->toBe('Hotovo. '.WaitingStepNote::IN_PHONE_AFTER_YES.' '.sprintf(ToolOutcome::CARD_ID, $card));
 });
+
+it('věty o čekajícím kroku říkají, na čí ano se čeká', function (string $sentence) {
+    expect($sentence)->toContain('ano řemeslníka')->not->toContain('jeho ano');
+})->with([
+    'bez podpisu' => [WaitingStepNote::BY_WORD],
+    's žádostí o podpis' => [WaitingStepNote::IN_PHONE],
+    's podpisem bez žádosti' => [WaitingStepNote::IN_PHONE_AFTER_YES],
+    'popis: odpověď větou' => [CardAnswerHints::ON_CARD_OR_HERE],
+    'popis: odpověď v telefonu' => [CardAnswerHints::IN_PHONE_SIGNED],
+]);
 
 it('výsledek bez čekající karty a chyba zůstanou beze změny', function () {
     $card = Proposals::approval($this->company, $this->room);
@@ -63,10 +92,14 @@ it('sdílené věty pro model nemluví o mechanice karet', function (string $sen
 })->with([
     'čeká bez podpisu' => [WaitingStepNote::BY_WORD],
     'čeká s podpisem' => [WaitingStepNote::IN_PHONE],
+    'čeká s podpisem bez žádosti' => [WaitingStepNote::IN_PHONE_AFTER_YES],
     'id pro nástroje' => [ToolOutcome::CARD_ID],
     'znění karty' => [CardInResult::ON_CARD],
     'návrh čeká' => [ProposeDecision::PENDING],
     'zpráva zákazníkovi čeká' => [CustomerCard::PENDING],
+    'zpráva ze znění řemeslníka čeká' => [DraftCustomerMessageTool::READY],
+    'odpověď větou zapsaná' => [AnswerCardTool::ANSWERED],
+    'odpověď větou chce telefon' => [AnswerCardTool::SIGNATURE_REQUESTED],
     'popis: odpověď větou' => [CardAnswerHints::ON_CARD_OR_HERE],
     'popis: odpověď v telefonu' => [CardAnswerHints::IN_PHONE_SIGNED],
     'co říct u podpisu' => [CardAnswerHints::IN_PHONE],

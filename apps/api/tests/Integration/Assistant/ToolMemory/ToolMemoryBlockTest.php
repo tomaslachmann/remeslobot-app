@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
@@ -107,9 +108,10 @@ it('značka říká důvod: nevešlo se (přečti znovu) × záměrně se nepře
 });
 
 it('záznam jen se vstupem s id čekající karty: značka a věta s id za ní, bez textu karty (#1714)', function () {
-    $block = (string) ($this->block)(toolRecord('card', 'Karta má id 0198a1b2-0000-7000-8000-000000000001 (je pro nástroje, řemeslníkovi ho neříkej).', replay: ToolRecord::REPLAY_INPUT_ONLY));
+    $cardId = sprintf(ToolOutcome::CARD_ID, '0198a1b2-0000-7000-8000-000000000001');
+    $block = (string) ($this->block)(toolRecord('card', $cardId, replay: ToolRecord::REPLAY_INPUT_ONLY));
 
-    expect($block)->toEndWith(MEMORY_HEAD."card {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY.' Karta má id 0198a1b2-0000-7000-8000-000000000001 (je pro nástroje, řemeslníkovi ho neříkej).');
+    expect($block)->toEndWith(MEMORY_HEAD."card {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY.' '.$cardId);
 });
 
 it('pokračovací řádky víceřádkového výsledku jsou odsazené: nevypadají jako další záznam', function () {

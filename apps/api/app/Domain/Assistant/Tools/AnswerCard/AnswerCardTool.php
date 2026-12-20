@@ -63,8 +63,11 @@ final readonly class AnswerCardTool implements TurnTool
 
     private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech jen u karty s answer_own_words, když řekne víc než jednu z nich (třeba jiný čas nebo podmínku): na kartu se pak zapíšou jeho slova.';
 
-    /** Po zápisu, když výsledek karty do jeho rozhovoru nepřijde ({@see OutcomeDelivery::Unreported}): nic dokončeného netvrdí. */
-    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. Co z ní plyne, proběhne stejně jako po ťuknutí a může se to nepovést; výsledek tady nedostaneš. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo.';
+    /**
+     * Po zápisu, když výsledek karty do jeho rozhovoru nepřijde ({@see OutcomeDelivery::Unreported}): nic dokončeného netvrdí.
+     * Bez slovníku mechaniky (rozhodnutí zakladatele 9. 12. 2026, review #2153). TODO(#746): bez evalu.
+     */
+    public const string ANSWERED = 'Odpověď řemeslníka (%s) je zapsaná a na jeho odpověď už nic nečeká. Co z ní plyne, proběhne samo a může se to nepovést; výsledek tady nedostaneš. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo.';
 
     /** Karta je vyřízená příkazem (`%2$s`) a výsledek dostane tah jako vstup (#1821). */
     public const string SETTLED = 'Jeho odpověď (%1$s) je zapsaná na kartě a karta je vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup k téhle kartě: řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
@@ -93,8 +96,8 @@ final readonly class AnswerCardTool implements TurnTool
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
-    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7). TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne. */
-    public const string SIGNATURE_REQUESTED = 'Tahle karta chce jeho podpis v telefonu: na kartě je teď žádost o podpis a telefon mu sám nabídne Face ID nebo kód. Nic se neschválilo ani neprovedlo, dokud to nepodepíše. Řekni mu jen: „'.CardAnswerHints::IN_PHONE.'“';
+    /** Souhlas větou kartu s podpisem neschválí, zapíše žádost ({@see RequestSignature}, ADR 0049 z. 7); bez slovníku mechaniky (review #2153). TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne. */
+    public const string SIGNATURE_REQUESTED = 'Ano řemeslníka chce ještě potvrzení v telefonu: telefon mu sám nabídne Face ID nebo kód. Nic se neprovedlo, dokud to v telefonu nepotvrdí. Řekni mu: „'.CardAnswerHints::IN_PHONE.'“';
 
     /** Karta už nečeká: její stav a stav termínů, na které odkazuje, jako JSON. U vypršelé karty termínu nabídne novou (#1599). */
     public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když šlo o termín, karta vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';

@@ -209,7 +209,7 @@ final class ReplyTurns
      */
     public static function withoutCardId(string $text): string
     {
-        $waiting = implode('|', array_map(fn (bool $signed) => preg_quote(WaitingStepNote::sentence($signed), '~'), [false, true]));
+        $waiting = implode('|', array_map(fn (string $sentence) => preg_quote($sentence, '~'), [WaitingStepNote::BY_WORD, WaitingStepNote::IN_PHONE, WaitingStepNote::IN_PHONE_AFTER_YES]));
 
         return preg_replace('~ (?:'.$waiting.') '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'(?=\n\n|$)~u', '', $text) ?? $text;
     }

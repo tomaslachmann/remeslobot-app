@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\BusinessRegister\BusinessAddress;
@@ -64,6 +67,8 @@ beforeEach(function () {
             Reply::withText('Máš to na kartě.'),
         ]);
         Turns::drainEvents();
+        // Surový výsledek s větou jádra o čekajícím kroku (review #2153 L2): `ReplyTurns::results` ji umaže.
+        $this->raw = explode("\n\nV tomto tahu", ReplyTurns::lastResult(array_last(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))))[0];
         $results = ReplyTurns::results($model);
         [$text, $error] = end($results);
 
@@ -101,6 +106,7 @@ it('IČO z věty: karta převezme firmu z registru se starým → novým a chce 
     $card = ($this->card)();
 
     expect([$result, $error])->toBe([CardInResults::said($card['payload']['text']), false])
+        ->and($this->raw)->toEndWith(' '.WaitingStepNote::IN_PHONE.' '.sprintf(ToolOutcome::CARD_ID, $card['id']))
         ->and($card['requires_signature'])->toBeTrue()
         ->and($card['payload']['text'])->toBe('Převzít údaje firmy z registru? Mění se sídlo: nic → Zkušební 1522/53a, 16200 Praha 6, CZ; IČO: nic → 08812349; DIČ: nic → CZ7801011234; '
             .'plátcovství DPH: neplátce → plátce; právní forma: nic → Fyzická osoba podnikající dle živnostenského zákona; zápis v rejstříku: nic → Fyzická osoba zapsaná v živnostenském rejstříku.')

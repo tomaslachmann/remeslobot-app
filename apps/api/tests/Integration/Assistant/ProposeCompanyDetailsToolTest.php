@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
@@ -53,6 +56,8 @@ beforeEach(function () {
     $this->propose = function (array $input) {
         $model = TradesmanTurns::ask($this->scene, 'Na fakturu patří i zápis v rejstříku.', [Reply::withToolCall(ProposeCompanyDetailsTool::NAME, $input, id: 'call_company'), Reply::withText('Máš to na kartě.')]);
         Turns::drainEvents();
+        // Surový výsledek s větou jádra o čekajícím kroku (review #2153 L2): `ReplyTurns::results` ji umaže.
+        $this->raw = explode("\n\nV tomto tahu", ReplyTurns::lastResult(array_last(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))))[0];
         [$text, $error] = ReplyTurns::results($model)[0];
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
@@ -76,6 +81,7 @@ it('údaj o zápisu řečený Báře: karta jen se změnou, nic se nezapíše, a
     [$card] = ($this->cards)();
 
     expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
+        ->and($this->raw)->toEndWith(' '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $card['id']))
         ->and($card['payload']['text'])->toBe('Změnit údaje firmy? Mění se zápis v rejstříku: nic → '.$this->entry.'.')
         ->and($card['payload']['command'])->toEqual(['type' => SetCompanyDetailsCommand::NAME, 'input' => [
             'expected_version' => $version, 'name' => 'Jan Hájek', 'street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000',

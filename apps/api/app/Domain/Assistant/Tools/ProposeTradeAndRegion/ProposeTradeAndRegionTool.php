@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeTradeAndRegion;
 
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -47,7 +48,7 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
         .'Obor a region jsou volný text, napiš je řemeslníkovými slovy a krátce. Pošli jen údaj, který řemeslník řekl nebo mění; co nepošleš, zůstane. '
         .'Údaj je vždy celé nové znění, ne dodatek: když k dosavadnímu oboru něco přibývá, pošli obor celý i s tím, co už firma má (je v kontextu). Údaj smažeš hodnotou null. '
         .'Nic si nedomýšlej: když region ani obor z jeho slov není jasný, nejdřív se zeptej a nic nenavrhuj. '
-        .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+        .'Zapíše se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string WITHDRAWN = 'Obor a region už jsou u firmy zapsané přesně takhle, není co měnit. Čekající kartu s jinou změnou jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';

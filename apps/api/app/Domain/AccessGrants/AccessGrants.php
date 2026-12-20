@@ -62,6 +62,34 @@ final class AccessGrants
     }
 
     /**
+     * Přehled přístupů pro tah řemeslníka `$userId` (#1634, živá zkouška 20. 12. 2026: bez stavu Bára tvrdila, že
+     * kontakty nemá, a nevěděla, že jí kalendář chybí): druh → stav a jestli ho teď smí nabídnout. Táž data a týž klid
+     * ({@see quiet()}) jako otevřená věc `missing_access` ve složce; nabídnout nejde udělený, čekající ani v klidu.
+     *
+     * @return array<string, array{state: string, can_offer: bool}>
+     */
+    public function overview(string $userId, CarbonImmutable $now): array
+    {
+        $overview = [];
+        foreach ($this->of($userId) as $grant) {
+            $offerable = ! in_array($grant['state'], [self::GRANTED, self::OFFERED], true) && ! self::quiet($grant, $now);
+            $overview[$grant['kind']] = ['state' => $grant['state'], 'can_offer' => $offerable];
+        }
+
+        return $overview;
+    }
+
+    /**
+     * Platí ještě klid po „Teď ne“ nebo po odebrání ({@see SNOOZE_DAYS})? Jedna definice pro přehled i složku.
+     *
+     * @param  array{snoozed_until: string|null}  $grant  stav z {@see of()} nebo {@see state()}
+     */
+    public static function quiet(array $grant, CarbonImmutable $now): bool
+    {
+        return $grant['snoozed_until'] !== null && CarbonImmutable::parse($grant['snoozed_until'])->greaterThan($now);
+    }
+
+    /**
      * Stav jednoho druhu u toho, komu patří.
      *
      * @return array{kind: string, state: string, snoozed_until: string|null}

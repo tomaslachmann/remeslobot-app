@@ -33,7 +33,7 @@ final readonly class MissingAccessItems implements OpenItemSource
             foreach ($this->grants->of($userId) as $grant) {
                 $member = $grant['scope'] === AccessGrants::SCOPE_MEMBER;
                 $key = $grant['kind'].':'.($member ? $userId : '');
-                if (isset($missing[$key]) || $grant['state'] === AccessGrants::GRANTED || self::quiet($grant['snoozed_until'], $now)) {
+                if (isset($missing[$key]) || $grant['state'] === AccessGrants::GRANTED || AccessGrants::quiet($grant, $now)) {
                     continue;
                 }
                 // Nabídnutý přístup nese, odkdy čeká, ať Bára pozná, že se ptala nedávno (review #2152 L4).
@@ -43,11 +43,5 @@ final readonly class MissingAccessItems implements OpenItemSource
         }
 
         return array_slice(array_values($missing), 0, $limit);
-    }
-
-    /** Platí ještě klid po „Teď ne“ nebo po vypnutí? */
-    private static function quiet(?string $snoozedUntil, CarbonImmutable $now): bool
-    {
-        return $snoozedUntil !== null && CarbonImmutable::parse($snoozedUntil)->greaterThan($now);
     }
 }

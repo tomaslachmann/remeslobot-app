@@ -4,6 +4,9 @@ import { Button } from '@/ui/controls/button/Button';
 import { accountTexts } from './accountTexts';
 import { CompanyView } from './company/CompanySection';
 import { registered } from './company/companyFixtures';
+import { AccessGrantsView } from './accessGrants/AccessGrantsSection';
+import { allGiven, forwardingOn, nothingGiven } from './accessGrants/accessFixtures';
+import type { AccessGrant } from './accessGrants/kinds/accessKind';
 import { SettingsView } from './settings/SettingsSection';
 import { hajek, told } from './settings/settingsFixtures';
 import { DevicesView } from './devices/DevicesSection';
@@ -39,12 +42,16 @@ const devicesRead = (devices: OwnDevice[]) => ({ devices, loading: false, failur
 type AccountProps = {
   read: AccountRead;
   devices?: OwnDevice[];
+  /** Přístupy z oddílu Přístupy. */
+  access?: AccessGrant[];
+  /** Neúspěch změny přístupu. */
+  accessError?: string | null;
   /** Neúspěch odhlášení cizího zařízení. */
   signOutError?: string | null;
   unlock?: BiometricSetting;
 };
 
-function Account({ read, devices = [thisPhone, lostPhone], signOutError = null, unlock = 'on' }: AccountProps) {
+function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, accessError = null, signOutError = null, unlock = 'on' }: AccountProps) {
   return (
     <AccountView
       read={read}
@@ -52,6 +59,7 @@ function Account({ read, devices = [thisPhone, lostPhone], signOutError = null, 
       onBack={noop}
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
       settings={<SettingsView read={{ settings: told, nameForms: hajek, loading: false, failure: null, retry: noop }} onChange={noop} />}
+      access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} onToggle={noop} />}
       devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
@@ -99,6 +107,15 @@ export const OnlyDevice: Story = { name: 'Jediné zařízení', args: { devices:
 
 /** Podpis se nedokončil: nic se neodhlásilo, řádek zůstává. */
 export const SignOutFailed: Story = { name: 'Odhlášení bez podpisu', args: { signOutError: 'Podpis se nedokončil, nic se neodhlásilo.' } };
+
+/** Přístupy: nic nedané (kalendář odmítnutý, kontakty odebrané), vypínače kalendáře a kontaktů neaktivní. */
+export const AccessNothingGiven: Story = { name: 'Přístupy nic nedané', args: { access: nothingGiven } };
+
+/** Přesměrování hovorů zapnuté pro celou firmu. */
+export const AccessForwardingOn: Story = { name: 'Přístupy s přesměrováním', args: { access: forwardingOn } };
+
+/** Vypnutí přístupu se nepovedlo: důvod nad řádky, vypínače zůstávají. */
+export const AccessFailed: Story = { name: 'Přístup se nepodařilo změnit', args: { accessError: networkFailure.message } };
 
 /** Odemykání vypnuté: přepínač a nic dalšího. */
 export const UnlockOff: Story = { name: 'Odemykání vypnuté', args: { unlock: 'off' } };

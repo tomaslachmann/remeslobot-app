@@ -39,8 +39,11 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CustomerCard
 {
-    /** TODO(#746): nový text pro model bez evalu. */
-    public const string PENDING = 'Zpráva čeká na jeho souhlas, zákazníkovi zatím nic neodešlo. Řekni mu jednou větou, co jsi zákazníkovi připravila a že odejde, až ji potvrdí.';
+    /**
+     * Fakt bez slovníku mechaniky (rozhodnutí zakladatele 9. 12. 2026); stejná slova jako věta jádra o čekajícím kroku
+     * (`WaitingStepNote::BY_WORD`). TODO(#1819): karta zprávy větu jádra zatím nedostává (`waitingCard()`), testy zpráv čtou výsledek doslova. TODO(#746): nový text pro model bez evalu.
+     */
+    public const string PENDING = 'Zákazníkovi zatím nic neodešlo; odejde po jeho ano, stačí, když ho řekne v rozhovoru.';
 
     /**
      * Komu zpráva opravdu jde, jako fakt za výsledkem odeslání i karty (živá zkouška #2142: S3, zpráva šla zákazníkovi

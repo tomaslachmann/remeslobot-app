@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\WaitingStep\WaitingStepNote;
 use App\Domain\Company\Company;
 use Closure;
 use LogicException;
@@ -203,12 +204,14 @@ final class ReplyTurns
     }
 
     /**
-     * Text výsledku bez věty o id čekající karty ({@see ToolOutcome::announcingCard()}, #1714): id je náhodné, hlídá ho
-     * `ToolMemoryCardMarkerTest`, ostatní testy výsledků se ho nedotýkají.
+     * Text výsledku bez věty o čekajícím kroku s id karty ({@see WaitingStepNote}, #1714): id je náhodné, větu hlídají
+     * `WaitingStepNoteTest` a `ToolMemoryCardMarkerTest`, ostatní testy výsledků se jí nedotýkají.
      */
     public static function withoutCardId(string $text): string
     {
-        return preg_replace('~ '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'(?=\n\n|$)~u', '', $text) ?? $text;
+        $waiting = implode('|', array_map(fn (bool $signed) => preg_quote(WaitingStepNote::sentence($signed), '~'), [false, true]));
+
+        return preg_replace('~ (?:'.$waiting.') '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'(?=\n\n|$)~u', '', $text) ?? $text;
     }
 
     /**

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\BusinessRegister\BusinessAddress;
@@ -101,7 +100,7 @@ it('IČO z věty: karta převezme firmu z registru se starým → novým a chce 
     [$result, $error] = ($this->propose)(['register_ico' => Businesses::PRAGUE]);
     $card = ($this->card)();
 
-    expect([$result, $error])->toBe([CardInResults::said($card['payload']['text'], suffix: CardAnswerHints::IN_PHONE_SIGNED), false])
+    expect([$result, $error])->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['requires_signature'])->toBeTrue()
         ->and($card['payload']['text'])->toBe('Převzít údaje firmy z registru? Mění se sídlo: nic → Zkušební 1522/53a, 16200 Praha 6, CZ; IČO: nic → 08812349; DIČ: nic → CZ7801011234; '
             .'plátcovství DPH: neplátce → plátce; právní forma: nic → Fyzická osoba podnikající dle živnostenského zákona; zápis v rejstříku: nic → Fyzická osoba zapsaná v živnostenském rejstříku.')

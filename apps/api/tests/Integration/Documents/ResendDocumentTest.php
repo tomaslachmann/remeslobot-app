@@ -267,7 +267,7 @@ describe('nástroj resend_document', function () {
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $document($this->invoice)]));
 
         expect($error)->toBeFalse()
-            ->and($text)->toContain('Na kartě stojí: „'.RESEND_SMS_TEXT.'“')
+            ->and($text)->toContain('Připravené znění: „'.RESEND_SMS_TEXT.'“')
             ->and(($this->cards)())->toBe([[ProposalStatus::Pending, 'sms']])
             ->and(($this->sent)())->toBe(0);
     })->with([
@@ -308,7 +308,7 @@ describe('nástroj resend_document', function () {
         [[$text, $error]] = ($this->call)(($this->resend)(['document_id' => $credit]));
 
         expect($error)->toBeFalse()
-            ->and($text)->toContain('Na kartě stojí: „Poslat zákazníkovi znovu dobropis D2026000001 (Jan Novák) SMS?“');
+            ->and($text)->toContain('Připravené znění: „Poslat zákazníkovi znovu dobropis D2026000001 (Jan Novák) SMS?“');
     });
 
     it('koncept kartu nezaloží ani u zákazníka se zákazem kontaktu; Bára dostane důvod a ať nabídne vystavení', function (bool $refused) {

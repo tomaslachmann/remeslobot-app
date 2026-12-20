@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WaitingStep\WaitingStepNote;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
@@ -51,7 +52,7 @@ use Tests\Support\Rules;
  * | `propose_rule` založí kartu | výsledek nese její id; `withdraw_proposal` s tím id ji v témže tahu stáhne |
  * | další zpráva, v paměti je volání, které kartu založilo | řádek se vstupem, značkou „nepřehrává se, stav zjisti čtením, zápis neopakuj“ a větou s id karty, ne „zavolej znovu“; Bára kartu nezakládá znovu a stáhne ji podle id z paměti |
  * | karta už nečeká | `withdraw_proposal` s id z paměti vrátí chybu |
- * | věta s id | je na konci výsledku čekající karty (nová, táž čekající, obnovený tah), chyba a výsledek bez karty ji nemají; do otisku opakovaných volání nejde |
+ * | věta o čekajícím kroku s id | je na konci výsledku čekající karty (nová, táž čekající, obnovený tah), chyba a výsledek bez karty ji nemají; do otisku opakovaných volání nejde |
  */
 
 uses(CleanDatabase::class);
@@ -129,9 +130,10 @@ function rawResults(FakeModel $model): array
     return $results;
 }
 
+/** Věta o čekajícím kroku bez podpisu s id karty, jak ji k výsledku připojí jádro tahu ({@see WaitingStepNote}). */
 function cardIdSentence(string $id): string
 {
-    return ' '.sprintf(ToolOutcome::CARD_ID, $id);
+    return ' '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $id);
 }
 
 it('další zpráva: Bára kartu stáhne podle id z paměti, bez open_proposals', function () {
@@ -182,8 +184,8 @@ it('věta s id je jen u čekající karty: chyba a výsledek bez karty ji nemaj�
     $results = rawResults($model);
     expect($results)->toHaveCount(2)
         ->and($results[0][1])->toBeTrue()
-        ->and($results[0][0])->not->toContain('Karta má id')
-        ->and($results[1][0])->not->toContain('Karta má id');
+        ->and($results[0][0])->not->toContain(WaitingStepNote::BY_WORD)->not->toContain('Id pro nástroje')
+        ->and($results[1][0])->not->toContain(WaitingStepNote::BY_WORD)->not->toContain('Id pro nástroje');
 });
 
 it('táž čekající karta (sloučení lidí, platba): výsledek nese její id i podruhé', function () {
@@ -224,6 +226,6 @@ it('obnovený tah: výsledek téhož volání nese id karty, kterou založilo', 
     $again = $gate();
 
     expect($first->waitingCardId)->toBe($first->proposalId)->not->toBeNull()
-        ->and($again->announcingCard()->text)->toEndWith(cardIdSentence((string) $first->proposalId))
+        ->and(app(WaitingStepNote::class)->noted($again, $this->scene->company->id)->text)->toEndWith(cardIdSentence((string) $first->proposalId))
         ->and(($this->cards)())->toHaveCount(1);
 });

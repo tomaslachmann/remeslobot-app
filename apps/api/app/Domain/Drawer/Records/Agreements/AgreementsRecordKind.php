@@ -12,6 +12,7 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Drawer\Records\WritesOnOtherAggregate;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Book\RuleBook;
@@ -42,7 +43,7 @@ use WeakMap;
  *
  * @implements RecordKind<RuleVersion>
  */
-final readonly class AgreementsRecordKind implements NothingToExclude, RecordKind
+final readonly class AgreementsRecordKind implements NothingToExclude, RecordKind, WritesOnOtherAggregate
 {
     public const string NAME = 'agreements';
 
@@ -75,8 +76,8 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Člověk, pro kterého dohody platí: dohody s rozsahem on sám i dohody celé firmy a rolí a skupin, do kterých patří. Oblast, o které žádná dohoda není, znamená, že se Bára v ní vždy ptá.'),
-            FilterSchema::JOB => FilterSchema::reference('Zakázka, pro kterou dohody platí: dohody zakázky a jejího zákazníka i dohody celé firmy.'),
+            FilterSchema::PERSON => FilterSchema::reference('Člověk, pro kterého dohody platí: dohody s rozsahem on sám i dohody celé firmy a rolí a skupin, do kterých patří. Rozsah je u každé dohody v jejím řádku; platí nejkonkrétnější (zakázka, člověk, skupina, role, firma), konkrétnější dohoda o téže oblasti přebíjí obecnější. Oblast, o které žádná dohoda o samostatnosti není, znamená, že se Bára v ní vždy ptá.'),
+            FilterSchema::JOB => FilterSchema::reference('Zakázka, pro kterou dohody platí: dohody zakázky, jejího zákazníka (i rolí a skupin, do kterých patří) a celé firmy. Konkrétnější rozsah přebíjí obecnější.'),
         ]);
     }
 
@@ -127,6 +128,14 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
             'scope_type' => $version->scope_type,
             'scope' => $scopeKind === null ? null : (new RecordAddress($scopeKind, $version->scope_id))->toString(),
         ];
+    }
+
+    /** Události `RuleAgreed` a `RuleEnded` patří dohodě (`rule_id`), ne její verzi: podle nich paměť nástrojů pozná, že dohoda skončila. */
+    public function aggregateOf(RecordAddress $address): RecordAddress
+    {
+        $rule = RuleVersion::query()->whereKey($address->id)->value('rule_id');
+
+        return is_string($rule) ? new RecordAddress(self::NAME, $rule) : $address;
     }
 
     public function rowOf(Model $record): RecordRow
@@ -201,11 +210,12 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
         );
     }
 
-    /** Dohoda s popiskem rozsahu: z čtení zdroje, jinak z knihy dohod (verze načtená mimo zdroj). */
+    /**
+     * Dohoda s popiskem rozsahu z čtení zdroje: {@see source()} ji přiloží ke každé načtené verzi, takže se kniha nečte po
+     * řádku. Verze mimo zdroj druh číst nesmí (registr dává {@see rowOf()} jen záznamy ze zdroje).
+     */
     private function entryOf(RuleVersion $version): RuleBookEntry
     {
-        return $this->entries[$version]
-            ?? array_find($this->book->entries(), fn (RuleBookEntry $entry): bool => $entry->rule->versionId === $version->id)
-            ?? throw new LogicException("Dohoda {$version->id} není v knize dohod: druh ji nesmí číst.");
+        return $this->entries[$version] ?? throw new LogicException("Dohoda {$version->id} není ze zdroje druhu agreements: druh ji nesmí číst.");
     }
 }

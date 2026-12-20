@@ -12,8 +12,12 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\People\Actions\MergePersons;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -25,6 +29,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
@@ -37,6 +42,11 @@ use Tests\Support\Rules;
  * | „co smíš sama?“ | výpis dohod o samostatnosti; bez nich prázdný výpis |
  * | „jaké máme dohody u Nováka?“ | dohody s rozsahem Novák a firma, ne dohody jiného člověka ani zakázky |
  * | dohody u zakázky | i dohody jejího zákazníka a firmy |
+ * | firma „ptá se“ × Novák „sama“ | výpis nese obě a v řádku rozsah, podle kterého se pozná, která platí (konkrétnější přebíjí) |
+ * | `person_id` a dohody role, skupiny | dohody role a skupiny člověka jsou ve výpisu |
+ * | `person_id` sloučeného člověka | dohody toho, do koho byl sloučen |
+ * | „mluvím jen já“ | výpis nese dohody firmy a člověka (brána z nich nepovolí nic) |
+ * | verze dohody v řádcích stránky | kniha dohod se čte jednou na stránku, ne po řádku |
  * | ukončená a nahrazená dohoda | ve výpisu, hledání ani čtení není |
  * | hledání textem | najde větu dohody |
  * | detail | věta, rozsah, původ, id verze pro `end_rule`, druh a adresa toho, pro koho platí |
@@ -229,3 +239,69 @@ it('v tahu zákazníka ani v hovoru dohody přes nástroje nejdou: brána volán
     'výpis' => [ListRecordsTool::NAME, ['kind' => 'agreements']],
     'čtení' => [GetRecordTool::NAME, ['address' => ':address']],
 ])->with(['zákazník' => AssistantMode::Customer, 'hovor' => AssistantMode::Phone]);
+
+it('firma „ptá se“ a Novák „sama“ u téže oblasti: výpis nese obě, každá se svým rozsahem v řádku; platí konkrétnější a brána ji použije', function () {
+    $this->travelTo(Appointments::at('2026-11-04 09:00'));
+    $scene = Appointments::scene();
+    $firm = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']));
+    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money']));
+
+    $rows = collect(agreementsListed($scene, ['person_id' => $scene->customerId])->items)->keyBy(fn (RecordRow $row) => $row->address->id);
+
+    expect($rows->keys()->all())->toEqualCanonicalizing([$firm, $mine])
+        ->and($rows[$firm]->subtitle)->toBe('celá firma')
+        ->and($rows[$mine]->subtitle)->not->toBe('celá firma')->not->toBe('')
+        ->and(Rules::inEffect($scene->company, 'autonomy', Rules::customer($scene->customerId))?->versionId)->toBe($mine);
+});
+
+it('person_id: dohody role a skupiny člověka jsou ve výpisu, cizí role a skupiny ne', function () {
+    $scene = Appointments::scene();
+    $role = Rules::id(Rules::agree($scene->company, 'never_initiate', 'role', 'customer', Rules::COMPOSED, ['forbids' => true]));
+    $group = Rules::id(Rules::agree($scene->company, 'never_initiate', 'group', 'new', Rules::COMPOSED, ['forbids' => true]));
+    $foreignRole = Rules::id(Rules::agree($scene->company, 'never_initiate', 'role', 'shop', Rules::COMPOSED, ['forbids' => true]));
+    $foreignGroup = Rules::id(Rules::agree($scene->company, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true]));
+
+    $ids = agreementIds(agreementsListed($scene, ['person_id' => $scene->customerId]));
+
+    expect($ids)->toContain($role, $group)->not->toContain($foreignRole, $foreignGroup)
+        ->and(agreementIds(agreementsListed($scene, ['job_id' => $scene->jobId])))->toContain($role, $group)->not->toContain($foreignRole, $foreignGroup);
+});
+
+it('person_id sloučeného člověka: dohody toho, do koho byl sloučen', function () {
+    $scene = Appointments::scene();
+    $into = People::create($scene->company, 'Jana Horáková', '+420602000111');
+    $mine = Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => true]));
+    $firm = Rules::id(Rules::agree($scene->company, 'tone', 'company', null, 'Zákazníkům vykám.'));
+    expect(CompanyActions::run($scene->company, new MergePersons($scene->customerId, $into), actor: Actor::tradesman($scene->company->id, (string) Str::uuid7()))->ok())->toBeTrue();
+
+    expect(agreementIds(agreementsListed($scene, ['person_id' => $scene->customerId])))->toEqualCanonicalizing([$mine, $firm]);
+});
+
+it('zákazník „mluvím jen já“: výpis dá dohody firmy a jeho (brána z nich nepovolí nic, řádky jen říkají, co je zapsáno)', function () {
+    $scene = Appointments::scene();
+    $firm = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    $mine = Rules::id(Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']));
+    CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
+
+    expect(agreementIds(agreementsListed($scene, ['person_id' => $scene->customerId])))->toEqualCanonicalizing([$firm, $mine]);
+});
+
+it('stránka dohod nečte knihu dohod po řádku: počet čtení verzí dohod nezávisí na počtu řádků', function () {
+    $scene = Appointments::scene();
+    $queries = function () use ($scene): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        agreementsListed($scene);
+        DB::disableQueryLog();
+
+        // Popisek rozsahu čte RuleBook sám po dohodě (TODO(#119) výkon); počítá se čtení verzí dohod, to řádky nesmí opakovat.
+        return count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains((string) $query['query'], 'from "rule_versions"')));
+    };
+    Rules::agree($scene->company, 'free', 'company', null, 'Zákazníkům vykám.');
+    $few = $queries();
+    foreach (['Nabídky urguj po pěti dnech.', 'Faktury posílej v pátek.', 'Po sedmé nevolej.'] as $sentence) {
+        Rules::agree($scene->company, 'free', 'company', null, $sentence);
+    }
+
+    expect($queries())->toBe($few);
+});

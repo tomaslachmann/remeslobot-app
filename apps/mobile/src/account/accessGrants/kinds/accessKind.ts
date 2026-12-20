@@ -7,7 +7,7 @@ export type AccessGrant = paths['/companies/{company}/access-grants']['get']['re
  * Druh přístupu v Účtu (#1636): modul v registru `accessKinds`. Jádro oddílu se podle druhu nevětví, texty dodává
  * modul. `sees` a `hidden` říkají, co Bára u přístupu vidí a co ne (příběh 18), `without` co bez něj nejde
  * a co se vypnutím smazalo (příběh 22). `forgets` je věta do potvrzení před vypnutím: co se smaže.
- * TODO(#1634): co druh maže, má říkat server (`ForgetsData` z #2152), ne modul.
+ * Co druh maže, říká modul; server to ví jen jako značku `ForgetsData` (#1634) a aplikaci to neposílá.
  */
 export type AccessKindModule = {
   /** Stálý název druhu z API (`calendar`). */

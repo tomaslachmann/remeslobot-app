@@ -48,7 +48,7 @@ final class ProposalTypes extends NamedRegistry
     /**
      * Odpovědi, které smí Bára za řemeslníka zapsat na kartu `$proposal` podle jeho věty v rozhovoru (#1604, #1809):
      * tytéž, jaké karta nabízí k ťuknutí ({@see ProposalType::answerOptions()}), jen u karty, jejíž druh a obsah odpověď
-     * větou dovolí ({@see ClosableInConversationType::answeredBySentence()}). Jedno místo pro výpis karet modelu i pro akci,
+     * větou dovolí ({@see ClosableInConversationType::sentenceAnswers()}). Jedno místo pro výpis karet modelu i pro akci,
      * která odpověď zapíše. Podpis tu roli nehraje: souhlas s kartou, která ho vyžaduje, odmítne rozhodnutí
      * (`signature_required`) stejně jako ťuknutí bez podpisu. `null`, když se karta větou nevyřizuje, registr druh nezná,
      * nebo obsah dnešní tvar nepřečte.
@@ -56,12 +56,12 @@ final class ProposalTypes extends NamedRegistry
     public function sentenceAnswersOf(Proposal $proposal): ?AnswerOptions
     {
         $type = $this->find($proposal->type);
-        if (! $type instanceof ClosableInConversationType || ! $type->answeredBySentence($proposal->payload)) {
+        if (! $type instanceof ClosableInConversationType) {
             return null;
         }
 
         try {
-            return $type->answerOptions($proposal);
+            return $type->sentenceAnswers($proposal);
         } catch (Rejection) {
             return null;
         }

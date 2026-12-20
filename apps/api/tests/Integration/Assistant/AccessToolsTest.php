@@ -47,9 +47,11 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | Bára v rozhovoru nabídne kalendář | stav „nabídnuto“, karta Teď ne v rozhovoru řemeslníka s větou Báry a tím, co uvidí |
+ * | Bára v rozhovoru nabídne kalendář | stav „nabídnuto“, karta Povolit / Teď ne v rozhovoru řemeslníka s větou Báry a tím, co uvidí |
  * | „Teď ne“ na kartě i větou | stav „odmítnuto“ s klidem 14 dní; další nabídka téhož přístupu se odmítne, karta nevznikne |
- * | „Povolit“ na kartě i větou | neplatná odpověď, karta čeká, stav se nezmění: udělit přístup smí jen telefon (HTTP, #1635) |
+ * | „Povolit“ ťuknutím (kalendář, kontakty) | stav „uděleno“, karta vyřízená (#1635); telefon ho pošle až po oprávnění systému |
+ * | „Povolit“ větou | neplatná odpověď, karta čeká, stav se nezmění: Bára bez oprávnění telefonu přístup nedostane |
+ * | oznámení a přesměrování hovorů | karta „Povolit“ nenabízí: ťuknutí je neplatná odpověď, Bára dostane, že povolit nejde |
  * | přístup už udělen | věta pro Báru, karta nevznikne |
  * | táž nabídka podruhé, dokud čeká (i porada po rozhovoru) | věta pro Báru, druhá karta nevznikne; jiný přístup dá vlastní kartu |
  * | „kalendář ti už nedám“ (s povolenou oblastí i bez) | vypnuto hned, „odebráno“, bez karty, krok `access_revoked` v deníku, Bára dostane, co je vypnuto (zakladatel 20. 12. 2026) |
@@ -128,15 +130,24 @@ it('„Teď ne“ zapíše odmítnutí na 14 dní a další nabídka téhož př
         ->and(($this->cards)())->toHaveCount(1);
 });
 
-it('„Povolit“ karta zatím nenabízí: odpověď je neplatná, přístup se neudělí a karta čeká', function () {
-    ($this->offer)();
-    $answered = Proposals::answer($this->company, $this->worker, ($this->cards)()[0]['id'], ['option' => 'allow']);
+it('„Povolit“ ťuknutím u kalendáře i kontaktů udělí přístup a kartu vyřídí', function (string $access) {
+    ($this->offer)($access);
+    ($this->answer)(($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
+
+    expect(($this->state)($access))->toBe('granted')
+        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Answered->value);
+})->with(['calendar', 'contacts']);
+
+it('„Povolit“ u oznámení a přesměrování karta nenabízí: odpověď je neplatná a Bára dostane, že povolit nejde', function (string $access) {
+    [$said] = ($this->offer)($access);
+    $answered = Proposals::answer($this->company, $this->worker, ($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
     Turns::drainEvents();
 
-    expect($answered->rejectionCode(''))->toBe('invalid_answer')
-        ->and(($this->state)())->toBe('offered')
+    expect($said)->toContain(OfferAccessTool::OFFERED_NOT_ALLOWABLE)
+        ->and($answered->rejectionCode(''))->toBe('invalid_answer')
+        ->and(($this->state)($access))->toBe('offered')
         ->and(($this->cards)()[0]['outcome'])->toBeNull();
-});
+})->with(['notifications', 'call_forwarding']);
 
 it('„teď ne“ větou zapíše totéž odmítnutí jako ťuknutí a kartu vyřídí', function () {
     ($this->offer)();
@@ -152,7 +163,7 @@ it('„teď ne“ větou zapíše totéž odmítnutí jako ťuknutí a kartu vy�
         ->and(($this->state)())->toBe('declined');
 });
 
-it('„povol“ větou nic neudělí: Povolit karta nenabízí, karta čeká a přístup zůstane nabídnutý', function () {
+it('„povol“ větou nic neudělí: smí jen ťuknutí v telefonu, karta čeká a přístup zůstane nabídnutý', function () {
     ($this->offer)();
     $card = ($this->cards)()[0]['id'];
 

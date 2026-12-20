@@ -111,9 +111,10 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return false;
     }
 
-    public function answeredBySentence(array $payload): bool
+    /** @throws Rejection */
+    public function sentenceAnswers(Proposal $proposal): AnswerOptions
     {
-        return true;
+        return $this->answerOptions($proposal);
     }
 
     public function signable(): bool

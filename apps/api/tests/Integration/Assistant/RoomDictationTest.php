@@ -4,9 +4,13 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -27,13 +31,18 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
  * Diktát z místnosti zákazníka přes API (#1212, navazuje na #1183): aplikace pošle zprávu rozhovoru s `room_id`
  * a Bára připraví kartu zákazníkovi té místnosti, i když nemá jméno. Kontrola proti diktátu (#181) i schválení
- * karty platí stejně jako u zprávy bez místnosti. Šev je HTTP API a tah s falešným modelem.
+ * karty platí stejně jako u zprávy bez místnosti. Šev je HTTP API a tah s falešným modelem. Místnost diktátu hlídá i zpráva,
+ * kterou Bára píše sama (`write_customer`, návrh #2064 díl 2): jiná místnost ve volání nepošle nic a karta nevznikne. Jiného
+ * zákazníka než místnosti diktátu jmenuje řemeslník jménem: rozpor `room_id` × jméno řekne, komu místnost patří, a výsledek
+ * odeslání nese skutečného příjemce (živá zkouška #2142: S3).
  */
 
 uses(CleanDatabase::class);
@@ -212,4 +221,48 @@ it('model cituje jen starší zprávu bez místnosti, ale diktát tahu nese mís
     expect(RecordTools::results($model)[0]['text'])->toBe(DictationRoom::MISMATCH)
         ->and(roomDictationCards($this))->toBe([])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('write_customer: diktát z jedné místnosti, volání s jinou: nic neodejde a karta nevznikne', function () {
+    $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
+    roomDictationDrain();
+    roomDictationPut($this, $this->room, text: 'Napiš mu, ať pošle fotky lišt.')->assertOk();
+    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník píše: test hlídá, že nic neodejde');
+    $model = FakeModel::swap([fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
+        'text' => 'Dobrý den, pošlete nám prosím fotky lišt.', 'topic' => 'messages', 'room_id' => (string) $other->roomId,
+        TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($this->scene)],
+    ], id: 'call_write'), Reply::withText('Nejde to.')]);
+    TradesmanTurns::run($this->scene);
+
+    expect(RecordTools::results($model)[0]['text'])->toBe(TradesmanWriting::ELSEWHERE)
+        ->and(roomDictationCards($this))->toBe([])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('write_customer: diktát z místnosti, pokyn pro jiného zákazníka: rozpor řekne, komu místnost patří, a zpráva podle jména odejde jemu s příjemcem ve výsledku', function () {
+    $zeman = People::create($this->scene->company, 'Petr Zeman', '+420731000666');
+    $zemanRoom = (string) Rooms::sms($this->scene->company, '+420731000666', 'Dobrý den, posílám fotky koupelny.')->roomId;
+    Outbound::send($this->scene->company, $zemanRoom, new ReminderTemplate, InitiatedBy::Assistant);
+    Outbound::dispatch('2026-11-18 16:05');
+    roomDictationDrain();
+    roomDictationPut($this, $this->room, text: 'Ozvi se panu Zemanovi, ať pošle ještě fotky chodby.')->assertOk();
+    BlindFake::knows($zeman, 'člověk z přípravy testu; test hlídá, že zpráva podle jména jde jemu, ne zákazníkovi místnosti');
+    $write = fn (array $recipient, string $id) => fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
+        ...$recipient, 'text' => 'Pošlete prosím ještě fotky chodby.', 'topic' => 'messages',
+        TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($this->scene)],
+    ], id: $id);
+    $model = FakeModel::swap([
+        $write(['name' => 'Petr Zeman', 'room_id' => $this->room], 'call_both'),
+        $write(['name' => 'Petr Zeman'], 'call_name'), ReplyTurns::checkPasses(),
+        Reply::withText('Panu Zemanovi jsem napsala.'),
+    ]);
+    TradesmanTurns::run($this->scene);
+    $roomCustomer = CompanyContext::run($this->scene->company->id, fn () => Person::query()->findOrFail($this->customer)->shownName());
+
+    expect(ReplyTurns::results($model))->toBe([
+        [sprintf(TradesmanWriting::CONFLICT, $roomCustomer), true],
+        [TradesmanWriting::SENT.CustomerCard::recipientNamed('Petr Zeman'), false],
+    ])
+        ->and(Outbound::outgoing($this->scene->company, $this->room))->toBe([])
+        ->and(array_filter(Outbound::outgoing($this->scene->company, $zemanRoom), fn (RoomMessage $message) => $message->template === null))->toHaveCount(1);
 });

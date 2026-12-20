@@ -12,6 +12,8 @@ export type ReadState = {
   readonly loading: boolean;
   readonly failure: string | null;
   readonly retry: () => void;
+  /** Nabídnout „Zkusit znovu“? Ne, když opakování neúspěch nespraví (záznam neexistuje, bez přístupu); chybí-li, ano. */
+  readonly retryable?: boolean | undefined;
   /** Co o načítání řekne čtečka. */
   readonly loadingLabel: string;
 };
@@ -21,12 +23,12 @@ export type ReadState = {
  * větou a „Zkusit znovu“, a dokud žádná data nejsou, že se načítá. Nad načtenými daty bez chyby
  * nekreslí nic.
  */
-export function ReadStatus({ loaded, loading, failure, retry, loadingLabel }: ReadState) {
+export function ReadStatus({ loaded, loading, failure, retry, retryable = true, loadingLabel }: ReadState) {
   if (failure !== null) {
     return (
       <View style={styles.failure}>
         <InfoStrip kind="warning" message={failure} />
-        <Button label={drawerTexts.retry} variant="secondary" size="S" busy={loading} onPress={retry} />
+        {retryable ? <Button label={drawerTexts.retry} variant="secondary" size="S" busy={loading} onPress={retry} /> : null}
       </View>
     );
   }

@@ -118,6 +118,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Zápisník (seznamy věcí řemeslníka, třeba nákup) zapisuje a odškrtává z věty řemeslníka `notebook` (#299), jen v režimu řemeslník; zákazník ho nemá.
  * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  * Kolik u zakázky zbývá na práci spočítá `job_work_balance` (#1467), jen v režimu řemeslník; finance zakázky zákazník nevidí.
+ * Odpověď na dotaz o účtu (minuty, strop doplatku, útrata za model, proč Bára šetří) čte `get_account_overview` (#1631), jen v režimu řemeslník; zákazník o účtu nic neví.
  * Součet, rozdíl a násobek částek spočítá `calculate` (#1890), jen v režimu řemeslník; zákazník nástroj nemá.
  * Počítání s daty `calculate_date` (#1896: den k datu, posun, rozdíl, pracovní dny) mají řemeslník i zákazník; kalendář firmy nečte, tak ho nemá ani Hlídač ani telefon.
  * Termín z věty řemeslníka zruší `cancel_appointment` (#1602) se zprávou kartou a omyl bez zprávy `cancel_mistaken_appointment`; jen v režimu řemeslník.
@@ -156,6 +157,7 @@ const MODE_TOOLS = [
         'edit_price_list_item',
         'end_rule',
         'forget_memory',
+        'get_account_overview',
         'get_day_schedule',
         'get_free_time',
         'get_month_schedule',
@@ -345,7 +347,7 @@ it('čtení šuplíku je třída čtení a není v žádném režimu zákazníka
 
     expect(ToolClasses::of($module))->toBe('read')
         ->and(array_filter(ToolClasses::CUSTOMER_MODES, fn (AssistantMode $mode) => in_array($mode, $module->modes(), true)))->toBe([]);
-})->with(['search_records', 'list_records', 'get_record', 'get_total']);
+})->with(['search_records', 'list_records', 'get_record', 'get_total', 'get_account_overview']);
 
 it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function (string $tool) {
     // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804) a `save_job_address` (#866).

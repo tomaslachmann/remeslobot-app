@@ -7,7 +7,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
@@ -27,11 +28,12 @@ use LogicException;
  * je z databáze jako u karty se zněním ({@see CustomerRecipient}: `room_id`, `person_id`, číslo nebo celé jméno); kdo
  * ještě nenapsal, dostane místnost na zapsaný kontakt ({@see ReachableRoom::open()}).
  *
- * Původ podle pokynu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“; jak to model řekne, rozhodl
- * orchestrátor 16. 12. 2026): s `on_instruction` (řemeslník to v rozhovoru výslovně řekl) jde zpráva s původem
- * `tradesman`, odejde hned, bez tichých hodin a mimo strop zahajovaných zpráv; bez něj jde jako zpráva z vlastní iniciativy
- * s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“
- * platí vždy. Pojistky čte {@see TradesmanStops}.
+ * Původ podle pokynu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“): pokyn je odkaz, ne tvrzení
+ * modelu (návrh #2064 díl 2). Odkazuje-li `tradesman_message_ids` na jeho zprávu z tohoto tahu ({@see TradesmanSaid::instructs()}),
+ * jde zpráva s původem `tradesman`, odejde hned, bez tichých hodin a mimo strop zahajovaných zpráv; bez odkazu jde jako
+ * zpráva z vlastní iniciativy s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zapomenutý odkaz zprávu
+ * jen zbrzdí (mimo okno karta), nikdy naopak. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ platí vždy. Pojistky
+ * čte {@see TradesmanStops}. Diktuje-li z místnosti zákazníka, smí `room_id` mířit jen do ní ({@see DictationRoom}, #1212).
  *
  * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), opře polem `tradesman_message_ids` o jeho zprávy z tohoto
  * tahu a kontrola tvrzení je dostane jako podklad `tradesman_said` ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
@@ -45,21 +47,19 @@ use LogicException;
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
-    /** Pole, kterým model řekne, že zprávu píše na výslovný pokyn řemeslníka v tomhle rozhovoru. */
-    public const string ON_INSTRUCTION = 'on_instruction';
-
     /**
-     * Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c). Jméno je jiné než tvrzení `tradesman_said`
+     * Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c), včetně té s pokynem (původ, návrh #2064 díl 2). Jméno je jiné než tvrzení `tradesman_said`
      * u `draft_customer_message` (`{kind, conversation_entry_id}`), ať model dva tvary nesplete (review #2061).
      */
     public const string MESSAGE_IDS = 'tradesman_message_ids';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Co mu předáváš z jeho slov (cenu, termín, co slíbil), opři v tradesman_message_ids o jeho zprávy z tohoto tahu. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Když ti vzkaz diktuje jeho jménem nebo chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Píšeš za sebe jako jeho asistentka: co ti řekl o sobě („přijdu“), předej o něm („přijde“). Jen když chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
-    public const string ON_INSTRUCTION_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když ti v tomhle rozhovoru výslovně řekl, ať zákazníkovi napíšeš nebo se ho zeptáš: zpráva odejde hned i večer. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
+    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu): té, ve které ti řekl, ať zákazníkovi napíšeš nebo se ho zeptáš (pak zpráva odejde hned i večer), a těch, ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
 
-    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu), ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Doptání bez jeho údaje to nepotřebuje, pak vynech.';
+    /** Volání míří jinam než do místnosti, ze které řemeslník píše ({@see DictationRoom}). TODO(#746): text pro model bez evalu. */
+    public const string ELSEWHERE = 'Nic neodešlo: room_id neodpovídá místnosti, ze které ti řemeslník píše. Pošli room_id z jeho zprávy; jinému člověku napiš přes person_id nebo jeho jméno.';
 
     public const string SENT = 'Zpráva je zařazená a zákazníkovi odejde hned. Pokračuj a v odpovědi řemeslníkovi krátce řekni, co jsi zákazníkovi napsala nebo na co ses ho zeptala.';
 
@@ -76,7 +76,8 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string AFTER_CANDIDATES = 'Nic neodešlo. Sedí-li jeho věta na jediného kandidáta, pošli to znovu s jeho person_id. Když je jich víc nebo věta nesedí, zeptej se řemeslníka, koho myslí.';
 
-    public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
+    /** `%s` je zákazník místnosti z `room_id` ({@see CustomerRecipient::of()}). */
+    public const string CONFLICT = 'Nic neodešlo: room_id a person_id nebo jméno neukazují na téhož člověka (zákazník místnosti z room_id: %s). Když řemeslník myslí jiného člověka, pošli to znovu jen s jeho jménem nebo person_id a room_id vynech; když myslí zákazníka té místnosti, pošli jen room_id.';
 
     public const string ROOM_NOBODY = 'Nic neodešlo: room_id neurčuje žádného zákazníka firmy. Urči ho jinak (person_id, číslo nebo celé jméno), nebo se zeptej řemeslníka, koho myslí.';
 
@@ -115,8 +116,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     public function fields(): array
     {
         return [
-            ...DraftCustomerMessageTool::recipientFields(),
-            self::ON_INSTRUCTION => ['type' => 'boolean', 'description' => self::ON_INSTRUCTION_DESCRIPTION],
+            ...CustomerRecipient::fields(),
             // Strop jako u tvrzení diktátu (`draft_customer_message`): každá zpráva zvětší data kontroly.
             self::MESSAGE_IDS => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string'], 'description' => self::MESSAGE_IDS_DESCRIPTION],
         ];
@@ -141,6 +141,9 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
+        if (app(DictationRoom::class)->mismatch($call, $run, $this->messageIds($call))) {
+            return ToolOutcome::error(self::ELSEWHERE);
+        }
         $found = CustomerRecipient::of($call, self::CANDIDATES, self::CONFLICT);
         if ($found instanceof ToolOutcome) {
             return $found;
@@ -199,7 +202,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     {
         $room = $target['room_id'];
 
-        return ($this->origin($call) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
+        return ($this->origin($call, $run) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
             || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic) !== null;
     }
 
@@ -209,14 +212,25 @@ final readonly class TradesmanWriting implements CustomerWriting
      */
     public function facts(ToolCall $call, ToolRun $run, array $target): array|string
     {
-        $ids = $call->input[self::MESSAGE_IDS] ?? [];
-
-        return app(TradesmanSaid::class)->of($run, is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [], $target['person_id']);
+        return app(TradesmanSaid::class)->of($run, $this->messageIds($call), $target['person_id']);
     }
 
-    public function origin(ToolCall $call): InitiatedBy
+    /** Na jeho pokyn (odkaz na jeho zprávu z tohoto tahu) `tradesman`, jinak vlastní iniciativa; z kontejneru jako výš. */
+    public function origin(ToolCall $call, ToolRun $run): InitiatedBy
     {
-        return ($call->input[self::ON_INSTRUCTION] ?? false) === true ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
+        return app(TradesmanSaid::class)->instructs($run, $this->messageIds($call)) ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
+    }
+
+    /**
+     * ID jeho zpráv, na které volání odkázalo.
+     *
+     * @return list<string>
+     */
+    private function messageIds(ToolCall $call): array
+    {
+        $ids = $call->input[self::MESSAGE_IDS] ?? [];
+
+        return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
     }
 
     public function notSent(): string
@@ -224,9 +238,10 @@ final readonly class TradesmanWriting implements CustomerWriting
         return self::NOT_SENT;
     }
 
-    public function queued(): string
+    /** Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3). */
+    public function queued(ToolRun $run, ?string $personId): string
     {
-        return self::SENT;
+        return self::SENT.app(CustomerCard::class)->recipientFact($run->turn->companyId, $personId);
     }
 
     public function endsTurn(): bool

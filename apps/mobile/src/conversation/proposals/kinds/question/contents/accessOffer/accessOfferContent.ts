@@ -1,17 +1,39 @@
+import { Linking } from 'react-native';
+import { accessKindOf } from '@/access/accessKinds';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
 import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
 
 const texts = proposalTexts.accessOffer;
 
-/**
- * „Povolit“ zatím bez popisku, takže se neukáže: přístup udělí jen telefon po oprávnění systému a odešle ho na server
- * (`POST …/access-grants/{kind}/grant`), až to aplikace umí. TODO(#1635): „Povolit“ s žádostí o oprávnění systému.
- */
-const labelOf = labelsFrom({ not_now: texts.notNow });
+const ALLOW = 'allow';
+
+/** Otevře nastavení tohohle telefonu pro aplikaci; když to systém odmítne, ťuknutí nic neudělá. */
+const openPhoneSettings = () => void Linking.openSettings().catch(() => undefined);
 
 /**
- * Nabídka přístupu (#1634): věta Báry, co z přístupu bude, a pod ní, co s ním uvidí a co ne (obojí ze serveru).
- * „Teď ne“ zapíše server jako odmítnutí na dva týdny.
+ * Nabídka přístupu (#1634, #1635): věta Báry, co z přístupu bude, a pod ní, co s ním uvidí a co ne (obojí ze serveru).
+ * „Teď ne“ zapíše server jako odmítnutí na dva týdny. „Povolit“ nejdřív požádá o oprávnění systém telefonu (modul druhu
+ * v `accessKinds`) a na server ho pošle až po souhlasu; zamítnutí systémem přístup neudělí a karta řekne, že ho jde povolit
+ * v nastavení telefonu. Druh, který tohle sestavení aplikace povolit neumí (oznámení, přesměrování, chybějící nativní
+ * modul), „Povolit“ nenabídne, i kdyby ho server poslal.
  */
-export const accessOfferContent: QuestionContent<'access_offer'> = (payload) => ({ sentence: payload.text, note: payload.sees, labelOf });
+export const accessOfferContent: QuestionContent<'access_offer'> = (payload) => {
+  const kind = accessKindOf(payload.access);
+  const canAllow = kind?.available() === true;
+
+  return {
+    sentence: payload.text,
+    note: payload.sees,
+    primary: ALLOW,
+    labelOf: labelsFrom({ ...(canAllow ? { [ALLOW]: texts.allow } : {}), not_now: texts.notNow }),
+    ...(kind && canAllow
+      ? {
+          beforeAnswer: async (answer) => {
+            if (answer.option === ALLOW && (await kind.request()) === 'denied') throw new Error(texts.denied);
+          },
+        }
+      : {}),
+    failureAction: { message: texts.denied, label: texts.openSettings, open: openPhoneSettings },
+  };
+};

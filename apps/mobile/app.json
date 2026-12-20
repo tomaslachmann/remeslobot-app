@@ -29,7 +29,18 @@
       "expo-router",
       "expo-secure-store",
       "expo-apple-authentication",
-      ["expo-local-authentication", { "faceIDPermission": "Face ID odemyká $(PRODUCT_NAME) při otevření." }]
+      ["expo-local-authentication", { "faceIDPermission": "Face ID odemyká $(PRODUCT_NAME) při otevření." }],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Bára se podívá do kalendáře, kdy máš obsazeno, ať ti nedomlouvá termíny přes jiné schůzky. Názvy, místa ani popisy událostí neuvidí.",
+          "remindersPermission": false
+        }
+      ],
+      [
+        "expo-contacts",
+        { "contactsPermission": "Bára pozná, když píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
+      ]
     ]
   }
 }

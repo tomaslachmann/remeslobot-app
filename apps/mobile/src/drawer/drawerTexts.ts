@@ -113,6 +113,7 @@ export const drawerTexts = {
     backFrom: {
       search: { label: 'Zpět na hledání', title: 'Hledání' },
       money: { label: 'Zpět na peníze', title: 'Peníze' },
+      job: { label: 'Zpět na zakázku', title: 'Zakázka' },
     },
   },
   search: {
@@ -164,6 +165,8 @@ export const drawerTexts = {
       since: (date: string) => `od ${date}`,
       steps: 'Kroky',
       visit: 'Návštěva',
+      quoteSent: 'Nabídka odeslána',
+      invoiceIssued: (title: string) => `${title} vystavena`,
       olderVisits: older,
       openRoom: 'Do místnosti',
       // Sedmý pád krátkého jména, jak ho dodal model; aplikace ho ze jména neodvozuje (ADR 0041).

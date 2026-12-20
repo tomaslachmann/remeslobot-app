@@ -33,14 +33,17 @@ use App\Support\Tenancy\CompanyContext;
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
  * volání modelu ani druhá kontrola není: řemeslník schvaluje přesně to znění. Zpráva je Bářina (obsah {@see OwnTextReply})
  * s původem `tradesman`: po souhlasu odejde hned, v noci karta nabídne „Ráno v …“. Model dostane výsledek, ne mechaniku:
- * zpráva čeká na souhlas a nic neodešlo. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
+ * nic neodešlo, a od jádra tahu, že zpráva čeká na ano řemeslníka. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
  *
  * Bere se z kontejneru až při volání (`TurnTools` žije celý běh workeru).
  */
 final readonly class CustomerCard
 {
-    /** TODO(#746): nový text pro model bez evalu. */
-    public const string PENDING = 'Zpráva čeká na jeho souhlas, zákazníkovi zatím nic neodešlo. Řekni mu jednou větou, co jsi zákazníkovi připravila a že odejde, až ji potvrdí.';
+    /**
+     * Fakt bez slovníku mechaniky (rozhodnutí zakladatele 9. 12. 2026). Na co zpráva čeká a id pro nástroje připojí jádro tahu
+     * jako u každé čekající karty (`WaitingStepNote`, {@see raised()}), tady se to neopakuje (review #2153 S3). TODO(#746): bez evalu.
+     */
+    public const string PENDING = 'Zákazníkovi zatím nic neodešlo.';
 
     /**
      * Komu zpráva opravdu jde, jako fakt za výsledkem odeslání i karty (živá zkouška #2142: S3, zpráva šla zákazníkovi
@@ -73,10 +76,13 @@ final readonly class CustomerCard
         return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via])));
     }
 
-    /** Výsledek založení karty `$raised` firmy `$companyId`, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */
+    /**
+     * Výsledek založení karty `$raised` firmy `$companyId`, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu
+     * (#933), stejně jako na co karta čeká a její id (čekající karta, {@see ToolOutcome::waitingCard()}).
+     */
     public function raised(string $companyId, Result $raised, string $ready, string $failed): ToolOutcome
     {
-        $outcome = ToolOutcome::ofProposal($raised, $ready, $failed);
+        $outcome = ToolOutcome::ofProposal($raised, $ready, $failed)->waitingCard();
 
         return $outcome->proposalId === null ? $outcome : $outcome->touching(...$this->recipient($companyId, $outcome->proposalId));
     }

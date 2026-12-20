@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -42,7 +43,7 @@ final readonly class ProposeAccountNameFormsTool implements TurnTool
         .'Nepoužívej to na „říkej mi Pepo“, to je oslovení v rozhovoru (propose_tradesman_salutation). '
         .'Platí jen pro jeho vlastní jméno, ne pro zákazníky, jejich jména zapisuj přes name_person, a o jiném členovi firmy se tady nic nemění. '
         .'Krátké jméno je to, co řemeslník řekl, i když je to křestní jméno; pravidlo o příjmení u pole short_name pro tento nástroj neplatí. Iniciálu a pády vyplň sám z toho, co řekl, a nedomýšlej si, co neřekl; když z jeho slov není jasné, jak se o něm má psát, zeptej se. '
-        .'Změní se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+        .'Změní se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     public function __construct(private CommandCards $cards, private CorrectAccountNameFormsCommand $command) {}
 

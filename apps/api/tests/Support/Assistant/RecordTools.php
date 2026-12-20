@@ -94,7 +94,8 @@ final class RecordTools
     }
 
     /**
-     * Výsledky nástrojů tahu, jak je model dostal, v pořadí volání a bez poznámky o zbývajících voláních.
+     * Výsledky nástrojů tahu, jak je model dostal, v pořadí volání, bez poznámky o zbývajících voláních a bez věty o čekajícím
+     * kroku s id karty ({@see ReplyTurns::withoutCardId()}).
      * Volání kontrol (diktát, odpověď řemeslníkovi) se nepočítají: jejich prompt výsledek nástroje nenese.
      *
      * @return list<array{text: string, error: bool}>
@@ -105,7 +106,7 @@ final class RecordTools
             $result = array_last($prompt->messages)->content[0];
             $cut = strpos($result->content, "\n\nV tomto tahu");
 
-            return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
+            return ['text' => ReplyTurns::withoutCardId($cut === false ? $result->content : substr($result->content, 0, $cut)), 'error' => $result->isError];
         }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => ! in_array($prompt->purpose, [DictatedMessageCheck::NAME, ConversationAnswerCheck::NAME], true))), 1));
     }
 

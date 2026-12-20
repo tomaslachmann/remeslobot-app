@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -38,7 +39,7 @@ final readonly class ProposeTradesmanSalutationTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne, jak řemeslníka oslovuješ v rozhovoru s ním, když to řekl („říkej mi Pepo“, „oslovuj mě Petře“). '
         .'salutation je oslovení tak, jak ho řekl, v 1. pádě (Pepa, Petr), neskloňuj ho. Měníš tím jen to, jak oslovuješ jeho; co o něm píšeš zákazníkům, se nemění. '
-        .'Když chce, abys ho zase oslovovala jménem z účtu, pošli salutation prázdné. Když z jeho slov není jasné, jak chce oslovovat, zeptej se. Změní se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+        .'Když chce, abys ho zase oslovovala jménem z účtu, pošli salutation prázdné. Když z jeho slov není jasné, jak chce oslovovat, zeptej se. Změní se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     public function __construct(private CommandCards $cards, private SetTradesmanSalutationCommand $command) {}
 

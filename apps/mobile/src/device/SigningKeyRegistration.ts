@@ -7,7 +7,7 @@ import { registerDevice } from './registerDevice';
 
 /**
  * Stav klíče na serveru. `signing_key_exists` = server má k zařízení jiný klíč (např. telefon obnovený
- * ze zálohy); opakování nepomůže, pomůže odhlásit a přihlásit se (TODO(#1632) obnova v Zařízeních).
+ * ze zálohy); opakování nepomůže, pomůže odhlásit a přihlásit se (TODO(#50) obnova v Zařízeních).
  */
 export type SigningKeyState = 'registered' | 'unregistered' | 'signing_key_exists';
 

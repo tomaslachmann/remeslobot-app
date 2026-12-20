@@ -4,6 +4,11 @@ import { Button } from '@/ui/controls/button/Button';
 import { accountTexts } from './accountTexts';
 import { CompanyView } from './company/CompanySection';
 import { registered } from './company/companyFixtures';
+import { DevicesView } from './devices/DevicesSection';
+import { lostPhone, now, secondPhone, signedOutPhone, thisPhone } from './devices/deviceFixtures';
+import type { OwnDevice } from './devices/useDevices';
+import { UnlockView } from './unlock/UnlockSection';
+import type { BiometricSetting } from '@/biometrics/BiometricLock';
 import { AccountView } from './AccountScreen';
 import { NoCompanyScreen } from './noCompany/NoCompanyScreen';
 import type { AccountOverview, AccountRead } from './overview/useAccountOverview';
@@ -27,13 +32,25 @@ const pilot: AccountOverview = {
 
 const loaded = (overview: AccountOverview): AccountRead => ({ overview, loading: false, failure: null, retry: noop });
 
-function Account({ read }: { read: AccountRead }) {
+const devicesRead = (devices: OwnDevice[]) => ({ devices, loading: false, failure: null, retry: noop });
+
+type AccountProps = {
+  read: AccountRead;
+  devices?: OwnDevice[];
+  /** Neúspěch odhlášení cizího zařízení. */
+  signOutError?: string | null;
+  unlock?: BiometricSetting;
+};
+
+function Account({ read, devices = [thisPhone, lostPhone], signOutError = null, unlock = 'on' }: AccountProps) {
   return (
     <AccountView
       read={read}
       lead="František Hájek · Hájek podlahy"
       onBack={noop}
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
+      devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
+      unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
       signOut={<Button label={accountTexts.signOut} variant="link" onPress={noop} />}
     />
@@ -70,6 +87,18 @@ export const Payments: Story = {
   },
 };
 
+
+/** Zařízení: tento telefon, starý telefon s „Odhlásit“, druhý iPhone a už odhlášené zařízení. */
+export const Devices: Story = { name: 'Víc zařízení', args: { devices: [thisPhone, secondPhone, lostPhone, signedOutPhone] } };
+
+/** Jediné zařízení: bez tlačítka. */
+export const OnlyDevice: Story = { name: 'Jediné zařízení', args: { devices: [thisPhone] } };
+
+/** Podpis se nedokončil: nic se neodhlásilo, řádek zůstává. */
+export const SignOutFailed: Story = { name: 'Odhlášení bez podpisu', args: { signOutError: 'Podpis se nedokončil, nic se neodhlásilo.' } };
+
+/** Odemykání vypnuté: přepínač a nic dalšího. */
+export const UnlockOff: Story = { name: 'Odemykání vypnuté', args: { unlock: 'off' } };
 
 export const Loading: Story = { name: 'Načítá se', args: { read: { overview: null, loading: true, failure: null, retry: noop } } };
 

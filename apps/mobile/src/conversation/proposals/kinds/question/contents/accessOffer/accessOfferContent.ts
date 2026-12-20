@@ -1,6 +1,6 @@
 import { Linking } from 'react-native';
 import type { AccessKind, AccessOutcome } from '@/access/AccessKind';
-import { accessKindOf } from '@/access/accessKinds';
+import { accessKindOf } from '@/account/accessGrants/kinds/accessKinds';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
 import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
@@ -33,7 +33,7 @@ const requestOrDenied = async (kind: AccessKind): Promise<AccessOutcome> => {
  * modul), „Povolit“ nenabídne, i kdyby ho server poslal.
  */
 export const accessOfferContent: QuestionContent<'access_offer'> = (payload) => {
-  const kind = accessKindOf(payload.access);
+  const kind = accessKindOf(payload.access)?.permission;
   const canAllow = kind?.available() === true;
 
   return {

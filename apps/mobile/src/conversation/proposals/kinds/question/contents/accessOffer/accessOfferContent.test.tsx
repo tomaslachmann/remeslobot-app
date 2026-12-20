@@ -13,7 +13,7 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 
 /** Druhy přístupu, které telefon z karty povolí: zkouška si je podstrčí; `outcome` je odpověď systému. */
 const phone = vi.hoisted(() => ({ installed: true, outcome: 'granted' as 'granted' | 'denied' | 'crash', asked: 0 }));
-vi.mock('@/access/accessKinds', () => {
+vi.mock('@/account/accessGrants/kinds/accessKinds', () => {
   const calendar: AccessKind = {
     available: () => phone.installed,
     request: async (): Promise<AccessOutcome> => {
@@ -24,7 +24,7 @@ vi.mock('@/access/accessKinds', () => {
     },
   };
 
-  return { accessKindOf: (name: string) => (name === 'calendar' ? calendar : undefined) };
+  return { accessKindOf: (name: string) => (name === 'calendar' ? { permission: calendar } : undefined) };
 });
 
 beforeEach(() => {

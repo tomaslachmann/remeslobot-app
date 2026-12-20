@@ -2,7 +2,7 @@
 export type AccessOutcome = 'granted' | 'denied';
 
 /**
- * Druh přístupu, který telefon umí povolit z karty nabídky (#1635): modul ve složce podle druhu v `accessKinds`,
+ * Druh přístupu, který telefon umí povolit z karty nabídky (#1635): modul ve složce podle druhu, ve vlastnosti `permission` modulu druhu v registru `accessKinds` (Účet),
  * s vlastní žádostí o oprávnění systému. Druh bez modulu (oznámení, přesměrování hovorů) karta „Povolit“ nenabídne.
  */
 export type AccessKind = {

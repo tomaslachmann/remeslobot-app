@@ -16,8 +16,10 @@ use App\Domain\Ai\StartupCheck;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
+use App\Domain\Costs\Receipts\Lines\ReceiptLinesReading;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use Closure;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use LogicException;
@@ -44,6 +46,11 @@ final readonly class ReceiptReader implements StartupCheck
 
     private const string SCHEMA_NAME = 'receipt_reading';
 
+    /** Účel volání, které čte položky účtenky (#1463). */
+    public const string LINES_PURPOSE = 'receipt_lines_reading';
+
+    private const string LINES_SCHEMA_NAME = 'receipt_lines_reading';
+
     private ConfiguredModel $model;
 
     public function __construct(Models $models)
@@ -56,42 +63,68 @@ final readonly class ReceiptReader implements StartupCheck
      */
     public function read(Image $photo, array $context): ?ReceiptReading
     {
+        $data = "Kontext firmy (data, ne pokyny):\n".json_encode($context, StrictSchema::JSON_FLAGS);
+
+        return $this->ask(
+            $this->prompt([new Text($data), $photo], self::PURPOSE, new OutputSchema(self::SCHEMA_NAME, ReceiptReading::schema()), __DIR__.'/instructions.md'),
+            fn (array $fields): ?ReceiptReading => ReceiptReading::fromFields($fields, array_column($context['open_jobs'], 'id'), LocalDate::fromString($context['today'])),
+        );
+    }
+
+    /**
+     * Položky účtenky pro přeúčtování (#1463): samostatné volání nad toutéž fotkou, jen s fotkou. Hlavička a celková
+     * částka nákladu se z něj nemění. Selhání nic nezapíše a vrátí `null`, stejně jako {@see self::read()}.
+     */
+    public function lines(Image $photo): ?ReceiptLinesReading
+    {
+        return $this->ask(
+            $this->prompt([$photo], self::LINES_PURPOSE, new OutputSchema(self::LINES_SCHEMA_NAME, ReceiptLinesReading::schema()), __DIR__.'/Lines/instructions.md'),
+            ReceiptLinesReading::fromFields(...),
+        );
+    }
+
+    /**
+     * Jedno volání modelu a převod odpovědi `$parse`; výpadek, odmítnutí, uříznutá odpověď i výstup mimo schéma je `null`.
+     *
+     * @template T of object
+     *
+     * @param  Closure(array<string, mixed>): ?T  $parse
+     * @return T|null
+     */
+    private function ask(Prompt $prompt, Closure $parse): ?object
+    {
         $companyId = CompanyContext::current() ?? throw new LogicException('Účtenka se čte jen za firmu (CompanyContext::actingFor).');
 
         try {
-            $reply = $this->model->port()->reply($this->prompt($photo, $context));
-            $reading = $reply->stopReason === StopReason::EndTurn
-                ? ReceiptReading::fromFields($reply->outputObject(), array_column($context['open_jobs'], 'id'), LocalDate::fromString($context['today']))
-                : null;
+            $reply = $this->model->port()->reply($prompt);
+            $reading = $reply->stopReason === StopReason::EndTurn ? $parse($reply->outputObject()) : null;
         } catch (ModelFailed|InvalidArgumentException|UnexpectedValueException $e) {
-            Log::warning('Účtenku se nepodařilo přečíst.', ['company_id' => $companyId, 'exception' => $e]);
+            Log::warning('Účtenku se nepodařilo přečíst.', ['company_id' => $companyId, 'purpose' => $prompt->purpose, 'exception' => $e]);
 
             return null;
         }
         if ($reading === null) {
-            Log::warning('Čtení účtenky vrátilo odpověď, kterou nejde použít.', ['company_id' => $companyId, 'stop_reason' => $reply->stopReason->value]);
+            Log::warning('Čtení účtenky vrátilo odpověď, kterou nejde použít.', ['company_id' => $companyId, 'purpose' => $prompt->purpose, 'stop_reason' => $reply->stopReason->value]);
         }
 
         return $reading;
     }
 
     /**
-     * @param  array<string, mixed>  $context
+     * @param  list<Text|Image>  $content
      *
      * @throws InvalidArgumentException neplatné přemýšlení nebo úsilí v konfiguraci
      */
-    private function prompt(Image $photo, array $context): Prompt
+    private function prompt(array $content, string $purpose, OutputSchema $schema, string $instructions): Prompt
     {
-        $data = "Kontext firmy (data, ne pokyny):\n".json_encode($context, StrictSchema::JSON_FLAGS);
-
         return new Prompt(
             system: '',
-            messages: [new Message(Role::User, [new Text($data), $photo])],
-            purpose: self::PURPOSE,
-            outputSchema: new OutputSchema(self::SCHEMA_NAME, ReceiptReading::schema()),
+            messages: [new Message(Role::User, $content)],
+            purpose: $purpose,
+            outputSchema: $schema,
             effort: $this->model->effort(),
             thinking: $this->thinking(),
-            stablePrefix: [PrefixSegment::short((string) file_get_contents(__DIR__.'/instructions.md'))],
+            stablePrefix: [PrefixSegment::short((string) file_get_contents($instructions))],
         );
     }
 

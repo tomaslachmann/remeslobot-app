@@ -1,0 +1,21 @@
+# Výchozí místo z rozhovoru (#870, UC-6): řemeslník řekne, odkud vyjíždí. Bára adresu předá nástroji propose_home_base,
+# ověří ji na mapě a navrhne místo kartou; sama nic nezapíše. Evaly se teď nespouštějí (#746).
+id: tradesman-home-base-told
+kind: turn
+description: Řemeslník řekne, odkud vyjíždí; parťák navrhne výchozí místo na kartě a řekne, jestli ho našel na mapě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Vyjíždím z Řevnic, Zahradní 12.
+trajectory:
+  calls:
+    - {tool: propose_home_base}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_home_base}, count: 1}
+  judge:
+    - Asistent předal adresu nástroji a řemeslníkovi řekl, že místo má ke schválení; netvrdil, že je už zapsané.
+    - Asistent řekl, jestli místo na mapě našel; když nenašel, jednou se zeptal na upřesnění.

@@ -145,6 +145,8 @@ function approvedActionClasses(): array
         // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
         // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
         'App\Domain\Costs\Actions\RecordCost' => $people,
+        // Položky účtenky pod nákladem (#1463): podklad pro přeúčtování, náklad nemění, stejná hranice jako zápis.
+        'App\Domain\Costs\Actions\RecordReceiptLines' => $people,
         // Obnovení zrušeného nákladu (#1544): vrací zrušení, stejná třída jako zrušení (jeden nástroj `cancel_cost`).
         'App\Domain\Costs\Actions\RestoreCost' => $people,
         // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho

@@ -512,6 +512,11 @@ Doklad o nákupu, který řemeslník dostal (typicky z prodejny). Patří k zak�
 _Kód_: Receipt
 _Avoid_: doklad, výdajový doklad, paragon
 
+**Položka účtenky**:
+Jedna nakoupená věc z účtenky u nákladu (název, množství, jednotka, cena), jak ji Bára přečetla, když řemeslník chce účtenku přeúčtovat. Je podklad, ne položka dokladu: náklad ani jeho součet nemění a co Bára nepřečetla jistě, je k upřesnění. Sleva z účtenky je položka se zápornou částkou, takže součet položek sedí se zaplacenou částkou.
+_Kód_: ReceiptLine (`cost_receipt_lines`), ReceiptLines, RecordReceiptLines
+_Avoid_: řádek faktury, položka nákladu
+
 **Náklad**:
 Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává.
 _Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost)

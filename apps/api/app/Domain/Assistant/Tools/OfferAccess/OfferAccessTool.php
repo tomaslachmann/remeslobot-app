@@ -19,16 +19,12 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\PendingProposals;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
-use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
 
 /**
  * Nabídka přístupu `offer_access(access, text)` (#1634, story #82 UC-3): Bára nabídne řemeslníkovi, se kterým mluví, přístup
@@ -43,8 +39,8 @@ final readonly class OfferAccessTool implements TurnTool
 {
     public const string NAME = 'offer_access';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string OFFERED = 'Nabídka je u řemeslníka. Přístup zatím nemáš, dokud ho v telefonu nepovolí; počítej s tím, že bez něj.';
+    /** TODO(#746): změna textu pro model bez evalu. TODO(#1635): až telefon povolit umí, „povolí ho jen v telefonu“. */
+    public const string OFFERED = 'Nabídka je u řemeslníka. Přístup nemáš: povolit ho zatím nejde ani v telefonu, ani větou, aplikace to ještě neumí. Počítej s tím, že bez něj.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string GRANTED = 'Tenhle přístup už máš, nenabízej ho.';
@@ -60,12 +56,13 @@ final readonly class OfferAccessTool implements TurnTool
 
     private const string FAILED = 'Nabídku nešlo položit';
 
-    /** TODO(#746): změna textu pro model bez evalu; TODO(#1638): případ v eval sadě. */
+    /** TODO(#746): změna textu pro model bez evalu; TODO(#1638): případ v eval sadě; TODO(#1635): „povolí ho jen v telefonu“. */
     private const string DESCRIPTION = 'Nabídne řemeslníkovi přístup k jeho telefonu nebo firmě (access), když ti v téhle chvíli opravdu pomůže, třeba kalendář, když domlouváš termín. '
         .'text je jedna věta, co z toho bude mít on. Co s přístupem uvidíš a co ne, přidá karta sama, nepiš to. '
-        .'Povolí ho jen on v telefonu; ty přístup nedostaneš, dokud ho nepovolí. Když výsledek řekne, že ho máš nebo ho odmítl, nenabízej ho.';
+        .'Na nabídku ti může odpovědět i tady: „teď ne“ zapíšeš na její kartu. Povolit ho zatím nejde ani v telefonu, ani větou, aplikace to ještě neumí: '
+        .'když řekne, že ho povoluje, na kartu nic nezapisuj, přístup nemáš a řekni mu to po pravdě. Když výsledek řekne, že ho máš nebo ho odmítl, nenabízej ho.';
 
-    public function __construct(private AccessKinds $kinds, private Actions $actions, private Proposals $proposals, private PendingProposals $pending) {}
+    public function __construct(private AccessKinds $kinds, private Actions $actions, private Proposals $proposals) {}
 
     public function name(): string
     {
@@ -113,8 +110,7 @@ final readonly class OfferAccessTool implements TurnTool
             return ToolOutcome::error(self::NO_MEMBER);
         }
         $offered = $this->actions->run($run->actor(), new OfferAccess($access, $userId), $run->idempotencyKey);
-        $conversation = new SubjectRef(ConversationSubject::NAME, $userId);
-        $refusal = $offered->ok() ? ($this->waiting($run, $conversation, $access) ? self::PENDING : null) : match ($offered->rejectionCode('')) {
+        $refusal = $offered->ok() ? null : match ($offered->rejectionCode('')) {
             OfferAccess::ALREADY_GRANTED => self::GRANTED,
             OfferAccess::SNOOZED => self::SNOOZED,
             default => "Nic se nenabídlo: {$offered->reason}",
@@ -123,8 +119,14 @@ final readonly class OfferAccessTool implements TurnTool
             return ToolOutcome::fromAction($offered, $refusal);
         }
 
+        // Táž nabídka u člena čeká nejvýš jednou i při souběhu porady a rozhovoru: klíč skupiny drží unikátní index (#226).
+        $conversation = new SubjectRef(ConversationSubject::NAME, $userId);
+        $groupKey = RaiseProposal::groupKey(QuestionType::NAME, $conversation, AccessOfferContent::NAME.':'.$access);
         $content = AccessOfferContent::content($access, $text);
-        $raised = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $conversation, $content, TurnKey::question($run->idempotencyKey)));
+        $raised = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $conversation, $content, TurnKey::question($run->idempotencyKey), $groupKey));
+        if ($raised->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {
+            return ToolOutcome::fromAction($raised, self::PENDING);
+        }
 
         return ToolOutcome::ofProposal($raised, self::OFFERED, self::FAILED);
     }
@@ -143,15 +145,5 @@ final readonly class OfferAccessTool implements TurnTool
         $owner = ConversationOwner::of($run->turn);
 
         return $given === null || $given === $owner ? $owner : null;
-    }
-
-    /** Čeká už u člena nabídka téhož přístupu z jiného volání? Jiný přístup se nabízí vedle; obnovený tah dostane svou kartu. */
-    private function waiting(ToolRun $run, SubjectRef $conversation, string $access): bool
-    {
-        // Rozhovor člena je soukromý: jeho karty jsou vidět jen v jeho kontextu.
-        return CompanyContext::run($run->turn->companyId, fn (): bool => array_filter(
-            UserContext::run($conversation->id, fn (): array => $this->pending->ofMerged($conversation, QuestionType::NAME)),
-            fn (Proposal $card): bool => ($card->payload['kind'] ?? null) === AccessOfferContent::NAME && ($card->payload['access'] ?? null) === $access && $card->idempotency_key !== TurnKey::question($run->idempotencyKey),
-        ) !== []);
     }
 }

@@ -21,7 +21,8 @@ return [
         ],
         'call_forwarding' => [
             'to' => 'k přesměrování hovorů',
-            'sees' => 'Hovory, které nezvedneš, převezme Bára. Tvoje ostatní hovory ani zprávy neuvidí.',
+            // TODO(#45): až Bára hovory přebírá, „Hovory, které nezvedneš, převezme Bára.“
+            'sees' => 'Bára zatím hovory přebírat neumí. Až to půjde, převezme jen ty, které nezvedneš; tvoje ostatní hovory ani zprávy neuvidí.',
         ],
     ],
 ];

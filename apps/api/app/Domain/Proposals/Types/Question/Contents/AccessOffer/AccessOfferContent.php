@@ -18,21 +18,20 @@ use Illuminate\Support\Facades\Lang;
  * (`lang/cs/access_grants.php`, {@see self::content()}), ať si to model nevymyslí (spec #1, příběh 18); jiné znění
  * obsah odmítne.
  *
- * „Teď ne“ zapíše odmítnutí s klidem 14 dní ({@see DeclineAccessCommand}). „Povolit“ kód neprovede: přístup udělí jen
- * telefon uživatele po oprávnění systému přes `POST …/access-grants/{kind}/grant` (#77, #1635), karta ani Bára ho udělit
- * nemůžou. Proto karta nemá odpověď větou ({@see AnsweredBySentence}): Bára by za
- * řemeslníka „povolila“ bez oprávnění telefonu.
+ * „Teď ne“ zapíše odmítnutí s klidem 14 dní ({@see DeclineAccessCommand}), ťuknutím i větou v rozhovoru
+ * ({@see AnsweredBySentence}, zakladatel 6. 12. 2026: karty jdou vyřídit větou; ADR 0049). Možnost „Povolit“ karta zatím
+ * nenabízí: přístup udělí jen telefon uživatele po oprávnění systému přes `POST …/access-grants/{kind}/grant` (#77),
+ * karta ani Bára ho udělit nemůžou, a odpověď, která by kartu zavřela bez udělení, by Báře lhala (review #2152 S2).
+ * TODO(#1635): „Povolit“ přidá telefon s tokem oprávnění.
  */
-final readonly class AccessOfferContent extends QuestionContentModule
+final readonly class AccessOfferContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'access_offer';
 
-    public const string ALLOW = 'allow';
-
     public const string NOT_NOW = 'not_now';
 
-    /** Slova odpovědi v rozhovoru: řemeslník nesmí vidět kód možnosti. */
-    private const array WORDS = [self::ALLOW => 'Povolit', self::NOT_NOW => 'Teď ne'];
+    /** Slova odpovědi v rozhovoru: řemeslník nesmí vidět kód možnosti. TODO(#1635): „Povolit“ (`allow`). */
+    private const array WORDS = [self::NOT_NOW => 'Teď ne'];
 
     public function __construct(private AccessKinds $kinds) {}
 
@@ -78,11 +77,8 @@ final readonly class AccessOfferContent extends QuestionContentModule
             : null;
     }
 
-    /**
-     * Věta Báry a co s přístupem uvidí, pro oznámení, kontrolu a navazující tah. Odpovědí zprávou v rozhovoru není
-     * (`spokenQuestion` nemá): karta čeká na ťuknutí, „Povolit“ musí projít oprávněním telefonu.
-     */
-    public function plainQuestion(array $payload): ?string
+    /** Věta Báry a co s přístupem uvidí: znění karty v rozhovoru, v oznámení i pro odpověď větou. */
+    public function spokenQuestion(array $payload): ?string
     {
         $text = $payload['text'] ?? null;
         $sees = $payload['sees'] ?? null;

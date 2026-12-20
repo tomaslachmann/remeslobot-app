@@ -84,6 +84,14 @@ final class AccessGrants
         TransactionLock::acquire('access_grants', CompanyContext::active());
     }
 
+    /** Kdy se stav druhu naposledy zapsal (UTC, ISO 8601); druh bez řádku `null`. Fakt pro úsudek Báry (#1634). */
+    public static function changedAt(string $kind, ?string $holder): ?string
+    {
+        $at = self::row($kind, $holder)->value('updated_at');
+
+        return is_string($at) ? CarbonImmutable::parse($at)->utc()->toIso8601ZuluString() : null;
+    }
+
     /** Platí ještě klid po „Teď ne“ nebo po odebrání? Odložení nesou jen stavy z {@see QUIET}. */
     public static function snoozed(string $kind, ?string $holder): bool
     {

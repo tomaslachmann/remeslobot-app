@@ -12,7 +12,7 @@ use Carbon\CarbonImmutable;
  * „kdy se zeptat“; zakladatel 3. 11. 2026 v #77). Je to fakt, ne pokyn: jestli přístup v té situaci nabídnout
  * (`offer_access`), rozhoduje Bára. Udělený přístup tu není a nabídnout se nesmí; odmítnutý nebo vypnutý přístup tu do konce
  * klidu ({@see AccessGrants::SNOOZE_DAYS} dní) také není, ať se na něj neptá dokola. Přístup telefonu je po členech
- * (`user_id` pro `offer_access`), přístup firmy jednou bez člena. Ve složce člověka, zakázky i firmy: potřeba přístupu
+ * (`user_id` pro `offer_access`), přístup firmy jednou bez člena. Nabídnutý přístup nese `since`, odkdy nabídka trvá. Ve složce člověka, zakázky i firmy: potřeba přístupu
  * vzniká u poptávky stejně jako na poradě.
  */
 final readonly class MissingAccessItems implements OpenItemSource
@@ -36,7 +36,9 @@ final readonly class MissingAccessItems implements OpenItemSource
                 if (isset($missing[$key]) || $grant['state'] === AccessGrants::GRANTED || self::quiet($grant['snoozed_until'], $now)) {
                     continue;
                 }
-                $missing[$key] = ['access' => $grant['kind'], 'state' => $grant['state'], ...($member ? ['user_id' => $userId] : [])];
+                // Nabídnutý přístup nese, odkdy čeká, ať Bára pozná, že se ptala nedávno (review #2152 L4).
+                $since = $grant['state'] === AccessGrants::OFFERED ? ['since' => AccessGrants::changedAt($grant['kind'], $member ? $userId : null)] : [];
+                $missing[$key] = ['access' => $grant['kind'], 'state' => $grant['state'], ...$since, ...($member ? ['user_id' => $userId] : [])];
             }
         }
 

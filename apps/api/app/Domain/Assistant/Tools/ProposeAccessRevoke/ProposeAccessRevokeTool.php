@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeAccessRevoke;
 
+use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
 use App\Domain\Actions\Rejection;
@@ -10,6 +11,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
@@ -25,7 +27,8 @@ use App\Domain\Proposals\Types\CommandCall;
  * Návrh vypnutí přístupu `propose_access_revoke(access)` (#1634, story #82 UC-4, „kalendář ti už nedám“): Bára na výslovný
  * pokyn řemeslníka navrhne vypnout přístup kartou ({@see RevokeAccessCommand}, stejná akce jako vypínač v Účtu). Který
  * přístup myslí, pozná model z jeho slov; kód jen ověří druh. Změna přístupů je vždy na potvrzení, proto karta, ne zápis
- * rovnou. Karta téhož přístupu nevznikne dvakrát, různé přístupy čekají vedle sebe. Jen v režimu řemeslník.
+ * rovnou. Karta téhož přístupu nevznikne dvakrát, různé přístupy čekají vedle sebe; přístup, který Bára nemá, kartu nedá
+ * a Bára dostane větu proč. Jen v režimu řemeslník.
  */
 final readonly class ProposeAccessRevokeTool implements TurnTool
 {
@@ -34,6 +37,9 @@ final readonly class ProposeAccessRevokeTool implements TurnTool
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
     private const string FAILED = 'Návrh nešel založit';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string NOT_GRANTED = 'Tenhle přístup nemáš, není co vypínat; kartu jsem nezaložila.';
 
     /** Karta téhož přístupu nevznikne podruhé; různé přístupy se nenahrazují. */
     private const array REPLACING = ['access'];
@@ -86,6 +92,11 @@ final readonly class ProposeAccessRevokeTool implements TurnTool
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+            }
+            // Karta pro přístup, který Bára nemá, by lhala (review #2152 L1); vypnout ho jde jen v rozhovoru jeho držitele.
+            $holder = $this->kinds->get($input['access'])->holder(ConversationOwner::of($run->turn));
+            if (AccessGrants::state($input['access'], $holder)['state'] !== AccessGrants::GRANTED) {
+                return new ToolOutcome(self::NOT_GRANTED);
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(RevokeAccessCommand::NAME, $input));

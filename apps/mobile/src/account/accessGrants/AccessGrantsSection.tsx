@@ -1,34 +1,56 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
+import { Button } from '@/ui/controls/button/Button';
 import { Switch } from '@/ui/controls/switch/Switch';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
+import { BottomSheet } from '@/ui/sheet/BottomSheet';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography } from '@/ui/theme';
-import { accessTexts as texts } from './accessTexts';
 import { accessRows, type AccessRow } from './kinds/accessKinds';
-import { useAccessGrants, useAccessToggle, type AccessGrantsRead } from './useAccessGrants';
+import { accessTexts as texts } from './accessTexts';
+import { useAccessGrants, useRevokeAccess, type AccessGrantsRead } from './useAccessGrants';
 
 /**
- * Oddíl Přístupy v Účtu (#1636, UC-4): každý druh přístupu s vypínačem, větou, co Bára vidí a co ne, a po vypnutí
- * větou, co bez něj nejde. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82).
+ * Oddíl Přístupy v Účtu (#1636, UC-4): přístupy, které dnes něco dělají (kalendář, kontakty), s vypínačem, větou co
+ * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data, proto se napřed potvrdí a potvrzení
+ * řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82).
  */
 export function AccessGrantsSection({ companyId }: { companyId: string }) {
-  const { toggle, busy, error } = useAccessToggle(companyId);
+  const { revoke, busy, error } = useRevokeAccess(companyId);
+  const [pending, setPending] = useState<AccessRow | null>(null);
 
-  return <AccessGrantsView read={useAccessGrants(companyId)} busy={busy} error={error} onToggle={toggle} />;
+  return (
+    <AccessGrantsView
+      read={useAccessGrants(companyId)}
+      busy={busy}
+      error={error}
+      pending={pending}
+      onAskOff={setPending}
+      onConfirm={() => {
+        if (pending !== null) revoke(pending);
+        setPending(null);
+      }}
+      onClose={() => setPending(null)}
+    />
+  );
 }
 
 type ViewProps = {
   readonly read: AccessGrantsRead;
-  /** Změna přístupu běží: vypínače jsou neaktivní. */
+  /** Vypnutí běží: vypínače jsou neaktivní. */
   readonly busy: boolean;
-  /** Proč se změna nepovedla (server, spojení). */
+  /** Proč se vypnutí nepovedlo (server, spojení). */
   readonly error: string | null;
-  readonly onToggle: (row: AccessRow) => void;
+  /** Přístup, jehož potvrzovací list je otevřený. */
+  readonly pending: AccessRow | null;
+  readonly onAskOff: (row: AccessRow) => void;
+  readonly onConfirm: () => void;
+  readonly onClose: () => void;
 };
 
-/** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, řádky přístupů a neúspěch změny. */
-export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, onToggle }: ViewProps) {
+/** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, řádky přístupů, neúspěch vypnutí a potvrzovací list. */
+export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, pending, onAskOff, onConfirm, onClose }: ViewProps) {
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -39,27 +61,49 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
       {grants === null ? null : (
         <RowGroup>
           {accessRows(grants).map((row) => (
-            <AccessRowView key={row.grant.kind} row={row} busy={busy} onToggle={onToggle} />
+            <AccessRowView key={row.grant.kind} row={row} busy={busy} onAskOff={onAskOff} />
           ))}
         </RowGroup>
       )}
+      <RevokeSheet row={pending} onConfirm={onConfirm} onClose={onClose} />
     </View>
   );
 }
 
-function AccessRowView({ row, busy, onToggle }: { row: AccessRow; busy: boolean; onToggle: (row: AccessRow) => void }) {
-  const { grant, module, on } = row;
-  const turn = on ? module.turnOff : module.turnOn;
+function AccessRowView({ row, busy, onAskOff }: { row: AccessRow; busy: boolean; onAskOff: (row: AccessRow) => void }) {
+  const { module, on } = row;
+  const notes = [module.sees, module.hidden, ...(on ? [] : [module.without, texts.turnOnImpossible])];
 
   return (
     <View style={styles.row}>
-      <Switch label={module.title} value={on} disabled={busy || turn === null} onToggle={() => onToggle(row)} />
-      <Text style={styles.note}>{module.sees}</Text>
-      <Text style={styles.note}>{module.hidden}</Text>
-      {on ? null : <Text style={styles.note}>{module.without}</Text>}
-      {turn === null ? <Text style={styles.note}>{texts.turnOnLater}</Text> : null}
-      {grant.scope === 'company' ? <Text style={styles.note}>{texts.companyScope}</Text> : null}
+      <Switch label={module.title} hint={notes.join(' ')} value={on} disabled={busy || !on} onToggle={() => onAskOff(row)} />
+      {/* Čtečka je čte jako nápovědu vypínače, ne podruhé zvlášť. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.notes}>
+        {notes.map((note) => (
+          <Text key={note} style={styles.note}>
+            {note}
+          </Text>
+        ))}
+      </View>
     </View>
+  );
+}
+
+/** Potvrzení před vypnutím: co se smaže a že zpět to z Účtu nejde. Zavření nic nevypne. */
+function RevokeSheet({ row, onConfirm, onClose }: { row: AccessRow | null; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <BottomSheet visible={row !== null} title={row === null ? texts.sheetTitle('') : texts.sheetTitle(row.module.title)} onClose={onClose}>
+      {row === null ? null : (
+        <View style={styles.body}>
+          <Text style={styles.lead}>{row.module.forgets}</Text>
+          <Text style={styles.explain}>{texts.turnOnImpossible}</Text>
+          <View style={styles.actions}>
+            <Button label={texts.sheetConfirm} onPress={onConfirm} />
+            <Button label={texts.sheetCancel} variant="secondary" onPress={onClose} />
+          </View>
+        </View>
+      )}
+    </BottomSheet>
   );
 }
 
@@ -67,5 +111,10 @@ const styles = StyleSheet.create({
   section: { gap: spacing.s, alignItems: 'stretch' },
   heading: { ...typography.sectionTitle, color: colors.text.ink },
   row: { gap: spacing.xs, paddingHorizontal: spacing.l, paddingVertical: spacing.s },
+  notes: { gap: spacing.xs },
   note: { ...typography.footnote, color: colors.text.gray },
+  body: { gap: spacing.m },
+  lead: { ...typography.callout, color: colors.text.ink },
+  explain: { ...typography.footnote, color: colors.text.gray },
+  actions: { gap: spacing.s },
 });

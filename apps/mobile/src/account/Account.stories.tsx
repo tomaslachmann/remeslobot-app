@@ -5,7 +5,7 @@ import { accountTexts } from './accountTexts';
 import { CompanyView } from './company/CompanySection';
 import { registered } from './company/companyFixtures';
 import { AccessGrantsView } from './accessGrants/AccessGrantsSection';
-import { allGiven, forwardingOn, nothingGiven } from './accessGrants/accessFixtures';
+import { allGiven, nothingGiven } from './accessGrants/accessFixtures';
 import type { AccessGrant } from './accessGrants/kinds/accessKind';
 import { SettingsView } from './settings/SettingsSection';
 import { hajek, told } from './settings/settingsFixtures';
@@ -59,7 +59,7 @@ function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, ac
       onBack={noop}
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
       settings={<SettingsView read={{ settings: told, nameForms: hajek, loading: false, failure: null, retry: noop }} onChange={noop} />}
-      access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} onToggle={noop} />}
+      access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} pending={null} onAskOff={noop} onConfirm={noop} onClose={noop} />}
       devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
@@ -108,11 +108,8 @@ export const OnlyDevice: Story = { name: 'Jediné zařízení', args: { devices:
 /** Podpis se nedokončil: nic se neodhlásilo, řádek zůstává. */
 export const SignOutFailed: Story = { name: 'Odhlášení bez podpisu', args: { signOutError: 'Podpis se nedokončil, nic se neodhlásilo.' } };
 
-/** Přístupy: nic nedané (kalendář odmítnutý, kontakty odebrané), vypínače kalendáře a kontaktů neaktivní. */
+/** Přístupy: nic nedané (kalendář odmítnutý, kontakty odebrané), vypínače neaktivní s větou, že z Účtu zapnout nejde. */
 export const AccessNothingGiven: Story = { name: 'Přístupy nic nedané', args: { access: nothingGiven } };
-
-/** Přesměrování hovorů zapnuté pro celou firmu. */
-export const AccessForwardingOn: Story = { name: 'Přístupy s přesměrováním', args: { access: forwardingOn } };
 
 /** Vypnutí přístupu se nepovedlo: důvod nad řádky, vypínače zůstávají. */
 export const AccessFailed: Story = { name: 'Přístup se nepodařilo změnit', args: { accessError: networkFailure.message } };

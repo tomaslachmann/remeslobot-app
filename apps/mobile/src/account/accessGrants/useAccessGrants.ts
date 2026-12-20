@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiClient } from '@remeslobot/contracts';
-import { Linking } from 'react-native';
 import { useMemo, useRef } from 'react';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
@@ -22,16 +21,6 @@ export type AccessGrantsRead = {
   readonly failure: string | null;
   readonly retry: () => void;
 };
-
-/**
- * Otevře nastavení této aplikace v telefonu (oprávnění drží systém). Když ho otevřít nejde, `openSettings`
- * odmítne a ťuknutí nic neudělá: slib se vždy splní.
- */
-const openPhoneSettings = (): Promise<void> =>
-  Linking.openSettings().then(
-    () => undefined,
-    () => undefined,
-  );
 
 const grantsKey = (userId: string | null, companyId: string) => [...accountKey(userId, companyId), 'access-grants'];
 
@@ -56,44 +45,32 @@ export function useAccessGrants(companyId: string): AccessGrantsRead {
 }
 
 /**
- * Přepnutí vypínače přístupu (#1636). Co se přepnutím stane, říká modul druhu: zapsat na server (`PUT …/grant`,
- * `DELETE …/access-grants/{kind}` smaže, co Bára přístupem dostala), nebo otevřít nastavení telefonu (oznámení).
- * Druh, který zapnout z Účtu nejde, se nepřepne. Po odpovědi se přístupy čtou znovu; neúspěch je text pro oddíl a
- * nic se neopakuje samo (ADR 0043).
+ * Vypnutí přístupu (#1636): `DELETE …/access-grants/{kind}` smaže, co Bára přístupem dostala. Zapnout z Účtu nejde
+ * (TODO(#1635)). Po odpovědi se přístupy čtou znovu; neúspěch je text pro oddíl a nic se neopakuje samo (ADR 0043).
  */
-export function useAccessToggle(companyId: string) {
+export function useRevokeAccess(companyId: string) {
   const { api } = useServices();
   const session = useSessionState();
   const client = useQueryClient();
   const userId = session.status === 'signedIn' ? session.me.id : null;
-  const lastChange = useRef<string | null>(null);
-  const mutation = useIdempotentMutation((key, { kind, on }: { kind: string; on: boolean }) =>
-    answer(
-      on
-        ? api.DELETE('/companies/{company}/access-grants/{kind}', { params: { path: { company: companyId, kind }, header: key.headers() } })
-        : api.PUT('/companies/{company}/access-grants/{kind}/grant', { params: { path: { company: companyId, kind }, header: key.headers() } }),
-    ),
+  const lastKind = useRef<string | null>(null);
+  const mutation = useIdempotentMutation((key, kind: string) =>
+    answer(api.DELETE('/companies/{company}/access-grants/{kind}', { params: { path: { company: companyId, kind }, header: key.headers() } })),
   );
   const { mutate, resetKey, reset } = mutation;
 
-  const toggle = ({ grant, module, on }: AccessRow) => {
-    const turn = on ? module.turnOff : module.turnOn;
-    if (turn === null || turn({ open: () => void openPhoneSettings() }) === 'handled') return;
-    // Jiný přístup nebo druhý směr je jiná akce, tedy nový idempotenční klíč; po výpadku sítě tatáž akce nese klíč dál.
-    const change = `${grant.kind}:${on}`;
-    if (lastChange.current !== change) resetKey();
-    lastChange.current = change;
+  const revoke = ({ grant, module }: AccessRow) => {
+    // Opakování téhož přístupu po výpadku sítě nese stejný klíč, ať se neprovede dvakrát; jiný druh je jiná akce a nový klíč.
+    if (lastKind.current !== grant.kind) resetKey();
+    lastKind.current = grant.kind;
     reset();
-    mutate(
-      { kind: grant.kind, on },
-      {
-        onSuccess: async () => {
-          announce(on ? texts.turnedOff : texts.turnedOn);
-          await client.invalidateQueries({ queryKey: grantsKey(userId, companyId) });
-        },
+    mutate(grant.kind, {
+      onSuccess: async () => {
+        announce(texts.turnedOff(module.title));
+        await client.invalidateQueries({ queryKey: grantsKey(userId, companyId) });
       },
-    );
+    });
   };
 
-  return { toggle, busy: mutation.isPending, error: isRejection(mutation.error) ? mutation.error.message : null };
+  return { revoke, busy: mutation.isPending, error: isRejection(mutation.error) ? mutation.error.message : null };
 }

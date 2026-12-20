@@ -4,10 +4,8 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\Predecessors;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -37,7 +35,8 @@ final readonly class SupersedeProposal implements Action, Free
         if ($this->raiseIfDecided && $prior->status !== ProposalStatus::Pending) {
             return $next->insert($context);
         }
-        Decisions::withdraw($context, $prior->id, ProposalStatus::Pending, ActorKind::Assistant);
+        // Stažení předchůdce jako každé stažení parťákem, i s důvodem bez člověka ({@see WithdrawProposal}, #1717 A3).
+        (new WithdrawProposal($prior->id))->handle($context);
 
         return $next->insert($context, $prior);
     }

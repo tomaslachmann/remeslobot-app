@@ -33,7 +33,8 @@ use Illuminate\Database\Eloquent\Collection;
  * Zaplacenou fakturu nabídka znovu nepřipomene, s novým zbytkem ji Bára může poslat hned (karta už nečeká).
  *
  * Stažení nese důvod ({@see InvoiceChangedWithdrawal}) za toho, kdo změnu zapsal: Bára to uvidí v jeho rozhovoru v dalším
- * tahu a nic mu kvůli tomu nepíše. Změna bez uživatele (systém) kartu stáhne bez důvodu. Konzument logu: stažení má klíč
+ * tahu a nic mu kvůli tomu nepíše. Změna bez uživatele (systém) nese týž důvod za vlastníka rozhovoru karty
+ * ({@see WithdrawProposal}). Konzument logu: stažení má klíč
  * události a karty, opakování nic nezdvojí; souběh s ťuknutím rozhodne podmíněný zápis akce stažení.
  */
 final readonly class WithdrawOutdatedReminderCards implements Consumer
@@ -66,7 +67,7 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
                 continue;
             }
             $actor = $for === null ? Actor::assistant($event->companyId) : Actor::assistantFor($event->companyId, $for);
-            $this->actions->run($actor, new WithdrawProposal($card->id, withdrawal: $for === null ? null : $this->reason($invoice)), "invoice_changed:{$event->id}:withdraw:{$card->id}");
+            $this->actions->run($actor, new WithdrawProposal($card->id, withdrawal: $this->reason($invoice)), "invoice_changed:{$event->id}:withdraw:{$card->id}");
         }
     }
 

@@ -100,6 +100,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Proposals\Withdrawals\CardEdit\CardEditWithdrawal;
+use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -145,8 +146,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         // Úprava položek z karty: faktura (#1490), nabídka (#1536).
         $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);
-        // Důvody stažení karty, které Bára má v rozhovoru (#2055).
-        $this->app->tag([CardEditWithdrawal::class], WithdrawalReasons::TAG);
+        // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
+        $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class], WithdrawalReasons::TAG);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

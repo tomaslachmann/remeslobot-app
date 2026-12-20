@@ -41,8 +41,9 @@ use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
  * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
- * Karta stažená s důvodem ({@see WithdrawalReasons}, třeba nahrazená jeho úpravou na kartě, #2055) zapíše výsledek od systému
- * do rozhovoru toho, za koho se stáhla, bez tahu: Bára to uvidí v dalším tahu, nic mu kvůli tomu nepíše. Zapíše ho už
+ * Karta stažená s důvodem ({@see WithdrawalReasons}, třeba nahrazená jeho úpravou na kartě, #2055, nebo stažená systémem bez
+ * člověka, #1717 A3, zakladatel 18. 12. 2026: „Fakt jen pro Báru (Doporučeno)“) zapíše výsledek od systému do rozhovoru
+ * toho, za koho se stáhla, bez tahu: Bára to uvidí v dalším tahu, nic mu kvůli tomu nepíše a aplikace záznam neukazuje. Zapíše ho už
  * stažení ({@see ProposalWithdrawn}), ne až vyřízení exekutorem: nástupce vzniká týmž příkazem hned po stažení, takže
  * záznam stažení je v rozhovoru před odkazem na nástupce, v pořadí, v jakém se to stalo (#1717).
  * Návrhy z tahu, který se rozhovoru netýká (diktát, hledání, neznámý tah), přejde. Kde má karta místo a kdy vyřízení spustí
@@ -81,7 +82,7 @@ final readonly class ProposalEntries implements Consumer
         if ($withdrawn && $noted !== null) {
             $this->appendOutcome($event, $proposal, $noted, []);
         }
-        // Stažení bez důvodu čeká na vyřízení; stažení s důvodem zapsalo záznam už při stažení a vyřízení nic nepřidá.
+        // Stažení bez příjemce čeká na vyřízení; stažení s příjemcem zapsalo záznam už při stažení a vyřízení nic nepřidá.
         if ($withdrawn || $noted !== null) {
             return;
         }
@@ -139,7 +140,8 @@ final readonly class ProposalEntries implements Consumer
     }
 
     /**
-     * Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. Neprovedená karta zapíše jeden
+     * Karta, kterou nevyřídil člověk (stáhla ji Bára nebo systém), má záznam už ze stažení; když nemá za koho (karta
+     * z místnosti nebo od kódu stažená systémem), žádný (#1717 A3). Neprovedená karta zapíše jeden
      * výsledek od systému, který tah spustí (#823, #1820): věta za řemeslníka se nepíše (ADR 0049, zásada 5). Tah spustí
      * i výsledek karty, na kterou odpověděl větou (#1821): vezme si ho tah, který na něj čekal, nebo další.
      */

@@ -64,8 +64,9 @@ it('pozdní odpověď ze staršího článku řetězu vede na poslední otázku,
     expect($latest->status)->toBe(ProposalStatus::Pending)->and($latest->answer)->toBeNull();
 
     Artisan::call('events:work', ['--once' => true]);
-    expect(withdrawnTrace($company, $first))->toBe(['successor_id' => $second])
-        ->and(withdrawnTrace($company, $second))->toBe(['successor_id' => $third]);
+    // Předchůdce stáhl systém bez člověka (#1717 A3).
+    expect(withdrawnTrace($company, $first))->toBe(['successor_id' => $second, 'withdrawn_because' => 'system'])
+        ->and(withdrawnTrace($company, $second))->toBe(['successor_id' => $third, 'withdrawn_because' => 'system']);
 });
 
 it('odpověď, kterou by otázka odmítla, dostane po nahrazení taky odkaz na nástupce', function () {

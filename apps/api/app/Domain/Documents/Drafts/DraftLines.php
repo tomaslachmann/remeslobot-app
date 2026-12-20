@@ -72,7 +72,7 @@ final readonly class DraftLines
     }
 
     /**
-     * Položky konceptu `$draft` v pořadí.
+     * Položky konceptu `$draft` v pořadí, i se zdrojem (#1464).
      *
      * @return list<DraftLine>
      */
@@ -80,7 +80,7 @@ final readonly class DraftLines
     {
         /** @var list<StoredLine> $rows */
         $rows = DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')
-            ->get(['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'])
+            ->get([...DraftLine::FIELDS, ...DraftLine::SOURCE_COLUMNS])
             ->map(fn (object $row) => (array) $row)->values()->all();
 
         return array_map(DraftLine::fromRow(...), $rows);

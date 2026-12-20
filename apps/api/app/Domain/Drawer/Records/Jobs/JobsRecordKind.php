@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\AppOnly;
+use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\Sentences\JobSentences;
 use App\Domain\Drawer\Records\NothingToExclude;
@@ -72,7 +73,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
      */
     private WeakMap $facts;
 
-    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences)
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences, private AgreementsRecordKind $agreements)
     {
         $this->facts = new WeakMap;
     }
@@ -168,6 +169,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
                 ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
             ])->all()),
+            // Dohody jen pro zakázku a jejího zákazníka, ne celé firmy (#1618); jen pro model.
+            'agreements_beyond_company' => $this->agreements->beyondCompany(null, $job->id),
         ];
     }
 

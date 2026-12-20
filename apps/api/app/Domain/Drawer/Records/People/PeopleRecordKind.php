@@ -5,6 +5,7 @@ namespace App\Domain\Drawer\Records\People;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\NothingToExclude;
@@ -65,7 +66,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
      */
     private const string ALPHABETICAL_KEY = 'coalesce(persons.short_name, persons.display_name) collate "cs-CZ-x-icu"';
 
-    public function __construct(private PersonSearch $people, private JobStatusPolicy $policy) {}
+    public function __construct(private PersonSearch $people, private JobStatusPolicy $policy, private AgreementsRecordKind $agreements) {}
 
     public function name(): string
     {
@@ -158,6 +159,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
                 'state' => $this->policy->isTerminal($job->status) ? JobsRecordKind::CLOSED : JobsRecordKind::OPEN,
                 'job_site_address' => $job->job_site_address,
             ])->all()),
+            // Dohody jen pro něj, ne celé firmy (#1618); pro model, aplikace je nečte (`DrawerPersonResource`).
+            'agreements_beyond_company' => $this->agreements->beyondCompany($person->id, null),
         ];
     }
 

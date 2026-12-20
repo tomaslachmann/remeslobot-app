@@ -130,6 +130,25 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
         ];
     }
 
+    /**
+     * Dohody, které platí jen pro člověka `$personId` nebo zakázku `$jobId` (jejich rozsah, role a skupiny zákazníka), ne pro celou
+     * firmu, jako řádky druhu: adresa, věta, pro koho platí. Čtení člověka a zakázky je nese jako fakt (živá zkouška 20. 12. 2026:
+     * Haiku na „co máme domluveno u paní Novákové?“ přečetl zakázku, dohody nehledal a řekl „nic“). Dohody celé firmy má tah
+     * řemeslníka v `autonomy` a druh je vypíše s filtrem.
+     *
+     * @return list<array{address: string, sentence: string, applies_to: string}>
+     */
+    public function beyondCompany(?string $personId, ?string $jobId): array
+    {
+        $target = $this->target($personId, $jobId);
+
+        return $target === null ? [] : array_map(fn (RuleBookEntry $entry): array => [
+            'address' => (new RecordAddress(self::NAME, (string) $entry->rule->versionId))->toString(),
+            'sentence' => $entry->rule->sentence,
+            'applies_to' => $entry->scopeLabel,
+        ], $this->book->covering($target, beyondCompany: true));
+    }
+
     /** Události `RuleAgreed` a `RuleEnded` patří dohodě (`rule_id`), ne její verzi: podle nich paměť nástrojů pozná, že dohoda skončila. */
     public function aggregateOf(RecordAddress $address): RecordAddress
     {
@@ -173,7 +192,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
             return $records;
         }
         $target = $this->target($person, is_string($job) ? $job : null);
-        $covering = $target === null ? [] : array_filter($this->book->entries(), fn (RuleBookEntry $entry): bool => $this->scopes->get((string) $entry->rule->scopeType)->covers((string) $entry->rule->scopeId, $target));
+        $covering = $target === null ? [] : $this->book->covering($target);
 
         return $records->whereIn('id', array_map(fn (RuleBookEntry $entry): string => (string) $entry->rule->versionId, $covering));
     }

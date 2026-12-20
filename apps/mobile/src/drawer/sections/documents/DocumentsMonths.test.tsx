@@ -35,6 +35,12 @@ it('řádky téhož měsíce tvoří jednu skupinu v pořadí ze serveru, řádk
   ]);
 });
 
+it('měsíc je z textu data v pásmu firmy, nic se nepřepočítává: půlnoc 1. 11. v +01:00 patří do listopadu, i když je v UTC ještě říjen', () => {
+  const groups = monthGroups([row('a', '2026-11-01T00:30:00+01:00'), row('b', '2026-10-31T23:59:00+01:00')]);
+
+  expect(groups.map(({ month, rows }) => [month, rows.length])).toEqual([['2026-11', 1], ['2026-10', 1]]);
+});
+
 it('seznam Dokladů má nadpis každého měsíce (nadpis je záhlaví pro čtečku) a pod ním jeho doklady', async () => {
   const items = [row('a', '2026-11-29T10:00:00+01:00'), row('b', '2025-12-02T08:00:00+01:00')];
   const { services } = fakeServices(() => ({ status: 200, body: { items, count: 2, next_cursor: null } }));

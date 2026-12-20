@@ -66,15 +66,16 @@ type Reply = { status: number; body?: unknown } | 'network';
 
 async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money') {
   const fake = fakeServices(reply);
+  const client = createQueryClient();
   provideServices(fake.services);
   const screen = await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <QuoteDetailScreen companyId={COMPANY} quoteId={QUOTE} origin={origin} />
     </QueryClientProvider>,
   );
   await settle();
 
-  return { ...fake, screen };
+  return { ...fake, screen, client };
 }
 
 const serving =
@@ -168,11 +169,11 @@ it('odmítnutí zákazníkem ukáže jeho slova a krok příběhu; odmítnutí �
 });
 
 it('verze bez částky říká jen své číslo; stav, který aplikace nezná, nemá odznak', async () => {
-  const revisions = [{ revision_no: 2, sent_at: null, accepted: false, payable_hellers: null, currency: 'CZK' }];
-  const { screen } = await open(serving({ state: 'something_new', revisions, sent_at: null }));
+  const revisions = [{ revision_no: 2, sent_at: '2026-11-03T10:00:00+01:00', accepted: false, payable_hellers: null, currency: 'CZK' }];
+  const { screen } = await open(serving({ state: 'something_new', revisions }));
 
   expect(textsOf(screen)).toContain('Verze 2');
-  expect(textsOf(screen)).toContain('zákazník vidí');
+  expect(textsOf(screen)).toContain('3. 11. · zákazník vidí');
   expect(textsOf(screen)).not.toContain('Odeslána');
 });
 
@@ -199,4 +200,23 @@ it('otevřená z výsledku hledání nese pilulku „Hledání“', async () => 
   const { screen } = await open(serving(), 'search');
 
   expect(textsOf(screen)).toContain('Hledání');
+});
+
+it('verze nikdy neodeslaného konceptu se nevydává za to, co zákazník vidí', async () => {
+  const revisions = [{ revision_no: 1, sent_at: null, accepted: false, payable_hellers: 2200000, currency: 'CZK' }];
+  const { screen } = await open(serving({ state: 'draft', sent_at: null, revision_no: 1, revisions }));
+
+  expect(textsOf(screen)).toContain('Verze 1');
+  expect(textsOf(screen)).not.toContain('zákazník vidí');
+});
+
+it('obnovení čtení nabídky neztratí větu o selhání sdílení (Sdílet se neodmontuje)', async () => {
+  const { screen, client } = await open((request) => (request.path === LINKS_PATH ? { status: 422, body: { code: 'portal_link_expired', message: 'Odkaz by zákazníkovi už nic neukázal.' } } : { status: 200, body: quote }));
+
+  await tap(buttonNamed(screen, SHARE));
+  await settle();
+  await client.invalidateQueries();
+  await settle();
+
+  expect(textsOf(screen)).toContain('Odkaz by zákazníkovi už nic neukázal.');
 });

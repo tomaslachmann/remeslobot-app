@@ -11,9 +11,9 @@ const texts = drawerTexts.documents.quote;
 
 type Revision = Quote['revisions'][number];
 
-/** Podtitulek verze: kdy odešla a že ji zákazník přijal, a že ji zákazník vidí; co verze nemá (koncept bez odeslání), v něm není. */
+/** Podtitulek verze: kdy odešla, že ji zákazník přijal a že ji vidí (jen odeslaná verze, koncept zákazník nevidí); co verze nemá (koncept bez odeslání), v něm není. */
 function revisionNote({ sent_at, accepted, revision_no }: Revision, shown: number, year: number): string | undefined {
-  const parts = [sent_at === null ? null : dayOf(sent_at, year), accepted ? texts.accepted : null, revision_no === shown ? texts.shown : null].filter((part) => part !== null);
+  const parts = [sent_at === null ? null : dayOf(sent_at, year), accepted ? texts.accepted : null, revision_no === shown && sent_at !== null ? texts.shown : null].filter((part) => part !== null);
 
   return parts.length === 0 ? undefined : parts.join(' · ');
 }

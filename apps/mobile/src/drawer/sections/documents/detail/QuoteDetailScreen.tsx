@@ -1,15 +1,15 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState, type ComponentType } from 'react';
+import { Text, View } from 'react-native';
 import { SharePortalLink } from '@/documents/share/SharePortalLink';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
-import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { documentsSection } from '../documentsSection';
+import { detailStyles as styles, headerOf } from './detailParts';
 import { QuoteRevisions } from './QuoteRevisions';
 import { QuoteStatus, quoteLead, quoteTitle } from './quoteHeader';
 import { quoteSteps } from './quoteSteps';
@@ -33,7 +33,8 @@ export function QuoteDetailScreen({ companyId, quoteId, origin }: ScreenProps) {
   const quote = useQuote(companyId, quoteId);
   const [now] = useState(() => new Date());
   const { back } = useRecordExits(companyId, origin, documentsSection, texts.back);
-  const Actions = () => <SharePortalLink companyId={companyId} recordId={quoteId} />;
+  // Stálá komponenta: překreslení rodiče (obnovení čtení) nesmí Sdílet odmontovat a ztratit mu stav.
+  const Actions = useCallback(() => <SharePortalLink companyId={companyId} recordId={quoteId} />, [companyId, quoteId]);
 
   return <QuoteDetailView quote={quote} year={now.getFullYear()} back={back} Actions={Actions} />;
 }
@@ -50,7 +51,7 @@ type ViewProps = {
 export function QuoteDetailView({ quote: { data, loading, failure, retry }, year, back, Actions }: ViewProps) {
   return (
     <DrawerPage>
-      <PageHeader {...headerOf(data, year)} title={quoteTitle(data)} back={back} />
+      <PageHeader {...quoteHeaderOf(data, year)} title={quoteTitle(data)} back={back} />
       <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {data === null ? null : (
         <>
@@ -81,16 +82,5 @@ function QuoteStory({ quote, year }: { quote: Quote; year: number }) {
   );
 }
 
-/** Stav nad nadpisem a věta pod ním; nabídka, která se ještě nenačetla, hlavičku nedoplňuje. */
-function headerOf(quote: Quote | null, year: number): { above?: ReactNode; lead?: string } {
-  if (quote === null) return {};
-  const lead = quoteLead(quote, year);
-
-  return { above: <QuoteStatus quote={quote} />, ...(lead === undefined ? {} : { lead }) };
-}
-
-const styles = StyleSheet.create({
-  actions: { gap: spacing.m },
-  heading: { ...typography.sectionTitle, color: colors.text.ink },
-  note: { ...typography.footnote, color: colors.text.gray },
-});
+/** Hlavička nabídky: stav nad nadpisem a věta pod ním; nabídka, která se ještě nenačetla, hlavičku nedoplňuje. */
+const quoteHeaderOf = (quote: Quote | null, year: number) => (quote === null ? {} : headerOf(<QuoteStatus quote={quote} />, quoteLead(quote, year)));

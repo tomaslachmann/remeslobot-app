@@ -1,17 +1,17 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState, type ComponentType } from 'react';
+import { Text, View } from 'react-native';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import { SharePortalLink } from '@/documents/share/SharePortalLink';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
-import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { documentsSection } from '../documentsSection';
+import { detailStyles as styles, headerOf } from './detailParts';
 import { documentSteps } from './documentSteps';
 import { InvoiceStatus, invoiceLead, invoiceTitle } from './invoiceHeader';
 import { useInvoice, type Invoice, type InvoiceState } from './useInvoice';
@@ -37,11 +37,15 @@ export function DocumentDetailScreen({ companyId, documentId, origin }: ScreenPr
   const [now] = useState(() => new Date());
   const { back } = useRecordExits(companyId, origin, documentsSection, texts.back);
 
-  const Actions = () => (
-    <>
-      <OpenDocumentPdf companyId={companyId} documentId={documentId} />
-      <SharePortalLink companyId={companyId} recordId={documentId} />
-    </>
+  // Stálá komponenta: překreslení rodiče (obnovení čtení) nesmí Sdílet odmontovat a ztratit mu stav.
+  const Actions = useCallback(
+    () => (
+      <>
+        <OpenDocumentPdf companyId={companyId} documentId={documentId} />
+        <SharePortalLink companyId={companyId} recordId={documentId} />
+      </>
+    ),
+    [companyId, documentId],
   );
 
   return <DocumentDetailView invoice={invoice} story={story} year={now.getFullYear()} back={back} Actions={Actions} />;
@@ -64,7 +68,7 @@ export function DocumentDetailView({ invoice, story, year, back, Actions }: View
 
   return (
     <DrawerPage>
-      <PageHeader {...headerOf(header, year)} title={invoiceTitle(header)} back={back} />
+      <PageHeader {...invoiceHeaderOf(header, year)} title={invoiceTitle(header)} back={back} />
       <ReadStatus loaded={header !== null} loading={invoice.loading} failure={invoice.failure} retry={invoice.retry} loadingLabel={texts.loading} />
       {header === null ? null : (
         <>
@@ -83,16 +87,5 @@ export function DocumentDetailView({ invoice, story, year, back, Actions }: View
   );
 }
 
-/** Stav úhrady nad nadpisem a věta pod ním; faktura, která se ještě nenačetla, hlavičku nedoplňuje. */
-function headerOf(invoice: Invoice | null, year: number): { above?: ReactNode; lead?: string } {
-  if (invoice === null) return {};
-  const lead = invoiceLead(invoice, year);
-
-  return { above: <InvoiceStatus invoice={invoice} />, ...(lead === undefined ? {} : { lead }) };
-}
-
-const styles = StyleSheet.create({
-  actions: { gap: spacing.m },
-  heading: { ...typography.sectionTitle, color: colors.text.ink },
-  note: { ...typography.footnote, color: colors.text.gray },
-});
+/** Hlavička faktury: stav úhrady nad nadpisem a věta pod ním; faktura, která se ještě nenačetla, hlavičku nedoplňuje. */
+const invoiceHeaderOf = (invoice: Invoice | null, year: number) => (invoice === null ? {} : headerOf(<InvoiceStatus invoice={invoice} />, invoiceLead(invoice, year)));

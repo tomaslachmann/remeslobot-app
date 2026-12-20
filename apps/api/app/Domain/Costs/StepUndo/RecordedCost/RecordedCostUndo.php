@@ -11,8 +11,8 @@ use App\Domain\Steps\StepChange;
 
 /**
  * Vrácení zápisu nákladu (`cost_recorded`, z věty i z fotky účtenky) z deníku: náklad se zruší akcí {@see CancelCost}
- * (stav, ne smazání; fotka zůstává). Už zrušený náklad vrátit nejde. Náklad přeúčtovaný na vystaveném dokladu odmítne
- * sama akce, až tu vazbu dostane (TODO(#1464) v {@see CancelCost}).
+ * (stav, ne smazání; fotka zůstává). Už zrušený náklad vrátit nejde. Přeúčtovaný náklad (v konceptu nebo na vystaveném
+ * dokladu, #1464) odmítne sama akce.
  */
 final class RecordedCostUndo extends CostStepUndo
 {

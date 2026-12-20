@@ -15,13 +15,18 @@ use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftFacts;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftTarget;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -39,6 +44,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -276,6 +282,25 @@ it('opis výsledku beze změny (položka ceníku i volná): verze se neposune a 
     expect([$text, $error])->toBe([($this->pending)(2220000)."\n\n".($this->facts)($id), false])
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 2, 'prices' => [35000, 1800000]]])
         ->and(($this->cards)())->toBe([['pending', 2220000]]);
+});
+
+it('opis bez zdroje u přeúčtované položky: zdroj drží server, verze se neposune a nic se nezapíše (#1464)', function () {
+    $id = ($this->drafted)();
+    $company = $this->scene->company;
+    $cost = CompanyActions::string(CompanyActions::run($company, new RecordCost(CostOrigin::Spoken, null, $this->job, null, null, 900000, 'CZK', null, [], 'Dlažba z Hornbachu'), actor: $this->scene->tradesman())->data['cost_id'] ?? null, 'Náklad se nezapsal.');
+    $stored = CompanyContext::run($company->id, fn () => DraftLines::of(Document::query()->findOrFail($id)));
+    expect(DraftRevisions::revise($company, $id, 2, [$stored[0]->withSourceOf(new DraftLine('-', '1', Unit::Piece, 1, null, 'said', sourceCostId: $cost)), $stored[1]])->ok())->toBeTrue();
+    $this->lines = array_map(fn (array $line) => Arr::except($line, ['from']), ($this->opis)($id));
+    $revised = count(CompanyActions::events($company, 'document.draft_revised'));
+
+    [$text, $error] = ($this->call)(['invoice_id' => $id, 'version' => 3, 'job_id' => null]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('"from":"položka z nákladu Dlažba z Hornbachu"')
+        ->and($text)->not->toContain(trim(explode('%s', ChangedLines::SAID)[0]))
+        ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 3, 'prices' => [140000, 1800000]]])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $id)->orderBy('position')->pluck('source_cost_id')->all()))->toBe([$cost, null])
+        ->and(CompanyActions::events($company, 'document.draft_revised'))->toHaveCount($revised);
 });
 
 it('plátce se sazbou jen odhadem: opis výsledku sazbu nepotvrdí a verzi neposune', function () {

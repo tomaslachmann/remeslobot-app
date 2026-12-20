@@ -17,9 +17,9 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
  * dává. Parťák přístup udělit nemůže, jen nabídnout; „Teď ne“ udělením končí. Změna přístupů parťáka je vždy
  * na potvrzení (CONTEXT: Třída rizika).
  *
- * Udělení nesmí mít příkaz karty ani nástroj parťáka, jen HTTP z telefonu (#1634): schválená karta běží jako
- * řemeslník, který ji schválil, takže kontrola „jen člověk sám“ by prošla a přístup by dostal schvalující,
- * ne člen, kterému byla nabídka.
+ * Udělení nesmí mít nástroj parťáka ani odpověď větou, jen HTTP z telefonu a „Povolit“ na kartě nabídky (#1635):
+ * schválená karta běží jako řemeslník, který ji schválil, takže kontrola „jen člověk sám“ by prošla a přístup by
+ * dostal schvalující; proto příkaz karty (`GrantAccessCommand`) pustí jen kartu v rozhovoru téhož člena.
  */
 final readonly class GrantAccess implements Action, AlwaysConfirm, ConcernsNoCustomer, CustomerNever
 {

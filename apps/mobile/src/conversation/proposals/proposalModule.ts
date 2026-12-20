@@ -50,6 +50,12 @@ export type ProposalApproval = ProposalChoice & { readonly signed?: true; readon
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
 
 /**
+ * Tlačítko pod hlášením, že odpověď neprošla (#1635): ukáže se jen pod hlášením s přesně tímhle textem, takže ho
+ * neukáže výpadek spojení ani jiná chyba. Karta nabídky přístupu tak po zamítnutí systémem vede do nastavení telefonu.
+ */
+export type FailureAction = { readonly message: string; readonly label: string; readonly open: () => void };
+
+/**
  * Jak návrh vypadá v rozhovoru (návrh 7j, 9a, 28a): věta Báry, pod ní karta s obsahem a pod kartou
  * nanejvýš jedno schválení a odpovědi jako bubliny. Bez karty (9a, otázka větou) jsou pod větou
  * jen odpovědi.
@@ -64,6 +70,7 @@ export type ProposalFace = {
   readonly cards?: readonly string[];
   /** Schválení pošle zákazníkovi zprávu (#1038): karta pak u zákazníka se zákazem kontaktu upozorní, že od řemeslníka odejde. */
   readonly toCustomer?: boolean;
+  readonly failureAction?: FailureAction;
   readonly replies: readonly ProposalChoice[];
 } & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
 

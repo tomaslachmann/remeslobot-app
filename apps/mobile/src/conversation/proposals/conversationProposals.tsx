@@ -178,7 +178,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, done = [], cards = [], widget, approval, replies, toCustomer = false } = face;
+  const { sentence, note, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -227,6 +227,11 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
+      {failureAction && state.failure === failureAction.message ? (
+        <View style={styles.room}>
+          <Button variant="secondary" size="M" label={failureAction.label} onPress={failureAction.open} />
+        </View>
+      ) : null}
       {linked.length > 0 && cardLinks ? (
         <View style={styles.room}>
           {linked.map((id, index) => (

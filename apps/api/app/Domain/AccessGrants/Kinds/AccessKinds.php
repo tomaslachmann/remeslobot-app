@@ -17,6 +17,12 @@ final class AccessKinds extends NamedRegistry
 {
     public const string UNKNOWN = 'unknown_access_kind';
 
+    /** Dá se druh `$name` povolit z karty nabídky ({@see GrantsOnCard})? Neznámý druh ne. Jediná definice pro kartu, příkaz i nástroj. */
+    public function grantsOnCard(string $name): bool
+    {
+        return $this->find($name) instanceof GrantsOnCard;
+    }
+
     protected function kind(): string
     {
         return 'Druh přístupu';

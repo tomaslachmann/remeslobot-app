@@ -41,6 +41,7 @@ use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Contacts\ManualPrivateMarks;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -62,6 +63,7 @@ use Tests\Support\Rooms;
  * | jeho slova v téhle zprávě nejsou | nic se nevypne |
  * | věta z dřívějšího tahu, jen v SMS zákazníka nebo jen v Bářině odpovědi | nic se nevypne: platí jen jeho zprávy tohoto tahu |
  * | vypnutí druhu bez značky `ForgetsData` (oznámení, přesměrování) | výsledek netvrdí smazání |
+ * | „kontakty ti nedám“ | smažou se otisky z telefonu; ruční označení soukromého čísla zůstane a zprávu z něj dál vyřadí (zakladatel 20. 12. 2026) |
  * | vypnutí přístupu, který Bára nemá | věta pro Báru, nic se nezmění, krok nevznikne |
  * | kolega a karta nabídky v cizím rozhovoru | neodpoví |
  * | přesměrování (přístup firmy) / kalendář kolegy | vypne kterýkoli člen / jen jeho držitel |
@@ -73,7 +75,7 @@ use Tests\Support\Rooms;
  * | tah řemeslníka | stav přístupů po druzích a jestli je smí nabídnout (týž klid jako složka); po klidu zase smí |
  * | tah zákazníka a hovoru | stav přístupů nedostanou |
  * | druhá firma | její přístupy ve složce nejsou |
- * | každý druh přístupu | má text „k …“ a co Bára uvidí |
+ * | každý druh přístupu | má text „k …“ a co Bára uvidí; co se smazalo, jen druh se značkou `ForgetsData` |
  */
 
 uses(CleanDatabase::class);
@@ -208,7 +210,7 @@ it('„kalendář ti už nedám“: Bára přístup vypne hned, bez karty, s kro
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->sole());
 
     expect($error)->toBeFalse()
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', RevokeAccessTool::FORGOTTEN))
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', ' a to, co jsi z něj měla, je smazané'))
         ->and(($this->state)())->toBe('revoked')
         ->and(($this->cards)('approval'))->toBe([])
         ->and(json_decode($step->result, true))->toEqual(['change' => 'access_revoked', 'access' => 'calendar'])
@@ -261,8 +263,21 @@ it('smazání tvrdí výsledek jen u druhu, který data maže (značka ForgetsDa
 
     expect($error)->toBeFalse()
         ->and(app(AccessKinds::class)->get($access) instanceof ForgetsData)->toBe($forgets)
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? RevokeAccessTool::FORGOTTEN : ''));
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? Lang::get("access_grants.kinds.{$access}.forgotten") : ''));
 })->with(['kontakty' => ['contacts', true], 'oznámení bez značky' => ['notifications', false]]);
+
+it('„kontakty ti nedám“: smažou se jen otisky z telefonu, ruční označení soukromého čísla zůstane a dál působí', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    ManualPrivateMarks::mark($this->company->id, $this->worker, '+420602999888');
+    ($this->grant)('contacts');
+
+    [$said, $error] = ($this->revoke)('contacts');
+
+    expect($error)->toBeFalse()
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kontaktům', ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál'))
+        ->and(ManualPrivateMarks::left($this->company->id, $this->worker))->toBe(['hashes' => 0, 'marks' => 1])
+        ->and(ManualPrivateMarks::screenedBy($this->company->id, $this->worker, '+420602999888'))->toBe('private_contact');
+});
 
 it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {
     if ($before === 'offered') {
@@ -427,10 +442,11 @@ it('přístupy druhé firmy ve složce nejsou', function () {
         ->and(array_column(($this->missing)(), 'access'))->toContain('call_forwarding');
 });
 
-it('každý druh přístupu má text „k …“ a co Bára uvidí', function () {
+it('každý druh přístupu má text „k …“ a co Bára uvidí, co se smazalo jen druh, který data maže', function () {
     foreach (app(AccessKinds::class)->all() as $kind) {
         /** @var AccessKind $kind */
         expect(Lang::has("access_grants.kinds.{$kind->name()}.to"))->toBeTrue()
+            ->and(Lang::has("access_grants.kinds.{$kind->name()}.forgotten"))->toBe($kind instanceof ForgetsData)
             ->and(AccessOfferContent::sees($kind->name()))->not->toBe('');
     }
 });

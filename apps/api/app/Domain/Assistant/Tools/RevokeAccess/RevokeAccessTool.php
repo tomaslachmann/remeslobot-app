@@ -42,15 +42,12 @@ final readonly class RevokeAccessTool implements TurnTool
     public const string NOT_GRANTED = 'Tenhle přístup nemáš, není co vypínat; nic se nezměnilo.';
 
     /**
-     * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé {@see FORGOTTEN}, jen u druhu,
-     * který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED})
+     * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé co se smazalo (`forgotten`
+     * v `lang/cs/access_grants.php`), jen u druhu, který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED})
      * a udělit ho dnes nejde nikde (živá zkouška 20. 12. 2026: na „dej si ho zpátky“ Bára posílala do nastavení, které není).
      * TODO(#746): změna textu pro model bez evalu. TODO(#1635), TODO(#1636): až jde přístup udělit v telefonu a v Účtu, napsat kde.
      */
     public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj. Znovu zapnout ho teď nejde odnikud, ani v aplikaci, ani větou, a sama ho nabídnout nemůžeš.';
-
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string FORGOTTEN = ' a to, co jsi z něj měla, je smazané';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string FAILED = 'Přístup se nevypnul: ';
@@ -123,6 +120,6 @@ final readonly class RevokeAccessTool implements TurnTool
             return ToolOutcome::fromAction($result, self::FAILED.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof ForgetsData ? self::FORGOTTEN : ''));
+        return ToolOutcome::fromAction($result, sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof ForgetsData ? Lang::get("access_grants.kinds.{$kind->name()}.forgotten") : ''));
     }
 }

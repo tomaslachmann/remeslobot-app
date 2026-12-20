@@ -48,11 +48,11 @@ type ViewProps = {
 };
 
 /** Podoba detailu nabídky nad daty odkudkoli (obrazovka, Storybook). Koncept se nikomu neposlal, takže se nesdílí. */
-export function QuoteDetailView({ quote: { data, loading, failure, retry }, year, back, Actions }: ViewProps) {
+export function QuoteDetailView({ quote: { data, loading, failure, retry, retryable }, year, back, Actions }: ViewProps) {
   return (
     <DrawerPage>
       <PageHeader {...quoteHeaderOf(data, year)} title={quoteTitle(data)} back={back} />
-      <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
+      <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} retryable={retryable} loadingLabel={texts.loading} />
       {data === null ? null : (
         <>
           {data.state === 'draft' ? null : (

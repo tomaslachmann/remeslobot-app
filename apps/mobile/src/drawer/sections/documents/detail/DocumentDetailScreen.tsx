@@ -69,7 +69,7 @@ export function DocumentDetailView({ invoice, story, year, back, Actions }: View
   return (
     <DrawerPage>
       <PageHeader {...invoiceHeaderOf(header, year)} title={invoiceTitle(header)} back={back} />
-      <ReadStatus loaded={header !== null} loading={invoice.loading} failure={invoice.failure} retry={invoice.retry} loadingLabel={texts.loading} />
+      <ReadStatus loaded={header !== null} loading={invoice.loading} failure={invoice.failure} retry={invoice.retry} retryable={invoice.retryable} loadingLabel={texts.loading} />
       {header === null ? null : (
         <>
           <InfoStrip kind="info" message={texts.seal} />
@@ -79,7 +79,7 @@ export function DocumentDetailView({ invoice, story, year, back, Actions }: View
           <Text accessibilityRole="header" style={styles.heading}>
             {texts.story}
           </Text>
-          <ReadStatus loaded={data !== null} loading={story.loading} failure={story.failure} retry={story.retry} loadingLabel={texts.loadingStory} />
+          <ReadStatus loaded={data !== null} loading={story.loading} failure={story.failure} retry={story.retry} retryable={story.retryable} loadingLabel={texts.loadingStory} />
           {data === null ? null : steps.length === 0 ? <Text style={styles.note}>{texts.emptyStory}</Text> : <ChapterSteps steps={steps} />}
         </>
       )}

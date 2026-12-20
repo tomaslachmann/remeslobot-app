@@ -119,12 +119,12 @@ it('dokud se nabídka nenačetla, je nadpis „Nabídka“ bez částek a bez Sd
   expect(buttonNamed(screen, SHARE)).toBeUndefined();
 });
 
-it('neexistující nebo cizí nabídka (404) řekne větu serveru a „Zkusit znovu“, bez verzí a příběhu', async () => {
+it('neexistující nebo cizí nabídka (404) řekne větu serveru bez „Zkusit znovu“ (opakování nepomůže), bez verzí a příběhu', async () => {
   const { screen } = await open(() => ({ status: 404, body: { message: 'Tohle jsem nenašla.' } }));
 
   expect(textsOf(screen)).toContain('Tohle jsem nenašla.');
   expect(textsOf(screen)).not.toContain('Verze nabídky');
-  expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeUndefined();
 });
 
 it('odmítnutí čtení 422 `records_owner_only` řekne větu serveru a Sdílet se neukáže', async () => {
@@ -132,6 +132,7 @@ it('odmítnutí čtení 422 `records_owner_only` řekne větu serveru a Sdílet 
 
   expect(textsOf(screen)).toContain('Finance vidí jen vlastník firmy.');
   expect(buttonNamed(screen, SHARE)).toBeUndefined();
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeUndefined();
 });
 
 it('koncept se nikomu neposlal, takže Sdílet nemá; neodeslaná úprava nad verzí se řekne větou', async () => {
@@ -219,4 +220,15 @@ it('obnovení čtení nabídky neztratí větu o selhání sdílení (Sdílet se
   await settle();
 
   expect(textsOf(screen)).toContain('Odkaz by zákazníkovi už nic neukázal.');
+});
+
+it('výpadek sítě při čtení nabídky nabízí „Zkusit znovu“, opakování čte znovu', async () => {
+  let calls = 0;
+  const { screen, server } = await open((request) => (++calls === 1 ? 'network' : serving()(request)));
+
+  await tap(buttonNamed(screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(server.requests.filter(({ path }) => path === QUOTE_PATH)).toHaveLength(2);
+  expect(textsOf(screen)).toContain('Verze nabídky');
 });

@@ -96,6 +96,8 @@ const TOOL_ARGUMENTS = [
     'end_rule' => ['rule_version_id'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
+    // Jen režim řemeslníka (#1631): účet firmy tahu, argument žádný.
+    'get_account_overview' => [],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
     'get_day_schedule' => ['date'],

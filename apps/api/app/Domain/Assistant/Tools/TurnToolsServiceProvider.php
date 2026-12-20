@@ -44,6 +44,7 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -260,6 +261,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,
+            GetAccountOverviewTool::class,
             GetTotalTool::class,
             JobWorkBalanceTool::class,
             CalculateTool::class,

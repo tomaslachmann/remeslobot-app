@@ -7,6 +7,8 @@ use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswer
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
+use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
@@ -151,7 +153,7 @@ it('záporný rozdíl se řekne se znaménkem', function () {
 it('tah s kalkulačkou je tah se součtem: nástroje registr hlásí markerem, ne seznamem jmen', function () {
     calculatorScene();
 
-    expect(app(TotalsCheck::class)->tools())->toEqualCanonicalizing([CalculateTool::NAME, 'get_total']);
+    expect(app(TotalsCheck::class)->tools())->toEqualCanonicalizing([CalculateTool::NAME, 'get_total', JobWorkBalanceTool::NAME, GetAccountOverviewTool::NAME]);
 });
 
 it('otázka po kalkulačce: odpověď, která kontrolou projde, nese i rychlé odpovědi; přemýšlení se v tahu se součtem zahazuje (#1889)', function () {

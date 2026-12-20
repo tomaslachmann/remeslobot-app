@@ -40,7 +40,7 @@ use Tests\Support\Signatures\DeviceKey;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „ztratil jsem starý iPhone“ | seznam zařízení s platformou a časy, karta s podpisem „Odhlásit zařízení iPhone (přihlášené …, s rokem)?“; do souhlasu se nic nezmění, ani s povolenou oblastí |
+ * | „ztratil jsem starý iPhone“ | seznam zařízení s platformou a časy, počtem a faktem, že Bára neví, ze kterého píše; karta s podpisem „Odhlásit zařízení iPhone (přihlášené …, s rokem)?“; do souhlasu se nic nezmění, ani s povolenou oblastí |
  * | řemeslník kartu schválí s podpisem tohoto telefonu | ztracené zařízení zmizí i s přihlášením a klíčem, karta schválená, krok v deníku |
  * | souhlas bez podpisu | nic se nezmění |
  * | kartu chce schválit jiný člen firmy (i s podpisem svého zařízení) | kartu nevidí, nic se nezmění |
@@ -98,6 +98,7 @@ it('starý iPhone: Bára vidí zařízení s časy, karta s podpisem; do souhlas
     [$card] = ($this->cards)();
 
     expect($listed[1])->toBeFalse()
+        ->and(json_decode($listed[0], true)['body'])->toMatchArray(['count' => 2, 'writing_from' => 'Ze kterého z těchto zařízení řemeslník právě píše, nevíš.'])
         ->and(json_decode($listed[0], true)['body']['devices'])->toContain(['id' => $this->lost->deviceId, 'platform' => 'iPhone', 'signed_in' => 'pondělí 2. 11. 2026, 9:30', 'last_used' => null])
         ->and($card['payload']['text'])->toBe('Odhlásit zařízení iPhone (přihlášené pondělí 2. 11. 2026, 9:30)? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.')
         ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])

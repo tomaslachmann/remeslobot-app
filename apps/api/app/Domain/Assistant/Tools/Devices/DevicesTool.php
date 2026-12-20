@@ -25,16 +25,21 @@ use Carbon\CarbonImmutable;
  * aby z nich vybrala to, které chce odhlásit (`propose_device_sign_out`). Stejný seznam jako obrazovka Účet ({@see OwnDevices},
  * #515): platforma, poslední přihlášení a poslední použití, od nejnovějšího přihlášení. Název zařízení server nemá. Zařízení
  * jsou data uživatele, ne paměť Báry: čte je pod RLS uživatele, cizí zařízení nevidí. Které zařízení je to, ze kterého
- * řemeslník píše, tah neví. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
+ * řemeslník píše, tah neví: výsledek to říká jako fakt i s počtem zařízení (živá zkouška: model si to domýšlel). Jen
+ * v rozhovoru s řemeslníkem; třída rizika je čtení.
  */
 final readonly class DevicesTool implements Free, TurnTool
 {
     public const string NAME = 'list_devices';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Přihlášená zařízení řemeslníka: id, platforma (třeba iPhone), kdy se na něm naposledy přihlásil (signed_in) '
+    private const string DESCRIPTION = 'Přihlášená zařízení řemeslníka a jejich počet (count): id, platforma (třeba iPhone), kdy se na něm naposledy přihlásil (signed_in) '
         .'a kdy ho naposledy použil (last_used; null znamená, že se na něm nepřihlásil). Název zařízení neznáš. '
+        .'Ze kterého zařízení řemeslník právě píše, nevíš: žádné z nich neoznačuj jako „tohle“ ani ostatní jako „další“; když není jasné, které myslí, zeptej se podle platformy a času přihlášení. '
         .'Použij ho, když chce řemeslník zařízení odhlásit, nebo se ptá, kde je přihlášený.';
+
+    /** Fakt k výsledku: tah neví, ze kterého zařízení řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
+    public const string WRITING_FROM_UNKNOWN = 'Ze kterého z těchto zařízení řemeslník právě píše, nevíš.';
 
     public function name(): string
     {
@@ -72,7 +77,7 @@ final readonly class DevicesTool implements Free, TurnTool
         $timezone = CompanyContext::run($run->turn->companyId, fn () => Company::current()->timezone);
         $devices = UserContext::run($userId, fn (): array => OwnDevices::all(null));
 
-        return SourcedResult::of(self::NAME, ['devices' => array_map(fn (array $device): array => [
+        return SourcedResult::of(self::NAME, ['count' => count($devices), 'writing_from' => self::WRITING_FROM_UNKNOWN, 'devices' => array_map(fn (array $device): array => [
             'id' => $device['id'],
             'platform' => OwnDevices::platformName($device['platform']) ?? $device['platform'],
             'signed_in' => SpokenTime::withYear(CarbonImmutable::parse($device['signed_in_at'])->toDateTimeImmutable(), $timezone),

@@ -1,5 +1,8 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { monthTitle } from '@/time/calendar/calendarDates';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
+import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../drawerTexts';
 import { RecordList } from '../../records/list/RecordList';
 import type { RecordRow } from '../../records/recordSource';
@@ -7,6 +10,7 @@ import { RecordListRow } from '../../records/row/RecordListRow';
 import { useOpenRecord } from '../../records/row/useOpenRecord';
 import type { RecordsState } from '../../records/useRecords';
 import type { DrawerSectionContentProps } from '../drawerSection';
+import { monthGroups } from './monthGroups';
 import { DOCUMENTS_ALL, DOCUMENTS_INVOICES, DOCUMENTS_QUOTES, documentViews, type DocumentsView } from './views/documentViews';
 
 const texts = drawerTexts.documents;
@@ -35,17 +39,34 @@ export function DocumentsContent({ companyId, view }: DrawerSectionContentProps)
 
 type ListProps = { records: RecordsState; empty: { readonly title: string; readonly message: string }; onOpen: (row: RecordRow) => void };
 
-/** Seznam dokladů nad daty odkudkoli (přihrádka, Storybook) v pořadí ze serveru; ťuknutí otevře detail dokladu. */
+/** Seznam dokladů nad daty odkudkoli (přihrádka, Storybook) v pořadí ze serveru po měsících (návrh 11d); ťuknutí otevře detail dokladu. */
 export function DocumentsList({ records, empty, onOpen }: ListProps) {
   return (
     <RecordList records={records} empty={empty} texts={texts}>
       {(rows) => (
-        <RowGroup>
-          {rows.map((row) => (
-            <RecordListRow key={row.address} row={row} onOpen={onOpen} />
+        <View style={styles.months}>
+          {monthGroups(rows).map(({ month, rows: inMonth }) => (
+            <View key={month ?? 'undated'} style={styles.month}>
+              {month === null ? null : (
+                <Text accessibilityRole="header" style={styles.heading}>
+                  {monthTitle(month)}
+                </Text>
+              )}
+              <RowGroup>
+                {inMonth.map((row) => (
+                  <RecordListRow key={row.address} row={row} onOpen={onOpen} />
+                ))}
+              </RowGroup>
+            </View>
           ))}
-        </RowGroup>
+        </View>
       )}
     </RecordList>
   );
 }
+
+const styles = StyleSheet.create({
+  months: { gap: spacing.xl },
+  month: { gap: spacing.m },
+  heading: { ...typography.sectionTitle, color: colors.text.ink },
+});

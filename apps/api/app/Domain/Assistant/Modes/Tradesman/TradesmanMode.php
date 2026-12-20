@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman;
 
+use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
@@ -68,6 +69,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     use NoToolCallAdvice;
 
     public function __construct(
+        private AccessGrants $access,
         private ConversationDelivery $delivery,
         private ConversationStream $stream,
         private TradesmanFinish $finishing,
@@ -95,7 +97,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $known = json_encode(['known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))], 'access' => $this->access->overview(ConversationOwner::of($turn), CarbonImmutable::now())], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);
     }

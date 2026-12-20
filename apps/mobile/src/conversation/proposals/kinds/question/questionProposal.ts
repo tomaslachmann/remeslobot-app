@@ -1,5 +1,6 @@
 import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { accessOfferContent } from './contents/accessOffer/accessOfferContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
@@ -72,6 +73,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   weekend_reminders: weekendRemindersContent,
   initiated_limit: initiatedLimitContent,
   learning: learningContent,
+  access_offer: accessOfferContent,
 };
 
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;

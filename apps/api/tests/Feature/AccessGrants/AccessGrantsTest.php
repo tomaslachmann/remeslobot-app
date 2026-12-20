@@ -146,7 +146,7 @@ it('přesměrování hovorů patří firmě, přístupy telefonu členovi, kter�
         ->and(accessGrantRow($company, 'notifications')['user_id'])->toBe($user->id);
 });
 
-it('udělit smí jen člověk sám; udělení i odebrání parťák za něj jen navrhne kartou, „Teď ne“ smí sám', function () {
+it('udělit smí jen člověk sám; udělení parťák za něj jen navrhne kartou, odebrání a „Teď ne“ smí sám (zakladatel 20. 12. 2026)', function () {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $assistant = Actor::assistantFor($company, $user->id);
 
@@ -156,7 +156,7 @@ it('udělit smí jen člověk sám; udělení i odebrání parťák za něj jen 
         ->and(accessGrantRow($company, 'calendar'))->toBe([])
         ->and(accessRun($company, $user->id, $assistant, new DeclineAccess('calendar'))->data['state'])->toBe('declined');
     $verdicts = array_map(fn (string $type) => app(RiskPolicy::class)->decide($assistant, $type)->verdict, [GrantAccess::class, RevokeAccess::class, DeclineAccess::class]);
-    expect($verdicts)->toBe([Verdict::Propose, Verdict::Propose, Verdict::Execute]);
+    expect($verdicts)->toBe([Verdict::Propose, Verdict::Execute, Verdict::Execute]);
 });
 
 it('parťák sám za sebe ani systém o přístupu nerozhodnou', function (Closure $actor) {

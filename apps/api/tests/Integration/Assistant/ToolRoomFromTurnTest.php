@@ -144,8 +144,6 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
-    // Jen režim řemeslníka (#1634): přístup řemeslníka tahu nebo firmy, žádný člověk ani místnost; karta jde do rozhovoru tahu.
-    'propose_access_revoke' => ['access'],
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default', 'operation'],
@@ -225,6 +223,8 @@ const TOOL_ARGUMENTS = [
     'reverse_payment' => ['document_number', 'job_id', 'payment_id', 'person_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
+    // Jen režim řemeslníka (#1634): přístup řemeslníka tahu nebo firmy, žádný člověk ani místnost; vypne se hned na jeho slova.
+    'revoke_access' => ['access', 'said'],
     'save_customer_contact' => ['corrects_name', 'email', 'name', 'phone', 'preferred_channel'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],

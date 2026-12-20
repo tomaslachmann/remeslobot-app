@@ -8,8 +8,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
-use App\Domain\Assistant\Tools\ProposeAccessRevoke\ProposeAccessRevokeTool;
+use App\Domain\Assistant\Tools\RevokeAccess\RevokeAccessTool;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\DeclineAccess\DeclineAccessCommand;
 use App\Domain\Proposals\SettlementOutcome;
@@ -49,9 +50,12 @@ use Tests\Support\Risk\GrantedAreas;
  * | „Povolit“ na kartě i větou | neplatná odpověď, karta čeká, stav se nezmění: udělit přístup smí jen telefon (HTTP, #1635) |
  * | přístup už udělen | věta pro Báru, karta nevznikne |
  * | táž nabídka podruhé, dokud čeká (i porada po rozhovoru) | věta pro Báru, druhá karta nevznikne; jiný přístup dá vlastní kartu |
- * | „kalendář ti už nedám“ | karta „Vypnout přístup ke kalendáři?“ bez podpisu; do souhlasu udělený, po souhlasu „odebráno“ a krok v deníku |
- * | vypnutí přístupu, který Bára nemá | věta pro Báru, karta nevznikne |
- * | kolega a karta v cizím rozhovoru | neodpoví; přístup firmy vypne kterýkoli člen, přístup telefonu jen jeho držitel |
+ * | „kalendář ti už nedám“ (s povolenou oblastí i bez) | vypnuto hned, „odebráno“, bez karty, krok `access_revoked` v deníku, Bára dostane, co je vypnuto (zakladatel 20. 12. 2026) |
+ * | totéž z téže zprávy znovu | nic dalšího, jeden krok |
+ * | jeho slova v téhle zprávě nejsou | nic se nevypne |
+ * | vypnutí přístupu, který Bára nemá | věta pro Báru, nic se nezmění, krok nevznikne |
+ * | kolega a karta nabídky v cizím rozhovoru | neodpoví |
+ * | přesměrování (přístup firmy) / kalendář kolegy | vypne kterýkoli člen / jen jeho držitel |
  * | složka porady | chybějící přístupy po členech, bez uděleného a bez odmítnutého v klidu; nabídnutý s `since` |
  * | porada nabídne přístup členovi ze složky | karta v rozhovoru toho člena |
  * | porada bez `user_id` / s uživatelem cizí firmy | nic se nenabídne |
@@ -78,6 +82,7 @@ beforeEach(function () {
 
         return ReplyTurns::results($model)[0];
     };
+    $this->revoke = fn (string $access): array => ($this->say)(RevokeAccessTool::NAME, ['said' => 'Kalendář ti už nedám', 'access' => $access], 'Kalendář ti už nedám.');
     $this->offer = fn (string $access = 'calendar'): array => ($this->say)(OfferAccessTool::NAME, ['access' => $access, 'text' => 'Termíny pak domluvím jen do volna.', 'user_id' => null]);
     $this->cards = fn (string $type = 'question'): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', $type)->orderBy('created_at')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'subject' => [$card->subject_type, $card->subject_id], 'outcome' => $card->outcome, 'signed' => $card->requires_signature, 'payload' => json_decode($card->payload, true)])
@@ -184,54 +189,65 @@ it('porada tutéž nabídku, která čeká z rozhovoru, nezdvojí', function () 
         ->and(($this->cards)())->toHaveCount(1);
 });
 
-it('„kalendář ti už nedám“: karta bez podpisu, do souhlasu přístup trvá, po souhlasu odebráno s krokem v deníku', function (bool $granted) {
+it('„kalendář ti už nedám“: Bára přístup vypne hned, bez karty, s krokem v deníku a výsledkem jako fakt', function (bool $granted) {
     GrantedAreas::install($granted);
     ($this->grant)('calendar');
 
-    [$said, $error] = ($this->say)(ProposeAccessRevokeTool::NAME, ['access' => 'calendar'], 'Kalendář ti už nedám.');
-    [$card] = ($this->cards)('approval');
-    $before = ($this->state)();
-    ($this->answer)($card['id'], ['decision' => 'approve']);
+    [$said, $error] = ($this->revoke)('calendar');
+    $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->sole());
 
     expect($error)->toBeFalse()
-        ->and($card['payload']['text'])->toBe('Vypnout přístup ke kalendáři? Smaže se i to, co se z něj už načetlo.')
-        ->and($card['signed'])->toBeFalse()
-        ->and($card['subject'])->toBe([ConversationSubject::NAME, $this->worker])
-        ->and($before)->toBe('granted')
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři'))
         ->and(($this->state)())->toBe('revoked')
-        ->and(($this->cards)('approval')[0]['outcome'])->toBe(SettlementOutcome::Approved->value)
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('proposal_id', $card['id'])->whereNotNull('result')->exists()))->toBeTrue();
+        ->and(($this->cards)('approval'))->toBe([])
+        ->and(json_decode($step->result, true))->toEqual(['change' => 'access_revoked', 'access' => 'calendar'])
+        ->and($step->action_invocation_id)->not->toBeNull();
 })->with(['bez povolení' => [false], 's povolenou oblastí' => [true]]);
 
-it('vypnutí přístupu, který Bára nemá, kartu nedá', function (string $before) {
+it('po vypnutí další pokyn nic nevypne a druhý krok nevznikne', function () {
+    ($this->grant)('calendar');
+    ($this->revoke)('calendar');
+
+    $model = TradesmanTurns::ask($this->scene, 'Kalendář ti už nedám.', [Reply::withToolCall(RevokeAccessTool::NAME, ['said' => 'Kalendář ti už nedám', 'access' => 'calendar'], id: 'call_access'), Reply::withText('Dobře.')]);
+    Turns::drainEvents();
+
+    expect(ReplyTurns::results($model)[0][0])->toBe(RevokeAccessTool::NOT_GRANTED)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->count()))->toBe(1);
+});
+
+it('bez jeho slov v téhle zprávě se nic nevypne', function () {
+    ($this->grant)('calendar');
+
+    [$said, $error] = ($this->say)(RevokeAccessTool::NAME, ['said' => 'už mi nečti kalendář', 'access' => 'calendar'], 'Domluv mu středu.');
+
+    expect($error)->toBeTrue()
+        ->and($said)->toBe(HisWordsInTurn::NOT_HIS_WORDS)
+        ->and(($this->state)())->toBe('granted');
+});
+
+it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {
     if ($before === 'offered') {
         ($this->offer)();
     }
 
-    [$said, $error] = ($this->say)(ProposeAccessRevokeTool::NAME, ['access' => 'calendar'], 'Kalendář ti už nedám.');
+    [$said, $error] = ($this->revoke)('calendar');
 
     expect($error)->toBeFalse()
-        ->and($said)->toContain(ProposeAccessRevokeTool::NOT_GRANTED)
-        ->and(($this->cards)('approval'))->toBe([]);
+        ->and($said)->toBe(RevokeAccessTool::NOT_GRANTED)
+        ->and(($this->state)())->toBe($before === 'offered' ? 'offered' : null)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->exists()))->toBeFalse();
 })->with(['nic' => ['none'], 'jen nabídnutý' => ['offered']]);
 
-it('kolega neodpoví na kartu nabídky ani vypnutí v cizím rozhovoru', function () {
+it('kolega neodpoví na kartu nabídky v cizím rozhovoru', function () {
     $colleague = Companies::user();
     Companies::addMember($this->company, $colleague);
-    ($this->grant)('contacts');
     ($this->offer)();
-    ($this->say)(ProposeAccessRevokeTool::NAME, ['access' => 'contacts'], 'Kontakty ti už nedám.');
-
-    $offer = ($this->cards)()[0]['id'];
-    $revoke = ($this->cards)('approval')[0]['id'];
 
     // Kartu v cizím rozhovoru kolega nevidí: jako by neexistovala.
-    expect(fn () => Proposals::answer($this->company, $colleague->id, $offer, ['option' => AccessOfferContent::NOT_NOW]))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => Proposals::answer($this->company, $colleague->id, $revoke, ['decision' => 'approve']))->toThrow(ModelNotFoundException::class);
+    expect(fn () => Proposals::answer($this->company, $colleague->id, ($this->cards)()[0]['id'], ['option' => AccessOfferContent::NOT_NOW]))->toThrow(ModelNotFoundException::class);
     Turns::drainEvents();
 
-    expect(($this->state)())->toBe('offered')
-        ->and(($this->state)('contacts'))->toBe('granted');
+    expect(($this->state)())->toBe('offered');
 });
 
 it('přístup firmy vypne kterýkoli člen, přístup telefonu jen jeho držitel', function () {
@@ -241,21 +257,18 @@ it('přístup firmy vypne kterýkoli člen, přístup telefonu jen jeho držitel
     ($this->grant)('call_forwarding');
     $scene = new Appointments($this->company, $colleague->id, $this->scene->customerId, $this->scene->jobId);
     $revoke = function (string $access) use ($scene): array {
-        $model = TradesmanTurns::ask($scene, 'Tohle ti už nedám.', [Reply::withToolCall(ProposeAccessRevokeTool::NAME, ['access' => $access], id: 'call_access'), Reply::withText('Dobře.')]);
+        $model = TradesmanTurns::ask($scene, 'Tohle ti už nedám.', [Reply::withToolCall(RevokeAccessTool::NAME, ['said' => 'Tohle ti už nedám', 'access' => $access], id: 'call_access'), Reply::withText('Dobře.')]);
         Turns::drainEvents();
 
         return ReplyTurns::results($model)[0];
     };
 
     [$calendar] = $revoke('calendar');
-    [, $error] = $revoke('call_forwarding');
-    $cards = ($this->cards)('approval');
-    Proposals::answer($this->company, $colleague->id, $cards[0]['id'], ['decision' => 'approve']);
-    Turns::drainEvents();
+    [$forwarding, $error] = $revoke('call_forwarding');
 
-    expect($calendar)->toContain(ProposeAccessRevokeTool::NOT_GRANTED)
+    expect($calendar)->toBe(RevokeAccessTool::NOT_GRANTED)
         ->and($error)->toBeFalse()
-        ->and(array_column($cards, 'subject'))->toBe([[ConversationSubject::NAME, $colleague->id]])
+        ->and($forwarding)->toBe(sprintf(RevokeAccessTool::REVOKED, 'k přesměrování hovorů'))
         ->and(($this->state)('call_forwarding'))->toBe('revoked')
         ->and(($this->state)())->toBe('granted');
 });
@@ -320,7 +333,7 @@ it('v rozhovoru řemeslníka nabídka kolegovi nevznikne', function () {
 
 it('zákazník a hovor nástroje nemají, vypnutí přístupu jen v rozhovoru s řemeslníkem', function () {
     expect(app(OfferAccessTool::class)->modes())->toBe([AssistantMode::Tradesman, AssistantMode::Watcher])
-        ->and(app(ProposeAccessRevokeTool::class)->modes())->toBe([AssistantMode::Tradesman]);
+        ->and(app(RevokeAccessTool::class)->modes())->toBe([AssistantMode::Tradesman]);
 });
 
 it('přístupy druhé firmy ve složce nejsou', function () {

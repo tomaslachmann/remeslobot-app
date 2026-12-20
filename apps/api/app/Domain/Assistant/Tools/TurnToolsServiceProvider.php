@@ -64,7 +64,6 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
-use App\Domain\Assistant\Tools\ProposeAccessRevoke\ProposeAccessRevokeTool;
 use App\Domain\Assistant\Tools\ProposeAccountNameForms\ProposeAccountNameFormsTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
@@ -129,6 +128,7 @@ use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
 use App\Domain\Assistant\Tools\RetirePriceListItem\RetirePriceListItemTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
+use App\Domain\Assistant\Tools\RevokeAccess\RevokeAccessTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
@@ -276,7 +276,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,
-            ProposeAccessRevokeTool::class,
+            RevokeAccessTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);

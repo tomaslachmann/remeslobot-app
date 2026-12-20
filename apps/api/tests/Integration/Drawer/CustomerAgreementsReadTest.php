@@ -9,6 +9,7 @@ use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\CleanDatabase;
@@ -18,17 +19,19 @@ use Tests\Support\Rules;
 /*
  * Čtení člověka a zakázky nese, co je s Bárou u zákazníka domluvené (#1618, živá zkouška 20. 12. 2026): `autonomy` je
  * přehled samostatnosti spočítaný pro toho zákazníka, táž funkce jako brána a tah řemeslníka
- * (`AutonomyRules::overview()`); `only_for` u oblasti říká, že úroveň je domluvená jen pro něj. Další dohody jen pro něj
- * (ne celé firmy), které přehled neukazuje, jsou v `agreements`.
+ * (`AutonomyRules::overview()`); `only_for` u oblasti říká, že úroveň je domluvená jen pro něj (u člověka jen jméno).
+ * Další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost jsou v `agreements`.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | člověk s dohodou jen pro něj | `autonomy` nese jeho úroveň s `only_for`; oblasti bez ní firemní, bez `only_for` |
+ * | člověk s dohodou jen pro něj | `autonomy` nese jeho úroveň s `only_for` (jméno bez kontaktu); oblasti bez ní firemní, bez `only_for` |
  * | člověk bez vlastní dohody | `autonomy` firemní, bez `only_for` |
  * | zakázka | podle zákazníka zakázky |
  * | brána | rozhodne o každém úkonu s oblastí stejnou úroveň, jakou čtení ukazuje |
  * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy ani o samostatnosti tam není; ukončená zmizí |
- * | velikost | přehled člověka se dvěma vlastními dohodami do 500 znaků JSON |
+ * | dohoda role a skupiny o samostatnosti přebitá dohodou člověka | v `agreements` není, úroveň je jen v `autonomy` |
+ * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, v `agreements` nic o samostatnosti |
+ * | velikost | nejhorší stav (všechny čtyři oblasti jen pro člověka s dlouhým jménem) do 500 znaků JSON |
  */
 
 uses(CleanDatabase::class);
@@ -44,6 +47,11 @@ function customerLabel(Appointments $scene): string
     return CompanyContext::run($scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($scene->customerId)->cardLabel());
 }
 
+function customerName(Appointments $scene): ?string
+{
+    return CompanyContext::run($scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($scene->customerId)->shownName());
+}
+
 /** Firma: termíny jedná sama a dá vědět; Novák: termíny sama, zprávy se zeptá. */
 function customerAgreements(Appointments $scene): void
 {
@@ -56,7 +64,7 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
     customerAgreements($scene);
-    $label = customerLabel($scene);
+    $label = customerName($scene);
 
     $mine = customerRead($scene, "people/{$scene->customerId}");
 
@@ -71,8 +79,48 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
             ['area' => 'money', 'level' => 'ask', 'allows' => false],
             ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
-        ])
-        ->and(strlen(json_encode($mine['autonomy'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(500);
+        ]);
+});
+
+it('nejhorší stav: všechny čtyři oblasti jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 500 znaků', function () {
+    $scene = Appointments::scene();
+    $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
+    CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
+    foreach (['appointments', 'money', 'invoice_facts', 'messages'] as $area) {
+        Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => $area]);
+    }
+
+    $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
+
+    expect(array_unique(array_column($autonomy, 'only_for')))->toBe([$name])
+        ->and($autonomy)->toHaveCount(4)
+        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(500);
+});
+
+it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `agreements`, úroveň je jen v `autonomy`', function () {
+    $scene = Appointments::scene();
+    Rules::agree($scene->company, 'autonomy', 'role', 'customer', Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'group', 'new', Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+
+    $read = customerRead($scene, "people/{$scene->customerId}");
+
+    expect(array_column($read['autonomy'], 'level', 'area'))->toMatchArray(['appointments' => 'alone', 'messages' => 'alone'])
+        ->and($read)->not->toHaveKey('agreements')
+        ->and(customerRead($scene, "jobs/{$scene->jobId}"))->not->toHaveKey('agreements');
+});
+
+it('zákazník „mluvím jen já“: `autonomy` prázdné a jeho dohody „jednej sama“ v `agreements` nejsou', function () {
+    $scene = Appointments::scene();
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
+    $mine = Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
+    CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
+
+    $read = customerRead($scene, "people/{$scene->customerId}");
+
+    expect($read['autonomy'])->toBe([])
+        ->and(array_column($read['agreements'], 'address'))->toBe(["agreements/{$mine}"]);
 });
 
 it('zakázka nese přehled podle svého zákazníka, ne jiného', function () {

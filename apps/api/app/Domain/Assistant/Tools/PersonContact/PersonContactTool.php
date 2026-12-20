@@ -26,9 +26,9 @@ use Carbon\CarbonImmutable;
  * Čtecí nástroj `get_person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
  * a e-mail člověka ve firmě tahu, čas poslední zprávy s ním ({@see LastMessage}, #795), co o něm Bára ví a neví
  * ({@see ContactFact}, #1995), jeho otevřené zakázky s adresou místa realizace (#1995: adresu uloženou u zakázky
- * Bára jinak „neviděla“) a co je s Bárou u něj domluvené ({@see AgreementsRecordKind::aboutCustomer()}, #1618), nic dalšího. Člověka najde podle jména
- * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
- * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
+ * Bára jinak „neviděla“) a co je s Bárou u něj domluvené ({@see AgreementsRecordKind::aboutCustomer()}, #1618),
+ * nic dalšího. Člověka najde podle jména ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod
+ * vrátí modelu a ten se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
  * konkrétně neptal. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  * Co chybí, se Bára zákazníka doptá sama přes `write_customer` (#1997, věta v `Modes/Tradesman/instructions.md`).
  */

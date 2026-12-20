@@ -17,6 +17,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleVersion;
@@ -134,7 +135,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     /**
      * Co je s Bárou domluvené u zákazníka `$person` (u zakázky `$jobId` i u ní): `autonomy` je přehled samostatnosti
      * spočítaný pro něj ({@see AutonomyRules::overview()}, táž funkce jako brána, tah řemeslníka a složka myšlení), v
-     * `agreements` další dohody jen pro něj (ne celé firmy), které přehled neukazuje (tón, „nikdy nezahajuj“, volné
+     * `agreements` další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost (tón, „nikdy nezahajuj“, volné
      * věty; jen když nějaké jsou). Čte to člověk, zakázka i `get_person_contact`: živá zkouška 20. 12. 2026 ukázala, že
      * výčet syrových vět Haiku nespojil s firemním přehledem, hotovou úroveň ano. Bez zákazníka (skryté číslo) platí jen
      * dohody firmy a zakázky.
@@ -144,13 +145,12 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     public function aboutCustomer(?Person $person, ?string $jobId = null): array
     {
         $target = RuleTarget::forCustomer($person, $jobId);
-        $levels = $this->autonomy->overviewWithVersions($target);
-        // Dohody, ze kterých přehled úroveň vzal, se v `agreements` neopakují (jako v přihrádce Dohody).
-        $shown = array_column($levels, 'version_id');
-        $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => ! in_array($entry->rule->versionId, $shown, true)));
+        // Přehled je pro cíl celá samostatnost (i dohody přebité konkrétnější a „mluvím jen já“ s prázdným přehledem), takže
+        // se v `agreements` žádná dohoda o samostatnosti neopakuje: brána jiné nečte (review #2148 kolo 2, S1).
+        $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => $entry->rule->kind !== AutonomyKind::NAME));
 
         return [
-            'autonomy' => AutonomyRules::unversioned($levels),
+            'autonomy' => $this->autonomy->overview($target),
             ...($others === [] ? [] : ['agreements' => array_map(fn (RuleBookEntry $entry): array => [
                 'address' => (new RecordAddress(self::NAME, (string) $entry->rule->versionId))->toString(),
                 'sentence' => $entry->rule->sentence,

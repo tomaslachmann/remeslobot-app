@@ -334,5 +334,5 @@ it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreement
 
     expect($body['autonomy'])->toBe($record['autonomy'])
         ->and($body['agreements'])->toBe($record['agreements'])
-        ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková, +420 777 555 444']);
+        ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková']);
 });

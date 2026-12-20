@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Rules\Scopes\NamesBriefly;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -64,12 +65,17 @@ final readonly class RuleInEffect
     }
 
     /**
-     * Pro koho jen dohoda platí (popisek rozsahu, třeba jméno zákazníka), když neplatí pro celou firmu
-     * ({@see coversEveryone()}); jinak `null`.
+     * Pro koho jen dohoda platí (krátký popisek rozsahu, u člověka jen jméno, {@see NamesBriefly}), když neplatí pro celou
+     * firmu ({@see coversEveryone()}); jinak `null`.
      */
     public function onlyFor(ScopeTypes $scopes): ?string
     {
-        return $this->coversEveryone($scopes) ? null : $this->scopeLabel($scopes);
+        if ($this->coversEveryone($scopes)) {
+            return null;
+        }
+        $type = $scopes->get((string) $this->scopeType);
+
+        return $type instanceof NamesBriefly ? $type->briefLabel((string) $this->scopeId) : $type->label((string) $this->scopeId);
     }
 
     /** Platí pro celou firmu: rozsah pokrývá i prázdný cíl. Výchozí věta bez dohody rozsah nemá a platí pro všechny. */

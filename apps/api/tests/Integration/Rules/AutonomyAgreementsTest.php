@@ -238,7 +238,7 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             'level' => 'ask',
             'allows' => false,
             // Úroveň z dohody jen pro zákazníka nese, pro koho platí (#1618); dohody firmy ne.
-            'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->cardLabel()),
+            'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->shownName()),
         ], ['appointments', 'money', 'invoice_facts', 'messages']));
 });
 

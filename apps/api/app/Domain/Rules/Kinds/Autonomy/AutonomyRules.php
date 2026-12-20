@@ -83,7 +83,7 @@ final readonly class AutonomyRules implements AreaPermissions
      * @param  list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>  $items
      * @return list<array{area: string, level: string, allows: bool, only_for?: string}>
      */
-    public static function unversioned(array $items): array
+    private static function unversioned(array $items): array
     {
         return array_map(function (array $item): array {
             unset($item['version_id']);

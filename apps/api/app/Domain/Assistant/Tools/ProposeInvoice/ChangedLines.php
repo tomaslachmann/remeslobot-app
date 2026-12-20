@@ -17,6 +17,9 @@ final class ChangedLines
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAID = ' Zápis změnil v konceptu tyto položky (číslo, název, změna a změněná pole): %s. Řekni řemeslníkovi, co se změnilo; když se změnilo i něco, o čem nemluvil, řekni mu to a zeptej se, jestli to tak má být.';
 
+    /** Změna zdroje položky (#1464) lidsky, ne kódem pole. TODO(#746): změna textu pro model bez evalu. */
+    public const string SOURCE = 'účtenka, ze které položka je';
+
     /**
      * Věta o změněných a přidaných položkách, nebo prázdný text.
      *
@@ -29,7 +32,7 @@ final class ChangedLines
         foreach ($changes as $change) {
             $line = $after[$change['line'] - 1] ?? null;
             if ($line !== null) {
-                $said[] = sprintf('%d „%s“ %s%s', $change['line'], $line->name, $change['change'], $change['fields'] === [] ? '' : ' ('.implode(', ', $change['fields']).')');
+                $said[] = sprintf('%d „%s“ %s%s', $change['line'], $line->name, $change['change'], $change['fields'] === [] ? '' : ' ('.implode(', ', array_map(fn (string $field) => [DraftLine::SOURCE => self::SOURCE][$field] ?? $field, $change['fields'])).')');
             }
         }
 

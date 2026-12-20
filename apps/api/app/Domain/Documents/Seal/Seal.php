@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Seal;
 
+use App\Domain\Documents\Drafts\DraftLine;
 use App\Support\Database\TransactionLock;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,9 @@ use stdClass;
  * základ ceny, opravovaný doklad a důvod opravy, dodavatel, odběratel, součty a položky (u dobropisu i s opravovanou položkou faktury). Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
  * obsahu dokladu, ne jeho přiřazení k zakázce).
  *
- * Položky se do otisku čtou z databáze při vystavení i při ověření, takže mají pokaždé stejný tvar.
+ * Položky se do otisku čtou z databáze při vystavení i při ověření, takže mají pokaždé stejný tvar. Zdroj
+ * přeúčtované položky (náklad a položka účtenky, #1464) jde do otisku jen nenulový, aby se dříve vystaveným dokladům
+ * kanonický tvar nezměnil.
  */
 final class Seal
 {
@@ -78,10 +81,28 @@ final class Seal
                 'origin' => self::text($line->origin),
                 'price_list_item_id' => $line->price_list_item_id === null ? null : strtolower(self::text($line->price_list_item_id)),
                 'corrected_line_id' => $line->corrected_line_id === null ? null : strtolower(self::text($line->corrected_line_id)),
+                ...self::source($line),
             ];
         }
 
         return $lines;
+    }
+
+    /**
+     * Nenulový zdroj položky (#1464); položka bez zdroje nemá v otisku nic, jako před ním.
+     *
+     * @return array<string, string>
+     */
+    private static function source(stdClass $line): array
+    {
+        $source = [];
+        foreach (DraftLine::SOURCE_COLUMNS as $column) {
+            if ($line->{$column} !== null) {
+                $source[$column] = strtolower(self::text($line->{$column}));
+            }
+        }
+
+        return $source;
     }
 
     private static function int(mixed $value): int

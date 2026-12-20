@@ -8,7 +8,7 @@ vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).r
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
-/* Karta „Můžu to poslat?“ (#801): řemeslník vidí, na co Bára odpovídá. */
+/* Karta „Můžu to poslat?“ (#801): řemeslník vidí, na co Bára odpovídá, a kudy odpověď teď odejde (#788). */
 
 const NOW = new Date(2026, 10, 8, 16, 0);
 
@@ -37,8 +37,8 @@ const said = (over: Partial<CustomerMessage> = {}): CustomerMessage => ({
   ...over,
 });
 
-/** Karta z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí). */
-const reply = (message?: CustomerMessage): OpenProposal => ({
+/** Karta z výpisu; `customer_message` a `recipient` jen když je server pošle (jinak pole chybí). */
+const reply = (message?: CustomerMessage, recipient?: OpenProposal['recipient']): OpenProposal => ({
   id: 'p-reply',
   type: 'approval',
   status: 'pending',
@@ -51,6 +51,7 @@ const reply = (message?: CustomerMessage): OpenProposal => ({
   room_id: null,
   turn_id: null,
   ...(message ? { customer_message: message } : {}),
+  ...(recipient ? { recipient } : {}),
 });
 
 const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
@@ -100,4 +101,39 @@ it('souhlas odešle přesně volbu z výpisu, ať je zpráva zákazníka vidět,
   await chosen[0]?.send({ answer: async (answer) => answers.push(answer), confirmCancel: async () => undefined }, { 'Idempotency-Key': 'k' } as never);
 
   expect(answers).toEqual([{ decision: 'approve' }]);
+});
+
+it('odpověď na SMS ukáže kanál a číslo pod názvem kanálu, před textem zprávy', async () => {
+  const card = await showCard(reply(said(), { channel: 'sms', address: '+420 731 000 111' }));
+  const shown = textsOf(card);
+
+  expect(shown).toContain('SMS');
+  expect(shown).toContain('+420 731 000 111');
+  expect(shown.indexOf('SMS')).toBeLessThan(shown.indexOf(REPLY));
+  expect(labelsOf(card)).toContain('SMS, +420 731 000 111');
+});
+
+it('odpověď e-mailem ukáže e-mail a jeho adresu; kontaktní osoba se jménem před adresou', async () => {
+  const email = await showCard(reply(said(), { channel: 'email', address: 'jan@example.cz' }));
+  const contact = await showCard(reply(said(), { channel: 'sms', address: '+420 731 000 333', name: 'Eva Nováková' }));
+
+  expect(textsOf(email)).toEqual(expect.arrayContaining(['e-mail', 'jan@example.cz']));
+  expect(textsOf(contact)).toContain('Eva Nováková, +420 731 000 333');
+});
+
+it('kanál bez adresy má jen řádek kanálu', async () => {
+  const card = await showCard(reply(said(), { channel: 'storefront' }));
+
+  expect(textsOf(card)).toContain('výloha');
+});
+
+it('tam, kam odpověď teď nepůjde, server nic neposílá a karta kanál nemá; neznámý kanál se vynechá', async () => {
+  const none = await showCard(reply(said()));
+  const unknown = await showCard(reply(said(), { channel: 'holub', address: 'Louka 1' }));
+
+  for (const card of [none, unknown]) {
+    expect(textsOf(card)).not.toContain('SMS');
+    expect(textsOf(card)).not.toContain('Louka 1');
+    expect(textsOf(card)).toContain(REPLY);
+  }
 });

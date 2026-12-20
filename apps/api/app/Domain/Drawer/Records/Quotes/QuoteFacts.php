@@ -12,6 +12,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
+use App\Support\Time\IsoTimeRange;
 use LogicException;
 
 /**
@@ -86,11 +87,20 @@ final readonly class QuoteFacts
      * Řádek pro aplikaci: věta bez data a datum zvlášť, aby seznam i detail ukazovaly den jedním formátem a aplikace
      * žádný text neparsovala (#2066).
      *
-     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null}
+     * `sent_at` je okamžik odeslání verze, kterou zákazník vidí (stejný zdroj jako `sent_at` detailu nabídky), `null` u konceptu;
+     * zůstává i po odpovědi zákazníka, takže z něj jde odvodit krok „nabídka odeslána“ v historii zakázky.
+     *
+     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null, sent_at: string|null}
      */
     public function forApp(): array
     {
-        return ['summary' => $this->undated(), 'date' => $this->validity()];
+        $sent = $this->shown->sent_at;
+
+        return [
+            'summary' => $this->undated(),
+            'date' => $this->validity(),
+            'sent_at' => $sent === null ? null : IsoTimeRange::instantIn($sent, Company::current()->timezone),
+        ];
     }
 
     /** „Nabídka: Pokládka vinylu“, pod ní zákazník, částka a platnost. Jediná definice řádku nabídky pro druh `quotes` i pohled „Vše“ (#2066). */

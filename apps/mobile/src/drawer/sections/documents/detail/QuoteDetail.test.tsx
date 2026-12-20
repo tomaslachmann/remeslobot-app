@@ -64,7 +64,7 @@ const textsOf = (screen: Parameters<typeof rawTextsOf>[0]) => rawTextsOf(screen)
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money') {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money' | 'job') {
   const fake = fakeServices(reply);
   const client = createQueryClient();
   provideServices(fake.services);
@@ -195,6 +195,16 @@ it('pilulka zpět vede do přihrádky Doklady téže firmy; jen jednou', async (
   await tap(buttonNamed(screen, 'Zpět na doklady'));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: 'documents' } } }]);
+});
+
+it('nabídka otevřená ze zakázky vede pilulkou zpátky na zakázku (o krok zpět), ne na doklady; jen jednou', async () => {
+  const { screen } = await open(serving(), 'job');
+
+  await tap(buttonNamed(screen, 'Zpět na zakázku'));
+  await tap(buttonNamed(screen, 'Zpět na zakázku'));
+
+  expect(buttonNamed(screen, 'Zpět na doklady')).toBeUndefined();
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
 it('otevřená z výsledku hledání nese pilulku „Hledání“', async () => {

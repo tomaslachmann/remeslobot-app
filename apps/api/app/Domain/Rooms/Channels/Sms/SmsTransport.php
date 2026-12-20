@@ -66,6 +66,11 @@ final readonly class SmsTransport implements Transport
         return DispatchResult::unknown();
     }
 
+    public function address(Recipient $recipient): ?string
+    {
+        return $recipient->personId === null ? null : $this->phones->of($recipient->companyId, $recipient->personId, $recipient->senderIdentifierId);
+    }
+
     /**
      * Ovladač doručuje ({@see SmsSender::delivers()}: Vonage s klíčem, falešný jen lokálně a v testech), firma má
      * číslo parťáka a člověk, kterému zpráva patří, má jiné číslo, na které jde SMS ({@see SmsNumbers}).

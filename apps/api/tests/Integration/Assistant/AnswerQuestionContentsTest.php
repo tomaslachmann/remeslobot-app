@@ -216,6 +216,8 @@ const CONTENTS_SAMPLES = [
     'question:initiated_limit' => ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => '0190a0a0-0000-7000-8000-000000000003', 'attempt' => 1]],
     'question:learning' => ['kind' => 'learning', 'change' => 'Příště řeknu, že maluješ.', 'rule_kind' => 'free', 'sentence' => 'Malujeme.', 'scopes' => [['scope_type' => 'company', 'label' => 'celá firma']], 'evidence' => ['proposals/x']],
     'question:weekend_reminders' => ['kind' => 'weekend_reminders'],
+    'question:access_offer' => ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
+        'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.'],
     'approval' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
 ];
 

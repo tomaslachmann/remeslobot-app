@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Calendar\MemberCalendarRows;
 use Tests\Support\Companies;
+use Tests\Support\Contacts\ManualPrivateMarks;
 use Tests\Support\Http\IdempotencyKey;
 
 /*
@@ -114,6 +115,19 @@ it('odebrání přístupu ke kontaktům ho označí „odebráno“ a smaže has
     $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->assertExactJson(['access' => 'none', 'version' => 2]);
 });
 
+it('odebrání přístupu ke kontaktům z Účtu smaže jen otisky z telefonu, ruční označení soukromého čísla zůstane a dál působí', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    ManualPrivateMarks::mark($company, $user->id, '+420602999888');
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk();
+
+    $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/contacts", [], IdempotencyKey::header())->assertOk()->assertJsonPath('state', 'revoked');
+
+    // Zakladatel 20. 12. 2026: „Smazat jen otisky z telefonu (Doporučeno)“; zpráva z označeného čísla nezaloží rozhovor.
+    expect(ManualPrivateMarks::left($company, $user->id))->toBe(['hashes' => 0, 'marks' => 1])
+        ->and(ManualPrivateMarks::screenedBy($company, $user->id, '+420602999888'))->toBe('private_contact');
+});
+
 it('odebrání kalendáře smaže obsazené časy z vnějšího kalendáře, zápis z věty řemeslníka zůstane', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     [$model, $membership] = CompanyContext::run($company, fn () => [Company::current(), Membership::activeFor($user->id)?->id]);
@@ -146,7 +160,7 @@ it('přesměrování hovorů patří firmě, přístupy telefonu členovi, kter�
         ->and(accessGrantRow($company, 'notifications')['user_id'])->toBe($user->id);
 });
 
-it('udělit smí jen člověk sám; udělení i odebrání parťák za něj jen navrhne kartou, „Teď ne“ smí sám', function () {
+it('udělit smí jen člověk sám; udělení parťák za něj jen navrhne kartou, odebrání a „Teď ne“ smí sám (zakladatel 20. 12. 2026)', function () {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $assistant = Actor::assistantFor($company, $user->id);
 
@@ -156,7 +170,7 @@ it('udělit smí jen člověk sám; udělení i odebrání parťák za něj jen 
         ->and(accessGrantRow($company, 'calendar'))->toBe([])
         ->and(accessRun($company, $user->id, $assistant, new DeclineAccess('calendar'))->data['state'])->toBe('declined');
     $verdicts = array_map(fn (string $type) => app(RiskPolicy::class)->decide($assistant, $type)->verdict, [GrantAccess::class, RevokeAccess::class, DeclineAccess::class]);
-    expect($verdicts)->toBe([Verdict::Propose, Verdict::Propose, Verdict::Execute]);
+    expect($verdicts)->toBe([Verdict::Propose, Verdict::Execute, Verdict::Execute]);
 });
 
 it('parťák sám za sebe ani systém o přístupu nerozhodnou', function (Closure $actor) {

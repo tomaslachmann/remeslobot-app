@@ -93,6 +93,15 @@ it('detail nese zakázku, zákazníka, verzi, položky, součet, platnost a stav
         ->and(json_encode(array_diff_key($declined, ['decline_customer_words' => true])))->not->toContain('ignorují');
 });
 
+it('řádek nabídky nese čas odeslání verze, který zákazník vidí, i po odmítnutí; koncept ho nemá; model ho nedostane', function () {
+    $at = fn (string $id) => ($this->in)(fn (RecordKinds $kinds) => $kinds->row("quotes/{$id}", $this->asOwner));
+
+    expect($at($this->sent)->toArray()['document']['sent_at'])->toBe('2026-11-20T10:00:00+01:00')
+        ->and($at($this->declined)->toArray()['document']['sent_at'])->toBe('2026-11-20T10:02:00+01:00')
+        ->and($at($this->draft)->toArray()['document']['sent_at'])->toBeNull()
+        ->and($at($this->sent)->forModel())->not->toHaveKey('document');
+});
+
 it('odeslané nabídce po platnosti říká lapsed, uložený stav zůstává', function () {
     test()->travelTo(Appointments::at('2026-12-06 10:00'));
 

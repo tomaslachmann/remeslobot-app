@@ -10,7 +10,10 @@ import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import { MemorySection, useMemories } from '../../../records/memories/MemorySection';
+import { useOpenRecord } from '../../../records/row/useOpenRecord';
+import type { RecordRow } from '../../../records/recordSource';
 import type { RecordsState } from '../../../records/useRecords';
+import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
@@ -19,7 +22,9 @@ import { JobCosts } from './balance/JobCosts';
 import { WorkBalanceTile } from './balance/WorkBalanceTile';
 import { dayOf } from '@/time/calendar/dayOf';
 import { useJob, type Job, type JobState } from './useJob';
-import { visitSteps } from './visitSteps';
+import { JobDocuments } from './documents/JobDocuments';
+import { useJobDocuments, type JobDocumentsState } from './documents/useJobDocuments';
+import { jobSteps } from './jobSteps';
 
 const texts = drawerTexts.jobs.detail;
 
@@ -34,10 +39,12 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const state = useJob(companyId, jobId);
   // K zakázce patří i to, co Bára ví o jejím zákazníkovi (filtr zakázky v `memories`), jedním čtením.
   const memories = useMemories(companyId, { 'filters[job_id]': jobId });
+  const documents = useJobDocuments(companyId, jobId);
+  const openDocument = useOpenRecord(companyId, useLeaveOnce(), 'job');
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} documents={documents} onOpenDocument={openDocument} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
@@ -46,6 +53,10 @@ type ViewProps = {
   memories: RecordsState;
   /** Náklady zakázky; vykreslí se jen u zakázky s `work_balance`, ostatním se výpis ani nečte. */
   costs: ReactNode;
+  /** Nabídky a faktury zakázky; faktury dávají i kroky. */
+  documents: JobDocumentsState;
+  /** Ťuknutí na řádek dokladu otevře jeho detail. */
+  onOpenDocument: (row: RecordRow) => void;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
   /** Pilulka zpět; kam vede, určuje obrazovka. */
@@ -67,9 +78,9 @@ type ViewProps = {
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
  * „Zbývá na práci“ a náklady (#1548) jsou nad kroky, jen když server pošle `work_balance` (vlastník).
  * TODO(#1526): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
- * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
+ * Doklady zakázky (nabídky, faktury) jsou pod kroky a kroky z dokladů mezi nimi (`jobSteps`, #292); TODO(#940): fotky v tomtéž oddílu.
  */
-export function JobDetailView({ state, memories, costs, now, back, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, memories, costs, documents, onOpenDocument, now, back, onOpenRoom }: ViewProps) {
   const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
 
@@ -85,7 +96,7 @@ export function JobDetailView({ state, memories, costs, now, back, onOpenRoom }:
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {job === null ? null : (
         <>
-          <JobBody job={job} year={now.getFullYear()} costs={costs} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
+          <JobBody job={job} year={now.getFullYear()} costs={costs} documents={documents} onOpenDocument={onOpenDocument} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
           <MemorySection records={memories} now={now} />
         </>
       )}
@@ -127,8 +138,8 @@ function StatusLine({ job, year }: { job: Job; year: number }) {
  * Zbývá na práci a náklady (jen vlastník, jinak `work_balance` chybí), pod nimi kroky zakázky; starší návštěvy,
  * které server neposlal, řekne řádek nad nimi.
  */
-function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; costs: ReactNode; onOpenRoom: (() => void) | undefined }) {
-  const steps = visitSteps(job, year, onOpenRoom);
+function JobBody({ job, year, costs, documents, onOpenDocument, onOpenRoom }: { job: Job; year: number; costs: ReactNode; documents: JobDocumentsState; onOpenDocument: (row: RecordRow) => void; onOpenRoom: (() => void) | undefined }) {
+  const steps = jobSteps(job, { quotes: documents.quotes.rows ?? [], invoices: documents.invoices.rows ?? [] }, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
@@ -148,6 +159,7 @@ function JobBody({ job, year, costs, onOpenRoom }: { job: Job; year: number; cos
           <ChapterSteps steps={steps} />
         </>
       )}
+      <JobDocuments documents={documents} onOpen={onOpenDocument} />
     </>
   );
 }

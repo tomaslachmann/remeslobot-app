@@ -147,6 +147,22 @@ it('krok „Nabídka odeslána“ zůstane i po přijetí a po uzavření zakáz
   expect(stepsOf(shown)).toEqual(['Nabídka odeslána', 'Návštěva']);
 });
 
+it('tři verze nabídky: stažené krok nemají, platná ho má jednou; stažené zůstávají v oddílu Doklady', async () => {
+  const older = (id: string) => ({ ...quote, address: `quotes/${id}`, status: 'withdrawn' });
+  const shown = await open({ quotes: ok(quote, older('q2'), older('q3')) });
+
+  expect(stepsOf(shown)).toEqual(['Nabídka odeslána', 'Návštěva']);
+  expect(readableOf(shown.screen).filter((node) => String(node.props.accessibilityLabel).startsWith('Nabídka: Podlaha 2026'))).toHaveLength(3);
+});
+
+it('jediná stažená nabídka nemá krok „Nabídka odeslána“, přijatá ho drží', async () => {
+  const withdrawn = await open({ quotes: ok({ ...quote, status: 'withdrawn' }) });
+  const accepted = await open({ quotes: ok({ ...quote, status: 'accepted' }) });
+
+  expect(stepsOf(withdrawn)).toEqual(['Návštěva']);
+  expect(stepsOf(accepted)).toEqual(['Nabídka odeslána', 'Návštěva']);
+});
+
 it('koncept nabídky (bez `sent_at`) krok nemá; žádné čekající kroky ani „přečtena“', async () => {
   const shown = await open({ quotes: ok({ ...quote, status: 'draft', document: { summary: 'x', date: null, sent_at: null } }) });
   const texts = textsOf(shown.screen).join(' ');

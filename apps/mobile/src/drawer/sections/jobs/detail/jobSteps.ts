@@ -7,19 +7,23 @@ import { timedVisitSteps, type TimedStep } from './visitSteps';
 
 const texts = drawerTexts.jobs.detail;
 
+/** Stav stažené nabídky v řádku výpisu; kroky zakázky ukazují jen platnou nabídku, stažené zůstávají jen v oddílu Doklady (rozhodnutí zakladatele). */
+const WITHDRAWN = 'withdrawn';
+
 const done = (at: string, label: string, year: number): TimedStep => ({ at, step: { state: 'done', label, note: dayOf(at, year) } });
 
 /**
  * Kroky zakázky od nejstaršího, řazené podle času: návštěvy a proběhlé kroky z dokladů, jen z časů, které server dnes nese:
  * odeslání nabídky (`sent_at` z řádku nabídky, zůstává i po odpovědi zákazníka) a vystavené faktury (den vystavení z řádku faktury).
- * Krok bez času se nevymýšlí.
+ * Stažená nabídka krok nemá. Krok bez času se nevymýšlí.
  * Řádky dokladů jsou jen načtené stránky výpisu (po 20): zakázka s víc doklady ukáže v krocích nejnovější, další přibudou, až se
  * načtou tlačítkem „Další“ pod řádky.
  * TODO(#292): nabídka přijatá/odmítnutá a uhrazená faktura (řádek nenese čas), „přečtena“ (server čtení nenese) a čekající
  * kroky návrhu 25b („Souhlas zákaznice · čeká“, „Faktura · po pokládce“; pravidla pro ně nejsou).
  */
 export function jobSteps(job: Pick<Job, 'visits'>, documents: { quotes: readonly RecordRow[]; invoices: readonly RecordRow[] }, year: number, onPress: (() => void) | undefined): readonly ChapterStep[] {
-  const sent = documents.quotes.flatMap(({ document }) => {
+  const sent = documents.quotes.flatMap(({ document, status }) => {
+    if (status === WITHDRAWN) return [];
     const at = document?.sent_at ?? null;
 
     return at === null ? [] : [done(at, texts.quoteSent, year)];

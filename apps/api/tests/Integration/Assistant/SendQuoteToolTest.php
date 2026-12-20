@@ -86,7 +86,7 @@ it('„pošli to“ založí kartu s podpisem nad poslední verzí; Bára dostan
     [[$text, $error]] = ($this->call)(($this->send)($quote($this->quote)));
 
     expect($error)->toBeFalse()
-        ->and($text)->toContain('Na kartě stojí: „Poslat nabídku na 7 000 Kč (Jan Novák, ')
+        ->and($text)->toContain('Řemeslníka se ptáš: „Poslat nabídku na 7 000 Kč (Jan Novák, ')
         ->and(($this->cards)())->toBe([[ProposalStatus::Pending, 1, true]])
         ->and(($this->sent)())->toBeFalse();
 })->with([

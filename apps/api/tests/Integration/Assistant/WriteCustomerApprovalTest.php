@@ -12,8 +12,10 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\AddPersonIdentifier;
@@ -58,7 +60,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | dohoda o zprávách „zeptej se“ / firma bez dohody | jedno volání, kontrola proběhne jednou, karta s týmž zněním (`own_text`, původ `tradesman`), `PENDING` s příjemcem, nic neodešlo, tah pokračuje |
+ * | dohoda o zprávách „zeptej se“ / firma bez dohody | jedno volání, kontrola proběhne jednou, karta s týmž zněním (`own_text`, původ `tradesman`), `PENDING` s příjemcem a větou jádra o čekajícím kroku s id karty, nic neodešlo, tah pokračuje |
  * | dohoda „zeptej se“ + `channel: email` (zákazník má i e-mail) | karta nese kanál v příkazu i ve větě („…, e-mailem“), po schválení zpráva odejde e-mailem, autor Bára (#1592, review #2077 S2) |
  * | vlastní iniciativa ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
@@ -181,6 +183,7 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
     [$card] = wcaCards($this->scene);
 
     expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false]])
+        ->and(ReplyTurns::lastResult(array_last(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))))->toEndWith(' '.WaitingStepNote::BY_WORD.' '.sprintf(ToolOutcome::CARD_ID, $card->id))
         ->and(wcaChecks($model))->toBe(1)
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and($card->subject_id)->toBe($novakova['room'])

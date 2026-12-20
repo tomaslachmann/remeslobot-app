@@ -26,7 +26,8 @@ final readonly class ProposeDecision implements GateDecision
 {
     public const string NAME = 'propose';
 
-    public const string PENDING = 'Návrh čeká na řemeslníka, bez jeho souhlasu se nic neprovedlo. Řekni to a pokračuj.';
+    /** Na co krok čeká a jak řemeslník odpoví, dodá jádro tahu (`WaitingStepNote`). TODO(#746): změna textu pro model bez evalu. */
+    public const string PENDING = 'Nic se zatím neprovedlo.';
 
     private const string FAILED = 'Návrh nešel založit';
 

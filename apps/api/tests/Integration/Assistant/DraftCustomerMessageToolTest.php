@@ -119,12 +119,12 @@ function draftRememberedCandidate(Prompt $prompt, string $identifier): string
     return $chosen[0]['person_id'];
 }
 
-/** Výsledek volání nástroje, jak ho dostal model, bez poznámky tahu o zbývajících voláních (kontrola proti diktátu se přeskočí). */
+/** Výsledek volání nástroje, jak ho dostal model, bez poznámky tahu o zbývajících voláních a bez věty o čekajícím kroku (kontrola proti diktátu se přeskočí). */
 function draftResult(FakeModel $model): string
 {
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== DictatedMessageCheck::NAME));
 
-    return explode("\n\nV tomto tahu", array_last($turn[1]->messages)->content[0]->content)[0];
+    return ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($turn[1]->messages)->content[0]->content)[0]);
 }
 
 /** @return list<array<string, mixed>> karty schválení firmy */
@@ -223,7 +223,7 @@ it('obnovený tah po pádu před zápisem výsledku druhou kartu nezaloží', fu
     TradesmanTurns::run($this->scene);
 
     expect(draftCards($this->scene))->toHaveCount(1)
-        ->and(explode("\n\nV tomto tahu", array_last($model->prompts()[0]->messages)->content[0]->content)[0])->toBe(DraftCustomerMessageTool::READY)
+        ->and(ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($model->prompts()[0]->messages)->content[0]->content)[0]))->toBe(DraftCustomerMessageTool::READY)
         ->and($model->remaining())->toBe(0)
         ->and(draftOutbound($this->scene))->toBe([]);
 });

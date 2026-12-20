@@ -48,7 +48,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | souhlas podepsaný právě odhlašovaným zařízením | nic se nezmění, karta neprojde (`current_device`) |
  * | už odhlášené (nebo cizí) zařízení | věta pro Báru, že mezi jeho zařízeními není, žádná karta |
  * | jediné zařízení řemeslníka | věta pro Báru, žádná karta |
- * | zařízení mezi kartou a souhlasem odhlášené jinou cestou (z Účtu, vypršením) | systém kartu stáhne (`withdrawn {by: system}` u výsledku karty), v rozhovoru jen výsledek karty bez tahu, souhlas už nejde |
+ * | zařízení mezi kartou a souhlasem odhlášené jinou cestou (z Účtu, vypršením) | systém kartu stáhne (fakt `device_signed_out` u výsledku karty), v rozhovoru jen výsledek karty bez tahu, souhlas už nejde |
  * | zařízení zmizí, než stažení doběhne (souběh se souhlasem) | po souhlasu karta schválená, bez důvodu neprovedení |
  * | na zařízení se mezi kartou a souhlasem přihlásí znovu | zůstane přihlášené, karta neprojde s důvodem pro Báru (`signed_in_again`), nová karta nese nové přihlášení |
  * | totéž zařízení podruhé | druhá karta nevznikne, čeká první; jiné zařízení dá vlastní kartu |
@@ -180,7 +180,7 @@ it('nové přihlášení na zařízení mezi kartou a souhlasem: zůstane přihl
         ->toBe([['2026-11-02T08:30:05Z', SettlementOutcome::Failed->value], ['2026-12-19T10:00:00Z', null]]);
 });
 
-it('zařízení odhlášené mezi kartou a souhlasem jinou cestou: systém kartu stáhne, Bára dostane výsledek karty bez tahu', function () {
+it('zařízení odhlášené mezi kartou a souhlasem jinou cestou: systém kartu stáhne, Bára dostane výsledek karty s faktem odhlášení bez tahu', function () {
     app(Actions::class)->run(Actor::user($this->scene->workerId), new RegisterSigningKey($android = (string) Str::uuid7(), 'android', null, DeviceKey::generate()->public));
     ($this->signOut)($this->lost->deviceId);
     ($this->signOut)($android, 'A odhlas i ten Android.');
@@ -201,8 +201,8 @@ it('zařízení odhlášené mezi kartou a souhlasem jinou cestou: systém kartu
     // Karta jiného zařízení čeká dál.
     expect(array_map(fn (array $card) => $card['outcome'], $byDevice()))->toEqual([$this->lost->deviceId => SettlementOutcome::Withdrawn->value, $android => null])
         ->and(Proposals::load($this->scene->company, $foreign)->withdrawal)->toBeNull()
-        ->and(Proposals::load($this->scene->company, $card['id'])->withdrawal)->toEqual(['for' => strtolower($this->scene->workerId), 'facts' => ['by' => 'system'], 'reason' => 'system'])
-        ->and($outcome['withdrawn'] ?? null)->toBe(['by' => 'system'])
+        ->and(Proposals::load($this->scene->company, $card['id'])->withdrawal)->toEqual(['for' => strtolower($this->scene->workerId), 'facts' => [], 'reason' => 'device_signed_out'])
+        ->and($outcome['device_signed_out'] ?? null)->toBeTrue()
         ->and(TradesmanTurns::entries($this->scene))->toBe([...$before, ['proposal_outcome', []]])
         ->and(Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], ['decision' => 'approve'])->reason)->not->toBeNull();
 });

@@ -54,6 +54,7 @@ use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetail
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
 use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
 use App\Domain\Proposals\Commands\SetTradesmanSalutation\SetTradesmanSalutationCommand;
+use App\Domain\Proposals\Commands\SignOutDevice\DeviceSignedOutWithdrawal;
 use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
 use App\Domain\Proposals\Commands\SignOutDevice\WithdrawSignedOutDeviceCards;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
@@ -149,7 +150,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Úprava položek z karty: faktura (#1490), nabídka (#1536).
         $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);
         // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
-        $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class], WithdrawalReasons::TAG);
+        $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class, DeviceSignedOutWithdrawal::class], WithdrawalReasons::TAG);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

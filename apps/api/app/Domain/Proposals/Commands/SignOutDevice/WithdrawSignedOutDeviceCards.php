@@ -19,8 +19,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 /**
  * Zařízení se odhlásilo jinou cestou (z Účtu, obyčejným odhlášením, vypršením tokenu, kartou v jiné firmě) a čekající
  * karta „Odhlásit zařízení …?“ ({@see SignOutDeviceCommand}) by chtěla odhlásit zařízení, které už není (živá zkouška
- * #2146 C4: Bára dál posílala kartu potvrdit). Karta pozbyla smyslu, proto ji systém stáhne bez důvodu
- * ({@see SystemWithdrawal}, #1717 A3): Bára dostane fakt `withdrawn {by: system}` u výsledku karty ve svých podkladech,
+ * #2146 C4: Bára dál posílala kartu potvrdit). Karta pozbyla smyslu, proto ji systém stáhne (mechanismem #1717 A3,
+ * {@see SystemWithdrawal}) s důvodem {@see DeviceSignedOutWithdrawal}: Bára dostane fakt `device_signed_out` u výsledku karty ve svých podkladech,
  * v rozhovoru se nic nového neukáže a tah to nespustí. Karta, kterou řemeslník schválil a která zařízení sama odhlásila,
  * už nečeká, takže ji stažení mine.
  *
@@ -39,7 +39,7 @@ final readonly class WithdrawSignedOutDeviceCards implements ShouldQueue
         foreach (UserContext::run($event->userId, fn () => OwnMemberships::active()) as $membership) {
             $companyId = $membership['company_id'];
             foreach (CompanyContext::run($companyId, fn () => $this->pending($event->deviceId)) as $card) {
-                $this->actions->run(Actor::assistant($companyId), new WithdrawProposal($card), "device_signed_out:{$event->deviceId}:withdraw:{$card}");
+                $this->actions->run(Actor::assistant($companyId), new WithdrawProposal($card, withdrawal: DeviceSignedOutWithdrawal::REASON), "device_signed_out:{$event->deviceId}:withdraw:{$card}");
             }
         }
     }

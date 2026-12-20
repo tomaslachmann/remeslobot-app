@@ -11,7 +11,7 @@ import type { JobDocumentsState } from './useJobDocuments';
 
 /** Výpis, který ještě nic neřekl (první čtení běží), a výpis bez dokladů: oddíl z nich nic nekreslí. */
 const silent = ({ rows, failure }: RecordsState) => (rows === null ? failure === null : rows.length === 0);
-const failedUnread = ({ rows, failure }: RecordsState) => rows === null && failure !== null;
+const failed = ({ failure }: RecordsState) => failure !== null;
 
 /**
  * Doklady zakázky pod kroky (návrh 25b): nabídky a pod nimi faktury, každý řádek jako v přihrádce Doklady (stav, částka,
@@ -20,20 +20,22 @@ const failedUnread = ({ rows, failure }: RecordsState) => rows === null && failu
  * TODO(#940): fotky zakázky v tomtéž oddílu (název „Doklady a fotky“).
  */
 export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsState; onOpen: (row: RecordRow) => void }) {
-  const { quotes, invoices } = documents;
-  if (silent(quotes) && silent(invoices)) return null;
-  const bothFailed = failedUnread(quotes) && failedUnread(invoices);
+  if (silent(documents.quotes) && silent(documents.invoices)) return null;
+  // Selžou-li oba výpisy (i nad načtenými řádky), říká to jedna věta pod nimi; výpisy samy chybu neříkají.
+  const bothFailed = failed(documents.quotes) && failed(documents.invoices);
+  const [quotes, invoices] = [documents.quotes, documents.invoices].map((records) => (bothFailed ? { ...records, failure: null } : records));
 
   return (
     <>
       <Text accessibilityRole="header" style={styles.heading}>
         {drawerTexts.sections.documents.title}
       </Text>
+      {[quotes, invoices].map((records, index) => (
+        <DocumentRows key={index === 0 ? 'quotes' : 'invoices'} records={records as RecordsState} onOpen={onOpen} />
+      ))}
       {bothFailed ? (
-        <ReadStatus loaded={false} loading={quotes.loading || invoices.loading} failure={quotes.failure} retry={() => (quotes.retry(), invoices.retry())} loadingLabel={drawerTexts.documents.loading} />
-      ) : (
-        [quotes, invoices].map((records, index) => <DocumentRows key={index === 0 ? 'quotes' : 'invoices'} records={records} onOpen={onOpen} />)
-      )}
+        <ReadStatus loaded failure={documents.quotes.failure} loading={documents.quotes.loading || documents.invoices.loading} retry={() => (documents.quotes.retry(), documents.invoices.retry())} loadingLabel={drawerTexts.documents.loading} />
+      ) : null}
     </>
   );
 }

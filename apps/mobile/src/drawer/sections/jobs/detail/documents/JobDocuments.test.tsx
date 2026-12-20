@@ -9,7 +9,9 @@ import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordPage, RecordRow } from '../../../../records/recordSource';
+import { memoryRecords } from '../../../../records/memories/memoryFixtures';
 import { JobDetailScreen } from '../JobDetailScreen';
+import { JobDocuments } from './JobDocuments';
 import type { Job } from '../useJob';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -117,7 +119,7 @@ it('ťuknutí na nabídku a na fakturu otevře jejich detail jen s ID; druhé ť
   await tap(buttonNamed(shown.screen, /^Nabídka: Podlaha 2026/));
   await tap(buttonNamed(shown.screen, /^Faktura 2026000042/));
 
-  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/quotes/[quote]', params: { company: COMPANY, quote: 'q1' } } }]);
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/quotes/[quote]', params: { company: COMPANY, quote: 'q1', from: 'job' } } }]);
 });
 
 it('zakázka bez dokladů nemá oddíl Doklady', async () => {
@@ -171,6 +173,20 @@ it('faktura bez dne vystavení krok nemá, ale v dokladech je', async () => {
 
   expect(textsOf(shown.screen)).not.toContain('Faktura 2026000042 vystavena');
   expect(buttonNamed(shown.screen, /^Faktura 2026000042/)).toBeDefined();
+});
+
+it('při výpadku nad načtenými řádky je jedna chyba a jedno „Zkusit znovu“, které obnoví oba výpisy; řádky zůstávají', async () => {
+  const retried: string[] = [];
+  const state = (kind: string, rows: RecordRow[]) => memoryRecords(rows, { failure: networkFailure.message, retry: () => retried.push(kind) });
+  const screen = await renderNative(<JobDocuments documents={{ quotes: state('quotes', [quote]), invoices: state('invoices', [invoice]) }} onOpen={() => undefined} />);
+
+  expect(textsOf(screen).filter((text) => text === networkFailure.message)).toHaveLength(1);
+  expect(touchableOf(screen).filter((node) => node.props.accessibilityLabel === 'Zkusit znovu')).toHaveLength(1);
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Nabídka: Podlaha 2026', 'Faktura 2026000042']));
+
+  await tap(buttonNamed(screen, 'Zkusit znovu'));
+
+  expect(retried).toEqual(['quotes', 'invoices']);
 });
 
 it('selže jeden výpis: druhý se ukáže, kroky z něj zůstanou, chyba je jednou s jedním „Zkusit znovu“', async () => {

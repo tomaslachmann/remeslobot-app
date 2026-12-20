@@ -40,7 +40,7 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   // K zakázce patří i to, co Bára ví o jejím zákazníkovi (filtr zakázky v `memories`), jedním čtením.
   const memories = useMemories(companyId, { 'filters[job_id]': jobId });
   const documents = useJobDocuments(companyId, jobId);
-  const openDocument = useOpenRecord(companyId, useLeaveOnce());
+  const openDocument = useOpenRecord(companyId, useLeaveOnce(), 'job');
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 

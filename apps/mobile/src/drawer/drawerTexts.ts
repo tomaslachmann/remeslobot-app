@@ -113,6 +113,7 @@ export const drawerTexts = {
     backFrom: {
       search: { label: 'Zpět na hledání', title: 'Hledání' },
       money: { label: 'Zpět na peníze', title: 'Peníze' },
+      job: { label: 'Zpět na zakázku', title: 'Zakázka' },
     },
   },
   search: {

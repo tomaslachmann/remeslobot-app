@@ -258,7 +258,11 @@ export const proposalTexts = {
     discard: 'Ne',
   },
   accessOffer: {
+    allow: 'Povolit',
     notNow: 'Teď ne',
+    /** Zamítnutí systémem telefonu: přístup se neudělil, tlačítko vede do nastavení telefonu. */
+    denied: 'Telefon oprávnění nedal, takže Báře přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.',
+    openSettings: 'Otevřít nastavení',
   },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',

@@ -1,4 +1,4 @@
-import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
+import { choicesFrom, writtenChoice, type FailureAction, type ProposalAnswer, type ProposalChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { accessOfferContent } from './contents/accessOffer/accessOfferContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
@@ -35,6 +35,13 @@ export type QuestionFace = {
   readonly cards?: readonly string[];
   readonly widget?: ProposalWidget;
   readonly primary?: string;
+  /**
+   * Co se stane dřív, než odpověď odejde na server (#1635): třeba žádost o oprávnění systému. Vyhozená chyba odpověď
+   * zastaví a její text ukáže karta pod volbami; ťuknutí ji zkusí znovu.
+   */
+  readonly beforeAnswer?: (answer: ProposalAnswer) => Promise<void>;
+  /** Tlačítko pod hlášením, které `beforeAnswer` vyhodilo (`FailureAction`). */
+  readonly failureAction?: FailureAction;
   /** Popisek možnosti; `undefined` u možnosti, kterou aplikace nezná. */
   readonly labelOf: (option: string) => string | undefined;
   /** Hotové odpovědi vlastními slovy jako bubliny za možnostmi; text bubliny odejde v `free_text_field`. */
@@ -97,15 +104,19 @@ export const questionProposal: ProposalModule<'question'> = (proposal, reader): 
   const { payload, answer_options: options, free_text_field: field } = proposal;
   const face = contentFace(payload, proposal, reader);
   if (face === null) return null;
-  const { sentence, note, done = [], cards = [], widget, primary, labelOf, written = [] } = face;
-  const { approval, replies: chosen } = choicesFrom(
+  const { sentence, note, done = [], cards = [], widget, primary, labelOf, written = [], beforeAnswer, failureAction } = face;
+  const found = choicesFrom(
     options,
     ({ option }) => (typeof option === 'string' ? labelOf(option) : undefined),
     ({ option }) => primary !== undefined && option === primary,
   );
+  const guarded = (choice: ProposalChoice): ProposalChoice =>
+    beforeAnswer === undefined || choice.answer === undefined ? choice : { ...choice, send: async (target, key) => (await beforeAnswer(choice.answer ?? {}), choice.send(target, key)) };
+  const approval = found.approval && guarded(found.approval);
+  const chosen = found.replies.map(guarded);
   const replies = field === null ? chosen : [...chosen, ...written.map((text) => writtenChoice(field, text))];
 
-  const words = { sentence, ...(note === undefined ? {} : { note }), ...(done.length > 0 ? { done } : {}), ...(cards.length > 0 ? { cards } : {}) };
+  const words = { sentence, ...(note === undefined ? {} : { note }), ...(done.length > 0 ? { done } : {}), ...(cards.length > 0 ? { cards } : {}), ...(failureAction ? { failureAction } : {}) };
 
   return widget ? { ...words, widget, ...(approval ? { approval } : {}), replies } : { ...words, replies: approval ? [approval, ...replies] : replies };
 };

@@ -1,6 +1,8 @@
 import type { ApiClient } from '@remeslobot/contracts';
+import { requireOptionalNativeModule } from 'expo';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
+import { installNativeProbe } from '@/access/nativeAccess';
 import { apiBaseUrl } from '@/api/baseUrl';
 import { createApi } from '@/api/createApi';
 import { gatewayUrl } from '@/api/gatewayUrl';
@@ -54,6 +56,8 @@ const openNativeSocket = (url: string, headers: { Authorization: string }) =>
   new (WebSocket as unknown as new (url: string, protocols: undefined, options: { headers: object }) => SocketLike)(url, undefined, { headers });
 
 export function createServices(): Services {
+  // Druhy přístupu z karty nabídky (#1635) zjišťují, jestli má sestavení aplikace nativní modul kalendáře a kontaktů.
+  installNativeProbe((name) => requireOptionalNativeModule(name) !== null);
   const newUuid = () => uuidv7(Date.now(), Crypto.getRandomBytes(10));
   let session: Session | undefined;
   const api = createApi({

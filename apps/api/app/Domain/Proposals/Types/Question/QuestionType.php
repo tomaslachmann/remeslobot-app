@@ -83,10 +83,22 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
         return $this->contents->closesInConversation($payload);
     }
 
-    /** Říká obsah otázky značkou {@see AnsweredBySentence}; obsah, který registr nezná, ne (fail-closed). */
-    public function answeredBySentence(array $payload): bool
+    /**
+     * Říká obsah otázky značkou {@see AnsweredBySentence}; obsah, který registr nezná, větou nevyřídí (fail-closed). Možnosti,
+     * které obsah značkou {@see CardOnlyAnswers} vyhradí ťuknutí na kartě, mezi odpověďmi větou nejsou.
+     *
+     * @throws Rejection
+     */
+    public function sentenceAnswers(Proposal $proposal): ?AnswerOptions
     {
-        return $this->contents->tryOf($payload) instanceof AnsweredBySentence;
+        $content = $this->contents->tryOf($proposal->payload);
+        if (! $content instanceof AnsweredBySentence) {
+            return null;
+        }
+        $cardOnly = $content instanceof CardOnlyAnswers ? $content->cardOnlyOptions($proposal->payload) : [];
+        $all = $this->answerOptions($proposal);
+
+        return new AnswerOptions(array_values(array_filter($all->choices, fn (array $choice): bool => ! in_array($choice['option'] ?? null, $cardOnly, true))), $all->freeTextField, $all->morningAt);
     }
 
     public function signable(): bool

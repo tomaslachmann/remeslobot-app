@@ -3,35 +3,40 @@
 namespace App\Domain\Proposals\Types\Question\Contents\AccessOffer;
 
 use App\Domain\AccessGrants\Kinds\AccessKinds;
+use App\Domain\AccessGrants\Kinds\GrantsOnCard;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\DeclineAccess\DeclineAccessCommand;
+use App\Domain\Proposals\Commands\GrantAccess\GrantAccessCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
+use App\Domain\Proposals\Types\Question\CardOnlyAnswers;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use Illuminate\Support\Facades\Lang;
 
 /**
- * Nabídka přístupu „Teď ne“ (Povolit TODO(#1635); #1634, story #82 UC-3): `{"kind": "access_offer", "access": …, "text": …, "sees": …}`.
+ * Nabídka přístupu „Povolit / Teď ne“ (#1634, #1635, story #82 UC-3): `{"kind": "access_offer", "access": …, "text": …, "sees": …}`.
  * `text` je věta Báry, co z přístupu řemeslník bude mít; `sees`, co Bára s přístupem uvidí a co ne, dává kód podle druhu
  * (`lang/cs/access_grants.php`, {@see self::content()}), ať si to model nevymyslí (spec #1, příběh 18); jiné znění
  * obsah odmítne.
  *
  * „Teď ne“ zapíše odmítnutí s klidem 14 dní ({@see DeclineAccessCommand}), ťuknutím i větou v rozhovoru
- * ({@see AnsweredBySentence}, zakladatel 6. 12. 2026: karty jdou vyřídit větou; ADR 0049). Možnost „Povolit“ karta zatím
- * nenabízí: přístup udělí jen telefon uživatele po oprávnění systému přes `POST …/access-grants/{kind}/grant` (#77),
- * karta ani Bára ho udělit nemůžou, a odpověď, která by kartu zavřela bez udělení, by Báře lhala (review #2152 S2).
- * TODO(#1635): „Povolit“ přidá telefon s tokem oprávnění.
+ * ({@see AnsweredBySentence}, zakladatel 6. 12. 2026: karty jdou vyřídit větou; ADR 0049). „Povolit“ zapíše udělení
+ * ({@see GrantAccessCommand}) a karta ho nabízí jen u druhu, který telefon z karty umí povolit ({@see GrantsOnCard}).
+ * Ťuknutí na „Povolit“ telefon pošle až po tom, co mu oprávnění dal systém, a věta ho nahradit nesmí: Bára by měla přístup,
+ * který telefon nedal ({@see CardOnlyAnswers}). Že systém oprávnění opravdu dal, server ověřit nemůže.
  */
-final readonly class AccessOfferContent extends QuestionContentModule implements AnsweredBySentence
+final readonly class AccessOfferContent extends QuestionContentModule implements AnsweredBySentence, CardOnlyAnswers
 {
     public const string NAME = 'access_offer';
 
     public const string NOT_NOW = 'not_now';
 
-    /** Slova odpovědi v rozhovoru: řemeslník nesmí vidět kód možnosti. TODO(#1635): „Povolit“ (`allow`). */
-    private const array WORDS = [self::NOT_NOW => 'Teď ne'];
+    public const string ALLOW = 'allow';
+
+    /** Slova odpovědi v rozhovoru: řemeslník nesmí vidět kód možnosti. */
+    private const array WORDS = [self::ALLOW => 'Povolit', self::NOT_NOW => 'Teď ne'];
 
     public function __construct(private AccessKinds $kinds) {}
 
@@ -65,16 +70,26 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
         return ['kind' => self::NAME, 'access' => $access, 'text' => $text, 'sees' => self::sees($access)];
     }
 
+    /** „Povolit“ jen u druhu, který telefon z karty umí povolit; „Teď ne“ vždy. */
     public function options(array $payload): array
     {
-        return array_keys(self::WORDS);
+        return $this->kinds->grantsOnCard(is_string($payload['access'] ?? null) ? $payload['access'] : '') ? [self::ALLOW, self::NOT_NOW] : [self::NOT_NOW];
+    }
+
+    public function cardOnlyOptions(array $payload): array
+    {
+        return [self::ALLOW];
     }
 
     public function command(array $payload, array $answer): ?CommandCall
     {
-        return ($answer['option'] ?? null) === self::NOT_NOW && is_string($payload['access'] ?? null)
-            ? new CommandCall(DeclineAccessCommand::NAME, DeclineAccessCommand::input($payload['access']))
-            : null;
+        $access = $payload['access'] ?? null;
+
+        return match ($answer['option'] ?? null) {
+            self::ALLOW => is_string($access) ? new CommandCall(GrantAccessCommand::NAME, GrantAccessCommand::input($access)) : null,
+            self::NOT_NOW => is_string($access) ? new CommandCall(DeclineAccessCommand::NAME, DeclineAccessCommand::input($access)) : null,
+            default => null,
+        };
     }
 
     /** Věta Báry a co s přístupem uvidí: znění karty v rozhovoru, v oznámení i pro odpověď větou. */

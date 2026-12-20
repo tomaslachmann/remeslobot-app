@@ -207,7 +207,7 @@ export const reactNativeMock = {
   },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
-  Linking: { openURL: (_url: string) => Promise.resolve() },
+  Linking: { openURL: (_url: string) => Promise.resolve(), openSettings: () => Promise.resolve() },
   Platform: {
     get OS() {
       return nativeSystem.platform;

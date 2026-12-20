@@ -58,14 +58,15 @@ type Reply = { status: number; body?: unknown } | 'network';
 async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money') {
   const fake = fakeServices(reply);
   provideServices(fake.services);
+  const client = createQueryClient();
   const screen = await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <DocumentDetailScreen companyId={COMPANY} documentId={DOCUMENT} origin={origin} />
     </QueryClientProvider>,
   );
   await settle();
 
-  return { ...fake, screen };
+  return { ...fake, screen, client };
 }
 
 const serving = (request: Recorded): Reply => {
@@ -107,13 +108,13 @@ it('dokud se faktura nenačetla, je nadpis „Doklad“ bez částek, bez pečet
   expect(buttonNamed(screen, 'Otevřít PDF')).toBeUndefined();
 });
 
-it('neexistující nebo cizí doklad (404): věta serveru pro celý doklad a „Zkusit znovu“; bez pečeti, příběhu, PDF i Sdílet', async () => {
+it('neexistující nebo cizí doklad (404): věta serveru pro celý doklad bez „Zkusit znovu“ (opakování nepomůže); bez pečeti, příběhu, PDF i Sdílet', async () => {
   const { screen } = await open(() => ({ status: 404, body: { message: 'Tohle jsem nenašla.' } }));
 
   expect(textsOf(screen)).not.toContain('Tohle se už nemění');
   expect(textsOf(screen)).toContain('Tohle jsem nenašla.');
   expect(textsOf(screen)).not.toContain('Příběh dokladu');
-  expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeUndefined();
   expect(buttonNamed(screen, SHARE)).toBeUndefined();
   expect(buttonNamed(screen, 'Otevřít PDF')).toBeUndefined();
 });
@@ -205,4 +206,16 @@ it('odmítnutí čtení faktury 422 `records_owner_only` řekne větu serveru a 
 
   expect(textsOf(screen)).toContain('Finance vidí jen vlastník firmy.');
   expect(buttonNamed(screen, SHARE)).toBeUndefined();
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeUndefined();
+});
+
+it('obnovení čtení dokladu neztratí větu o selhání sdílení (Sdílet se neodmontuje)', async () => {
+  const { screen, client } = await open((request) => (request.path === LINKS_PATH ? { status: 422, body: { code: 'portal_link_expired', message: 'Odkaz by zákazníkovi už nic neukázal.' } } : serving(request)));
+
+  await tap(buttonNamed(screen, SHARE));
+  await settle();
+  await client.invalidateQueries();
+  await settle();
+
+  expect(textsOf(screen)).toContain('Odkaz by zákazníkovi už nic neukázal.');
 });

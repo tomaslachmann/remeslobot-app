@@ -15,7 +15,15 @@ export type DrawerRead<T> = {
   readonly loading: boolean;
   readonly failure: string | null;
   readonly retry: () => void;
+  /**
+   * Může opakování čtení neúspěch spravit? Ne u odmítnutí, které se samo nezmění: záznam neexistuje nebo k němu uživatel
+   * nemá přístup (404, `records_owner_only`). Chybí-li, platí ano.
+   */
+  readonly retryable?: boolean | undefined;
 };
+
+/** Odmítnutí, které opakování nespraví: záznam není (404) nebo k němu uživatel nesmí (`records_owner_only`). */
+export const isFinalRejection = (error: unknown): boolean => isRejection(error) && (error.status === 404 || error.code === 'records_owner_only');
 
 /**
  * Klíč čtení ze šuplíku firmy `companyId` v cache: klíč šuplíku přihlášeného uživatele a za ním
@@ -56,5 +64,5 @@ export function useDrawerRead<T>(companyId: string, tail: QueryKey, read: () => 
   const failure = useFailureMessage(query);
   const { refetch } = query;
 
-  return useMemo(() => ({ data: query.data ?? null, loading: query.isFetching, failure, retry: () => void refetch() }), [failure, query.data, query.isFetching, refetch]);
+  return useMemo(() => ({ data: query.data ?? null, loading: query.isFetching, failure, retry: () => void refetch(), retryable: !isFinalRejection(query.error) }), [failure, query.data, query.error, query.isFetching, refetch]);
 }

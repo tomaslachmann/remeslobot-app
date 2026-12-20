@@ -17,19 +17,22 @@ const horakova: NonNullable<OpenProposal['customer']> = {
 
 const MESSAGE = 'Dobrý den, zítra v 8:00 dorazí technik na výměnu baterie.';
 
-type Asked = { readonly text?: string; readonly channel?: string; readonly customer?: OpenProposal['customer']; readonly room?: string | null };
+type Asked = { readonly text?: string; readonly channel?: string; readonly recipient?: { readonly address: string; readonly name?: string }; readonly customer?: OpenProposal['customer']; readonly room?: string | null };
 
-/** Otázka ke stažené zprávě: možnosti posílá server, text zprávy nese až karta založená po #685, kanál po #781. */
-const asked = ({ text, channel, customer, room = 'r-1' }: Asked = {}): ProposalOf<'question'> => ({
+/** Otázka ke stažené zprávě: možnosti posílá server, text zprávy nese až karta založená po #685, kanál po #781; adresu (`recipient`) doplňuje server při čtení (#788). */
+const asked = ({ text, channel, recipient, customer, room = 'r-1' }: Asked = {}): ProposalOf<'question'> => ({
   ...card,
   room_id: room,
   ...(customer ? { customer } : {}),
+  ...(recipient ? { recipient: { channel: channel ?? 'sms', ...recipient } } : {}),
   payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
 });
 
-const question = asked({ text: MESSAGE, channel: 'sms', customer: horakova });
-const email = asked({ text: MESSAGE, channel: 'email', customer: horakova });
+const question = asked({ text: MESSAGE, channel: 'sms', recipient: { address: '+420603118427' }, customer: horakova });
+const email = asked({ text: MESSAGE, channel: 'email', recipient: { address: 'jana.horakova@example.cz' }, customer: horakova });
+const contactPerson = asked({ text: MESSAGE, channel: 'sms', recipient: { address: '+420777111222', name: 'Pavel Novák' }, customer: horakova });
+const noAddress = asked({ text: MESSAGE, channel: 'sms', customer: horakova });
 const noChannel = asked({ text: MESSAGE, customer: horakova });
 const noForms = asked({ text: MESSAGE, channel: 'sms', customer: { ...horakova, short_name: null, name_forms: null } });
 const onlyIdentifier = asked({ text: MESSAGE, channel: 'sms', customer: { ...horakova, name: null, short_name: null, initial: null, name_forms: null } });
@@ -58,11 +61,17 @@ export const Cards: Story = {
   name: 'Karty',
   render: () => (
     <StoryPage>
-      <StorySection title="Poslat i tak, nebo neposílat · s textem zprávy" layout="column">
+      <StorySection title="Poslat i tak, nebo neposílat · kanál, adresa a text v bublině" layout="column">
         <Shown />
       </StorySection>
-      <StorySection title="E-mail · kanál bez ikony" layout="column">
+      <StorySection title="E-mail · kanál bez ikony, adresa pod ním" layout="column">
         <Shown proposal={email} />
+      </StorySection>
+      <StorySection title="Příjemce je kontaktní osoba · adresa pod jeho jménem" layout="column">
+        <Shown proposal={contactPerson} />
+      </StorySection>
+      <StorySection title="Bez adresy · člověk bez kontaktu nebo kam zpráva nepůjde" layout="column">
+        <Shown proposal={noAddress} />
       </StorySection>
       <StorySection title="Bez kanálu · založená před #781" layout="column">
         <Shown proposal={noChannel} />

@@ -165,7 +165,7 @@ it('otázky jsou oddělené po členech, cizí firma a cizí člověk jsou 404',
     $this->withToken($token)->putJson("/api/companies/{$company}/contacts/questions/{$foreignPerson}", ['use_for_work' => true], IdempotencyKey::header())->assertNotFound();
 });
 
-it('odebrání přístupu smaže ruční hashe a otázky, výmaz člověka zachová jiné soukromé kontakty', function () {
+it('výmaz člověka zachová jiné soukromé kontakty a odebrání přístupu ruční označení nesmaže', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     classifiedSync($company, $user->id);
     $hash = classifiedHash($company, $user->id);
@@ -182,7 +182,8 @@ it('odebrání přístupu smaže ruční hashe a otázky, výmaz člověka zacho
     $this->withToken($token)->getJson("/api/companies/{$company}/contacts/questions")->assertExactJson(['questions' => []]);
     $version = $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->json('version');
     $this->withToken($token)->putJson("/api/companies/{$company}/contacts", ['access' => 'none', 'added' => [], 'removed' => [], 'version' => $version], IdempotencyKey::header())->assertOk();
-    expect(classifyContact($company, $user->id, '+420777123457')['classification'])->toBe('unknown');
+    // Zakladatel 20. 12. 2026: „Smazat jen otisky z telefonu (Doporučeno)“; ruční označení platí dál (#1634).
+    expect(classifyContact($company, $user->id, '+420777123457')['classification'])->toBe('private');
     expect(classifiedInputs($company, SetContactPrivacy::class))->not->toContain($hash)->not->toContain($otherHash);
 });
 
@@ -299,7 +300,7 @@ it('zrušení označení smaže čekající otázku, jiné označené číslo č
     $this->withToken($token)->getJson($questions)->assertExactJson(['questions' => []]);
 });
 
-it('odebrání přístupu smaže i čekající otázky člena', function () {
+it('odebrání přístupu otázky člena k ručně označeným číslům nesmaže', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     classifiedSync($company, $user->id);
     classifiedPrivate($company, $user->id, classifiedHash($company, $user->id));
@@ -308,10 +309,10 @@ it('odebrání přístupu smaže i čekající otázky člena', function () {
     $version = $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->json('version');
     $this->withToken($token)->putJson("/api/companies/{$company}/contacts", ['access' => 'none', 'added' => [], 'removed' => [], 'version' => $version], IdempotencyKey::header())->assertOk();
     $left = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_questions')->count()));
-    expect($left)->toBe(0);
+    expect($left)->toBe(1);
 });
 
-it('odebrání přístupu ke kontaktům smaže i soukromá označení', function () {
+it('odebrání přístupu ke kontaktům smaže otisky z telefonu, soukromá označení zůstanou (zakladatel 20. 12. 2026)', function () {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $hash = classifiedHash($company, $user->id);
     classifiedSync($company, $user->id, hashes: [$hash]);
@@ -321,7 +322,9 @@ it('odebrání přístupu ke kontaktům smaže i soukromá označení', function
     $version = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => (int) Contacts::state($user->id)->value('version')));
     $none = UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company, $user->id), new SyncContacts('none', [], [], $version)));
 
-    expect($none->ok())->toBeTrue()->and(classifiedMarks($company, $user->id))->toBe([]);
+    $hashes = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => Contacts::hashes($user->id)->count()));
+    expect($none->ok())->toBeTrue()->and(classifiedMarks($company, $user->id))->toBe([$hash])->and($hashes)->toBe(0)
+        ->and(classifyContact($company, $user->id)['classification'])->toBe('private');
 });
 
 it('odpověď řemeslníka bez hodnoty odmítne a otázka dál čeká', function () {

@@ -43,6 +43,19 @@ final readonly class ReachableChannels
     }
 
     /**
+     * Půjde kanálem `$channel` zprávu pro `$recipient` teď doručit ({@see self::reaches()}: ne na vlastní číslo, ne když
+     * ovladač nedoručuje), a na jakou adresu (číslo, e-mail) ji odeslání pošle: stejná cesta jako při odeslání
+     * ({@see Transport::address()}), žádné druhé hledání kontaktu. `null`, když zpráva nepůjde; `address` je `null`,
+     * když kanál adresu nemá (výloha). Doručitelnost se počítá jednou.
+     *
+     * @return array{address: string|null}|null
+     */
+    public function addressIn(Channel $channel, Recipient $recipient): ?array
+    {
+        return $this->reaches($channel, $recipient) ? ['address' => $this->transports->find($channel->name())?->address($recipient)] : null;
+    }
+
+    /**
      * Kanál, kterým chce člověk příjemce dostávat, co mu zahajujeme (`persons.preferred_channel`, #1996), když jím jde
      * zprávu pro `$recipient` teď doručit ({@see self::reaches()}); jinak `null` a platí výchozí pravidlo kanálu. Jediné
      * místo přání kanálu pro nabídku kanálů člověka ({@see PersonContact::offer()}) i zahajovanou zprávu bez volby

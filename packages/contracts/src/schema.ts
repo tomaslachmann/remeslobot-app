@@ -3214,6 +3214,12 @@ export interface components {
             };
             /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
             morning_at?: string;
+            /** @description Kudy a kam odejde zpráva, o které karta rozhoduje (#788): karta stropu zpráv a karta schválení zprávy zákazníkovi. `channel` je kanál, kterým zpráva půjde, `address` číslo nebo e-mail příjemce v něm (chybí u kanálu bez adresy). Vždy podle dnešního stavu a stejnou cestou jako odeslání, takže karta nelže o tom, kam zpráva půjde; při schválení se spočítá znovu a výjimečně může být jiná. `name` je jméno příjemce, jen když je to jiný člověk než zákazník místnosti (kontaktní osoba), ať adresa nestojí pod cizím jménem. Chybí u karty bez zprávy a tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje); u karty schválení i tam, kde by schválení zprávu odmítlo (zákaz kontaktu, dohoda „nikdy nezahajuj“, režim „mluvím jen já“, obsah, o který se zpráva opírá, přestal platit). */
+            recipient?: {
+                channel: string;
+                address?: string;
+                name?: string;
+            };
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {
@@ -3370,6 +3376,12 @@ export interface components {
                     rule_id: string;
                     sentence: string;
                 };
+            } | {
+                /** @enum {string} */
+                kind: "access_offer";
+                access: string;
+                text: string;
+                sees: string;
             };
         } & {
             /**
@@ -3818,10 +3830,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` Bára z věty řemeslníka založila zakázku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` změnila z věty řemeslníka stav zakázky, i vrácení omylu (#1574); `job_renamed` Bára z věty řemeslníka přejmenovala zakázku, `job_site_set` uložila nebo potvrdila její adresu (#1575). `job_contact_added` Bára z věty řemeslníka přidala zakázce kontaktní osobu (#1567). `appointment_moved` Bára zapsala přesun termínu domluvený mimo aplikaci; krok nese nový čas (`period`) i původní (`previous_period`) (#1913). `notebook_entry_added` Bára zapsala záznam do Zápisníku, `notebook_entry_done` ho odškrtla, `notebook_entry_reopened` vrátila mezi otevřené, `notebook_entry_cancelled` zrušila (#299). Náklady (#1546, krok nese `cost_id` a částku po změně): `cost_recorded` Bára zapsala náklad z věty nebo účtenku z fotky, `cost_receipt_attached` doložila účtenku k nákladu, `cost_receipt_detached` ji od nákladu odpojila, `cost_clarified` doplnila nejasné údaje, `cost_corrected` opravila jisté údaje (i částku podle účtenky), `cost_cancelled` náklad zrušila a `cost_restored` ho obnovila. Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` Bára z věty řemeslníka založila zakázku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` změnila z věty řemeslníka stav zakázky, i vrácení omylu (#1574); `job_renamed` Bára z věty řemeslníka přejmenovala zakázku, `job_site_set` uložila nebo potvrdila její adresu (#1575). `job_contact_added` Bára z věty řemeslníka přidala zakázce kontaktní osobu (#1567). `appointment_moved` Bára zapsala přesun termínu domluvený mimo aplikaci; krok nese nový čas (`period`) i původní (`previous_period`) (#1913). `notebook_entry_added` Bára zapsala záznam do Zápisníku, `notebook_entry_done` ho odškrtla, `notebook_entry_reopened` vrátila mezi otevřené, `notebook_entry_cancelled` zrušila (#299). Náklady (#1546, krok nese `cost_id` a částku po změně): `cost_recorded` Bára zapsala náklad z věty nebo účtenku z fotky, `cost_receipt_attached` doložila účtenku k nákladu, `cost_receipt_detached` ji od nákladu odpojila, `cost_clarified` doplnila nejasné údaje, `cost_corrected` opravila jisté údaje (i částku podle účtenky), `cost_cancelled` náklad zrušila a `cost_restored` ho obnovila. `access_revoked` Bára na pokyn řemeslníka vypnula přístup; krok nese druh přístupu (`access`) (#1634). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "person_contact_removed" | "job_created" | "document_draft_discarded" | "job_renamed" | "job_site_set" | "job_status_changed" | "job_contact_added" | "appointment_moved" | "notebook_entry_added" | "notebook_entry_done" | "notebook_entry_reopened" | "notebook_entry_cancelled" | "cost_recorded" | "cost_receipt_attached" | "cost_receipt_detached" | "cost_clarified" | "cost_corrected" | "cost_cancelled" | "cost_restored";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled" | "person_recorded" | "person_contact_added" | "person_contact_removed" | "job_created" | "document_draft_discarded" | "job_renamed" | "job_site_set" | "job_status_changed" | "job_contact_added" | "appointment_moved" | "notebook_entry_added" | "notebook_entry_done" | "notebook_entry_reopened" | "notebook_entry_cancelled" | "cost_recorded" | "cost_receipt_attached" | "cost_receipt_detached" | "cost_clarified" | "cost_corrected" | "cost_cancelled" | "cost_restored" | "access_revoked";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

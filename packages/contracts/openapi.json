@@ -11103,6 +11103,25 @@
                     "morning_at": {
                         "type": "string",
                         "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."
+                    },
+                    "recipient": {
+                        "type": "object",
+                        "properties": {
+                            "channel": {
+                                "type": "string"
+                            },
+                            "address": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "channel"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Kudy a kam odejde zpr\u00e1va, o kter\u00e9 karta rozhoduje (#788): karta stropu zpr\u00e1v a karta schv\u00e1len\u00ed zpr\u00e1vy z\u00e1kazn\u00edkovi. `channel` je kan\u00e1l, kter\u00fdm zpr\u00e1va p\u016fjde, `address` \u010d\u00edslo nebo e-mail p\u0159\u00edjemce v n\u011bm (chyb\u00ed u kan\u00e1lu bez adresy). V\u017edy podle dne\u0161n\u00edho stavu a stejnou cestou jako odesl\u00e1n\u00ed, tak\u017ee karta nel\u017ee o tom, kam zpr\u00e1va p\u016fjde; p\u0159i schv\u00e1len\u00ed se spo\u010d\u00edt\u00e1 znovu a v\u00fdjime\u010dn\u011b m\u016f\u017ee b\u00fdt jin\u00e1. `name` je jm\u00e9no p\u0159\u00edjemce, jen kdy\u017e je to jin\u00fd \u010dlov\u011bk ne\u017e z\u00e1kazn\u00edk m\u00edstnosti (kontaktn\u00ed osoba), a\u0165 adresa nestoj\u00ed pod ciz\u00edm jm\u00e9nem. Chyb\u00ed u karty bez zpr\u00e1vy a tam, kam zpr\u00e1va nep\u016fjde (\u017e\u00e1dn\u00fd kontakt, vlastn\u00ed \u010d\u00edslo, kan\u00e1l nedoru\u010duje); u karty schv\u00e1len\u00ed i tam, kde by schv\u00e1len\u00ed zpr\u00e1vu odm\u00edtlo (z\u00e1kaz kontaktu, dohoda \u201enikdy nezahajuj\u201c, re\u017eim \u201emluv\u00edm jen j\u00e1\u201c, obsah, o kter\u00fd se zpr\u00e1va op\u00edr\u00e1, p\u0159estal platit)."
                     }
                 },
                 "required": [
@@ -11774,6 +11793,33 @@
                                             "sentence",
                                             "scopes",
                                             "evidence"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "access_offer"
+                                                ]
+                                            },
+                                            "access": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "sees": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "access",
+                                            "text",
+                                            "sees"
                                         ],
                                         "additionalProperties": false
                                     }
@@ -13145,7 +13191,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. `access_revoked` B\u00e1ra na pokyn \u0159emesln\u00edka vypnula p\u0159\u00edstup; krok nese druh p\u0159\u00edstupu (`access`) (#1634). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -13175,7 +13221,8 @@
                     "cost_clarified",
                     "cost_corrected",
                     "cost_cancelled",
-                    "cost_restored"
+                    "cost_restored",
+                    "access_revoked"
                 ],
                 "title": "StepChange"
             },

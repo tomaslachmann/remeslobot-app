@@ -55,7 +55,7 @@ const story = { steps: [step('issued', '2026-10-29T15:07:00+01:00'), step('sent'
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money') {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money' | 'job') {
   const fake = fakeServices(reply);
   provideServices(fake.services);
   const client = createQueryClient();
@@ -130,6 +130,16 @@ it('otevřený z přihrádky Peníze vede pilulkou zpátky do Peněz, ne na dokl
 
   expect(buttonNamed(screen, 'Zpět na peníze')).toBeDefined();
   expect(buttonNamed(screen, BACK)).toBeUndefined();
+});
+
+it('faktura otevřená ze zakázky vede pilulkou zpátky na zakázku (o krok zpět), ne na doklady; jen jednou', async () => {
+  const { screen } = await open(serving, 'job');
+
+  await tap(buttonNamed(screen, 'Zpět na zakázku'));
+  await tap(buttonNamed(screen, 'Zpět na zakázku'));
+
+  expect(buttonNamed(screen, BACK)).toBeUndefined();
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
 it('odmítnutí serveru při sdílení (422) ukáže jeho větu pod tlačítkem a nic se nesdílí', async () => {

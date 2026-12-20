@@ -55,6 +55,7 @@ use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
 use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
 use App\Domain\Proposals\Commands\SetTradesmanSalutation\SetTradesmanSalutationCommand;
 use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
+use App\Domain\Proposals\Commands\SignOutDevice\WithdrawSignedOutDeviceCards;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
@@ -101,7 +102,9 @@ use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Proposals\Withdrawals\CardEdit\CardEditWithdrawal;
 use App\Domain\Proposals\Withdrawals\System\SystemWithdrawal;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
+use App\Domain\Users\Devices\DeviceSignedOut;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -168,6 +171,8 @@ final class ProposalsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Karta odhlášení zařízení odhlášeného jinou cestou (#1633); zařízení je uživatele, ne firmy, proto mimo log událostí.
+        Event::listen(DeviceSignedOut::class, WithdrawSignedOutDeviceCards::class);
         if ($this->app->runningInConsole()) {
             $this->commands([FollowUpCommand::class]);
         }

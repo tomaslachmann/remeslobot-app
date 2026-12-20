@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\Devices\DevicesTool;
 use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
 use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;
@@ -41,13 +42,14 @@ use Tests\Support\Signatures\DeviceKey;
  * | Situace | Výsledek |
  * |---|---|
  * | „ztratil jsem starý iPhone“ | seznam zařízení s platformou a časy, počtem a faktem, že Bára neví, ze kterého píše; karta s podpisem „Odhlásit zařízení iPhone (přihlášené …, s rokem)?“; do souhlasu se nic nezmění, ani s povolenou oblastí |
- * | řemeslník kartu schválí s podpisem tohoto telefonu | ztracené zařízení zmizí i s přihlášením a klíčem, karta schválená, krok v deníku |
+ * | řemeslník kartu schválí s podpisem tohoto telefonu | ztracené zařízení zmizí i s přihlášením a klíčem, karta schválená (ne stažená), krok v deníku |
  * | souhlas bez podpisu | nic se nezmění |
  * | kartu chce schválit jiný člen firmy (i s podpisem svého zařízení) | kartu nevidí, nic se nezmění |
  * | souhlas podepsaný právě odhlašovaným zařízením | nic se nezmění, karta neprojde (`current_device`) |
  * | už odhlášené (nebo cizí) zařízení | věta pro Báru, že mezi jeho zařízeními není, žádná karta |
  * | jediné zařízení řemeslníka | věta pro Báru, žádná karta |
- * | zařízení mezi kartou a souhlasem odhlášené z Účtu | po souhlasu karta schválená, bez důvodu neprovedení |
+ * | zařízení mezi kartou a souhlasem odhlášené jinou cestou (z Účtu, vypršením) | systém kartu stáhne (`withdrawn {by: system}` u výsledku karty), v rozhovoru jen výsledek karty bez tahu, souhlas už nejde |
+ * | zařízení zmizí, než stažení doběhne (souběh se souhlasem) | po souhlasu karta schválená, bez důvodu neprovedení |
  * | na zařízení se mezi kartou a souhlasem přihlásí znovu | zůstane přihlášené, karta neprojde s důvodem pro Báru (`signed_in_again`), nová karta nese nové přihlášení |
  * | totéž zařízení podruhé | druhá karta nevznikne, čeká první; jiné zařízení dá vlastní kartu |
  * | vstup karty s jiným přihlášením nebo platformou, než zařízení má | příkaz ho nepřijme |
@@ -98,7 +100,7 @@ it('starý iPhone: Bára vidí zařízení s časy, karta s podpisem; do souhlas
     [$card] = ($this->cards)();
 
     expect($listed[1])->toBeFalse()
-        ->and(json_decode($listed[0], true)['body'])->toMatchArray(['count' => 2, 'writing_from' => 'Ze kterého z těchto zařízení řemeslník právě píše, nevíš.'])
+        ->and(json_decode($listed[0], true)['body'])->toMatchArray(['count' => 2, 'writing_from' => 'Ze kterého z těchto zařízení řemeslník právě píše, nevíš; nepoznáš to ani z času přihlášení nebo posledního použití.'])
         ->and(json_decode($listed[0], true)['body']['devices'])->toContain(['id' => $this->lost->deviceId, 'platform' => 'iPhone', 'signed_in' => 'pondělí 2. 11. 2026, 9:30', 'last_used' => null])
         ->and($card['payload']['text'])->toBe('Odhlásit zařízení iPhone (přihlášené pondělí 2. 11. 2026, 9:30)? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.')
         ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])
@@ -115,6 +117,7 @@ it('po souhlasu s podpisem tohoto telefonu je ztracené zařízení odhlášené
 
     expect(($this->devices)())->toBe([$this->phone->deviceId])
         ->and($card['outcome'])->toBe(SettlementOutcome::Approved->value)
+        ->and(Proposals::load($this->scene->company, $card['id'])->withdrawal)->toBeNull()
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('assistant_steps')->where('proposal_id', $card['id'])->whereNotNull('result')->exists()))->toBeTrue();
 });
 
@@ -177,10 +180,37 @@ it('nové přihlášení na zařízení mezi kartou a souhlasem: zůstane přihl
         ->toBe([['2026-11-02T08:30:05Z', SettlementOutcome::Failed->value], ['2026-12-19T10:00:00Z', null]]);
 });
 
-it('zařízení odhlášené mezi kartou a souhlasem (z Účtu): karta schválená, bez důvodu neprovedení', function () {
+it('zařízení odhlášené mezi kartou a souhlasem jinou cestou: systém kartu stáhne, Bára dostane výsledek karty bez tahu', function () {
+    app(Actions::class)->run(Actor::user($this->scene->workerId), new RegisterSigningKey($android = (string) Str::uuid7(), 'android', null, DeviceKey::generate()->public));
     ($this->signOut)($this->lost->deviceId);
-    // Odhlášení z Účtu i vypršení tokenu mažou zařízení stejnou akcí (SignOutDevice).
+    ($this->signOut)($android, 'A odhlas i ten Android.');
+    // Karty podle zařízení: obě vznikly ve stejném okamžiku testu, pořadí podle vzniku není jisté.
+    $byDevice = fn (): array => array_column(array_map(fn (array $card) => [...$card, 'device' => $card['payload']['command']['input']['device_id']], ($this->cards)()), null, 'device');
+    $card = $byDevice()[$this->lost->deviceId];
+    // Karta jiného příkazu, jehož vstup náhodou nese totéž zařízení, se stahovat nemá.
+    Proposals::registerTestModules();
+    $foreign = Proposals::approval($this->scene->company, Proposals::room($this->scene->company));
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $foreign)->update(['payload' => json_encode(['text' => 'Jiná karta?', 'command' => ['type' => 'test_command', 'input' => ['device_id' => $this->lost->deviceId]]], JSON_THROW_ON_ERROR)]);
+    $before = TradesmanTurns::entries($this->scene);
+
+    // Odhlášení z Účtu, obyčejné odhlášení i vypršení tokenu mažou zařízení stejnou akcí (SignOutDevice).
     $this->lost->revoke($this->scene->workerId);
+    Turns::drainEvents();
+    $outcome = CompanyContext::run($this->scene->company->id, fn () => app(CardOutcomes::class)->of([$card['id'] => Proposals::load($this->scene->company, $card['id'])])[$card['id']] ?? []);
+
+    // Karta jiného zařízení čeká dál.
+    expect(array_map(fn (array $card) => $card['outcome'], $byDevice()))->toEqual([$this->lost->deviceId => SettlementOutcome::Withdrawn->value, $android => null])
+        ->and(Proposals::load($this->scene->company, $foreign)->withdrawal)->toBeNull()
+        ->and(Proposals::load($this->scene->company, $card['id'])->withdrawal)->toEqual(['for' => strtolower($this->scene->workerId), 'facts' => ['by' => 'system'], 'reason' => 'system'])
+        ->and($outcome['withdrawn'] ?? null)->toBe(['by' => 'system'])
+        ->and(TradesmanTurns::entries($this->scene))->toBe([...$before, ['proposal_outcome', []]])
+        ->and(Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], ['decision' => 'approve'])->reason)->not->toBeNull();
+});
+
+it('zařízení zmizí, než stažení karty doběhne: po souhlasu karta schválená, bez důvodu neprovedení', function () {
+    ($this->signOut)($this->lost->deviceId);
+    // Souběh: zařízení je pryč, ale stažení karty ještě nedoběhlo (smazání mimo akci odhlášení nic nevyvolá).
+    DB::connection(Connections::OWNER)->table('devices')->where('id', $this->lost->deviceId)->delete();
 
     ($this->approve)($this->phone);
     [$card] = ($this->cards)();

@@ -1,12 +1,12 @@
 <?php
 
-use App\Domain\Ai\Reply;
-use App\Domain\Assistant\WaitingStep\WaitingStepNote;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;

@@ -1,11 +1,11 @@
 <?php
 
-use App\Domain\Ai\Reply;
-use App\Domain\Assistant\WaitingStep\WaitingStepNote;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\RegisteredBusiness;

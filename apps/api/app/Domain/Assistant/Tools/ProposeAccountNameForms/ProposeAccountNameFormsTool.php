@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeAccountNameForms;
 
-use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -10,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;

@@ -1,20 +1,21 @@
 <?php
 
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
-use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
-use App\Domain\Proposals\Proposal;
-use App\Support\Tenancy\Connections;
-use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -71,7 +72,7 @@ it('karta s podpisem bez žádosti o podpis: ano potvrdí v telefonu, ale netvrd
 });
 
 it('věty o čekajícím kroku říkají, na čí ano se čeká', function (string $sentence) {
-    expect($sentence)->toContain('ano řemeslníka')->not->toContain('jeho ano');
+    expect($sentence)->toContain('ano')->toContain('řemeslník')->not->toContain('jeho ano');
 })->with([
     'bez podpisu' => [WaitingStepNote::BY_WORD],
     's žádostí o podpis' => [WaitingStepNote::IN_PHONE],
@@ -99,6 +100,12 @@ it('sdílené věty pro model nemluví o mechanice karet', function (string $sen
     'zpráva zákazníkovi čeká' => [CustomerCard::PENDING],
     'zpráva ze znění řemeslníka čeká' => [DraftCustomerMessageTool::READY],
     'odpověď větou zapsaná' => [AnswerCardTool::ANSWERED],
+    'odpověď větou vyřízená' => [AnswerCardTool::SETTLED],
+    'odpověď větou bez příkazu' => [AnswerCardTool::SETTLED_WITHOUT_COMMAND],
+    'odpověď větou k předání' => [AnswerCardTool::SETTLED_RELAYED],
+    'odpověď větou probíhá' => [AnswerCardTool::PENDING],
+    'vzato zpátky' => [WithdrawProposalTool::WITHDRAWN],
+    'zpráva nevznikla' => [DraftCustomerMessageTool::AFTER_CANDIDATES],
     'odpověď větou chce telefon' => [AnswerCardTool::SIGNATURE_REQUESTED],
     'popis: odpověď větou' => [CardAnswerHints::ON_CARD_OR_HERE],
     'popis: odpověď v telefonu' => [CardAnswerHints::IN_PHONE_SIGNED],

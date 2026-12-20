@@ -89,18 +89,18 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
 
     public const string NO_TEXT = 'Bez znění není co poslat. Napiš, co má zákazník dostat.';
 
-    public const string AFTER_CANDIDATES = 'Karta nevznikla. Sedí-li jeho věta na jediného kandidáta, i jen příjmením, pošli to hned znovu s jeho person_id, na kartě uvidí celé jméno a číslo. Když je jich víc nebo věta nesedí, zeptej se ho, koho myslí.';
+    public const string AFTER_CANDIDATES = 'Zpráva se nepřipravila. Sedí-li jeho věta na jediného kandidáta, i jen příjmením, pošli to hned znovu s jeho person_id, řemeslník pak uvidí celé jméno a číslo. Když je jich víc nebo věta nesedí, zeptej se ho, koho myslí.';
 
     /** Pro model, když volání nikoho neurčuje: zákazník bez jména se hledá ve šuplíku, ne u řemeslníka (#1183). */
-    public const string NOBODY = PersonTargets::NO_MATCH.' Karta nevznikla. Když je to zákazník bez jména, najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Řemeslníka se zeptej, koho myslí, jen když ho tak nenajdeš.';
+    public const string NOBODY = PersonTargets::NO_MATCH.' Zpráva se nepřipravila. Když je to zákazník bez jména, najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Řemeslníka se zeptej, koho myslí, jen když ho tak nenajdeš.';
 
     /** Pro model, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk (#1183). */
-    public const string CONFLICT = 'Karta nevznikla: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
+    public const string CONFLICT = 'Zpráva se nepřipravila: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
 
     /** Co dál, když kanál na přání nejde ({@see ChannelWish::refusal()}). */
-    public const string OTHER_CHANNEL = 'Karta nevznikla. Řekni to řemeslníkovi a nabídni mu kanál, který jde, nebo ať zapíše kontakt.';
+    public const string OTHER_CHANNEL = 'Zpráva se nepřipravila. Řekni to řemeslníkovi a nabídni mu kanál, který jde, nebo ať zapíše kontakt.';
 
-    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
+    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Zpráva se nepřipravila. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
     public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $kinds) {}
 

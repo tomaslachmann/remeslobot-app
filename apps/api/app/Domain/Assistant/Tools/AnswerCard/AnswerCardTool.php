@@ -50,9 +50,10 @@ final readonly class AnswerCardTool implements TurnTool
 {
     public const string NAME = 'answer_card';
 
-    private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu, která na něj čeká (mezi open_proposals s answer_choices), třeba „jo, pošli to“, „ne, tohle nechci“ nebo „dej mu radši čtvrtek“. '
+    private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu, která na něj čeká (mezi open_proposals s answer_choices), třeba „jo, pošli to“ nebo „ne, tohle nechci“. '
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
+        .'Když chce totéž jinak (jiný čas, částku nebo znění, třeba „ne, radši v devět“) a karta nemá answer_own_words, není to odmítnutí: připrav novou verzi a tu čekající vezmi zpátky přes withdraw_proposal, nezapisuj decline. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
         // TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne.
         .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
@@ -67,19 +68,19 @@ final readonly class AnswerCardTool implements TurnTool
      * Po zápisu, když výsledek karty do jeho rozhovoru nepřijde ({@see OutcomeDelivery::Unreported}): nic dokončeného netvrdí.
      * Bez slovníku mechaniky (rozhodnutí zakladatele 9. 12. 2026, review #2153). TODO(#746): bez evalu.
      */
-    public const string ANSWERED = 'Odpověď řemeslníka (%s) je zapsaná a na jeho odpověď už nic nečeká. Co z ní plyne, proběhne samo a může se to nepovést; výsledek tady nedostaneš. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo.';
+    public const string ANSWERED = 'Odpověď řemeslníka (%s) je zapsaná a už na něj nic nečeká. Co z ní plyne, proběhne samo a může se to nepovést; výsledek tady nedostaneš. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo.';
 
     /** Karta je vyřízená příkazem (`%2$s`) a výsledek dostane tah jako vstup (#1821). */
-    public const string SETTLED = 'Jeho odpověď (%1$s) je zapsaná na kartě a karta je vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup k téhle kartě: řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
+    public const string SETTLED = 'Odpověď řemeslníka (%1$s) je zapsaná a vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup k téhle věci: řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
 
     /** Karta bez příkazu: odpověď je jen zapsaná, sama nic neprovedla (#1821). */
-    public const string SETTLED_WITHOUT_COMMAND = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla ani neodeslala; co s ní bude dál, proběhne stejně jako po ťuknutí. Řekni mu jen, co jsi zapsala.';
+    public const string SETTLED_WITHOUT_COMMAND = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla ani neodeslala; co z ní plyne dál, proběhne samo. Řekni mu, co teď platí.';
 
     /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
-    public const string SETTLED_RELAYED = 'Jeho odpověď (%s) je zapsaná na kartě a karta je vyřízená. Sama odpověď nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
+    public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
-    public const string PENDING = 'Jeho odpověď (%s) je zapsaná na kartě a karta na něj už nečeká. Jak to dopadlo, zatím nevíš: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo. Výsledek dostaneš jako nový vstup, až přijde.';
+    public const string PENDING = 'Odpověď řemeslníka (%s) je zapsaná a už na něj nic nečeká. Jak to dopadlo, zatím nevíš: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo. Výsledek dostaneš jako nový vstup, až přijde.';
 
     public const string OWN_WORDS = 'jeho slova';
 

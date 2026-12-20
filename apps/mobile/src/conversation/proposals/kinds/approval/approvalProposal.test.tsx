@@ -104,21 +104,21 @@ it('souhlas odešle přesně volbu z výpisu, ať je zpráva zákazníka vidět,
 });
 
 it('odpověď na SMS ukáže kanál a číslo pod názvem kanálu, před textem zprávy', async () => {
-  const card = await showCard(reply(said(), { channel: 'sms', address: '+420731000111' }));
+  const card = await showCard(reply(said(), { channel: 'sms', address: '+420 731 000 111' }));
   const shown = textsOf(card);
 
   expect(shown).toContain('SMS');
-  expect(shown).toContain('+420731000111');
+  expect(shown).toContain('+420 731 000 111');
   expect(shown.indexOf('SMS')).toBeLessThan(shown.indexOf(REPLY));
-  expect(labelsOf(card)).toContain('SMS, +420731000111');
+  expect(labelsOf(card)).toContain('SMS, +420 731 000 111');
 });
 
 it('odpověď e-mailem ukáže e-mail a jeho adresu; kontaktní osoba se jménem před adresou', async () => {
   const email = await showCard(reply(said(), { channel: 'email', address: 'jan@example.cz' }));
-  const contact = await showCard(reply(said(), { channel: 'sms', address: '+420731000333', name: 'Eva Nováková' }));
+  const contact = await showCard(reply(said(), { channel: 'sms', address: '+420 731 000 333', name: 'Eva Nováková' }));
 
   expect(textsOf(email)).toEqual(expect.arrayContaining(['e-mail', 'jan@example.cz']));
-  expect(textsOf(contact)).toContain('Eva Nováková, +420731000333');
+  expect(textsOf(contact)).toContain('Eva Nováková, +420 731 000 333');
 });
 
 it('kanál bez adresy má jen řádek kanálu', async () => {

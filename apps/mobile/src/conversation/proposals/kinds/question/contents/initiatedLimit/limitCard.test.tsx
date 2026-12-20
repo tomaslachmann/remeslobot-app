@@ -143,8 +143,8 @@ it('adresa stojí pod názvem kanálu: číslo u SMS, e-mail u e-mailu; čtečka
   const sms = await show(limit({ customer: known, channel: 'sms', recipient: { address: '+420603118427' } }));
   const email = await show(limit({ customer: known, channel: 'email', recipient: { address: 'jana@example.cz' } }));
 
-  expect(textsOf(sms)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', '+420603118427', MESSAGE, ...CHOICES]);
-  expect(spokenOf(sms)).toContain('SMS, +420603118427');
+  expect(textsOf(sms)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', '+420 603 118 427', MESSAGE, ...CHOICES]);
+  expect(spokenOf(sms)).toContain('SMS, +420 603 118 427');
   expect(textsOf(email)).toContain('jana@example.cz');
   expect(spokenOf(email)).toContain('e-mail, jana@example.cz');
 });
@@ -152,8 +152,8 @@ it('adresa stojí pod názvem kanálu: číslo u SMS, e-mail u e-mailu; čtečka
 it('příjemce jiný než zákazník (kontaktní osoba): adresa stojí pod jeho jménem, ne pod jménem zákazníka', async () => {
   const card = await show(limit({ customer: known, channel: 'sms', recipient: { address: '+420777111222', name: 'Pavel Novák' } }));
 
-  expect(textsOf(card)).toContain('Pavel Novák, +420777111222');
-  expect(spokenOf(card)).toContain('SMS, Pavel Novák, +420777111222');
+  expect(textsOf(card)).toContain('Pavel Novák, +420 777 111 222');
+  expect(spokenOf(card)).toContain('SMS, Pavel Novák, +420 777 111 222');
 });
 
 it('kanál bez adresy (starší karta, člověk bez kontaktu, kam zpráva nepůjde): jen řádek kanálu', async () => {

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { channelKinds, type ChannelName } from '@/ui/conversation/channel/channelKinds';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { spacedAddress } from './spacedAddress';
 import { Icon } from '@/ui/icon/Icon';
 import { colors, widgetSizes } from '@/ui/theme';
 
@@ -14,7 +15,7 @@ export type RecipientAddress = { readonly address?: string; readonly name?: stri
  */
 export function channelRow(channel: ChannelName, { address, name }: RecipientAddress = {}): ReactElement {
   const { label, icon } = channelKinds[channel];
-  const subtitle = [name, address].filter((part) => part !== undefined).join(', ');
+  const subtitle = [name, address === undefined ? undefined : spacedAddress(address)].filter((part) => part !== undefined).join(', ');
 
   return <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} {...(subtitle === '' ? {} : { subtitle })} />;
 }

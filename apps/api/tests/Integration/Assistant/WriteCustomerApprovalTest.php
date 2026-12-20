@@ -180,7 +180,7 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
     $model = wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
     [$card] = wcaCards($this->scene);
 
-    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcaChecks($model))->toBe(1)
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and($card->subject_id)->toBe($novakova['room'])
@@ -202,7 +202,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
     $model = wcaAsk($this->scene, [wcaWrite(input: ['channel' => 'email']), wcaWrite('call_rewrite', ['channel' => 'email', 'text' => $text]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
     [$card] = wcaCards($this->scene);
 
-    expect(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false])
+    expect(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
         ->and($card->payload['text'])->toBe('Komu: Jana Nováková, e-mailem. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command']['input']['channel'] ?? null)->toBe('email')
         ->and(wcaSent($this->scene))->toBe([]);
@@ -227,7 +227,7 @@ it('vlastní iniciativa ve 21:00 nebo nad denním stropem: karta z téhož zněn
 
     $model = wcaAsk($this->scene, [wcaWrite(input: [TradesmanWriting::MESSAGE_IDS => null]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
 
-    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcaChecks($model))->toBe(1)
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and(wcaSent($this->scene))->toBe([]);
@@ -272,7 +272,7 @@ it('po kartě v tahu druhé volání témuž zákazníkovi neodejde ani nezalož
 
     $model = wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), wcaWrite('call_again', ['text' => 'Ještě jednou prosím o ty fotky.']), Reply::withText(WCA_ANSWER)]);
 
-    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false], [TradesmanWriting::ALREADY_PENDING, true]])
+    expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false], [TradesmanWriting::ALREADY_PENDING, true]])
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and(wcaSent($this->scene))->toBe([]);
 });
@@ -305,7 +305,7 @@ it('schválená karta při prvním kontaktu: odejde přesně schválené znění
     $disclosure = AiDisclosure::text(app(CustomerPersonas::class)->of($this->scene->company->id), 'Hájek podlahy');
 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipient('Jana Nováková'), false])
+        ->and(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
         ->and($card->subject_id)->toBe(CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($person)))
         ->and($approved->outcome)->toBe(SettlementOutcome::Approved)
         ->and($sent)->toHaveCount(1)

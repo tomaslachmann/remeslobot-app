@@ -108,11 +108,11 @@ final readonly class CustomerCard
     {
         $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->shownName());
 
-        return $name === null ? '' : self::recipient($name);
+        return $name === null ? '' : self::recipientNamed($name);
     }
 
     /** {@see self::RECIPIENT} pro příjemce jménem `$name`. */
-    public static function recipient(string $name): string
+    public static function recipientNamed(string $name): string
     {
         return sprintf(self::RECIPIENT, $name);
     }

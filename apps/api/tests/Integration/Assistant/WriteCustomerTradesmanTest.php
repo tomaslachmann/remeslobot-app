@@ -157,7 +157,7 @@ function wctAnswer(Appointments $scene): ?string
 /** Výsledek odeslání zákazníkovi `$name`: komu zpráva jde, nese jako fakt (živá zkouška #2142: S3). */
 function wctSent(string $name = 'Jana Nováková'): string
 {
-    return TradesmanWriting::SENT.CustomerCard::recipient($name);
+    return TradesmanWriting::SENT.CustomerCard::recipientNamed($name);
 }
 
 /** Kolik kontrolních volání zahajované zprávy tah udělal. */

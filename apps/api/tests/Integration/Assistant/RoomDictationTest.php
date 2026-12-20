@@ -35,7 +35,6 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
-use Tests\Support\Rules;
 
 /*
  * Diktát z místnosti zákazníka přes API (#1212, navazuje na #1183): aplikace pošle zprávu rozhovoru s `room_id`
@@ -241,7 +240,6 @@ it('write_customer: diktát z jedné místnosti, volání s jinou: nic neodejde 
 });
 
 it('write_customer: diktát z místnosti, pokyn pro jiného zákazníka: rozpor řekne, komu místnost patří, a zpráva podle jména odejde jemu s příjemcem ve výsledku', function () {
-    Rules::messagesDefault($this->scene->company);
     $zeman = People::create($this->scene->company, 'Petr Zeman', '+420731000666');
     $zemanRoom = (string) Rooms::sms($this->scene->company, '+420731000666', 'Dobrý den, posílám fotky koupelny.')->roomId;
     Outbound::send($this->scene->company, $zemanRoom, new ReminderTemplate, InitiatedBy::Assistant);
@@ -263,7 +261,7 @@ it('write_customer: diktát z místnosti, pokyn pro jiného zákazníka: rozpor 
 
     expect(ReplyTurns::results($model))->toBe([
         [sprintf(TradesmanWriting::CONFLICT, $roomCustomer), true],
-        [TradesmanWriting::SENT.CustomerCard::recipient('Petr Zeman'), false],
+        [TradesmanWriting::SENT.CustomerCard::recipientNamed('Petr Zeman'), false],
     ])
         ->and(Outbound::outgoing($this->scene->company, $this->room))->toBe([])
         ->and(array_filter(Outbound::outgoing($this->scene->company, $zemanRoom), fn (RoomMessage $message) => $message->template === null))->toHaveCount(1);

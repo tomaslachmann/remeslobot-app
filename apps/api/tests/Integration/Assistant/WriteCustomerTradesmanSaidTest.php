@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
@@ -14,6 +13,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -126,7 +126,7 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
     ]);
     $said = wcsSaid(wcsFacts($model)[0]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content']['said'])->toBe(WCS_SAID)
         ->and($said[0]['content']['at'])->toMatchArray(['date' => '2026-11-09', 'time' => '10:05'])->toHaveKey('weekday')
@@ -205,7 +205,7 @@ it('doptání bez odkazu: kontrola podklad tradesman_said nedostane a zpráva od
     $own = array_values(array_filter(Outbound::outgoing($this->scene->company, $this->room), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Assistant && $message->template === null));
 
     // Bez odkazu není pokyn (návrh #2064 díl 2): původ `assistant`, v okně zpráv pod stropem odejde.
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsSaid(wcsFacts($model)[0]))->toBe([])
         ->and(wcsSent($this->scene, $this->room))->toBe([])
         ->and($own)->toHaveCount(1);
@@ -227,7 +227,7 @@ it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku,
     TradesmanTurns::run($this->scene);
     $said = wcsSaid(wcsFacts($model)[0]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content'])->toMatchArray(['said' => 'Ano', 'question' => $question]);
 });
@@ -237,7 +237,7 @@ it('ID velkými písmeny a totéž ID dvakrát: jeden podklad a zpráva odejde',
         wcsWrite(fn () => [strtoupper(TradesmanTurns::lastSaid($this->scene)), TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.'),
     ]);
 
-    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipient('Jana Nováková'), false]])
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 });

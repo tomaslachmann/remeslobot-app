@@ -11097,6 +11097,22 @@
                     "morning_at": {
                         "type": "string",
                         "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."
+                    },
+                    "recipient": {
+                        "type": "object",
+                        "properties": {
+                            "address": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "address"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Adresa, kam odejde zpr\u00e1va, o kter\u00e9 karta stropu zpr\u00e1v rozhoduje (#788): \u010d\u00edslo nebo e-mail p\u0159\u00edjemce v kan\u00e1lu zpr\u00e1vy (`payload.withdrawal.channel`), v\u017edy podle dne\u0161n\u00edho kontaktu \u010dlov\u011bka a stejnou cestou jako odesl\u00e1n\u00ed, tak\u017ee karta nel\u017ee o tom, kam zpr\u00e1va p\u016fjde. `name` je jm\u00e9no p\u0159\u00edjemce, jen kdy\u017e je to jin\u00fd \u010dlov\u011bk ne\u017e z\u00e1kazn\u00edk m\u00edstnosti (kontaktn\u00ed osoba), a\u0165 adresa nestoj\u00ed pod ciz\u00edm jm\u00e9nem. Chyb\u00ed u karty bez zpr\u00e1vy a tam, kam zpr\u00e1va nep\u016fjde (kan\u00e1l bez adresy, \u010dlov\u011bk bez kontaktu, vlastn\u00ed \u010d\u00edslo)."
                     }
                 },
                 "required": [
@@ -11246,9 +11262,6 @@
                                                         "type": "string"
                                                     },
                                                     "channel": {
-                                                        "type": "string"
-                                                    },
-                                                    "address": {
                                                         "type": "string"
                                                     }
                                                 },

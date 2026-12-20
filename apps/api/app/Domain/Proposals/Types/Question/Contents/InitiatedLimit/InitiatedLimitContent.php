@@ -15,7 +15,7 @@ use InvalidArgumentException;
 /**
  * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus a nese její
  * text (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí; karta založená před #685
- * ho nemá. `withdrawal.channel` je kanál stažené zprávy (#547) a `withdrawal.address` adresa příjemce v něm (#788, číslo nebo e-mail; jen řemeslník ji vidí), karta založená před nimi je nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
+ * ho nemá. `withdrawal.channel` je kanál stažené zprávy (#547), karta založená před ním ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
  * Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
 final readonly class InitiatedLimitContent extends QuestionContentModule implements AnsweredBySentence
@@ -65,9 +65,6 @@ final readonly class InitiatedLimitContent extends QuestionContentModule impleme
             if (array_key_exists('channel', $withdrawal)) {
                 PayloadFields::text($withdrawal, 'channel', $code);
             }
-            if (array_key_exists('address', $withdrawal)) {
-                PayloadFields::text($withdrawal, 'address', $code);
-            }
         }
 
         try {
@@ -113,7 +110,6 @@ final readonly class InitiatedLimitContent extends QuestionContentModule impleme
         ], [
             'text' => PayloadSchema::TEXT,
             'channel' => PayloadSchema::TEXT,
-            'address' => PayloadSchema::TEXT,
         ]);
     }
 }

@@ -31,17 +31,17 @@ final readonly class StorefrontTransport implements Transport
         return DispatchResult::sent();
     }
 
+    public function address(Recipient $recipient): ?string
+    {
+        return null;
+    }
+
     /**
      * Zákazník do místnosti psal z výlohy, takže v ní má rozhovor své relace. Moje rozhodnutí
      * (implementace #180): rozhovor ve výloze se pozná podle příchozí zprávy z výlohy.
      * TODO(#669): kdy výloha doručí, rozhodne relace zákazníka v cookie; teď jedna dávná zpráva
      * z výlohy znamená „doručitelné“ navždy.
      */
-    public function address(Recipient $recipient): ?string
-    {
-        return null;
-    }
-
     public function reaches(Recipient $recipient): bool
     {
         return $recipient->roomId !== null && CompanyContext::run($recipient->companyId, fn () => RoomMessage::query()

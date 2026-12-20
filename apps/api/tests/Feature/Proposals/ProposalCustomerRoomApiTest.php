@@ -222,17 +222,3 @@ it('kanál karty stropu je text, jiný tvar je odmítnutí', function () {
 
     expect($result->ok())->toBeFalse();
 });
-
-it('adresa na kartě stropu je jen ve výpisu firmy: bez přihlášení a pro člena jiné firmy ji nikdo nevidí', function () {
-    $room = Proposals::room($this->company, ROOM_CUSTOMER_PHONE);
-    $address = 'jan.novak@example.test';
-    Proposals::raise($this->company, 'question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => '00000000-0000-4000-8000-000000000001', 'attempt' => 1, 'text' => 'Dobrý den.', 'channel' => 'email', 'address' => $address]], $room);
-
-    expect(listedCustomerRooms($this)->json('proposals.0.payload.withdrawal.address'))->toBe($address);
-
-    $this->flushHeaders()->getJson("/api/companies/{$this->company->id}/proposals")->assertUnauthorized();
-    ['token' => $other] = CompanyDetailsApi::owner($this);
-    $foreign = $this->withToken($other)->getJson("/api/companies/{$this->company->id}/proposals");
-
-    expect($foreign->status())->toBeGreaterThanOrEqual(400)->and($foreign->getContent())->not->toContain($address);
-});

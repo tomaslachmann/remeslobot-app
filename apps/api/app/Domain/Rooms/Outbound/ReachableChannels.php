@@ -44,11 +44,15 @@ final readonly class ReachableChannels
 
     /**
      * Adresa příjemce v kanálu `$channel` (číslo, e-mail), na kterou odeslání zprávu pošle: stejná cesta jako při odeslání
-     * ({@see Transport::address()}), žádné druhé hledání kontaktu. `null`, když kanál adresu nemá nebo ji člověk nemá.
+     * ({@see Transport::address()}), žádné druhé hledání kontaktu, a jen když zpráva tím kanálem teď půjde doručit
+     * ({@see self::reaches()}: ne na vlastní číslo, ne když ovladač nedoručuje). `null`, když kanál adresu nemá nebo
+     * zpráva nepůjde.
      */
     public function addressIn(string $channel, Recipient $recipient): ?string
     {
-        return $this->transports->find($channel)?->address($recipient);
+        $found = $this->channels->find($channel);
+
+        return $found !== null && $this->reaches($found, $recipient) ? $this->transports->find($channel)?->address($recipient) : null;
     }
 
     /**

@@ -3212,6 +3212,11 @@ export interface components {
             };
             /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
             morning_at?: string;
+            /** @description Adresa, kam odejde zpráva, o které karta stropu zpráv rozhoduje (#788): číslo nebo e-mail příjemce v kanálu zprávy (`payload.withdrawal.channel`), vždy podle dnešního kontaktu člověka a stejnou cestou jako odeslání, takže karta nelže o tom, kam zpráva půjde. `name` je jméno příjemce, jen když je to jiný člověk než zákazník místnosti (kontaktní osoba), ať adresa nestojí pod cizím jménem. Chybí u karty bez zprávy a tam, kam zpráva nepůjde (kanál bez adresy, člověk bez kontaktu, vlastní číslo). */
+            recipient?: {
+                address: string;
+                name?: string;
+            };
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {
@@ -3248,7 +3253,6 @@ export interface components {
                     attempt: number;
                     text?: string;
                     channel?: string;
-                    address?: string;
                 };
             } | {
                 /** @enum {string} */

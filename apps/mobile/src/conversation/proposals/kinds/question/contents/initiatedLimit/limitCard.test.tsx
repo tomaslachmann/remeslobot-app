@@ -22,10 +22,10 @@ const known: Customer = { id: PERSON, name: 'Jana Horáková', short_name: 'Hor�
 const noForms: Customer = { ...known, short_name: null, name_forms: null };
 const onlyIdentifier: Customer = { id: PERSON, name: null, short_name: null, initial: null, name_forms: null, identifier: '+420603118427' };
 
-type Options = { readonly room?: string | null; readonly customer?: Customer; readonly channel?: string; readonly address?: string; readonly text?: string };
+type Options = { readonly room?: string | null; readonly customer?: Customer; readonly channel?: string; readonly recipient?: { readonly address: string; readonly name?: string }; readonly text?: string };
 
 /** Otázka stropu; `customer` a `channel` jen když je server pošle, jinak pole chybí. */
-const limit = ({ room = 'r-1', customer, channel, address, text = MESSAGE }: Options = {}): OpenProposal => ({
+const limit = ({ room = 'r-1', customer, channel, recipient, text = MESSAGE }: Options = {}): OpenProposal => ({
   id: 'p-limit',
   type: 'question',
   status: 'pending',
@@ -35,9 +35,10 @@ const limit = ({ room = 'r-1', customer, channel, address, text = MESSAGE }: Opt
   created_at: '2026-11-06T09:00:00Z',
   room_id: room,
   turn_id: null,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === '' ? {} : { text }), ...(channel === undefined ? {} : { channel }), ...(address === undefined ? {} : { address }) } },
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === '' ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
   ...(customer ? { customer } : {}),
+  ...(recipient ? { recipient } : {}),
 });
 
 const show = (proposal: OpenProposal) => renderNative(<ProposalCard proposal={proposal} state={{ busy: null, failure: null, outcome: null }} arriving={false} onChoose={() => undefined} onOpenRoom={() => undefined} />);
@@ -139,8 +140,8 @@ it('bez textu zprávy, ale s místností karta řekne aspoň komu to je', async 
 });
 
 it('adresa stojí pod názvem kanálu: číslo u SMS, e-mail u e-mailu; čtečka ji řekne za kanálem', async () => {
-  const sms = await show(limit({ customer: known, channel: 'sms', address: '+420603118427' }));
-  const email = await show(limit({ customer: known, channel: 'email', address: 'jana@example.cz' }));
+  const sms = await show(limit({ customer: known, channel: 'sms', recipient: { address: '+420603118427' } }));
+  const email = await show(limit({ customer: known, channel: 'email', recipient: { address: 'jana@example.cz' } }));
 
   expect(textsOf(sms)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', '+420603118427', MESSAGE, ...CHOICES]);
   expect(spokenOf(sms)).toContain('SMS, +420603118427');
@@ -148,9 +149,22 @@ it('adresa stojí pod názvem kanálu: číslo u SMS, e-mail u e-mailu; čtečka
   expect(spokenOf(email)).toContain('e-mail, jana@example.cz');
 });
 
+it('příjemce jiný než zákazník (kontaktní osoba): adresa stojí pod jeho jménem, ne pod jménem zákazníka', async () => {
+  const card = await show(limit({ customer: known, channel: 'sms', recipient: { address: '+420777111222', name: 'Pavel Novák' } }));
+
+  expect(textsOf(card)).toContain('Pavel Novák, +420777111222');
+  expect(spokenOf(card)).toContain('SMS, Pavel Novák, +420777111222');
+});
+
+it('kanál bez adresy (starší karta, člověk bez kontaktu, kam zpráva nepůjde): jen řádek kanálu', async () => {
+  const card = await show(limit({ customer: known, channel: 'sms' }));
+
+  expect(textsOf(card)).toEqual([QUESTION, 'H', 'Pro Horákovou', 'SMS', MESSAGE, ...CHOICES]);
+});
+
 it('adresa bez kanálu, který aplikace zná, se neukáže: nevíme, co to je', async () => {
-  const unknown = await show(limit({ customer: known, channel: 'holub', address: 'Louka 1' }));
-  const missing = await show(limit({ customer: known, address: 'Louka 1' }));
+  const unknown = await show(limit({ customer: known, channel: 'holub', recipient: { address: 'Louka 1' } }));
+  const missing = await show(limit({ customer: known, recipient: { address: 'Louka 1' } }));
 
   expect(textsOf(unknown)).not.toContain('Louka 1');
   expect(textsOf(missing)).not.toContain('Louka 1');

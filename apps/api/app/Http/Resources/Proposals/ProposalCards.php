@@ -32,7 +32,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  */
 final readonly class ProposalCards
 {
-    public function __construct(private JobLookup $jobs, private ProposalTypes $types) {}
+    public function __construct(private JobLookup $jobs, private ProposalTypes $types, private WithdrawnMessageRecipients $recipients) {}
 
     /**
      * @param  list<OpenProposal>  $proposals
@@ -55,6 +55,7 @@ final readonly class ProposalCards
         $briefIds = array_values(array_unique(array_map(fn (Job $job) => $job->id, $carried)));
         $briefs = EnquiryBrief::ofJobs($briefIds);
         $companyBriefs = EnquiryBrief::ofJobs($briefIds, BriefSide::Company);
+        $recipients = $this->recipients->of($proposals);
 
         return array_map(fn (OpenProposal $open) => new ProposalCard(
             $open,
@@ -64,6 +65,7 @@ final readonly class ProposalCards
             $carried[$open->proposal->id] ?? null,
             $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
+            $recipients[$open->proposal->id] ?? null,
         ), $proposals);
     }
 

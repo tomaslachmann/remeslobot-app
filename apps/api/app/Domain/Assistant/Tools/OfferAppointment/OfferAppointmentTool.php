@@ -10,6 +10,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
+use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -166,18 +168,19 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         if (is_string($card)) {
             return ToolOutcome::error($card);
         }
-        [$deferral, $message] = $card;
+        [$deferral, $message, $time] = $card;
 
         // Kontrola proti jeho slovům až nad kartou, která může vzniknout: obsazený čas ani nedosažitelný zákazník volání modelu nestojí.
         // Z kontejneru až při volání: registr rozhodnutí brány, který kontrola čte, závisí na nástrojích.
-        return app(DictationCheck::class)->refusal($call, $run, $message)
+        return app(DictationCheck::class)->refusal($call, $run, $message, $time)
             ?? $this->raised($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
     }
 
     /**
-     * Karta s řetězem podržení a zprávy a znění zprávy s časem, nebo instruktivní chyba; čte v kontextu firmy tahu.
+     * Karta s řetězem podržení a zprávy, znění zprávy s časem a nabízený čas pro kontrolu proti jeho slovům (vybrala ho
+     * Bára z jeho slov, #2064), nebo instruktivní chyba; čte v kontextu firmy tahu.
      *
-     * @return array{Deferral, string}|string
+     * @return array{Deferral, string, FilledTime}|string
      */
     private function card(ToolCall $call, ToolRun $run, string $jobId): array|string
     {
@@ -223,7 +226,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
                 ['type' => HoldForCustomerCommand::NAME, 'input' => $hold],
                 ['type' => OfferedTimeMessageCommand::NAME, 'input' => $message],
             ]]),
-        ), $text];
+        ), $text, OfferedTimeText::filled($draft, $during[0]->start, $timezone, TimeOrigin::HisWords)];
     }
 
     /** Výsledek založení karty; čas, který mezitím někdo zabral, řekne po pravdě. */

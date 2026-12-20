@@ -4,8 +4,11 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid;
 
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
@@ -17,9 +20,11 @@ use Illuminate\Support\Str;
 
 /**
  * Tvrzení `tradesman_said` (návrh §2.2 diktát řemeslníka V2, #181): zpráva zákazníkovi stojí na tom, co řemeslník
- * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky
- * ({@see CardAnswers::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
- * diktátem, ne se scénářem ({@see DraftCustomerMessageTool}).
+ * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky, na kartě
+ * i v její poslední zprávě ({@see AnsweredQuestion}), aby „Ano“ něco znamenalo, a kdy to napsal (`at` s kalendářem dnů od
+ * toho dne, {@see TradesmanWords::week()}), aby kontrola převod „zítra“ na den posoudila bez počítání (#2064). Kontrolní
+ * volání pak porovná zprávu s tímhle diktátem, ne se scénářem ({@see DraftCustomerMessageTool}). Zpráva z rozhovoru
+ * (`TradesmanSaid`) má čas v tvaru bez kalendáře a `at` si přepíše.
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo
  * výsledek karty od systému, kterou na kartě vyřídil on sám, s jeho odpovědí ({@see CardAnswers::answers()}, `said_on_card`),
@@ -40,7 +45,7 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
 {
     public const string NAME = 'tradesman_said';
 
-    public function __construct(private EntryKinds $entries) {}
+    public function __construct(private EntryKinds $entries, private AnsweredQuestion $asked) {}
 
     public function name(): string
     {
@@ -75,10 +80,10 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
         if ($said === null || trim($said) === '') {
             return null;
         }
-        $question = $answer['in_reply_to']['question'] ?? null;
+        $question = $this->asked->of($entry, $answer);
 
-        // Kontrola potřebuje jen slova, ne ID záznamu.
-        return ['said' => $said, ...(is_string($question) ? ['question' => $question] : [])];
+        // Kontrola potřebuje jen slova a čas, ne ID záznamu.
+        return ['said' => $said, ...($question === null ? [] : ['question' => $question]), 'at' => TradesmanWords::week($entry->created_at, TurnClock::timezone())];
     }
 
     /** Fráze nemá: co řemeslník řekl, Bára předá vlastními slovy. */

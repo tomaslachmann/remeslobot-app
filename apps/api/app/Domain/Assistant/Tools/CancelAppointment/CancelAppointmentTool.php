@@ -8,6 +8,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
+use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
@@ -144,16 +146,17 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         if (is_string($card)) {
             return ToolOutcome::error($card);
         }
-        [$deferral, $message] = $card;
+        [$deferral, $message, $time] = $card;
 
-        return app(DictationCheck::class)->refusal($call, $run, $message)
+        return app(DictationCheck::class)->refusal($call, $run, $message, $time)
             ?? $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
     }
 
     /**
-     * Karta s řetězem zrušení a zprávy a znění zprávy s časem, nebo instruktivní chyba.
+     * Karta s řetězem zrušení a zprávy, znění zprávy s časem a čas rušeného termínu z kalendáře pro kontrolu proti jeho
+     * slovům (fakt systému, #2064), nebo instruktivní chyba.
      *
-     * @return array{Deferral, string}|string
+     * @return array{Deferral, string, FilledTime}|string
      */
     private function card(ToolCall $call, ToolRun $run): array|string
     {
@@ -165,7 +168,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return CompanyContext::run($run->turn->companyId, fn (): array|string => $this->composed($call, $run, $appointment));
     }
 
-    /** @return array{Deferral, string}|string */
+    /** @return array{Deferral, string, FilledTime}|string */
     private function composed(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
     {
         $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
@@ -193,6 +196,6 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment, $timezone)],
             ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $signed[1])],
-        ]])), $text];
+        ]])), $text, OfferedTimeText::filled($draft, $appointment->startsAt(), $timezone, TimeOrigin::Calendar)];
     }
 }

@@ -8,6 +8,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
+use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\Deferral;
@@ -153,18 +155,19 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         if (is_string($card)) {
             return ToolOutcome::error($card);
         }
-        [$deferral, $message] = $card;
+        [$deferral, $message, $time] = $card;
 
         // Kontrola proti jeho slovům až nad kartou, která může vzniknout: obsazený čas ani nedosažitelný zákazník volání modelu nestojí.
         // Jedna čekající karta přesunu na termín: jiný čas před schválením starou kartu nahradí (review #1920 S2).
-        return app(DictationCheck::class)->refusal($call, $run, $message)
+        return app(DictationCheck::class)->refusal($call, $run, $message, $time)
             ?? $this->cards->raise($call, $run, $deferral, self::NAME.':'.$appointment->id, self::READY, self::FAILED);
     }
 
     /**
-     * Karta s řetězem přesunu a zprávy a znění zprávy s novým časem, nebo instruktivní chyba; čte v kontextu firmy tahu.
+     * Karta s řetězem přesunu a zprávy, znění zprávy s novým časem a nový čas pro kontrolu proti jeho slovům (vybrala ho
+     * Bára z jeho slov, #2064), nebo instruktivní chyba; čte v kontextu firmy tahu.
      *
-     * @return array{Deferral, string}|string
+     * @return array{Deferral, string, FilledTime}|string
      */
     private function card(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
     {
@@ -199,6 +202,6 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => ProposeAppointmentTimeCommand::NAME, 'input' => $propose],
             ['type' => OfferedTimeMessageCommand::NAME, 'input' => $message],
-        ]])), $text];
+        ]])), $text, OfferedTimeText::filled($draft, $during[0]->start, $timezone, TimeOrigin::HisWords)];
     }
 }

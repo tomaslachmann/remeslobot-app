@@ -159,8 +159,11 @@ function notWordsSupport(Appointments $scene, string $card): ?array
     return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($card) {
         $entry = ConversationEntry::query()->whereIn('kind', ['text_user', 'proposal_outcome'])->where('proposal_id', $card)->sole();
 
-        return app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
+        $support = app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
             ?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []));
+
+        // Čas jeho slov hlídá `AppointmentTimeGroundingTest`; tady jde o slova a otázku.
+        return $support === null ? null : array_diff_key($support, ['at' => true]);
     }));
 }
 

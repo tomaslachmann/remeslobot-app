@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools\OfferAppointment;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
+use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
@@ -51,6 +53,15 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
         $violation = $text->violation();
 
         return $violation === null ? $text->rendered() : null;
+    }
+
+    /**
+     * Návrh `$draft` s časem začátku `$startsAt` v místě `{time:1}` pro kontrolu proti jeho slovům: stejná fráze jako na
+     * kartě ({@see self::card()}) a odkud čas je (`$origin`), aby kontrola čas od kódu nebrala jako slova Báry (#2064).
+     */
+    public static function filled(string $draft, CarbonImmutable $startsAt, Timezone $timezone, TimeOrigin $origin): FilledTime
+    {
+        return new FilledTime($draft, '{'.self::KEY.':1}', SpokenTime::on($startsAt, $timezone), $origin);
     }
 
     /**

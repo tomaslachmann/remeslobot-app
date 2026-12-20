@@ -84,6 +84,26 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $linkRef = null,
     ) {}
 
+    /**
+     * Zastaví zprávu nastavení zákazníka místnosti `$roomId` už při zařazení? Zákaz kontaktu, dohoda „nikdy nezahajuj“
+     * a režim „mluvím jen já“ (#1038, #260, #1175), stejná kontrola jako při převzetí. Jedna definice pro zařazení
+     * i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
+     *
+     * TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
+     * po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
+     * zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
+     */
+    public static function stop(string $roomId, InitiatedBy $initiatedBy, bool $allowedWhenSilent, ?string $template, ?string $topic): ?CustomerStop
+    {
+        return CustomerStop::of($roomId, app(MessageOrigins::class)->of($initiatedBy), $allowedWhenSilent, CustomerStop::agreementTopic($template, self::topic($template, $topic)));
+    }
+
+    /** Téma zprávy (#260), které se uloží: téma šablony, jinak téma označené Bárou. */
+    private static function topic(?string $template, ?string $topic): ?string
+    {
+        return $template === null ? $topic : CustomerStop::topicOf($template);
+    }
+
     public function customerId(): ?string
     {
         return RoomCustomer::of($this->roomId);
@@ -119,13 +139,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         }
 
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
-        // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
-        // Téma zprávy (#260): téma šablony, jinak téma označené Bárou; uloží se. Dohoda rozhoduje podle tématu jen u šablony.
-        $topic = $this->template === null ? $this->topic : CustomerStop::topicOf($this->template);
-        // TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
-        // po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
-        // zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
-        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, CustomerStop::agreementTopic($this->template, $topic));
+        $topic = self::topic($this->template, $this->topic);
+        $stop = self::stop($room->id, $this->initiatedBy, $this->allowedWhenSilent, $this->template, $this->topic);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

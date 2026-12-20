@@ -2,11 +2,15 @@
 
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Actions\RunStatement;
@@ -20,6 +24,8 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\FixedTurnOrigins;
+use Tests\Support\Rules;
 
 /*
  * Kudy a kam odejde zpráva, o které karta rozhoduje (#788): výpis návrhů to skládá při čtení (`recipient`: kanál, adresa,
@@ -34,6 +40,7 @@ use Tests\Support\Proposals;
  * | schválení zprávy | změna kontaktu před schválením | nová adresa |
  * | schválení zprávy | příjemce je kontaktní osoba | adresa i jméno kontaktní osoby |
  * | schválení zprávy | bez kontaktu, kanál nedoručuje, zákaz kontaktu, vstup zmizel | chybí |
+ * | schválení zprávy | schválení by ji odmítlo: vlastní text Báry se zákazem / „mluvím jen já“ / „nikdy nezahajuj“, zahajovaná zpráva s dohodou | chybí a schválení ji odmítne |
  */
 
 uses(CleanDatabase::class);
@@ -230,4 +237,44 @@ it('adresu nevidí nepřihlášený ani člen jiné firmy', function () {
     $foreign = $this->withToken($other)->getJson("/api/companies/{$this->company->id}/proposals");
 
     expect($foreign->status())->toBeGreaterThanOrEqual(400)->and($foreign->getContent())->not->toContain($number);
+});
+
+/** Řemeslník kartu `$card` schválí a exekutor ji provede; vrátí výsledek karty. */
+function approvedOutcome(mixed $test, string $card): ?SettlementOutcome
+{
+    Queue::fake();
+    Proposals::answer($test->company, Proposals::tradesman($test->company), $card, ['decision' => 'approve']);
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+
+    return Proposals::load($test->company, $card)->outcome;
+}
+
+it('vlastní text Báry na pokyn řemeslníka: zákaz, „mluvím jen já“ i „nikdy nezahajuj“ kartu nenechá nic ukázat a schválení ji odmítne', function (Closure $forbid) {
+    FixedTurnOrigins::allow(InitiatedBy::Tradesman);
+    $customer = Outbound::customer($this->company, 'sms');
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dobrý den, přijdu zítra v osm.', 'topic' => 'messages'], null, OwnTextReply::NAME);
+    $card = Proposals::approval($this->company, $customer['room'], ['type' => $call->name, 'input' => $call->input], text: 'Poslat zprávu?');
+    expect(replyRecipient($this))->toBe(['channel' => 'sms', 'address' => '+420731000111']);
+
+    $forbid($this->company, $customer['person']);
+
+    expect(replyRecipient($this))->toBeNull()
+        ->and(approvedOutcome($this, $card))->toBe(SettlementOutcome::Failed);
+})->with([
+    'zákaz kontaktu' => [fn (Company $company, string $person) => CompanyActions::run($company, new SetContactRefusal($person, true))],
+    '„mluvím jen já“' => [fn (Company $company, string $person) => Outbound::silent($company, $person)],
+    '„nikdy nezahajuj“' => [fn (Company $company, string $person) => Rules::agree($company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages'])],
+]);
+
+it('zahajovaná zpráva Hlídače s dohodou „nikdy nezahajuj“: karta nic neukáže, zařazení ji odmítne', function () {
+    $customer = Outbound::customer($this->company, 'sms');
+    $card = replyCard($this, $customer, null);
+    expect(replyRecipient($this))->not->toBeNull();
+
+    Rules::agree($this->company, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
+
+    expect(replyRecipient($this))->toBeNull()
+        ->and(approvedOutcome($this, $card))->toBe(SettlementOutcome::Failed);
 });

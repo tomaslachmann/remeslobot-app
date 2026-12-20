@@ -43,7 +43,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `customer` a `appointments` karty; pod nimi zápis poptávky: část pro zákazníka (`brief`) a zápis firmy (`company_brief`), každý `null`, dokud žádný není. Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
- * `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje (#788, karta stropu zpráv a karta schválení zprávy zákazníkovi): `channel` a v něm `address`, vždy podle dnešního stavu stejnou cestou jako odeslání (při schválení se spočítá znovu); `name` jen když je příjemce jiný člověk než zákazník místnosti. Chybí tam, kam zpráva nepůjde.
+ * `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje (#788, karta stropu zpráv a karta schválení zprávy zákazníkovi): `channel` a v něm `address`, vždy podle dnešního stavu stejnou cestou jako odeslání (při schválení se spočítá znovu); `name` jen když je příjemce jiný člověk než zákazník místnosti. Chybí tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje), a u karty schválení i tam, kde by schválení zprávu odmítlo (nastavení zákazníka, změněný obsah).
  * `signature_request` je žádost o podpis karty (#1810): kdo, kdy a jeho slova; chybí bez platné žádosti.
  * `informs_only` je oznámení, které jen informuje (#1822): na nic nečeká, nemá odpověď, do počtu čekajících se
  * nepočítá a aplikace ho ukáže jako zprávu bez tlačítka. Chybí u návrhu, na kterém něco visí.

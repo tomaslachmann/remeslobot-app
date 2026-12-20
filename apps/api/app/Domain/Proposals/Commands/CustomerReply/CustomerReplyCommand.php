@@ -183,10 +183,18 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         );
     }
 
-    /** Kudy by odpověď odešla teď ({@see ReplyRoute::of()}), a tím kanál a adresu na kartě (#788). */
+    /**
+     * Kudy by odpověď odešla teď ({@see ReplyRoute::of()}), a tím kanál a adresu na kartě (#788); `null` i tehdy, když by
+     * ji schválení odmítlo už podle obsahu: stejná kontrola jako v {@see execute()} (u vlastního textu Báry zákaz kontaktu,
+     * „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo schválí, ještě není.
+     */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
-        return $this->replyRoute->of($input, $proposal);
+        $reply = is_array($input['reply'] ?? null) ? $input['reply'] : null;
+        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
+        $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
+
+        return $reply === null || self::content($input)->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal);
     }
 
     /**

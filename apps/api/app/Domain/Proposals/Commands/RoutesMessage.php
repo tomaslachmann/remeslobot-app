@@ -14,8 +14,8 @@ use App\Domain\Rooms\Outbound\Route\MessageRoute;
 interface RoutesMessage extends DeferredCommand
 {
     /**
-     * Kudy by zpráva odešla, kdyby ji řemeslník schválil teď; `null`, když by teď neodešla (není kontakt, zákaz, kanál
-     * nedoručuje). Čte ve firmě návrhu z kontextu volajícího.
+     * Kudy by zpráva odešla, kdyby ji řemeslník schválil teď; `null`, když by teď neodešla (není kontakt, kanál nedoručuje,
+     * schválení by ji odmítlo stejnou kontrolou jako při provedení). Čte ve firmě návrhu z kontextu volajícího.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */

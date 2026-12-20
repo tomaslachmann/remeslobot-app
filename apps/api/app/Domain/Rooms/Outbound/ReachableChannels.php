@@ -43,16 +43,16 @@ final readonly class ReachableChannels
     }
 
     /**
-     * Adresa příjemce v kanálu `$channel` (číslo, e-mail), na kterou odeslání zprávu pošle: stejná cesta jako při odeslání
-     * ({@see Transport::address()}), žádné druhé hledání kontaktu, a jen když zpráva tím kanálem teď půjde doručit
-     * ({@see self::reaches()}: ne na vlastní číslo, ne když ovladač nedoručuje). `null`, když kanál adresu nemá nebo
-     * zpráva nepůjde.
+     * Půjde kanálem `$channel` zprávu pro `$recipient` teď doručit ({@see self::reaches()}: ne na vlastní číslo, ne když
+     * ovladač nedoručuje), a na jakou adresu (číslo, e-mail) ji odeslání pošle: stejná cesta jako při odeslání
+     * ({@see Transport::address()}), žádné druhé hledání kontaktu. `null`, když zpráva nepůjde; `address` je `null`,
+     * když kanál adresu nemá (výloha). Doručitelnost se počítá jednou.
+     *
+     * @return array{address: string|null}|null
      */
-    public function addressIn(string $channel, Recipient $recipient): ?string
+    public function addressIn(Channel $channel, Recipient $recipient): ?array
     {
-        $found = $this->channels->find($channel);
-
-        return $found !== null && $this->reaches($found, $recipient) ? $this->transports->find($channel)?->address($recipient) : null;
+        return $this->reaches($channel, $recipient) ? ['address' => $this->transports->find($channel->name())?->address($recipient)] : null;
     }
 
     /**

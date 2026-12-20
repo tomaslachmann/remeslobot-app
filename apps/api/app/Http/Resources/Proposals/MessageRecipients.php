@@ -19,7 +19,7 @@ use App\Domain\Rooms\RoomMessage;
  * zprávu, kterou by schválení poslalo ({@see RoutesMessage}). Skládá se při každém čtení výpisu, ne při vzniku karty:
  * karta čeká a kontakt člověka se mezitím může změnit, takže řemeslník vidí to, co by odeslání vybralo teď (stejná cesta,
  * {@see ReachableChannels}), a při schválení se spočítá znovu. Nic se neukládá, žádná kopie osobního údaje. Kanál
- * chybí tam, kam zpráva nepůjde (žádný kontakt, zákaz, vlastní číslo, ovladač nedoručuje); adresa tam, kde ji kanál nemá.
+ * chybí tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, ovladač nedoručuje, schválení by ji odmítlo); adresa tam, kde ji kanál nemá.
  */
 final readonly class MessageRecipients
 {
@@ -36,8 +36,9 @@ final readonly class MessageRecipients
         foreach ($routes as $proposalId => [$route, $customerId]) {
             $channel = $this->channels->find($route->channel);
             $recipient = $route->recipient();
-            if ($channel !== null && $this->reachable->reaches($channel, $recipient)) {
-                $resolved[$proposalId] = [$route->channel, $this->reachable->addressIn($route->channel, $recipient), $recipient->personId, $customerId];
+            $reached = $channel === null ? null : $this->reachable->addressIn($channel, $recipient);
+            if ($reached !== null) {
+                $resolved[$proposalId] = [$route->channel, $reached['address'], $recipient->personId, $customerId];
             }
         }
         $others = array_values(array_unique(array_filter(array_map(fn (array $r) => $r[2] !== null && $r[2] !== $r[3] ? $r[2] : null, $resolved))));

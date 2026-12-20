@@ -6,8 +6,8 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\CustomerStop;
-use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
@@ -19,7 +19,7 @@ use App\Support\Memo\ScopedMemo;
  */
 final readonly class ReplyRoute
 {
-    public function __construct(private MessageRoutes $routes, private TurnOrigins $origins, private MessageOrigins $messageOrigins, private PersonContact $contact) {}
+    public function __construct(private MessageRoutes $routes, private TurnOrigins $origins, private PersonContact $contact) {}
 
     /** Tvrzený původ, pokud ho dovolí tah `$turnId`; jinak `assistant` (nejpřísnější hranice). */
     public function origin(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
@@ -46,7 +46,8 @@ final readonly class ReplyRoute
     /**
      * Kudy by odpověď odešla, kdyby ji řemeslník schválil teď: odeslání rozhoduje stejnou cestou
      * ({@see CustomerOutbox::send()}), jen se nic nezařadí. `null`, když by neodešla: hranice ji odmítne (bez kontaktu,
-     * kanál nedoručuje, vstup zmizel) nebo ji zastaví zákaz kontaktu ({@see CustomerStop::refusal()}).
+     * kanál nedoručuje, vstup zmizel) nebo ji zastaví nastavení zákazníka při zařazení ({@see QueueMessage::stop()}: zákaz
+     * kontaktu, „nikdy nezahajuj“, „mluvím jen já“). Kontrolu obsahu dělá příkaz ({@see CustomerReplyCommand::route()}).
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
@@ -62,7 +63,14 @@ final readonly class ReplyRoute
         // Odpověď z karty je psaná zpráva, i na vzkaz z hovoru ({@see ApprovedReply::partOfConversation()}).
         $route = $this->routes->choose($proposal->company_id, $proposal->subject_id, false, $replyTo, $via, $via !== null);
 
-        return $route instanceof MessageRoute && CustomerStop::refusal($route->roomId, $this->messageOrigins->of($origin)) === null ? $route : null;
+        if (! $route instanceof MessageRoute || ! is_array($input['reply'] ?? null)) {
+            return null;
+        }
+        // Zařazení by ji zastavilo stejnou kontrolou ({@see QueueMessage::stop()}) se vstupy schválené odpovědi; kdo schválí, na ní nezávisí.
+        $reply = new ApprovedReply($proposal->id, $input['reply'], '');
+        $template = $reply->references()['template'] ?? null;
+
+        return QueueMessage::stop($route->roomId, $origin, $reply->allowedWhenSilent(), $template, null) === null ? $route : null;
     }
 
     /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */

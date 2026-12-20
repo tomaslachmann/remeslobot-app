@@ -6,32 +6,40 @@ import { RecordList } from '../../../../records/list/RecordList';
 import type { RecordRow } from '../../../../records/recordSource';
 import { RecordListRow } from '../../../../records/row/RecordListRow';
 import type { RecordsState } from '../../../../records/useRecords';
+import { ReadStatus } from '../../../../status/DrawerStatus';
 import type { JobDocumentsState } from './useJobDocuments';
 
-const isEmpty = ({ rows }: RecordsState) => rows !== null && rows.length === 0;
+/** Výpis, který ještě nic neřekl (první čtení běží), a výpis bez dokladů: oddíl z nich nic nekreslí. */
+const silent = ({ rows, failure }: RecordsState) => (rows === null ? failure === null : rows.length === 0);
+const failedUnread = ({ rows, failure }: RecordsState) => rows === null && failure !== null;
 
 /**
  * Doklady zakázky pod kroky (návrh 25b): nabídky a pod nimi faktury, každý řádek jako v přihrádce Doklady (stav, částka,
- * datum slovy) a ťuknutí otevře detail dokladu. Zakázka bez dokladů oddíl nemá; nenačtený výpis ukáže stav čtení.
+ * datum slovy) a ťuknutí otevře detail dokladu. Oddíl je vidět, až má obsah nebo chybu: zakázka bez dokladů ho nemá a během
+ * prvního čtení neposkočí. Selžou-li oba výpisy, řekne to jedna věta s jedním „Zkusit znovu“ pro oba.
  * TODO(#940): fotky zakázky v tomtéž oddílu (název „Doklady a fotky“).
  */
 export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsState; onOpen: (row: RecordRow) => void }) {
-  if (isEmpty(documents.quotes) && isEmpty(documents.invoices)) return null;
+  const { quotes, invoices } = documents;
+  if (silent(quotes) && silent(invoices)) return null;
+  const bothFailed = failedUnread(quotes) && failedUnread(invoices);
 
   return (
     <>
       <Text accessibilityRole="header" style={styles.heading}>
         {drawerTexts.sections.documents.title}
       </Text>
-      {[documents.quotes, documents.invoices].map((records, index) => (
-        <DocumentRows key={index === 0 ? 'quotes' : 'invoices'} records={records} onOpen={onOpen} />
-      ))}
+      {bothFailed ? (
+        <ReadStatus loaded={false} loading={quotes.loading || invoices.loading} failure={quotes.failure} retry={() => (quotes.retry(), invoices.retry())} loadingLabel={drawerTexts.documents.loading} />
+      ) : (
+        [quotes, invoices].map((records, index) => <DocumentRows key={index === 0 ? 'quotes' : 'invoices'} records={records} onOpen={onOpen} />)
+      )}
     </>
   );
 }
 
 function DocumentRows({ records, onOpen }: { records: RecordsState; onOpen: (row: RecordRow) => void }) {
-  if (isEmpty(records)) return null;
+  if (silent(records)) return null;
 
   return (
     <RecordList records={records} empty={drawerTexts.sections.documents.empty} texts={drawerTexts.documents}>

@@ -6,7 +6,7 @@ export type JobDocumentsState = { readonly quotes: RecordsState; readonly invoic
 
 /**
  * Nabídky a faktury zakázky `jobId` firmy `companyId` dvěma existujícími výpisy (`quotes`, `invoices`) s filtrem
- * zakázky; server se kvůli tomu nemění. Čte je jen vlastník.
+ * zakázky.
  */
 export function useJobDocuments(companyId: string, jobId: string): JobDocumentsState {
   const filters = { 'filters[job_id]': jobId } satisfies RecordFilters;

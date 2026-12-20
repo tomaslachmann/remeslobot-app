@@ -11,14 +11,20 @@ const done = (at: string, label: string, year: number): TimedStep => ({ at, step
 
 /**
  * Kroky zakázky od nejstaršího, řazené podle času: návštěvy a proběhlé kroky z dokladů, jen z časů, které server dnes nese:
- * odeslaná nabídka (`quoted_at` zakázky, dokud na ni zákazník čeká) a vystavené faktury (den vystavení z řádku faktury).
+ * odeslání nabídky (`sent_at` z řádku nabídky, zůstává i po odpovědi zákazníka) a vystavené faktury (den vystavení z řádku faktury).
  * Krok bez času se nevymýšlí.
+ * Řádky dokladů jsou jen načtené stránky výpisu (po 20): zakázka s víc doklady ukáže v krocích nejnovější, další přibudou, až se
+ * načtou tlačítkem „Další“ pod řádky.
  * TODO(#292): nabídka přijatá/odmítnutá a uhrazená faktura (řádek nenese čas), „přečtena“ (server čtení nenese) a čekající
  * kroky návrhu 25b („Souhlas zákaznice · čeká“, „Faktura · po pokládce“; pravidla pro ně nejsou).
  */
-export function jobSteps(job: Pick<Job, 'visits' | 'quoted_at'>, invoices: readonly RecordRow[], year: number, onPress: (() => void) | undefined): readonly ChapterStep[] {
-  const quoted = job.quoted_at === null ? [] : [done(job.quoted_at, texts.quoteSent, year)];
-  const issued = invoices.flatMap(({ date, title }) => (date === null ? [] : [done(date, texts.invoiceIssued(title), year)]));
+export function jobSteps(job: Pick<Job, 'visits'>, documents: { quotes: readonly RecordRow[]; invoices: readonly RecordRow[] }, year: number, onPress: (() => void) | undefined): readonly ChapterStep[] {
+  const sent = documents.quotes.flatMap(({ document }) => {
+    const at = document?.sent_at ?? null;
 
-  return [...timedVisitSteps(job, year, onPress), ...quoted, ...issued].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(({ step }) => step);
+    return at === null ? [] : [done(at, texts.quoteSent, year)];
+  });
+  const issued = documents.invoices.flatMap(({ date, title }) => (date === null ? [] : [done(date, texts.invoiceIssued(title), year)]));
+
+  return [...timedVisitSteps(job, year, onPress), ...sent, ...issued].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(({ step }) => step);
 }

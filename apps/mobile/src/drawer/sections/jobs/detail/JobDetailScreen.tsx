@@ -139,7 +139,7 @@ function StatusLine({ job, year }: { job: Job; year: number }) {
  * které server neposlal, řekne řádek nad nimi.
  */
 function JobBody({ job, year, costs, documents, onOpenDocument, onOpenRoom }: { job: Job; year: number; costs: ReactNode; documents: JobDocumentsState; onOpenDocument: (row: RecordRow) => void; onOpenRoom: (() => void) | undefined }) {
-  const steps = jobSteps(job, documents.invoices.rows ?? [], year, onOpenRoom);
+  const steps = jobSteps(job, { quotes: documents.quotes.rows ?? [], invoices: documents.invoices.rows ?? [] }, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (

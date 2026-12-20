@@ -31,7 +31,7 @@ afterEach(async () => {
 const COMPANY = me.companies[0]!.id;
 const GRANTS = `/companies/${COMPANY}/access-grants`;
 const IMPOSSIBLE = 'Z Účtu to zatím zapnout nejde.';
-const CONTACTS_FORGETS = 'Bára smaže otisky čísel z kontaktů i to, co jsi jí o soukromých číslech řekl. Zpráva od takového čísla pak může založit rozhovor jako od zákazníka.';
+const CONTACTS_FORGETS = 'Bára smaže otisky čísel z kontaktů. Co jsi jí o soukromých číslech řekl sám, zůstane. Soukromé číslo, které jsi neoznačil, pak může založit rozhovor jako od zákazníka.';
 const CALENDAR_FORGETS = 'Bára smaže obsazené časy načtené z kalendáře. To, co jsi jí o svém čase řekl sám, zůstane.';
 const CALENDAR_WITHOUT = 'Obsazené časy z kalendáře jsou smazané. Termíny nabídne jen podle toho, co jí řekneš sám.';
 
@@ -90,7 +90,7 @@ it('u každého druhu řekne, co Bára vidí a co ne; „bez něj nejde“ jen u
 
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['Bára uvidí, kdy máš v kalendáři obsazeno, aby uměla nabídnout volné termíny.', 'Názvy a popisy událostí neuvidí.']));
   expect(textsOf(screen)).not.toContain(CALENDAR_WITHOUT);
-  expect(textsOf(screen)).toContain('Otisky kontaktů i označení soukromých čísel jsou smazané. Soukromá čísla pozná jen podle toho, co jí o nich znovu řekneš.');
+  expect(textsOf(screen)).toContain('Otisky čísel z kontaktů jsou smazané. Čísla, která jsi jí sám označil jako soukromá, zná dál.');
   expect(textsOf(screen).filter((text) => text === IMPOSSIBLE)).toHaveLength(1);
   expect(switchNamed(screen, 'Kontakty')?.props.accessibilityState.disabled).toBe(true);
   expect(switchNamed(screen, 'Kontakty')?.props.accessibilityHint).toContain(IMPOSSIBLE);

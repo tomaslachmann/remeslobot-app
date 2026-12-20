@@ -3,19 +3,21 @@
 namespace App\Domain\AccessGrants\Kinds\Contacts;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
+use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\UserContext;
 
 /**
- * Kontakty telefonu: patří členovi, který je dal. Po odebrání zmizí všechno, co člen o kontaktech poslal
- * (hashe, soukromá označení, otázky, vstupy dřívějších synchronizací), stejně jako synchronizace s `none`;
- * posun verze řekne telefonu, že má seznam poslat znovu celý, až přístup zase dá.
+ * Kontakty telefonu: patří členovi, který je dal. Po odebrání zmizí otisky kontaktů z telefonu a vstupy dřívějších
+ * kontaktových akcí, stejně jako synchronizace s `none` ({@see Contacts::forgetMember()}); ruční označení soukromých
+ * čísel a odpovědi na otázky zůstávají a dál působí. Posun verze řekne telefonu, že má seznam poslat znovu celý, až
+ * přístup zase dá.
  *
  * TODO(#1636): mobil po odebrání nesynchronizuje; server synchronizaci kontaktů (`SyncContacts`, #238) podle
  * přístupu nehlídá, takže telefon s oprávněním OS by hashe po odebrání nahrál znovu.
  */
-final readonly class ContactsAccess implements AccessKind
+final readonly class ContactsAccess implements AccessKind, ForgetsData
 {
     public const string NAME = 'contacts';
 

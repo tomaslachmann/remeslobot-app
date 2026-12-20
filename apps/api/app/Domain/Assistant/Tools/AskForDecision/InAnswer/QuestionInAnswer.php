@@ -35,9 +35,9 @@ use InvalidArgumentException;
  */
 final readonly class QuestionInAnswer
 {
-    /** Výsledek pro model: otázka je součást odpovědi, ne karta. */
-    public const string ASKED = 'Otázku řemeslník uvidí na konci tvé odpovědi a možnosti pod ní jako tlačítka. '
-        .'Do odpovědi ji znovu nepiš a možnosti nevyjmenovávej; napiš jen to, co k ní patří (třeba proč se ptáš), nebo nic. Jeho odpověď přijde jako další zpráva.';
+    /** Výsledek pro model: otázka je součást odpovědi, ne karta; bez slovníku mechaniky (rozhodnutí zakladatele 9. 12. 2026). TODO(#746): bez evalu. */
+    public const string ASKED = 'Otázka i možnosti se mu ukážou na konci tvé odpovědi. '
+        .'Do odpovědi ji znovu nepiš, možnosti nevyjmenovávej a nepopisuj, kde je najde; napiš jen to, co k ní patří (třeba proč se ptáš), nebo nic. Jeho odpověď přijde jako další zpráva.';
 
     /** Možnosti, které jako rychlé odpovědi neprojdou; `%d` jsou meze z {@see QuickReplies}. */
     public const string OPTIONS = 'V rozhovoru dej otázce %d až %d různých možností, každou nejvýš na %d znaků, nebo žádnou, když je otevřená. Nic se nepoložilo.';

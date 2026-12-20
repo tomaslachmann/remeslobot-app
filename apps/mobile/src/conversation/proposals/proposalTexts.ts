@@ -257,6 +257,9 @@ export const proposalTexts = {
     replaces: (sentence: string) => `Nahradí dohodu „${sentence}“`,
     discard: 'Ne',
   },
+  accessOffer: {
+    notNow: 'Teď ne',
+  },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
     allow: 'Připomínky dovolím.',

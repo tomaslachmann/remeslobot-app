@@ -27,6 +27,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
 use Illuminate\Support\Facades\Event;
@@ -43,6 +44,7 @@ use Throwable;
  * Odložené oznámení řemeslníkovi ({@see PendingNotice}, „proveď a oznam“) se založí až po předání a jen
  * když předání neskončilo chybou (#227); obnovený tah ho pod klíčem volání nezaloží podruhé ({@see TurnNotice}).
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
+ * Výsledek s čekající kartou dostane fakt, na co čeká, a její id ({@see WaitingStepNote}): jedno místo pro každý nástroj.
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}); přímý zápis, který prošel, krok „udělal“
  * ({@see RecordDirectWrite}, #1606). Výsledek volání, které brána pustila, se uloží do paměti nástrojů ({@see ToolMemory}, #1660),
  * ze které ho další tah režimu s pamětí dostane jako data.
@@ -84,6 +86,7 @@ final readonly class ToolCalls
         private ToolMemory $toolMemory,
         private DurableWrites $writes,
         private CallActor $actors,
+        private WaitingStepNote $waitingStep,
     ) {}
 
     /**
@@ -196,8 +199,8 @@ final readonly class ToolCalls
             [$decided, $crashed] = [ToolCrash::outcome($e, mayHaveStored: $resumed || $this->writes->count() !== $writes), true];
         }
         $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
-        // Věta o id čekající karty jde jen k modelu a do paměti; otisk opakovaných volání se počítá bez ní (id je pokaždé jiné).
-        $announced = $outcome->announcingCard();
+        // Věta o čekajícím kroku s id karty jde jen k modelu a do paměti; otisk opakovaných volání se počítá bez ní (id je pokaždé jiné).
+        $announced = $this->waitingStep->noted($outcome, $turn->companyId);
 
         if ($steps->hasResult($replySeq, $index)) {
             return [$announced, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];

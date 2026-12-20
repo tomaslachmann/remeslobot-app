@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\StepLog\DirectWrites\RevokeAccess\RevokeAccessStep;
 use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
@@ -57,6 +58,7 @@ use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
 use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
@@ -128,6 +130,7 @@ use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
 use App\Domain\Assistant\Tools\RetirePriceListItem\RetirePriceListItemTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
+use App\Domain\Assistant\Tools\RevokeAccess\RevokeAccessTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
@@ -275,8 +278,11 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeAccountNameFormsTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
+            OfferAccessTool::class,
+            RevokeAccessTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
+        $this->app->tag([RevokeAccessStep::class], AssistantServiceProvider::DIRECT_WRITE_STEPS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);

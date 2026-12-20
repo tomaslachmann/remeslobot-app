@@ -7,6 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -41,7 +42,7 @@ final readonly class ProposeTradesmanAddressTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi, jak ho oslovuješ: tykáš mu (informal), nebo vykáš (formal). Volej, když o to řekne („vykej mi“, „tykej mi“, „nevykej mi“) '
         .'nebo když ses ho na to v seznámení zeptala a odpověděl. Platí jen pro něj a jen pro to, jak mluvíš ty; zákazníkům vykáš dál a texty aplikace se nemění. '
-        .'Nic si nedomýšlej: když z jeho slov není jasné, jestli tykání, nebo vykání, zeptej se. Změní se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+        .'Nic si nedomýšlej: když z jeho slov není jasné, jestli tykání, nebo vykání, zeptej se. Změní se až po jeho souhlasu. '.CardAnswerHints::ON_CARD_OR_HERE;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string WITHDRAWN = 'Oslovení je už takhle nastavené, není co měnit. Čekající kartu s jiným oslovením jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';

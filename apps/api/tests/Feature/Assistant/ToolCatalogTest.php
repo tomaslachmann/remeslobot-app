@@ -74,6 +74,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
+ * Přístup nabídne kartou Teď ne (Povolit TODO(#1635)) `offer_access` v rozhovoru i z porady (#1634); vypnutí přístupu na výslovný pokyn provede hned `revoke_access`, jen v režimu řemeslník.
  * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551) jen při myšlení Hlídače (#1224); řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2).
  * Položku ceníku opraví (nepotvrzenou hned, potvrzenou kartou s podpisem, i samotnou cenu) `edit_price_list_item` a vyřadí kartou s podpisem `retire_price_list_item` (#525), jen v režimu řemeslník.
@@ -172,6 +173,7 @@ const MODE_TOOLS = [
         'list_visits',
         'name_person',
         'notebook',
+        'offer_access',
         'offer_appointment',
         'offer_assistant_pairs',
         'open_person_room',
@@ -202,6 +204,7 @@ const MODE_TOOLS = [
         'resend_document',
         'retire_price_list_item',
         'reverse_payment',
+        'revoke_access',
         'search_business_register',
         'search_records',
         'send_quote',
@@ -260,6 +263,7 @@ const MODE_TOOLS = [
         'get_week_schedule',
         'list_records',
         'notify_tradesman',
+        'offer_access',
         'propose_collision_resolution',
         'propose_rule',
         'record_payment_on_answer',

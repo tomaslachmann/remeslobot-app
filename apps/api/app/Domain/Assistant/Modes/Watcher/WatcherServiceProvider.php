@@ -13,6 +13,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\JobBriefEdits\JobBriefEdit
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\Observations\QuoteChanges\QuoteChanges;
 use App\Domain\Assistant\Context\Dossier\Observations\SaidPrices\SaidPrices;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Access\MissingAccessItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\EndedVisitItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Calendar\AbsenceHappenings;
@@ -115,7 +116,7 @@ final class WatcherServiceProvider extends ServiceProvider
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, AbsenceItems::class, AbsenceHappenings::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class, NotebookItems::class], AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, AbsenceItems::class, AbsenceHappenings::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class, NotebookItems::class, MissingAccessItems::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);

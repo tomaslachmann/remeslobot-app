@@ -7,7 +7,7 @@ use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Text karty ve výsledku nástroje pro model (#1685, review #1680 S1): Bára dostane, co na kartě stojí, a zopakuje
+ * Text karty ve výsledku nástroje pro model (#1685, review #1680 S1): Bára dostane připravené znění karty a zopakuje
  * údaje z karty, ne slovo řemeslníka. Text se čte z uložené karty (`payload.text`), takže je to tentýž řetězec, jaký
  * vidí řemeslník; žádná druhá skladba částky. Cizí karta se do výsledku nedostane: nová i obnovená karta je ta
  * z `proposalId` výsledku, čekající kartu předává volající, jen když ji kód našel jako tutéž.
@@ -18,8 +18,12 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CardInResult
 {
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ON_CARD = 'Na kartě stojí: „%s“ Řekni řemeslníkovi, co na kartě stojí, tak jak to tam je; nic k tomu nedopočítávej ani neměň.';
+    /**
+     * Znění karty jako fakt, ne pokyn citovat kartu; popisek říká, že je to otázka pro řemeslníka, ne text zprávy zákazníkovi
+     * (review #2153 L4) (rozhodnutí zakladatele 9. 12. 2026: Bára nemluví o mechanice karet).
+     * Že údaje ze znění říká přesně, stojí jednou v pokynu režimu. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ON_CARD = 'Řemeslníka se ptáš: „%s“';
 
     /** Výsledek s textem karty, kterou založilo toto volání (i obnovený tah); chyba a výsledek bez karty beze změny. */
     public static function raised(ToolOutcome $outcome, string $companyId): ToolOutcome

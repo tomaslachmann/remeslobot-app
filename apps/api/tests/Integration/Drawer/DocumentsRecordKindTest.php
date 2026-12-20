@@ -83,7 +83,7 @@ it('aplikace dostane větu bez data a datum zvlášť, Bára podtitulek s datem 
         ->and($invoice->toArray()['document'])->toBe(['summary' => 'Jan Novák, 2 375 Kč, zbývá 2 375 Kč', 'date' => ['kind' => 'due', 'day' => '2026-11-19']])
         ->and($invoice->forModel())->not->toHaveKey('document')
         ->and($quote->subtitle)->toBe('Jan Novák, 7 000 Kč, platí do 2026-12-05')
-        ->and($quote->toArray()['document'])->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05']])
+        ->and($quote->toArray()['document'])->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05'], 'sent_at' => '2026-11-05T10:01:00+01:00'])
         ->and($quote->forModel())->not->toHaveKey('document');
 });
 

@@ -136,6 +136,10 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 'type' => 'string',
                 'description' => 'Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit.',
             ],
+            'recipient' => [
+                ...PayloadSchema::object(['channel' => PayloadSchema::TEXT], ['address' => PayloadSchema::TEXT, 'name' => PayloadSchema::TEXT]),
+                'description' => 'Kudy a kam odejde zpráva, o které karta rozhoduje (#788): karta stropu zpráv a karta schválení zprávy zákazníkovi. `channel` je kanál, kterým zpráva půjde, `address` číslo nebo e-mail příjemce v něm (chybí u kanálu bez adresy). Vždy podle dnešního stavu a stejnou cestou jako odeslání, takže karta nelže o tom, kam zpráva půjde; při schválení se spočítá znovu a výjimečně může být jiná. `name` je jméno příjemce, jen když je to jiný člověk než zákazník místnosti (kontaktní osoba), ať adresa nestojí pod cizím jménem. Chybí u karty bez zprávy a tam, kam zpráva nepůjde (žádný kontakt, vlastní číslo, kanál nedoručuje); u karty schválení i tam, kde by schválení zprávu odmítlo (zákaz kontaktu, dohoda „nikdy nezahajuj“, režim „mluvím jen já“, obsah, o který se zpráva opírá, přestal platit).',
+            ],
         ]));
         $mapping = [];
         foreach (app(ProposalTypes::class)->all() as $module) {

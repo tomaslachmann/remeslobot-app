@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman;
 
+use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
@@ -70,6 +71,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     use NoToolCallAdvice;
 
     public function __construct(
+        private AccessGrants $access,
         private ConversationDelivery $delivery,
         private ConversationStream $stream,
         private TradesmanFinish $finishing,
@@ -99,13 +101,14 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      * Vedle toho `autonomy`: co smí sama podle dohod celé firmy, po oblastech ({@see AutonomyRules::overview()}, táž
      * definice jako brána, přihrádka Dohody a složka myšlení, #1618). Podle toho jedná, takže to má jako fakt v každém tahu;
      * bez něj tah o dohodách nesl jen `free_agreements: 0` a `template_agreements: false` a Haiku řekl, že žádnou dohodu
-     * nemá (živá zkouška 20. 12. 2026). Dohody konkrétních lidí a zakázek tu nejsou, přečte je druhem záznamu `agreements`.
+     * nemá (živá zkouška 20. 12. 2026). Přehled pro konkrétního zákazníka nese čtení člověka a zakázky ze stejné funkce.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
         $known = json_encode([
             'known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))],
             'autonomy' => $this->autonomy->overview(new RuleTarget),
+            'access' => $this->access->overview(ConversationOwner::of($turn), CarbonImmutable::now()),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return new ModeContext(afterSubject: [...$this->contactQuestions->for($turn), $known]);

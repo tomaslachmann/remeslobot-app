@@ -71,7 +71,7 @@ const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.leng
 const serving =
   (job: () => Reply | Promise<Reply>, notes: RecordPage = memories([]), spent: Reply = { status: 200, body: memories([]) }) =>
   (request: Recorded): Reply | Promise<Reply> =>
-    request.path !== RECORDS_PATH ? job() : request.query.kind === 'costs' ? spent : { status: 200, body: notes };
+    request.path !== RECORDS_PATH ? job() : request.query.kind === 'costs' ? spent : request.query.kind === 'memories' ? { status: 200, body: notes } : { status: 200, body: memories([]) };
 
 /** Otevře detail zakázky nad falešným serverem, který odpovídá podle `reply`. */
 async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search') {
@@ -102,6 +102,9 @@ it('čte zakázku ze serveru a ukáže nad názvem odznak stavu s datem založen
     { method: 'GET', path: JOB_PATH, query: {} },
     // Paměť k zakázce i k jejímu zákazníkovi jedním výpisem: filtr zakázky bere i zákazníka.
     { method: 'GET', path: RECORDS_PATH, query: { kind: 'memories', 'filters[job_id]': JOB } },
+    // Doklady zakázky dvěma existujícími výpisy s filtrem zakázky.
+    { method: 'GET', path: RECORDS_PATH, query: { kind: 'quotes', 'filters[job_id]': JOB } },
+    { method: 'GET', path: RECORDS_PATH, query: { kind: 'invoices', 'filters[job_id]': JOB } },
     // Bez `work_balance` se náklady nečtou.
   ]);
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
@@ -303,7 +306,7 @@ it('paměť, která ještě platí, řekne dokdy; kdo to řekl, když se neví, 
 
 it('když si Bára o zakázce ani zákaznici nic nepamatuje, oddíl tam není, ani když se paměť nenačte', async () => {
   const empty = await showing(floor);
-  const failed = await open((request) => (request.path === RECORDS_PATH ? 'network' : { status: 200, body: floor }));
+  const failed = await open((request) => (request.path !== RECORDS_PATH ? { status: 200, body: floor } : request.query.kind === 'memories' ? 'network' : { status: 200, body: memories([]) }));
 
   for (const shown of [empty, failed]) {
     expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
@@ -327,7 +330,7 @@ it('bez `work_balance` (kdo náklady nevidí) není dlaždice ani náklady', asy
 it('ukáže vyfakturováno, náklady a zbývá částkami ze serveru bez přepočtu; čtečka přečte výsledek jednou větou', async () => {
   const shown = await owned(balanceOf(), costs);
 
-  expect(shown.server.requests.map(({ query }) => query.kind)).toEqual([undefined, 'memories', 'costs']);
+  expect(shown.server.requests.map(({ query }) => query.kind)).toEqual([undefined, 'memories', 'quotes', 'invoices', 'costs']);
   expect(shown.server.requests.at(-1)?.query).toEqual({ kind: 'costs', 'filters[job_id]': JOB });
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Zbývá na práci', 'Náklady zakázky', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(

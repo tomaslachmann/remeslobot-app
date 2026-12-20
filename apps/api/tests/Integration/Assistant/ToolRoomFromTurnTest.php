@@ -135,12 +135,17 @@ const TOOL_ARGUMENTS = [
     'notebook' => ['entry_id', 'from_quote', 'job_id', 'list', 'quantity', 'remind_at', 'repeat', 'repeat_day', 'repeat_every', 'state', 'text', 'unit'],
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
+    // Rozhovor i porada (#1634): přístup patří členovi; v rozhovoru je to řemeslník tahu, v poradě `user_id` aktivního člena
+    // firmy tahu ze složky (cizího odmítne akce). Žádný zákazník ani místnost; karta jde do rozhovoru toho člena.
+    'offer_access' => ['access', 'text', 'user_id'],
     'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Čtecí nabídka čtyř dvojic jméno a hlas (#1649): bez argumentů.
     'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    // Jen režim řemeslníka (#1634): přístup řemeslníka tahu nebo firmy, žádný člověk ani místnost; karta jde do rozhovoru tahu.
+    'propose_access_revoke' => ['access'],
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default', 'operation'],

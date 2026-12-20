@@ -11770,6 +11770,33 @@
                                             "evidence"
                                         ],
                                         "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "access_offer"
+                                                ]
+                                            },
+                                            "access": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "sees": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "access",
+                                            "text",
+                                            "sees"
+                                        ],
+                                        "additionalProperties": false
                                     }
                                 ]
                             }

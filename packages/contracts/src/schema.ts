@@ -3368,6 +3368,12 @@ export interface components {
                     rule_id: string;
                     sentence: string;
                 };
+            } | {
+                /** @enum {string} */
+                kind: "access_offer";
+                access: string;
+                text: string;
+                sees: string;
             };
         } & {
             /**

@@ -36,6 +36,7 @@ use Tests\Support\Rules;
  * | Karta | Situace | `recipient` |
  * |---|---|---|
  * | strop zpráv | SMS / e-mail | kanál a adresa |
+ * | strop zpráv | zpráva navazuje na vzkaz kontaktní osoby | její adresa a jméno |
  * | strop zpráv | výloha (kanál bez adresy), kanál nedoručuje | výloha jen s kanálem, nedoručuje: chybí |
  * | schválení zprávy | odpověď na vstup SMS / e-mailem; na starší vstup; kanál na přání | kanál vstupu (přání) a jeho adresa |
  * | schválení zprávy | zahajovaná zpráva bez vstupu, člověk si přeje kanál | kanál přání a jeho adresa |
@@ -57,14 +58,16 @@ beforeEach(function () {
 afterEach(fn () => Outbound::resetClock());
 
 /**
- * Zákazník v kanálu `$channel` s pěti zahajovanými zprávami: šestá stropem stáhne kartu. Vrací zákazníka.
+ * Zákazník v kanálu `$channel` s pěti zahajovanými zprávami: šestá stropem stáhne kartu; `$before` dostane zákazníka před
+ * první zprávou. Vrací zákazníka.
  *
  * @return array{room: string, input: string, person: string}
  */
-function customerOverLimit(mixed $test, string $channel): array
+function customerOverLimit(mixed $test, string $channel, ?Closure $before = null): array
 {
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($test->company, $channel);
+    $before === null ? null : $before($customer);
     foreach (range(1, 5) as $ignored) {
         expect(Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
     }
@@ -112,6 +115,15 @@ it('výloha adresu nemá, jen kanál', function () {
     customerOverLimit($this, 'storefront');
 
     expect(listedLimitCards($this)->json('proposals.0.recipient'))->toBe(['channel' => 'storefront']);
+});
+
+it('karta stropu u zprávy, která navazuje na vzkaz kontaktní osoby, ukáže její číslo a jméno', function () {
+    customerOverLimit($this, 'sms', function (array $customer) {
+        $contact = People::create($this->company, 'Eva Nováková', '+420731000333');
+        CompanyActions::run($this->company, new RunStatement('update room_messages set author_person_id = ? where id = ?', [$contact, $customer['input']]));
+    });
+
+    expect(listedLimitCards($this)->json('proposals.0.recipient'))->toBe(['channel' => 'sms', 'address' => '+420731000333', 'name' => 'Eva Nováková']);
 });
 
 it('e-mail, který teď nedoručí, kanál ani adresu nemá', function () {

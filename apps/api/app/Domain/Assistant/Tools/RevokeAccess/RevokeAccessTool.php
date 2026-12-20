@@ -3,9 +3,11 @@
 namespace App\Domain\Assistant\Tools\RevokeAccess;
 
 use App\Domain\AccessGrants\AccessGrants;
+use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
+use App\Domain\AccessGrants\Kinds\HoldsNoData;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\InvocationKeys;
 use App\Domain\Ai\Schemas\StrictSchema;
@@ -26,7 +28,7 @@ use Illuminate\Support\Facades\Lang;
  * Vypnutí přístupu na výslovný pokyn řemeslníka `revoke_access(said, access)` (#1634, story #82 UC-4, „kalendář ti už
  * nedám“; zakladatel 20. 12. 2026: „Bára sama (Doporučeno)“). Bára přístup vypne hned stejnou akcí jako vypínač v Účtu
  * ({@see RevokeAccess}, volná za uživatele jako `cancel_mistaken_appointment`), v deníku zůstane krok
- * {@see RevokeAccessStep} a Bára dostane, co je vypnuto, jako fakt. Že to řemeslník v téhle zprávě řekl, doloží jeho
+ * {@see RevokeAccessStep} a Bára dostane, co je vypnuto a jestli se něco smazalo (říká modul druhu), jako fakt. Že to řemeslník v téhle zprávě řekl, doloží jeho
  * slova ({@see HisWordsInTurn}); který přístup myslí, pozná model, kód ověří druh. Přístup telefonu vypne jen jeho
  * držitel, přístup firmy kterýkoli člen; přístup, který Bára nemá, se nevypíná a Bára dostane větu. Klíč příkazu je ze
  * zprávy a druhu, takže totéž řečené jednou se vypne jednou. Jen režim řemeslník: zákazník, hovor ani porada nástroj
@@ -39,8 +41,15 @@ final readonly class RevokeAccessTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_GRANTED = 'Tenhle přístup nemáš, není co vypínat; nic se nezměnilo.';
 
-    /** TODO(#746): změna textu pro model bez evalu; `%s` je „ke kalendáři“ apod. */
-    public const string REVOKED = 'Přístup %s je vypnutý a smazala jsem i to, co se z něj načetlo. Dál pracuješ bez něj; zapnout ho jde znovu v Účtu.';
+    /**
+     * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé {@see FORGOTTEN}, nebo nic u druhu,
+     * ze kterého server nic nedrží ({@see HoldsNoData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED}).
+     * TODO(#746): změna textu pro model bez evalu. TODO(#1636): až budou vypínače v Účtu, „zapnout ho jde znovu v Účtu“.
+     */
+    public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj; sama ho teď znovu nabídnout nemůžeš.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string FORGOTTEN = ' a to, co jsi z něj měla, je smazané';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string FAILED = 'Přístup se nevypnul: ';
@@ -109,6 +118,10 @@ final readonly class RevokeAccessTool implements TurnTool
         }
         $result = $done ?? $this->actions->run($run->actor(), new RevokeAccess($kind->name()), $key);
 
-        return ToolOutcome::fromAction($result, $result->ok() ? sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to")) : self::FAILED.(string) $result->reason);
+        if (! $result->ok()) {
+            return ToolOutcome::fromAction($result, self::FAILED.(string) $result->reason);
+        }
+
+        return ToolOutcome::fromAction($result, sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof HoldsNoData ? '' : self::FORGOTTEN));
     }
 }

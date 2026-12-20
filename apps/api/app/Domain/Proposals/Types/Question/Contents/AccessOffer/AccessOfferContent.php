@@ -13,7 +13,7 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use Illuminate\Support\Facades\Lang;
 
 /**
- * Nabídka přístupu „Povolit / Teď ne“ (#1634, story #82 UC-3): `{"kind": "access_offer", "access": …, "text": …, "sees": …}`.
+ * Nabídka přístupu „Teď ne“ (Povolit TODO(#1635); #1634, story #82 UC-3): `{"kind": "access_offer", "access": …, "text": …, "sees": …}`.
  * `text` je věta Báry, co z přístupu řemeslník bude mít; `sees`, co Bára s přístupem uvidí a co ne, dává kód podle druhu
  * (`lang/cs/access_grants.php`, {@see self::content()}), ať si to model nevymyslí (spec #1, příběh 18); jiné znění
  * obsah odmítne.

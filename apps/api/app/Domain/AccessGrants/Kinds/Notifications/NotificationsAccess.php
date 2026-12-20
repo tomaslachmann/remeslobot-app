@@ -3,10 +3,11 @@
 namespace App\Domain\AccessGrants\Kinds\Notifications;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
+use App\Domain\AccessGrants\Kinds\HoldsNoData;
 use App\Domain\Actions\ActionContext;
 
 /** Oznámení telefonu: patří členovi, který je dal. Jediný přístup, o který žádá seznámení. */
-final readonly class NotificationsAccess implements AccessKind
+final readonly class NotificationsAccess implements AccessKind, HoldsNoData
 {
     public const string NAME = 'notifications';
 

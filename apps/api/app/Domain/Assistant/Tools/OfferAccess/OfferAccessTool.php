@@ -29,7 +29,7 @@ use App\Domain\Proposals\Types\Question\QuestionType;
 /**
  * Nabídka přístupu `offer_access(access, text)` (#1634, story #82 UC-3): Bára nabídne řemeslníkovi, se kterým mluví, přístup
  * (kalendář, kontakty…) ve chvíli, kdy jí pomůže; kdy, rozhoduje ona, ne pravidlo (#77, zakladatel 3. 11. 2026). Zapíše
- * nabídku akcí {@see OfferAccess} a položí kartu „Povolit / Teď ne“ ({@see AccessOfferContent}) s její větou a s tím, co
+ * nabídku akcí {@see OfferAccess} a položí kartu „Teď ne“ (Povolit TODO(#1635); {@see AccessOfferContent}) s její větou a s tím, co
  * s přístupem uvidí. Udělený přístup ani přístup do 14 dní po „Teď ne“ nebo po vypnutí kartu nedá, Bára dostane větu proč.
  * Udělit přístup nemůže nikdo jiný než telefon uživatele. Karta je vždy v rozhovoru člena, kterému přístup patří (povolit ho
  * může jen jeho telefon). V rozhovoru s řemeslníkem a v myšlení (porada je pořád Bára, zakladatel 11. 12. 2026; nabídka

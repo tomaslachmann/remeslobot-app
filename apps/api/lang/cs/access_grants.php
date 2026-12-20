@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Texty druhů přístupu (#1634) podle jména modulu v registru `AccessKinds`: `to` doplní větu „Vypnout přístup …?“,
+ * Texty druhů přístupu (#1634) podle jména modulu v registru `AccessKinds`: `to` doplní výsledek vypnutí „Přístup … je vypnutý“,
  * `sees` řekne na kartě nabídky, co Bára s přístupem uvidí a co ne (spec #1, příběh 18). Nový druh = nový modul
  * a jeho texty tady; že je má každý registrovaný druh, hlídá `AccessToolsTest`.
  */

@@ -36,6 +36,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
@@ -53,6 +54,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | „kalendář ti už nedám“ (s povolenou oblastí i bez) | vypnuto hned, „odebráno“, bez karty, krok `access_revoked` v deníku, Bára dostane, co je vypnuto (zakladatel 20. 12. 2026) |
  * | totéž z téže zprávy znovu | nic dalšího, jeden krok |
  * | jeho slova v téhle zprávě nejsou | nic se nevypne |
+ * | věta z dřívějšího tahu, jen v SMS zákazníka nebo jen v Bářině odpovědi | nic se nevypne: platí jen jeho zprávy tohoto tahu |
  * | vypnutí přístupu, který Bára nemá | věta pro Báru, nic se nezmění, krok nevznikne |
  * | kolega a karta nabídky v cizím rozhovoru | neodpoví |
  * | přesměrování (přístup firmy) / kalendář kolegy | vypne kterýkoli člen / jen jeho držitel |
@@ -197,7 +199,7 @@ it('„kalendář ti už nedám“: Bára přístup vypne hned, bez karty, s kro
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->sole());
 
     expect($error)->toBeFalse()
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři'))
+        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', RevokeAccessTool::FORGOTTEN))
         ->and(($this->state)())->toBe('revoked')
         ->and(($this->cards)('approval'))->toBe([])
         ->and(json_decode($step->result, true))->toEqual(['change' => 'access_revoked', 'access' => 'calendar'])
@@ -224,6 +226,24 @@ it('bez jeho slov v téhle zprávě se nic nevypne', function () {
         ->and($said)->toBe(HisWordsInTurn::NOT_HIS_WORDS)
         ->and(($this->state)())->toBe('granted');
 });
+
+it('slova odjinud než z jeho zpráv tohoto tahu nic nevypnou', function (string $where) {
+    $words = 'Kalendář ti už nedám';
+    match ($where) {
+        // Řekl to dřív, když přístup ještě nebyl; teď přístup je a píše o něčem jiném.
+        'dřívější tah' => TradesmanTurns::ask($this->scene, $words.'.', [Reply::withText('Dobře.')]),
+        'SMS zákazníka' => Rooms::sms($this->company, '+420602111222', $words.'.'),
+        'Bářina odpověď' => TradesmanTurns::ask($this->scene, 'Co mi čteš?', [Reply::withText($words.', napsal jsi minule?')]),
+    };
+    Turns::drainEvents();
+    ($this->grant)('calendar');
+
+    [$said, $error] = ($this->say)(RevokeAccessTool::NAME, ['said' => $words, 'access' => 'calendar'], 'Domluv mu středu.');
+
+    expect($error)->toBeTrue()
+        ->and($said)->toBe(HisWordsInTurn::NOT_HIS_WORDS)
+        ->and(($this->state)())->toBe('granted');
+})->with(['dřívější tah', 'SMS zákazníka', 'Bářina odpověď']);
 
 it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {
     if ($before === 'offered') {
@@ -268,7 +288,7 @@ it('přístup firmy vypne kterýkoli člen, přístup telefonu jen jeho držitel
 
     expect($calendar)->toBe(RevokeAccessTool::NOT_GRANTED)
         ->and($error)->toBeFalse()
-        ->and($forwarding)->toBe(sprintf(RevokeAccessTool::REVOKED, 'k přesměrování hovorů'))
+        ->and($forwarding)->toBe(sprintf(RevokeAccessTool::REVOKED, 'k přesměrování hovorů', ''))
         ->and(($this->state)('call_forwarding'))->toBe('revoked')
         ->and(($this->state)())->toBe('granted');
 });

@@ -94,9 +94,9 @@ it('podtitulek řádku je věta ze serveru a datum slovy podle druhu data; den j
 
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([
     `Faktura 2026000042, Svoboda, 15 130 Kč, zbývá 15 130 Kč, splatnost\u00a0${nb('12. 11.')}, Čeká`,
-    `Nabídka: Pokládka vinylu, Dvořák, 24 200 Kč, platí\u00a0do\u00a0${nb('3. 12.')}`,
+    `Nabídka: Pokládka vinylu, Dvořák, 24 200 Kč, platí\u00a0do\u00a0${nb('3. 12.')}, Odeslána`,
     `Faktura 2026000041, Novák, 2 375 Kč, splatnost\u00a0${nb('22. 10. 2025')}, Po splatnosti`,
-    `Nabídka: Koupelna, Malý, 80 000 Kč, platnost\u00a0skončila\u00a0${nb('30. 10.')}`,
+    `Nabídka: Koupelna, Malý, 80 000 Kč, platnost\u00a0skončila\u00a0${nb('30. 10.')}, Propadla`,
     'Nabídka: Okna, Kubín, 9 000 Kč, Koncept',
     'Faktura 2026000038, Zaplaceno',
   ]);
@@ -130,10 +130,34 @@ it('řádek faktury je tlačítko, které otevře detail dokladu jen s jeho ID; 
   ]);
 });
 
-it('řádek nabídky se čte, ale detail zatím nemá (TODO #292 díl c), takže není tlačítko', async () => {
+it('řádek nabídky je tlačítko, které otevře detail nabídky jen s jejím ID; druhé ťuknutí druhý detail neotevře', async () => {
   const { screen } = await open(ALL);
 
-  expect(buttonNamed(screen, /^Nabídka: Pokládka vinylu/)).toBeUndefined();
+  await tap(buttonNamed(screen, /^Nabídka: Pokládka vinylu/));
+  await tap(buttonNamed(screen, /^Nabídka: Koupelna/));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/documents/quotes/[quote]', params: { company: COMPANY, quote: 'q1' } } }]);
+});
+
+it.each([
+  ['draft', 'Koncept'],
+  ['sent', 'Odeslána'],
+  ['accepted', 'Přijata'],
+  ['declined', 'Odmítnuta'],
+  ['expired', 'Propadla'],
+  ['withdrawn', 'Stažena'],
+])('nabídka ve stavu %s má vpravo slovo „%s“', async (state, word) => {
+  const quote = row('quotes', 'q9', 'Nabídka: Podlaha', 'Kubín, 9 000 Kč', null, state);
+  const { screen } = await open({ documents: page([quote]), invoices: page([]), quotes: page([quote]) });
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([`Nabídka: Podlaha, Kubín, 9 000 Kč, ${word}`]);
+});
+
+it('stav nabídky, který aplikace nezná (novější server), nemá vpravo žádné slovo', async () => {
+  const quote = row('quotes', 'q9', 'Nabídka: Podlaha', 'Kubín, 9 000 Kč', null, 'something_new');
+  const { screen } = await open({ documents: page([quote]), invoices: page([]), quotes: page([quote]) });
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual(['Nabídka: Podlaha, Kubín, 9 000 Kč']);
 });
 
 it('řádek bez údaje o dokladu (starší server) nechá podtitulek ze serveru', async () => {

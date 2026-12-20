@@ -1,0 +1,17 @@
+import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
+
+/** Odznak stavu nabídky podle `state` ze serveru; stav, který aplikace nezná (novější server), odznak nemá. */
+const badges: Readonly<Record<string, BadgeKindName>> = {
+  draft: 'draft',
+  sent: 'quoteSent',
+  accepted: 'quoteAccepted',
+  declined: 'quoteDeclined',
+  expired: 'quoteExpired',
+  withdrawn: 'quoteWithdrawn',
+};
+
+/**
+ * Odznak stavu nabídky. Odeslaná nabídka, které uplynula platnost, má na serveru stav `sent` a `lapsed` (uložený stav se
+ * tím nemění), řekne se jako propadlá. Jediná definice pro řádek přihrádky i hlavičku detailu.
+ */
+export const quoteBadge = (state: string | null, lapsed: boolean): BadgeKindName | undefined => (state === 'sent' && lapsed ? 'quoteExpired' : state === null ? undefined : badges[state]);

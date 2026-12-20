@@ -4,15 +4,29 @@ namespace App\Domain\AccessGrants\Kinds\Calendar;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\ForgetsData;
+use App\Domain\AccessGrants\Kinds\GrantsOnCard;
+use App\Domain\AccessGrants\Kinds\NotUsedYet;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Stored\BusyTime\MemberBusyTime;
 use App\Domain\Company\Membership;
 
-/** Kalendář telefonu: patří členovi, který ho dal; po odebrání zmizí obsazené časy z vnějšího kalendáře. */
-final readonly class CalendarAccess implements AccessKind, ForgetsData
+/**
+ * Kalendář telefonu: patří členovi, který ho dal; po odebrání zmizí obsazené časy z vnějšího kalendáře.
+ *
+ * TODO(#498): telefon obsazené časy zatím nenahrává; až bude, odebrat {@see NotUsedYet}.
+ */
+final readonly class CalendarAccess implements AccessKind, ForgetsData, GrantsOnCard, NotUsedYet
 {
     public const string NAME = 'calendar';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string NOTE = 'kalendář zatím nečteš';
+
+    public function note(): string
+    {
+        return self::NOTE;
+    }
 
     public function name(): string
     {

@@ -19,9 +19,6 @@ use Carbon\CarbonInterface;
  */
 final readonly class TradesmanWords
 {
-    /** Kolik dní kalendáře má čas jeho slov pro kontrolu ({@see week()}): ten den a sedm dní po něm. */
-    public const int CHECK_DAYS = 8;
-
     public function __construct(private ProposalTypes $types) {}
 
     /**
@@ -83,9 +80,9 @@ final readonly class TradesmanWords
     }
 
     /**
-     * Chvíle `$at` ({@see moment()}) s kalendářem dnů od toho dne včetně ({@see TurnClock::calendar()}, prvních
-     * {@see CHECK_DAYS}): kontrola zprávy na jeho pokyn čas, který Bára vybrala z jeho slov („zítra“, „v pátek“), najde
-     * v seznamu a dny sama nepočítá (#2064). Jen data, jeho slova kód nečte (ADR 0041).
+     * Chvíle `$at` ({@see moment()}) s kalendářem dnů od toho dne včetně ({@see TurnClock::calendar()}, stejné okno
+     * jako má Bára, aby kontrola našla i „příští středu“): kontrola zprávy na jeho pokyn čas, který Bára vybrala z jeho
+     * slov („zítra“, „v pátek“), najde v seznamu a dny sama nepočítá (#2064). Jen data, jeho slova kód nečte (ADR 0041).
      *
      * @return array{date: string, weekday: string, time: string, calendar: list<array{date: string, weekday: string, week: string}>}
      */
@@ -93,7 +90,7 @@ final readonly class TradesmanWords
     {
         $local = CarbonImmutable::instance($at)->setTimezone($timezone->name);
 
-        return [...self::moment($at, $timezone), 'calendar' => array_slice(TurnClock::calendar($local), 0, self::CHECK_DAYS)];
+        return [...self::moment($at, $timezone), 'calendar' => TurnClock::calendar($local)];
     }
 
     /** Na co se Bára ptala, jak to říká obsah karty ({@see RelayedAnswerType::plainQuestion()}); předání svou otázku nemá. */

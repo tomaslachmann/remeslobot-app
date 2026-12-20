@@ -4,15 +4,16 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\SpokenTime;
@@ -26,7 +27,9 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Outbound;
 
 /*
  * Čas, který do zprávy na pokyn řemeslníka doplnil kód (#2064, #1597, zakladatel 20. 12. 2026: „jo“ udržitelné cestě):
@@ -135,11 +138,13 @@ it('přesun „na pátek v devět“: nový čas jde kontrole jako vybraný z je
     expect($check['message'])->toBe(GROUNDING_MOVE)
         ->and($check['times'])->toBe([['place' => '{time:1}', 'phrase' => groundingSpoken('2026-11-13 09:00'), 'origin' => 'his_words']])
         ->and(array_diff_key($at, ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
-        // Kalendář má tvar a strop: ten den a sedm dní po něm, každý den jen datum, den v týdnu a týden.
-        ->and($at['calendar'])->toHaveCount(TradesmanWords::CHECK_DAYS)
+        // Kalendář má tvar a stejné okno jako kalendář Báry (jedna definice), takže kontrola najde i „příští středu“;
+        // každý den jen datum, den v týdnu a týden.
+        ->and($at['calendar'])->toBe(TurnClock::calendar(Appointments::at('2026-11-09 10:00')))
+        ->and($at['calendar'])->toHaveCount(TurnClock::CALENDAR_DAYS)
         ->and($at['calendar'][0])->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'week' => 'tento týden'])
         ->and($at['calendar'][4])->toBe(['date' => '2026-11-13', 'weekday' => 'pátek', 'week' => 'tento týden'])
-        ->and(array_last($at['calendar']))->toBe(['date' => '2026-11-16', 'weekday' => 'pondělí', 'week' => 'příští týden'])
+        ->and($at['calendar'][9])->toBe(['date' => '2026-11-18', 'weekday' => 'středa', 'week' => 'příští týden'])
         ->and(groundingCards($this))->toHaveCount(1);
 });
 
@@ -154,6 +159,39 @@ it('čas, který řemeslník neřekl: kontrola ho najde, karta nevznikne, termí
         ->and($result)->not->toContain('Karta')
         ->and(groundingCards($this))->toBe([])
         ->and($this->scene->load($this->agreedId)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dostane čas termínu z kalendáře i jeho slova s časem a kalendářem a pokyn, že jiný řečený den je nález', function () {
+    $model = groundingTurn($this, 'Zruš Novákové středu, nestihnu to.', CancelAppointmentTool::NAME, ['said' => 'Zruš Novákové středu', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkFinds('{time:1}'));
+    $prompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME))[0];
+    $check = ReplyTurns::checkInput($prompt);
+    $words = $check['dictation'][0];
+
+    // Data, ne verdikt: řekl středu, termín z kalendáře je v úterý; porovná to model kontroly (ADR 0041), verdikt je fake.
+    expect($check['times'])->toBe([['place' => '{time:1}', 'phrase' => groundingSpoken('2026-11-10 09:00'), 'origin' => 'calendar']])
+        ->and($words['said'])->toBe('Zruš Novákové středu, nestihnu to.')
+        ->and(array_diff_key($words['at'], ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
+        ->and($words['at']['calendar'][2])->toBe(['date' => '2026-11-11', 'weekday' => 'středa', 'week' => 'tento týden'])
+        ->and($prompt->system)->toContain((new DictatedMessageCheck)->instructions())
+        ->and((new DictatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
+});
+
+it('nález u času termínu z kalendáře i s dohodou o termínech: nic se nezruší, zákazníkovi nic neodejde a Bára dostane pravdivý výsledek, co dál', function () {
+    foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
+        Appointments::ok(CompanyActions::run($this->scene->company, $agreement, actor: $this->scene->tradesman()));
+    }
+    // Dohoda platí aspoň chvíli (stejně jako v `AppointmentCardByAgreementTest`).
+    $this->travel(1)->minutes();
+    Turns::drainEvents();
+
+    $model = groundingTurn($this, 'Zruš Novákové středu, nestihnu to.', CancelAppointmentTool::NAME, ['said' => 'Zruš Novákové středu', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkFinds('{time:1}'));
+    [[$result, $error]] = ReplyTurns::results($model);
+
+    expect($error)->toBeTrue()
+        ->and(explode("\n\n", $result)[0])->toBe('Nic se nepřipravilo. Tohle ve zprávě řemeslník neřekl: „{time:1}“: '.ReplyTurns::FINDING_REASON.'. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->count()))->toBe(0)
+        ->and($this->scene->load($this->agreedId)->state)->toBe(AppointmentState::Agreed)
+        ->and(Outbound::outgoing($this->scene->company, HoldTurns::room($this->scene)))->toBe([]);
 });
 
 it('„Ano.“ na otázku Báry položenou textem: kontrola dostane i její otázku, takže zrušení má oporu', function () {

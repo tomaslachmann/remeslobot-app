@@ -74,7 +74,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     public const string UNREACHABLE = OfferAppointmentTool::NOT_RAISED.'Tomuhle zákazníkovi teď nemáš kam napsat, takže mu přesun nabídnout nejde. Přesun zapiš jako domluvený přes '.RecordAgreedRescheduleTool::NAME.' (stejný termín a čas) a řekni řemeslníkovi, že zákazníkovi to nenapíšeš.';
 
-    public const string READY = 'Karta je u něj. Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až kartu schválí, nový čas počká na zákazníka a zpráva odejde.';
+    public const string READY = 'Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až to řemeslník schválí, nový čas počká na zákazníka a zpráva odejde.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

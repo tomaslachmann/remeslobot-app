@@ -75,9 +75,9 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle, jako zpráva řemeslníka.';
 
-    public const string NOT_RAISED = 'Karta nevznikla, zákazníkovi nic neodešlo. ';
+    public const string NOT_RAISED = 'Nic se nepřipravilo, zákazníkovi nic neodešlo. ';
 
-    public const string READY = 'Karta je u něj. Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až kartu schválí, čas se zákazníkovi podrží a zpráva odejde.';
+    public const string READY = 'Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až to řemeslník schválí, čas se zákazníkovi podrží a zpráva odejde.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

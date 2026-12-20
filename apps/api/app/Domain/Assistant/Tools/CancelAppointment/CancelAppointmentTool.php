@@ -64,9 +64,9 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín zrušíš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
 
-    public const string UNREACHABLE = CancellableAppointment::NOT_CANCELLED.'Tomuhle zákazníkovi teď nemáš kam napsat, karta nevznikla. Řekni mu to a nabídni, že termín zrušíš bez zprávy ('.CancelMistakenAppointmentTool::NAME.'), až mu dá vědět sám.';
+    public const string UNREACHABLE = CancellableAppointment::NOT_CANCELLED.'Tomuhle zákazníkovi teď nemáš kam napsat, nic se nepřipravilo. Řekni mu to a nabídni, že termín zrušíš bez zprávy ('.CancelMistakenAppointmentTool::NAME.'), až mu dá vědět sám.';
 
-    public const string READY = 'Karta je u něj. Termín zatím platí a zákazníkovi nic neodešlo: až kartu schválí, termín se zruší a zpráva odejde.';
+    public const string READY = 'Termín zatím platí a zákazníkovi nic neodešlo: až to řemeslník schválí, termín se zruší a zpráva odejde.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

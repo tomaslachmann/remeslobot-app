@@ -47,6 +47,16 @@ final readonly class CardConversation
     }
 
     /**
+     * Vznikla karta v tahu rozhovoru parťáka s uživatelem `$userId` (#762)? Jedna definice pro to, co Bára smí vzít zpátky
+     * (`withdraw_proposal`), i pro fakt `yours` u čekající věci v podkladech tahu (review #2153 S1): model původ nehádá.
+     * Karta bez tahu, z tahu zákazníka, Hlídače nebo z rozhovoru kolegy ne.
+     */
+    public function raisedInConversationOf(Proposal $proposal, string $userId): bool
+    {
+        return $proposal->turn_id !== null && $this->origins->conversationOwner($proposal->turn_id) === strtolower($userId);
+    }
+
+    /**
      * Kdo dostane výsledek karty bez místa v rozhovoru (#802): kdo ji vyřídil. Platí i pro kartu bez tahu, kterou založil kód
      * (strop zpráv, víkendová práce, nepotvrzený termín): ta v žádném rozhovoru nevznikla stejně jako karta z místnosti
      * (ADR 0049 zásada 10, #1819). Karta, kterou nevyřídil člověk, nikdo.

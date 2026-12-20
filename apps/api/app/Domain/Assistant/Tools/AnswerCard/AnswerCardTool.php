@@ -54,8 +54,8 @@ final readonly class AnswerCardTool implements TurnTool
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
         .'Jen když jeho slova odpovídají na to, na co se karta ptá: nový pokyn, dotaz nebo poznámka k jiné věci odpovědí není, ani když se týká stejného člověka. '
         .'Když chce totéž jinak (jiný čas, částku nebo znění, třeba „ne, radši v devět“) a karta nemá answer_own_words, chce novou verzi a stará nesmí čekat vedle ní. '
-        .'U toho, co jsi mu v rozhovoru sama navrhla, starou nejdřív vezmi zpátky přes withdraw_proposal a pak připrav novou; když nástroj starou nahradí sám, withdraw_proposal nevolej a decline nezapisuj. '
-        .'U ostatního (třeba od Hlídače) zpátky nic nevezmeš: zapiš decline s jeho slovy a pak připrav novou verzi. '
+        .'U věci s yours: true starou nejdřív vezmi zpátky přes withdraw_proposal a pak připrav novou; když nástroj starou nahradí sám, withdraw_proposal nevolej a decline nezapisuj. '
+        .'U věci s yours: false zpátky nic nevezmeš: zapiš decline s jeho slovy a pak připrav novou verzi. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
         // TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne.
         .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';

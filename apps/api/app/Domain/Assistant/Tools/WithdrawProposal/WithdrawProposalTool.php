@@ -11,15 +11,16 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\TurnOrigins;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Bára vezme zpátky svou kartu (#762, návrh rešerše z #216, zakladatel o něm výslovně nerozhodl):
  * `withdraw_proposal(proposal_id)`. Jestli ji má vzít zpátky, posoudí model (ADR 0041). Kód hlídá jen to,
- * co je jeho: že je karta z tahu tohoto rozhovoru s tímto řemeslníkem ({@see TurnOrigins::conversationOwner()})
+ * co je jeho: že je karta z tahu tohoto rozhovoru s tímto řemeslníkem ({@see CardConversation::raisedInConversationOf()}, tatáž definice
+ * jako fakt `yours` v `open_proposals`)
  * a že ji ten řemeslník vůbec smí vidět. Kartu z cizího soukromého rozhovoru nebo z jiné firmy Bára
  * nerozezná od ID, které neexistuje; nic o ní neprozradí.
  *
@@ -47,7 +48,11 @@ final readonly class WithdrawProposalTool implements TurnTool
 
     public const string ALREADY_WITHDRAWN = ProposalWithdrawal::ALREADY_WITHDRAWN;
 
-    public const string NOT_YOURS = 'Tohle jsi nenavrhovala ty, to nech na něm.';
+    /**
+     * Věc, kterou Bára v tomhle rozhovoru nenavrhla (`yours: false`): co dál, ať stará verze nečeká vedle nové (review #2153
+     * S1). TODO(#746): bez evalu.
+     */
+    public const string NOT_YOURS = 'Tohle jsi nenavrhovala ty (v open_proposals to má yours: false), zpátky to vzít nejde. Když to řemeslník chce jinak, zapiš jeho ne jeho slovy přes answer_card a pak připrav novou verzi, ať vedle nové nečeká i stará; jinak to nech na něm.';
 
     /** Karta s nabídkou zrušení: rozhoduje o ní řemeslník, ne Bára ({@see WithdrawProposal}). */
     public const string HIS_CALL_NOW = ProposalWithdrawal::HIS_CALL_NOW;
@@ -58,7 +63,7 @@ final readonly class WithdrawProposalTool implements TurnTool
     public function __construct(
         private ProposalWithdrawal $withdrawal,
         private ProposalSubjects $subjects,
-        private TurnOrigins $origins,
+        private CardConversation $cards,
     ) {}
 
     public function name(): string
@@ -104,7 +109,7 @@ final readonly class WithdrawProposalTool implements TurnTool
         if ($card === null) {
             return ToolOutcome::error(self::NOT_FOUND);
         }
-        if (! $this->fromThisConversation($run, $card)) {
+        if (! CompanyContext::run($run->turn->companyId, fn (): bool => $this->cards->raisedInConversationOf($card, $run->actor()->id))) {
             return ToolOutcome::error(self::NOT_YOURS);
         }
 
@@ -119,13 +124,5 @@ final readonly class WithdrawProposalTool implements TurnTool
         $card = $this->withdrawal->find($run, $id);
 
         return $card !== null && $this->subjects->visibleTo($card->subject_type, $card->subject_id, $run->actor()->id) ? $card : null;
-    }
-
-    /** Vznikla karta v tahu rozhovoru s řemeslníkem, za kterého Bára teď jedná? */
-    private function fromThisConversation(ToolRun $run, Proposal $card): bool
-    {
-        $owner = $card->turn_id === null ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => $this->origins->conversationOwner($card->turn_id));
-
-        return $owner !== null && $owner === $run->actor()->id;
     }
 }

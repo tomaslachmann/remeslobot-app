@@ -40,10 +40,10 @@ final class SaidInvoiceLines
     public const string ASK_RATE = 'Řekni to řemeslníkovi a zeptej se ho, jestli je u těch položek základní, nebo snížená sazba (snížená bývá u práce na bydlení). Sazbu sama nevybírej.';
 
     /** Popis zdroje položky ve schématu faktury (#1464). TODO(#746): změna textu pro model bez evalu. */
-    private const string SOURCE_COST = 'ID nákladu, ze kterého je přeúčtovaná položka; u položky z konceptu, která ho má, ho pošli z výsledku beze změny.';
+    private const string SOURCE_COST = 'Jen když přidáváš novou položku z nákladu: ID nákladu z výsledku nástroje. U položky, která v konceptu už je, null – její náklad zůstane sám. Jinak null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string SOURCE_RECEIPT_LINE = 'ID položky účtenky téhož nákladu; u položky z konceptu, která ho má, ho pošli z výsledku beze změny.';
+    private const string SOURCE_RECEIPT_LINE = 'Jen s cost_id u nové položky z účtenky: ID položky účtenky téhož nákladu z výsledku nástroje. Jinak null.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
@@ -62,7 +62,8 @@ final class SaidInvoiceLines
 
     /**
      * Schéma jedné položky ve vstupu nástroje, který položky převádí touto třídou (faktura i nabídka, #1529). Faktura
-     * (`$sourced`) má navíc zdroj přeúčtované položky (#1464), aby ho úprava větou vrátila zpět; nabídka zdroj nemá.
+     * (`$sourced`) má navíc zdroj přeúčtované položky (#1464) jen k přidání nové položky z nákladu; zdroj položky, která
+     * v konceptu už je, drží server (`KeptSources`). Nabídka zdroj nemá.
      *
      * @return array<string, mixed>
      */
@@ -80,7 +81,7 @@ final class SaidInvoiceLines
 
         $required = array_keys($line);
         if ($sourced) {
-            // Volitelné (nástroj faktury není strict): běžná položka zdroj nemá a model ho posílá, jen když ho koncept ukázal.
+            // Volitelné (nástroj faktury není strict): běžná položka zdroj nemá a model ho posílá, jen když položku z nákladu přidává.
             $line['cost_id'] = $nullable('string', self::SOURCE_COST);
             $line['receipt_line_id'] = $nullable('string', self::SOURCE_RECEIPT_LINE);
         }

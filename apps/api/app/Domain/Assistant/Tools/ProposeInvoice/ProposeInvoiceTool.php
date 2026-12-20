@@ -25,6 +25,7 @@ use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
@@ -240,6 +241,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
     private function revise(Document $draft, array $lines, ToolRun $run): string|ToolOutcome
     {
         $before = CompanyContext::run($run->turn->companyId, fn () => DraftLines::of($draft));
+        // Zdroj položek, které v konceptu už jsou, drží server (#1464), ne opis modelu; stejně ho převezme úprava konceptu.
+        /** @var non-empty-list<DraftLine> $lines */
+        $lines = KeptSources::onto($before, $lines);
         if (count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === []) {
             return '';
         }

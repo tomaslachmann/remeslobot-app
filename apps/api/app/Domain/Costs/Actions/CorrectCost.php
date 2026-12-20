@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostCorrected;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -32,12 +33,16 @@ use Illuminate\Support\Facades\DB;
  * ({@see RestoreCost}). Stejná hodnota není změna: akce ji vynechá a bez změny nic nezapíše.
  *
  * Součty a výpisy čtou náklady dotazem, takže se po opravě přepočítají samy (částka u téže měny, zakázka u zakázky).
- * TODO(#1464): náklad přeúčtovaný na vystaveném dokladu odmítnout; vazba nákladu na řádek dokladu zatím není.
+ * Přeúčtovaný náklad (#1464) k jiné zakázce ani do režie nejde, stejným pravidlem jako zrušení ({@see BilledCosts}).
  */
 final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeForUser
 {
     /** Kódy opravitelných údajů v události a výsledku. */
     public const array FIELDS = ['total', 'description', 'purchased_on', 'job'];
+
+    private const string ON_ISSUED = 'Náklad je přeúčtovaný na vystavené faktuře, k jiné zakázce ani do režie ho přeřadit nejde.';
+
+    private const string IN_DRAFT = 'Náklad je přeúčtovaný v konceptu faktury. Nejdřív ho z konceptu odeber, pak ho jde přeřadit.';
 
     public function __construct(
         public string $costId,
@@ -50,7 +55,8 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     ) {}
 
     /**
-     * @throws Rejection kdo není vlastník firmy, rozporný nebo prázdný vstup, nejasný údaj, zrušený náklad, údaj mimo meze
+     * @throws Rejection kdo není vlastník firmy, rozporný nebo prázdný vstup, nejasný údaj, zrušený náklad, údaj mimo meze,
+     *                   přeřazení přeúčtovaného nákladu ({@see BilledCosts::REJECTION})
      * @throws ConflictException náklad má jinou verzi, než volající viděl
      * @throws ModelNotFoundException cizí nebo neexistující náklad či zakázka (404)
      */
@@ -79,6 +85,9 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
             return ['cost_id' => $this->costId, 'unchanged' => true, 'version' => $cost->version];
         }
         $this->assertAllowed($changes, $cost);
+        if (array_key_exists('job', $changes)) {
+            BilledCosts::refuse($this->costId, self::ON_ISSUED, self::IN_DRAFT);
+        }
         $total = $changes['total'] ?? null;
         $date = $changes['purchased_on'] ?? null;
         $job = $changes['job'] ?? null;

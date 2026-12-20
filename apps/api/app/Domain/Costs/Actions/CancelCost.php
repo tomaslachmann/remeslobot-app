@@ -10,7 +10,7 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\Events\CostCancelled;
-use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -29,9 +29,9 @@ final readonly class CancelCost implements Action, CustomerNever, FreeForUser
     public const string UNCHANGED = 'unchanged';
 
     /** Kód odmítnutí: náklad je přeúčtovaný v konceptu nebo na vystaveném dokladu (#1464). */
-    public const string BILLED = 'cost_billed';
+    public const string BILLED = BilledCosts::REJECTION;
 
-    private const string ON_ISSUED = 'Náklad je přeúčtovaný na vystavené faktuře, zrušit ho nejde. Fakturu jde opravit jen dobropisem.';
+    private const string ON_ISSUED = 'Náklad je přeúčtovaný na vystavené faktuře, zrušit ho nejde.';
 
     private const string IN_DRAFT = 'Náklad je přeúčtovaný v konceptu faktury. Nejdřív ho z konceptu odeber, pak ho jde zrušit.';
 
@@ -48,27 +48,11 @@ final readonly class CancelCost implements Action, CustomerNever, FreeForUser
         if ($cost['cancelled']) {
             return ['cost_id' => $this->costId, 'outcome' => self::UNCHANGED];
         }
-        self::assertNotBilled($this->costId);
+        // Přeúčtovaný náklad (#1464) se nezruší; zámek nákladu drží i úprava konceptu, která zdroj zapisuje.
+        BilledCosts::refuse($this->costId, self::ON_ISSUED, self::IN_DRAFT);
         DB::table('costs')->where('id', $this->costId)->update(['cancelled_at' => now(), 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
         $context->record(CostCancelled::class, $this->costId, $cost['event']);
 
         return ['cost_id' => $this->costId, 'outcome' => self::CANCELLED];
-    }
-
-    /**
-     * Přeúčtovaný náklad (#1464) se nezruší: na vystaveném dokladu zůstane (opravit ho jde jen dobropisem), z konceptu
-     * ho jde nejdřív odebrat. Zámek nákladu drží i úprava konceptu, která položku se zdrojem zapisuje (`DraftLineSources`).
-     *
-     * @throws Rejection `cost_billed` s dokladem (`document_id`) a tím, jestli je vystavený (`issued`)
-     */
-    private static function assertNotBilled(string $costId): void
-    {
-        $document = DB::table('document_lines')->join('documents', 'documents.id', '=', 'document_lines.document_id')
-            ->where('document_lines.source_cost_id', $costId)->orderBy('documents.id')->first(['documents.id', 'documents.state']);
-        if ($document === null) {
-            return;
-        }
-        $issued = $document->state !== Document::DRAFT;
-        throw new Rejection(self::BILLED, $issued ? self::ON_ISSUED : self::IN_DRAFT, ['document_id' => $document->id, 'issued' => $issued]);
     }
 }

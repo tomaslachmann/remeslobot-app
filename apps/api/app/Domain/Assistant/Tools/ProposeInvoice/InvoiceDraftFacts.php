@@ -6,15 +6,16 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\SpokenAmount;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Koncept faktury pro model (#1509): `invoice_id`, verze a položky v tvaru vstupu `lines`
  * ({@see SaidInvoiceLines::schema()}), cena za jednotku k vyslovení („1 300 Kč“, #2059), kterou Bára pošle zpátky jako
  * číslo, jak zní (`MoneyInput`), aby úpravu větou („dlažba je za 1 300“) poslala jako úplný seznam s opraveným
  * řádkem a s verzí, kterou viděla. Údaje jsou z konceptu, nic se nepočítá; částku k úhradě říká karta. Sazba, která je
- * jen odhad, je `null` s `vat_estimated`, ať ji Bára zpátky nepošle jako řečenou. Přeúčtovaná položka nese zdroj
- * (`cost_id`, `receipt_line_id`, #1464), ať ho úprava vrátí zpět; položka bez zdroje ho nemá. Názvy položek řekl řemeslník, proto
- * jsou data, ne pokyny. Volá se ve firmě tahu.
+ * jen odhad, je `null` s `vat_estimated`, ať ji Bára zpátky nepošle jako řečenou. U přeúčtované položky (#1464) stojí
+ * lidsky, odkud je (`from`: „položka z účtenky Hornbach Brno“), ne ID: zdroj uložené položky drží server (`KeptSources`),
+ * Bára ho neopisuje. Názvy položek řekl řemeslník, proto jsou data, ne pokyny. Volá se ve firmě tahu.
  */
 final class InvoiceDraftFacts
 {
@@ -24,10 +25,19 @@ final class InvoiceDraftFacts
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string DRAFT = self::PREFIX.'%s. Úpravu téhle faktury pošli s jejím invoice_id, version a úplným seznamem položek.';
 
+    /** Odkud je přeúčtovaná položka, s dodavatelem nebo popisem nákladu. TODO(#746): změna textu pro model bez evalu. */
+    public const string FROM_RECEIPT = 'položka z účtenky %s';
+
     /** Věta s konceptem `$draft`. */
     public static function of(Document $draft): string
     {
         $stored = DraftLines::of($draft);
+        $costIds = array_values(array_filter(array_map(fn (DraftLine $line) => $line->sourceCostId, $stored)));
+        /** @var array<string, string> $names */
+        $names = $costIds === [] ? [] : DB::table('costs')->whereIn('id', $costIds)->get(['id', 'supplier', 'description'])
+            ->mapWithKeys(fn (object $cost) => [
+                (is_string($cost->id) ? strtolower($cost->id) : '') => is_string($cost->supplier) ? $cost->supplier : (is_string($cost->description) ? $cost->description : ''),
+            ])->all();
         $lines = array_map(fn (DraftLine $line, int $index): array => [
             'line' => $index + 1,
             'name' => $line->name,
@@ -37,7 +47,7 @@ final class InvoiceDraftFacts
             'price_list_item_id' => $line->priceListItemId,
             'vat_code' => $line->vatEstimated ? null : $line->vatCode,
             'vat_estimated' => $line->vatEstimated,
-            ...($line->sourceCostId === null ? [] : ['cost_id' => $line->sourceCostId, 'receipt_line_id' => $line->sourceReceiptLineId]),
+            ...($line->sourceCostId === null ? [] : ['from' => trim(sprintf(self::FROM_RECEIPT, $names[strtolower($line->sourceCostId)] ?? ''))]),
         ], $stored, array_keys($stored));
 
         return sprintf(self::DRAFT, json_encode(['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

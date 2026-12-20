@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Drafts;
 use App\Domain\Actions\Rejection;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
+use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
@@ -20,8 +21,8 @@ use App\Domain\Units\Unit;
  * Koncept ji uloží i s příznakem, vystavení ji nepřevezme ({@see DocumentContent::fromDraft()}).
  *
  * Zdroj přeúčtované položky (#1464) je náklad `$sourceCostId` a případně položka jeho účtenky `$sourceReceiptLineId`;
- * je oddělený od původu ceny `$origin`. Položka ho nese celou cestou (úprava větou i na kartě ho vrátí zpět) až na
- * vystavený doklad; ověří ho úprava konceptu ({@see DraftLineSources}). Položka nabídky zdroj nemá.
+ * je oddělený od původu ceny `$origin`. Položka ho nese až na vystavený doklad; u položky, která v konceptu už je, ho
+ * drží úprava konceptu ({@see KeptSources}), ne volající, a ověří ho {@see DraftLineSources}. Položka nabídky zdroj nemá.
  *
  * @phpstan-import-type ContentLine from DocumentContent
  *
@@ -68,6 +69,18 @@ final readonly class DraftLine
     public static function fromRow(array $row): self
     {
         return new self($row['name'], $row['quantity'], Unit::from($row['unit']), $row['unit_price'], $row['vat_code'], $row['origin'], $row['price_list_item_id'], $row['vat_estimated'], $row['source_cost_id'] ?? null, $row['source_receipt_line_id'] ?? null);
+    }
+
+    /** Tatáž položka se zdrojem položky `$stored` ({@see KeptSources}). */
+    public function withSourceOf(self $stored): self
+    {
+        return new self($this->name, $this->quantity, $this->unit, $this->unitPrice, $this->vatCode, $this->origin, $this->priceListItemId, $this->vatEstimated, $stored->sourceCostId, $stored->sourceReceiptLineId);
+    }
+
+    /** Má položka zdroj (náklad nebo položku účtenky)? */
+    public function sourced(): bool
+    {
+        return $this->sourceCostId !== null || $this->sourceReceiptLineId !== null;
     }
 
     /**

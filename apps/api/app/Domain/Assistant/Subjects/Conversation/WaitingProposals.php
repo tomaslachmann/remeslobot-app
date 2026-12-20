@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposal;
@@ -23,6 +24,9 @@ use App\Support\Tenancy\UserContext;
  * (`answer_own_words`) a jestli souhlas chce podpis (`requires_signature`); říká to druh karty
  * ({@see ProposalTypes::sentenceAnswersOf()}), popis nástroje proto druhy nevyjmenovává. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
+ *
+ * Každá čekající věc říká, jestli ji Bára navrhla v tomhle rozhovoru (`yours`, {@see CardConversation::raisedInConversationOf()},
+ * review #2153 S1): tatáž definice rozhoduje, co smí vzít zpátky (`withdraw_proposal`), takže model původ nehádá.
  *
  * Oznámení nečeká na rozhodnutí (#1822), proto není mezi `open_proposals` ani v počtu: Bára o něm ale ví (ADR 0049 zásada 10)
  * z `recent_notices`, nejvýš {@see self::NOTICES} nejnovějších čerstvých ({@see Listing::NOTICE_DAYS} dní, nepotvrzují se),
@@ -46,7 +50,7 @@ final readonly class WaitingProposals
     /** Kolik nejnovějších oznámení nejvýš kontext nese (`recent_notices`). */
     public const int NOTICES = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced, private ProposalWording $wording) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types, private ReplacedCards $replaced, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -65,7 +69,7 @@ final readonly class WaitingProposals
         $replaced = $this->replaced->of(array_map(fn (OpenProposal $open) => $open->proposal, [...$waiting, ...$notices]));
 
         return [
-            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $waiting)]),
+            ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => [...$this->brief($open, $timezone, $replaced), 'yours' => $this->cards->raisedInConversationOf($open->proposal, $userId)], $waiting)]),
             ...($unlisted > 0 ? ['open_proposals_not_listed' => $unlisted] : []),
             ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone, $replaced), $notices)]),
             ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),

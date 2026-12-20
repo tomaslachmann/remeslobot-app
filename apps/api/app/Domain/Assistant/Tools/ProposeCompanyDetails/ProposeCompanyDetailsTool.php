@@ -9,8 +9,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
-use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -163,11 +161,12 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
 
     /**
      * Karta s údaji, které řekl řemeslník, nebo se subjektem `$business` z registru; vstup se skládá ve firmě tahu
-     * ({@see CommandCards::raise()}).
+     * ({@see CommandCards::raise()}). Jestli karta chce podpis (IČO a plátcovství ano, ostatní údaje ne), řekne k výsledku
+     * jádro tahu z dat karty (`WaitingStepNote`).
      */
     private function raise(ToolCall $call, ToolRun $run, ?RegisteredBusiness $business): ToolOutcome
     {
-        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $business): Deferral|ToolOutcome {
+        return $this->cards->raise($call, $run, function () use ($call, $run, $business): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             $company = Company::current();
             $command = $business === null ? $this->command : $this->fromRegister;
@@ -180,21 +179,6 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
 
             return new Deferral($subject, (string) $command->text($commandInput), new CommandCall($command->name(), $commandInput));
         }, self::FAILED, self::REPLACING, cardInResult: true);
-
-        return $this->withApproval($outcome, $run->turn->companyId);
-    }
-
-    /**
-     * Výsledek s větou, jak řemeslník kartu schválí: podle toho, jestli založená (nebo už čekající) karta chce podpis,
-     * ne podle popisu nástroje, který druh karty nezná (IČO a plátcovství chtějí podpis, ostatní údaje ne).
-     */
-    private function withApproval(ToolOutcome $outcome, string $companyId): ToolOutcome
-    {
-        if ($outcome->isError || ($card = CardInResult::cardOf($outcome, $companyId)) === null) {
-            return $outcome;
-        }
-
-        return $outcome->saying($outcome->text.' '.($card->requires_signature ? CardAnswerHints::IN_PHONE_SIGNED : CardAnswerHints::ON_CARD_OR_HERE));
     }
 
     /**

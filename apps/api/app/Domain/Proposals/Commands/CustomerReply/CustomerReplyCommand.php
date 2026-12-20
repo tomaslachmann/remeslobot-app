@@ -17,10 +17,10 @@ use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
+use App\Domain\Proposals\Commands\RoutesMessage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
@@ -31,9 +31,9 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
-use App\Support\Memo\ScopedMemo;
 use Carbon\CarbonImmutable;
 
 /**
@@ -75,7 +75,7 @@ use Carbon\CarbonImmutable;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -85,7 +85,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     /** Obsah odpovědi bez `content`: napsaná odpověď (text, případně s tvrzeními). */
     public const string WRITTEN = 'written';
 
-    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels, private MessageOrigins $messageOrigins, private PersonContact $contact) {}
+    public function __construct(private CustomerOutbox $outbox, private Channels $channels, private MessageOrigins $messageOrigins, private ReplyRoute $replyRoute) {}
 
     public function name(): string
     {
@@ -166,12 +166,9 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
 
         $turnId = $this->turnOf($command->proposalId);
-        $origin = $this->allowedIn($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
+        $origin = $this->replyRoute->origin($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
-        $first = $origin === $this->turnAllowed($turnId) && $input['reply_to_input_id'] === null && ! isset($input['channel'])
-            ? $this->contact->firstChannel($command->subject->id) : null;
-        // Kanál na přání (#1593) i první zpráva na zapsaný kontakt (#1926) jdou jen kanálem, kterým zpráva teď dojde.
-        $via = $input['channel'] ?? $first;
+        $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
         return $this->outbox->send(
             $actor,
@@ -187,9 +184,25 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     }
 
     /**
+     * Kudy by odpověď odešla teď ({@see ReplyRoute::of()}), a tím kanál a adresu na kartě (#788); `null` i tehdy, když by
+     * ji schválení odmítlo už podle obsahu: stejná kontrola jako v {@see execute()} (u vlastního textu Báry zákaz kontaktu,
+     * „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo schválí, ještě není.
+     */
+    public function route(array $input, Proposal $proposal): ?MessageRoute
+    {
+        /** @var array<string, mixed>|null $reply objekt hlídá validate() */
+        $reply = is_array($input['reply'] ?? null) ? $input['reply'] : null;
+        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
+        $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
+        $content = $reply === null ? null : self::content($input);
+
+        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, ''));
+    }
+
+    /**
      * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
      * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž.
-     * Původ se určí stejně jako při odeslání ({@see self::allowedIn()}). Okno je okno schválené odpovědi. Výpočet
+     * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
      * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
      */
     public function morning(array $input, Proposal $proposal): ?CarbonImmutable
@@ -202,7 +215,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
         $replyTo = $input['reply_to_input_id'] ?? null;
 
-        return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
+        return $at === null || $this->messageOrigins->of($this->replyRoute->origin($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
     }
 
     /**
@@ -282,19 +295,5 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
 
         return is_string($turnId) ? $turnId : null;
-    }
-
-    /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
-    private function turnAllowed(?string $turnId): ?InitiatedBy
-    {
-        return $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
-    }
-
-    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; jinak `assistant` (nejpřísnější hranice). */
-    private function allowedIn(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
-    {
-        $allowed = $this->turnAllowed($turnId);
-
-        return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
     }
 }

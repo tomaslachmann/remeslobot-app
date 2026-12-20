@@ -127,7 +127,7 @@ function saidChecks(FakeModel $model): array
 }
 
 /**
- * Výsledky volání nástroje, jak je dostal model, bez poznámky tahu o zbývajících voláních.
+ * Výsledky volání nástroje, jak je dostal model, bez poznámky tahu o zbývajících voláních a bez věty o čekajícím kroku.
  *
  * @return list<string>
  */
@@ -135,7 +135,7 @@ function saidResults(FakeModel $model): array
 {
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== DictatedMessageCheck::NAME));
 
-    return array_map(fn (Prompt $prompt) => explode("\n\nV tomto tahu", array_last($prompt->messages)->content[0]->content)[0], array_slice($turn, 1));
+    return array_map(fn (Prompt $prompt) => ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($prompt->messages)->content[0]->content)[0]), array_slice($turn, 1));
 }
 
 /** @return list<array<string, mixed>> */

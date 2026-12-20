@@ -1,26 +1,21 @@
 import type { ReactElement } from 'react';
 import { channelKinds, channelNamed, type ChannelName } from '@/ui/conversation/channel/channelKinds';
-import { ListRow } from '@/ui/drawer/listRow/ListRow';
-import { Icon } from '@/ui/icon/Icon';
-import { colors, widgetSizes } from '@/ui/theme';
+import { channelRow } from '@/conversation/proposals/customer/channelRow';
 import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { recipientRow } from '@/conversation/proposals/customer/recipientRow';
-import type { ProposalWidget } from '@/conversation/proposals/proposalModule';
+import type { ProposalOf, ProposalWidget } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 
 type Withdrawal = NonNullable<QuestionPayloadOf<'initiated_limit'>['withdrawal']>;
+type Recipient = NonNullable<ProposalOf<'question'>['recipient']>;
 
 const { forCustomerWith } = proposalTexts.initiatedLimit;
 const { forCustomer } = proposalTexts.approval;
 
-/** Komu a kudy jako v 7j: avatar se jménem, pod ním řádek kanálu. Kanál bez ikony v registru má jen slovo. */
-function recipientRows(person: ProposalPerson, channel: ChannelName | undefined): readonly ReactElement[] {
-  const whom = recipientRow(person);
-  if (channel === undefined) return [whom];
-  const { label, icon } = channelKinds[channel];
-
-  return [whom, <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} />];
+/** Komu a kudy jako v 7j: avatar se jménem a pod ním řádek kanálu s adresou ({@link channelRow}); kanál, který aplikace nezná, se vynechá. */
+function recipientRows(person: ProposalPerson, channel: ChannelName | undefined, recipient: Recipient | undefined): readonly ReactElement[] {
+  return channel === undefined ? [recipientRow(person)] : [recipientRow(person), channelRow(channel, recipient)];
 }
 
 /** Text bez příjemce: popisek, s kanálem, když ho aplikace zná. */
@@ -32,13 +27,13 @@ function labelledText(body: string, channel: ChannelName | undefined) {
 }
 
 /**
- * Karta k stažené zprávě: komu, kudy a co odejde (7j). Kanál, který aplikace nezná, se vynechá.
- * Návrh bez místnosti nemá koho ukázat: zůstane popisek a text, bez textu karta není.
- * TODO(#788): adresa pod kanálem a text zprávy v bublině jako v 7j; výpis nese identifikátor člověka, ne adresu v tom kanálu.
+ * Karta k stažené zprávě: komu, kudy (kanál a adresa) a co odejde, text zprávy v šedé bublině (7j). Kanál, který
+ * aplikace nezná, se vynechá, adresa bez známého kanálu taky (nevíme, co je). Návrh bez místnosti nemá koho ukázat:
+ * zůstane popisek a text, bez textu karta není.
  */
-export function limitCard(person: ProposalPerson | null, { text, channel: name }: Withdrawal): ProposalWidget | undefined {
+export function limitCard(person: ProposalPerson | null, { text, channel: name }: Withdrawal, recipient?: Recipient): ProposalWidget | undefined {
   const channel = name === undefined ? undefined : channelNamed(name);
-  if (person !== null) return { kind: 'card', content: { lead: recipientRows(person, channel), ...(text ? { text: { body: text } } : {}) } };
+  if (person !== null) return { kind: 'card', content: { lead: recipientRows(person, channel, channel === undefined ? undefined : recipient), ...(text ? { quote: { text: { body: text } } } : {}) } };
   if (!text) return undefined;
 
   return { kind: 'card', content: { text: labelledText(text, channel) } };

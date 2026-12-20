@@ -62,6 +62,11 @@ final readonly class EmailTransport implements Transport
         return ! is_string($this->route($recipient->companyId, $recipient->personId, $recipient->senderIdentifierId));
     }
 
+    public function address(Recipient $recipient): ?string
+    {
+        return $recipient->personId === null ? null : $this->addressOf($recipient->companyId, $recipient->personId, $recipient->senderIdentifierId);
+    }
+
     /**
      * Odkud a kam e-mail půjde (adresa parťáka, adresa člověka), nebo kód důvodu, proč nepůjde. Jedno pravidlo pro odeslání
      * i nabídku: ovladač, který nedoručuje (falešný mimo `local` a `testing`), zprávu nevezme ani při odeslání, ať zpráva

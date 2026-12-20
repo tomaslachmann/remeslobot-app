@@ -64,7 +64,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     public const string UNREACHABLE = CancellableAppointment::NOT_CANCELLED.'Tomuhle zákazníkovi teď nemáš kam napsat, karta nevznikla. Řekni mu to a nabídni, že termín zrušíš bez zprávy ('.CancelMistakenAppointmentTool::NAME.'), až mu dá vědět sám.';
 
-    public const string READY = 'Karta je u něj. Termín zatím platí a zákazníkovi nic neodešlo: až kartu schválí, termín se zruší a zpráva odejde. Řekni mu jednou větou, že to má ke schválení.';
+    public const string READY = 'Karta je u něj. Termín zatím platí a zákazníkovi nic neodešlo: až kartu schválí, termín se zruší a zpráva odejde.';
 
     private const string FAILED = 'Kartu se nepodařilo založit';
 

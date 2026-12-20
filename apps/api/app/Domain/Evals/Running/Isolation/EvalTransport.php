@@ -34,6 +34,11 @@ final readonly class EvalTransport implements Transport
         return DispatchResult::sent(self::PROVIDER, $message->reference);
     }
 
+    public function address(Recipient $recipient): ?string
+    {
+        return null;
+    }
+
     /** Eval nic nepošle, takže „doručí“ vždy. */
     public function reaches(Recipient $recipient): bool
     {

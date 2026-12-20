@@ -43,9 +43,9 @@ export type QuestionFace = {
 
 /**
  * Na co otázka ve výpisu odkazuje: termíny (`appointments`), zpráva zákazníka (`customer_message`,
- * chybí, když na ni návrh neodkazuje) a zákazník v místnosti (`room_id`, `customer`).
+ * chybí, když na ni návrh neodkazuje), zákazník v místnosti (`room_id`, `customer`) a adresa, kam odejde zpráva, o které karta rozhoduje (`recipient`).
  */
-type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message' | 'room_id' | 'customer'>;
+type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message' | 'room_id' | 'customer' | 'recipient'>;
 
 /**
  * Obsah otázky s daty `Payload`: z nich a z odkazů výpisu složí, jak otázka vypadá; co říká o tom,

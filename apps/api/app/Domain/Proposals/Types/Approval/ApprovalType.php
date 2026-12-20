@@ -196,22 +196,14 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     }
 
     /**
-     * Příkaz uloženého obsahu návrhu a jeho volání; `null`, když obsah dnešní tvar nepřečte nebo příkaz už neexistuje.
-     * Karta ani výpis kvůli tomu nespadnou.
+     * Příkaz uloženého obsahu návrhu a jeho volání ({@see ApprovalCall::stored()}).
      *
      * @param  array<string, mixed>  $payload
      * @return array{DeferredCommand, CommandCall}|null
      */
     private function stored(array $payload): ?array
     {
-        try {
-            $call = ApprovalCall::of($payload);
-        } catch (Rejection) {
-            return null;
-        }
-        $command = $this->commands->find($call->name);
-
-        return $command === null ? null : [$command, $call];
+        return ApprovalCall::stored($payload, $this->commands);
     }
 
     /** @throws Rejection */

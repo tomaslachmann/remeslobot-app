@@ -14,6 +14,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
+use App\Domain\Rooms\Outbound\Route\MessageRoutes;
 use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Domain\Rooms\RoomMessage;
@@ -29,7 +30,7 @@ use LogicException;
  * Hranice odchozích zpráv zákazníkovi: jediné místo, kudy zprávu do místnosti předává tah
  * (šablona, odpověď po kontrole), exekutor návrhů (schválená odpověď) i řemeslník, který píše sám
  * ({@see Tradesman\TradesmanMessages}, #180). Určí kanál (jediné pravidlo výběru,
- * {@see self::send()}), vstup, na který zpráva odpovídá, a personu, a předá ji portu
+ * {@see MessageRoutes}, popsané u {@see self::send()}), vstup, na který zpráva odpovídá, a personu, a předá ji portu
  * {@see OutboundMessages}.
  *
  * Oznámení AI tu nerozhoduje: přidá ho odchozí zpráva až při převzetí k odeslání, podle zpráv,
@@ -52,6 +53,7 @@ final readonly class CustomerOutbox
         private ReachableChannels $reachable,
         private Actions $actions,
         private ReplyChannel $replyChannel,
+        private MessageRoutes $routes,
     ) {}
 
     /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
@@ -227,35 +229,11 @@ final readonly class CustomerOutbox
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow) {
-            $room = RoomRedirect::find($roomId);
-            if ($room === null) {
-                return RefuseOutbound::nowhere($roomId, $replyTo);
-            }
-            $roomId = $room->id;
-            $inbound = $this->timeline->replyInput($roomId, $replyTo);
-            // Zahajovaná zpráva bez volby kanálu jde kanálem přání (#1996); jediné pravidlo kanálu zahajované zprávy je v InitiatedChannel.
-            $preferred = $via === null && $replyTo === null && ! $content->partOfConversation() ? $this->container->make(InitiatedChannel::class)->wish($companyId, $roomId, $inbound?->id) : null;
-            [$via, $reachableOnly] = $preferred === null ? [$via, $reachableOnly] : [$preferred, true];
-            if ($inbound === null && ($replyTo !== null || $via === null || ! $reachableOnly)) {
-                return RefuseOutbound::nowhere($roomId, $replyTo);
-            }
-            $asked = $via === null ? null : $this->channels->find($via);
-            if ($via !== null && $asked === null) {
-                return RefuseOutbound::unknownChannel($roomId, $replyTo, $via);
-            }
-            // Kanál na přání zákazníka mluvený = hovor; jinak jen odpověď v rozhovoru na hovor.
-            $spoken = $asked !== null ? $asked->spokenReplies() : ($inbound !== null && $this->channels->get($inbound->channel)->spokenReplies() && $content->partOfConversation());
+            $route = $this->routes->choose($companyId, $roomId, $content->partOfConversation(), $replyTo, $via, $reachableOnly);
 
-            if ($spoken) {
-                return RefuseOutbound::spoken($roomId, $replyTo);
-            }
-            $channel = $asked?->replyVia() ?? $this->replyChannel->of($inbound ?? throw new LogicException('Bez vstupu jde zpráva jen vybraným kanálem.'));
-
-            if ($reachableOnly && ! $this->reachable->reaches($this->channels->get($channel), Addressee::recipient($companyId, $roomId, $inbound?->id))) {
-                return RefuseOutbound::unreachable($roomId, $replyTo, $channel);
-            }
-
-            return new OutboundMessage($companyId, $roomId, $channel, $inbound?->id, $content, $initiatedBy, $this->personas->of($companyId), $waitsForWindow);
+            return $route instanceof RefuseOutbound
+                ? $route
+                : new OutboundMessage($companyId, $route->roomId, $route->channel, $route->inboundId, $content, $initiatedBy, $this->personas->of($companyId), $waitsForWindow);
         });
 
         return $message instanceof RefuseOutbound

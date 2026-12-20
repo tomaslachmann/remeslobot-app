@@ -39,6 +39,9 @@ final class TestTransport implements Transport
     /** Doručí testovací poskytovatel komukoli; `false` = člověku bez kontaktu nedoručí ani on (#1926). */
     public static bool $reaches = true;
 
+    /** Adresa, kterou testovací poskytovatel ukáže řemeslníkovi na kartě; `null` = kanál adresu nemá. */
+    public static ?string $address = null;
+
     public function __construct(private string $channel) {}
 
     public static function reset(): void
@@ -50,6 +53,7 @@ final class TestTransport implements Transport
         self::$failure = 'rejected_by_provider';
         self::$sending = null;
         self::$reaches = true;
+        self::$address = null;
     }
 
     public function name(): string
@@ -78,6 +82,11 @@ final class TestTransport implements Transport
             'failed' => DispatchResult::failed('not_delivered'),
             default => DispatchResult::unknown(),
         };
+    }
+
+    public function address(Recipient $recipient): ?string
+    {
+        return self::$address;
     }
 
     /** Testovací poskytovatel doručí vždy, dokud test neřekne jinak ({@see self::$reaches}). */

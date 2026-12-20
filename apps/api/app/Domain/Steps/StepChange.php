@@ -20,6 +20,7 @@ namespace App\Domain\Steps;
  * `cost_receipt_attached` doložila účtenku k nákladu, `cost_receipt_detached` ji od nákladu odpojila, `cost_clarified`
  * doplnila nejasné údaje, `cost_corrected` opravila jisté údaje (i částku podle účtenky), `cost_cancelled` náklad
  * zrušila a `cost_restored` ho obnovila.
+ * `access_revoked` Bára na pokyn řemeslníka vypnula přístup; krok nese druh přístupu (`access`) (#1634).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -53,4 +54,5 @@ enum StepChange: string
     case CostCorrected = 'cost_corrected';
     case CostCancelled = 'cost_cancelled';
     case CostRestored = 'cost_restored';
+    case AccessRevoked = 'access_revoked';
 }

@@ -18,6 +18,7 @@ const UNLABELLED_COMMANDS = [
     'cancel_for_tradesman' => 'jen krok řetězu karty `cancel_appointment` (#1602, zrušení před zprávou); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'chain' => 'řetěz (#352, D7) je jen obal dvou kroků, které řemeslník schvaluje najednou; co karta navrhuje, říkají kroky, ne řetěz, a paměť „Nenavrhovat řetěz“ by nic neříkala',
     'confirm_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín) a z kroku karty `CollisionResolutionContent` (návrh řešení srážky), ne ze schválení',
+    'decline_access' => 'vzniká z odpovědi „Teď ne“ na otázku `AccessOfferContent` (nabídka přístupu, #1634), ne ze schválení',
     'decline_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín), ne ze schválení',
     'end_rule' => 'karta ukončení dohody (#1616) vzniká z věty řemeslníka v jeho rozhovoru jako `agree_rule`; zahozená karta je jeho rozhodnutí o jedné dohodě, paměť „Nenavrhovat …“ by mu brala návrhy ukončení dalších dohod',
     'ended_time_message' => 'jen krok řetězu karty `cancel_appointment` (#1602, zpráva po zrušení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',

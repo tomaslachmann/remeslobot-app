@@ -17,9 +17,10 @@ use LogicException;
  * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny,
  * den plnění, platební podmínky ({@see PaymentTerms}) a u opravného dokladu důvod opravy. Peníze nepočítá: faktura
  * bere položky z konceptu a součty z `DocumentTotals` ({@see fromDraft()}, #1488), řemeslník schvaluje, co viděl,
- * otiskem ({@see digest()}).
+ * otiskem ({@see digest()}). Položka faktury nese i zdroj přeúčtování (náklad a položku účtenky, #1464), takže ho
+ * vystavení převezme a otisk ho váže.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null, source_cost_id?: string|null, source_receipt_line_id?: string|null}
  */
 final readonly class DocumentContent
 {

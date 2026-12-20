@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Drafts;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
@@ -18,14 +19,24 @@ use App\Domain\Units\Unit;
  * Sazba je odhad (`$vatEstimated`), když ji nikdo neřekl a položka má výchozí sazbu firmy (CONTEXT: Výchozí sazba DPH).
  * Koncept ji uloží i s příznakem, vystavení ji nepřevezme ({@see DocumentContent::fromDraft()}).
  *
+ * Zdroj přeúčtované položky (#1464) je náklad `$sourceCostId` a případně položka jeho účtenky `$sourceReceiptLineId`;
+ * je oddělený od původu ceny `$origin`. Položka ho nese celou cestou (úprava větou i na kartě ho vrátí zpět) až na
+ * vystavený doklad; ověří ho úprava konceptu ({@see DraftLineSources}). Položka nabídky zdroj nemá.
+ *
  * @phpstan-import-type ContentLine from DocumentContent
  *
- * @phpstan-type StoredLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, origin: string, price_list_item_id: string|null, vat_estimated: bool}
+ * @phpstan-type StoredLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, origin: string, price_list_item_id: string|null, vat_estimated: bool, source_cost_id?: string|null, source_receipt_line_id?: string|null}
  */
 final readonly class DraftLine
 {
-    /** Pole položky, jejichž změnu nese událost úpravy konceptu ({@see self::changedFields()}). */
+    /** Pole položky, jejichž změnu nese událost úpravy konceptu ({@see self::changedFields()}); položka nabídky má tytéž sloupce. */
     public const array FIELDS = ['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'];
+
+    /** Kód změny zdroje položky (náklad nebo položka účtenky, #1464) v událostech úpravy konceptu. */
+    public const string SOURCE = 'source';
+
+    /** Sloupce zdroje položky konceptu v `document_lines` (#1464). */
+    public const array SOURCE_COLUMNS = ['source_cost_id', 'source_receipt_line_id'];
 
     /**
      * @param  string  $quantity  desetinný řetězec ve tvaru sloupce `numeric(12,3)`, kladný
@@ -33,6 +44,8 @@ final readonly class DraftLine
      * @param  string|null  $vatCode  kód sazby z `vat_rates`; plátce ho má vždy, neplátce nikdy
      * @param  string  $origin  odkud položka je, hodnota z `QuoteLine::ORIGINS` (stejné hlídá CHECK `document_lines_origin_check`)
      * @param  bool  $vatEstimated  sazba `$vatCode` je jen odhad výchozí sazbou firmy
+     * @param  string|null  $sourceCostId  přeúčtovaný náklad, ze kterého položka je
+     * @param  string|null  $sourceReceiptLineId  položka účtenky téhož nákladu, ze které položka je
      */
     public function __construct(
         public string $name,
@@ -43,6 +56,8 @@ final readonly class DraftLine
         public string $origin,
         public ?string $priceListItemId = null,
         public bool $vatEstimated = false,
+        public ?string $sourceCostId = null,
+        public ?string $sourceReceiptLineId = null,
     ) {}
 
     /**
@@ -52,7 +67,7 @@ final readonly class DraftLine
      */
     public static function fromRow(array $row): self
     {
-        return new self($row['name'], $row['quantity'], Unit::from($row['unit']), $row['unit_price'], $row['vat_code'], $row['origin'], $row['price_list_item_id'], $row['vat_estimated']);
+        return new self($row['name'], $row['quantity'], Unit::from($row['unit']), $row['unit_price'], $row['vat_code'], $row['origin'], $row['price_list_item_id'], $row['vat_estimated'], $row['source_cost_id'] ?? null, $row['source_receipt_line_id'] ?? null);
     }
 
     /**
@@ -90,9 +105,10 @@ final readonly class DraftLine
 
     /**
      * Kódy polí, ve kterých se položka liší od `$before` (stejné pořadí na dokladu), bez hodnot. Množství se porovná
-     * jako číslo („20“ a „20.000“ je totéž), ID položky ceníku bez ohledu na velikost písmen.
+     * jako číslo („20“ a „20.000“ je totéž), ID položky ceníku i zdroje bez ohledu na velikost písmen. Jiný náklad nebo
+     * jiná položka účtenky je změna zdroje ({@see self::SOURCE}).
      *
-     * @return list<string> hodnoty z {@see self::FIELDS}
+     * @return list<string> hodnoty z {@see self::FIELDS} a {@see self::SOURCE}
      */
     public function changedFields(self $before): array
     {
@@ -109,6 +125,7 @@ final readonly class DraftLine
             'origin' => $this->origin === $before->origin,
             'price_list_item_id' => strtolower($this->priceListItemId ?? '') === strtolower($before->priceListItemId ?? ''),
             'vat_estimated' => $this->vatEstimated === $before->vatEstimated,
+            self::SOURCE => strtolower(($this->sourceCostId ?? '').':'.($this->sourceReceiptLineId ?? '')) === strtolower(($before->sourceCostId ?? '').':'.($before->sourceReceiptLineId ?? '')),
         ];
 
         return array_keys(array_filter($same, fn (bool $equal) => ! $equal));
@@ -125,8 +142,8 @@ final readonly class DraftLine
     }
 
     /**
-     * Položka ve tvaru sloupců `document_lines`, jak ji převezme vystavení: s režimem z položky výpočtu `$line`
-     * a sazbou z `DocumentTotals`.
+     * Položka ve tvaru sloupců `document_lines`, jak ji převezme vystavení: s režimem z položky výpočtu `$line`,
+     * sazbou z `DocumentTotals` a zdrojem (#1464).
      *
      * @return ContentLine
      */
@@ -142,6 +159,8 @@ final readonly class DraftLine
             'vat_rate_bp' => $vatRateBp,
             'origin' => $this->origin,
             'price_list_item_id' => $this->priceListItemId,
+            'source_cost_id' => $this->sourceCostId,
+            'source_receipt_line_id' => $this->sourceReceiptLineId,
         ];
     }
 }

@@ -12,7 +12,8 @@ use App\Domain\Documents\Totals\SpokenAmount;
  * ({@see SaidInvoiceLines::schema()}), cena za jednotku k vyslovení („1 300 Kč“, #2059), kterou Bára pošle zpátky jako
  * číslo, jak zní (`MoneyInput`), aby úpravu větou („dlažba je za 1 300“) poslala jako úplný seznam s opraveným
  * řádkem a s verzí, kterou viděla. Údaje jsou z konceptu, nic se nepočítá; částku k úhradě říká karta. Sazba, která je
- * jen odhad, je `null` s `vat_estimated`, ať ji Bára zpátky nepošle jako řečenou. Názvy položek řekl řemeslník, proto
+ * jen odhad, je `null` s `vat_estimated`, ať ji Bára zpátky nepošle jako řečenou. Přeúčtovaná položka nese zdroj
+ * (`cost_id`, `receipt_line_id`, #1464), ať ho úprava vrátí zpět; položka bez zdroje ho nemá. Názvy položek řekl řemeslník, proto
  * jsou data, ne pokyny. Volá se ve firmě tahu.
  */
 final class InvoiceDraftFacts
@@ -36,6 +37,7 @@ final class InvoiceDraftFacts
             'price_list_item_id' => $line->priceListItemId,
             'vat_code' => $line->vatEstimated ? null : $line->vatCode,
             'vat_estimated' => $line->vatEstimated,
+            ...($line->sourceCostId === null ? [] : ['cost_id' => $line->sourceCostId, 'receipt_line_id' => $line->sourceReceiptLineId]),
         ], $stored, array_keys($stored));
 
         return sprintf(self::DRAFT, json_encode(['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));

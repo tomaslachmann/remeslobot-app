@@ -9,7 +9,7 @@ use App\Domain\Proposals\OpenProposal;
 /**
  * Karta návrhu ve výpisu pro aplikaci: čekající návrh a zakázky, jejichž místo realizace karta
  * řemeslníkovi ukáže (#867), a poptávka, kterou karta nese (karta poptávky nebo karta termínu, #1198),
- * se zápisem poptávky: částí pro zákazníka a zápisem firmy (každý `null`, dokud nevznikl, #1580). Která to jsou, skládá {@see ProposalCards}. `recipient` je adresa, kam odejde zpráva, o které karta rozhoduje ({@see WithdrawnMessageRecipients}).
+ * se zápisem poptávky: částí pro zákazníka a zápisem firmy (každý `null`, dokud nevznikl, #1580). Která to jsou, skládá {@see ProposalCards}. `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje ({@see MessageRecipients}).
  */
 final readonly class ProposalCard
 {

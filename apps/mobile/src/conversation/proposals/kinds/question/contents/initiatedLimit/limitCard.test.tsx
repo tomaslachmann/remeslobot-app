@@ -38,7 +38,7 @@ const limit = ({ room = 'r-1', customer, channel, recipient, text = MESSAGE }: O
   payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === '' ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
   ...(customer ? { customer } : {}),
-  ...(recipient ? { recipient } : {}),
+  ...(recipient ? { recipient: { channel: channel ?? 'sms', ...recipient } } : {}),
 });
 
 const show = (proposal: OpenProposal) => renderNative(<ProposalCard proposal={proposal} state={{ busy: null, failure: null, outcome: null }} arriving={false} onChoose={() => undefined} onOpenRoom={() => undefined} />);

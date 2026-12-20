@@ -32,7 +32,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  */
 final readonly class ProposalCards
 {
-    public function __construct(private JobLookup $jobs, private ProposalTypes $types, private WithdrawnMessageRecipients $recipients) {}
+    public function __construct(private JobLookup $jobs, private ProposalTypes $types, private MessageRecipients $recipients) {}
 
     /**
      * @param  list<OpenProposal>  $proposals

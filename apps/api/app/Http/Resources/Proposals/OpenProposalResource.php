@@ -43,7 +43,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `customer` a `appointments` karty; pod nimi zápis poptávky: část pro zákazníka (`brief`) a zápis firmy (`company_brief`), každý `null`, dokud žádný není. Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
- * `recipient` je adresa, kam odejde zpráva, o které karta stropu rozhoduje (#788): vždy podle dnešního kontaktu člověka, stejnou cestou jako odeslání; `name` jen když je příjemce jiný člověk než zákazník místnosti. Chybí tam, kam zpráva nepůjde.
+ * `recipient` je kudy a kam odejde zpráva, o které karta rozhoduje (#788, karta stropu zpráv a karta schválení zprávy zákazníkovi): `channel` a v něm `address`, vždy podle dnešního stavu stejnou cestou jako odeslání (při schválení se spočítá znovu); `name` jen když je příjemce jiný člověk než zákazník místnosti. Chybí tam, kam zpráva nepůjde.
  * `signature_request` je žádost o podpis karty (#1810): kdo, kdy a jeho slova; chybí bez platné žádosti.
  * `informs_only` je oznámení, které jen informuje (#1822): na nic nečeká, nemá odpověď, do počtu čekajících se
  * nepočítá a aplikace ho ukáže jako zprávu bez tlačítka. Chybí u návrhu, na kterém něco visí.
@@ -54,7 +54,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, recipient?: array{address: string, name?: string}, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, enquiry?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, recipient?: array{channel: string, address?: string, name?: string}, requires_signature: bool, signature_request?: array{requested_by: string, requested_at: string, said: string|null}, informs_only?: true, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $open = $this->resource->open;
@@ -83,7 +83,7 @@ final class OpenProposalResource extends JsonResource
             ...($open->options->morningAt === null ? [] : ['morning_at' => $open->options->morningAt->toIso8601ZuluString('microsecond')]),
             'requires_signature' => $proposal->requires_signature,
             ...(($signature = $proposal->signatureRequest()) === null ? [] : ['signature_request' => $signature]),
-            ...($this->resource->recipient === null ? [] : ['recipient' => ['address' => $this->resource->recipient->address, ...($this->resource->recipient->name === null ? [] : ['name' => $this->resource->recipient->name])]]),
+            ...($this->resource->recipient === null ? [] : ['recipient' => ['channel' => $this->resource->recipient->channel, ...($this->resource->recipient->address === null ? [] : ['address' => $this->resource->recipient->address]), ...($this->resource->recipient->name === null ? [] : ['name' => $this->resource->recipient->name])]]),
             ...(self::informs($proposal) ? ['informs_only' => true] : []),
             'room_id' => $open->roomId,
             'turn_id' => $proposal->turn_id,

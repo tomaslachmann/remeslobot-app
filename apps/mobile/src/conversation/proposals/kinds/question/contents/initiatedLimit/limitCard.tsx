@@ -1,8 +1,6 @@
 import type { ReactElement } from 'react';
 import { channelKinds, channelNamed, type ChannelName } from '@/ui/conversation/channel/channelKinds';
-import { ListRow } from '@/ui/drawer/listRow/ListRow';
-import { Icon } from '@/ui/icon/Icon';
-import { colors, widgetSizes } from '@/ui/theme';
+import { channelRow } from '@/conversation/proposals/customer/channelRow';
 import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { recipientRow } from '@/conversation/proposals/customer/recipientRow';
 import type { ProposalOf, ProposalWidget } from '@/conversation/proposals/proposalModule';
@@ -15,16 +13,9 @@ type Recipient = NonNullable<ProposalOf<'question'>['recipient']>;
 const { forCustomerWith } = proposalTexts.initiatedLimit;
 const { forCustomer } = proposalTexts.approval;
 
-/**
- * Komu a kudy jako v 7j: avatar se jménem, pod ním řádek kanálu a pod názvem kanálu adresa, kam zpráva půjde (číslo,
- * e-mail), když ji server pošle; s jménem příjemce, když je to jiný člověk než zákazník (kontaktní osoba). Kanál bez ikony v registru má jen slovo.
- */
+/** Komu a kudy jako v 7j: avatar se jménem a pod ním řádek kanálu s adresou ({@link channelRow}); kanál, který aplikace nezná, se vynechá. */
 function recipientRows(person: ProposalPerson, channel: ChannelName | undefined, recipient: Recipient | undefined): readonly ReactElement[] {
-  const whom = recipientRow(person);
-  if (channel === undefined) return [whom];
-  const { label, icon } = channelKinds[channel];
-
-  return [whom, <ListRow key="channel" leading={icon ? <Icon name={icon} size={widgetSizes.headerIconSize} tint={colors.text.ink} /> : undefined} title={label} {...(recipient ? { subtitle: recipient.name ? `${recipient.name}, ${recipient.address}` : recipient.address } : {})} />];
+  return channel === undefined ? [recipientRow(person)] : [recipientRow(person), channelRow(channel, recipient)];
 }
 
 /** Text bez příjemce: popisek, s kanálem, když ho aplikace zná. */

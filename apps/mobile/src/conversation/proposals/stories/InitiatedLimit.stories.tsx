@@ -24,7 +24,7 @@ const asked = ({ text, channel, recipient, customer, room = 'r-1' }: Asked = {})
   ...card,
   room_id: room,
   ...(customer ? { customer } : {}),
-  ...(recipient ? { recipient } : {}),
+  ...(recipient ? { recipient: { channel: channel ?? 'sms', ...recipient } } : {}),
   payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
 });

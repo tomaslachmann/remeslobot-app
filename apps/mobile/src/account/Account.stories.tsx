@@ -4,6 +4,8 @@ import { Button } from '@/ui/controls/button/Button';
 import { accountTexts } from './accountTexts';
 import { CompanyView } from './company/CompanySection';
 import { registered } from './company/companyFixtures';
+import { SettingsView } from './settings/SettingsSection';
+import { hajek, told } from './settings/settingsFixtures';
 import { DevicesView } from './devices/DevicesSection';
 import { lostPhone, now, secondPhone, signedOutPhone, thisPhone } from './devices/deviceFixtures';
 import type { OwnDevice } from './devices/useDevices';
@@ -49,6 +51,7 @@ function Account({ read, devices = [thisPhone, lostPhone], signOutError = null, 
       lead="František Hájek · Hájek podlahy"
       onBack={noop}
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
+      settings={<SettingsView read={{ settings: told, nameForms: hajek, loading: false, failure: null, retry: noop }} onChange={noop} />}
       devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}

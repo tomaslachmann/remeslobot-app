@@ -12,6 +12,7 @@ import { DevicesSection } from './devices/DevicesSection';
 import { ReadableDocumentLinks } from './documents/ReadableDocumentLinks';
 import { AccountOverviewCard } from './overview/AccountOverviewCard';
 import { useAccountOverview, type AccountRead } from './overview/useAccountOverview';
+import { SettingsSection } from './settings/SettingsSection';
 import { SignOutAction } from './signOut/SignOutAction';
 import { UnlockSection } from './unlock/UnlockSection';
 
@@ -29,7 +30,7 @@ export function AccountScreen({ companyId }: { companyId: string }) {
   const lead = [me?.name, company?.name].filter((part) => part !== undefined && part !== null).join(' · ');
 
   return (
-    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} company={<CompanySection companyId={companyId} />} devices={<DevicesSection />} unlock={<UnlockSection />} documents={<ReadableDocumentLinks />} signOut={<SignOutAction />} />
+    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} company={<CompanySection companyId={companyId} />} settings={<SettingsSection companyId={companyId} />} devices={<DevicesSection />} unlock={<UnlockSection />} documents={<ReadableDocumentLinks />} signOut={<SignOutAction />} />
   );
 }
 
@@ -40,6 +41,8 @@ type ViewProps = {
   onBack: () => void;
   /** Oddíl Firma (`CompanySection`); Storybook dosadí vlastní. */
   company: ReactNode;
+  /** Oddíl Nastavení (`SettingsSection`); Storybook dosadí vlastní. */
+  settings: ReactNode;
   /** Oddíl Zařízení (`DevicesSection`); Storybook dosadí vlastní. */
   devices: ReactNode;
   /** Přepínač odemykání (`UnlockSection`); Storybook dosadí vlastní. */
@@ -52,14 +55,14 @@ type ViewProps = {
 
 /**
  * Podoba obrazovky Účet nad daty odkudkoli (obrazovka, Storybook): hlavička se zpět do šuplíku,
- * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíly Firma, Zařízení a Odemykání, dokumenty a odhlášení.
+ * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíly Firma, Nastavení, Zařízení a Odemykání, dokumenty a odhlášení.
  * Oddíly, dokumenty a odhlášení jsou vidět i bez přehledu: každý oddíl si čte sám a odhlásit se jde i bez spojení
  * se serverem přehledu.
  *
  * TODO(#1636): oddíl Přístupy s vypínači pod přehledem (návrh 22a).
  * TODO(#72): odkaz „Smazat účet“ vedle odhlášení (návrh 22a, 22b).
  */
-export function AccountView({ read, lead, onBack, company, devices, unlock, documents, signOut }: ViewProps) {
+export function AccountView({ read, lead, onBack, company, settings, devices, unlock, documents, signOut }: ViewProps) {
   const { overview, loading, failure, retry } = read;
 
   return (
@@ -68,6 +71,7 @@ export function AccountView({ read, lead, onBack, company, devices, unlock, docu
       <ReadStatus loaded={overview !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {overview === null ? null : <AccountOverviewCard overview={overview} />}
       {company}
+      {settings}
       {devices}
       {unlock}
       <View style={styles.section}>

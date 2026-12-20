@@ -123,7 +123,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
-    public function origin(ToolCall $call): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run): InitiatedBy
     {
         return InitiatedBy::Assistant;
     }
@@ -133,7 +133,8 @@ final readonly class WatcherWriting implements CustomerWriting
         return InitiatedDelivery::NOT_SENT;
     }
 
-    public function queued(): string
+    /** Hlídač píše zákazníkovi svého tahu, příjemce výsledku nepřidává. */
+    public function queued(ToolRun $run, ?string $personId): string
     {
         return WriteCustomerTool::QUEUED;
     }

@@ -273,6 +273,40 @@ it('zdroj, který nejde přiřadit jednoznačně, se nepřilepí: zmizí a Bára
         ->and($said)->toContain(sprintf(ReplacedLines::LOST, 'Dlažba', 'položka z účtenky Hornbach Brno'));
 });
 
+it('párování nezávisí na pořadí: dvojí běh = jeden běh a LOST sedí s databází po uložení', function () {
+    [$second, $secondLines] = sourcesReceipt($this->company, $this->owner, $this->job, 'druha');
+    $stored = [DraftRevisions::line(name: 'Obklad'), DraftRevisions::line(), sourcedLine($this->cost, $this->receiptLines[0], 'Dlažba', 50000), sourcedLine($second, $secondLines[0], 'Dlažba', 30000)];
+    $sent = [new DraftLine('Dlažba', '2', Unit::Piece, 30000, null, 'said', null, false), sourcedLine(null, null, 'Dlažba', 99900)];
+    DraftRevisions::revise($this->company, $this->draft, 1, $stored);
+
+    $once = KeptSources::onto($stored, $sent);
+    $said = CompanyContext::run($this->company->id, fn () => ReplacedLines::sentence($stored, $once));
+    $result = DraftRevisions::revise($this->company, $this->draft, 2, $sent);
+    $lostSaid = str_contains($said, sprintf(ReplacedLines::LOST, 'Dlažba', 'položka z účtenky Hornbach Brno'));
+    $keptInDb = in_array($this->cost, array_column(draftSources($this), 1), true);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and(KeptSources::onto($stored, $once))->toEqual($once)
+        ->and(array_map(fn (DraftLine $line) => $line->sourceCostId, $once))->toBe([$second, $this->cost])
+        ->and(draftSources($this))->toBe([['Dlažba', $second, $secondLines[0]], ['Dlažba', $this->cost, $this->receiptLines[0]]])
+        ->and($lostSaid)->toBe(! $keptInDb);
+});
+
+it('zdroj se nepřilepí na dvojče bez zdroje: „vyhoď pokládku a druhé lepidlo, první dej za 480“', function () {
+    $stored = [sourcedLine(null, null), DraftRevisions::line(), sourcedLine($this->cost, $this->receiptLines[0])];
+    $sent = [sourcedLine(null, null, price: 48000)];
+    DraftRevisions::revise($this->company, $this->draft, 1, $stored);
+
+    $kept = KeptSources::onto($stored, $sent);
+    $said = CompanyContext::run($this->company->id, fn () => ReplacedLines::sentence($stored, $kept));
+    $result = DraftRevisions::revise($this->company, $this->draft, 2, $sent);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and($kept[0]->sourceCostId)->toBeNull()
+        ->and(draftSources($this))->toBe([['Lepidlo', null, null]])
+        ->and($said)->toContain('Lepidlo, 1 ks × 450 Kč, položka z účtenky Hornbach Brno');
+});
+
 it('zdroj jen s nákladem se nezdvojí a druhý běh párování nic nezmění', function () {
     $stored = [sourcedLine($this->cost, null, 'Práce', 180000)];
     $sent = [sourcedLine(null, null, 'Práce', 180000), sourcedLine(null, null, 'Práce', 180000)];

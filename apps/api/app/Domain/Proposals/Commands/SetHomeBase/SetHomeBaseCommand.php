@@ -26,6 +26,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * Bára viděla; novější zápis jinde proto zastaralou kartu nepřepíše, skončí konfliktem. Adresa je text, jak ji člen řekl
  * (kód jí nerozumí, ADR 0041), a patří jen jemu: zákazník ji nikdy nevidí. Bez podpisu zařízení (zakladatel 25. 11. 2026:
  * žádná operace seznámení nechce podpis).
+ *
+ * TODO(#296): vstup karty nese adresu člena (`proposals.payload`, vstup `RaiseProposal` v `action_invocations`); výmaz ji
+ * musí smazat i tady (ADR 0040).
  */
 final readonly class SetHomeBaseCommand implements ComposesText, LabelsKind
 {
@@ -67,7 +70,7 @@ final readonly class SetHomeBaseCommand implements ComposesText, LabelsKind
         $onMap = match (true) {
             $homeBase->placeId !== null => 'na mapě nalezeno',
             $reason === GeocodingStatus::NotFound => 'na mapě nenalezeno, zapíše se jen adresa',
-            $reason === GeocodingStatus::Unavailable => 'mapa teď neodpovídá, zapíše se adresa a poloha se ověří později',
+            $reason === GeocodingStatus::Unavailable => 'mapa teď neodpovídá, zapíše se jen adresa',
             default => 'bez ověření na mapě',
         };
 

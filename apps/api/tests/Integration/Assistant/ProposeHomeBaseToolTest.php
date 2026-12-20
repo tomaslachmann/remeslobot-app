@@ -34,7 +34,9 @@ use Tests\Support\Rooms;
  * | adresa s potvrzeným place_id | karta „na mapě nalezeno“, po souhlasu uložené místo s odkazem na mapu |
  * | mapa místo nezná (`not_found`) | karta jen s adresou, Bára se doptá; po souhlasu adresa bez polohy |
  * | mapa neodpovídá (`unavailable`) | karta s adresou, Bára se nedoptává; po souhlasu adresa bez polohy |
+ * | `place_id`, který mapa k adrese nenabídla | karta nevznikne, Bára dostane nabídku k adrese |
  * | místo je už takové | karta nevznikne a model ví proč |
+ * | stejná adresa jako uložené místo s polohou, mapa neodpovídá | karta nevznikne, ověřené místo se nepřepíše |
  * | karta odmítnutá, nebo místo mezitím změněné jinde | uložené místo zůstane |
  * | tah zákazníka | adresu ani nástroj nedostane |
  */
@@ -49,6 +51,7 @@ beforeEach(function () {
     Turns::drainEvents();
     $this->geocoding = app(FakeGeocoding::class);
     $this->geocoding->add(new GeocodedPlace('place-revnice', 'Zahradní 12, 252 30 Řevnice, Česko', 'Zahradní 12', 'Řevnice', '252 30', 'Středočeský kraj', 'CZ', new GeoPoint(49.9, 14.2)));
+    $this->geocoding->offer(HOME_TOLD, new AddressCandidate('place-revnice', 'Zahradní 12, Řevnice'));
     $this->propose = function (array $input) {
         $model = TradesmanTurns::ask($this->scene, 'Vyjíždím z Řevnic.', [Reply::withToolCall(ProposeHomeBaseTool::NAME, $input + ['place_id' => null], id: 'call_home'), Reply::withText('Hotovo.')]);
         Turns::drainEvents();
@@ -89,8 +92,6 @@ it('potvrzený návrh z mapy: karta „na mapě nalezeno“, po souhlasu uložen
 });
 
 it('adresa, ke které mapa nabídne návrhy, kartu nezaloží; s potvrzeným place_id ano', function () {
-    $this->geocoding->offer(HOME_TOLD, new AddressCandidate('place-revnice', 'Zahradní 12, Řevnice'));
-
     [$offer, $error] = ($this->propose)(['address' => HOME_TOLD]);
 
     expect($error)->toBeFalse()
@@ -184,4 +185,27 @@ it('tah zákazníka nedostane adresu ani nástroj výchozího místa', function 
         ->not->toContain('Zahradní')
         ->not->toContain('Řevnice')
         ->not->toContain('place-revnice');
+});
+
+it('place_id, který mapa k adrese nenabídla, kartu nezaloží: Bára dostane nabídku k adrese', function () {
+    $this->geocoding->add(new GeocodedPlace('place-jinde', 'Dlouhá 1, Brno', 'Dlouhá 1', 'Brno', '602 00', 'Jihomoravský kraj', 'CZ', new GeoPoint(49.2, 16.6)));
+
+    [$text, $error] = ($this->propose)(['address' => HOME_TOLD, 'place_id' => 'place-jinde']);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('place-revnice')->not->toContain('place-jinde')
+        ->and(($this->cards)())->toBe([])
+        ->and($this->geocoding->placeQueries())->toBe([]);
+});
+
+it('stejná adresa jako uložené místo s polohou a mapa neodpovídá: karta nevznikne a ověřené místo zůstane', function () {
+    ($this->propose)(['address' => HOME_TOLD, 'place_id' => 'place-revnice']);
+    ($this->answer)('approve');
+    $this->geocoding->unavailable();
+
+    [$text, $error] = ($this->propose)(['address' => HOME_TOLD]);
+
+    expect($error)->toBeTrue()->and($text)->toContain('není co měnit')
+        ->and(($this->stored)()[0])->toEqual(new HomeBase(HOME_TOLD, 'place-revnice'))
+        ->and(($this->cards)())->toHaveCount(1);
 });

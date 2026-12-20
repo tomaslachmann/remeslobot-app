@@ -7,7 +7,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
@@ -20,12 +19,14 @@ use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\HomeBase\HomeBaseCheck;
 use App\Domain\Company\HomeBase\MemberHomeBases;
 use App\Domain\Company\Membership;
+use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Geocoding;
 use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetHomeBase\SetHomeBaseCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Návrh výchozího místa `propose_home_base` (#870, UC-6): řemeslník řekne, odkud vyjíždí („vyjíždím z Řevnic“), a Bára
@@ -68,8 +69,9 @@ final readonly class ProposeHomeBaseTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string NOT_FOUND = 'Místo se na mapě nenašlo. Řekni mu to a jednou se zeptej na upřesnění (obec, ulice, číslo); když upřesní, navrhni znovu s celou adresou. Když už upřesnil a pořád se nenašlo, neptej se znovu.';
 
+    /** TODO(#143): poloha se k zapsané adrese zatím nikdy nedoplní; dojezdy z výchozího místa zatím nic nepočítají. */
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string UNAVAILABLE = 'Mapa teď neodpovídá, místo ověřit nejde. Adresa se zapíše bez polohy a ověří se později; kvůli tomu se ho nedoptávej.';
+    private const string UNAVAILABLE = 'Mapa teď neodpovídá, místo ověřit nejde. Zapíše se jen adresa, bez polohy na mapě; kvůli tomu se ho nedoptávej a nic o pozdějším ověření neslibuj.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string WITHDRAWN = 'Výchozí místo je už takhle zapsané, není co měnit. Čekající kartu s jiným místem jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';
@@ -134,50 +136,58 @@ final readonly class ProposeHomeBaseTool implements TurnTool
             return new ToolOutcome($check);
         }
         $worker = TradesmanCalendar::worker($run);
-        $withdraw = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($check, $worker, $run, &$withdraw): Deferral|ToolOutcome {
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $waiting = null;
+        $outcome = $this->cards->raiseUnlessUnchanged($call, $run, $this->command->name(), function (SubjectRef $subject) use ($check, $worker): Deferral|Rejection {
             try {
-                $membership = Membership::activeFor($worker) ?? throw new ModelNotFoundException;
-                $waiting = CommandCards::pending($subject, $this->command->name(), [])->last();
-                $input = SetHomeBaseCommand::input($membership->version, $check);
-                if ($membership->homeBase()?->equals($check->homeBase) === true) {
+                $membership = Membership::activeFor($worker) ?? throw new Rejection('no_member', 'řemeslník nemá aktivní členství ve firmě.');
+                if (self::unchanged($membership->homeBase(), $check)) {
                     throw new Rejection('unchanged', 'Výchozí místo je už takhle zapsané, není co měnit.');
                 }
+                $input = SetHomeBaseCommand::input($membership->version, $check);
                 $this->command->validate($input, $subject);
+
+                return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetHomeBaseCommand::NAME, $input));
             } catch (Rejection $rejection) {
-                // Místo se vrátilo na stav člena: čekající karta s jiným by šla omylem schválit, stáhne se po složení karty.
-                if ($rejection->reasonCode === 'unchanged' && $waiting !== null) {
-                    $withdraw = $waiting->id;
-
-                    return ToolOutcome::error(self::WITHDRAWN);
-                }
-
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
-            } catch (ModelNotFoundException) {
-                return ToolOutcome::error(self::NOT_PROPOSED.'řemeslník nemá aktivní členství ve firmě.');
+                return $rejection;
             }
-
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetHomeBaseCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING, cardInResult: true);
-        $outcome = $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN) ?? $outcome;
+        }, self::FAILED, self::NOT_PROPOSED, self::WITHDRAWN, self::REPLACING);
 
         return $outcome->isError ? $outcome : $outcome->saying($outcome->text.' '.self::onMap($check));
     }
 
-    /** Ověřené místo k návrhu, nebo věta s nabídkou míst z mapy, když mezi nimi musí vybrat Bára s řemeslníkem. */
+    /**
+     * Ověřené místo k návrhu, nebo věta s nabídkou míst z mapy, když mezi nimi musí vybrat Bára s řemeslníkem. Adresa se
+     * hledá vždy znovu a `place_id` se přijme jen z návrhů k téže adrese: model nepošle jiné místo, než k jaké adrese
+     * mapa nabídla (u zakázky to hlídá `offeredPlaceIds`; výchozí místo nabídku neukládá, proto se hledá znovu).
+     */
     private function check(ToolRun $run, string $address, ?string $placeId): HomeBaseCheck|string
     {
-        if ($placeId !== null) {
+        $found = $this->geocoding->search($address);
+        $offered = array_map(fn (AddressCandidate $candidate) => $candidate->placeId, $found->candidates);
+        if ($placeId !== null && in_array($placeId, $offered, true)) {
             return $this->homeBases->check($run->turn->companyId, $address, $placeId);
         }
-        $found = $this->geocoding->search($address);
         if ($found->candidates !== []) {
             return "Mapa k adrese nabízí:\n".GeocodedJobSite::offerLines($found->candidates)."\n".self::COMPARE;
         }
 
+        // Bez nabídky nejde `place_id` k adrese ověřit; místo se zapíše jen s adresou a stavem hledání.
         return new HomeBaseCheck(new HomeBase($address), $found->status);
+    }
+
+    /**
+     * Totéž místo, které člen už má: stejné místo s polohou, nebo stejná adresa, kterou se teď nepodařilo ověřit (tu nesmí
+     * přepsat místo s ověřenou polohou neověřenou).
+     *
+     * @throws Rejection `invalid_home_base`
+     */
+    private static function unchanged(?HomeBase $current, HomeBaseCheck $check): bool
+    {
+        if ($current === null) {
+            return false;
+        }
+
+        return $current->equals($check->homeBase->validated())
+            || ($current->placeId !== null && ! $check->located() && $current->address === TradesmanProfile::clean($check->homeBase->address));
     }
 
     /** Co o místu na mapě říct řemeslníkovi a jestli se doptat. */

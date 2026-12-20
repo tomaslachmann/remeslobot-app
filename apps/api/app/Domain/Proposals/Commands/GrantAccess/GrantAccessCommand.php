@@ -66,6 +66,8 @@ final readonly class GrantAccessCommand implements DeferredCommand
     {
         // Udělit smí jen ťuknutí držitele (`{"option": "allow"}`), ne věta ani dohoda: odpověď se značkou systému (`said`,
         // `message`, `by_agreement`, `awaited`) nedal člověk sám. Druhá pojistka vedle filtru `QuestionType::sentenceAnswers`.
+        // Předpoklad: každá cesta, kterou neodpovídá člověk sám, zapíše značku (`Decisions::forUser` zahodí hodnoty `null`,
+        // takže volání `answerForUser` bez `said`, `message` i `awaited` by značku nezapsalo a prošlo by). Nová cesta parťáka ji nést musí.
         if (Answer::given($command->answer) !== $command->answer) {
             return Result::rejected(new Rejection('invalid_answer', 'Přístup povolí jen ťuknutí na kartě v telefonu.'));
         }

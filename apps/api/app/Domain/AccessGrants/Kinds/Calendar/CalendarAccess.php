@@ -21,7 +21,7 @@ final readonly class CalendarAccess implements AccessKind, ForgetsData, GrantsOn
     public const string NAME = 'calendar';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string NOTE = 'povolený, ale kalendář zatím nečteš';
+    private const string NOTE = 'kalendář zatím nečteš';
 
     public function note(): string
     {

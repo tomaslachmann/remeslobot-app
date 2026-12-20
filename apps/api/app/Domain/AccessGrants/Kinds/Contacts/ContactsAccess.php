@@ -24,7 +24,7 @@ final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOn
     public const string NAME = 'contacts';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string NOTE = 'povolený, ale kontakty se zatím nenačítají';
+    private const string NOTE = 'kontakty zatím nečteš';
 
     public function note(): string
     {

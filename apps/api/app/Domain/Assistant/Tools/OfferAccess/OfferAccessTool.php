@@ -144,7 +144,7 @@ final readonly class OfferAccessTool implements TurnTool
     /** Udělený přístup: nenabízet; je-li z něj zatím jen povolení ({@see NotUsedYet}), pravdivě i to. */
     private static function granted(AccessKind $kind): string
     {
-        return self::GRANTED.($kind instanceof NotUsedYet ? " Je {$kind->note()}." : '');
+        return self::GRANTED.($kind instanceof NotUsedYet ? ' '.mb_ucfirst($kind->note()).'.' : '');
     }
 
     /**

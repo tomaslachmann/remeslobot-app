@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\AccessGrants\AccessGrants;
+use App\Domain\AccessGrants\Actions\DeclineAccess;
 use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
@@ -194,7 +195,8 @@ it('udělený přístup Bára nenabídne', function () {
 
     [$said] = ($this->offer)();
 
-    expect($said)->toContain(OfferAccessTool::GRANTED)
+    // Povolený kalendář: fakt, že z něj Bára zatím nic nečte, je samostatná pravdivá věta (#1635).
+    expect($said)->toContain(OfferAccessTool::GRANTED)->toContain('Kalendář zatím nečteš.')
         ->and(($this->cards)())->toBe([])
         ->and(($this->state)())->toBe('granted');
 });
@@ -229,12 +231,18 @@ it('udělený kalendář a kontakty nesou fakt, že z nich zatím nic nechodí; 
         ->and(isset($overview['note']))->toBe($notUsedYet);
 })->with([['calendar', true], ['contacts', true], ['call_forwarding', false], ['notifications', false]]);
 
-it('fakt o udělení nese i odpověď na nabídku uděleného přístupu', function () {
-    ($this->grant)('calendar');
+it('blok přístupů v nejhorším stavu (dva udělené s fakty, dva odmítnuté) se vejde do 300 znaků', function () {
+    foreach (['calendar', 'contacts'] as $access) {
+        ($this->grant)($access);
+    }
+    foreach (['notifications', 'call_forwarding'] as $access) {
+        CompanyActions::run($this->company, new OfferAccess($access, $this->worker), actor: Actor::assistantFor($this->company->id, $this->worker));
+        CompanyActions::run($this->company, new DeclineAccess($access), actor: Actor::tradesman($this->company->id, $this->worker));
+    }
+    $access = CompanyContext::run($this->company->id, fn () => app(AccessGrants::class)->overview($this->worker, CarbonImmutable::now()));
 
-    [$said] = ($this->offer)();
-
-    expect($said)->toContain(OfferAccessTool::GRANTED)->toContain('kalendář zatím nečteš');
+    expect(array_map(fn (array $grant): string => $grant['state'], $access))->toBe(['notifications' => 'declined', 'calendar' => 'granted', 'contacts' => 'granted', 'call_forwarding' => 'declined'])
+        ->and(mb_strlen((string) json_encode($access, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(300);
 });
 
 it('táž nabídka podruhé kartu nezdvojí, jiný přístup dá vlastní kartu', function () {
@@ -445,7 +453,7 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
     expect($access)->toBe([
         'notifications' => ['state' => 'offered', 'can_offer' => false],
         'calendar' => ['state' => 'declined', 'can_offer' => false],
-        'contacts' => ['state' => 'granted', 'can_offer' => false, 'note' => 'povolený, ale kontakty se zatím nenačítají'],
+        'contacts' => ['state' => 'granted', 'can_offer' => false, 'note' => 'kontakty zatím nečteš'],
         'call_forwarding' => ['state' => 'none', 'can_offer' => true],
     ])
         // Složka nese i čekající nabídku (`since`), nabídnout znovu ale nejde.

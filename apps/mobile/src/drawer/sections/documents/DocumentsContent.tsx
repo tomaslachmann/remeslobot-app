@@ -5,28 +5,40 @@ import { RecordList } from '../../records/list/RecordList';
 import type { RecordRow } from '../../records/recordSource';
 import { RecordListRow } from '../../records/row/RecordListRow';
 import { useOpenRecord } from '../../records/row/useOpenRecord';
-import { useRecords, type RecordsState } from '../../records/useRecords';
+import type { RecordsState } from '../../records/useRecords';
 import type { DrawerSectionContentProps } from '../drawerSection';
+import { DOCUMENTS_ALL, DOCUMENTS_INVOICES, DOCUMENTS_QUOTES, documentViews, type DocumentsView } from './views/documentViews';
 
 const texts = drawerTexts.documents;
 
-/**
- * Obsah přihrádky Doklady (#292, návrh 11d): vystavené faktury od nejnovější s větou stavu úhrady vpravo.
- * TODO(#292): přepínač Vše / Faktury / Nabídky a měsíce (návrh 11d) čekají na druh `documents` a nabídky ze serveru.
- */
-export function DocumentsContent({ companyId }: DrawerSectionContentProps) {
-  const openDocument = useOpenRecord(companyId, useLeaveOnce());
-  const records = useRecords(companyId, 'invoices', {});
+/** Co přihrádka řekne, když v pohledu nic není; pohled „Vše“ má prázdný stav přihrádky. */
+const empties: Readonly<Record<DocumentsView, { readonly title: string; readonly message: string }>> = {
+  [DOCUMENTS_ALL]: drawerTexts.sections.documents.empty,
+  [DOCUMENTS_INVOICES]: texts.emptyInvoices,
+  [DOCUMENTS_QUOTES]: texts.emptyQuotes,
+};
 
-  return <DocumentsList records={records} onOpen={openDocument} />;
+/** Pohled přihrádky z hodnoty přepínače; hodnota, kterou aplikace nezná, je „Vše“. */
+const viewOf = (view: string | null): DocumentsView => (view === DOCUMENTS_INVOICES || view === DOCUMENTS_QUOTES ? view : DOCUMENTS_ALL);
+
+/**
+ * Obsah přihrádky Doklady (#292, návrh 11d): faktury a nabídky od nejnovější podle přepínače, s větou o datu pod názvem
+ * a stavem úhrady vpravo. Ťuknutí otevře detail podle druhu řádku z registru.
+ */
+export function DocumentsContent({ companyId, view }: DrawerSectionContentProps) {
+  const openDocument = useOpenRecord(companyId, useLeaveOnce());
+  const shown = viewOf(view);
+  const records = documentViews.useRecords(companyId, shown);
+
+  return <DocumentsList records={records} empty={empties[shown]} onOpen={openDocument} />;
 }
 
-type ListProps = { records: RecordsState; onOpen: (row: RecordRow) => void };
+type ListProps = { records: RecordsState; empty: { readonly title: string; readonly message: string }; onOpen: (row: RecordRow) => void };
 
 /** Seznam dokladů nad daty odkudkoli (přihrádka, Storybook) v pořadí ze serveru; ťuknutí otevře detail dokladu. */
-export function DocumentsList({ records, onOpen }: ListProps) {
+export function DocumentsList({ records, empty, onOpen }: ListProps) {
   return (
-    <RecordList records={records} empty={drawerTexts.sections.documents.empty} texts={texts}>
+    <RecordList records={records} empty={empty} texts={texts}>
       {(rows) => (
         <RowGroup>
           {rows.map((row) => (

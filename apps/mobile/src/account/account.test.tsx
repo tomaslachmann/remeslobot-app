@@ -118,7 +118,7 @@ it('přehled čte jedním dotazem a ukáže tarif, stav, minuty, strop doplatku;
   const { screen, server } = await open(serving(pilot));
 
   expect(server.requests.filter(({ path }) => path === ACCOUNT_PATH).map(({ method }) => method)).toEqual(['GET']);
-  expect(headings(screen)).toEqual(['Účet', 'Tarif Parťák', 'Firma', 'Dokumenty']);
+  expect(headings(screen)).toEqual(['Účet', 'Tarif Parťák', 'Firma', 'Zařízení', 'Dokumenty']);
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['František Hájek · Hájek', 'Běží naplno', '0 / 60', '200 Kč', 'Změníš ho přes Báru.']));
   expect(labels(screen)).toEqual(
     expect.arrayContaining(['Minuty tento měsíc, použito 0, v ceně 60', 'Strop doplatku, Změníš ho přes Báru., 200 Kč']),

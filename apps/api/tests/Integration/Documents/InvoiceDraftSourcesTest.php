@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\ProposeInvoice\ChangedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftFacts;
+use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\SaidInvoiceLines;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CancelCost;
@@ -14,6 +15,7 @@ use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
@@ -65,6 +67,12 @@ function sourcesReceipt(Company $company, Actor $owner, ?string $job, string $su
     $ids = CompanyActions::run($company, new RecordReceiptLines($cost, $photo, [$line(1, 'Lepidlo', 38990), $line(2, 'Spárovačka', 45470)]), actor: $owner)->data['line_ids'] ?? [];
 
     return [$cost, $ids];
+}
+
+/** Název a zdroj uložených položek konceptu testu. */
+function draftSources(object $test): array
+{
+    return array_map(fn (DraftLine $line) => [$line->name, $line->sourceCostId, $line->sourceReceiptLineId], CompanyContext::run($test->company->id, fn () => DraftLines::of(Document::query()->findOrFail($test->draft))));
 }
 
 /** Položka konceptu z položky účtenky: prodejní cena je řečená, ne nákupní. */
@@ -227,6 +235,63 @@ it('zdroj uložené položky drží server: úprava bez zdroje ho nesmaže, zmiz
         ->and($afterEdit)->toBe([['Pokládka vinylu', null, null], ['Lepidlo', $this->cost, $this->receiptLines[0]], ['Spárovačka', $this->cost, $this->receiptLines[1]]])
         ->and($shifted->ok())->toBeTrue($shifted->reason ?? '')
         ->and($sources())->toBe([['Spárovačka', $this->cost, $this->receiptLines[1]], ['Lepidlo jiné', null, null]]);
+});
+
+it('posunutá položka se změněnou cenou zdroj drží: „pokládku vyhoď a lepidlo dej za 480“', function () {
+    DraftRevisions::revise($this->company, $this->draft, 1, [DraftRevisions::line(), sourcedLine($this->cost, $this->receiptLines[0])]);
+
+    $result = DraftRevisions::revise($this->company, $this->draft, 2, [sourcedLine(null, null, price: 48000)]);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and(draftSources($this))->toBe([['Lepidlo', $this->cost, $this->receiptLines[0]]]);
+});
+
+it('zdroj nepřeskočí na jinou položku téhož názvu: „první dlažbu smaž“ nechá zdroj druhé', function () {
+    [$second, $secondLines] = sourcesReceipt($this->company, $this->owner, $this->job, 'druha');
+    $stored = [sourcedLine($this->cost, $this->receiptLines[0], 'Dlažba', 50000), sourcedLine($second, $secondLines[0], 'Dlažba', 30000)];
+    DraftRevisions::revise($this->company, $this->draft, 1, $stored);
+
+    $result = DraftRevisions::revise($this->company, $this->draft, 2, [sourcedLine(null, null, 'Dlažba', 30000)]);
+    $said = CompanyContext::run($this->company->id, fn () => ReplacedLines::sentence($stored, [sourcedLine($second, $secondLines[0], 'Dlažba', 30000)]));
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and(draftSources($this))->toBe([['Dlažba', $second, $secondLines[0]]])
+        ->and($said)->toContain('Dlažba, 1 ')
+        ->and($said)->toContain(', položka z účtenky Hornbach Brno')
+        ->and($said)->not->toContain('už není vedená');
+});
+
+it('zdroj, který nejde přiřadit jednoznačně, se nepřilepí: zmizí a Bára se to dozví', function () {
+    [$second, $secondLines] = sourcesReceipt($this->company, $this->owner, $this->job, 'druha');
+    $stored = [DraftRevisions::line(name: 'Obklad'), DraftRevisions::line(), sourcedLine($this->cost, $this->receiptLines[0], 'Dlažba', 50000), sourcedLine($second, $secondLines[0], 'Dlažba', 30000)];
+    $sent = [sourcedLine(null, null, 'Dlažba', 40000), sourcedLine(null, null, 'Dlažba', 45000)];
+
+    $kept = KeptSources::onto($stored, $sent);
+    $said = CompanyContext::run($this->company->id, fn () => ReplacedLines::sentence($stored, $kept));
+
+    expect(array_map(fn (DraftLine $line) => $line->sourceCostId, $kept))->toBe([null, null])
+        ->and($said)->toContain(sprintf(ReplacedLines::LOST, 'Dlažba', 'položka z účtenky Hornbach Brno'));
+});
+
+it('zdroj jen s nákladem se nezdvojí a druhý běh párování nic nezmění', function () {
+    $stored = [sourcedLine($this->cost, null, 'Práce', 180000)];
+    $sent = [sourcedLine(null, null, 'Práce', 180000), sourcedLine(null, null, 'Práce', 180000)];
+
+    $once = KeptSources::onto($stored, $sent);
+    $twice = KeptSources::onto($stored, $once);
+    $copied = KeptSources::onto($stored, [sourcedLine($this->cost, null, 'Práce', 180000), sourcedLine(null, null, 'Práce', 180000)]);
+
+    expect(array_map(fn (DraftLine $line) => $line->sourceCostId, $once))->toBe([$this->cost, null])
+        ->and($twice)->toEqual($once)
+        ->and(array_map(fn (DraftLine $line) => $line->sourceCostId, $copied))->toBe([$this->cost, null]);
+});
+
+it('náklad bez dokladu je ve výsledku „položka z nákladu“, ne z účtenky', function () {
+    $spoken = CompanyActions::string(CompanyActions::run($this->company, new RecordCost(CostOrigin::Spoken, null, $this->job, null, null, 30000, 'CZK', null, [], 'Doprava materiálu'), actor: $this->owner)->data['cost_id'] ?? null, 'Náklad se nezapsal.');
+
+    $from = CompanyContext::run($this->company->id, fn () => InvoiceDraftFacts::origins([DraftRevisions::line(), sourcedLine($spoken, null, 'Doprava'), sourcedLine($this->cost, null)]));
+
+    expect($from)->toBe([1 => 'položka z nákladu Doprava materiálu', 2 => 'položka z účtenky Hornbach Brno']);
 });
 
 it('koncept bez zakázky přeúčtuje režijní náklad; náklad bez položky účtenky jde rozepsat do víc položek', function () {

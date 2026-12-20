@@ -242,6 +242,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
     {
         $before = CompanyContext::run($run->turn->companyId, fn () => DraftLines::of($draft));
         // Zdroj položek, které v konceptu už jsou, drží server (#1464), ne opis modelu; stejně ho převezme úprava konceptu.
+        // Bez toho by nezměněný seznam bez ID prošel do akce, posunul verzi a nahradil kartu s prázdnou změnou.
         /** @var non-empty-list<DraftLine> $lines */
         $lines = KeptSources::onto($before, $lines);
         if (count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === []) {
@@ -256,6 +257,6 @@ final readonly class ProposeInvoiceTool implements TurnTool
         /** @var list<array{line: int, change: string, fields: list<string>}> $changes */
         $changes = $before === [] ? [] : $result->data['changes'] ?? [];
 
-        return $result->ok() ? ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+        return $result->ok() ? CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines)).ChangedLines::sentence($changes, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
     }
 }

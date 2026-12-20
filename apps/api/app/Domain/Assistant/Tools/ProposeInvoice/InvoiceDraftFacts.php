@@ -25,19 +25,17 @@ final class InvoiceDraftFacts
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string DRAFT = self::PREFIX.'%s. Úpravu téhle faktury pošli s jejím invoice_id, version a úplným seznamem položek.';
 
-    /** Odkud je přeúčtovaná položka, s dodavatelem nebo popisem nákladu. TODO(#746): změna textu pro model bez evalu. */
+    /** Odkud je přeúčtovaná položka z nákladu s dokladem (účtenkou), s dodavatelem nebo popisem. TODO(#746): změna textu pro model bez evalu. */
     public const string FROM_RECEIPT = 'položka z účtenky %s';
+
+    /** Odkud je přeúčtovaná položka z nákladu bez dokladu (třeba z věty), s popisem. TODO(#746): změna textu pro model bez evalu. */
+    public const string FROM_COST = 'položka z nákladu %s';
 
     /** Věta s konceptem `$draft`. */
     public static function of(Document $draft): string
     {
         $stored = DraftLines::of($draft);
-        $costIds = array_values(array_filter(array_map(fn (DraftLine $line) => $line->sourceCostId, $stored)));
-        /** @var array<string, string> $names */
-        $names = $costIds === [] ? [] : DB::table('costs')->whereIn('id', $costIds)->get(['id', 'supplier', 'description'])
-            ->mapWithKeys(fn (object $cost) => [
-                (is_string($cost->id) ? strtolower($cost->id) : '') => is_string($cost->supplier) ? $cost->supplier : (is_string($cost->description) ? $cost->description : ''),
-            ])->all();
+        $from = self::origins($stored);
         $lines = array_map(fn (DraftLine $line, int $index): array => [
             'line' => $index + 1,
             'name' => $line->name,
@@ -47,9 +45,31 @@ final class InvoiceDraftFacts
             'price_list_item_id' => $line->priceListItemId,
             'vat_code' => $line->vatEstimated ? null : $line->vatCode,
             'vat_estimated' => $line->vatEstimated,
-            ...($line->sourceCostId === null ? [] : ['from' => trim(sprintf(self::FROM_RECEIPT, $names[strtolower($line->sourceCostId)] ?? ''))]),
+            ...(isset($from[$index]) ? ['from' => $from[$index]] : []),
         ], $stored, array_keys($stored));
 
         return sprintf(self::DRAFT, json_encode(['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Lidsky, odkud je každá přeúčtovaná položka (#1464): z účtenky, když náklad má doklad, jinak z nákladu; s dodavatelem,
+     * nebo popisem nákladu. Bára tak o zdroji mluví bez ID (i ve výčtu zmizelých položek, {@see ReplacedLines}).
+     *
+     * @param  list<DraftLine>  $lines
+     * @return array<int, string> podle pořadí v `$lines`, jen položky se zdrojem
+     */
+    public static function origins(array $lines): array
+    {
+        $costIds = array_values(array_filter(array_map(fn (DraftLine $line) => $line->sourceCostId, $lines)));
+        /** @var array<string, string> $said */
+        $said = $costIds === [] ? [] : DB::table('costs')->whereIn('id', $costIds)->get(['id', 'supplier', 'description', 'file_id'])
+            ->mapWithKeys(fn (object $cost) => [
+                (is_string($cost->id) ? strtolower($cost->id) : '') => trim(sprintf(
+                    $cost->file_id === null ? self::FROM_COST : self::FROM_RECEIPT,
+                    is_string($cost->supplier) ? $cost->supplier : (is_string($cost->description) ? $cost->description : ''),
+                )),
+            ])->all();
+
+        return array_filter(array_map(fn (DraftLine $line) => $said[strtolower((string) $line->sourceCostId)] ?? null, $lines), 'is_string');
     }
 }

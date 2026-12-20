@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\WaitingStep;
+namespace App\Domain\Assistant\WaitingStep;
 
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Proposal;

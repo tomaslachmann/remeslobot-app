@@ -7,7 +7,7 @@ use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Assistant\Tools\WaitingStep\WaitingStepNote;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;

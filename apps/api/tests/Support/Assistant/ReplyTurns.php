@@ -17,7 +17,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Assistant\Tools\WaitingStep\WaitingStepNote;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Company\Company;
 use Closure;
 use LogicException;

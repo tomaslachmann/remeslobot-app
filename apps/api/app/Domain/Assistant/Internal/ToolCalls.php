@@ -27,7 +27,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Assistant\Tools\WaitingStep\WaitingStepNote;
+use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
 use Illuminate\Support\Facades\Event;

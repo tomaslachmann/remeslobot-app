@@ -1,17 +1,12 @@
 <?php
 
 use App\Domain\AccessGrants\AccessGrants;
-use App\Domain\AccessGrants\Actions\DeclineAccess;
 use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
 use App\Domain\AccessGrants\Kinds\ForgetsData;
-use App\Domain\Actions\Action;
-use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
-use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -19,9 +14,7 @@ use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
 use App\Domain\Assistant\Tools\RevokeAccess\RevokeAccessTool;
-use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\DeclineAccess\DeclineAccessCommand;
-use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
@@ -35,9 +28,8 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\AccessScene;
 use Tests\Support\Assistant\BlindFake\BlindFake;
-use Tests\Support\Assistant\CardOutcomeWaits;
-use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\SentenceAnswers;
@@ -61,12 +53,6 @@ use Tests\Support\Rooms;
  * |---|---|
  * | Bára v rozhovoru nabídne kalendář | stav „nabídnuto“, karta Povolit / Teď ne v rozhovoru řemeslníka s větou Báry a tím, co uvidí |
  * | „Teď ne“ na kartě i větou | stav „odmítnuto“ s klidem 14 dní; další nabídka téhož přístupu se odmítne, karta nevznikne |
- * | „Povolit“ ťuknutím (kalendář, kontakty) | stav „uděleno“, karta vyřízená (#1635); telefon ho pošle až po oprávnění systému |
- * | „Povolit“ větou | neplatná odpověď, karta čeká, stav se nezmění: Bára bez oprávnění telefonu přístup nedostane |
- * | `allow` odpovězený jádrem jako věta Báry (mimo filtr odpovědí větou) | příkaz karty ho odmítne, stav zůstane „nabídnuto“ |
- * | udělený kalendář a kontakty | Bára v tahu dostane pravdivý fakt, že přístup je povolený, ale zatím z něj nic nechodí (#498, #238) |
- * | oznámení a přesměrování hovorů | karta „Povolit“ nenabízí: ťuknutí je neplatná odpověď, Bára dostane, že povolit nejde |
- * | přístup už udělen | věta pro Báru, karta nevznikne |
  * | táž nabídka podruhé, dokud čeká (i porada po rozhovoru) | věta pro Báru, druhá karta nevznikne; jiný přístup dá vlastní kartu |
  * | „kalendář ti už nedám“ (s povolenou oblastí i bez) | vypnuto hned, „odebráno“, bez karty, krok `access_revoked` v deníku, Bára dostane, co je vypnuto (zakladatel 20. 12. 2026) |
  * | totéž z téže zprávy znovu | nic dalšího, jeden krok |
@@ -90,34 +76,7 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
-beforeEach(function () {
-    CardOutcomeWaits::install();
-    TradesmanTurns::install();
-    test()->travelTo(Appointments::at('2026-11-09 10:00'));
-    $this->scene = Appointments::scene();
-    Turns::drainEvents();
-    $this->company = $this->scene->company;
-    $this->worker = $this->scene->workerId;
-    // Řemeslník napíše větu a Bára zavolá `$tool`; vrátí výsledek nástroje [text, chyba].
-    $this->say = function (string $tool, array $input, string $said = 'Domluv mu to.'): array {
-        $model = TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall($tool, $input, id: 'call_access'), Reply::withText('Dobře.')]);
-        Turns::drainEvents();
-
-        return ReplyTurns::results($model)[0];
-    };
-    $this->revoke = fn (string $access): array => ($this->say)(RevokeAccessTool::NAME, ['said' => 'Kalendář ti už nedám', 'access' => $access], 'Kalendář ti už nedám.');
-    $this->offer = fn (string $access = 'calendar'): array => ($this->say)(OfferAccessTool::NAME, ['access' => $access, 'text' => 'Termíny pak domluvím jen do volna.', 'user_id' => null]);
-    $this->cards = fn (string $type = 'question'): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', $type)->orderBy('created_at')->get()
-        ->map(fn (object $card) => ['id' => $card->id, 'subject' => [$card->subject_type, $card->subject_id], 'outcome' => $card->outcome, 'signed' => $card->requires_signature, 'payload' => json_decode($card->payload, true)])
-        ->filter(fn (array $card) => $type !== 'question' || $card['payload']['kind'] === AccessOfferContent::NAME)->values()->all());
-    $this->state = fn (string $access = 'calendar'): ?string => CompanyContext::run($this->company->id, fn () => DB::table('access_grants')->where('kind', $access)->value('state'));
-    $this->answer = function (string $cardId, array $answer): void {
-        Proposals::answer($this->company, $this->worker, $cardId, $answer);
-        Turns::drainEvents();
-    };
-    $this->grant = fn (string $access) => expect(CompanyActions::run($this->company, new GrantAccess($access), actor: Actor::tradesman($this->company->id, $this->worker))->ok())->toBeTrue();
-    $this->missing = fn (): array => Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id)['open_items']['missing_access'] ?? [];
-});
+beforeEach(fn () => AccessScene::install($this));
 
 afterEach(fn () => Turns::repairInserts());
 
@@ -147,25 +106,6 @@ it('„Teď ne“ zapíše odmítnutí na 14 dní a další nabídka téhož př
         ->and(($this->cards)())->toHaveCount(1);
 });
 
-it('„Povolit“ ťuknutím u kalendáře i kontaktů udělí přístup a kartu vyřídí', function (string $access) {
-    ($this->offer)($access);
-    ($this->answer)(($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
-
-    expect(($this->state)($access))->toBe('granted')
-        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Answered->value);
-})->with(['calendar', 'contacts']);
-
-it('„Povolit“ u oznámení a přesměrování karta nenabízí: odpověď je neplatná a Bára dostane, že povolit nejde', function (string $access) {
-    [$said] = ($this->offer)($access);
-    $answered = Proposals::answer($this->company, $this->worker, ($this->cards)()[0]['id'], ['option' => AccessOfferContent::ALLOW]);
-    Turns::drainEvents();
-
-    expect($said)->toContain(OfferAccessTool::OFFERED_NOT_ALLOWABLE)
-        ->and($answered->rejectionCode(''))->toBe('invalid_answer')
-        ->and(($this->state)($access))->toBe('offered')
-        ->and(($this->cards)()[0]['outcome'])->toBeNull();
-})->with(['notifications', 'call_forwarding']);
-
 it('„teď ne“ větou zapíše totéž odmítnutí jako ťuknutí a kartu vyřídí', function () {
     ($this->offer)();
     // Fronta jako v `AnswerQuestionContentsTest`: výsledek karty (#1821) nespustí navazující tah uvnitř čekání nástroje.
@@ -178,73 +118,6 @@ it('„teď ne“ větou zapíše totéž odmítnutí jako ťuknutí a kartu vy�
         ->and(SentenceAnswers::command($this->company, $card))->toEqual([DeclineAccessCommand::NAME, ['access' => 'calendar']])
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Answered->value)
         ->and(($this->state)())->toBe('declined');
-});
-
-it('„povol“ větou nic neudělí: smí jen ťuknutí v telefonu, karta čeká a přístup zůstane nabídnutý', function () {
-    ($this->offer)();
-    $card = ($this->cards)()[0]['id'];
-
-    [[$said, $error]] = SentenceAnswers::turn($this, $this->scene, 'Jo, povol si ho.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'povol si ho', 'answer' => ['option' => 'allow']], id: 'call_answer'));
-
-    expect($error)->toBeTrue()
-        ->and($said)->toBe(AnswerCardTool::INVALID_ANSWER)
-        ->and(($this->cards)()[0]['outcome'])->toBeNull()
-        ->and(($this->state)())->toBe('offered');
-});
-
-it('udělený přístup Bára nenabídne', function () {
-    ($this->grant)('calendar');
-
-    [$said] = ($this->offer)();
-
-    // Povolený kalendář: fakt, že z něj Bára zatím nic nečte, je samostatná pravdivá věta (#1635).
-    expect($said)->toContain(OfferAccessTool::GRANTED)->toContain('Kalendář zatím nečteš.')
-        ->and(($this->cards)())->toBe([])
-        ->and(($this->state)())->toBe('granted');
-});
-
-it('`allow` odpovězený jádrem jako věta Báry přístup neudělí: příkaz karty odmítne odpověď se značkou systému', function () {
-    ($this->offer)();
-    $card = ($this->cards)()[0]['id'];
-    $answerAsSentence = new class($card) implements Action, ConcernsNoCustomer, FreeForUser
-    {
-        public function __construct(public string $proposalId) {}
-
-        public function handle(ActionContext $context): array
-        {
-            return Decisions::answerForUser($context, $this->proposalId, ['option' => AccessOfferContent::ALLOW], 'Jo, povol si ho.', 'povol si ho');
-        }
-    };
-
-    $answered = CompanyActions::run($this->company, $answerAsSentence, actor: Actor::assistantFor($this->company->id, $this->worker));
-    Turns::drainEvents();
-
-    // Jádro odpověď přijalo, ale příkaz karty ji odmítl: karta nevyšla a přístup se neudělil.
-    expect($answered->reason ?? $answered->rejectionCode(''))->toBe('')
-        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(($this->state)())->toBe('offered');
-});
-
-it('udělený kalendář a kontakty nesou fakt, že z nich zatím nic nechodí; ostatní druhy ne', function (string $access, bool $notUsedYet) {
-    ($this->grant)($access);
-    $overview = CompanyContext::run($this->company->id, fn () => app(AccessGrants::class)->overview($this->worker, CarbonImmutable::now()))[$access];
-
-    expect($overview['state'])->toBe('granted')
-        ->and(isset($overview['note']))->toBe($notUsedYet);
-})->with([['calendar', true], ['contacts', true], ['call_forwarding', false], ['notifications', false]]);
-
-it('blok přístupů v nejhorším stavu (dva udělené s fakty, dva odmítnuté) se vejde do 300 znaků', function () {
-    foreach (['calendar', 'contacts'] as $access) {
-        ($this->grant)($access);
-    }
-    foreach (['notifications', 'call_forwarding'] as $access) {
-        CompanyActions::run($this->company, new OfferAccess($access, $this->worker), actor: Actor::assistantFor($this->company->id, $this->worker));
-        CompanyActions::run($this->company, new DeclineAccess($access), actor: Actor::tradesman($this->company->id, $this->worker));
-    }
-    $access = CompanyContext::run($this->company->id, fn () => app(AccessGrants::class)->overview($this->worker, CarbonImmutable::now()));
-
-    expect(array_map(fn (array $grant): string => $grant['state'], $access))->toBe(['notifications' => 'declined', 'calendar' => 'granted', 'contacts' => 'granted', 'call_forwarding' => 'declined'])
-        ->and(mb_strlen((string) json_encode($access, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(300);
 });
 
 it('táž nabídka podruhé kartu nezdvojí, jiný přístup dá vlastní kartu', function () {

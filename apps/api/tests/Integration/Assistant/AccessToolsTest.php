@@ -212,10 +212,13 @@ it('`allow` odpovězený jádrem jako věta Báry přístup neudělí: příkaz 
         }
     };
 
-    CompanyActions::run($this->company, $answerAsSentence, actor: Actor::tradesman($this->company->id, $this->worker));
+    $answered = CompanyActions::run($this->company, $answerAsSentence, actor: Actor::assistantFor($this->company->id, $this->worker));
     Turns::drainEvents();
 
-    expect(($this->state)())->toBe('offered');
+    // Jádro odpověď přijalo, ale příkaz karty ji odmítl: karta nevyšla a přístup se neudělil.
+    expect($answered->reason ?? $answered->rejectionCode(''))->toBe('')
+        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
+        ->and(($this->state)())->toBe('offered');
 });
 
 it('udělený kalendář a kontakty nesou fakt, že z nich zatím nic nechodí; ostatní druhy ne', function (string $access, bool $notUsedYet) {

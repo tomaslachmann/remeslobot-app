@@ -42,8 +42,8 @@ final readonly class ReceiptLinesReading
                 'quantity' => $nullable('number', 'Množství, jak je na dokladu; null, když ho nepřečteš jistě.'),
                 // Volitelný výčet jako u Routeru krystalizace: strukturovaný výstup nebere `enum` u `type` s víc typy.
                 'unit' => ['anyOf' => [['type' => 'string', 'enum' => Unit::values(), 'description' => 'Jednotka množství; null, když na dokladu není nebo žádná nesedí.'], ['type' => 'null']]],
-                'unit_price' => MoneyInput::schema('Cena za jednotku, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
-                'total' => MoneyInput::schema('Cena položky celkem, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
+                'unit_price' => MoneyInput::schema('Cena za jednotku, jak je na dokladu, u slevy záporná; null, když ji nepřečteš jistě.', nullable: true),
+                'total' => MoneyInput::schema('Cena položky celkem, jak je na dokladu, u slevy záporná; null, když ji nepřečteš jistě.', nullable: true),
             ])],
         ]), StrictSchema::JSON_FLAGS);
     }
@@ -108,11 +108,17 @@ final readonly class ReceiptLinesReading
         return (new Quantity($value))->decimal();
     }
 
-    /** Částka v nejmenší jednotce měny v mezích nákladu; jinak `null`. */
+    /**
+     * Nenulová částka v nejmenší jednotce měny, v absolutní hodnotě v mezích nákladu; jinak `null`. Záporná je sleva
+     * (rozhodnutí zakladatele 20. 12. 2026: sleva je položka se zápornou částkou); že řádek je sleva, pozná model.
+     */
     private static function amount(mixed $value): ?int
     {
-        $amount = MoneyInput::minorUnits($value);
+        if (! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+        $amount = MoneyInput::minorUnits(abs($value));
 
-        return $amount !== null && RecordCost::acceptsAmounts($amount, null) ? $amount : null;
+        return $amount !== null && RecordCost::acceptsAmounts($amount, null) ? ($value < 0 ? -$amount : $amount) : null;
     }
 }

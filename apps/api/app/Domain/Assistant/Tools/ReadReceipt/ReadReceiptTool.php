@@ -49,6 +49,7 @@ final readonly class ReadReceiptTool implements TurnTool
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
         .'mode detach: řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. '
         .'mode lines: řemeslník chce jednotlivé položky z účtenky, která už je u nákladu (třeba aby je přeúčtoval zákazníkovi); nástroj je přečte jen poprvé a vrátí je s line_id, náklad se nemění. '
+        .'Zápis účtenky položky nevrací, ale jdou přečíst hned po něm: chce-li řemeslník účtenku zapsat a zároveň slyšet položky, zavolej v tomtéž tahu nejdřív read_receipt jen s file_id a po zápisu znovu s mode lines. '
         .'Zakázku v otevřených zakázkách z výsledku poznáš podle názvu i podle zákazníka (customer_name). '
         .'Údaje ber z výsledku a nic nedopočítávej.';
 

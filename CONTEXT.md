@@ -513,7 +513,7 @@ _Kód_: Receipt
 _Avoid_: doklad, výdajový doklad, paragon
 
 **Položka účtenky**:
-Jedna nakoupená věc z účtenky u nákladu (název, množství, jednotka, cena), jak ji Bára přečetla, když řemeslník chce účtenku přeúčtovat. Je podklad, ne položka dokladu: náklad ani jeho součet nemění a co Bára nepřečetla jistě, je k upřesnění.
+Jedna nakoupená věc z účtenky u nákladu (název, množství, jednotka, cena), jak ji Bára přečetla, když řemeslník chce účtenku přeúčtovat. Je podklad, ne položka dokladu: náklad ani jeho součet nemění a co Bára nepřečetla jistě, je k upřesnění. Sleva z účtenky je položka se zápornou částkou, takže součet položek sedí se zaplacenou částkou.
 _Kód_: ReceiptLine (`cost_receipt_lines`), ReceiptLines, RecordReceiptLines
 _Avoid_: řádek faktury, položka nákladu
 

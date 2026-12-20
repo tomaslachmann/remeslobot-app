@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Schema;
  * Položky účtenky pod nákladem (#1463, CONTEXT: Účtenka, Náklad): kandidátní řádky pro přeúčtování, jak je přečetl
  * model. Jsou podklad, ne řádky dokladu: nemění náklad ani jeho součet. Patří k nákladu a k fotce, ze které jsou
  * přečtené; když se fotka od nákladu odpojí, položky jiné fotky k nákladu už nepatří. `id` je stabilní identifikátor
- * položky, na který se odkáže řádek konceptu (#1464). Co model nepřečetl, je prázdné a v `unclear_fields`.
+ * položky, na který se odkáže řádek konceptu (#1464). Co model nepřečetl, je prázdné a v `unclear_fields`. Sleva z účtenky
+ * je položka se zápornou částkou (rozhodnutí zakladatele 20. 12. 2026), takže součet položek sedí se zaplacenou částkou.
  *
  * Zapisuje se jen akcí {@see RecordReceiptLines} v `Actions::run` (RLS); náklad i fotka jsou složené cizí klíče na tutéž firmu.
  *
@@ -43,7 +44,7 @@ return new class extends Migration
                 add constraint cost_receipt_lines_position_check check (position >= 1),
                 add constraint cost_receipt_lines_quantity_check check (quantity > 0),
                 add constraint cost_receipt_lines_unit_check check (unit in ('metre', 'square_metre', 'cubic_metre', 'piece', 'package', 'hour', 'day', 'kilogram', 'tonne', 'litre', 'lump_sum', 'kilometre', 'set', 'roll')),
-                add constraint cost_receipt_lines_amounts_check check (unit_price between 1 and 9007199254740991 and total between 1 and 9007199254740991),
+                add constraint cost_receipt_lines_amounts_check check (unit_price <> 0 and abs(unit_price) <= 9007199254740991 and total <> 0 and abs(total) <= 9007199254740991),
                 add constraint cost_receipt_lines_unclear_fields_check check (jsonb_typeof(unclear_fields) = 'array')
             SQL);
         CompanyTable::enableRls('cost_receipt_lines');

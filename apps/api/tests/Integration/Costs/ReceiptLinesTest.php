@@ -160,11 +160,31 @@ it('co model nepřečte nebo čemu kód nevěří, zůstane u položky prázdné
     'množství se čtyřmi desetinnými místy' => [['quantity' => 1.2345], ['quantity' => null]],
     'množství nad sloupec' => [['quantity' => 1.0e10], ['quantity' => null]],
     'jednotka nečitelná' => [['unit' => null], ['unit' => null]],
-    'záporná cena za jednotku' => [['unit_price' => -389.9], ['unit_price' => null]],
+    'záporná cena za jednotku mimo meze nákladu' => [['unit_price' => -1.0e15], ['unit_price' => null]],
     'nulová cena celkem' => [['total' => 0], ['total' => null]],
     'cena se třemi desetinnými místy' => [['total' => 779.805], ['total' => null]],
     'vše nečitelné' => [['name' => null, 'quantity' => null, 'unit' => null, 'unit_price' => null, 'total' => null], ['name' => null, 'quantity' => null, 'unit' => null, 'unit_price' => null, 'total' => null]],
 ]);
+
+it('sleva z účtenky je položka se zápornou částkou a součet položek sedí se zaplacenou částkou nákladu', function () {
+    [$company, $owner] = linesOwner();
+    [$cost, $photo] = linesReceipt($company, $owner);
+    FakeModel::swap([linesReply([
+        ['name' => 'Lepidlo Ceresit CM 11, 25 kg', 'quantity' => 2, 'unit' => 'package', 'unit_price' => 389.9, 'total' => 779.8],
+        ['name' => 'Spárovačka', 'quantity' => 1, 'unit' => 'piece', 'unit_price' => 554.7, 'total' => 554.7],
+        ['name' => 'Sleva věrnostní', 'quantity' => null, 'unit' => null, 'unit_price' => null, 'total' => -100],
+    ])]);
+
+    $lines = app(ReceiptLines::class)->read($owner, $photo)['lines'] ?? [];
+
+    expect(array_map(fn (array $line): array => array_intersect_key($line, ['name' => true, 'unit_price' => true, 'total' => true]), $lines))->toBe([
+        ['name' => 'Lepidlo Ceresit CM 11, 25 kg', 'unit_price' => 38990, 'total' => 77980],
+        ['name' => 'Spárovačka', 'unit_price' => 55470, 'total' => 55470],
+        ['name' => 'Sleva věrnostní', 'unit_price' => null, 'total' => -10000],
+    ])
+        ->and(array_sum(array_column($lines, 'total')))->toBe(linesCost($company, $cost)['total'])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('cost_receipt_lines')->where('position', 3)->value('total')))->toBe(-10000);
+});
 
 it('množství s desetinnou částí se uloží ve tvaru sloupce bez nul na konci', function () {
     [$company, $owner] = linesOwner();

@@ -66,13 +66,28 @@ it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, 
     $expected = sprintf(ReceiptLinesText::LINES, $cost, json_encode([
         ['line_id' => $first, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'unit_price' => '389,90 Kč', 'total' => '779,80 Kč'],
         ['line_id' => $second, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'unit_price' => null, 'total' => '250 Kč', 'unclear' => ['unit_price']],
-    ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR.linesToolCost($this->turns, $cost);
+    ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR
+        .sprintf(ReceiptLinesText::SUMMARY, '{"line_count":2,"lines_total":"1 029,80 Kč","matches_cost_total":false,"lines_total_under_cost":"204,70 Kč"}')
+        .linesToolCost($this->turns, $cost);
     expect(ReplyTurns::results($model))->toBe([[$expected, false]])
         ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::LINES_PURPOSE)
         ->and(ReplyTurns::results($again))->toBe([[$expected, false]])
         ->and(array_column($again->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE)
         ->and($this->turns->costs())->toBe($before);
 });
+
+it('počet a součet položek spočítá kód: se slevou sedí s částkou nákladu, jinak rozdíl, bez ceny u položky jen kolik jich chybí', function (array $totals, string $summary) {
+    $file = $this->turns->png('souhrn');
+    $this->turns->read($file, $this->turns->receipt());
+
+    $model = ($this->lines)($file, linesToolReply(array_map(fn (?float $total): array => ['name' => 'Položka', 'quantity' => null, 'unit' => null, 'unit_price' => null, 'total' => $total], $totals)));
+
+    expect(ReplyTurns::results($model)[0][0] ?? '')->toContain(sprintf(ReceiptLinesText::SUMMARY, $summary));
+})->with([
+    'sleva jako záporná položka, součet sedí' => [[779.8, 554.7, -100.0], '{"line_count":3,"lines_total":"1 234,50 Kč","matches_cost_total":true}'],
+    'součet vyšší než náklad' => [[1000.0, 334.5], '{"line_count":2,"lines_total":"1 334,50 Kč","matches_cost_total":false,"lines_total_over_cost":"100 Kč"}'],
+    'u položky chybí cena celkem' => [[1000.0, null], '{"line_count":2,"lines_total":null,"lines_without_total":1}'],
+]);
 
 it('položky nepotřebují zakázku: s neznámým job_id je Bára stejně dostane', function () {
     $file = $this->turns->png('bez-zakazky');

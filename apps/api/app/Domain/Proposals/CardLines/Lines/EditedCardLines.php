@@ -10,8 +10,9 @@ use App\Domain\Units\Unit;
 
 /**
  * Položky konceptu dokladu z úpravy na kartě (faktura #1490, nabídka #1536): karta ukazuje u položky název, množství, jednotku, cenu za
- * jednotku a sazbu, řemeslník je přepíše a aplikace pošle všechny položky karty v jejich pořadí. Původ a odkaz do
- * ceníku karta nenese, ty zůstanou z položky konceptu na stejném místě. Tvar a meze hodnot (název, kladné množství,
+ * jednotku a sazbu, řemeslník je přepíše a aplikace pošle všechny položky karty v jejich pořadí. Původ, odkaz do
+ * ceníku ani zdroj přeúčtování (náklad a položka účtenky, #1464) karta nenese, ty zůstanou z položky konceptu na stejném
+ * místě. Tvar a meze hodnot (název, kladné množství,
  * cena v mezích, sazba, kterou firma smí použít) tady nikdo neověřuje: ověří je úprava konceptu
  * ({@see DraftLines::priced()}) stejně jako u úpravy větou.
  *
@@ -70,6 +71,8 @@ final class EditedCardLines
             $origin,
             $sameUnit ? $stored->priceListItemId : null,
             $stored->vatEstimated && $edit['vat_code'] === $stored->vatCode,
+            $stored->sourceCostId,
+            $stored->sourceReceiptLineId,
         );
     }
 }

@@ -11,7 +11,8 @@ use App\Domain\Events\Schema\Field;
 /**
  * Položky konceptu dokladu se přepsaly novou verzí (#1487). Log nese vazby, typ ({@see BelongsToDocument}), novou verzi
  * konceptu, počet položek po úpravě a kódy změn ({@see DraftLines::changes()}: která položka podle pořadí přibyla,
- * zmizela, nebo které její pole se změnilo); názvy, ceny ani částky v něm nejsou (obsah dokladu je osobní údaj).
+ * zmizela, nebo které její pole se změnilo, i zdroj přeúčtování `source`, #1464); názvy, ceny ani částky v něm nejsou
+ * (obsah dokladu je osobní údaj).
  */
 final class DocumentDraftRevised implements EventType, LinksAggregates
 {
@@ -25,6 +26,6 @@ final class DocumentDraftRevised implements EventType, LinksAggregates
     public function payload(): array
     {
         return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'version' => Field::integer(), 'line_count' => Field::integer(),
-            'changes' => Field::lineChanges(...DraftLine::FIELDS)];
+            'changes' => Field::lineChanges(...DraftLine::FIELDS, ...[DraftLine::SOURCE])];
     }
 }

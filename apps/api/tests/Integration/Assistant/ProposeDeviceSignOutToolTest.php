@@ -47,6 +47,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | souhlas podepsaný právě odhlašovaným zařízením | nic se nezmění, karta neprojde (`current_device`) |
  * | už odhlášené (nebo cizí) zařízení | věta pro Báru, že mezi jeho zařízeními není, žádná karta |
  * | jediné zařízení řemeslníka | věta pro Báru, žádná karta |
+ * | zařízení mezi kartou a souhlasem odhlášené z Účtu | po souhlasu karta schválená, bez důvodu neprovedení |
  * | na zařízení se mezi kartou a souhlasem přihlásí znovu | zůstane přihlášené, karta neprojde s důvodem pro Báru (`signed_in_again`), nová karta nese nové přihlášení |
  * | totéž zařízení podruhé | druhá karta nevznikne, čeká první; jiné zařízení dá vlastní kartu |
  * | vstup karty s jiným přihlášením nebo platformou, než zařízení má | příkaz ho nepřijme |
@@ -173,6 +174,19 @@ it('nové přihlášení na zařízení mezi kartou a souhlasem: zůstane přihl
         ->and($reason)->toBe([$failed['id'] => ['failure_reason' => 'Na zařízení se mezitím někdo znovu přihlásil, takže zůstalo přihlášené.']])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['signed_in_at'], $card['outcome']], ($this->cards)()))
         ->toBe([['2026-11-02T08:30:05Z', SettlementOutcome::Failed->value], ['2026-12-19T10:00:00Z', null]]);
+});
+
+it('zařízení odhlášené mezi kartou a souhlasem (z Účtu): karta schválená, bez důvodu neprovedení', function () {
+    ($this->signOut)($this->lost->deviceId);
+    // Odhlášení z Účtu i vypršení tokenu mažou zařízení stejnou akcí (SignOutDevice).
+    $this->lost->revoke($this->scene->workerId);
+
+    ($this->approve)($this->phone);
+    [$card] = ($this->cards)();
+
+    expect($card['outcome'])->toBe(SettlementOutcome::Approved->value)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(FailedSteps::class)->reasons([$card['id']])))->toBe([])
+        ->and(($this->devices)())->toBe([$this->phone->deviceId]);
 });
 
 it('kartu odhlášení zařízení jiný člen firmy neschválí ani s podpisem svého zařízení', function () {

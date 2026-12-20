@@ -61,6 +61,25 @@ final class JsonSchema
     }
 
     /**
+     * Jako {@see self::compile()} a navíc pravidla strukturovaného výstupu poskytovatele: `enum` u `type` s víc typy
+     * Anthropic odmítne s HTTP 400 („Enum value … does not match declared type“, živá zkouška #1463), proto volitelný
+     * výčet patří do `anyOf` s větví `{"type": "null"}`.
+     *
+     * @throws InvalidArgumentException když schéma není platné nebo pravidla nesplní
+     */
+    public static function compileStrict(string $schema, string $what): stdClass
+    {
+        $decoded = self::compile($schema, $what);
+        foreach (SchemaTree::nodes($decoded) as $pointer => $node) {
+            if (isset($node->enum) && is_array($node->type ?? null) && count($node->type) > 1) {
+                throw new InvalidArgumentException("{$what} má v `{$pointer}` výčet u více typů; volitelný výčet patří do `anyOf` s větví `{\"type\": \"null\"}`.");
+            }
+        }
+
+        return $decoded;
+    }
+
+    /**
      * Porušení schématu jako čitelné zprávy `cesta: důvod`; prázdný seznam = JSON schématu odpovídá.
      *
      * @param  string  $schema  JSON Schema (JSON objekt)

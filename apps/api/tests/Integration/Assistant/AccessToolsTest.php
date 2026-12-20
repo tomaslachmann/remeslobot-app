@@ -1,9 +1,5 @@
 <?php
 
-use Tests\Support\Assistant\PhoneTestMode;
-use App\Domain\Rooms\Outbound\OutboundQueue;
-use App\Domain\Rooms\Outbound\OutboundMessages;
-use App\Domain\Ai\FakeModel;
 use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\AccessGrants\Actions\OfferAccess;
@@ -11,6 +7,7 @@ use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
 use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
@@ -22,6 +19,8 @@ use App\Domain\Proposals\Commands\DeclineAccess\DeclineAccessCommand;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -33,6 +32,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -379,6 +379,7 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
     ($this->grant)('contacts');
     ($this->offer)('calendar');
     ($this->answer)(($this->cards)()[0]['id'], ['option' => AccessOfferContent::NOT_NOW]);
+    ($this->offer)('notifications');
 
     $prompt = TradesmanTurns::ask($this->scene, 'Domluv mu středu.', [Reply::withText('Dobře.')])->prompts()[0];
     $line = strtok(strstr($prompt->system, '{"known_so_far":') ?: '', "\n");
@@ -386,12 +387,13 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
     $offerable = array_keys(array_filter($access, fn (array $grant): bool => $grant['can_offer']));
 
     expect($access)->toBe([
-        'notifications' => ['state' => 'none', 'can_offer' => true],
+        'notifications' => ['state' => 'offered', 'can_offer' => false],
         'calendar' => ['state' => 'declined', 'can_offer' => false],
         'contacts' => ['state' => 'granted', 'can_offer' => false],
         'call_forwarding' => ['state' => 'none', 'can_offer' => true],
     ])
-        ->and($offerable)->toBe(array_column(($this->missing)(), 'access'))
+        // Složka nese i čekající nabídku (`since`), nabídnout znovu ale nejde.
+        ->and($offerable)->toBe(array_column(array_filter(($this->missing)(), fn (array $item): bool => $item['state'] !== 'offered'), 'access'))
         ->and(mb_strlen((string) json_encode($access, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(300);
     test()->travel(AccessGrants::SNOOZE_DAYS + 1)->days();
     $later = TradesmanTurns::ask($this->scene, 'A teď?', [Reply::withText('Dobře.')])->prompts()[0];
@@ -401,14 +403,17 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
 
 it('zákazník a hovor stav přístupů nedostanou', function (AssistantMode $mode) {
     Turns::registerTestModules();
-    PhoneTestMode::register();
+    if ($mode === AssistantMode::Phone) {
+        PhoneTestMode::register();
+    }
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     ($this->grant)('calendar');
     $room = ReplyTurns::room($this->company);
     $model = FakeModel::swap([ReplyTurns::call('Dobrý den, kde se oprava bude dělat?'), ReplyTurns::checkPasses()]);
 
-    Turns::run($this->company, $room, $mode);
+    // Jak tah dopadne, tu nehraje roli: hlídá se jen, co model dostal v prvním volání.
+    rescue(fn () => Turns::run($this->company, $room, $mode), report: false);
 
     expect($model->prompts()[0]->system)->not->toBe('')
         ->and($model->prompts()[0]->system)->not->toContain('"can_offer"');

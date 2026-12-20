@@ -100,7 +100,7 @@ it('neplatný zdroj úpravu odmítne s pořadím položky a nic nezapíše', fun
     DraftRevisions::revise($this->company, $this->draft, 1, [DraftRevisions::line()]);
     [$cost, $receiptLine] = $source($this);
 
-    $result = DraftRevisions::revise($this->company, $this->draft, 2, [DraftRevisions::line(), ...array_map(fn (?string $line) => sourcedLine($cost, $line), (array) $receiptLine)]);
+    $result = DraftRevisions::revise($this->company, $this->draft, 2, [DraftRevisions::line(), ...array_map(fn (?string $line) => sourcedLine($cost, $line), is_array($receiptLine) ? $receiptLine : [$receiptLine])]);
 
     expect($result->rejectionCode(''))->toBe($code)
         ->and($result->data['line'] ?? null)->toBe(is_array($receiptLine) ? 3 : 2)

@@ -40,10 +40,10 @@ final class SaidInvoiceLines
     public const string ASK_RATE = 'Řekni to řemeslníkovi a zeptej se ho, jestli je u těch položek základní, nebo snížená sazba (snížená bývá u práce na bydlení). Sazbu sama nevybírej.';
 
     /** Popis zdroje položky ve schématu faktury (#1464). TODO(#746): změna textu pro model bez evalu. */
-    private const string SOURCE_COST = 'ID nákladu, ze kterého je přeúčtovaná položka; u položky z konceptu ho pošli z výsledku beze změny, jinak null.';
+    private const string SOURCE_COST = 'ID nákladu, ze kterého je přeúčtovaná položka; u položky z konceptu, která ho má, ho pošli z výsledku beze změny.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string SOURCE_RECEIPT_LINE = 'ID položky účtenky téhož nákladu; u položky z konceptu ho pošli z výsledku beze změny, jinak null.';
+    private const string SOURCE_RECEIPT_LINE = 'ID položky účtenky téhož nákladu; u položky z konceptu, která ho má, ho pošli z výsledku beze změny.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
@@ -78,12 +78,14 @@ final class SaidInvoiceLines
             'vat_code' => ['type' => ['string', 'null'], 'enum' => ['standard', 'reduced', null], 'description' => 'Sazba DPH, jen když ji řemeslník řekl (standard = základní, reduced = snížená); jinak null.'],
         ];
 
+        $required = array_keys($line);
         if ($sourced) {
+            // Volitelné (nástroj faktury není strict): běžná položka zdroj nemá a model ho posílá, jen když ho koncept ukázal.
             $line['cost_id'] = $nullable('string', self::SOURCE_COST);
             $line['receipt_line_id'] = $nullable('string', self::SOURCE_RECEIPT_LINE);
         }
 
-        return ['type' => 'object', 'properties' => $line, 'required' => array_keys($line), 'additionalProperties' => false];
+        return ['type' => 'object', 'properties' => $line, 'required' => $required, 'additionalProperties' => false];
     }
 
     /**

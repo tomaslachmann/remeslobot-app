@@ -75,7 +75,7 @@ final class DraftLineSources
         $ids = array_values(array_unique(array_map(fn (DraftLine $line) => strtolower((string) $line->sourceCostId), $sourced)));
         /** @var array<string, object{id: string, job_id: ?string, cancelled_at: ?string}> $costs */
         $costs = DB::table('costs')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id', 'job_id', 'cancelled_at'])
-            ->keyBy(fn (object $cost) => strtolower((string) $cost->id))->all();
+            ->keyBy(fn (object $cost) => is_string($cost->id) ? strtolower($cost->id) : '')->all();
 
         return $costs;
     }
@@ -102,7 +102,8 @@ final class DraftLineSources
             return;
         }
         $issued = $billed->state !== Document::DRAFT;
-        $index = array_key_first(array_filter($lines, fn (DraftLine $line) => strtolower((string) $line->sourceCostId) === strtolower((string) $billed->source_cost_id)));
+        $costId = is_string($billed->source_cost_id) ? strtolower($billed->source_cost_id) : '';
+        $index = array_key_first(array_filter($lines, fn (DraftLine $line) => strtolower((string) $line->sourceCostId) === $costId));
         throw new Rejection('cost_already_billed', $issued ? 'Náklad, ze kterého položka je, už je na vystaveném dokladu.' : 'Náklad, ze kterého položka je, už je v jiném konceptu.', [
             'document_id' => $billed->id, 'issued' => $issued, 'line' => ((int) $index) + 1,
         ]);

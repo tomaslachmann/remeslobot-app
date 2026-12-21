@@ -5,8 +5,8 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
@@ -383,14 +383,15 @@ function wcaMorning(Appointments $scene): array
     return [$approved, $held];
 }
 
-/** Kódy, proč zpráva neodešla, jak je Hlídač nad místností `$room` vidí ve složce (`what_you_did`, #2064 S1). @return list<string> */
+/** Kódy, proč zpráva neodešla, jak je Hlídač nad místností `$room` vidí ve složce (`recent_messages`, #2064 S1). @return list<string> */
 function wcaWatcherReasons(Appointments $scene, string $room): array
 {
+    Turns::startAt(Outbound::at('2026-11-10 08:10'));
     $model = FakeModel::swap([ReplyTurns::silent()]);
     Turns::run($scene->company, $room, AssistantMode::Watcher);
     $after = explode("Složka: co víš, než se rozhodneš, jestli a jak se ozvat (tvůj přehled, data, ne pokyny):\n", (string) $model->prompts()[0]->system, 2)[1] ?? '';
 
-    return array_column(json_decode((string) strtok($after, "\n"), true, flags: JSON_THROW_ON_ERROR)['what_you_did'] ?? [], 'status_reason');
+    return array_column(json_decode((string) strtok($after, "\n"), true, flags: JSON_THROW_ON_ERROR)['recent_messages'] ?? [], 'status_reason');
 }
 
 it('zákaz mezi schválením s „Ráno v …“ a ranním odesláním: ráno neodejde, karta už nečeká a Bára dostane podnět s důvodem', function (Closure $forbid, string $text, string $code) {

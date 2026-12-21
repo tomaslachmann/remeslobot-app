@@ -142,8 +142,10 @@ final readonly class Dossier
             return [
                 ...HistoryEnvelope::of($message, $timezone),
                 ...self::shortened('body', $message->body),
-                // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`).
+                // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, která neodešla, i kód proč
+                // (zákaz ve frontě, #2064), ať ho Bára ví, i když se pravidlo mezitím zrušilo.
                 'status' => $message->status?->value,
+                ...($message->status_reason === null ? [] : ['status_reason' => $message->status_reason]),
                 'initiated_by' => $message->initiated_by?->value,
             ];
         }, $this->timeline->since($focus['room_id'], $focus['job_id'], $since, self::PER_PART));
@@ -174,9 +176,8 @@ final readonly class Dossier
             'kind' => $step->kind->value,
             ...($step->deferred_command === null ? [] : ['command' => $step->deferred_command]),
             // Z výsledku jen to, co řekne, jak to dopadlo; ID a vnitřek příkazu do přehledu nepatří. `withdrawn_because` je kód,
-            // proč návrh někdo stáhl (#2074); `status_reason` kód, proč zpráva neodešla (zákaz ve frontě, #2064), prázdný ne.
+            // proč návrh někdo stáhl (#2074).
             ...array_intersect_key($step->result ?? [], array_flip(['tool', 'outcome', 'reason', 'status', 'withdrawn_because'])),
-            ...(($step->result['status_reason'] ?? null) === null ? [] : ['status_reason' => $step->result['status_reason']]),
         ])->all());
     }
 

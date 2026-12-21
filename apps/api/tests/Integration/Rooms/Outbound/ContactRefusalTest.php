@@ -13,6 +13,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
@@ -33,7 +34,8 @@ use Tests\Support\Rooms;
  * Zákaz kontaktu na hranici odchozích zpráv (#1038, zakladatel 12. 11. 2026): zákazník řekl „nepište mi“ a Bára mu
  * sama nepíše žádným kanálem. Zpráva s původem, který zákaz drží (zahajovaná i z tahu Hlídače, šablona předání,
  * „ověřím a ozvu se“), se nezařadí (`contact_refused`), a zařazená před zákazem se při převzetí stáhne bez otázky
- * řemeslníkovi. Odpověď na to, co zákazník napsal sám, a zpráva řemeslníka odejdou. „Zase pište“ zákaz zruší.
+ * řemeslníkovi; stejně zpráva, kterou zahajuje Bára na pokyn řemeslníka (#2064). Odpověď na to, co zákazník napsal sám,
+ * a zpráva řemeslníka odejdou. „Zase pište“ zákaz zruší.
  * Šev 1: odchozí zprávy a dispečer. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
  */
 
@@ -118,6 +120,20 @@ it('zpráva zařazená před zákazem se při převzetí stáhne bez otázky ře
         ->and(Outbound::proposals($a))->toBe([])
         ->and(Outbound::sms())->toBe([]);
 })->with(['zahajovaná' => InitiatedBy::Assistant, 'šablona předání' => InitiatedBy::Handoff, 'ověřím a ozvu se' => InitiatedBy::ReplyPending]);
+
+it('šablonu, kterou zahajuje Bára na pokyn řemeslníka (původ `tradesman`), zákaz po zařazení stáhne; tutéž šablonu jako reakci ne (#2064)', function (bool $initiated, OutboundStatus $status) {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms');
+    $template = new MessageTemplates([new ReminderTemplate])->render(new ReminderTemplate()->name());
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], $initiated ? $template->initiated() : $template, InitiatedBy::Tradesman, $customer['input']));
+    refuseContact($a, $customer['person']);
+
+    Outbound::at('2026-11-03 10:02');
+    app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
+
+    expect($message->assistant_initiated)->toBe($initiated)
+        ->and(Outbound::message($a, $message->id))->status->toBe($status);
+})->with(['zahajuje ji Bára' => [true, OutboundStatus::Withdrawn], 'reakce na pokyn' => [false, OutboundStatus::Dispatching]]);
 
 it('zahajovaná zpráva držená tichými hodinami se ráno po zákazu stáhne', function () {
     $a = Companies::create('Hájek podlahy');

@@ -6,10 +6,11 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Scopes\NamesBriefly;
 use App\Domain\Rules\Scopes\ScopeType;
 
 /** Jeden člověk firmy. `scope_id` je ID člověka; člověk jiné firmy je 404. */
-final readonly class PersonScopeType implements ScopeType
+final readonly class PersonScopeType implements NamesBriefly, ScopeType
 {
     public const string NAME = 'person';
 
@@ -41,6 +42,14 @@ final readonly class PersonScopeType implements ScopeType
     public function label(string $scopeId): string
     {
         return Person::query()->with('identifiers')->findOrFail($scopeId)->cardLabel();
+    }
+
+    /** Jen jméno (bez jména kontakt, bez obojího popisek karty): v přehledu samostatnosti se opakuje u každé oblasti. */
+    public function briefLabel(string $scopeId): string
+    {
+        $person = Person::query()->with('identifiers')->findOrFail($scopeId);
+
+        return $person->shownName() ?? $person->cardLabel();
     }
 
     public function customerId(?string $scopeId): ?string

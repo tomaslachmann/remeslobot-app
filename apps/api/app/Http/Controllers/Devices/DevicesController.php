@@ -45,7 +45,7 @@ final class DevicesController extends Controller
      */
     public function signOut(SignOutDeviceRequest $request, Actions $actions, AccessTokens $tokens, string $device): JsonResponse
     {
-        $action = new SignOutOtherDevice(strtolower($device), $request->string('signed_in_at')->value(), $tokens->deviceId((string) $request->bearerToken()));
+        $action = SignOutOtherDevice::direct(strtolower($device), $request->string('signed_in_at')->value(), $tokens->deviceId((string) $request->bearerToken()));
         $result = $actions->run(Actor::user(UserContext::active()), $action, RequireIdempotencyKey::key($request), $request->signature());
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);

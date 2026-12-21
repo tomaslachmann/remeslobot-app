@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Modes\Tradesman\TurnInputs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -42,7 +43,7 @@ final readonly class DictationRoom
         $owner = ConversationOwner::of($run->turn);
         $rooms = CompanyContext::run($run->turn->companyId, fn (): array => UserContext::run($owner, function () use ($cited, $run, $owner): array {
             // Místnost vstupů tohoto tahu rozhoduje; až když žádný nese ji, citované záznamy.
-            $inputs = $this->roomsOf($this->turnInputs($run, $owner));
+            $inputs = $this->roomsOf(TurnInputs::entries($run->turn, $owner)->where('kind', TextUserKind::NAME));
 
             return $inputs !== [] ? $inputs : $this->roomsOf(ConversationEntry::query()->whereKey($cited)->where('user_id', $owner)->where('kind', TextUserKind::NAME));
         }));
@@ -61,23 +62,6 @@ final readonly class DictationRoom
             fn (array $claim): mixed => ($claim['kind'] ?? null) === TradesmanSaidClaim::NAME ? ($claim['conversation_entry_id'] ?? null) : null,
             ReplyClaims::claims($call),
         ), fn (mixed $id): bool => is_string($id) && Str::isUuid($id))));
-    }
-
-    /**
-     * Zprávy řemeslníka, které tah vzal: po `afterInputId` (výlučně) do `lastInputId` (včetně).
-     *
-     * @return Builder<ConversationEntry>
-     */
-    private function turnInputs(ToolRun $run, string $owner): Builder
-    {
-        $turn = $run->turn;
-        $seq = fn (string $id) => ConversationEntry::query()->whereKey(Str::isUuid($id) ? $id : null)->select('seq');
-        $query = ConversationEntry::query()->where('user_id', $owner)->where('kind', TextUserKind::NAME);
-        if ($turn->afterInputId !== null) {
-            $query->where('seq', '>', $seq($turn->afterInputId));
-        }
-
-        return $turn->lastInputId === null ? $query->whereRaw('false') : $query->where('seq', '<=', $seq($turn->lastInputId));
     }
 
     /**

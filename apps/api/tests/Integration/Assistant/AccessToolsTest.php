@@ -147,9 +147,10 @@ it('„kalendář ti už nedám“: Bára přístup vypne hned, bez karty, s kro
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->sole());
 
     expect($error)->toBeFalse()
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', ' a to, co jsi z něj měla, je smazané'))
+        ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', ' a to, co jsi z něj měla, je smazané'))
         ->and(($this->state)())->toBe('revoked')
         ->and(($this->cards)('approval'))->toBe([])
+        ->and($said)->toContain('znovu zapnout v Účtu v oddílu Přístupy')
         ->and(json_decode($step->result, true))->toEqual(['change' => 'access_revoked', 'access' => 'calendar'])
         ->and($step->action_invocation_id)->not->toBeNull();
 })->with(['bez povolení' => [false], 's povolenou oblastí' => [true]]);
@@ -199,8 +200,9 @@ it('smazání tvrdí výsledek jen u druhu, který data maže (značka ForgetsDa
     [$said, $error] = ($this->revoke)($access);
 
     expect($error)->toBeFalse()
+        ->and(str_contains($said, 'znovu zapnout v Účtu'))->toBe($access === 'contacts')
         ->and(app(AccessKinds::class)->get($access) instanceof ForgetsData)->toBe($forgets)
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? Lang::get("access_grants.kinds.{$access}.forgotten") : ''));
+        ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, Lang::get("access_grants.kinds.{$access}.to"), $forgets ? Lang::get("access_grants.kinds.{$access}.forgotten") : ''));
 })->with(['kontakty' => ['contacts', true], 'oznámení bez značky' => ['notifications', false]]);
 
 it('„kontakty ti nedám“: smažou se jen otisky z telefonu, ruční označení soukromého čísla zůstane a dál působí', function () {
@@ -211,7 +213,7 @@ it('„kontakty ti nedám“: smažou se jen otisky z telefonu, ruční označen
     [$said, $error] = ($this->revoke)('contacts');
 
     expect($error)->toBeFalse()
-        ->and($said)->toBe(sprintf(RevokeAccessTool::REVOKED, 'ke kontaktům', ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál'))
+        ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kontaktům', ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál'))
         ->and(ManualPrivateMarks::left($this->company->id, $this->worker))->toBe(['hashes' => 0, 'marks' => 1])
         ->and(ManualPrivateMarks::screenedBy($this->company->id, $this->worker, '+420602999888'))->toBe('private_contact');
 });
@@ -259,7 +261,8 @@ it('přístup firmy vypne kterýkoli člen, přístup telefonu jen jeho držitel
 
     expect($calendar)->toBe(RevokeAccessTool::NOT_GRANTED)
         ->and($error)->toBeFalse()
-        ->and($forwarding)->toBe(sprintf(RevokeAccessTool::REVOKED, 'k přesměrování hovorů', ''))
+        ->and($forwarding)->not->toContain('v Účtu')
+        ->and($forwarding)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'k přesměrování hovorů', ''))
         ->and(($this->state)('call_forwarding'))->toBe('revoked')
         ->and(($this->state)())->toBe('granted');
 });

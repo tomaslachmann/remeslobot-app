@@ -123,7 +123,9 @@ final readonly class ProposalEntries implements Consumer
         $typed = Answer::typedOnCard($proposal->answer ?? []);
 
         if ($typed !== null) {
-            $this->append($proposal, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $typed], proposalId: $proposal->id));
+            // Zařízení slov z karty zná server jen z podpisu odpovědi (#1633); nepodepsaná odpověď ho nenese.
+            $device = $proposal->answered_by_device_id === null ? [] : [TextUserKind::DEVICE => $proposal->answered_by_device_id];
+            $this->append($proposal, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $typed, ...$device], proposalId: $proposal->id));
 
             return;
         }

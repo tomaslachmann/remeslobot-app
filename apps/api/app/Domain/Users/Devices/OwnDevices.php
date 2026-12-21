@@ -6,6 +6,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Zařízení přihlášeného uživatele pro obrazovku Účet (#515); čte se v jeho `UserContext::run` pod RLS
@@ -43,6 +44,14 @@ final class OwnDevices
         $signedInAt = self::query()->where('devices.id', $deviceId)->first()?->signed_in_at;
 
         return is_string($signedInAt) ? self::stamp($signedInAt) : null;
+    }
+
+    /** Název platformy pro text člověku z `lang/cs/devices.php` („iPhone“), nebo `null`, když ho platforma nemá. */
+    public static function platformName(string $platform): ?string
+    {
+        $key = 'devices.platforms.'.$platform;
+
+        return $platform !== '' && Lang::has($key) ? (string) __($key) : null;
     }
 
     private static function query(): Builder

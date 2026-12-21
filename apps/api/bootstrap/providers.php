@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\EvidenceServiceProvider;
 use App\Domain\Assistant\Tools\TurnToolOperationsServiceProvider;
+use App\Domain\Assistant\Tools\TurnToolRegistriesServiceProvider;
 use App\Domain\Assistant\Tools\TurnToolsServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
@@ -77,6 +78,7 @@ return [
     AssistantServiceProvider::class,
     TurnToolsServiceProvider::class,
     TurnToolOperationsServiceProvider::class,
+    TurnToolRegistriesServiceProvider::class,
     TemplateOffersServiceProvider::class,
     EvidenceServiceProvider::class,
     WatcherServiceProvider::class,

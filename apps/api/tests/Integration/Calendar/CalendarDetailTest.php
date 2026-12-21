@@ -103,6 +103,7 @@ it('proběhlá návštěva: počet čistých fotek zakázky a vystavená faktura
     ($this->photo)($s->jobId, clean: false);
     ($this->photo)($other);
     $stored('message', $messageOf($other), FileFixtures::png('cizi-zprava'));
+    $stored('document', DocumentDrafts::create($s->company, job: $other), FileFixtures::png('cizi-doklad'));
     $stored('job', $s->jobId, "%PDF-1.4\n%%EOF\n");
     $stored('job', $s->jobId, FileFixtures::png('system'), trusted: true);
     $this->travelTo(Appointments::at('2026-11-12 13:00'));

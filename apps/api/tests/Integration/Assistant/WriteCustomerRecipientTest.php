@@ -26,7 +26,6 @@ use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Rooms;
 
 /*
  * Komu jde zpráva `write_customer` z rozhovoru s řemeslníkem (#631, #1996, #777; přeneseno z testů smazaného

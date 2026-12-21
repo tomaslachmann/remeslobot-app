@@ -43,6 +43,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -96,9 +97,7 @@ afterEach(function () {
 /** Dohoda o zprávách „zeptej se“ nad výchozí dohodou firmy. */
 function wcaAsks(Appointments $scene): void
 {
-    $default = Rules::messagesDefault($scene->company);
-    Outbound::at('2026-11-09 10:01');
-    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $default));
+    WriteCustomerScene::asks($scene);
 }
 
 /**
@@ -108,12 +107,7 @@ function wcaAsks(Appointments $scene): void
  */
 function wcaNovakova(Appointments $scene): array
 {
-    $person = People::create($scene->company, 'Jana Nováková', '+420777555444');
-    $room = (string) Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kdy se můžete podívat?')->roomId;
-    Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant);
-    Outbound::dispatch((string) now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
-
-    return ['person' => $person, 'room' => $room];
+    return WriteCustomerScene::introduced($scene, 'Jana Nováková', '+420777555444');
 }
 
 /** Argumenty volání na pokyn řemeslníka: odkaz na jeho poslední zprávu (návrh #2064 díl 2). @param array<string, mixed> $input @return array<string, mixed> */

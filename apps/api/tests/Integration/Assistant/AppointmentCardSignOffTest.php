@@ -213,7 +213,7 @@ function signCardChecked(FakeModel $model): array
 {
     $checks = array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
 
-    return array_values(array_map(fn ($prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR)['message'], $checks));
+    return array_values(array_map(fn ($prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR)['reply'], $checks));
 }
 
 /** Místnost, do které odešla poslední zpráva firmy scény. */

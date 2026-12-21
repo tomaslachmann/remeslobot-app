@@ -9,6 +9,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Script\ScriptContent;
@@ -39,7 +40,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
-use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -133,7 +133,7 @@ function saidChecks(FakeModel $model): array
  */
 function saidWords(FakeModel $model): array
 {
-    return array_map(fn (array $said) => array_diff_key($said, ['at' => true]), saidChecks($model)[0]['dictation']);
+    return array_values(array_map(fn (array $fact) => array_diff_key($fact['content'], ['at' => true]), array_filter(saidChecks($model)[0]['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_SAID)));
 }
 
 /**
@@ -168,7 +168,9 @@ it('diktát: kontrola dostane zprávu a jeho slova, karta má jen zprávu a zák
 
     expect(json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0]['id'])->toBe($entry)
         ->and(saidChecks($model))->toHaveCount(1)
-        ->and([...saidChecks($model)[0], 'dictation' => saidWords($model)])->toBe(['message' => SAID_TEXT, 'dictation' => [['said' => SAID_INSTRUCTION]], 'tradesman_name' => CompanyContext::run($this->scene->company->id, fn () => TradesmanProfile::accountName($this->scene->workerId))])
+        // Tvar zahajované zprávy (jedna kontrola, #2064): text, žádná tvrzení s frázemi, jeho slova mezi podklady.
+        ->and(array_intersect_key(saidChecks($model)[0], ['reply' => true, 'claims' => true]))->toBe(['reply' => SAID_TEXT, 'claims' => []])
+        ->and(saidWords($model))->toBe([['said' => SAID_INSTRUCTION]])
         ->and(saidResults($model))->toBe([DraftCustomerMessageTool::READY])
         ->and(saidOutbound($this->scene))->toBe([])
         ->and($card['payload'])->not->toContain('přijdu')->not->toContain('Napiš');
@@ -252,7 +254,7 @@ it('o starší zprávu z historie se opřít smí: historie nese id jen u zpráv
     $history = TradesmanTurns::subject($system)['conversation']['history'];
 
     expect(array_map(fn (array $entry) => [$entry['author'], $entry['id'] ?? null], $history))->toBe([['tradesman', $older], ['assistant', null]])
-        ->and(array_column(saidChecks($model)[0]['dictation'], 'said'))->toBe(['Novákové napiš, že přijdu v úterý.', 'V devět.'])
+        ->and(array_column(saidWords($model), 'said'))->toBe(['Novákové napiš, že přijdu v úterý.', 'V devět.'])
         ->and(saidCards($this->scene))->toHaveCount(1);
 });
 

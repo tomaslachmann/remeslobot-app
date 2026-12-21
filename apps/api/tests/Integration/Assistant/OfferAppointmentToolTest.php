@@ -326,7 +326,7 @@ it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti 
     expect($error)->toBeTrue()
         ->and($result)->toContain('Stojí 500 Kč.')
         ->and($checks)->toHaveCount(1)
-        ->and(ReplyTurns::checkInput($checks[0])['message'])->toBe('Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.')
+        ->and(ReplyTurns::checkInput($checks[0])['reply'])->toBe('Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.')
         ->and(ReplyTurns::checkInput($checks[0])['times'])->toBe([['place' => '{time:1}', 'phrase' => askedTime(), 'origin' => 'his_words']])
         ->and(askedCards($this))->toBe([]);
 });

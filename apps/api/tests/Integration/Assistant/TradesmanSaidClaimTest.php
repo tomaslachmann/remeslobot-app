@@ -127,6 +127,16 @@ function saidChecks(FakeModel $model): array
 }
 
 /**
+ * Opory z prvního kontrolního volání bez času jeho slov (`at` hlídá `AppointmentTimeGroundingTest`).
+ *
+ * @return list<array<string, mixed>>
+ */
+function saidWords(FakeModel $model): array
+{
+    return array_map(fn (array $said) => array_diff_key($said, ['at' => true]), saidChecks($model)[0]['dictation']);
+}
+
+/**
  * Výsledky volání nástroje, jak je dostal model, bez poznámky tahu o zbývajících voláních a bez věty o čekajícím kroku.
  *
  * @return list<string>
@@ -158,7 +168,7 @@ it('diktát: kontrola dostane zprávu a jeho slova, karta má jen zprávu a zák
 
     expect(json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0]['id'])->toBe($entry)
         ->and(saidChecks($model))->toHaveCount(1)
-        ->and(saidChecks($model)[0])->toBe(['message' => SAID_TEXT, 'dictation' => [['said' => SAID_INSTRUCTION]], 'tradesman_name' => CompanyContext::run($this->scene->company->id, fn () => TradesmanProfile::accountName($this->scene->workerId))])
+        ->and([...saidChecks($model)[0], 'dictation' => saidWords($model)])->toBe(['message' => SAID_TEXT, 'dictation' => [['said' => SAID_INSTRUCTION]], 'tradesman_name' => CompanyContext::run($this->scene->company->id, fn () => TradesmanProfile::accountName($this->scene->workerId))])
         ->and(saidResults($model))->toBe([DraftCustomerMessageTool::READY])
         ->and(saidOutbound($this->scene))->toBe([])
         ->and($card['payload'])->not->toContain('přijdu')->not->toContain('Napiš');
@@ -179,7 +189,7 @@ it('co řemeslník neřekl, kontrola zastaví: karta nevznikne a model dostane n
     ]);
     saidDrain();
 
-    expect(saidResults($model))->toBe(['Karta nevznikla. Tohle ve zprávě řemeslník neřekl: „oprava vyjde na 5 000 Kč“: nemá oporu. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.', DraftCustomerMessageTool::READY])
+    expect(saidResults($model))->toBe(['Nic se nepřipravilo. Tohle ve zprávě řemeslník neřekl: „oprava vyjde na 5 000 Kč“: nemá oporu. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.', DraftCustomerMessageTool::READY])
         ->and(saidCards($this->scene))->toHaveCount(1)
         ->and(json_decode(saidCards($this->scene)[0]['payload'], true)['command']['input']['reply'])->toBe(['text' => SAID_TEXT])
         ->and(saidOutbound($this->scene))->toBe([]);
@@ -201,7 +211,7 @@ it('hranice: oporou je jen zpráva řemeslníka v jeho rozhovoru a firmě; cizí
     $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall(fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $id]]), Reply::withText('Nejde to.')]);
     saidDrain();
 
-    expect(saidResults($model))->toBe(['Karta nevznikla. Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.'])
+    expect(saidResults($model))->toBe(['Nic se nepřipravilo. Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.'])
         ->and(saidChecks($model))->toBe([])
         ->and(saidCards($this->scene))->toBe([])
         ->and(saidOutbound($this->scene))->toBe([]);
@@ -272,7 +282,7 @@ it('#1733 tvrzení bez id jeho zprávy je formální chyba a pokus na nález neu
     saidDrain();
     $results = saidResults($model);
 
-    expect($results[0])->toStartWith('Karta nevznikla. Tvrzení 1 nemá oporu')
+    expect($results[0])->toStartWith('Nic se nepřipravilo. Tvrzení 1 nemá oporu')
         ->and($results[2])->toEndWith('Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
         ->and($results[3])->toBe(DraftCustomerMessageTool::READY)
         ->and(saidChecks($model))->toHaveCount(3)
@@ -298,7 +308,7 @@ it('strany: tvrzení je jen ve zprávě na pokyn řemeslníka, odpověď zákazn
         ])
         // Tah zákazníka běží bez rozhovoru řemeslníka: opora není ani u jeho skutečné zprávy.
         ->and(CompanyContext::run($this->scene->company->id, $support))->toBeNull()
-        ->and(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, $support)))->toBe(['said' => SAID_INSTRUCTION]);
+        ->and(array_diff_key(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, $support)) ?? [], ['at' => true]))->toBe(['said' => SAID_INSTRUCTION]);
 });
 
 it('odpověď zákazníkovi tvrzení řemeslníka nezná ani za schématem: v tahu místnosti nemá druh ani oporu', function () {
@@ -323,7 +333,7 @@ it('odpověď na otázku Báry: kontrola dostane i otázku, takže „Ano“ ně
     $model = FakeModel::swap([saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])
+    expect(saidWords($model))->toBe([['said' => 'Ano', 'question' => $question]])
         ->and(saidCards($this->scene))->toHaveCount(1);
 });
 
@@ -342,7 +352,7 @@ it('ťuknutí z dřívějšího tahu: tvrzení se opře o id z historie i se zn�
     $claims = fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $tapped]];
     $model = TradesmanTurns::ask($this->scene, 'jo, tak jí to napiš', [saidCall($claims), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
 
-    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => 'Ano', 'question' => $question]])
+    expect(saidWords($model))->toBe([['said' => 'Ano', 'question' => $question]])
         ->and(saidCards($this->scene))->toHaveCount(1);
 });
 
@@ -364,7 +374,7 @@ it('výsledek karty, kterou vyřídil kolega, v rozhovoru někoho jiného není 
 
     expect($outcomes)->toHaveCount(1)
         ->and($outcomes[0])->not->toHaveKeys(['id', 'text'])
-        ->and(saidResults($model))->toBe(['Karta nevznikla. Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.'])
+        ->and(saidResults($model))->toBe(['Nic se nepřipravilo. Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.'])
         ->and(saidChecks($model))->toBe([])
         ->and(saidCards($this->scene))->toBe([]);
 });
@@ -415,7 +425,7 @@ it('meze tvrzení: stejné tvrzení dvakrát dá kontrole jednu oporu, víc než
     $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall($twice), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
     saidDrain();
 
-    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => SAID_INSTRUCTION]])
+    expect(saidWords($model))->toBe([['said' => SAID_INSTRUCTION]])
         ->and(saidCards($this->scene))->toHaveCount(1);
 
     $eleven = fn () => array_merge(...array_fill(0, 11, TradesmanTurns::saidClaims($this->scene)));

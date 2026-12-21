@@ -28,6 +28,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 
 /*
@@ -159,8 +160,11 @@ function notWordsSupport(Appointments $scene, string $card): ?array
     return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($card) {
         $entry = ConversationEntry::query()->whereIn('kind', ['text_user', 'proposal_outcome'])->where('proposal_id', $card)->sole();
 
-        return app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
+        $support = app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
             ?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []));
+
+        // Čas jeho slov hlídá `AppointmentTimeGroundingTest`; tady jde o slova a otázku.
+        return $support === null ? null : array_diff_key($support, ['at' => true]);
     }));
 }
 
@@ -198,6 +202,13 @@ it('vlastní slova napsaná do karty jsou jeho výrok i s otázkou, na kterou od
     $typed = notWordsAnsweredQuestion($this->scene, ['text' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.']);
 
     expect(notWordsSupport($this->scene, $typed))->toBe(['said' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.', 'question' => 'Co s tím čtvrtečním termínem?']);
+});
+
+it('odpověď na kartu nese otázku karty, i když těsně před kartou položila Bára jinou otázku textem (karta má přednost, #2064)', function () {
+    Conversations::append(Actor::system($this->scene->company->id), $this->scene->workerId, 'text_assistant', ['text' => 'Mám ten termín přesunout na pátek?']);
+    $typed = notWordsAnsweredQuestion($this->scene, ['text' => 'Ano.']);
+
+    expect(notWordsSupport($this->scene, $typed))->toBe(['said' => 'Ano.', 'question' => 'Co s tím čtvrtečním termínem?']);
 });
 
 it('slova, která do karty sám napsal, jako jeho slova projdou: termín zapsaný mimo aplikaci se zruší', function () {

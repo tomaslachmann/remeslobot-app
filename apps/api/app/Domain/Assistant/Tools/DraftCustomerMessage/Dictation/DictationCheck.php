@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Outgoing\Dictated\DictatedChannel;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
@@ -36,27 +37,32 @@ final readonly class DictationCheck
 
     public const string NO_DICTATION = 'Zprávu opři o to, co ti řemeslník řekl: do claims dej tvrzení s id jeho zprávy.';
 
-    public const string GAVE_UP = 'Karta nevznikla a znovu to nezkoušej: řekni řemeslníkovi, co ze zprávy nešlo opřít o jeho slova, a zeptej se ho, co tam chce.';
+    /** Fakt bez slovníku mechaniky karet (směr #2153). TODO(#746): bez evalu. */
+    public const string GAVE_UP = 'Nic se nepřipravilo a znovu to nezkoušej: řekni řemeslníkovi, co ze zprávy nešlo opřít o jeho slova (třeba den nebo hodinu, kterou neřekl), a zeptej se ho, co tam chce.';
 
     /**
      * Obnovený tah: důvod předchozího neúspěchu kroky neukládají (zpráva, opora tvrzení i založení karty),
      * proto text žádný nehádá.
      */
-    public const string NOT_DRAFTED = 'Karta nevznikla. Zkontroluj, že zpráva říká jen to, co řemeslník řekl, a že každé tvrzení má id jeho zprávy, a zavolej nástroj znovu, nebo se ho zeptej.';
+    public const string NOT_DRAFTED = 'Nic se nepřipravilo. Zkontroluj, že zpráva říká jen to, co řemeslník řekl, a že každé tvrzení má id jeho zprávy, a zavolej nástroj znovu, nebo se ho zeptej.';
 
     public function __construct(private ClaimKinds $kinds) {}
 
     /**
      * Proč zpráva `$text` na kartu nesmí (výsledek pro model), nebo `null`: smí. Kontrolu, pokusy a obnovu po pádu dělá
      * šev odchozího textu ({@see OutgoingText}) kanálem {@see DictatedChannel}; tady je jen kontrakt tvrzení.
+     *
+     * Čas, který do textu doplnil kód (`$time`, nástroje termínů, #2064), jde kontrole zvlášť: zpráva tak, jak ji napsala
+     * Bára (s místem), a u místa fráze s původem ({@see FilledTime::evidence()}). Bez něj kontrola dostane `$text`.
      */
-    public function refusal(ToolCall $call, ToolRun $run, string $text): ?ToolOutcome
+    public function refusal(ToolCall $call, ToolRun $run, string $text, ?FilledTime $time = null): ?ToolOutcome
     {
-        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(DictatedChannel::NAME), $run, function () use ($call, $run, $text): Draft|Malformed {
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(DictatedChannel::NAME), $run, function () use ($call, $run, $text, $time): Draft|Malformed {
             $claims = ReplyClaims::claims($call);
             $dictation = $this->dictation($run->turn->companyId, ConversationOwner::of($run->turn), $claims);
 
-            return is_string($dictation) ? self::refused($dictation) : new Draft($text, $text, $claims, ['dictation' => $dictation]);
+            return is_string($dictation) ? self::refused($dictation)
+                : new Draft($text, $time->written ?? $text, $claims, ['dictation' => $dictation, ...($time === null ? [] : ['times' => [$time->evidence()]])]);
         });
 
         return $verdict->draft === null ? $verdict->outcome() : null;
@@ -65,7 +71,7 @@ final readonly class DictationCheck
     /** Neúspěch: s dalším pokusem dostane Bára důvod a výzvu, s posledním pokyn to nezkoušet a důvod. */
     public static function refused(string $reason): Malformed
     {
-        return new Malformed("Karta nevznikla. {$reason} Oprav to a zavolej nástroj znovu, nebo se ho zeptej.", $reason);
+        return new Malformed("Nic se nepřipravilo. {$reason} Oprav to a zavolej nástroj znovu, nebo se ho zeptej.", $reason);
     }
 
     /**

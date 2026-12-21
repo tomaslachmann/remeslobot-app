@@ -307,3 +307,14 @@ it('firma A nedostane nic z firmy B ani přes ID firmy B', function () {
         ->and(drawerSteps($this, token: $foreignToken, company: $foreign)->json('count'))->toBe(0);
     drawerSteps($this, company: $foreign)->assertNotFound();
 });
+
+it('deník vrátí druh přístupu jen u vypnutí přístupu', function () {
+    $id = drawerStep($this, StepKind::Did, result: ['change' => 'access_revoked', 'access' => 'calendar']);
+    $other = drawerStep($this, StepKind::Did, result: ['change' => 'contact_allowed', 'access' => 'contacts']);
+
+    $log = drawerSteps($this)->assertOk();
+    ApiContract::matches($log, 'GET', '/companies/{company}/drawer/steps');
+    $rows = collect($log->json('items'))->keyBy('id');
+    expect($rows[$id])->toMatchArray(['change' => 'access_revoked', 'access' => 'calendar'])
+        ->and($rows[$other])->not->toHaveKey('access');
+});

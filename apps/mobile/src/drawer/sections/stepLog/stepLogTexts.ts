@@ -69,6 +69,7 @@ export const stepLogTexts = {
     question: subject('Otázka pro tebe', ({ genitive }) => `Otázka ohledně ${genitive}`),
     notice: subject('Oznámení pro tebe', ({ dative }) => `Oznámení kvůli ${dative}`),
     /** Krok bez příkazu, zprávy i návrhu: co změnil, říká `change` (#1038). Zákazník Báře zakázal psát, nebo jí to zase dovolil. */
+    access_revoked: subject('Vypnutí přístupu', () => 'Vypnutí přístupu'),
     contact_refused: subject('Zákaz zpráv od Báry', ({ accusative }) => `Zákaz zpráv od Báry pro ${accusative}`),
     contact_allowed: subject('Zrušení zákazu zpráv od Báry', ({ accusative }) => `Zrušení zákazu zpráv od Báry pro ${accusative}`),
     /** Změny Zápisníku (#1585): která věc to byla, nese přihrádka Zápisník, ne název kroku. */

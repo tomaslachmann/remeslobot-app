@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
@@ -107,7 +108,7 @@ final class RecordTools
             $cut = strpos($result->content, "\n\nV tomto tahu");
 
             return ['text' => ReplyTurns::withoutCardId($cut === false ? $result->content : substr($result->content, 0, $cut)), 'error' => $result->isError];
-        }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => ! in_array($prompt->purpose, [DictatedMessageCheck::NAME, ConversationAnswerCheck::NAME], true))), 1));
+        }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => ! in_array($prompt->purpose, [DictatedMessageCheck::NAME, InitiatedMessageCheck::NAME, ConversationAnswerCheck::NAME], true))), 1));
     }
 
     /**

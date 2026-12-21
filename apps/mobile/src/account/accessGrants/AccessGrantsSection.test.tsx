@@ -1,3 +1,5 @@
+import { Linking } from 'react-native';
+import { installNativeProbe } from '@/access/nativeAccess';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -22,15 +24,28 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 
 /* Oddíl Přístupy v Účtu (#1636, UC-4): vypínače kalendáře a kontaktů, potvrzení před vypnutím, co bez něj nejde. */
 
-beforeEach(() => resetNativeSystem());
+const phone = vi.hoisted(() => ({
+  calendar: vi.fn(async () => ({ granted: true })),
+  contacts: vi.fn(async () => ({ granted: true })),
+}));
+vi.mock('expo-calendar', () => ({ requestCalendarPermissions: phone.calendar }));
+vi.mock('expo-contacts', () => ({ requestPermissionsAsync: phone.contacts }));
+
+beforeEach(() => {
+  resetNativeSystem();
+  phone.calendar.mockReset();
+  phone.contacts.mockReset();
+  installNativeProbe(() => true);
+});
 afterEach(async () => {
+  installNativeProbe(() => false);
   await unmountAll();
   vi.restoreAllMocks();
 });
 
 const COMPANY = me.companies[0]!.id;
 const GRANTS = `/companies/${COMPANY}/access-grants`;
-const IMPOSSIBLE = 'Z Účtu to zatím zapnout nejde.';
+const IMPOSSIBLE = 'V téhle verzi aplikace přístup zapnout nejde.';
 const CONTACTS_FORGETS = 'Bára smaže otisky čísel z kontaktů. Co jsi jí o soukromých číslech řekl sám, zůstane. Soukromé číslo, které jsi neoznačil, pak může založit rozhovor jako od zákazníka.';
 const CALENDAR_FORGETS = 'Bára smaže obsazené časy načtené z kalendáře. To, co jsi jí o svém čase řekl sám, zůstane.';
 const CALENDAR_WITHOUT = 'Obsazené časy z kalendáře jsou smazané. Termíny nabídne jen podle toho, co jí řekneš sám.';
@@ -86,14 +101,14 @@ it('ukáže jen kalendář a kontakty s vypínači podle stavu; oznámení, pře
 });
 
 it('u každého druhu řekne, co Bára vidí a co ne; „bez něj nejde“ jen u vypnutého, spolu s důvodem neaktivního vypínače', async () => {
+  installNativeProbe((name) => name === 'CalendarNext');
   const { screen } = await open(() => [...allGiven.slice(0, 2), { ...allGiven[2]!, state: 'revoked' }]);
 
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['Bára uvidí, kdy máš v kalendáři obsazeno, aby uměla nabídnout volné termíny.', 'Názvy a popisy událostí neuvidí.']));
   expect(textsOf(screen)).not.toContain(CALENDAR_WITHOUT);
   expect(textsOf(screen)).toContain('Otisky čísel z kontaktů jsou smazané. Čísla, která jsi jí sám označil jako soukromá, zná dál.');
   expect(textsOf(screen).filter((text) => text === IMPOSSIBLE)).toHaveLength(1);
-  expect(switchNamed(screen, 'Kontakty')?.props.accessibilityState.disabled).toBe(true);
-  expect(switchNamed(screen, 'Kontakty')?.props.accessibilityHint).toContain(IMPOSSIBLE);
+  expect(switchNamed(screen, 'Kontakty')).toBeUndefined();
   expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).toContain('Názvy a popisy událostí neuvidí.');
 });
 
@@ -101,7 +116,8 @@ it('vypnutí napřed otevře potvrzení s tím, co se smaže; zrušení ani zav�
   const { screen, server } = await open(() => allGiven);
 
   await press(switchNamed(screen, 'Kontakty'));
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Kontakty?', CONTACTS_FORGETS, IMPOSSIBLE]));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Vypnout přístup: Kontakty?', CONTACTS_FORGETS]));
+  expect(textsOf(screen)).not.toContain(IMPOSSIBLE);
   expect(writes(server)).toEqual([]);
 
   await press(buttonNamed(screen, 'Zrušit'));
@@ -116,7 +132,7 @@ it('vypnutí napřed otevře potvrzení s tím, co se smaže; zrušení ani zav�
 it('potvrzení zapíše odebrání, přístupy se načtou znovu a řádek řekne, co bez něj nejde', async () => {
   let revoked = false;
   const { screen, server } = await open(
-    () => (revoked ? nothingGiven : allGiven),
+    () => (revoked ? [{ ...allGiven[1]!, state: 'revoked' }] : allGiven),
     () => {
       revoked = true;
 
@@ -134,16 +150,20 @@ it('potvrzení zapíše odebrání, přístupy se načtou znovu a řádek řekne
   expect(textsOf(screen)).toContain(CALENDAR_WITHOUT);
 });
 
-it('vypnutý přístup nejde z Účtu zapnout: vypínač je neaktivní a ťuknutí nic nezapíše ani neotevře', async () => {
+it('starý build bez modulů nenabídne zapnutí, vypnutí zůstane dostupné', async () => {
+  installNativeProbe(() => false);
   const { screen, server } = await open(() => nothingGiven);
-
-  expect(switches(screen).every((node) => node.props.accessibilityState.disabled === true && node.props.accessibilityState.checked === false)).toBe(true);
-  expect(textsOf(screen).filter((text) => text === IMPOSSIBLE)).toHaveLength(2);
-
-  await press(switchNamed(screen, 'Kalendář'));
-
+  expect(switches(screen)).toEqual([]);
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Kalendář', 'Kontakty', IMPOSSIBLE]));
   expect(writes(server)).toEqual([]);
-  expect(textsOf(screen)).not.toContain('Vypnout přístup: Kalendář?');
+  expect(phone.calendar).not.toHaveBeenCalled();
+  expect(phone.contacts).not.toHaveBeenCalled();
+
+  const active = await open(() => allGiven);
+  await press(switchNamed(active.screen, 'Kalendář'));
+  expect(textsOf(active.screen)).toContain(IMPOSSIBLE);
+  await press(buttonNamed(active.screen, 'Vypnout'));
+  expect(writes(active.server)[0]?.method).toBe('DELETE');
 });
 
 it('server vypnutí odmítne: řekne důvod a vypínač zůstává zapnutý; výpadek sítě řekne větu o spojení', async () => {
@@ -183,7 +203,7 @@ it('po „Vypnout“ se list zavře, takže druhé ťuknutí není kam; odebrán
   expect(writes(server)).toHaveLength(1);
 });
 
-it('selže čtení po úspěšném vypnutí: vypínač zůstává starý a chyba čtení se ukáže', async () => {
+it('selže čtení po úspěšném vypnutí: vypínač ukazuje potvrzený stav ze zápisu', async () => {
   let reads = 0;
   const { screen } = await open(
     () => (++reads === 1 ? allGiven : 'network'),
@@ -192,7 +212,7 @@ it('selže čtení po úspěšném vypnutí: vypínač zůstává starý a chyba
 
   await confirm(screen, 'Kalendář');
 
-  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(true);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(false);
 });
 
 it('když se přístupy nenačtou, řekne to a „Zkusit znovu“ je načte', async () => {
@@ -207,4 +227,71 @@ it('když se přístupy nenačtou, řekne to a „Zkusit znovu“ je načte', as
 
   expect(textsOf(screen)).not.toContain(networkFailure.message);
   expect(switches(screen)).toHaveLength(2);
+});
+
+it.each([
+  ['none', 'calendar', 'Kalendář'],
+  ['declined', 'calendar', 'Kalendář'],
+  ['revoked', 'contacts', 'Kontakty'],
+] as const)('zapnutí ze stavu %s požádá telefon o %s a po udělení ukáže stav serveru', async (state, kind, label) => {
+  let granted = false;
+  const { screen, server } = await open(
+    () => [{ kind, state: granted ? 'granted' : state, scope: 'member', snoozed_until: null }],
+    () => {
+      granted = true;
+      return { status: 200, body: { kind, state: 'granted', snoozed_until: null } };
+    },
+  );
+  expect(phone[kind]).not.toHaveBeenCalled();
+  expect(switchNamed(screen, label)?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+  await press(switchNamed(screen, label));
+  expect(phone[kind]).toHaveBeenCalledOnce();
+  expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['PUT', `${GRANTS}/${kind}/grant`]]);
+  expect(writes(server)[0]?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
+  expect(reads(server)).toHaveLength(2);
+  expect(switchNamed(screen, label)?.props.accessibilityState.checked).toBe(true);
+});
+
+it('během žádosti nic nezapíše a vypínače zamkne, po zamítnutí otevře nastavení a dovolí nový pokus', async () => {
+  const settings = vi.spyOn(Linking, 'openSettings');
+  let finish!: (value: { granted: boolean }) => void;
+  phone.calendar.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { screen, server } = await open(() => nothingGiven, () => 'network');
+  await press(switchNamed(screen, 'Kalendář'));
+  expect(switches(screen).map((node) => node.props.accessibilityState.disabled)).toEqual([true, true]);
+  expect(writes(server)).toEqual([]);
+  finish({ granted: false });
+  await settle();
+  expect(textsOf(screen).join(' ')).toContain('Telefon oprávnění nedal');
+  await press(buttonNamed(screen, 'Otevřít nastavení'));
+  expect(settings).toHaveBeenCalledOnce();
+  expect(writes(server)).toEqual([]);
+  await press(switchNamed(screen, 'Kalendář'));
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(buttonNamed(screen, 'Otevřít nastavení')).toBeUndefined();
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(false);
+  await press(switchNamed(screen, 'Kalendář'));
+  const keys = writes(server).map(({ headers }) => headers.get('Idempotency-Key'));
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});
+
+it('chyba nativního modulu nic neudělí, čekající nabídku nechá na kartě', async () => {
+  phone.contacts.mockRejectedValueOnce(new Error('native failure'));
+  const { screen, server } = await open(() => [{ ...nothingGiven[1]!, state: 'offered' }, nothingGiven[2]!]);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.disabled).toBe(true);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).toContain('v rozhovoru');
+  await press(switchNamed(screen, 'Kalendář'));
+  await press(switchNamed(screen, 'Kontakty'));
+  expect(phone.calendar).not.toHaveBeenCalled();
+  expect(buttonNamed(screen, 'Otevřít nastavení')).toBeDefined();
+  expect(writes(server)).toEqual([]);
+});
+
+it('souhlas telefonu sám nestačí, po odmítnutí serverem přístup zůstane vypnutý', async () => {
+  const { screen } = await open(() => nothingGiven, () => ({ status: 422, body: { code: 'unknown_access_kind', message: 'Tenhle přístup neznám.' } }));
+  await press(switchNamed(screen, 'Kalendář'));
+  expect(textsOf(screen)).toContain('Tenhle přístup neznám.');
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+  expect(buttonNamed(screen, 'Otevřít nastavení')).toBeUndefined();
 });

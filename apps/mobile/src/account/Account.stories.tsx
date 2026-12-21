@@ -44,6 +44,8 @@ type AccountProps = {
   devices?: OwnDevice[];
   /** Přístupy z oddílu Přístupy. */
   access?: AccessGrant[];
+  denied?: string | null;
+  available?: boolean;
   /** Neúspěch změny přístupu. */
   accessError?: string | null;
   /** Neúspěch odhlášení cizího zařízení. */
@@ -51,7 +53,7 @@ type AccountProps = {
   unlock?: BiometricSetting;
 };
 
-function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, accessError = null, signOutError = null, unlock = 'on' }: AccountProps) {
+function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, denied = null, available = true, accessError = null, signOutError = null, unlock = 'on' }: AccountProps) {
   return (
     <AccountView
       read={read}
@@ -59,7 +61,7 @@ function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, ac
       onBack={noop}
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
       settings={<SettingsView read={{ settings: told, nameForms: hajek, loading: false, failure: null, retry: noop }} onChange={noop} />}
-      access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} pending={null} onAskOff={noop} onConfirm={noop} onClose={noop} />}
+      access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} pending={null} denied={denied} available={() => available} onToggle={noop} onConfirm={noop} onClose={noop} />}
       devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
@@ -108,8 +110,11 @@ export const OnlyDevice: Story = { name: 'Jediné zařízení', args: { devices:
 /** Podpis se nedokončil: nic se neodhlásilo, řádek zůstává. */
 export const SignOutFailed: Story = { name: 'Odhlášení bez podpisu', args: { signOutError: 'Podpis se nedokončil, nic se neodhlásilo.' } };
 
-/** Přístupy: nic nedané (kalendář odmítnutý, kontakty odebrané), vypínače neaktivní s větou, že z Účtu zapnout nejde. */
+/** Přístupy: nic nedané (kalendář odmítnutý, kontakty odebrané). */
 export const AccessNothingGiven: Story = { name: 'Přístupy nic nedané', args: { access: nothingGiven } };
+
+export const PermissionDenied: Story = { name: 'Telefon zamítl kalendář', args: { access: nothingGiven, denied: 'calendar' } };
+export const WithoutNativeModules: Story = { name: 'Přístupy bez nativních modulů', args: { access: nothingGiven, available: false } };
 
 /** Vypnutí přístupu se nepovedlo: důvod nad řádky, vypínače zůstávají. */
 export const AccessFailed: Story = { name: 'Přístup se nepodařilo změnit', args: { accessError: networkFailure.message } };

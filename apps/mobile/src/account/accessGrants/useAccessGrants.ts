@@ -8,6 +8,7 @@ import { useFailureMessage } from '@/drawer/source/useDrawerRead';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
 import { useSessionState } from '@/session/useSession';
+import { requestOrDenied } from '@/access/phoneAccess';
 import { announce } from '@/ui/accessibility/useAnnouncement';
 import { accountKey } from '../overview/useAccountOverview';
 import { accessTexts as texts } from './accessTexts';
@@ -44,33 +45,53 @@ export function useAccessGrants(companyId: string): AccessGrantsRead {
   return useMemo(() => ({ grants: query.data ?? null, loading: query.isFetching, failure, retry: () => void refetch() }), [failure, query.data, query.isFetching, refetch]);
 }
 
-/**
- * Vypnutí přístupu (#1636): `DELETE …/access-grants/{kind}` smaže, co Bára přístupem dostala. Zapnout z Účtu nejde
- * (TODO(#1635)). Po odpovědi se přístupy čtou znovu; neúspěch je text pro oddíl a nic se neopakuje samo (ADR 0043).
- */
-export function useRevokeAccess(companyId: string) {
-  const { api } = useServices();
-  const session = useSessionState();
-  const client = useQueryClient();
-  const userId = session.status === 'signedIn' ? session.me.id : null;
-  const lastKind = useRef<string | null>(null);
-  const mutation = useIdempotentMutation((key, kind: string) =>
-    answer(api.DELETE('/companies/{company}/access-grants/{kind}', { params: { path: { company: companyId, kind }, header: key.headers() } })),
-  );
-  const { mutate, resetKey, reset } = mutation;
+/** Telefon oprávnění nedal: hlášení s odkazem do nastavení. */
+const DENIED = 'denied';
+/** Nic se nezapsalo a není co hlásit: modul v tomhle sestavení chybí nebo se mezitím změnil přihlášený uživatel. */
+const SKIPPED = 'skipped';
 
-  const revoke = ({ grant, module }: AccessRow) => {
-    // Opakování téhož přístupu po výpadku sítě nese stejný klíč, ať se neprovede dvakrát; jiný druh je jiná akce a nový klíč.
-    if (lastKind.current !== grant.kind) resetKey();
-    lastKind.current = grant.kind;
-    reset();
-    mutate(grant.kind, {
-      onSuccess: async () => {
-        announce(texts.turnedOff(module.title));
-        await client.invalidateQueries({ queryKey: grantsKey(userId, companyId) });
+/** Jedna změna od ťuknutí přes případný systémový dialog až po odpověď serveru. */
+export function useChangeAccess(companyId: string) {
+  const { api, session } = useServices();
+  const client = useQueryClient();
+  const current = useSessionState();
+  const userId = current.status === 'signedIn' ? current.me.id : null;
+  const lastAction = useRef<string | null>(null);
+  const mutation = useIdempotentMutation(async (key, { grant, module, on }: AccessRow) => {
+    const params = { path: { company: companyId, kind: grant.kind }, header: key.headers() };
+    if (on) return answer(api.DELETE('/companies/{company}/access-grants/{kind}', { params }));
+
+    const { permission } = module;
+    if (permission) {
+      if (!permission.available()) return SKIPPED;
+      if ((await requestOrDenied(permission)) !== 'granted') return DENIED;
+    }
+    const active = session.getState();
+    if (active.status !== 'signedIn' || active.me.id !== userId) return SKIPPED;
+
+    return answer(api.PUT('/companies/{company}/access-grants/{kind}/grant', { params }));
+  });
+
+  const change = (row: AccessRow) => {
+    const action = JSON.stringify([userId, companyId, row.grant.kind, row.on]);
+    if (lastAction.current !== action) mutation.resetKey();
+    lastAction.current = action;
+    mutation.mutate(row, {
+      onSuccess: async (result) => {
+        if (result === DENIED || result === SKIPPED) return;
+        const queryKey = grantsKey(userId, companyId);
+        // I při výpadku následného čtení platí potvrzený stav ze zápisu. Rozsah vrací jen GET.
+        client.setQueryData<AccessGrant[]>(queryKey, (list) => list?.map((item) => item.kind === result.kind ? { ...item, ...result } : item));
+        announce(result.state === 'granted' ? texts.turnedOn(row.module.title) : texts.turnedOff(row.module.title));
+        await client.invalidateQueries({ queryKey });
       },
     });
   };
 
-  return { revoke, busy: mutation.isPending, error: isRejection(mutation.error) ? mutation.error.message : null };
+  return {
+    change,
+    busy: mutation.isPending,
+    denied: mutation.data === DENIED ? mutation.variables?.grant.kind ?? null : null,
+    error: isRejection(mutation.error) ? mutation.error.message : null,
+  };
 }

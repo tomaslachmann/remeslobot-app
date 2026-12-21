@@ -8,7 +8,11 @@ use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\Documents\DocumentDateKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Job;
+use App\Domain\Quotes\Events\QuoteAccepted;
+use App\Domain\Quotes\Events\QuoteDeclined;
+use App\Domain\Quotes\Pdf\RenderedQuotePdf;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -30,6 +34,9 @@ final readonly class QuoteFacts
         public QuoteRevision $shown,
         public bool $unsentChanges,
         public bool $lapsed,
+        public bool $pdfReady,
+        public ?string $acceptedAt,
+        public ?string $declinedAt,
     ) {}
 
     /**
@@ -49,11 +56,20 @@ final readonly class QuoteFacts
         $sent = SentQuotes::latestOf($ids);
         $today = Company::current()->today();
 
+        $ready = RenderedQuotePdf::ready(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $sent)));
+        $log = app(EventLog::class);
+        $accepted = $log->latestOf(QuoteAccepted::class, $ids);
+        $declined = $log->latestOf(QuoteDeclined::class, $ids);
+        $timezone = Company::current()->timezone;
+
         $facts = [];
         foreach ($quotes as $quote) {
             $newest = $latest[$quote->id] ?? throw new LogicException("Nabídka {$quote->id} nemá žádnou verzi.");
             $shown = $sent[$quote->id] ?? $newest;
             $job = $jobs[$quote->job_id] ?? null;
+            // Po novém odeslání už odmítnutí starší verze nepatří k zobrazené nabídce.
+            $accept = $accepted[$quote->id] ?? null;
+            $decline = $declined[$quote->id] ?? null;
             $facts[$quote->id] = new self(
                 $quote,
                 $job->title ?? '',
@@ -62,6 +78,9 @@ final readonly class QuoteFacts
                 $shown,
                 $newest->id !== $shown->id,
                 QuoteRevision::customerState($quote->state, $shown->validUntil(), $today) === Quote::LAPSED,
+                in_array($shown->id, $ready, true),
+                $quote->state === Quote::ACCEPTED && $accept !== null && $accept->payload['revision_id'] === $shown->id ? IsoTimeRange::instantIn($accept->occurredAt, $timezone) : null,
+                $quote->state === Quote::DECLINED && $decline !== null && $decline->payload['revision_id'] === $shown->id ? IsoTimeRange::instantIn($decline->occurredAt, $timezone) : null,
             );
         }
 
@@ -90,7 +109,7 @@ final readonly class QuoteFacts
      * `sent_at` je okamžik odeslání verze, kterou zákazník vidí (stejný zdroj jako `sent_at` detailu nabídky), `null` u konceptu;
      * zůstává i po odpovědi zákazníka, takže z něj jde odvodit krok „nabídka odeslána“ v historii zakázky.
      *
-     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null, sent_at: string|null}
+     * @return array{summary: string, date: array{kind: value-of<DocumentDateKind>, day: string}|null, sent_at: string|null, revision_no: int, pdf_revision_id?: string, accepted_at?: string, declined_at?: string}
      */
     public function forApp(): array
     {
@@ -99,6 +118,10 @@ final readonly class QuoteFacts
         return [
             'summary' => $this->undated(),
             'date' => $this->validity(),
+            'revision_no' => $this->shown->revision_no,
+            ...($this->pdfReady ? ['pdf_revision_id' => $this->shown->id] : []),
+            ...($this->acceptedAt === null ? [] : ['accepted_at' => $this->acceptedAt]),
+            ...($this->declinedAt === null ? [] : ['declined_at' => $this->declinedAt]),
             'sent_at' => $sent === null ? null : IsoTimeRange::instantIn($sent, Company::current()->timezone),
         ];
     }

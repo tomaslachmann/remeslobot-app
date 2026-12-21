@@ -34,12 +34,12 @@ use Tests\Support\Http\IdempotencyKey;
  */
 
 /** Karta nabídky přístupu `$access` v rozhovoru člena `$userId` jako ji položí nástroj Báry; vrátí ID karty. */
-function accessOfferCard(string $company, string $userId, string $access, ?string $subject = null): string
+function accessOfferCard(string $company, string $userId, string $access, ?string $subject = null, ?string $groupOwner = null): string
 {
     app(Actions::class)->run(Actor::assistant($company), new OfferAccess($access, $userId));
     $raised = app(Proposals::class)->raise(Actor::assistant($company), new RaiseProposal(
         type: QuestionType::NAME, subjectType: 'conversation', subjectId: $subject ?? $userId, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
-        idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($userId, $access),
+        idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($groupOwner ?? $userId, $access),
     ));
 
     return (string) $raised->data['proposal_id'];
@@ -121,8 +121,7 @@ it('když se karta vyřídit nepovede, přístup je udělený, telefon dostane �
     $colleague = Companies::user();
     Companies::addMember(Companies::find($company), $colleague);
     // Karta s klíčem skupiny tohoto člena, ale v cizím rozhovoru: odpovědět na ni nesmí (404 jako cizí návrh).
-    $card = accessOfferCard($company, $colleague->id, 'calendar', $colleague->id);
-    CompanyContext::run($company, fn () => DB::table('proposals')->where('id', $card)->update(['group_key' => AccessOfferContent::groupKey($user->id, 'calendar')]));
+    $card = accessOfferCard($company, $colleague->id, 'calendar', $colleague->id, $user->id);
     Log::spy();
 
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk()->assertJsonPath('state', 'granted');

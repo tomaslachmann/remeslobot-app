@@ -34,20 +34,23 @@ export function DayAppointments({ date, parts, context: { openDetail, sendText, 
         </Text>
       ) : null}
       {sorted.map((part) => appointmentRow(part, openDetail))}
-      <Button
-        variant="secondary"
-        size="M"
-        label={calendarDetailTexts.summarizeDay.label}
-        accessibilityLabel={calendarDetailTexts.summarizeDay.spoken(spokenDate(day))}
-        accessibilityHint={calendarDetailTexts.summarizeDay.hint}
-        disabled={busy}
-        onPress={() => void sendText(calendarDetailTexts.summarizeDay.ask(spokenDate(day)))}
-      />
+      <View style={styles.action}>
+        <Button
+          variant="outline"
+          size="M"
+          label={calendarDetailTexts.summarizeDay.label}
+          accessibilityLabel={calendarDetailTexts.summarizeDay.spoken(spokenDate(day))}
+          accessibilityHint={calendarDetailTexts.summarizeDay.hint}
+          disabled={busy}
+          onPress={() => void sendText(calendarDetailTexts.summarizeDay.ask(spokenDate(day)))}
+        />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  day: { gap: spacing.s, paddingHorizontal: spacing.l, paddingBottom: spacing.l },
-  title: { ...typography.calloutStrong, color: colors.text.ink },
+  day: { gap: spacing.s, paddingBottom: spacing.l, backgroundColor: colors.fill.surfaceSoft },
+  title: { ...typography.calloutStrong, color: colors.text.ink, paddingHorizontal: spacing.l },
+  action: { paddingHorizontal: spacing.l },
 });

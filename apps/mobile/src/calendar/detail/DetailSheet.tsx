@@ -76,7 +76,7 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
             <View style={[styles.actions, large && styles.actionsStacked]}>
               {content.actions.map(({ label, icon, onPress, hint }) => (
                 <View key={label} style={large ? undefined : styles.action}>
-                  <Button variant="secondary" label={label} icon={icon} onPress={onPress} accessibilityHint={hint} />
+                  <Button variant="outline" label={label} icon={icon} onPress={onPress} accessibilityHint={hint} />
                 </View>
               ))}
             </View>

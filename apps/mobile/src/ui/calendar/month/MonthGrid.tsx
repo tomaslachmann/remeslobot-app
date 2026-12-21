@@ -68,7 +68,7 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
                   style={styles.cell}
                 >
                   <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null, day.selected ? styles.selected : null]}>
-                    <Text style={styles.number}>{day.number}</Text>
+                    <Text adjustsFontSizeToFit numberOfLines={1} style={styles.number}>{day.number}</Text>
                   </View>
                 </Pressable>
               ) : (

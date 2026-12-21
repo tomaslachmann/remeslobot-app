@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLargeText } from '@/ui/accessibility/useLargeText';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
 import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
@@ -31,12 +32,14 @@ type Props = {
  * 14:00, Horáková, …“. S `onPress` je celý řádek tlačítko (detail termínu, #606).
  */
 export function TimeSlot({ start, end, title, spokenTitle = title, detail, spokenDetail = detail, look, person, onPress, hint }: Props) {
+  // Při velkém písmu je plocha vedle sloupce s časem tak úzká, že se jméno láme po písmenech: čas jde nad plochu a ta má celou šířku.
+  const stacked = useLargeText();
   const tone = slotLookOf(look, person?.id);
   const spoken = [end === undefined ? `od ${start}` : `od ${start} do ${end}`, spokenTitle, spokenDetail, tone.note].filter(Boolean).join(', ');
 
   return (
-    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={spoken} accessibilityHint={onPress ? hint : undefined} onPress={onPress} style={styles.row}>
-      <View style={styles.times}>
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={spoken} accessibilityHint={onPress ? hint : undefined} onPress={onPress} style={[styles.row, stacked && styles.rowStacked]}>
+      <View style={[styles.times, stacked && styles.timesStacked]}>
         <Text style={[styles.start, textColorStyle(tone.title)]}>{start}</Text>
         {end === undefined ? null : <Text style={styles.end}>{end}</Text>}
       </View>
@@ -59,7 +62,9 @@ export function TimeSlot({ start, end, title, spokenTitle = title, detail, spoke
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.ml, paddingVertical: spacing.s, paddingHorizontal: spacing.l },
+  rowStacked: { flexDirection: 'column', gap: spacing.xs },
   times: { minWidth: calendarSizes.timeColumn },
+  timesStacked: { flexDirection: 'row', gap: spacing.s },
   start: typography.calloutStrong,
   end: { ...typography.note, color: colors.text.gray },
   tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.m, borderRadius: radii.field, paddingVertical: spacing.m, paddingHorizontal: spacing.ml },

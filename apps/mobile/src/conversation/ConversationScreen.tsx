@@ -105,7 +105,10 @@ function Conversation({ userId, companyId }: Props) {
 
     return document === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={document.id} title={document.title} />;
   };
-  const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
+  const thinkingNow = showsThinking(rows);
+  const quietState = thinkingNow ? 'thinkingBelow' : 'silent';
+  // Věta z bloku (rychlá odpověď, „Shrň mi den“) teď odejít nesmí ani tehdy, když Bára přemýšlí; psát do lišty jde dál.
+  const replyActions = { ...quickReplies, busy: quickReplies.busy || thinkingNow };
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
@@ -171,8 +174,8 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies, issuedPdf })}
-                extraData={quickReplies.busy}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf })}
+                extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

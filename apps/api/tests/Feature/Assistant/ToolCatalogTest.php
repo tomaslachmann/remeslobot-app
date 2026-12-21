@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
@@ -21,6 +22,7 @@ use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\MarkedQuestionTool;
@@ -69,7 +71,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261) v režimu řemeslník; s důkazem i Hlídač (#1214). Sloučení dvou záznamů téhož člověka navrhuje `propose_person_merge` (#1113) jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
- * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná s ním (`remember`, #872; `forget_memory`, #905); drobnost, které si všimla sama, si zapíše i Hlídač (`remember`, #1221). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
+ * řemeslník píše zákazníkovi jediným nástrojem `write_customer` (#2064; odejde, nebo počká na jeho ano podle dohody) a paměť si zapisuje a zapomíná s ním (`remember`, #872; `forget_memory`, #905); drobnost, které si všimla sama, si zapíše i Hlídač (`remember`, #1221). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
  * Zákaz kontaktu „nepište mi“ zapíše `refuse_contact` (#1038) v režimech zákazníka a telefonu.
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
@@ -153,7 +155,6 @@ const MODE_TOOLS = [
         'close_handoff',
         'create_job',
         'discard_draft',
-        'draft_customer_message',
         'draft_handover_protocol',
         'draft_quote',
         'edit_price_list_item',
@@ -300,6 +301,16 @@ it('každý režim má připnutý seznam nástrojů', function () {
     );
 
     expect($lists)->toBe(MODE_TOOLS);
+});
+
+it('řemeslník má jediný nástroj vlastní zprávy zákazníkovi: write_customer, druhý nástroj zprávy v katalogu není (#2064)', function () {
+    $tools = app(TurnTools::class)->forMode(AssistantMode::Tradesman);
+    $initiating = array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($tools, fn (TurnTool $tool) => $tool instanceof InitiatesCustomerMessage)));
+    $names = array_map(fn (TurnTool $tool) => $tool->name(), $tools);
+
+    expect($initiating)->toBe([WriteCustomerTool::NAME])
+        ->and($names)->not->toContain('draft_customer_message')
+        ->and(array_filter($tools, fn (TurnTool $tool) => str_contains($tool->definition()->description.$tool->definition()->parametersSchema, 'draft_customer_message')))->toBe([]);
 });
 
 it('strict schémata každého režimu se vejdou do rozpočtu jednoho requestu', function (AssistantMode $mode) {

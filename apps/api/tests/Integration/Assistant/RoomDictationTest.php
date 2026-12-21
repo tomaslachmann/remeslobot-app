@@ -3,11 +3,9 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Person;
@@ -37,10 +35,10 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * Diktát z místnosti zákazníka přes API (#1212, navazuje na #1183): aplikace pošle zprávu rozhovoru s `room_id`
- * a Bára připraví kartu zákazníkovi té místnosti, i když nemá jméno. Kontrola proti diktátu (#181) i schválení
- * karty platí stejně jako u zprávy bez místnosti. Šev je HTTP API a tah s falešným modelem. Místnost diktátu hlídá i zpráva,
- * kterou Bára píše sama (`write_customer`, návrh #2064 díl 2): jiná místnost ve volání nepošle nic a karta nevznikne. Jiného
+ * Pokyn z místnosti zákazníka přes API (#1212, navazuje na #1183): aplikace pošle zprávu rozhovoru s `room_id`
+ * a Bára napíše zákazníkovi té místnosti přes `write_customer` (jediný nástroj zprávy, #2064), i když nemá jméno. Bez dohody
+ * o zprávách zpráva čeká na jeho ano; kontrola jeho slov i schválení platí stejně jako u zprávy bez místnosti. Šev je HTTP
+ * API a tah s falešným modelem. Jiná místnost ve volání nepošle nic a nic ke schválení nevznikne (návrh #2064 díl 2). Jiného
  * zákazníka než místnosti diktátu jmenuje řemeslník jménem: rozpor `room_id` × jméno řekne, komu místnost patří, a výsledek
  * odeslání nese skutečného příjemce (živá zkouška #2142: S3).
  */
@@ -68,7 +66,7 @@ beforeEach(function () {
 
 const DICTATED = 'Napiš mu, že slevu nedám, ale lišty mu udělám za 1 500 Kč.';
 
-const DICTATED_TEXT = 'Slevu nedám, lišty vám ale udělám za 1 500 Kč.';
+const DICTATED_TEXT = 'Slevu vám pan Hájek nedá, lišty vám ale udělá za 1 500 Kč.';
 
 function roomDictationDrain(): void
 {
@@ -86,13 +84,28 @@ function roomDictationPut(mixed $test, ?string $room, ?string $entry = null, str
     );
 }
 
-/** Tah nad zprávou, kterou už API zapsalo: model zavolá nástroj s `room_id` a odpoví. */
+/**
+ * Volání `write_customer` s odkazem na jeho poslední zprávu (je až v čase volání) a příjemcem `$target`.
+ *
+ * @param  array<string, string>  $target
+ */
+function roomDictationWrite(mixed $test, array $target, string $id, string $text = DICTATED_TEXT): Closure
+{
+    return fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
+        'text' => $text, 'topic' => 'money', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($test->scene)], ...$target,
+    ], id: $id);
+}
+
+/**
+ * Tah nad zprávou, kterou už API zapsalo: model zavolá nástroj s `room_id` a odpoví. Zákazník ještě nedostal představení,
+ * takže první volání vrátí větu o něm a až druhé jde ke kontrole (`OpeningCheck`); bez kontroly stačí jedno.
+ */
 function roomDictationTurn(mixed $test, array $target, bool $checked = true): FakeModel
 {
     $model = FakeModel::swap([
-        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => DICTATED_TEXT, 'claims' => TradesmanTurns::saidClaims($test->scene), ...$target], id: 'call_draft'),
-        ...($checked ? [ReplyTurns::checkPasses()] : []),
-        Reply::withText('Máš to na kartě ke schválení.'),
+        roomDictationWrite($test, $target, 'call_1'),
+        ...($checked ? [roomDictationWrite($test, $target, 'call_2'), ReplyTurns::checkPasses()] : []),
+        Reply::withText('Mám to nachystané, stačí říct ano.'),
     ]);
     TradesmanTurns::run($test->scene);
     roomDictationDrain();
@@ -106,7 +119,7 @@ function roomDictationCards(mixed $test): array
     return CompanyContext::run($test->scene->company->id, fn () => DB::table('proposals')->orderBy('created_at')->get()->map(fn (object $card) => (array) $card)->all());
 }
 
-it('diktát z místnosti: parťák dostane místnost u zprávy, karta jde zákazníkovi bez jména a po schválení odejde', function () {
+it('pokyn z místnosti: parťák dostane místnost u zprávy, zpráva čeká na ano a po něm odejde zákazníkovi bez jména', function () {
     $put = roomDictationPut($this, $this->room)->assertOk();
     ApiContract::matches($put, 'PUT', '/companies/{company}/conversation/messages/{entry}');
     $model = roomDictationTurn($this, ['room_id' => $this->room]);
@@ -114,10 +127,10 @@ it('diktát z místnosti: parťák dostane místnost u zprávy, karta jde zákaz
 
     expect($put->json('text'))->toBe(DICTATED)
         ->and(json_decode(Turns::inputsOf($model->prompts()[0]), true)[0]['room_id'])->toBe($this->room)
-        ->and(array_last(RecordTools::results($model))['text'])->toBe(DraftCustomerMessageTool::READY)
+        ->and(array_last(RecordTools::results($model))['text'])->toStartWith(CustomerCard::PENDING)
         ->and(array_column($cards, 'type'))->toBe(['approval'])
         ->and($cards[0]['subject_id'])->toBe($this->room)
-        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME))->toHaveCount(1)
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME))->toHaveCount(1)
         ->and(CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->count()))->toBe(0);
 
     Proposals::answer($this->scene->company, $this->scene->workerId, (string) $cards[0]['id'], ['decision' => 'approve']);
@@ -126,7 +139,7 @@ it('diktát z místnosti: parťák dostane místnost u zprávy, karta jde zákaz
 
     expect($sent)->toHaveCount(1)
         ->and($sent[0]->room_id)->toBe($this->room)
-        ->and($sent[0]->body)->toBe(DICTATED_TEXT)
+        ->and($sent[0]->body)->toEndWith(DICTATED_TEXT)
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman);
 });
 
@@ -140,10 +153,11 @@ it('zpráva bez místnosti žádné room_id parťákovi nenese', function () {
         ->and(roomDictationCards($this)[0]['subject_id'])->toBe($this->room);
 });
 
-it('kontrola proti diktátu platí i z místnosti: co řemeslník neřekl, kartu nezaloží', function () {
+it('kontrola jeho slov platí i z místnosti: co řemeslník neřekl, neodejde a nic ke schválení nevznikne', function () {
     roomDictationPut($this, $this->room)->assertOk();
+    $wrong = fn (string $id) => roomDictationWrite($this, ['room_id' => $this->room], $id, 'Pan Hájek vám to udělá za 900 Kč.');
     $model = FakeModel::swap([
-        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => 'Udělám to za 900 Kč.', 'claims' => TradesmanTurns::saidClaims($this->scene), 'room_id' => $this->room], id: 'call_draft'),
+        $wrong('call_1'), $wrong('call_2'),
         ReplyTurns::checkFinds('900 Kč'),
         Reply::withText('Cenu 900 Kč jsi neřekl.'),
     ]);
@@ -151,7 +165,7 @@ it('kontrola proti diktátu platí i z místnosti: co řemeslník neřekl, kartu
     TradesmanTurns::run($this->scene);
     roomDictationDrain();
 
-    expect(RecordTools::results($model)[0]['error'])->toBeTrue()
+    expect(array_last(RecordTools::results($model))['error'])->toBeTrue()
         ->and(roomDictationCards($this))->toBe([])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 });
@@ -183,16 +197,16 @@ it('opakovaný požadavek se stejnou místností vrátí tentýž záznam, jiná
     expect(TradesmanTurns::entries($this->scene))->toHaveCount(1);
 });
 
-it('diktát z jedné místnosti, volání s jinou: karta nevznikne, nic neodejde a jinému člověku jde zpráva přes person_id', function () {
+it('pokyn z jedné místnosti, volání s jinou: nic neodejde ani nevznikne a jinému člověku jde zpráva přes person_id', function () {
     $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
     roomDictationDrain();
     roomDictationPut($this, $this->room)->assertOk();
-    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník diktuje: test hlídá, že karta nevznikne');
+    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník píše: test hlídá, že nic nevznikne');
     BlindFake::knows((string) $other->senderPersonId, 'jiný zákazník z přípravy testu; Bára ho má z hledání, test hlídá cestu přes person_id');
 
     $model = roomDictationTurn($this, ['room_id' => (string) $other->roomId], checked: false);
 
-    expect(RecordTools::results($model)[0]['text'])->toBe(DictationRoom::MISMATCH)
+    expect(RecordTools::results($model)[0]['text'])->toBe(TradesmanWriting::ELSEWHERE)
         ->and(roomDictationCards($this))->toBe([])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 
@@ -202,7 +216,7 @@ it('diktát z jedné místnosti, volání s jinou: karta nevznikne, nic neodejde
     expect(roomDictationCards($this)[0]['subject_id'])->toBe((string) $other->roomId);
 });
 
-it('model cituje jen starší zprávu bez místnosti, ale diktát tahu nese místnost: jiná místnost ve volání kartu nezaloží', function () {
+it('model cituje jen starší zprávu bez místnosti, ale pokyn tahu nese místnost: jiná místnost ve volání nic nepošle', function () {
     $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
     roomDictationDrain();
     roomDictationPut($this, null, text: 'Dnes jsem u nich byl.')->assertOk();
@@ -210,28 +224,12 @@ it('model cituje jen starší zprávu bez místnosti, ale diktát tahu nese mís
     FakeModel::swap([Reply::withText('Rozumím.')]);
     TradesmanTurns::run($this->scene);
     roomDictationPut($this, $this->room)->assertOk();
-    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník diktuje: test hlídá, že karta nevznikne');
+    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník píše: test hlídá, že nic nevznikne');
 
     $model = FakeModel::swap([
-        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => DICTATED_TEXT, 'room_id' => (string) $other->roomId, 'claims' => [['kind' => 'tradesman_said', 'conversation_entry_id' => $older]]], id: 'call_draft'),
+        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['text' => DICTATED_TEXT, 'topic' => 'money', 'room_id' => (string) $other->roomId, TradesmanWriting::MESSAGE_IDS => [$older]], id: 'call_write'),
         Reply::withText('Nejde to.'),
     ]);
-    TradesmanTurns::run($this->scene);
-
-    expect(RecordTools::results($model)[0]['text'])->toBe(DictationRoom::MISMATCH)
-        ->and(roomDictationCards($this))->toBe([])
-        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
-});
-
-it('write_customer: diktát z jedné místnosti, volání s jinou: nic neodejde a karta nevznikne', function () {
-    $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
-    roomDictationDrain();
-    roomDictationPut($this, $this->room, text: 'Napiš mu, ať pošle fotky lišt.')->assertOk();
-    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník píše: test hlídá, že nic neodejde');
-    $model = FakeModel::swap([fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
-        'text' => 'Dobrý den, pošlete nám prosím fotky lišt.', 'topic' => 'messages', 'room_id' => (string) $other->roomId,
-        TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($this->scene)],
-    ], id: 'call_write'), Reply::withText('Nejde to.')]);
     TradesmanTurns::run($this->scene);
 
     expect(RecordTools::results($model)[0]['text'])->toBe(TradesmanWriting::ELSEWHERE)

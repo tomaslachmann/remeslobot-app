@@ -11,7 +11,6 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -240,7 +239,7 @@ it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou �
     $model = wcaAsk($this->scene, [wcaWrite(), Reply::withText('Paní Novákové sama nepíšu, napiš jí prosím sám.')]);
 
     expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
-        ->and($refusal)->not->toContain(DraftCustomerMessageTool::NAME)
+        ->and($refusal)->not->toContain('draft_customer_message')
         ->and(wcaChecks($model))->toBe(0)
         ->and(wcaCards($this->scene))->toBe([])
         ->and(wcaSent($this->scene))->toBe([]);

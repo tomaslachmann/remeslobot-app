@@ -3008,7 +3008,8 @@ export interface components {
                     start: string;
                     end: string;
                     kind: string;
-                    state: string;
+                    /** @enum {string} */
+                    state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                     customer: string | null;
                     job: string;
                     customer_short?: string;
@@ -3208,7 +3209,8 @@ export interface components {
                 start: string;
                 end: string;
                 kind: string;
-                state: string;
+                /** @enum {string} */
+                state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                 customer: string | null;
                 job: string;
                 customer_short?: string;
@@ -3748,7 +3750,8 @@ export interface components {
                     start: string;
                     end: string;
                     kind: string;
-                    state: string;
+                    /** @enum {string} */
+                    state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                     customer: string | null;
                     job: string;
                     customer_short?: string;
@@ -3778,7 +3781,8 @@ export interface components {
                     start: string;
                     end: string;
                     kind: string;
-                    state: string;
+                    /** @enum {string} */
+                    state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                     customer: string | null;
                     job: string;
                     customer_short?: string;
@@ -3803,7 +3807,8 @@ export interface components {
                     start: string;
                     end: string;
                     kind: string;
-                    state: string;
+                    /** @enum {string} */
+                    state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                     customer: string | null;
                     job: string;
                     customer_short?: string;
@@ -3960,7 +3965,8 @@ export interface components {
                     start: string;
                     end: string;
                     kind: string;
-                    state: string;
+                    /** @enum {string} */
+                    state: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
                     customer: string | null;
                     job: string;
                     customer_short?: string;

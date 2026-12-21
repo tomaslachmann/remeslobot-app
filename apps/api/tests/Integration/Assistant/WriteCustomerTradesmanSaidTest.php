@@ -292,6 +292,8 @@ it('táž věta řemeslníka přes write_customer, kartu se zněním i nabídku 
     foreach ($calls as $tool => $call) {
         $model = TradesmanTurns::ask($this->scene, WCS_SAID, [$call, ReplyTurns::checkFinds('zítra'), Reply::withText('Nepovedlo se.')]);
         Turns::drainEvents();
+        // Jeho další zpráva: poslední odpověď Báry pak není otázka, na kterou by odpovídal další tah (`AnsweredQuestion`).
+        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zkusíme to jinak.']);
         $checks[$tool] = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
     }
     // Jeho slova bez příjemce: `to` zatím nese jen write_customer (TODO(#2064) D2).

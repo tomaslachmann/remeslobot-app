@@ -111,11 +111,12 @@ final readonly class DictationCheck
             // Totéž tvrzení dvakrát nese jednu oporu; číslo v chybě zůstává pořadím v claims.
             foreach (array_unique($claims, SORT_REGULAR) as $index => $claim) {
                 $name = $claim['kind'] ?? null;
-                $support = (is_string($name) ? $this->kinds->onSide($name, tradesman: true) : null)?->support($claim, new ScriptContent([], [], [], [], []));
-                if ($support === null) {
+                $kind = is_string($name) ? $this->kinds->onSide($name, tradesman: true) : null;
+                $support = $kind?->support($claim, new ScriptContent([], [], [], [], []));
+                if ($kind === null || $support === null) {
                     return 'Tvrzení '.($index + 1).' nemá oporu: dej id jeho zprávy, ve které ti to řekl.';
                 }
-                $supports[] = ['kind' => $name, 'content' => $support];
+                $supports[] = ['kind' => $kind->name(), 'content' => $support];
             }
 
             return $supports;

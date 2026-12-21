@@ -9,6 +9,9 @@ import { monthWeeks } from './monthWeeks';
  */
 export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string; readonly onPress?: () => void; readonly hint?: string; readonly selected?: boolean };
 
+/** Číslo dne je v kruhu o 34 bodech: větší písmo než 1,3násobek by dvojciferné číslo zalomilo nebo kruh roztáhlo přes sousední dny; zvětšuje se hlavně plocha dne. */
+const DAY_NUMBER_MAX_FONT_SCALE = 1.3;
+
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
 /**
@@ -68,7 +71,7 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
                   style={styles.cell}
                 >
                   <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null, day.selected ? styles.selected : null]}>
-                    <Text adjustsFontSizeToFit numberOfLines={1} style={styles.number}>{day.number}</Text>
+                    <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={DAY_NUMBER_MAX_FONT_SCALE} style={styles.number}>{day.number}</Text>
                   </View>
                 </Pressable>
               ) : (

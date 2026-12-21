@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { byLabel, byType, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { DateRow } from './dateRow/DateRow';
 import { MonthGrid } from './month/MonthGrid';
 import { monthWeeks } from './month/monthWeeks';
@@ -145,4 +145,11 @@ it('rozbalitelný řádek dne a vybraný den měsíce říkají čtečce stav (r
 
   expect(byLabel(selected, 'den a')?.props.accessibilityState).toEqual({ expanded: true });
   expect(byLabel(selected, 'den b')?.props.accessibilityState).toBeUndefined();
+});
+
+it('měsíc: číslo dne se při velkém písmu nezvětšuje nad míru, do které se vejde do kruhu dne, a zůstane na jednom řádku', async () => {
+  const month = await renderNative(<MonthGrid title="Listopad 2026" weekdays={weekdays} leadingBlanks={6} note="Věta." reader="days" days={monthDays} />);
+  const numbers = byType(month, 'Text').filter((node) => ['1', '2'].includes(String(node.children[0])));
+
+  expect(numbers.map((node) => [node.props.numberOfLines, node.props.maxFontSizeMultiplier])).toEqual([[1, 1.3], [1, 1.3]]);
 });

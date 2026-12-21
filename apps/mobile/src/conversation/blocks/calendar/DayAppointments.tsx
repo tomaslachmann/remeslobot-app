@@ -33,7 +33,7 @@ export function DayAppointments({ date, parts, context: { openDetail, sendText, 
           {dayTitle(day)}
         </Text>
       ) : null}
-      {sorted.map((part) => appointmentRow(part, openDetail))}
+      {sorted.map((part) => appointmentRow(part, openDetail, 'compact'))}
       <View style={styles.action}>
         <Button
           variant="outline"
@@ -50,7 +50,7 @@ export function DayAppointments({ date, parts, context: { openDetail, sendText, 
 }
 
 const styles = StyleSheet.create({
-  day: { gap: spacing.s, paddingBottom: spacing.l, backgroundColor: colors.fill.surfaceSoft },
-  title: { ...typography.calloutStrong, color: colors.text.ink, paddingHorizontal: spacing.l },
-  action: { paddingHorizontal: spacing.l },
+  day: { paddingBottom: spacing.l, backgroundColor: colors.fill.surfaceSoft },
+  title: { ...typography.calloutStrong, color: colors.text.ink, paddingHorizontal: spacing.l, paddingBottom: spacing.s },
+  action: { paddingHorizontal: spacing.l, paddingTop: spacing.s },
 });

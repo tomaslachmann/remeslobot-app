@@ -41,6 +41,16 @@ import { useConversation } from './useConversation';
 
 const noop = () => undefined;
 
+/** Odeslání, které začalo (ne `false`), oznámí `started`; seznam podle toho sjede dolů. */
+const sendCounted =
+  (send: (text: string) => Promise<boolean> | false, started: () => void) =>
+  (text: string) => {
+    const delivery = send(text);
+    if (delivery !== false) started();
+
+    return delivery;
+  };
+
 type Props = { userId: string; companyId: string };
 
 /**
@@ -60,7 +70,9 @@ function Conversation({ userId, companyId }: Props) {
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
-  const startAtNewest = useStartAtNewest<ConversationRow>(noop);
+  // Po každém odeslání (lišta, rychlá odpověď, „Shrň mi den“ z karty uprostřed historie) seznam sjede k odpovědi.
+  const [sent, setSent] = useState(0);
+  const startAtNewest = useStartAtNewest<ConversationRow>(noop, { sent, followsKeyboard: false });
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
@@ -72,7 +84,7 @@ function Conversation({ userId, companyId }: Props) {
   const signature = useSignatureConfirmation(cards);
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
-  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(reply.send ?? send, clearSendError, explainBusy);
+  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(sendCounted(reply.send ?? send, () => setSent((count) => count + 1)), clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
   const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);

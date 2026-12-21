@@ -12,9 +12,9 @@ export const calendarDetailTexts = {
   /** Odkaz z cesty, kterou aplikace nezná (starý odkaz, ručně napsaná adresa). */
   unknownDetail: 'Tenhle detail aplikace neumí otevřít.',
   /** Co ťuknutí na řádek kalendáře v rozhovoru udělá, pro čtečku. */
-  hints: { appointment: 'Otevře podrobnosti termínu', window: 'Otevře podrobnosti volného času', day: 'Ukáže ten den po hodinách' },
-  /** Věta Báře, když řemeslník ťukne na den s víc termíny: Bára odpoví denním blokem. */
-  askDay: (day: string) => `Ukaž mi den: ${day}`,
+  hints: { appointment: 'Otevře podrobnosti termínu', window: 'Otevře podrobnosti volného času', dayCollapsed: 'Ukáže termíny toho dne', dayExpanded: 'Schová termíny toho dne' },
+  /** Tlačítko pod rozbaleným dnem: řemeslník si řekne Báře o shrnutí dne; věta odejde jeho jménem. */
+  summarizeDay: { label: 'Shrň mi den', spoken: (day: string) => `Shrň mi den, ${day}`, hint: 'Pošle Báře prosbu o shrnutí toho dne', ask: (day: string) => `Shrň mi den: ${day}` },
   navigate: { label: 'Navigovat', hint: 'Otevře adresu v mapách' },
   call: { label: 'Zavolat', hint: 'Otevře volání na telefon zákazníka' },
   /** Co se ukáže, když o termínu nevíme, co by se jinak vyplnilo. */

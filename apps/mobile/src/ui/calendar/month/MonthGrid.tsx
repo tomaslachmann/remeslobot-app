@@ -5,9 +5,9 @@ import { monthWeeks } from './monthWeeks';
 
 /**
  * Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů), u člověka v jeho barvě,
- * a den větou pro čtečku. Den s `onPress` je tlačítko s plochou aspoň 44 (detail termínu, #606).
+ * a den větou pro čtečku; vybraný den (`selected`, rozbalený seznam jeho termínů) má tmavý kroužek a čtečka ho čte jako rozbalený. Den s `onPress` je tlačítko s plochou aspoň 44 (detail termínu, #606).
  */
-export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string; readonly onPress?: () => void; readonly hint?: string };
+export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string; readonly onPress?: () => void; readonly hint?: string; readonly selected?: boolean };
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
@@ -63,10 +63,11 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
                   accessibilityRole={day.onPress ? 'button' : undefined}
                   accessibilityLabel={day.spoken}
                   accessibilityHint={day.onPress ? day.hint : undefined}
+                  accessibilityState={day.selected === undefined ? undefined : { expanded: day.selected }}
                   onPress={day.onPress}
                   style={styles.cell}
                 >
-                  <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null]}>
+                  <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null, day.selected ? styles.selected : null]}>
                     <Text style={styles.number}>{day.number}</Text>
                   </View>
                 </Pressable>
@@ -98,6 +99,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  selected: { borderWidth: 2, borderColor: colors.text.ink },
   number: { ...typography.controlSmall, color: colors.text.ink },
   note: { ...typography.note, color: colors.text.gray },
 });

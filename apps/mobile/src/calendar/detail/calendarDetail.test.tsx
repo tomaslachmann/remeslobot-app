@@ -3,7 +3,6 @@ import { Linking } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { BlockView } from '@/conversation/blocks/conversationBlocks';
-import { useQuickReplies } from '@/conversation/quickReplies/useQuickReplies';
 import { blockSamples, sampleToday } from '@/conversation/blocks/stories/blockSamples';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
@@ -290,24 +289,10 @@ it('den: ťuknutí na termín otevře jeho detail, na mezeru mezi termíny detai
   });
 });
 
-const twoInMonth: ConversationBlock = {
-  type: 'schedule_month',
-  slots: { ...blockSamples.month.slots, appointments: [...blockSamples.month.slots.appointments, { ...blockSamples.month.slots.appointments[0], appointment_id: 'druhy', start: '2026-11-02T17:00:00+01:00', end: '2026-11-02T18:00:00+01:00' }] },
-};
-
-it('týden a měsíc: den s jedním termínem otevře rovnou detail, den s víc termíny požádá Báru o den (detail až z denního bloku)', async () => {
+it('týden a měsíc: den s jedním termínem otevře rovnou detail (den s víc termíny rozbaluje, viz dayExpansion.test)', async () => {
   const single = await tapped(blockSamples.week, /^úterý 27\. října/);
-  expect(single.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.week.slots.appointments[0].appointment_id });
+  expect(single.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.week.slots.appointments[0]?.appointment_id });
   expect(single.sendText).not.toHaveBeenCalled();
-
-  const week = await tapped(blockSamples.week, /^čtvrtek 29\. října/);
-  expect(week.openDetail).not.toHaveBeenCalled();
-  expect(week.sendText).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: čtvrtek 29. října');
-
-  const month = await tapped(twoInMonth, /^pondělí 2\. listopadu/);
-  expect(month.openDetail).not.toHaveBeenCalled();
-  expect(month.sendText).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: pondělí 2. listopadu');
-  expect(buttonNamed(month.screen, /^pondělí 2\. listopadu/)?.props.accessibilityHint).toBe('Ukáže ten den po hodinách');
 
   const oneInMonth = await tapped(blockSamples.month, /^úterý 3\. listopadu/);
   expect(oneInMonth.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.month.slots.appointments[1]?.appointment_id });
@@ -319,22 +304,6 @@ it('měsíc: den bez termínu není tlačítko', async () => {
 
   expect(empty.length).toBeGreaterThan(0);
   expect(empty.filter((node) => node.props.accessibilityRole === 'button' || node.props.onPress !== undefined)).toEqual([]);
-});
-
-/** Rozhovor v malém: blok kalendáře s `sendText` přes skutečné `useQuickReplies`, jako v `ConversationScreen`. */
-function Conversation({ send }: { send: (text: string) => Promise<boolean> }) {
-  const replies = useQuickReplies(send, false);
-
-  return <BlockView block={twoInMonth} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={replies.onReply} busy={replies.busy} openDetail={vi.fn()} />;
-}
-
-it('dvě rychlá ťuknutí na den s víc termíny pošlou Báře jednu větu, ne dvě', async () => {
-  const send = vi.fn(() => new Promise<boolean>(() => undefined));
-  const screen = await renderNative(<Conversation send={send} />);
-  await tap(buttonNamed(screen, /^pondělí 2\. listopadu/));
-  await tap(buttonNamed(screen, /^pondělí 2\. listopadu/));
-
-  expect(send).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: pondělí 2. listopadu');
 });
 
 it('volno: řádek okna otevře jeho detail s časy z bloku; návštěvy: řádek návštěvy detail termínu', async () => {

@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react';
 import { TimeSlot } from '@/ui/calendar/timeSlot/TimeSlot';
+import { appointmentRow } from '@/conversation/blocks/calendar/appointmentRow';
 import type { BlockContext, BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { appointmentPress, customerOf, lookOf, spokenWorkOf, windowPress, workOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
+import { windowPress, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 import { calendarDay, clockOf, dayTitle } from '@/time/calendar/calendarDates';
 
 type FreeWindow = NonNullable<BlockSlots<'schedule_day'>['free']>[number];
@@ -10,28 +11,8 @@ type FreeWindow = NonNullable<BlockSlots<'schedule_day'>['free']>[number];
 /** Řádek dne a kdy začíná, ať termíny a mezery stojí v pořadí času. */
 type DayRow = { readonly start: string; readonly row: ReactElement };
 
-/** Termín: kdo a kde („Svoboda · Bubeneč“, celý text místa realizace), co, v barvě člověka s avatarem. */
-function appointmentRow(part: AppointmentPart, openDetail: BlockContext['openDetail']): DayRow {
-  const who = [customerOf(part), part.place].filter(Boolean);
-
-  return {
-    start: part.start,
-    row: (
-      <TimeSlot
-        key={`${part.appointment_id}:${part.start}`}
-        start={clockOf(part.start)}
-        end={clockOf(part.end)}
-        title={who.join(' · ')}
-        spokenTitle={who.join(', ')}
-        detail={workOf(part)}
-        spokenDetail={spokenWorkOf(part)}
-        look={lookOf(part)}
-        {...appointmentPress(openDetail, part)}
-        person={part.person_id === undefined ? undefined : { id: part.person_id, initial: part.initial }}
-      />
-    ),
-  };
-}
+/** Termín s časem začátku, ať stojí v pořadí času mezi mezerami. */
+const appointmentDayRow = (part: AppointmentPart, openDetail: BlockContext['openDetail']): DayRow => ({ start: part.start, row: appointmentRow(part, openDetail) });
 
 /** Mezera mezi termíny („Volno do večera“): jen začátek a do kdy. */
 function freeRow(window: FreeWindow, openDetail: BlockContext['openDetail']): DayRow {
@@ -49,7 +30,7 @@ function freeRow(window: FreeWindow, openDetail: BlockContext['openDetail']): Da
  */
 export const scheduleDayBlock: BlockModule<'schedule_day'> = ({ date, appointments, free = [] }, { openDetail }) => {
   const header = { icon: 'calendar', title: dayTitle(calendarDay(date)), note: blockTexts.fromCalendar } as const;
-  const rows = [...appointments.map((part) => appointmentRow(part, openDetail)), ...free.map((window) => freeRow(window, openDetail))].sort((first, second) => Date.parse(first.start) - Date.parse(second.start));
+  const rows = [...appointments.map((part) => appointmentDayRow(part, openDetail)), ...free.map((window) => freeRow(window, openDetail))].sort((first, second) => Date.parse(first.start) - Date.parse(second.start));
 
   return {
     header,

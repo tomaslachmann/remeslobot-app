@@ -65,6 +65,14 @@ export const blockSamples = {
       appointments: [svoboda('2026-11-02T07:30', '2026-11-02T16:00'), horakova('2026-11-03T13:00', '2026-11-03T14:00'), svoboda('2026-11-05T07:30', '2026-11-05T16:00')],
     },
   },
+  /** Měsíc, ve kterém má 5. 11. tři termíny: klepnutí na den ho rozbalí pod mřížkou (#606). */
+  monthWithBusyDay: {
+    type: 'schedule_month',
+    slots: {
+      month: '2026-11',
+      appointments: [svoboda('2026-11-02T07:30', '2026-11-02T16:00'), svoboda('2026-11-05T07:30', '2026-11-05T14:00'), horakova('2026-11-05T15:00', '2026-11-05T16:00'), part('Eva Kučerová', '2026-11-05T17:00', '2026-11-05T17:30', { ...people.kucerova, kind: 'survey', state: 'awaiting_customer' })],
+    },
+  },
   freeTime: {
     type: 'free_time',
     slots: {

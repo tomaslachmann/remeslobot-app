@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, minimumTouchTarget, spacing, typography, widgetSizes } from '@/ui/theme';
 import { DateTile } from '@/ui/calendar/dateTile/DateTile';
 import type { DayLookName } from '@/ui/calendar/dateTile/dayLooks';
 
@@ -19,6 +20,8 @@ type Props = {
   onPress?: () => void;
   /** Co ťuknutí udělá, pro čtečku („Otevře detail volného času“). */
   hint?: string;
+  /** Řádek rozbaluje a sbaluje seznam pod sebou (den s víc termíny, #606): šipka vpravo a stav pro čtečku; bez něj není. */
+  expanded?: boolean;
 };
 
 /**
@@ -26,15 +29,20 @@ type Props = {
  * a šedý popisek. Čtečka přečte řádek jako jeden celek větou, kterou podá blok; s `onPress` je celý řádek
  * tlačítko (detail volného okna a termínů dne, #606).
  */
-export function DateRow({ when, tile, spoken, caption, title, detail, onPress, hint }: Props) {
+export function DateRow({ when, tile, spoken, caption, title, detail, onPress, hint, expanded }: Props) {
   return (
-    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={spoken} accessibilityHint={onPress ? hint : undefined} onPress={onPress} style={styles.row}>
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={spoken} accessibilityHint={onPress ? hint : undefined} accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress} style={styles.row}>
       <DateTile when={when} {...tile} />
       <View style={styles.texts}>
         {caption ? <Text style={styles.caption}>{caption}</Text> : null}
         <Text style={styles.title}>{title}</Text>
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
+      {expanded === undefined ? null : (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Icon name={expanded ? 'caretUp' : 'caretDown'} size={widgetSizes.headerIconSize} tint={colors.text.gray} />
+        </View>
+      )}
     </Pressable>
   );
 }

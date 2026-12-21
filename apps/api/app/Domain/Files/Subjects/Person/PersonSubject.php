@@ -37,6 +37,11 @@ final readonly class PersonSubject implements FileSubject
         return null;
     }
 
+    public function idsOfJob(string $jobId): null
+    {
+        return null;
+    }
+
     public function customerId(string $id): string
     {
         return PersonCustomer::of($id);

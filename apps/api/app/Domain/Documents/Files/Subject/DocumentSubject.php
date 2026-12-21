@@ -6,6 +6,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
 use App\Domain\Files\Subjects\FileSubject;
+use Illuminate\Contracts\Database\Query\Builder;
 
 /**
  * Doklad jako vlastník souboru (#1452): PDF patří dokladu, ne zakázce, protože dobropis nemusí mít stejnou
@@ -29,6 +30,11 @@ final class DocumentSubject implements FileSubject
     public function jobId(string $id): ?string
     {
         return AggregateLookup::find(Document::class, $id)->job_id;
+    }
+
+    public function idsOfJob(string $jobId): Builder
+    {
+        return Document::query()->where('job_id', $jobId)->select('id');
     }
 
     public function customerId(string $id): string

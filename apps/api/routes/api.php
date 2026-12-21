@@ -6,6 +6,8 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Calendar\Appointment\AppointmentDetailController;
+use App\Http\Controllers\Calendar\Window\WindowDetailController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
@@ -78,6 +80,9 @@ Route::middleware('user')->group(function () {
     Route::post('/devices/{device}/sign-out', [DevicesController::class, 'signOut'])->whereUuid('device')->middleware('idempotent')->name('devices.sign-out');
 
     Route::middleware('company')->group(function () {
+        Route::get('/companies/{company}/calendar/appointments/{appointment}', AppointmentDetailController::class)->whereUuid(['company', 'appointment'])->name('companies.calendar.appointment');
+        Route::get('/companies/{company}/calendar/window', WindowDetailController::class)->whereUuid('company')->name('companies.calendar.window');
+
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
         Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
         Route::put('/companies/{company}/contacts/questions/{person}', [ContactController::class, 'answer'])->whereUuid(['company', 'person'])->middleware('idempotent')->name('contacts.answer');

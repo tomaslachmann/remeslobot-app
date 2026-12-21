@@ -7,6 +7,7 @@ use App\Domain\Files\Subjects\FileSubject;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,6 +17,30 @@ final class StoredFiles
 {
     /** Jak dlouho od čisté kontroly virů čeká volající na převod obrázku, než ho použije bez něj (#1961). */
     public const int CONVERSION_WAIT_MINUTES = 15;
+
+    /**
+     * Kolik čistých obrázků má zakázka (#605, počet fotek v detailu návštěvy): soubory všech subjektů, které jí patří
+     * ({@see FileSubject::idsOfJob()}: zakázka sama, zprávy její kapitoly, doklady), jen nahrané, oznámené a hotové.
+     * Systémový soubor (dočasný JPEG převodu) se nepočítá, převedený obrázek je pořád jeden soubor. Jedním dotazem.
+     */
+    public static function jobImageCount(string $jobId): int
+    {
+        CompanyContext::active();
+        $subjects = array_filter(array_map(fn (FileSubject $type) => [$type->name(), $type->idsOfJob($jobId)], app(FileSubjectTypes::class)->all()), fn (array $subject) => $subject[1] !== null);
+        if ($subjects === []) {
+            return 0;
+        }
+
+        return DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->where(function (Builder $owned) use ($subjects) {
+            foreach ($subjects as [$type, $ids]) {
+                $owned->orWhere(fn (Builder $subject) => $subject->where('files.subject_type', $type)->whereIn('files.subject_id', $ids));
+            }
+        })->where('files.origin', Origin::Incoming->value)->where('files.announced', true)
+            ->where('file_objects.status', FileObjectStatus::Ready->value)->where('file_objects.scan_status', ScanStatus::Clean->value)
+            ->where('file_objects.mime', 'like', 'image/%')->count();
+    }
 
     public static function exists(string $fileId): bool
     {

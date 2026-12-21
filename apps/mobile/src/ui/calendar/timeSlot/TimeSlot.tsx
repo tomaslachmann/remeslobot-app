@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
 import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
@@ -18,20 +18,24 @@ type Props = {
   look: SlotLookName;
   /** Čí termín je: plocha v jeho barvě a s iniciálou avatar (návrh 7f); bez něj vzhled jen podle stavu. */
   person?: { readonly id: string; readonly initial?: string };
+  /** Ťuknutí otevře detail (#606); bez něj se řádek jen čte. */
+  onPress?: () => void;
+  /** Co ťuknutí udělá, pro čtečku („Otevře detail termínu“). */
+  hint?: string;
 };
 
 /**
  * Termín v dni (návrh 7f, „Co mám zítra?“): vlevo začátek a konec, vpravo plocha s tím, kdo
  * a co, u člověka s iniciálou jeho avatar. Domluvený termín má plný podklad, návrh obrys
  * a slovo „návrh“, volno šedou plochu se šedým začátkem a obyčejným textem. Čtečka přečte termín jako jeden celek: „od 13:00 do
- * 14:00, Horáková, …“.
+ * 14:00, Horáková, …“. S `onPress` je celý řádek tlačítko (detail termínu, #606).
  */
-export function TimeSlot({ start, end, title, spokenTitle = title, detail, spokenDetail = detail, look, person }: Props) {
+export function TimeSlot({ start, end, title, spokenTitle = title, detail, spokenDetail = detail, look, person, onPress, hint }: Props) {
   const tone = slotLookOf(look, person?.id);
   const spoken = [end === undefined ? `od ${start}` : `od ${start} do ${end}`, spokenTitle, spokenDetail, tone.note].filter(Boolean).join(', ');
 
   return (
-    <View accessible accessibilityLabel={spoken} style={styles.row}>
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={spoken} accessibilityHint={onPress ? hint : undefined} onPress={onPress} style={styles.row}>
       <View style={styles.times}>
         <Text style={[styles.start, textColorStyle(tone.title)]}>{start}</Text>
         {end === undefined ? null : <Text style={styles.end}>{end}</Text>}
@@ -49,7 +53,7 @@ export function TimeSlot({ start, end, title, spokenTitle = title, detail, spoke
           {tone.note ? <Text style={[styles.note, textColorStyle(tone.detail)]}>{tone.note}</Text> : null}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

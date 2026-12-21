@@ -1,7 +1,9 @@
 import type { components } from '@remeslobot/contracts';
+import { calendarDetailTexts } from '@/calendar/detail/calendarDetailTexts';
 import { shortName } from '@/people/names/personNames';
 import { slotLooks, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
+import type { BlockContext } from '@/conversation/blocks/blockModule';
 import { clockOf, dateOf, minuteOf, spokenRange } from '@/time/calendar/calendarDates';
 
 /** Část termínu v bloku kalendáře nebo návštěv; tvar je jeden pro všechny bloky (`ScheduleSlots`). */
@@ -41,3 +43,21 @@ export const spokenHeadlineOf = (part: AppointmentPart) => [`${customerOf(part)}
 export function minutesOf(part: AppointmentPart): { readonly start: number; readonly end: number } {
   return { start: minuteOf(part.start), end: dateOf(part.end) > dateOf(part.start) ? DAY_MINUTES : minuteOf(part.end) };
 }
+
+/** Ťuknutí na řádek, který otevře detail (#606): vlastnosti `onPress` a `hint` pro řádek; bez `openDetail` (Storybook) nic, řádek se jen čte. */
+type Press = { readonly onPress?: () => void; readonly hint?: string };
+
+/** Ťuknutí na termín otevře jeho detail. */
+export const appointmentPress = (openDetail: BlockContext['openDetail'], part: Pick<AppointmentPart, 'appointment_id'>): Press =>
+  openDetail === undefined ? {} : { onPress: () => openDetail({ kind: 'appointment', id: part.appointment_id }), hint: calendarDetailTexts.hints.appointment };
+
+/** Ťuknutí na den s termíny otevře detail prvního z nich; další najde v řádcích téhož dne. */
+export const dayPress = (openDetail: BlockContext['openDetail'], parts: readonly AppointmentPart[]): Press => {
+  const first = parts.reduce<AppointmentPart | undefined>((earliest, part) => (earliest === undefined || Date.parse(part.start) < Date.parse(earliest.start) ? part : earliest), undefined);
+
+  return first === undefined ? {} : appointmentPress(openDetail, first);
+};
+
+/** Ťuknutí na volné okno otevře jeho detail. */
+export const windowPress = (openDetail: BlockContext['openDetail'], window: { readonly start: string; readonly end: string }): Press =>
+  openDetail === undefined ? {} : { onPress: () => openDetail({ kind: 'window', starts_at: window.start, ends_at: window.end }), hint: calendarDetailTexts.hints.window };

@@ -4,6 +4,8 @@ import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
+import { detailHref } from '@/calendar/detail/detailKinds';
+import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
 import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
@@ -110,6 +112,8 @@ function Conversation({ userId, companyId }: Props) {
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
+  // Detail po klepnutí na kalendář je list přes rozhovor; `navigate` jako u místnosti, druhé ťuknutí rukavicí ho neotevře podruhé.
+  const openDetail = (request: DetailRequest) => router.navigate(detailHref(companyId, request));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
   const openDrawer = () => {
     Keyboard.dismiss();
@@ -167,7 +171,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies, issuedPdf })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies, issuedPdf })}
                 extraData={quickReplies.busy}
                 ListHeaderComponent={
                   previous ? (

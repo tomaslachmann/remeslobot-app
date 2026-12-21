@@ -1,13 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, radii, spacing, typography } from '@/ui/theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { calendarSizes, colors, minimumTouchTarget, radii, spacing, typography } from '@/ui/theme';
 import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { monthWeeks } from './monthWeeks';
 
 /**
  * Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů), u člověka v jeho barvě,
- * a den větou pro čtečku.
+ * a den větou pro čtečku. Den s `onPress` je tlačítko s plochou aspoň 44 (detail termínu, #606).
  */
-export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string };
+export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string; readonly onPress?: () => void; readonly hint?: string };
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
@@ -57,11 +57,19 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
               const look = day?.look ? slotLookOf(day.look, day.personId) : null;
 
               return day ? (
-                <View key={day.key} accessible accessibilityLabel={day.spoken} style={styles.cell}>
+                <Pressable
+                  key={day.key}
+                  accessible
+                  accessibilityRole={day.onPress ? 'button' : undefined}
+                  accessibilityLabel={day.spoken}
+                  accessibilityHint={day.onPress ? day.hint : undefined}
+                  onPress={day.onPress}
+                  style={styles.cell}
+                >
                   <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null]}>
                     <Text style={styles.number}>{day.number}</Text>
                   </View>
-                </View>
+                </Pressable>
               ) : (
                 <View key={`blank-${place}`} style={styles.cell} />
               );
@@ -81,7 +89,7 @@ const styles = StyleSheet.create({
   title: { ...typography.cardTitle, color: colors.text.ink },
   weeks: { gap: spacing.xs },
   week: { flexDirection: 'row' },
-  cell: { flex: 1, alignItems: 'center' },
+  cell: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   weekday: { ...typography.dayName, flex: 1, textAlign: 'center', color: colors.text.gray },
   circle: {
     minWidth: calendarSizes.monthDayCircle,

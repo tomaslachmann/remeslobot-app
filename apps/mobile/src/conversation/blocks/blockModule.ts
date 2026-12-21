@@ -1,5 +1,6 @@
 import type { components } from '@remeslobot/contracts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { DetailRequest } from '@/calendar/detail/detailModule';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 
 /** Blok v rozhovoru (`ConversationBlock` z kontraktu); druh je `type`, tvar `slots` určuje druh. */
@@ -13,9 +14,9 @@ export type BlockSlots<Type extends BlockType> = Extract<ConversationBlock, { ty
 /**
  * Co blok potřebuje mimo svá data: dnešek firmy (`YYYY-MM-DD`), ať zvýrazní dnešní den, a jak otevřít
  * šuplík, kam blok odkazuje: přihrádku (shrnutí toho, co se Bára naučila, vede do Dohod) nebo detail
- * člověka (návštěvy vedou k zákazníkovi, #602). `sendText` pošle Báře větu jako řemeslník a řekne, jestli odešla; `busy`: věta teď odejít nesmí (odesílá se jiná, nebo je připojená karta, jinak by šla jako odpověď na ni). Obojí je z rychlých odpovědí (#1817), ťuknutí na dvojici jméno a hlas je #1650.
+ * člověka (návštěvy vedou k zákazníkovi, #602). `sendText` pošle Báře větu jako řemeslník a řekne, jestli odešla; `busy`: věta teď odejít nesmí (odesílá se jiná, nebo je připojená karta, jinak by šla jako odpověď na ni). Obojí je z rychlých odpovědí (#1817), ťuknutí na dvojici jméno a hlas je #1650. `openDetail` otevře detail termínu nebo volného okna z kalendáře (#606); bez něj řádky kalendáře nejsou tlačítka, jen se čtou (Storybook).
  */
-export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void; readonly sendText: (text: string) => Promise<boolean>; readonly busy: boolean };
+export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void; readonly sendText: (text: string) => Promise<boolean>; readonly busy: boolean; readonly openDetail?: (request: DetailRequest) => void };
 
 /** Odkaz pod kartou bloku jako podtržený text (návrh 7f, „Otevřít v šuplíku“). */
 export type BlockLink = { readonly label: string; readonly onPress: () => void };

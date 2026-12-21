@@ -140,6 +140,22 @@ it('po položkách: táž položka na další faktuře téže zakázky se odmít
         ->and(($this->sources)($second))->toBe([['Spárovačka', 52000, strtolower($this->cost), strtolower($this->receiptLines[1])]]);
 });
 
+it('cena položky z účtenky: z ceníku, jinak dotaz; nákupní cenu kód nedosadí', function () {
+    $item = (string) PriceList::add($this->scene->company, 'Lepidlo', 'package', 45000)->data['item_id'];
+    PriceList::confirm($this->scene->company, $item);
+    $unpriced = fn (string $name, int $receiptItem, ?string $listed = null) => [...($this->line)($name, 0, $receiptItem), 'unit_price' => null, 'price_list_item_id' => $listed];
+
+    $asked = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), $unpriced('Lepidlo', 1, $item), $unpriced('Spárovačka', 2)]]);
+    $untouched = ($this->sources)($this->draft);
+    $listed = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), $unpriced('Lepidlo', 1, $item)]], 1);
+
+    expect($asked->isError)->toBeTrue()
+        ->and($asked->text)->toContain('Položka 3: chybí cena. Zeptej se řemeslníka')
+        ->and($untouched)->toBe([['Pokládka', 650000, null, null]])
+        ->and($listed->isError)->toBeFalse()
+        ->and(($this->sources)($this->draft))->toBe([['Pokládka', 650000, null, null], ['Lepidlo', 45000, strtolower($this->cost), strtolower($this->receiptLines[0])]]);
+});
+
 it('přeúčtovaná položka přejmenovaná a posunutá naráz: Bára dostane zvlášť, že položka z účtenky na faktuře už není', function () {
     $first = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), ($this->line)('Lepidlo', 450, 1)]]);
 

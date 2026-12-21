@@ -203,12 +203,22 @@ final readonly class ProposalExecutor implements Consumer
         // Řemeslník souhlasil s konkrétním příkazem: strop nastaví výslovně, ne brána (#344).
         $actor = $module->actor($approved)->under(VerdictCeiling::explicit());
 
-        if (CommandSignature::required($module, $call->input) && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
-            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
+        if (CommandSignature::required($module, $call->input) && ! self::signer($actor, $approved)) {
+            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za toho, kdo souhlasil.");
         }
 
         // Agregát, který mezitím zmizel, je odmítnutí karty, ne chyba k opakování (#1874).
         return new ExecutedCommand($actor, MissingAggregateRejection::of($module, $approved, fn () => $module->execute($actor, $approved)));
+    }
+
+    /**
+     * Běží příkaz s podpisem za toho, kdo souhlasil? Podpis patří jeho zařízení: řemeslník ve firmě návrhu, nebo on sám
+     * jako uživatel u změny jeho vlastních dat (odhlášení cizího zařízení, #1633).
+     */
+    private static function signer(Actor $actor, ApprovedCommand $approved): bool
+    {
+        return $actor->id === $approved->approvedBy
+            && ($actor->kind === ActorKind::User || ($actor->kind === ActorKind::Tradesman && $actor->companyId === $approved->companyId));
     }
 
     private function proposal(StoredEvent $event): Proposal

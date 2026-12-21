@@ -12,6 +12,7 @@ use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Files\FileRejected;
 use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Users\AccessTokens;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Conversation\ConversationDayRequest;
@@ -110,17 +111,23 @@ final class ConversationController extends Controller
      *
      * @throws Rejection
      */
-    public function message(MessageRequest $request, Conversation $conversation, string $company, string $entry): ConversationEntryResource
+    public function message(MessageRequest $request, Conversation $conversation, AccessTokens $tokens, string $company, string $entry): ConversationEntryResource
     {
         $userId = UserContext::active();
         $room = $request->roomId();
+        // Zařízení, ze kterého píše, ví server z tokenu (#1633); Bára ho u zprávy potřebuje, aplikace ho neposílá.
+        $device = $tokens->deviceId((string) $request->bearerToken());
         // Místnost jiné firmy tu není vidět (RLS), takže skončí 404 dřív, než se cokoli zapíše.
         if ($room !== null) {
             CompanyContext::run(strtolower($company), fn () => RoomRedirect::resolve($room));
         }
         $result = $conversation->append(
             Actor::tradesman($company, $userId),
-            new AppendEntry(strtolower($entry), $userId, TextUserKind::NAME, ['text' => $request->string('text')->value(), ...($room === null ? [] : ['room_id' => $room])]),
+            new AppendEntry(strtolower($entry), $userId, TextUserKind::NAME, [
+                'text' => $request->string('text')->value(),
+                ...($room === null ? [] : [TextUserKind::ROOM => $room]),
+                ...($device === null ? [] : [TextUserKind::DEVICE => $device]),
+            ]),
         );
         if (! $result->ok()) {
             // Zápis záznamu verzi nehlídá, takže neúspěch je vždy odmítnutí (422), nikdy 409.

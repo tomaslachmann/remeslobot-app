@@ -40,7 +40,7 @@ type ProposalRegistry = Readonly<Record<string, (proposal: never, reader: Reader
 const cancelChoice: ProposalChoice = { label: proposalTexts.cancelOffer.confirm, send: (target, key) => target.confirmCancel(key) };
 
 /** Co přidá stav návrhu: po lhůtě Bára nabídne zrušení (16e), odpovědět jde dál. */
-const statusFaces = new Map<string, (face: ProposalFace) => ProposalFace>([
+const statusFaces = new Map<OpenProposal['status'], (face: ProposalFace) => ProposalFace>([
   [
     'cancel_offered',
     (face) => ({

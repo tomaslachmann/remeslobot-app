@@ -64,6 +64,17 @@ const request = (appointments: OpenProposal['appointments'], appointment_id = 'a
   appointments,
 });
 
+it('neznámý stav návrhu z novějšího serveru zachová kartu i volby bez nabídky zrušení', async () => {
+  const pending = request([appointment('a', 'Eva Kučerová', 'Kučerová')]);
+  // @ts-expect-error Stav mimo výčet může přijít jen po síti.
+  const unknown: OpenProposal = { ...pending, status: 'future_status' };
+  const card = await showCard(unknown);
+  const original = await showCard(pending);
+
+  expect(textsOf(card)).toEqual(textsOf(original));
+  expect(spokenOf(card)).toEqual(spokenOf(original));
+});
+
 it('žádost o termín řekne kdo a kdy a čtečka to přečte ve stejném pořadí', async () => {
   const card = await showCard(request([appointment('a', 'Eva Kučerová', 'Kučerová')]));
 

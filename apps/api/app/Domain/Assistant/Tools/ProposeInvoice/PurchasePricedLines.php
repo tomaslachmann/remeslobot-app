@@ -7,7 +7,6 @@ use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Lines\ReceiptLinesVat;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLine;
-use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Totals\SpokenAmount;
 
 /**
@@ -22,7 +21,8 @@ final class PurchasePricedLines
 {
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAID = ' Položka „%s“ je za nákupní cenu z účtenky %s (nákupní ceny účtenky: %s). Na faktuře je to cena bez DPH a DPH se k ní ještě přičte. '
-        .'Jestli to tak řemeslník výslovně nechtěl, řekni mu to a zeptej se ho, jestli má být %s s DPH, nebo bez DPH.';
+        .'Jestli to tak řemeslník výslovně nechtěl, řekni mu to a zeptej se ho, jestli má být %s s DPH, nebo bez DPH. '
+        .'Když s DPH, pošli propose_invoice znovu s invoice_id, version a u té položky s unit_price_with_vat true; cenu bez DPH spočítá nástroj.';
 
     /** Měna faktury; nákupní cena v jiné měně se s cenou faktury neporovnává. */
     private const string CURRENCY = 'CZK';
@@ -31,7 +31,7 @@ final class PurchasePricedLines
     public static function sentence(array $lines): string
     {
         $prices = CompanyPrices::current([]);
-        if (! $prices->vatPayer || ! PriceBases::registered()->get($prices->priceBasis)->excludesVat()) {
+        if (! $prices->addsVat()) {
             return '';
         }
         $said = '';

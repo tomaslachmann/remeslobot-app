@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
 /**
  * Položky faktury z volání `propose_invoice` (#1506) a nabídky z `draft_quote` (#1529) jako položky konceptu ({@see DraftLine}). Model posílá jen
  * strukturovaná data, jak je řemeslník řekl (ADR 0041); kód nic nevykládá a nic nepočítá, jen doplní z ceníku a profilu
- * firmy, co řečeno nebylo. Pravidla převodu platí jako u diktátu faktury (`InvoiceSentence`):
+ * firmy, co řečeno nebylo, a cenu řečenou s DPH (`unit_price_with_vat`) převede na cenu firmy ({@see CompanyPrices::fromVatInclusive()}). Pravidla převodu platí jako u diktátu faktury (`InvoiceSentence`):
  * - položka ceníku (jen potvrzená, {@see CompanyPrices}) nese svou položku; bez řečené ceny, nebo s řečenou cenou ve
  *   výši ceníku, má cenu ceníku (`price_list`), jinak řečenou cenu (`said`); jiná řečená jednotka je jiná položka;
  * - volná položka potřebuje cenu za jednotku i jednotku: cena za jednotku bez jednotky se odmítne;
@@ -56,6 +56,15 @@ final class SaidInvoiceLines
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string UNKNOWN_RECEIPT_ITEM = 'Položka %d: účtenka toho nákladu položku číslo %d nemá. Vezmi číslo položky z get_record nákladu.';
+
+    /**
+     * Popis údaje „cena je s DPH“ u položky faktury (#1465, zakladatel 21. 12. 2026: „Spočítá kód“).
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    private const string WITH_VAT = 'true, jen když řemeslník řekl, že unit_price je cena s DPH (třeba nákupka z účtenky s DPH): pošli unit_price, jak ji řekl, a cenu bez DPH spočítá nástroj podle sazby položky; sama ji nepočítej. U položky z výsledku propose_invoice false: unit_price tam už je cena faktury. Jinak false.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string WITH_VAT_RATE_REQUIRED = 'Položka %d: cenu s DPH přepočítá nástroj na cenu bez DPH až podle sazby, a tu řemeslník neřekl. '.self::ASK_RATE.' Až ji řekne, pošli položku znovu s vat_code a unit_price_with_vat true.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string LINES_REQUIRED = 'Pošli aspoň jednu položku.';
@@ -93,7 +102,9 @@ final class SaidInvoiceLines
 
         $required = array_keys($line);
         if ($sourced) {
-            // Volitelné (nástroj faktury není strict): běžná položka zdroj nemá a model ho posílá, jen když položku z nákladu přidává.
+            // Volitelné (nástroj faktury není strict): běžná položka zdroj ani cenu s DPH nemá. Vynechaný údaj je cena
+            // bez DPH, tedy dnešní chování, a u nákupní ceny se Bára zeptá ({@see PurchasePricedLines}).
+            $line['unit_price_with_vat'] = ['type' => ['boolean', 'null'], 'description' => self::WITH_VAT];
             $line['cost_id'] = $nullable('string', self::SOURCE_COST);
             $line['receipt_item'] = ['type' => ['integer', 'null'], 'minimum' => 1, 'description' => self::SOURCE_RECEIPT_ITEM];
         }
@@ -147,6 +158,7 @@ final class SaidInvoiceLines
         $price = self::price($line['unit_price'] ?? null, $position);
         $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
         $saidVat = $prices->vatPayer ? $saidVat : null;
+        $withVat = ($line['unit_price_with_vat'] ?? false) === true && $price !== null;
         // Zdroj (#1464): náklad z volání, položku účtenky podle čísla dosadí server (#1465); že náklad a položka sedí
         // k faktuře, ověří úprava konceptu (`DraftLineSources`).
         [$costId, $receiptLineId] = self::source($line, $position);
@@ -157,6 +169,7 @@ final class SaidInvoiceLines
             if (! $item->matchesUnit($unit?->value)) {
                 throw new Rejection('invalid_unit', sprintf(self::OTHER_UNIT, $position, $item->unit->value));
             }
+            $price = $withVat ? self::withoutVat($price, $saidVat ?? $item->vat_code, $prices, $position) : $price;
             $listPrice = $price === null || $price === $item->unit_price;
 
             return new DraftLine($name, $quantity, $item->unit, $price ?? $item->unit_price, $saidVat ?? $item->vat_code, ($listPrice ? PriceOrigin::PriceList : PriceOrigin::Said)->value, $item->id, sourceCostId: $costId, sourceReceiptLineId: $receiptLineId);
@@ -167,6 +180,11 @@ final class SaidInvoiceLines
         if ($unit === null) {
             throw new Rejection('invalid_unit', sprintf(self::UNIT_REQUIRED, $position));
         }
+        // Odhadnutá sazba cenu bez DPH neurčí: přepočet by z odhadu udělal částku (#1485).
+        if ($withVat && $saidVat === null && $prices->addsVat()) {
+            throw new Rejection('vat_code_required', sprintf(self::WITH_VAT_RATE_REQUIRED, $position));
+        }
+        $price = $withVat ? self::withoutVat($price, $saidVat, $prices, $position) : $price;
 
         return new DraftLine($name, $quantity, $unit, $price, $saidVat ?? $prices->freeItemVatCode, PriceOrigin::Said->value, null, $saidVat === null && $prices->freeItemVatCode !== null, $costId, $receiptLineId);
     }
@@ -200,6 +218,21 @@ final class SaidInvoiceLines
         }
 
         return MoneyInput::minorUnits($said) ?? throw new Rejection('invalid_document_line', "Položka {$position}: ".MoneyInput::INVALID);
+    }
+
+    /**
+     * Cena za jednotku řečená s DPH v základu ceny firmy ({@see CompanyPrices::fromVatInclusive()}); neplátce sazbu nemá
+     * a cena zůstane. Základ počítá kód, ne model (#1465).
+     *
+     * @throws Rejection `amount_out_of_range` s pořadím položky
+     */
+    private static function withoutVat(int $price, ?string $vatCode, CompanyPrices $prices, int $position): int
+    {
+        try {
+            return $vatCode === null ? $price : $prices->fromVatInclusive($price, $vatCode);
+        } catch (Rejection $rejection) {
+            throw new Rejection($rejection->reasonCode, "Položka {$position}: ".$rejection->getMessage(), $rejection->data);
+        }
     }
 
     /**

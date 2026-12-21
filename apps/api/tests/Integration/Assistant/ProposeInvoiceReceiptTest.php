@@ -18,11 +18,14 @@ use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Actions\RecordReceiptLines;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Receipts\Lines\ReceiptLinesVat;
+use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
@@ -61,6 +64,9 @@ use Tests\Support\PriceList;
  * | přeúčtovaná položka přejmenovaná a posunutá naráz („místo lepidla flexibilní a dej ho nahoru“) | Bára dostane zvlášť, že položka z účtenky na faktuře už není |
  * | po doptání na cenu nová položka z ceníku bez zdroje, u zakázky volné položky účtenky (živá zkouška 33) | Bára dostane nové položky bez nákladu a volné položky účtenek s adresou nákladu; se zdrojem, nebo když volné nejsou, nic |
  * | položka z účtenky za nákupní cenu, plátce s cenami bez DPH (živá zkouška 33, „za nákupku“) | Bára dostane, že se k nákupní ceně přičte DPH, a otázku s DPH, nebo bez; s jinou cenou nebo u nákupních cen bez DPH nic |
+ * | „ta nákupka je s DPH“ (`unit_price_with_vat`, zakladatel 21. 12.: „Spočítá kód“) | cenu bez DPH spočítá kód výpočtem dokladu; 290 Kč při 21 % je základ 239,67 Kč a koncept 290,00 Kč |
+ * | cena bez DPH, neplátce, ceny firmy s DPH | cena beze změny |
+ * | cena s DPH a sazbu nikdo neřekl (jen odhad) | nic se nezapíše, Bára se zeptá na sazbu |
  */
 
 uses(CleanDatabase::class);
@@ -237,3 +243,72 @@ it('„za nákupku“ u neplátce DPH, nebo u cen s DPH, nic nepřičte, proto n
     'neplátce' => [false, 'net'],
     'plátce s cenami s DPH' => [true, 'gross'],
 ]);
+
+it('„nákupka je s DPH“: základ spočítá kód výpočtem dokladu a koncept sedí s účtenkou na haléř', function (string $rate, float $said, int $base, int $total) {
+    PriceList::vatPayer($this->scene->company, true);
+    $line = [...($this->line)('Spárovací hmota', 0, 2), 'unit_price' => $said, 'vat_code' => $rate, 'unit_price_with_vat' => true];
+
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$line]]);
+    $totals = CompanyContext::run($this->scene->company->id, fn () => DraftLines::priced(DraftLines::of(Document::query()->findOrFail($this->draft)), CompanyPrices::current([]), CompanyPrices::current([])->taxableDate, PaymentMethod::Cashless)->totals);
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and(($this->sources)($this->draft))->toBe([['Spárovací hmota', $base, strtolower($this->cost), strtolower($this->receiptLines[1])]])
+        ->and([$totals->base, $totals->total])->toBe([$base, $total])
+        ->and($outcome->text)->toContain('"unit_price":"'.SpokenAmount::of($base).'"')
+        ->and($outcome->text)->not->toContain('DPH se k ní ještě přičte');
+})->with([
+    '290 Kč při 21 %, DPH dolů (live33)' => ['standard', 290, 23967, 29000],
+    '450 Kč při 21 %, DPH nahoru' => ['standard', 450, 37190, 45000],
+    '290 Kč při 12 %, DPH dolů' => ['reduced', 290, 25893, 29000],
+    '249 Kč při 12 %, DPH nahoru' => ['reduced', 249, 22232, 24900],
+    // Ceny bez DPH s DPH nad součtem 100,00 Kč při 21 % nedají: 82,64 Kč je 99,99 Kč, 82,65 Kč je 100,01 Kč.
+    '100 Kč při 21 %: cenami bez DPH nejde, o haléř méně' => ['standard', 100, 8264, 9999],
+]);
+
+it('cena bez DPH, neplátce a ceny firmy s DPH: údaj „s DPH“ cenu nemění', function (bool $payer, string $basis, bool $withVat, ?string $rate) {
+    PriceList::vatPayer($this->scene->company, $payer);
+    CompanyActions::run($this->scene->company, new RunStatement('update companies set price_basis = ? where id = ?', [$basis, $this->scene->company->id]));
+
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [[...($this->line)('Spárovací hmota', 290, 2), 'vat_code' => $rate, 'unit_price_with_vat' => $withVat]]]);
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and(($this->sources)($this->draft))->toBe([['Spárovací hmota', 29000, strtolower($this->cost), strtolower($this->receiptLines[1])]]);
+})->with([
+    'plátce, cena bez DPH' => [true, 'net', false, 'standard'],
+    'neplátce, cena s DPH' => [false, 'net', true, null],
+    'plátce s cenami s DPH' => [true, 'gross', true, null],
+]);
+
+it('cena s DPH a sazbu nikdo neřekl: nic se nezapíše a Bára se zeptá na sazbu; s ní fakt o nákupce navede na údaj', function () {
+    PriceList::vatPayer($this->scene->company, true);
+    $photo = app(Files::class)->storeTrusted(Actor::system($this->scene->company->id), FileFixtures::stream(FileFixtures::png('nakupka-s-dph')), 'company', $this->scene->company->id, 'communication');
+    $cost = CompanyActions::string(CompanyActions::run($this->scene->company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, $this->job, 'Hornbach Brno', '2026-11-21', 29000, 'CZK', null, []), actor: $this->scene->tradesman())->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
+    CompanyActions::run($this->scene->company, new RecordReceiptLines($cost, $photo, [['position' => 1, 'name' => 'Spárovací hmota', 'quantity' => '1', 'unit' => 'package', 'unit_price' => 29000, 'total' => 29000, 'unclear' => []]]), actor: $this->scene->tradesman());
+    $line = fn (?string $rate, bool $withVat) => ['name' => 'Spárovací hmota', 'quantity' => '1', 'unit' => 'package', 'unit_price' => 290, 'price_list_item_id' => null, 'vat_code' => $rate, 'cost_id' => "costs/{$cost}", 'receipt_item' => 1, 'unit_price_with_vat' => $withVat];
+
+    $estimated = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$line(null, true)]]);
+    $untouched = ($this->sources)($this->draft);
+    $asked = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$line('standard', false)]], 1);
+    $said = ($this->direct)(['invoice_id' => $this->draft, 'version' => 3, 'lines' => [$line('standard', true)]], 2);
+
+    expect($estimated->isError)->toBeTrue()
+        ->and($estimated->text)->toContain('Položka 1: cenu s DPH přepočítá nástroj na cenu bez DPH až podle sazby')
+        ->and($untouched)->toBe([['Pokládka', 650000, null, null]])
+        ->and($asked->text)->toContain('Když s DPH, pošli propose_invoice znovu s invoice_id, version a u té položky s unit_price_with_vat true; cenu bez DPH spočítá nástroj.')
+        ->and($said->isError)->toBeFalse($said->text)
+        ->and(($this->sources)($this->draft)[0][1])->toBe(23967)
+        ->and($said->text)->not->toContain('DPH se k ní ještě přičte');
+});
+
+it('položka z ceníku s řečenou cenou s DPH: kód ji převede a cena ceníku bez DPH zůstane cenou ceníku', function () {
+    PriceList::vatPayer($this->scene->company, true);
+    $item = (string) PriceList::add($this->scene->company, 'Spárovací hmota', 'package', 23967, 'standard')->data['item_id'];
+    PriceList::confirm($this->scene->company, $item);
+    $listed = ['name' => 'Spárovací hmota', 'quantity' => '1', 'unit' => null, 'unit_price' => 290, 'price_list_item_id' => "price_list/{$item}", 'vat_code' => null, 'cost_id' => $this->cost, 'receipt_item' => 2, 'unit_price_with_vat' => true];
+
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$listed]]);
+    $stored = CompanyContext::run($this->scene->company->id, fn () => DraftLines::of(Document::query()->findOrFail($this->draft))[0]);
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and([$stored->unitPrice, $stored->origin, $stored->vatCode])->toBe([23967, 'price_list', 'standard']);
+});

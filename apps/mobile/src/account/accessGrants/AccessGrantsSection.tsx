@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { openPhoneSettings } from '@/access/phoneAccess';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { Button } from '@/ui/controls/button/Button';
@@ -101,7 +102,7 @@ function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProp
       </View>
       {denied && !on && showSwitch ? (
         <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied}
-          action={{ label: proposalTexts.accessOffer.openSettings, onPress: () => void Linking.openSettings().catch(() => undefined) }} />
+          action={{ label: proposalTexts.accessOffer.openSettings, onPress: openPhoneSettings }} />
       ) : null}
     </View>
   );

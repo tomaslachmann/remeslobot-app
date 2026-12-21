@@ -43,8 +43,8 @@ final readonly class RevokeAccessTool implements TurnTool
 
     /**
      * Fakt pro Báru, ne věta pro uživatele. První `%s` je „ke kalendáři“ apod., druhé co se smazalo (`forgotten`
-     * v `lang/cs/access_grants.php`), jen u druhu, který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho nejde do konce klidu ({@see OfferAccess::SNOOZED})
-     * a během klidu může řemeslník použít vypínač v Účtu pro stejné druhy, které telefon umí povolit na kartě.
+     * v `lang/cs/access_grants.php`), jen u druhu, který po odebrání data maže ({@see ForgetsData}). Znovu nabídnout ho Bára nejde do konce klidu ({@see OfferAccess::SNOOZED}),
+     * ale řemeslník může vypínač v Účtu použít kdykoli, i během klidu, u druhů, které telefon umí povolit na kartě.
      * TODO(#746): změna textu pro model bez evalu.
      */
     public const string REVOKED = 'Přístup %s je vypnutý%s. Pracuješ dál bez něj.';
@@ -125,6 +125,7 @@ final readonly class RevokeAccessTool implements TurnTool
         }
 
         $fact = sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof ForgetsData ? Lang::get("access_grants.kinds.{$kind->name()}.forgotten") : '');
+        // TODO(#1636): Účet má vlastní seznam druhů (mobil `accessKinds`); dnes se shoduje s `grantsOnCard`, shodu hlídá `kindTitles.test.ts`.
         $next = $this->kinds->grantsOnCard($kind->name()) ? self::ENABLE_IN_ACCOUNT : self::UNAVAILABLE;
 
         return ToolOutcome::fromAction($result, $fact.' '.$next);

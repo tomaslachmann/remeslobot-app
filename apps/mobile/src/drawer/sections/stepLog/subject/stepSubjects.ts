@@ -1,4 +1,4 @@
-import { accessKindOf } from '@/account/accessGrants/kinds/accessKinds';
+import { accessKindTitle } from '@/access/kindTitles';
 import type { IconName } from '@/ui/icon/icons';
 import { stepLogTexts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';
@@ -63,7 +63,7 @@ export function stepSubject({ command, change, message, proposal, customer, cost
   const name = [command, change ?? null, message === null ? null : 'message', proposal?.type ?? null].find(isSubjectName);
   const { texts, icon } = name === undefined ? unknownSubject : { texts: stepLogTexts.subjects[name], icon: icons[name] };
   const forms = customer?.name_forms ?? null;
-  const accessTitle = access === undefined ? null : accessKindOf(access)?.title;
+  const accessTitle = access === undefined ? null : accessKindTitle(access);
   const shown = customer?.name ?? customer?.short_name ?? cost?.text ?? accessTitle ?? null;
 
   return { title: forms !== null ? texts.named(forms) : shown !== null ? stepLogTexts.unnamed(texts.plain, shown) : texts.plain, icon };

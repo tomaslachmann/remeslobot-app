@@ -8,6 +8,7 @@ import { useFailureMessage } from '@/drawer/source/useDrawerRead';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
 import { useSessionState } from '@/session/useSession';
+import { requestOrDenied } from '@/access/phoneAccess';
 import { announce } from '@/ui/accessibility/useAnnouncement';
 import { accountKey } from '../overview/useAccountOverview';
 import { accessTexts as texts } from './accessTexts';
@@ -44,6 +45,11 @@ export function useAccessGrants(companyId: string): AccessGrantsRead {
   return useMemo(() => ({ grants: query.data ?? null, loading: query.isFetching, failure, retry: () => void refetch() }), [failure, query.data, query.isFetching, refetch]);
 }
 
+/** Telefon oprávnění nedal: hlášení s odkazem do nastavení. */
+const DENIED = 'denied';
+/** Nic se nezapsalo a není co hlásit: modul v tomhle sestavení chybí nebo se mezitím změnil přihlášený uživatel. */
+const SKIPPED = 'skipped';
+
 /** Jedna změna od ťuknutí přes případný systémový dialog až po odpověď serveru. */
 export function useChangeAccess(companyId: string) {
   const { api, session } = useServices();
@@ -57,12 +63,11 @@ export function useChangeAccess(companyId: string) {
 
     const { permission } = module;
     if (permission) {
-      if (!permission.available()) return null;
-      const outcome = await permission.request().catch(() => 'denied');
-      if (outcome !== 'granted') return null;
+      if (!permission.available()) return SKIPPED;
+      if ((await requestOrDenied(permission)) !== 'granted') return DENIED;
     }
     const active = session.getState();
-    if (active.status !== 'signedIn' || active.me.id !== userId) return null;
+    if (active.status !== 'signedIn' || active.me.id !== userId) return SKIPPED;
 
     return answer(api.PUT('/companies/{company}/access-grants/{kind}/grant', { params }));
   });
@@ -73,7 +78,7 @@ export function useChangeAccess(companyId: string) {
     lastAction.current = action;
     mutation.mutate(row, {
       onSuccess: async (result) => {
-        if (result === null) return;
+        if (result === DENIED || result === SKIPPED) return;
         const queryKey = grantsKey(userId, companyId);
         // I při výpadku následného čtení platí potvrzený stav ze zápisu. Rozsah vrací jen GET.
         client.setQueryData<AccessGrant[]>(queryKey, (list) => list?.map((item) => item.kind === result.kind ? { ...item, ...result } : item));
@@ -86,7 +91,7 @@ export function useChangeAccess(companyId: string) {
   return {
     change,
     busy: mutation.isPending,
-    denied: mutation.data === null ? mutation.variables?.grant.kind ?? null : null,
+    denied: mutation.data === DENIED ? mutation.variables?.grant.kind ?? null : null,
     error: isRejection(mutation.error) ? mutation.error.message : null,
   };
 }

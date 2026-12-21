@@ -494,6 +494,13 @@ it.each([
   expect(buttonNamed(screen, `Co udělala Bára, ${words}`)).toBeDefined();
 });
 
+it('čtečka pojmenuje i vypnutý druh, který Účet nezná, a neznámý druh nové verze serveru nechá bez názvu', async () => {
+  const { screen } = await openLog(
+    serving([step({ id: 's-3', change: 'access_revoked', access: 'call_forwarding' }), step({ id: 's-2', change: 'access_revoked', access: 'notifications' }), step({ id: 's-1', change: 'access_revoked', access: 'mailbox' })]),
+  );
+  expect(rows(screen)).toEqual(['15:07, Vypnutí přístupu · Přesměrování hovorů, udělala sama', '15:07, Vypnutí přístupu · Oznámení, udělala sama', '15:07, Vypnutí přístupu, udělala sama']);
+});
+
 it('čtečka pojmenuje vypnutý přístup i na starším serveru bez druhu', async () => {
   const { screen } = await openLog(serving([step({ id: 's-2', change: 'access_revoked', access: 'calendar' }), step({ id: 's-1', change: 'access_revoked' })]));
   expect(rows(screen)).toEqual(['15:07, Vypnutí přístupu · Kalendář, udělala sama', '15:07, Vypnutí přístupu, udělala sama']);

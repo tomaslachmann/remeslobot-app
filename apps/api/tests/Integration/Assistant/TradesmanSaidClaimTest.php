@@ -285,13 +285,13 @@ it('pokusy mají strop: po třetím neúspěchu Bára dostane pokyn to nezkouše
         ->and(saidCards($this->scene))->toBe([]);
 });
 
-it('strop pokusů je společný všem nástrojům termínů v tahu: dva nálezy u zrušení a třetí u přesunu a Bára dostane pokyn to nezkoušet (#2064)', function () {
+it('strop pokusů je společný všem nástrojům termínů v tahu: nález u přesunu a dva u zrušení a Bára dostane pokyn to nezkoušet (#2064)', function () {
     $cancel = fn (int $n) => [saidCall(saidClaims($this->scene), 'Dobrý den, pan Hájek {time:1} nestihne, přijde zítra.', "call_{$n}"), ReplyTurns::checkFinds('zítra')];
     $move = fn () => Reply::withToolCall(RescheduleAppointmentTool::NAME, [
         'said' => 'zruš', 'appointment_id' => $this->agreedId, 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]],
         'text' => 'Dobrý den, pan Hájek by termín přesunul na zítra, hodilo by se vám {time:1}?', 'claims' => TradesmanTurns::saidClaims($this->scene),
     ], id: 'call_move');
-    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [...$cancel(1), ...$cancel(2), $move, ReplyTurns::checkFinds('zítra'), Reply::withText('Nesedí mi to.')]);
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [$move, ReplyTurns::checkFinds('zítra'), ...$cancel(1), ...$cancel(2), Reply::withText('Nesedí mi to.')]);
     saidDrain();
 
     expect(saidChecks($model))->toHaveCount(3)

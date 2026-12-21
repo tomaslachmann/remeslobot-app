@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá; dohodu pro celou firmu ano.
  *
- * Zprávu, kterou zahajuje Bára sama (`assistant_initiated`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
+ * Zprávu, kterou zahajuje Bára sama (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
  * zákaz kontaktu a dohoda jako původ `assistant` při zařazení i převzetí ({@see self::rulesOrigin()}); tiché hodiny a strop
  * se dál řídí jejím původem.
  */
@@ -79,12 +79,12 @@ final readonly class CustomerStop
 
     /**
      * Původ, podle kterého o zprávě rozhodne zákaz kontaktu a dohoda „nikdy nezahajuj“: u zprávy, kterou zahajuje Bára sama
-     * (`$assistantInitiated`, {@see OutboundContent::assistantInitiated()}), `assistant`, jako když ji píše bez pokynu
+     * (`$heldAsAssistant`, {@see OutboundContent::heldAsAssistant()}), `assistant`, jako když ji píše bez pokynu
      * (stejné pravidlo jako pojistky tahu řemeslníka a schválení vlastního textu, #2064); jinak původ zprávy `$origin`.
      */
-    public static function rulesOrigin(MessageOrigin $origin, bool $assistantInitiated): MessageOrigin
+    public static function rulesOrigin(MessageOrigin $origin, bool $heldAsAssistant): MessageOrigin
     {
-        return $assistantInitiated ? app(MessageOrigins::class)->of(InitiatedBy::Assistant) : $origin;
+        return $heldAsAssistant ? app(MessageOrigins::class)->of(InitiatedBy::Assistant) : $origin;
     }
 
     /** @throws ModelNotFoundException */

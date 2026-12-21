@@ -54,7 +54,7 @@ final readonly class RenderedTemplate implements OutboundContent
     }
 
     /** Šablona, kterou zahajuje Bára sama ({@see initiated()}), i na pokyn řemeslníka; šablona jako reakce tahu ne. */
-    public function assistantInitiated(): bool
+    public function heldAsAssistant(): bool
     {
         return ! $this->answering;
     }

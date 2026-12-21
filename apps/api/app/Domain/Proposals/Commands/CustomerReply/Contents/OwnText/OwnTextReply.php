@@ -22,7 +22,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
  * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla jako pro Bářin vlastní text při
  * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreementTopic()}). Původ
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
- * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `assistant_initiated`; zakladatel 17. 12. 2026 k #2064:
+ * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
  * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}).
  */
@@ -60,7 +60,7 @@ final readonly class OwnTextReply implements ReplyContent
     /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'assistant_initiated' => true];
+        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true];
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

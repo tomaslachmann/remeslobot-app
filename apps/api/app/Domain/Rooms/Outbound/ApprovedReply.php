@@ -39,7 +39,7 @@ final readonly class ApprovedReply implements OutboundContent
         /** Do kdy zpráva dává smysl (lhůta šablony z myšlení, #227); `null` = platí stále. */
         public ?CarbonImmutable $validUntil = null,
         /** Vlastní text Báry ke schválení (`own_text`, #2072): pravidla zákazníka ho drží až do odeslání (#2064). */
-        public bool $assistantInitiated = false,
+        public bool $heldAsAssistant = false,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -59,12 +59,12 @@ final readonly class ApprovedReply implements OutboundContent
      */
     public function allowedWhenSilent(): bool
     {
-        return ! $this->assistantInitiated;
+        return ! $this->heldAsAssistant;
     }
 
-    public function assistantInitiated(): bool
+    public function heldAsAssistant(): bool
     {
-        return $this->assistantInitiated;
+        return $this->heldAsAssistant;
     }
 
     /** Schválená odpověď je psaná zpráva, i na vzkaz z hovoru (ADR 0036). */

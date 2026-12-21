@@ -51,7 +51,7 @@ use Carbon\CarbonImmutable;
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`. Jestli zpráva ven smí, uloží řádek
  * (`allowed_when_silent`, #1175): režim zapnutý po zařazení zprávu zastaví až při převzetí
- * ({@see ClaimMessage::SILENT_MODE}). Zprávu, kterou zahajuje Bára sama (`assistant_initiated`), drží zákaz a dohoda podle
+ * ({@see ClaimMessage::SILENT_MODE}). Zprávu, kterou zahajuje Bára sama (`held_as_assistant`), drží zákaz a dohoda podle
  * původu `assistant` ({@see CustomerStop::rulesOrigin()}, #2064) a řádek to nese do převzetí.
  */
 final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
@@ -84,7 +84,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $linkKind = null,
         public ?string $linkRef = null,
         /** Zprávu zahajuje Bára sama, i na pokyn řemeslníka ({@see CustomerStop::rulesOrigin()}, #2064). */
-        public bool $assistantInitiated = false,
+        public bool $heldAsAssistant = false,
     ) {}
 
     public function customerId(): ?string
@@ -127,7 +127,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
         // po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
         // zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
-        $stop = CustomerStop::queued($room->id, CustomerStop::rulesOrigin($origin, $this->assistantInitiated), $this->allowedWhenSilent, $this->template, $this->topic);
+        $stop = CustomerStop::queued($room->id, CustomerStop::rulesOrigin($origin, $this->heldAsAssistant), $this->allowedWhenSilent, $this->template, $this->topic);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }
@@ -150,7 +150,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'status' => OutboundStatus::Queued,
             'initiated_by' => $this->initiatedBy,
             'allowed_when_silent' => $this->allowedWhenSilent,
-            'assistant_initiated' => $this->assistantInitiated,
+            'held_as_assistant' => $this->heldAsAssistant,
             'dispatch_after' => app(UndoWindow::class)->endsAt($this->channel, $now),
             'held_until' => $heldUntil,
             'send_window' => $this->sendWindow,

@@ -34,7 +34,7 @@ final readonly class TradesmanText implements OutboundContent
     }
 
     /** Text řemeslníka: zákaz kontaktu ani dohoda ho nedrží (#1038). */
-    public function assistantInitiated(): bool
+    public function heldAsAssistant(): bool
     {
         return false;
     }

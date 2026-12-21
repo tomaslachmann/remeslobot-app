@@ -32,11 +32,13 @@ interface OutboundContent
     public function allowedWhenSilent(): bool;
 
     /**
-     * Zahajuje zprávu Bára sama svým textem nebo šablonou, i na pokyn řemeslníka a i schválenou na kartě (#2064)? Pak ji
-     * zákaz kontaktu a dohoda „nikdy nezahajuj“ drží jako zprávu s původem `assistant` až do odeslání, ať má původ
-     * jakýkoli ({@see CustomerStop::rulesOrigin()}). Odpověď zákazníkovi a text řemeslníka ne.
+     * Drží se zpráva podle pravidel Báry (#2064)? Vlastnost obsahu, ne původ: Bářin zahajovaný text nebo šablona, i na
+     * pokyn řemeslníka a i schválená na kartě. Zákaz kontaktu, dohoda „nikdy nezahajuj“ a „mluvím jen já“ ji pak drží
+     * jako zprávu s původem `assistant` až do odeslání ({@see CustomerStop::rulesOrigin()}); tiché hodiny, strop
+     * a pozdrav se dál řídí skutečným původem (`initiated_by`), který se tím nemění. Odpověď zákazníkovi a text
+     * řemeslníka ne.
      */
-    public function assistantInitiated(): bool;
+    public function heldAsAssistant(): bool;
 
     /**
      * Je zpráva odpověď parťáka přímo v rozhovoru (šablona tahu, odpověď po kontrole)? V hovoru ji neposílá hranice

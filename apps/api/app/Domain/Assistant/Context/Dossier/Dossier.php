@@ -174,8 +174,9 @@ final readonly class Dossier
             'kind' => $step->kind->value,
             ...($step->deferred_command === null ? [] : ['command' => $step->deferred_command]),
             // Z výsledku jen to, co řekne, jak to dopadlo; ID a vnitřek příkazu do přehledu nepatří. `withdrawn_because` je kód,
-            // proč návrh někdo stáhl (#2074).
+            // proč návrh někdo stáhl (#2074); `status_reason` kód, proč zpráva neodešla (zákaz ve frontě, #2064), prázdný ne.
             ...array_intersect_key($step->result ?? [], array_flip(['tool', 'outcome', 'reason', 'status', 'withdrawn_because'])),
+            ...(($step->result['status_reason'] ?? null) === null ? [] : ['status_reason' => $step->result['status_reason']]),
         ])->all());
     }
 

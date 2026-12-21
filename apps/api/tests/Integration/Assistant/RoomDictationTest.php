@@ -36,8 +36,8 @@ use Tests\Support\Rooms;
 
 /*
  * Pokyn z místnosti zákazníka přes API (#1212, navazuje na #1183): aplikace pošle zprávu rozhovoru s `room_id`
- * a Bára napíše zákazníkovi té místnosti přes `write_customer` (jediný nástroj zprávy, #2064), i když nemá jméno. Bez dohody
- * o zprávách zpráva čeká na jeho ano; kontrola jeho slov i schválení platí stejně jako u zprávy bez místnosti. Šev je HTTP
+ * a Bára napíše zákazníkovi té místnosti přes `write_customer` (jediný nástroj zprávy, #2064), i když nemá jméno. Řemeslník
+ * chce znění nejdřív vidět (`show_first`), takže zpráva čeká na jeho ano; kontrola jeho slov i schválení platí stejně jako u zprávy bez místnosti. Šev je HTTP
  * API a tah s falešným modelem. Jiná místnost ve volání nepošle nic a nic ke schválení nevznikne (návrh #2064 díl 2). Jiného
  * zákazníka než místnosti diktátu jmenuje řemeslník jménem: rozpor `room_id` × jméno řekne, komu místnost patří, a výsledek
  * odeslání nese skutečného příjemce (živá zkouška #2142: S3).
@@ -85,14 +85,14 @@ function roomDictationPut(mixed $test, ?string $room, ?string $entry = null, str
 }
 
 /**
- * Volání `write_customer` s odkazem na jeho poslední zprávu (je až v čase volání) a příjemcem `$target`.
+ * Volání `write_customer` s odkazem na jeho poslední zprávu (je až v čase volání), přáním znění nejdřív vidět a příjemcem `$target`.
  *
  * @param  array<string, string>  $target
  */
 function roomDictationWrite(mixed $test, array $target, string $id, string $text = DICTATED_TEXT): Closure
 {
     return fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
-        'text' => $text, 'topic' => 'money', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($test->scene)], ...$target,
+        'text' => $text, 'topic' => 'money', TradesmanWriting::SHOW_FIRST => true, TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($test->scene)], ...$target,
     ], id: $id);
 }
 

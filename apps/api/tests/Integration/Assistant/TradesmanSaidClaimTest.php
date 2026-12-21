@@ -184,7 +184,7 @@ it('pokyn: kontrola dostane zprávu a jeho slova, karta má jen zprávu a zákaz
 
     expect(json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0]['id'])->toBe($entry)
         ->and(saidChecks($model))->toHaveCount(1)
-        ->and(array_intersect_key([...saidChecks($model)[0], 'dictation' => saidWords($model)], ['message' => true, 'dictation' => true, 'tradesman_name' => true]))->toBe(['message' => saidFilled(), 'dictation' => [['said' => SAID_INSTRUCTION]], 'tradesman_name' => CompanyContext::run($this->scene->company->id, fn () => TradesmanProfile::accountName($this->scene->workerId))])
+        ->and(array_intersect_key([...saidChecks($model)[0], 'dictation' => saidWords($model)], ['message' => true, 'dictation' => true, 'tradesman_name' => true]))->toBe(['message' => SAID_TEXT, 'dictation' => [['said' => SAID_INSTRUCTION]], 'tradesman_name' => CompanyContext::run($this->scene->company->id, fn () => TradesmanProfile::accountName($this->scene->workerId))])
         ->and(saidResults($model))->toBe([CancelAppointmentTool::READY])
         ->and(saidOutbound($this->scene))->toBe([])
         ->and($card['payload'])->not->toContain('nestihnu')->not->toContain('zruš,');

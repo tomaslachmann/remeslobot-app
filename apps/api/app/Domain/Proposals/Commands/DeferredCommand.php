@@ -30,8 +30,9 @@ interface DeferredCommand extends Named
     /**
      * Musí souhlas s příkazem podepsat zařízení (mění částku pro zákazníka, nejde vrátit)?
      * Platí bez ohledu na to, co při vzniku návrhu žádal volající. Když ano, {@see Actor()}
-     * je `Actor::tradesman($command->companyId, $command->approvedBy)` (podpis patří jeho
-     * zařízení; exekutor to hlídá) a vnitřní akce s `RequiresSignature` vrací ze
+     * je `Actor::tradesman($command->companyId, $command->approvedBy)`, u změny jeho vlastních
+     * dat `Actor::user($command->approvedBy)` (podpis patří jeho zařízení; exekutor to hlídá),
+     * a vnitřní akce s `RequiresSignature` vrací ze
      * `signedMessage` {@see ApprovedCommand::signedMessage()} a spouští se s `$command->signature`.
      */
     public function requiresSignature(): bool;

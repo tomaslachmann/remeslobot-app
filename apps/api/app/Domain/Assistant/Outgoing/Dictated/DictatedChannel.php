@@ -25,14 +25,14 @@ use App\Support\Tenancy\CompanyContext;
  * pokusy dojdou, dostane Bára pokyn to nezkoušet ({@see DictationCheck::GAVE_UP}). Zálohu kanál nemá.
  *
  * Návrh nese v podkladech (`basis`) opory tvrzení z rozhovoru řemeslníka pod klíčem, který čte druh kontroly, jak je
- * složil {@see DictationCheck}.
+ * složil {@see DictationCheck}, a u nástrojů termínů i čas, který do zprávy doplnil kód ({@see FilledTime}).
  */
 final readonly class DictatedChannel implements OutgoingChannel
 {
     public const string NAME = 'dictated';
 
-    /** Jak šev říká kartě, která nevznikla. */
-    private const string UNSENT = 'Karta nevznikla';
+    /** Jak šev říká zprávě, která se nepřipravila; bez slovníku mechaniky karet (směr #2153). */
+    private const string UNSENT = 'Nic se nepřipravilo';
 
     public function name(): string
     {
@@ -75,13 +75,16 @@ final readonly class DictatedChannel implements OutgoingChannel
         return true;
     }
 
-    /** Zpráva, opory tvrzení a jméno řemeslníka, když ho kód zná. */
+    /**
+     * Zpráva tak, jak ji napsala Bára (s místem času, který doplní kód, #2064), opory tvrzení, čas od kódu s původem
+     * (`times`, {@see FilledTime}) a jméno řemeslníka, když ho kód zná.
+     */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
         $owner = ConversationOwner::of($turn);
         $name = CompanyContext::run($turn->companyId, fn (): ?string => TradesmanProfile::accountName($owner));
 
-        return ['message' => $draft->text, ...$draft->basis, ...($name === null ? [] : ['tradesman_name' => $name])];
+        return ['message' => $draft->written, ...$draft->basis, ...($name === null ? [] : ['tradesman_name' => $name])];
     }
 
     public function fallback(AssistantTurn $turn, Draft $draft): null

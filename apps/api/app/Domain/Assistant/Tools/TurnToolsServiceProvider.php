@@ -33,6 +33,7 @@ use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\Devices\DevicesTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
@@ -70,6 +71,7 @@ use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
 use App\Domain\Assistant\Tools\ProposeHomeBase\ProposeHomeBaseTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
@@ -93,36 +95,7 @@ use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
-use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
-use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complaint\ComplaintTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\WithdrawStaleDiscountCards;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other\OtherTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDate\WorkDateTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\InvoiceLines\InvoiceLinesClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\QuoteAcceptanceLink\QuoteAcceptanceLinkClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -157,12 +130,9 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Nástroje parťáka a registry, které patří jen jim: subjekty paměti nástroje `remember`, druhy tvrzení
- * `reply_customer` a témata předání. Vyčleněné z `AssistantServiceProvider`, který přerostl strop délky; hodnoty
- * tagů (konstanty zůstávají u modulu tahu) ani chování registrů se nemění. Musí být registrovaný hned za
- * `AssistantServiceProvider` a před Hlídačem, který pod stejný tag přidává své nástroje: pořadí tagu je pořadí
- * nástrojů. Nový nástroj je nový modul v `Tools/<Nástroj>` a registrace tady; registry operací uvnitř nástrojů
- * jsou v {@see TurnToolOperationsServiceProvider}.
+ * Nástroje parťáka. Musí být registrovaný hned za `AssistantServiceProvider` a před Hlídačem, který pod stejný tag
+ * přidává své nástroje: pořadí tagu je pořadí nástrojů. Nový nástroj je nový modul v `Tools/<Nástroj>` a registrace
+ * tady; registry uvnitř nástrojů jsou v {@see TurnToolRegistriesServiceProvider} a {@see TurnToolOperationsServiceProvider}.
  */
 final class TurnToolsServiceProvider extends ServiceProvider
 {
@@ -276,6 +246,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeTradesmanAddressTool::class,
             ProposeHomeBaseTool::class,
             ProposeAccountNameFormsTool::class,
+            DevicesTool::class,
+            ProposeDeviceSignOutTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,
@@ -283,12 +255,6 @@ final class TurnToolsServiceProvider extends ServiceProvider
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
         $this->app->tag([RevokeAccessStep::class], AssistantServiceProvider::DIRECT_WRITE_STEPS);
-        $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);
-        RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
-        ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
-        $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
-        HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         $this->app->tag([WithdrawStaleDiscountCards::class], EventsServiceProvider::CONSUMERS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);

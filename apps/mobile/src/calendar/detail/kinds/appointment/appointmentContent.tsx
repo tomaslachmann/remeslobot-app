@@ -91,7 +91,10 @@ function visitLines({ visit }: AppointmentData): DetailLine[] {
   ];
 }
 
-/** „Navigovat“ a „Zavolat“; bez adresy nebo čísla (a u zrušeného termínu bez navigace) tlačítko chybí. */
+/**
+ * „Navigovat“ a „Zavolat“; bez adresy nebo čísla (a u zrušeného termínu bez navigace) tlačítko chybí.
+ * TODO(#607): „Potvrdit termín“, TODO(#608): „Jiný čas“, TODO(#611): „Ukázat nabídku“, „Otevřít fakturu“ a „Fotky“.
+ */
 function actionsOf(data: AppointmentData, phone: string | null): DetailAction[] {
   const address = data.job.job_site_address;
   const navigable = lookOf(data.state).navigable && address !== null && address.trim() !== '';

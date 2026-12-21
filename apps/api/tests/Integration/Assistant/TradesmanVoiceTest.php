@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -42,8 +43,15 @@ function voiceNamed(Appointments $scene): void
     DB::connection(Connections::OWNER)->table('users')->where('id', $owner)->update([
         'gender' => 'male',
         'short_name' => 'Hájek',
+        'initial' => 'H',
         'name_forms' => json_encode(['genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem']),
     ]);
+}
+
+/** Pokyny režimu řemeslníka, jak jdou modelu (vrstva 3). */
+function voiceInstructions(): string
+{
+    return app(TradesmanMode::class)->instructions();
 }
 
 function voicePrompt(Appointments $scene): Prompt
@@ -68,14 +76,14 @@ it('bez tvarů jména speaks_for v rozhovoru chybí, jméno se nevymýšlí', fu
 it('write_customer i pokyny režimu říkají, že Bára píše za sebe a o něm jménem ze speaks_for', function () {
     $prompt = voicePrompt($this->scene);
     $write = array_values(array_filter($prompt->tools, fn ($tool) => $tool->name === WriteCustomerTool::NAME))[0];
-    $instructions = implode("\n", array_map(fn ($segment) => $segment->text, $prompt->stablePrefix));
+    $instructions = voiceInstructions();
 
     expect($write->description)->toContain('ne za něj v 1. osobě')->toContain('jménem ze speaks_for')
         ->and($instructions)->toContain('ne za něj v 1. osobě: o něm zákazníkovi mluvíš jménem ze speaks_for');
 });
 
 it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u karty se zněním', function () {
-    $instructions = implode("\n", array_map(fn ($segment) => $segment->text, voicePrompt($this->scene)->stablePrefix));
+    $instructions = voiceInstructions();
 
     expect($instructions)->not->toContain('jako by ji psal on sám')
         ->not->toContain('Ta zpráva odejde pod jeho jménem')

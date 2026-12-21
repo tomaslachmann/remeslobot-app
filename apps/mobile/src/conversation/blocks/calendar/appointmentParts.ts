@@ -10,7 +10,11 @@ import { clockOf, dateOf, minuteOf, spokenDate, spokenRange, type CalendarDay } 
 export type AppointmentPart = components['schemas']['ScheduleDayBlock']['slots']['appointments'][number];
 
 /** Stav termínu a vzhled v kalendáři: domluvený plný, čekající na kohokoli obrys návrhu. */
-const stateLooks: Record<string, SlotLookName> = { agreed: 'agreed', awaiting_tradesman: 'proposed', awaiting_customer: 'proposed' };
+const stateLooks = new Map<AppointmentPart['state'], SlotLookName>([
+  ['agreed', 'agreed'],
+  ['awaiting_tradesman', 'proposed'],
+  ['awaiting_customer', 'proposed'],
+]);
 
 const DAY_MINUTES = 24 * 60;
 
@@ -22,7 +26,7 @@ export const customerOf = ({ customer, customer_short }: Pick<AppointmentPart, '
   shortName({ name: customer, short_name: customer_short ?? null, identifier: null });
 
 /** Jak termín vypadá v kalendáři; neznámý stav jako návrh, ať nevypadá domluveně. */
-export const lookOf = (part: AppointmentPart): SlotLookName => stateLooks[part.state] ?? 'proposed';
+export const lookOf = (part: AppointmentPart): SlotLookName => stateLooks.get(part.state) ?? 'proposed';
 
 /** Co se dělá: zakázka a druh termínu („Pokládka vinylu · zaměření“). */
 export const workOf = (part: AppointmentPart) => [part.job, blockTexts.kinds[part.kind]].filter(Boolean).join(' · ');

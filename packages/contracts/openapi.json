@@ -10565,7 +10565,14 @@
                                             "type": "string"
                                         },
                                         "state": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "awaiting_tradesman",
+                                                "awaiting_customer",
+                                                "agreed",
+                                                "released",
+                                                "cancelled"
+                                            ]
                                         },
                                         "customer": {
                                             "type": [
@@ -11296,7 +11303,14 @@
                                     "type": "string"
                                 },
                                 "state": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                        "awaiting_tradesman",
+                                        "awaiting_customer",
+                                        "agreed",
+                                        "released",
+                                        "cancelled"
+                                    ]
                                 },
                                 "customer": {
                                     "type": [
@@ -13207,7 +13221,14 @@
                                             "type": "string"
                                         },
                                         "state": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "awaiting_tradesman",
+                                                "awaiting_customer",
+                                                "agreed",
+                                                "released",
+                                                "cancelled"
+                                            ]
                                         },
                                         "customer": {
                                             "type": [
@@ -13320,7 +13341,14 @@
                                             "type": "string"
                                         },
                                         "state": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "awaiting_tradesman",
+                                                "awaiting_customer",
+                                                "agreed",
+                                                "released",
+                                                "cancelled"
+                                            ]
                                         },
                                         "customer": {
                                             "type": [
@@ -13409,7 +13437,14 @@
                                             "type": "string"
                                         },
                                         "state": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "awaiting_tradesman",
+                                                "awaiting_customer",
+                                                "agreed",
+                                                "released",
+                                                "cancelled"
+                                            ]
                                         },
                                         "customer": {
                                             "type": [
@@ -13904,7 +13939,14 @@
                                             "type": "string"
                                         },
                                         "state": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "awaiting_tradesman",
+                                                "awaiting_customer",
+                                                "agreed",
+                                                "released",
+                                                "cancelled"
+                                            ]
                                         },
                                         "customer": {
                                             "type": [

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Http\OpenApi\Blocks\ConversationBlockToSchema;
 use Tests\Support\Contracts;
@@ -29,4 +30,18 @@ it('kontrakt má blok každého druhu z registru se sloty přesně podle schéma
         ->and($schemas['ConversationBlock']['discriminator'])->toBe(['propertyName' => 'type', 'mapping' => $mapping])
         ->and($schemas['ConversationEntryResource']['properties']['block'])->toBe(['anyOf' => [['$ref' => '#/components/schemas/ConversationBlock'], ['type' => 'null']]])
         ->and($schemas['ConversationEntryResource']['properties']['turn_id'])->toBe(['type' => ['string', 'null']]);
+});
+
+it('termíny v návrhu a blocích mají v kontraktu všechny stavy z kalendáře', function () {
+    $schemas = json_decode(Contracts::read('openapi.json'), true, flags: JSON_THROW_ON_ERROR)['components']['schemas'];
+    $states = array_column(AppointmentState::cases(), 'value');
+    $appointments = $schemas['OpenProposalBase']['properties']['appointments'];
+
+    expect($appointments['items']['properties']['state']['enum'])->toBe($states);
+
+    foreach (['ScheduleDayBlock', 'ScheduleWeekBlock', 'ScheduleMonthBlock', 'FreeTimeBlock', 'VisitsBlock'] as $block) {
+        $slots = $schemas[$block]['properties']['slots']['properties'];
+        $parts = $slots['appointments'] ?? $slots['visits'];
+        expect($parts['items']['properties']['state']['enum'])->toBe($states, $block);
+    }
 });

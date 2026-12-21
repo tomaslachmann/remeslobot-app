@@ -49,6 +49,7 @@ use Tests\Support\Files\FileFixtures;
  * | čtení nákladu | položky s číslem, nákupní cenou a tím, kde jsou přeúčtované |
  * | číslo položky bez nákladu / účtenka takovou položku nemá / položka odpojené fotky | `invalid_line_source` s pořadím položky |
  * | číslo položky, které číslem není („x“, true, 2,5) | `invalid_line_source`, nikdy celý náklad; 2.0 a „2“ jsou položka 2 |
+ * | číslo položky mimo meze účtenky (40000, „99999“, 1e20) | `invalid_line_source`, ne chyba databáze |
  * | celý náklad a zvlášť jeho položka v jedné faktuře (oběma pořadími) | `invalid_line_source`, nic se nezapíše |
  * | položka za 0 Kč a dobropis jiné položky | zůstane přeúčtovaná |
  * | odpojení fotky od nákladu s přeúčtovanou položkou | `cost_billed`; po odebrání z konceptu jde |
@@ -189,6 +190,11 @@ it('položku účtenky model vybírá číslem: bez nákladu, neexistující č�
 
         return ['cost_id' => $t->cost, 'receipt_item' => 1];
     }, 'Položka 2: účtenka toho nákladu položku číslo 1 nemá. Vezmi číslo položky z get_record nákladu.'],
+    // Mimo meze účtenky (review #2162 L4): dřív chyba databáze (`smallint`) nebo převodu, ne odmítnutí.
+    'číslo mimo meze' => [fn ($t) => ['cost_id' => $t->cost, 'receipt_item' => 40000], 'Položka 2: účtenka toho nákladu položku číslo 40000 nemá. Vezmi číslo položky z get_record nákladu.'],
+    'číslo mimo meze jako text' => [fn ($t) => ['cost_id' => $t->cost, 'receipt_item' => '99999'], 'Položka 2: účtenka toho nákladu položku číslo 99999 nemá. Vezmi číslo položky z get_record nákladu.'],
+    'obří desetinné číslo' => [fn ($t) => ['cost_id' => $t->cost, 'receipt_item' => 1e20], sprintf('Položka 2: účtenka toho nákladu položku číslo %d nemá. Vezmi číslo položky z get_record nákladu.', PHP_INT_MAX)],
+    'první položka za mezí' => [fn ($t) => ['cost_id' => $t->cost, 'receipt_item' => 101], 'Položka 2: účtenka toho nákladu položku číslo 101 nemá. Vezmi číslo položky z get_record nákladu.'],
 ]);
 
 it('číslo položky, které číslem není, celý náklad tiše nepřeúčtuje', function (mixed $item, ?int $position) {
@@ -261,4 +267,7 @@ it('nákupní ceny řeknou, jestli jsou s DPH, podle toho, na co sedí součet p
     'DPH na účtence nečitelná' => ['CZK', null, 84460, ReceiptLinesVat::UNKNOWN, '389,90 Kč'],
     'součet nesedí na nic' => ['CZK', 14658, 99900, ReceiptLinesVat::UNKNOWN, '389,90 Kč'],
     'cizí měna' => ['EUR', 14658, 84460, ReceiptLinesVat::WITH_VAT, '389,90 EUR'],
+    // Review #2162 L5: obojí sedí v toleranci, a zaokrouhlení hotovosti v toleranci.
+    'malá DPH, sedí obojí' => ['CZK', 100, 84460, ReceiptLinesVat::UNKNOWN, '389,90 Kč'],
+    'zaokrouhlení hotovosti' => ['CZK', 14658, 84500, ReceiptLinesVat::WITH_VAT, '389,90 Kč'],
 ]);

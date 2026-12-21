@@ -10,11 +10,14 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftFacts;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\PurchasePricedLines;
 use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
+use App\Domain\Assistant\Tools\ProposeInvoice\UnbilledReceiptItems;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Actions\RecordReceiptLines;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Costs\Receipts\Lines\ReceiptLinesVat;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -56,6 +59,8 @@ use Tests\Support\PriceList;
  * | táž položka účtenky na další faktuře téže zakázky | nic se nezapíše; Bára dostane, že je přeúčtovaná na faktuře s číslem |
  * | jiná položka téže účtenky na další faktuře | zapíše se se zdrojem |
  * | přeúčtovaná položka přejmenovaná a posunutá naráz („místo lepidla flexibilní a dej ho nahoru“) | Bára dostane zvlášť, že položka z účtenky na faktuře už není |
+ * | po doptání na cenu nová položka z ceníku bez zdroje, u zakázky volné položky účtenky (živá zkouška 33) | Bára dostane nové položky bez nákladu a volné položky účtenek s adresou nákladu; se zdrojem, nebo když volné nejsou, nic |
+ * | položka z účtenky za nákupní cenu, plátce s cenami bez DPH (živá zkouška 33, „za nákupku“) | Bára dostane, že se k nákupní ceně přičte DPH, a otázku s DPH, nebo bez; s jinou cenou nebo u nákupních cen bez DPH nic |
  */
 
 uses(CleanDatabase::class);
@@ -173,4 +178,58 @@ it('čtení zakázky nese čekající koncept faktury jen vlastníkovi: Hlídač
 
     expect($read($this->scene->tradesman())['invoice_draft'] ?? null)->toBe(CompanyContext::run($this->scene->company->id, fn () => InvoiceDraftFacts::data(Document::query()->findOrFail($this->draft))))
         ->and($read(Actor::assistant($this->scene->company->id)))->not->toHaveKey('invoice_draft');
+});
+
+it('po doptání na cenu nová položka z ceníku bez zdroje: Bára dostane volné položky účtenky zakázky; se zdrojem nic', function () {
+    $item = (string) PriceList::add($this->scene->company, 'Lepidlo na dlažbu', 'package', 52000)->data['item_id'];
+    PriceList::confirm($this->scene->company, $item);
+    $listed = fn (array $source = []) => ['name' => 'Lepidlo na dlažbu', 'quantity' => '1', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => "price_list/{$item}", 'vat_code' => null, ...$source];
+    $kept = ($this->line)('Pokládka', 6500, unit: 'lump_sum');
+    $free = sprintf(UnbilledReceiptItems::SAID, '„Lepidlo na dlažbu“', "účtenka Hornbach Brno z 2026-11-20 (costs/{$this->cost}): 1 Lepidlo, 2 Spárovačka");
+
+    $bare = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$kept, $listed()]]);
+    $sourced = ($this->direct)(['invoice_id' => $this->draft, 'version' => 3, 'lines' => [$kept, $listed(['cost_id' => "costs/{$this->cost}", 'receipt_item' => 1])]], 1);
+    $other = ($this->direct)(['invoice_id' => $this->draft, 'version' => 4, 'lines' => [$kept, $listed(), ($this->line)('Doprava', 300, unit: 'lump_sum')]], 2);
+
+    expect($bare->isError)->toBeFalse()
+        ->and($bare->text)->toContain($free)
+        ->and($sourced->text)->not->toContain('nejsou vedené z žádného nákladu')
+        ->and(($this->sources)($this->draft)[1])->toBe(['Lepidlo na dlažbu', 52000, strtolower($this->cost), strtolower($this->receiptLines[0])])
+        ->and($other->text)->toContain(sprintf(UnbilledReceiptItems::SAID, '„Doprava“', "účtenka Hornbach Brno z 2026-11-20 (costs/{$this->cost}): 2 Spárovačka"));
+});
+
+it('nová položka bez zdroje, když položky účtenky zakázky jsou všechny přeúčtované: nic', function () {
+    $all = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Lepidlo', 450, 1), ($this->line)('Spárovačka', 520, 2), ($this->line)('Doprava', 300, unit: 'lump_sum')]]);
+
+    expect($all->isError)->toBeFalse()
+        ->and($all->text)->not->toContain('nejsou vedené z žádného nákladu');
+});
+
+it('„za nákupku“: položka z účtenky za nákupní cenu u plátce s cenami bez DPH řekne, že se DPH přičte', function (?int $vat, int $total, int $price, bool $said) {
+    PriceList::vatPayer($this->scene->company, true);
+    $photo = app(Files::class)->storeTrusted(Actor::system($this->scene->company->id), FileFixtures::stream(FileFixtures::png('nakupka'.$vat.$total)), 'company', $this->scene->company->id, 'communication');
+    $cost = CompanyActions::string(CompanyActions::run($this->scene->company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, $this->job, 'Hornbach Brno', '2026-11-21', $total, 'CZK', $vat, []), actor: $this->scene->tradesman())->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
+    CompanyActions::run($this->scene->company, new RecordReceiptLines($cost, $photo, [['position' => 1, 'name' => 'Spárovací hmota', 'quantity' => '1', 'unit' => 'package', 'unit_price' => 29000, 'total' => 29000, 'unclear' => []]]), actor: $this->scene->tradesman());
+    $line = ['name' => 'Spárovací hmota', 'quantity' => '1', 'unit' => 'package', 'unit_price' => $price, 'price_list_item_id' => null, 'vat_code' => 'standard', 'cost_id' => "costs/{$cost}", 'receipt_item' => 1];
+
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), $line]]);
+    $vatSaid = $vat === null ? ReceiptLinesVat::UNKNOWN : ReceiptLinesVat::WITH_VAT;
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and(str_contains($outcome->text, sprintf(PurchasePricedLines::SAID, 'Spárovací hmota', 'Hornbach Brno', $vatSaid, '290 Kč')))->toBe($said)
+        ->and($outcome->text)->toContain($said ? 'DPH se k ní ještě přičte' : 'Koncept faktury');
+})->with([
+    'DPH účtenky neznámá (live33)' => [null, 29000, 290, true],
+    'nákupní ceny s DPH' => [5033, 29000, 290, true],
+    'nákupní ceny bez DPH' => [6090, 35090, 290, false],
+    'jiná cena než nákupní' => [null, 29000, 350, false],
+]);
+
+it('„za nákupku“ u neplátce DPH nic nepřičte, proto nic neříká', function () {
+    PriceList::vatPayer($this->scene->company, false);
+
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), [...($this->line)('Lepidlo', 389.90, 1), 'vat_code' => 'standard']]]);
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and($outcome->text)->not->toContain('DPH se k ní ještě přičte');
 });

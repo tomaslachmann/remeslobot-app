@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
+use App\Domain\Costs\Receipts\Lines\ReceiptLinesReading;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Values\Item\ItemValue;
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
@@ -219,17 +220,19 @@ final class SaidInvoiceLines
             return [$costId, null];
         }
         // Číslo položky, které číslem není, nesmí tiše přeúčtovat celý náklad (review #2162 S1); 2.0 i "2" jsou 2.
+        // Číslo mimo meze účtenky ({@see ReceiptLinesReading::MAX_LINES}) účtenka nemá; do dotazu nejde (review #2162 L4).
         $item = match (true) {
             is_int($item) => $item,
-            is_float($item) && floor($item) === $item => (int) $item,
+            is_float($item) && floor($item) === $item => abs($item) <= ReceiptLinesReading::MAX_LINES ? (int) $item : PHP_INT_MAX,
             is_string($item) && ctype_digit(trim($item)) => (int) trim($item),
             default => throw new Rejection('invalid_line_source', sprintf(self::RECEIPT_ITEM_NOT_NUMBER, $position)),
         };
         if ($costId === null || ! Str::isUuid($costId)) {
             throw new Rejection('invalid_line_source', sprintf(self::RECEIPT_ITEM_WITHOUT_COST, $position));
         }
+        $id = $item >= 1 && $item <= ReceiptLinesReading::MAX_LINES ? ReceiptLines::idAt($costId, $item) : null;
 
-        return [$costId, ReceiptLines::idAt($costId, $item) ?? throw new Rejection('invalid_line_source', sprintf(self::UNKNOWN_RECEIPT_ITEM, $position, $item))];
+        return [$costId, $id ?? throw new Rejection('invalid_line_source', sprintf(self::UNKNOWN_RECEIPT_ITEM, $position, $item))];
     }
 
     /** Neprázdný text bez bílých znaků na okrajích, jinak `null`. */

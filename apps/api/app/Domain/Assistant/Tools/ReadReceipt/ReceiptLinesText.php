@@ -70,7 +70,7 @@ final class ReceiptLinesText
     /** @param list<StoredLine> $lines */
     private static function lines(string $costId, array $lines): string
     {
-        $data = ReceiptItems::items(Cost::query()->findOrFail($costId), $lines);
+        $data = $lines === [] ? [] : ReceiptItems::items(Cost::query()->findOrFail($costId), $lines);
         $unclear = array_filter($lines, fn (array $line): bool => $line['unclear'] !== []) === [] ? '' : self::UNCLEAR;
 
         return sprintf(self::LINES, $costId, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)).$unclear;

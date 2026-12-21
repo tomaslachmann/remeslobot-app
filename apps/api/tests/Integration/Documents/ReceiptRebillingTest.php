@@ -234,7 +234,7 @@ it('položku za 0 Kč dobropis jiné položky neuvolní', function () {
 });
 
 it('fotku s přeúčtovanou položkou od nákladu odpojit nejde; po odebrání z konceptu jde', function () {
-    $spoken = CompanyActions::string(CompanyActions::run($this->company, new RecordCost(CostOrigin::Spoken, null, $this->job, 'Hornbach Brno', '2026-11-20', 84460, 'CZK', null, []), actor: $this->owner)->data['cost_id'] ?? null, 'Náklad se nezapsal.');
+    $spoken = CompanyActions::string(CompanyActions::run($this->company, new RecordCost(CostOrigin::Spoken, null, $this->job, null, '2026-11-20', 84460, 'CZK', null, [], 'Materiál na dlažbu'), actor: $this->owner)->data['cost_id'] ?? null, 'Náklad se nezapsal.');
     $photo = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('detach')), 'company', $this->company->id, 'communication');
     expect(CompanyActions::run($this->company, new AttachCostReceipt($spoken, $photo, 84460, 'CZK', 84460, 'CZK'), actor: $this->owner)->ok())->toBeTrue();
     $line = fn (int $position, string $name, int $price) => ['position' => $position, 'name' => $name, 'quantity' => '1', 'unit' => 'piece', 'unit_price' => $price, 'total' => $price, 'unclear' => []];
@@ -260,5 +260,5 @@ it('nákupní ceny řeknou, jestli jsou s DPH, podle toho, na co sedí součet p
     'součet = bez DPH' => ['CZK', 17737, 102197, ReceiptLinesVat::WITHOUT_VAT, '389,90 Kč'],
     'DPH na účtence nečitelná' => ['CZK', null, 84460, ReceiptLinesVat::UNKNOWN, '389,90 Kč'],
     'součet nesedí na nic' => ['CZK', 14658, 99900, ReceiptLinesVat::UNKNOWN, '389,90 Kč'],
-    'cizí měna' => ['EUR', 14658, 84460, ReceiptLinesVat::WITH_VAT, '389,90 €'],
+    'cizí měna' => ['EUR', 14658, 84460, ReceiptLinesVat::WITH_VAT, '389,90 EUR'],
 ]);

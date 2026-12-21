@@ -45,7 +45,7 @@ final readonly class WindowDetail
         $proposals = [];
         foreach ($this->schedule->between($workerUserId, $window, $zone) as $part) {
             if (in_array($part['state'], $waiting, true)) {
-                $proposals[] = array_intersect_key($part, array_flip(['appointment_id', 'state', 'job', 'customer', 'start', 'end']));
+                $proposals[] = ['appointment_id' => $part['appointment_id'], 'state' => $part['state'], 'job' => $part['job'], 'customer' => $part['customer'], 'start' => $part['start'], 'end' => $part['end']];
             }
         }
         try {

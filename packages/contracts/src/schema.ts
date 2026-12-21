@@ -96,6 +96,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/calendar/appointments/{appointment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Termín firmy v jakémkoli stavu, i zrušený, s tím, co karta ukáže nad blokem
+         * @description Časy jsou s posunem pásma firmy. `state` říká, na koho termín čeká (`awaiting_tradesman`, `awaiting_customer`),
+         *     `proposed_by` kdo čas navrhl a `hold_expires_at` do kdy čekání platí. `job.source` je kanál, odkud zakázka
+         *     přišla (`manual` = zadaná ručně). Zákazník nese adresu záznamu v Šuplíku a kontakty (`identifiers`) v zápisu
+         *     pro čtení, od prvního; bez kontaktu je seznam prázdný. Poznámky jsou ze zápisu poptávky (`enquiry_note` část
+         *     pro zákazníka, `company_note` zápis firmy), `materials` otevřené záznamy Zápisníku u zakázky, `quote`
+         *     nejnovější odeslaná nabídka. `visit` má jen proběhlá návštěva (domluvený termín, jehož část už skončila):
+         *     vystavené faktury zakázky a počet fotek zakázky. Termín jiné firmy nebo neexistující je 404.
+         */
+        get: operations["companies.calendar.appointment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/business-register/search": {
         parameters: {
             query?: never;
@@ -1869,6 +1895,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/calendar/window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Okno z kalendáře přihlášeného člena, jak ho poslal blok (`starts_at`, `ends_at` s posunem pásma), ověřené znovu
+         * @description Okno leží v jednom dni firmy. `available` říká, jestli je zbytek okna od teď pořád celý volný (minulé okno ne),
+         *     `offered_to_customers`, jestli by v něm parťák zákazníkovi nabídl zaměření; obojí je `null`, když to kalendář
+         *     neví (nenapojený zdroj, kalendář bez nastavení). `proposals` jsou čekající termíny člena, které do okna
+         *     zasahují. Nic se nedrží ani nenabízí.
+         */
+        get: operations["companies.calendar.window"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1927,6 +1976,18 @@ export interface components {
             /** @constant */
             status: "answered";
         };
+        /**
+         * AppointmentKind
+         * @description Druh termínu dle doménového slovníku; sdílí ho i agregát termínů (#27).
+         * @enum {string}
+         */
+        AppointmentKind: "survey" | "work";
+        /**
+         * AppointmentState
+         * @description Stavy termínu z datového modelu 9.1.
+         * @enum {string}
+         */
+        AppointmentState: "awaiting_tradesman" | "awaiting_customer" | "agreed" | "released" | "cancelled";
         /** AssistantPairsBlock */
         AssistantPairsBlock: {
             /**
@@ -3436,6 +3497,12 @@ export interface components {
          * @enum {string}
          */
         Platform: "ios" | "android";
+        /**
+         * Proposer
+         * @description Kdo čas termínu navrhl (`appointments.proposed_by`). Návrh se počítá jako potvrzení strany, za kterou navrhující mluví, takže termín pak čeká na druhou stranu (datový model §9.1).
+         * @enum {string}
+         */
+        Proposer: "customer" | "assistant" | "tradesman";
         /** ReadableDocumentResource */
         ReadableDocumentResource: {
             /**
@@ -4132,6 +4199,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOverviewResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.calendar.appointment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                appointment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        kind: components["schemas"]["AppointmentKind"];
+                        state: components["schemas"]["AppointmentState"];
+                        parts: {
+                            starts_at: string;
+                            ends_at: string;
+                        }[];
+                        proposed_by: components["schemas"]["Proposer"];
+                        hold_expires_at: string | null;
+                        replaces_appointment_id: string | null;
+                        job: {
+                            address: string;
+                            title: string;
+                            source: string;
+                            job_site_address: string | null;
+                        };
+                        customer: {
+                            address: string;
+                            name: string | null;
+                            initial: string | null;
+                            identifiers: {
+                                type: string;
+                                value: string;
+                            }[];
+                        } | null;
+                        enquiry_note: string | null;
+                        company_note: string | null;
+                        materials: {
+                            list: string;
+                            text: string;
+                            amount: string | null;
+                        }[];
+                        quote: {
+                            payable: string | null;
+                            state: string;
+                        } | null;
+                        visit: {
+                            photo_count: number;
+                            invoices: {
+                                address: string;
+                                number: string;
+                                payable: string;
+                                paid: boolean;
+                                paid_on: string | null;
+                            }[];
+                        } | null;
+                    };
                 };
             };
             401: components["responses"]["AuthenticationException"];
@@ -7163,6 +7310,54 @@ export interface operations {
                          */
                         message: string;
                     };
+                };
+            };
+        };
+    };
+    "companies.calendar.window": {
+        parameters: {
+            query: {
+                starts_at: string;
+                ends_at: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        starts_at: string;
+                        ends_at: string;
+                        available: boolean | null;
+                        offered_to_customers: boolean | null;
+                        proposals: {
+                            appointment_id: string;
+                            state: components["schemas"]["AppointmentState"];
+                            job: string;
+                            customer: string | null;
+                            start: string;
+                            end: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

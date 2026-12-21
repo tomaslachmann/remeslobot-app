@@ -16,6 +16,7 @@ use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
@@ -24,10 +25,14 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
 
+// Soubor fotky vzniká mimo transakci (`Files::store`), proto bez obalující transakce Feature testů.
+uses(CleanDatabase::class);
+
 const APPOINTMENT_DETAIL = '/companies/{company}/calendar/appointments/{appointment}';
 const WINDOW_DETAIL = '/companies/{company}/calendar/window';
 
 beforeEach(function () {
+    FileFixtures::bindRetention();
     $this->travelTo(Appointments::at('2026-11-09 09:00'));
     ['token' => $this->token, 'company' => $this->company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->scene = Appointments::scene(Companies::find($this->company), workerId: $user->id);
@@ -72,11 +77,12 @@ it('domluvený termín: adresa, zákazník s kontakty, poznámky, materiál a na
 });
 
 it('proběhlá návštěva: počet čistých fotek zakázky a vystavená faktura s dnem zaplacení', function () {
-    $s = $this->scene;
+    $person = People::run($this->scene->company, new CreatePerson('Jana Dvořáková'))->data['person_id'];
+    $s = new Appointments($this->scene->company, $this->scene->workerId, $person, Jobs::create($this->scene->company, $person));
     $id = $s->agreed($this->slot);
     ($this->photo)($s->jobId);
     ($this->photo)($s->jobId, clean: false);
-    ($this->photo)(Jobs::create($s->company, $s->customerId, 'Jiná zakázka'));
+    ($this->photo)(Jobs::create($s->company, $person, 'Jiná zakázka'));
     $this->travelTo(Appointments::at('2026-11-12 13:00'));
     ($this->detail)($id)->assertOk()->assertJsonPath('visit', ['photo_count' => 1, 'invoices' => []]);
 
@@ -108,9 +114,9 @@ it('zrušený termín zákazníka bez adresy a bez telefonu se čte dál, s prá
 });
 
 it('podržení čeká na řemeslníka a říká, kdo čas navrhl a do kdy čeká', function () {
-    $id = $this->scene->held($this->scene->assistant(), $this->slot);
+    $id = $this->scene->held($this->scene->customer(), $this->slot);
 
-    ($this->detail)($id)->assertOk()->assertJsonPath('state', 'awaiting_tradesman')->assertJsonPath('proposed_by', 'assistant')
+    ($this->detail)($id)->assertOk()->assertJsonPath('state', 'awaiting_tradesman')->assertJsonPath('proposed_by', 'customer')
         ->assertJsonPath('hold_expires_at', '2026-11-10T12:00:00+01:00');
 });
 
@@ -127,7 +133,7 @@ it('volné okno se ověří znovu: volné a nabízené, mimo pracovní dobu ne, 
     $this->withToken($this->token)->getJson(($this->window)('2026-11-09T07:00:00+01:00', '2026-11-09T08:00:00+01:00'))->assertOk()
         ->assertJsonPath('available', false)->assertJsonPath('offered_to_customers', false);
 
-    $id = $this->scene->held($this->scene->assistant(), $this->slot);
+    $id = $this->scene->held($this->scene->customer(), $this->slot);
     $stale = $this->withToken($this->token)->getJson(($this->window)())->assertOk()
         ->assertJsonPath('available', false)->assertJsonPath('offered_to_customers', false)
         ->assertJsonPath('proposals', [['appointment_id' => $id, 'state' => 'awaiting_tradesman', 'job' => 'Koupelna Nováková', 'customer' => null,

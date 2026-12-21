@@ -277,6 +277,7 @@ it('cena bez DPH, neplátce a ceny firmy s DPH: údaj „s DPH“ cenu nemění'
     'plátce, cena bez DPH' => [true, 'net', false, 'standard'],
     'neplátce, cena s DPH' => [false, 'net', true, null],
     'plátce s cenami s DPH' => [true, 'gross', true, null],
+    'plátce s cenami s DPH a sazbou' => [true, 'gross', true, 'standard'],
 ]);
 
 it('cena s DPH a sazbu nikdo neřekl: nic se nezapíše a Bára se zeptá na sazbu; s ní fakt o nákupce navede na údaj', function () {

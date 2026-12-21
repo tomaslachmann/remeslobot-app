@@ -51,6 +51,9 @@ final class SaidInvoiceLines
     private const string RECEIPT_ITEM_WITHOUT_COST = 'Položka %d: číslo položky účtenky patří jen k položce s cost_id nákladu, ke kterému účtenka patří.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    private const string RECEIPT_ITEM_NOT_NUMBER = 'Položka %d: číslo položky účtenky musí být celé číslo (item) z get_record nákladu.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
     private const string UNKNOWN_RECEIPT_ITEM = 'Položka %d: účtenka toho nákladu položku číslo %d nemá. Vezmi číslo položky z get_record nákladu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -205,17 +208,23 @@ final class SaidInvoiceLines
      * @param  array<array-key, mixed>  $line
      * @return array{?string, ?string}
      *
-     * @throws Rejection `invalid_line_source`, když číslo položky nemá náklad nebo účtenka takovou položku nemá
+     * @throws Rejection `invalid_line_source`, když číslo položky není celé číslo, nemá náklad nebo účtenka takovou položku nemá
      */
     private static function source(array $line, int $position): array
     {
         $given = self::text($line['cost_id'] ?? null);
         $costId = $given === null ? null : RecordAddress::idOf($given, CostsRecordKind::NAME) ?? $given;
         $item = $line['receipt_item'] ?? null;
-        $item = is_string($item) && ctype_digit($item) ? (int) $item : $item;
-        if (! is_int($item)) {
+        if ($item === null) {
             return [$costId, null];
         }
+        // Číslo položky, které číslem není, nesmí tiše přeúčtovat celý náklad (review #2162 S1); 2.0 i "2" jsou 2.
+        $item = match (true) {
+            is_int($item) => $item,
+            is_float($item) && floor($item) === $item => (int) $item,
+            is_string($item) && ctype_digit(trim($item)) => (int) trim($item),
+            default => throw new Rejection('invalid_line_source', sprintf(self::RECEIPT_ITEM_NOT_NUMBER, $position)),
+        };
         if ($costId === null || ! Str::isUuid($costId)) {
             throw new Rejection('invalid_line_source', sprintf(self::RECEIPT_ITEM_WITHOUT_COST, $position));
         }

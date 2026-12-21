@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReadReceipt;
 
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Lines\ReceiptItems;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Receipts;
@@ -54,7 +55,7 @@ final class ReceiptLinesText
     {
         $id = $outcome['cost_id'] ?? '';
         $text = match ($outcome['status']) {
-            ReceiptLines::LINES => self::lines($id, $outcome['lines'] ?? [], $outcome['cost']['currency'] ?? null)
+            ReceiptLines::LINES => self::lines($id, $outcome['lines'] ?? [])
                 .sprintf(self::SUMMARY, self::summary($outcome['lines'] ?? [], $outcome['cost']['total'] ?? null, $outcome['cost']['currency'] ?? null)),
             ReceiptLines::NO_LINES => sprintf(self::NO_LINES, $id),
             Receipts::COST_CANCELLED => sprintf(self::COST_CANCELLED, $id),
@@ -67,9 +68,9 @@ final class ReceiptLinesText
     }
 
     /** @param list<StoredLine> $lines */
-    private static function lines(string $costId, array $lines, ?string $currency): string
+    private static function lines(string $costId, array $lines): string
     {
-        $data = ReceiptItems::items($costId, $lines, $currency);
+        $data = ReceiptItems::items(Cost::query()->findOrFail($costId), $lines);
         $unclear = array_filter($lines, fn (array $line): bool => $line['unclear'] !== []) === [] ? '' : self::UNCLEAR;
 
         return sprintf(self::LINES, $costId, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)).$unclear;

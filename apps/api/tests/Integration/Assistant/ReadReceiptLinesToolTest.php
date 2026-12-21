@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\ReadReceipt\ReceiptLinesText;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
+use App\Domain\Costs\Receipts\Lines\ReceiptLinesVat;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Support\Tenancy\CompanyContext;
@@ -64,8 +65,8 @@ it('položky zapsané účtenky: Bára je dostane s číslem položky a nákupn�
 
     [$first, $second] = ($this->lineIds)();
     $expected = sprintf(ReceiptLinesText::LINES, $cost, json_encode([
-        ['item' => 1, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'purchase_unit_price' => '389,90 Kč', 'purchase_total' => '779,80 Kč'],
-        ['item' => 2, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'purchase_unit_price' => null, 'purchase_total' => '250 Kč', 'unclear' => ['purchase_unit_price']],
+        ['item' => 1, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'purchase_unit_price' => '389,90 Kč', 'purchase_total' => '779,80 Kč', 'purchase_vat' => ReceiptLinesVat::UNKNOWN],
+        ['item' => 2, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'purchase_unit_price' => null, 'purchase_total' => '250 Kč', 'purchase_vat' => ReceiptLinesVat::UNKNOWN, 'unclear' => ['purchase_unit_price']],
     ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR
         .sprintf(ReceiptLinesText::SUMMARY, '{"line_count":2,"lines_total":"1 029,80 Kč","matches_cost_total":false,"lines_total_under_cost":"204,70 Kč"}')
         .linesToolCost($this->turns, $cost);

@@ -2,6 +2,9 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Proposal;
+
 /** Druh návrhu rozhoduje podle uloženého obsahu, zda ho Bára smí zavřít podle odpovědi v rozhovoru (#616). */
 interface ClosableInConversationType extends ProposalType
 {
@@ -9,9 +12,10 @@ interface ClosableInConversationType extends ProposalType
     public function closesInConversation(array $payload): bool;
 
     /**
-     * Smí Bára na návrh s obsahem `$payload` odpovědět za uživatele podle jeho věty tak, jak by odpověděl na kartě (#1604)?
+     * Odpovědi, které smí Bára za uživatele zapsat podle jeho věty tak, jak by odpověděl na kartě (#1604); `null`, když
+     * se návrh větou nevyřizuje. Odpověď, která smí jen ťuknutím na kartě (#1635), tu není.
      *
-     * @param  array<string, mixed>  $payload
+     * @throws Rejection
      */
-    public function answeredBySentence(array $payload): bool;
+    public function sentenceAnswers(Proposal $proposal): ?AnswerOptions;
 }

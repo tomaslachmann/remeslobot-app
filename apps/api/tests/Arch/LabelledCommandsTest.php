@@ -23,6 +23,7 @@ const UNLABELLED_COMMANDS = [
     'end_rule' => 'karta ukončení dohody (#1616) vzniká z věty řemeslníka v jeho rozhovoru jako `agree_rule`; zahozená karta je jeho rozhodnutí o jedné dohodě, paměť „Nenavrhovat …“ by mu brala návrhy ukončení dalších dohod',
     'ended_time_message' => 'jen krok řetězu karty `cancel_appointment` (#1602, zpráva po zrušení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'extend_appointment_hold' => 'vzniká z odpovědi „počkat“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
+    'grant_access' => 'vzniká z odpovědi „Povolit“ na otázku `AccessOfferContent` (nabídka přístupu, #1635), ne ze schválení',
     'hold_for_customer' => 'jen krok řetězu karty `offer_appointment` (#1599, podržení před zprávou); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'offered_time_message' => 'jen krok řetězu karty `offer_appointment` (#1599, zpráva po podržení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'propose_appointment_time' => 'vzniká z odpovědi na otázku `TimeContent` (jiný čas termínu), ne ze schválení',

@@ -4,6 +4,7 @@ namespace App\Domain\AccessGrants;
 
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
+use App\Domain\AccessGrants\Kinds\NotUsedYet;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Support\Database\TransactionLock;
@@ -66,14 +67,21 @@ final class AccessGrants
      * kontakty nemá, a nevěděla, že jí kalendář chybí): druh → stav a jestli ho teď smí nabídnout. Táž data a týž klid
      * ({@see quiet()}) jako otevřená věc `missing_access` ve složce; nabídnout nejde udělený, čekající ani v klidu.
      *
-     * @return array<string, array{state: string, can_offer: bool}>
+     * Udělený druh, ze kterého zatím nic nechodí ({@see NotUsedYet}), nese navíc pravdivý fakt `note` (#1635): Báře
+     * „povolený“ nestačí, ať netvrdí, že se do kalendáře podívala.
+     *
+     * @return array<string, array{state: string, can_offer: bool, note?: string}>
      */
     public function overview(string $userId, CarbonImmutable $now): array
     {
         $overview = [];
         foreach ($this->of($userId) as $grant) {
             $offerable = ! in_array($grant['state'], [self::GRANTED, self::OFFERED], true) && ! self::quiet($grant, $now);
+            $kind = $this->kinds->get($grant['kind']);
             $overview[$grant['kind']] = ['state' => $grant['state'], 'can_offer' => $offerable];
+            if ($grant['state'] === self::GRANTED && $kind instanceof NotUsedYet) {
+                $overview[$grant['kind']]['note'] = $kind->note();
+            }
         }
 
         return $overview;

@@ -67,7 +67,7 @@ beforeEach(function () {
     BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
 });
 
-const CANCEL_DRAFT = 'Dobrý den, {time:1} to bohužel nestihnu, termín ruším. Omlouvám se.';
+const CANCEL_DRAFT = 'Pan Hájek {time:1} bohužel nestihne, termín ruší. Omlouvá se.';
 
 /** Středa 11. 11. 2026 9:00, jak ji řekne člověk. */
 function cancelledTime(): string
@@ -214,9 +214,9 @@ it('„Nováka ve středu zruš, nestihnu to“: karta se zněním a časem, ter
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
         ->and($cards[0]->payload['text'])->toContain('Zruším domluvený termín '.cancelledTime())
-        ->and($cards[0]->payload['text'])->not->toContain('Dobrý den')
+        ->and($cards[0]->payload['text'])->not->toContain('bohužel nestihne')
         ->and($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'])->toHaveCount(1)
-        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, '.cancelledTime().' to bohužel nestihnu, termín ruším. Omlouvám se.')
+        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Pan Hájek '.cancelledTime().' bohužel nestihne, termín ruší. Omlouvá se.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['cancel_for_tradesman', 'ended_time_message'])
         ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
@@ -234,7 +234,7 @@ it('po schválení je domluvený termín zrušený (stav, nic se nemaže) a zák
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->room_id)->toBe(HoldTurns::room($this->scene))
-        ->and($sent[0]->body)->toBe('Dobrý den, '.cancelledTime().' to bohužel nestihnu, termín ruším. Omlouvám se.')
+        ->and($sent[0]->body)->toBe('Pan Hájek '.cancelledTime().' bohužel nestihne, termín ruší. Omlouvá se.')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });
@@ -462,7 +462,7 @@ it('zákazník, kterému teď není kam napsat: karta nevznikne a Bára nabídne
 });
 
 it('zpráva bez místa pro čas kartu nezaloží: čas doplňuje kód, ne model', function () {
-    [$result, $error] = cancelTurn($this, $this->agreedId, ['text' => 'Dobrý den, ve středu v 9 to nestihnu.'], checked: false);
+    [$result, $error] = cancelTurn($this, $this->agreedId, ['text' => 'Pan Hájek ve středu v 9 nestihne.'], checked: false);
 
     expect($error)->toBeTrue()
         ->and($result)->toContain('{time:1}')

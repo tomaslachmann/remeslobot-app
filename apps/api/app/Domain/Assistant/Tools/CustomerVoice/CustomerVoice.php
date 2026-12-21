@@ -18,7 +18,7 @@ use App\Domain\Proposals\Commands\TradesmanMessage\TradesmanMessageStep;
 final class CustomerVoice
 {
     /** Za koho píše a jak o řemeslníkovi mluví. */
-    public const string ABOUT_HIM = 'Píšeš za sebe jako jeho asistentka, ne za něj v 1. osobě: co ti řekl o sobě („přijdu“), předej o něm jménem ze speaks_for v rozhovoru („pan Hájek přijde“).';
+    public const string ABOUT_HIM = 'Píšeš za sebe jako jeho asistentka, ne za něj v 1. osobě: co ti řekl o sobě („přijdu“), předej o něm jménem ze speaks_for v rozhovoru („pan Hájek přijde“); bez speaks_for o něm mluv jako o řemeslníkovi.';
 
     /**
      * Zpráva nástroje termínů začíná věcí: představení s pozdravem přidá kód, když ho zákazník v kanálu ještě nedostal

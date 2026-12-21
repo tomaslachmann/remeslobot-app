@@ -19,7 +19,6 @@ use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use LogicException;
 
@@ -34,7 +33,7 @@ use LogicException;
  * jde zpráva s původem `tradesman`, odejde hned, bez tichých hodin a mimo strop zahajovaných zpráv; bez odkazu jde jako
  * zpráva z vlastní iniciativy s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zapomenutý odkaz zprávu
  * jen zbrzdí (mimo okno karta), nikdy naopak. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ platí vždy. Pojistky
- * čte {@see TradesmanStops}. Diktuje-li z místnosti zákazníka, smí `room_id` mířit jen do ní ({@see DictationRoom}, #1212).
+ * čte {@see TradesmanStops}, zákazy {@see CustomerBans}. Diktuje-li z místnosti zákazníka, smí `room_id` mířit jen do ní ({@see DictationRoom}, #1212).
  *
  * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), opře polem `tradesman_message_ids` o jeho zprávy z tohoto
  * tahu a kontrola tvrzení je dostane jako podklad `tradesman_said` ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
@@ -64,11 +63,11 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string SENT = 'Zpráva je zařazená a zákazníkovi odejde hned. Pokračuj a v odpovědi řemeslníkovi krátce řekni, co jsi zákazníkovi napsala nebo na co ses ho zeptala.';
 
-    public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“), tak mu nepíšeš, nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
+    public const string SILENT = CustomerBans::SILENT;
 
-    public const string REFUSED = 'Zákazník nechce, abys mu psala, nic neodešlo. Řekni to řemeslníkovi: zákazníkovi může napsat sám.';
+    public const string REFUSED = CustomerBans::REFUSED;
 
-    public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
+    public const string NEVER = CustomerBans::NEVER;
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
 
@@ -96,13 +95,7 @@ final readonly class TradesmanWriting implements CustomerWriting
         TradesmanStops::HANDED_CARD => self::ALREADY_PENDING,
     ];
 
-    /** Text ke každému kódu zákazu ({@see TradesmanStops::forbidden()}). */
-    private const array REFUSALS = [
-        TradesmanStops::REFUSED => self::REFUSED,
-        TradesmanStops::NEVER => self::NEVER,
-    ];
-
-    public function __construct(private TradesmanStops $stops) {}
+    public function __construct(private TradesmanStops $stops, private CustomerBans $bans) {}
 
     public function name(): string
     {
@@ -180,12 +173,8 @@ final readonly class TradesmanWriting implements CustomerWriting
         if ($handed !== null) {
             return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
-        if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
-            return self::SILENT;
-        }
-        $code = $this->stops->forbidden($room, $topic);
 
-        return $code === null ? null : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+        return $this->bans->reason($room, $topic);
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */

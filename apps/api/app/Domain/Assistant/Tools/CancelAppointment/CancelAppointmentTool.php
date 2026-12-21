@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
@@ -187,6 +188,11 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         $room = app(ReachableRoom::class)->open($run->actor(), $customer->id, $run->idempotencyKey);
         if ($room === null) {
             return self::UNREACHABLE;
+        }
+        // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
+        $banned = app(CustomerBans::class)->reason($room, null);
+        if ($banned !== null) {
+            return CancellableAppointment::NOT_CANCELLED.$banned;
         }
         // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.

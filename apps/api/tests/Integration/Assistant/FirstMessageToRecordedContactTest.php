@@ -131,8 +131,8 @@ it('zákazník bez rozhovoru, jen se zapsaným číslem: karta mu založí míst
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)->body->toBe($body);
 })->with([
-    'přesun' => [RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Dobrý den, hodilo by se vám {time:1}?'], RescheduleAppointmentTool::READY, 'Dobrý den, hodilo by se vám '.firstSpoken('2026-11-12 10:00').'?'],
-    'zrušení' => [CancelAppointmentTool::NAME, ['said' => 'zruš', 'text' => 'Dobrý den, {time:1} to nestihnu, termín ruším.'], CancelAppointmentTool::READY, 'Dobrý den, '.firstSpoken('2026-11-11 09:00').' to nestihnu, termín ruším.'],
+    'přesun' => [RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?'], RescheduleAppointmentTool::READY, 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám '.firstSpoken('2026-11-12 10:00').'?'],
+    'zrušení' => [CancelAppointmentTool::NAME, ['said' => 'zruš', 'text' => 'Pan Hájek {time:1} bohužel nestihne, termín ruší.'], CancelAppointmentTool::READY, 'Pan Hájek '.firstSpoken('2026-11-11 09:00').' bohužel nestihne, termín ruší.'],
 ]);
 
 it('zrušení omylem bez zprávy u zákazníka jen se zapsaným číslem neprojde: zprávu o zrušení dostat může', function () {
@@ -144,7 +144,7 @@ it('zrušení omylem bez zprávy u zákazníka jen se zapsaným číslem neprojd
 });
 
 it('zákazník mezi kartou a schválením napsal: zpráva odejde jako odpověď na jeho zprávu jeho kanálem, ne na zapsané číslo', function () {
-    [$result] = firstTurn($this, RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Dobrý den, hodilo by se vám {time:1}?'], 'Nováka ve středu přesuň na čtvrtek na deset.');
+    [$result] = firstTurn($this, RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?'], 'Nováka ve středu přesuň na čtvrtek na deset.');
     $wrote = Rooms::receive($this->scene->company, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'Dobrý den, středa mi nevyjde.', senderPersonId: $this->novak));
     $card = firstApprove($this);
     $sent = firstOutbound($this);

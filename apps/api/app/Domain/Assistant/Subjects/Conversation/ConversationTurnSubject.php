@@ -121,6 +121,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             ...($salutation === null ? [] : ['tradesman_salutation' => $salutation]),
             // Jak o něm Bára mluví se zákazníkem (#2064 díl 3): za koho mluví, týž zastupovaný jako v jejím představení
             // a v podkladu kontroly ({@see CustomerPersonas}); dokud jeho tvary jména neznáme, klíč chybí.
+            // TODO(#596): je to nejstarší vlastník i tehdy, když píše jiný člen firmy: zákazník pak dostane jméno toho, kdo nepřijde.
             ...($speaksFor === null ? [] : [ClaimCheck::SPEAKS_FOR => $speaksFor]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),

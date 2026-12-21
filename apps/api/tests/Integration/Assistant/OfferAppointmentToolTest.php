@@ -64,7 +64,7 @@ beforeEach(function () {
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
 });
 
-const OFFER_DRAFT = 'Dobrý den, hodilo by se vám zaměření {time:1}?';
+const OFFER_DRAFT = 'Hodilo by se vám zaměření {time:1}?';
 
 const OFFER_INSTRUCTION = 'Dej Horákové středu v 9 na zaměření, zeptej se jí.';
 
@@ -139,7 +139,7 @@ function askedApprove(mixed $test): Proposal
 it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem, bez souhlasu nic neodešlo a čas nikdo nedrží', function () {
     [$result, $error] = askedTurn($this);
     $cards = askedCards($this);
-    $message = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+    $message = 'Hodilo by se vám zaměření '.askedTime().'?';
 
     expect([$result, $error])->toBe([OfferAppointmentTool::READY, false])
         ->and(askedTime())->toContain('11. listopadu v 9:00')
@@ -161,12 +161,12 @@ it('čekající karta nese ve složce místnosti znění zprávy jako data (mess
     $foreign = Appointments::scene(phone: '777999888');
     Proposals::raise($foreign->company, 'notice', ['text' => 'Jiná firma.'], $foreignRoom = Dossiers::room($foreign->company, $foreign->customerId));
     $waiting = askedWaiting($this, $room);
-    $message = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+    $message = 'Hodilo by se vám zaměření '.askedTime().'?';
     $foreignDossier = json_encode(Dossiers::of($foreign->company, CueSubject::ROOM, $foreignRoom), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
     expect($waiting[$card->id]['message_if_approved'])->toBe($message)
         ->and($waiting[$card->id])->not->toHaveKey('message_if_approved_truncated')
-        ->and($waiting[$card->id]['text'])->toBe($card->payload['text'])->not->toContain('Dobrý den')
+        ->and($waiting[$card->id]['text'])->toBe($card->payload['text'])->not->toContain('Hodilo by se vám')
         ->and($waiting[$notice])->not->toHaveKey('message_if_approved')
         ->and($foreignDossier)->toContain('Jiná firma.')->not->toContain($message)->not->toContain($card->id);
 });
@@ -178,7 +178,7 @@ it('poškozený krok v uloženém řetězu složku neshodí: znění dá první 
     $payload['command']['input']['steps'][0] = 'poškozený krok';
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card->id)->update(['payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
 
-    expect(askedWaiting($this, HoldTurns::room($this->scene))[$card->id]['message_if_approved'])->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?');
+    expect(askedWaiting($this, HoldTurns::room($this->scene))[$card->id]['message_if_approved'])->toBe('Hodilo by se vám zaměření '.askedTime().'?');
 });
 
 it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a odejde zpráva s tím časem jako jeho zpráva', function () {
@@ -191,7 +191,7 @@ it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a od
         ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->room_id)->toBe(HoldTurns::room($this->scene))
-        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?')
+        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime().'?')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });
@@ -273,7 +273,7 @@ it('zákazník jen se zapsaným číslem, bez rozhovoru: karta mu založí míst
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)
         // Bářina zpráva bez podpisu řemeslníka; představení přidá až převzetí (#2064 díl 3).
-        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?');
+        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime().'?');
 });
 
 it('zákazník bez kontaktu: karta nevznikne, místnost taky ne, a Bára nabídne zápis jako domluvený', function () {
@@ -299,7 +299,7 @@ it('bez jeho slov z tahu karta nevznikne', function () {
 });
 
 it('zpráva bez místa pro čas kartu nezaloží: čas doplňuje kód, ne model', function () {
-    [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodí se vám středa v 9?'], checked: false);
+    [$result, $error] = askedTurn($this, ['text' => 'Hodí se vám středa v 9?'], checked: false);
 
     expect($error)->toBeTrue()
         ->and($result)->toContain('{time:1}')
@@ -314,20 +314,20 @@ it('zpráva, která den nebo hodinu píše sama vedle místa pro čas, kartu nez
         ->and($result)->toContain(askedTime())
         ->and(askedCards($this))->toBe([]);
 })->with([
-    'den a datum před místem' => 'Dobrý den, ve středu 11. listopadu v {time:1} bych mohl přijet na zaměření. Hodí se vám to?',
-    'jen den v týdnu' => 'Dobrý den, ve středu {time:1} bych mohl přijet. Hodí se vám to?',
-    'hodina za místem' => 'Dobrý den, mohl bych přijet {time:1}, tedy v 9:00. Hodí se vám to?',
-    'den s měsícem za místem' => 'Dobrý den, mohl bych přijet {time:1}, tedy 11. listopadu. Hodí se vám to?',
+    'den a datum před místem' => 'Pan Hájek by mohl přijet ve středu 11. listopadu v {time:1} na zaměření. Hodilo by se vám to?',
+    'jen den v týdnu' => 'Pan Hájek by mohl přijet ve středu {time:1}. Hodilo by se vám to?',
+    'hodina za místem' => 'Pan Hájek by mohl přijet {time:1}, tedy v 9:00. Hodilo by se vám to?',
+    'den s měsícem za místem' => 'Pan Hájek by mohl přijet {time:1}, tedy 11. listopadu. Hodilo by se vám to?',
 ]);
 
 it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s místem a doplněný čas zvlášť', function () {
-    [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.'], ReplyTurns::checkFinds('Stojí 500 Kč.'), model: $model);
+    [$result, $error] = askedTurn($this, ['text' => 'Hodilo by se vám zaměření {time:1}? Stojí 500 Kč.'], ReplyTurns::checkFinds('Stojí 500 Kč.'), model: $model);
     $checks = array_values(array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME));
 
     expect($error)->toBeTrue()
         ->and($result)->toContain('Stojí 500 Kč.')
         ->and($checks)->toHaveCount(1)
-        ->and(ReplyTurns::checkInput($checks[0])['message'])->toBe('Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.')
+        ->and(ReplyTurns::checkInput($checks[0])['message'])->toBe('Hodilo by se vám zaměření {time:1}? Stojí 500 Kč.')
         ->and(ReplyTurns::checkInput($checks[0])['times'])->toBe([['place' => '{time:1}', 'phrase' => askedTime(), 'origin' => 'his_words']])
         ->and(askedCards($this))->toBe([]);
 });
@@ -335,7 +335,7 @@ it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti 
 it('před odesláním zpráva odejde jen s časem termínu, který čas drží a čeká na zákazníka; jinak tvrzení neplatí', function () {
     askedTurn($this);
     $draft = OFFER_DRAFT;
-    $text = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+    $text = 'Hodilo by se vám zaměření '.askedTime().'?';
     $room = HoldTurns::room($this->scene);
     $port = app(OfferedTimeMessages::class);
     $at = Appointments::at('2026-11-11 09:00');
@@ -347,7 +347,7 @@ it('před odesláním zpráva odejde jen s časem termínu, který čas drží a
     $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     expect($refusal($text))->toBeNull()
-        ->and($refusal('Dobrý den, hodilo by se vám zaměření ve čtvrtek?'))->toBe(ReplyClaims::CHANGED);
+        ->and($refusal('Hodilo by se vám zaměření ve čtvrtek?'))->toBe(ReplyClaims::CHANGED);
 });
 
 it('zákazník s místností, kterému teď není jak doručit: karta nevznikne a Bára nabídne zápis jako domluvený', function () {

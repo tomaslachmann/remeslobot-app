@@ -62,7 +62,7 @@ function voicePrompt(Appointments $scene): Prompt
 it('rozhovor nese speaks_for: jak o něm Bára mluví se zákazníkem, týž člověk jako v jejím představení', function () {
     voiceNamed($this->scene);
 
-    $speaksFor = TradesmanTurns::subject(voicePrompt($this->scene)->system)['speaks_for'];
+    $speaksFor = TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation']['speaks_for'];
     $opening = CompanyContext::run($this->scene->company->id, fn (): string => app(FirstContact::class)->opening($this->scene->company->id, null));
 
     expect($speaksFor)->toBe(['name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'])
@@ -70,7 +70,7 @@ it('rozhovor nese speaks_for: jak o něm Bára mluví se zákazníkem, týž čl
 });
 
 it('bez tvarů jména speaks_for v rozhovoru chybí, jméno se nevymýšlí', function () {
-    expect(TradesmanTurns::subject(voicePrompt($this->scene)->system))->not->toHaveKey('speaks_for');
+    expect(TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation'])->toHaveKey('history')->not->toHaveKey('speaks_for');
 });
 
 it('write_customer i pokyny režimu říkají, že Bára píše za sebe a o něm jménem ze speaks_for', function () {

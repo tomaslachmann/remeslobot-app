@@ -6,6 +6,8 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Calendar\Appointment\AppointmentDetailController;
+use App\Http\Controllers\Calendar\Window\WindowDetailController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
@@ -38,6 +40,7 @@ use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Quotes\QuotePdfController;
 use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
@@ -77,6 +80,9 @@ Route::middleware('user')->group(function () {
     Route::post('/devices/{device}/sign-out', [DevicesController::class, 'signOut'])->whereUuid('device')->middleware('idempotent')->name('devices.sign-out');
 
     Route::middleware('company')->group(function () {
+        Route::get('/companies/{company}/calendar/appointments/{appointment}', AppointmentDetailController::class)->whereUuid(['company', 'appointment'])->name('companies.calendar.appointment');
+        Route::get('/companies/{company}/calendar/window', WindowDetailController::class)->whereUuid('company')->name('companies.calendar.window');
+
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
         Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
         Route::put('/companies/{company}/contacts/questions/{person}', [ContactController::class, 'answer'])->whereUuid(['company', 'person'])->middleware('idempotent')->name('contacts.answer');
@@ -183,6 +189,8 @@ Route::middleware('user')->group(function () {
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');
+        Route::get('/companies/{company}/quote-revisions/{revision}/pdf', QuotePdfController::class)->whereUuid(['company', 'revision'])
+            ->name('companies.quote-revisions.pdf');
         // PDF podepsaného předávacího protokolu (#1952): uložený soubor z renderu po podpisu.
         Route::get('/companies/{company}/handover-protocols/{protocol}/pdf', HandoverProtocolPdfController::class)->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.pdf');

@@ -454,6 +454,301 @@
                 }
             }
         },
+        "/companies/{company}/calendar/appointments/{appointment}": {
+            "get": {
+                "operationId": "companies.calendar.appointment",
+                "description": "\u010casy jsou s posunem p\u00e1sma firmy. `state` \u0159\u00edk\u00e1, na koho term\u00edn \u010dek\u00e1 (`awaiting_tradesman`, `awaiting_customer`),\n`proposed_by` kdo \u010das navrhl a `hold_expires_at` do kdy \u010dek\u00e1n\u00ed plat\u00ed. `job.source` je kan\u00e1l, odkud zak\u00e1zka\np\u0159i\u0161la (`manual` = zadan\u00e1 ru\u010dn\u011b). Z\u00e1kazn\u00edk nese adresu z\u00e1znamu v \u0160upl\u00edku a kontakty (`identifiers`) v z\u00e1pisu\npro \u010dten\u00ed, od prvn\u00edho; bez kontaktu je seznam pr\u00e1zdn\u00fd. Pozn\u00e1mky jsou ze z\u00e1pisu popt\u00e1vky (`enquiry_note` \u010d\u00e1st\npro z\u00e1kazn\u00edka, `company_note` z\u00e1pis firmy), `materials` otev\u0159en\u00e9 z\u00e1znamy Z\u00e1pisn\u00edku u zak\u00e1zky, `quote`\nnejnov\u011bj\u0161\u00ed odeslan\u00e1 nab\u00eddka. `visit` m\u00e1 jen prob\u011bhl\u00e1 n\u00e1v\u0161t\u011bva (domluven\u00fd term\u00edn, jeho\u017e \u010d\u00e1st u\u017e skon\u010dila):\nvystaven\u00e9 faktury zak\u00e1zky a po\u010det fotek zak\u00e1zky. Term\u00edn jin\u00e9 firmy nebo neexistuj\u00edc\u00ed je 404.",
+                "summary": "Term\u00edn firmy v jak\u00e9mkoli stavu, i zru\u0161en\u00fd, s t\u00edm, co karta uk\u00e1\u017ee nad blokem",
+                "tags": [
+                    "AppointmentDetail"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "appointment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "$ref": "#/components/schemas/AppointmentKind"
+                                        },
+                                        "state": {
+                                            "$ref": "#/components/schemas/AppointmentState"
+                                        },
+                                        "parts": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "starts_at": {
+                                                        "type": "string"
+                                                    },
+                                                    "ends_at": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "starts_at",
+                                                    "ends_at"
+                                                ]
+                                            }
+                                        },
+                                        "proposed_by": {
+                                            "$ref": "#/components/schemas/Proposer"
+                                        },
+                                        "hold_expires_at": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "replaces_appointment_id": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "object",
+                                            "properties": {
+                                                "address": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                },
+                                                "job_site_address": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "address",
+                                                "title",
+                                                "source",
+                                                "job_site_address"
+                                            ]
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "object",
+                                                "null"
+                                            ],
+                                            "properties": {
+                                                "address": {
+                                                    "type": "string"
+                                                },
+                                                "name": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "initial": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "identifiers": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "type": {
+                                                                "type": "string"
+                                                            },
+                                                            "value": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "type",
+                                                            "value"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "address",
+                                                "name",
+                                                "initial",
+                                                "identifiers"
+                                            ]
+                                        },
+                                        "enquiry_note": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "company_note": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "materials": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "list": {
+                                                        "type": "string"
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
+                                                    },
+                                                    "amount": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "list",
+                                                    "text",
+                                                    "amount"
+                                                ]
+                                            }
+                                        },
+                                        "quote": {
+                                            "type": [
+                                                "object",
+                                                "null"
+                                            ],
+                                            "properties": {
+                                                "payable": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "state": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "payable",
+                                                "state"
+                                            ]
+                                        },
+                                        "visit": {
+                                            "type": [
+                                                "object",
+                                                "null"
+                                            ],
+                                            "properties": {
+                                                "photo_count": {
+                                                    "type": "integer"
+                                                },
+                                                "invoices": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "address": {
+                                                                "type": "string"
+                                                            },
+                                                            "number": {
+                                                                "type": "string"
+                                                            },
+                                                            "payable": {
+                                                                "type": "string"
+                                                            },
+                                                            "paid": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "paid_on": {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "address",
+                                                            "number",
+                                                            "payable",
+                                                            "paid",
+                                                            "paid_on"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "photo_count",
+                                                "invoices"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "kind",
+                                        "state",
+                                        "parts",
+                                        "proposed_by",
+                                        "hold_expires_at",
+                                        "replaces_appointment_id",
+                                        "job",
+                                        "customer",
+                                        "enquiry_note",
+                                        "company_note",
+                                        "materials",
+                                        "quote",
+                                        "visit"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/business-register/search": {
             "post": {
                 "operationId": "companies.business-register.search",
@@ -4964,6 +5259,73 @@
                 }
             }
         },
+        "/companies/{company}/quote-revisions/{revision}/pdf": {
+            "get": {
+                "operationId": "companies.quote-revisions.pdf",
+                "summary": "PDF konkr\u00e9tn\u00ed odeslan\u00e9 verze nab\u00eddky pro u\u017eivatele firmy. Koncept, chyb\u011bj\u00edc\u00ed render i ciz\u00ed verze vrac\u00ed 404",
+                "tags": [
+                    "QuotePdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/rooms/{room}": {
             "get": {
                 "operationId": "companies.rooms.show",
@@ -6148,6 +6510,141 @@
                     }
                 }
             }
+        },
+        "/companies/{company}/calendar/window": {
+            "get": {
+                "operationId": "companies.calendar.window",
+                "description": "Okno le\u017e\u00ed v jednom dni firmy. `available` \u0159\u00edk\u00e1, jestli je zbytek okna od te\u010f po\u0159\u00e1d cel\u00fd voln\u00fd (minul\u00e9 okno ne),\n`offered_to_customers`, jestli by v n\u011bm par\u0165\u00e1k z\u00e1kazn\u00edkovi nab\u00eddl zam\u011b\u0159en\u00ed; oboj\u00ed je `null`, kdy\u017e to kalend\u00e1\u0159\nnev\u00ed (nenapojen\u00fd zdroj, kalend\u00e1\u0159 bez nastaven\u00ed). `proposals` jsou \u010dekaj\u00edc\u00ed term\u00edny \u010dlena, kter\u00e9 do okna\nzasahuj\u00ed. Nic se nedr\u017e\u00ed ani nenab\u00edz\u00ed.",
+                "summary": "Okno z kalend\u00e1\u0159e p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena, jak ho poslal blok (`starts_at`, `ends_at` s posunem p\u00e1sma), ov\u011b\u0159en\u00e9 znovu",
+                "tags": [
+                    "WindowDetail"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "starts_at",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "ends_at",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "starts_at": {
+                                            "type": "string"
+                                        },
+                                        "ends_at": {
+                                            "type": "string"
+                                        },
+                                        "available": {
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "offered_to_customers": {
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "proposals": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "appointment_id": {
+                                                        "type": "string"
+                                                    },
+                                                    "state": {
+                                                        "$ref": "#/components/schemas/AppointmentState"
+                                                    },
+                                                    "job": {
+                                                        "type": "string"
+                                                    },
+                                                    "customer": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "start": {
+                                                        "type": "string"
+                                                    },
+                                                    "end": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "appointment_id",
+                                                    "state",
+                                                    "job",
+                                                    "customer",
+                                                    "start",
+                                                    "end"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "starts_at",
+                                        "ends_at",
+                                        "available",
+                                        "offered_to_customers",
+                                        "proposals"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -6326,6 +6823,27 @@
                     "status"
                 ],
                 "title": "AnsweredProposalResource"
+            },
+            "AppointmentKind": {
+                "type": "string",
+                "description": "Druh term\u00ednu dle dom\u00e9nov\u00e9ho slovn\u00edku; sd\u00edl\u00ed ho i agreg\u00e1t term\u00edn\u016f (#27).\n",
+                "enum": [
+                    "survey",
+                    "work"
+                ],
+                "title": "AppointmentKind"
+            },
+            "AppointmentState": {
+                "type": "string",
+                "description": "Stavy term\u00ednu z datov\u00e9ho modelu 9.1.\n",
+                "enum": [
+                    "awaiting_tradesman",
+                    "awaiting_customer",
+                    "agreed",
+                    "released",
+                    "cancelled"
+                ],
+                "title": "AppointmentState"
             },
             "AssistantPairsBlock": {
                 "type": "object",
@@ -9344,7 +9862,7 @@
                     },
                     "document": {
                         "type": "object",
-                        "description": "Jen u faktury a nab\u00eddky, ostatn\u00ed druhy pole nemaj\u00ed. `summary` je v\u011bta pod n\u00e1zvem (odb\u011bratel nebo z\u00e1kazn\u00edk,\n\u010d\u00e1stka, u faktury zb\u00fdv\u00e1) bez data a `date` datum zvl\u00e1\u0161\u0165, `null`, kdy\u017e doklad \u017e\u00e1dn\u00e9 nem\u00e1: `kind` \u0159\u00edk\u00e1, co\nden znamen\u00e1 (`due` splatnost faktury, `valid_until` platnost nab\u00eddky, `lapsed` platnost u\u017e skon\u010dila), `day`\nje den (`Y-m-d`). Aplikace z nich skl\u00e1d\u00e1 podtitulek a den form\u00e1tuje stejn\u011b jako v detailu dokladu, `subtitle` \u0159\u00e1dku\n(s ISO datem) je pro B\u00e1ru. `sent_at` je jen u nab\u00eddky: kdy byla odesl\u00e1na verze, kterou z\u00e1kazn\u00edk vid\u00ed (`null` u konceptu),\ni po odpov\u011bdi z\u00e1kazn\u00edka.",
+                        "description": "Jen u faktury a nab\u00eddky, ostatn\u00ed druhy pole nemaj\u00ed. `summary` je v\u011bta pod n\u00e1zvem (odb\u011bratel nebo z\u00e1kazn\u00edk,\n\u010d\u00e1stka, u faktury zb\u00fdv\u00e1) bez data a `date` datum zvl\u00e1\u0161\u0165, `null`, kdy\u017e doklad \u017e\u00e1dn\u00e9 nem\u00e1: `kind` \u0159\u00edk\u00e1, co\nden znamen\u00e1 (`due` splatnost faktury, `valid_until` platnost nab\u00eddky, `lapsed` platnost u\u017e skon\u010dila), `day`\nje den (`Y-m-d`). Aplikace z nich skl\u00e1d\u00e1 podtitulek a den form\u00e1tuje stejn\u011b jako v detailu dokladu, `subtitle` \u0159\u00e1dku\n(s ISO datem) je pro B\u00e1ru. `sent_at` je jen u nab\u00eddky: kdy byla odesl\u00e1na verze, kterou z\u00e1kazn\u00edk vid\u00ed (`null` u konceptu),\ni po odpov\u011bdi z\u00e1kazn\u00edka. \u010casy p\u0159ijet\u00ed, odm\u00edtnut\u00ed a doplacen\u00ed jsou v p\u00e1smu firmy, jen u prob\u011bhl\u00e9ho kroku.\n`revision_no` je \u010d\u00edslo zobrazen\u00e9 verze, `pdf_revision_id` odkazuje jen na jej\u00ed hotov\u00e9 PDF.",
                         "properties": {
                             "summary": {
                                 "type": "string"
@@ -9372,6 +9890,21 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "revision_no": {
+                                "type": "integer"
+                            },
+                            "pdf_revision_id": {
+                                "type": "string"
+                            },
+                            "accepted_at": {
+                                "type": "string"
+                            },
+                            "declined_at": {
+                                "type": "string"
+                            },
+                            "paid_at": {
+                                "type": "string"
                             }
                         },
                         "required": [
@@ -11901,6 +12434,16 @@
                     "android"
                 ],
                 "title": "Platform"
+            },
+            "Proposer": {
+                "type": "string",
+                "description": "Kdo \u010das term\u00ednu navrhl (`appointments.proposed_by`). N\u00e1vrh se po\u010d\u00edt\u00e1 jako potvrzen\u00ed strany, za kterou navrhuj\u00edc\u00ed mluv\u00ed, tak\u017ee term\u00edn pak \u010dek\u00e1 na druhou stranu (datov\u00fd model \u00a79.1).\n",
+                "enum": [
+                    "customer",
+                    "assistant",
+                    "tradesman"
+                ],
+                "title": "Proposer"
             },
             "ReadableDocumentResource": {
                 "type": "object",

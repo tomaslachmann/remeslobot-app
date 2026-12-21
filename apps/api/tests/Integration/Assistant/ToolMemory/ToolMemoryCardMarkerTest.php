@@ -13,13 +13,14 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -31,17 +32,19 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -235,22 +238,24 @@ it('obnovený tah: výsledek téhož volání nese id karty, kterou založilo', 
 });
 
 it('karta zprávy zákazníkovi: paměť přehrává celý výsledek i s větou o čekajícím kroku a id karty', function () {
-    People::create($this->scene->company, 'Jan Dvořák', '+420777000004');
-    Rooms::sms($this->scene->company, '+420777000004', 'Kdy dorazíte?');
+    WriteCustomerScene::install();
+    Outbound::at('2026-11-23 10:00');
+    WriteCustomerScene::asks($this->scene);
+    WriteCustomerScene::introduced($this->scene, 'Jan Dvořák', '+420777000004', 'Kdy dorazíte?');
     Turns::drainEvents();
-    $draft = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jan Dvořák', 'text' => 'Přijdu ráno.', 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft');
-    TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu ráno.', [$draft, TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.')]);
+    $draft = WriteCustomerScene::write($this->scene, ['name' => 'Jan Dvořák', 'text' => 'Dobrý den, pan Hájek přijde ráno.'], 'call_draft');
+    TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu ráno.', [$draft, ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::drainEvents();
     $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [CustomerReplyCommand::NAME])->value('id'));
-    TimeTravel::to($this, '2026-11-23 10:04');
+    TimeTravel::to($this, '2026-11-23 10:10');
     $remembered = null;
 
     ToolMemories::say($this->scene, 'Co je s tou zprávou?', function (Prompt $prompt) use (&$remembered): Reply {
-        $remembered = ToolMemories::remembered($prompt, DraftCustomerMessageTool::NAME)['result'];
+        $remembered = ToolMemories::remembered($prompt, WriteCustomerTool::NAME)['result'];
 
         return Reply::withText('Čeká na tebe.');
     });
 
     expect($card)->not->toBeNull()
-        ->and($remembered)->toStartWith(DraftCustomerMessageTool::READY)->toEndWith(cardIdSentence((string) $card));
+        ->and($remembered)->toStartWith(CustomerCard::PENDING)->toEndWith(cardIdSentence((string) $card));
 });

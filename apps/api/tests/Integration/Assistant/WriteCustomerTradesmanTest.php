@@ -41,6 +41,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -106,12 +107,7 @@ afterEach(function () {
  */
 function wctNovakova(Appointments $scene, string $name = 'Jana Nováková', string $phone = '+420777555444'): array
 {
-    $person = People::create($scene->company, $name, $phone);
-    $room = (string) Rooms::sms($scene->company, $phone, 'Dobrý den, kdy se můžete podívat?')->roomId;
-    Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant);
-    Outbound::dispatch((string) now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
-
-    return ['person' => $person, 'room' => $room];
+    return WriteCustomerScene::introduced($scene, $name, $phone);
 }
 
 /**

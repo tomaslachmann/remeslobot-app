@@ -6,7 +6,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Events\EventConsumers;
@@ -28,13 +27,13 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\People;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\TestCommand;
-use Tests\Support\Rooms;
 
 /*
  * Po rozhodnutí o kartě Bára sama pokračuje (#761, zakladatel 8. 11. 2026: „Ano, pokračovat
@@ -423,16 +422,18 @@ it('izolace firem: karta firmy A nezapíše do rozhovoru firmy B ani s tahem fir
 
 it('karta ze skutečného nástroje: po schválení je v rozhovoru výsledek od systému a další tah ví, ke které kartě patří (#631)', function () {
     $scene = $this->scene;
-    People::create($scene->company, 'Jana Nováková', '+420777555444');
-    Rooms::sms($scene->company, '+420777555444', 'Kdy dorazíte?');
+    WriteCustomerScene::bindOutbound();
+    Outbound::at('2026-11-09 10:00');
+    WriteCustomerScene::asks($scene);
+    WriteCustomerScene::introduced($scene, 'Jana Nováková', '+420777555444', 'Kdy dorazíte?');
     cardDrain();
     TradesmanTurns::ask($scene, 'Napiš Novákové, že přijdu později.', [
-        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Řemeslník přijde později.', 'claims' => TradesmanTurns::saidClaims($scene)]),
+        WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => 'Dobrý den, pan Hájek přijde později.']),
         ReplyTurns::checkPasses(),
         Reply::withText('Máš to na kartě.'),
     ]);
     cardDrain();
-    $card = TradesmanTurns::api($scene)[2];
+    $card = array_values(array_filter(TradesmanTurns::api($scene), fn (array $entry) => $entry['kind'] === 'proposal_ref'))[0];
 
     decide($scene, $card['proposal_id'], 'approve');
     // Pokyn řemeslníka a jeho rozhodnutí o kartě.
@@ -442,9 +443,10 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru výsledek od 
     TradesmanTurns::run($scene);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
+    // Řádek kroku (`step_ref`) je představení zákazníka z přípravy scény, ne součást tahu.
+    expect(array_values(array_diff(array_column(TradesmanTurns::entries($scene), 0), ['step_ref'])))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('')
         ->and($inputs[0]['outcome'])->toMatchArray(['answer' => 'Schváleno, je to hotové.', 'answered_via' => 'card', 'result' => 'approved'])
-        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?');
+        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?');
 });

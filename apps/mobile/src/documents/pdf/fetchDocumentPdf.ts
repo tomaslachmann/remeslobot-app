@@ -15,16 +15,18 @@ function fileNameOf(response: Response | undefined, documentId: string): string 
   return name !== undefined && /^[A-Za-z0-9._-]+\.pdf$/.test(name) ? name : `${documentId}.pdf`;
 }
 
-/**
- * Stáhne PDF dokladu autorizovaným klientem API (`GET /companies/{company}/documents/{document}/pdf`).
- * 404 u vystaveného dokladu znamená, že se PDF ještě renderuje; jiné odmítnutí i výpadek sítě vyhodí
- * jako `Rejection` (`answer`).
- */
-export async function fetchDocumentPdf(api: ApiClient, companyId: string, documentId: string): Promise<DocumentPdf> {
-  const request = api.GET('/companies/{company}/documents/{document}/pdf', {
-    params: { path: { company: companyId, document: documentId } },
-    parseAs: 'arrayBuffer',
-  });
+const documentRequest = (api: ApiClient, company: string, document: string) =>
+  api.GET('/companies/{company}/documents/{document}/pdf', { params: { path: { company, document } }, parseAs: 'arrayBuffer' });
+
+export type PdfRequest = typeof documentRequest;
+
+/** Vždy konkrétní uložená verze. Nové odeslání nesmí změnit PDF pod otevřeným řádkem. */
+export const quoteRevisionRequest: PdfRequest = (api: ApiClient, company: string, revision: string) =>
+  api.GET('/companies/{company}/quote-revisions/{revision}/pdf', { params: { path: { company, revision } }, parseAs: 'arrayBuffer' });
+
+/** Společné stažení PDF autorizovaným klientem. Při 404 ještě není soubor dostupný. */
+export async function fetchDocumentPdf(api: ApiClient, companyId: string, documentId: string, load = documentRequest): Promise<DocumentPdf> {
+  const request = load(api, companyId, documentId);
   try {
     const bytes = await answer(request);
     const { response } = await request;

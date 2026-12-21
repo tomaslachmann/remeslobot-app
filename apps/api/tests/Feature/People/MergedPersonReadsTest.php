@@ -72,7 +72,7 @@ it('person_id sloučeného z dřívějšího výsledku vede na výsledného člo
     $call = new ToolCall('call_1', 'visits', json_encode(['name' => 'Jana Horáčková', 'person_id' => strtoupper($from)], JSON_THROW_ON_ERROR));
 
     $found = CompanyContext::run($company->id, fn () => PersonTargets::of($call, 10));
-    // Zápisy Báry (`name_person`, `remember`, `draft_customer_message`) berou jistého člověka: výsledného (#1113).
+    // Zápisy Báry (`name_person`, `remember`, `write_customer`) berou jistého člověka: výsledného (#1113).
     [$certain, $candidates] = CompanyContext::run($company->id, fn () => PersonTargets::certain($call, 10));
 
     expect(array_map(fn (Person $person) => $person->id, $found))->toBe([$into])

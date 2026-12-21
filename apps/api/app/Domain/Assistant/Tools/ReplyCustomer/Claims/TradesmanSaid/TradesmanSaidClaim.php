@@ -32,8 +32,8 @@ use Illuminate\Support\Str;
  * Bez `UserContext` (tah zákazníka) oporu nemá nikdy. Strana řemeslníka ({@see ForTradesman}): odpověď
  * zákazníkovi tvrzení nezná.
  *
- * Zpráva z diktátu jde vždy ke schválení (#43). Drží to nástroj, ne tahle třída: `draft_customer_message` má třídu
- * rizika `RaiseProposal` a nic neodkládá, odešle až schválení karty. Druhy strany řemeslníka brána u tvrzení nečte;
+ * Jestli zpráva odejde hned, nebo čeká na ano řemeslníka, rozhoduje nástroj termínu přes dohodu (`CardByAgreement`,
+ * #2064), ne tahle třída. Druhy strany řemeslníka brána u tvrzení nečte;
  * `AlwaysConfirm` je jen pojistka, kdyby se druh dostal na stranu zákazníka. Fráze nemá: co řemeslník řekl, Bára
  * předá vlastními slovy.
  *

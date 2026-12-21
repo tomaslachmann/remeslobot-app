@@ -13,6 +13,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
@@ -160,15 +161,15 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         }
         $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
-            return ToolOutcome::error(self::NOT_RAISED.ucfirst(JobPerson::NOT_FOUND));
+            return ToolOutcome::error(self::NOT_RAISED.ucfirst(JobPerson::NOT_FOUND))->failedAs(AttemptFailure::Refusal);
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
-            return ToolOutcome::error(self::NOT_HIS_WORDS);
+            return ToolOutcome::error(self::NOT_HIS_WORDS)->failedAs(AttemptFailure::Formal);
         }
-        $card = CompanyContext::run($run->turn->companyId, fn (): array|string => $this->card($call, $run, $jobId));
-        if (is_string($card)) {
-            return ToolOutcome::error($card);
+        $card = CompanyContext::run($run->turn->companyId, fn (): array|string|ToolOutcome => $this->card($call, $run, $jobId));
+        if (! is_array($card)) {
+            return is_string($card) ? ToolOutcome::error($card)->failedAs(AttemptFailure::Refusal) : $card;
         }
         [$deferral, $message, $time] = $card;
 
@@ -180,15 +181,16 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     /**
      * Karta s řetězem podržení a zprávy, znění zprávy s časem a nabízený čas pro kontrolu proti jeho slovům (vybrala ho
-     * Bára z jeho slov, #2064), nebo instruktivní chyba; čte v kontextu firmy tahu.
+     * Bára z jeho slov, #2064), nebo odmítnutí cesty (text: čas, zákazník, zákaz; pokus ze stropu nespotřebuje, #2051), nebo
+     * formální chyba volání; čte v kontextu firmy tahu.
      *
-     * @return array{Deferral, string, FilledTime}|string
+     * @return array{Deferral, string, FilledTime}|string|ToolOutcome
      */
-    private function card(ToolCall $call, ToolRun $run, string $jobId): array|string
+    private function card(ToolCall $call, ToolRun $run, string $jobId): array|string|ToolOutcome
     {
         $kind = AppointmentKind::tryFrom(is_string($call->input['kind'] ?? null) ? $call->input['kind'] : '');
         if ($kind === null) {
-            return self::NO_KIND;
+            return ToolOutcome::error(self::NO_KIND)->failedAs(AttemptFailure::Formal);
         }
         $worker = TradesmanCalendar::worker($run);
         $timezone = TradesmanCalendar::timezone($run);
@@ -208,7 +210,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $during[0]->start, $timezone, $violation);
         if ($text === null) {
-            return (string) $violation;
+            return ToolOutcome::error((string) $violation)->failedAs(AttemptFailure::Formal);
         }
         $hold = HoldForCustomerCommand::input($jobId, $worker, $kind, array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during));
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li

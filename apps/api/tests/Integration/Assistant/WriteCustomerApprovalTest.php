@@ -179,7 +179,7 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
         ->and(wcaChecks($model))->toBe(1)
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and($card->subject_id)->toBe($novakova['room'])
-        ->and($card->payload['text'])->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?')
+        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command'])->toEqualCanonicalizing(['type' => CustomerReplyCommand::NAME, 'input' => [
             'initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => WCA_TEXT, 'topic' => 'messages'], 'reply_to_input_id' => null, 'content' => OwnTextReply::NAME,
         ]])
@@ -198,7 +198,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
     [$card] = wcaCards($this->scene);
 
     expect(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
-        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, e-mailem. Napsala bych takhle. Můžu to poslat?')
+        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, jana.novakova@example.cz, e-mailem. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command']['input']['channel'] ?? null)->toBe('email')
         ->and(wcaSent($this->scene))->toBe([]);
 

@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
@@ -139,7 +140,11 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         return null;
     }
 
-    /** Karta s řetězem přesunu a zprávy, nebo instruktivní výsledek, proč karta nevznikla. */
+    /**
+     * Karta s řetězem přesunu a zprávy, nebo instruktivní výsledek, proč karta nevznikla. Odmítnutí cesty před kontrolou
+     * (termín, čas, zákazník, zákaz) nese druh {@see AttemptFailure::Refusal} a pokus ze stropu společného nástrojům termínů
+     * nespotřebuje (#2051); slovo, které neřekl, a čas mimo místo v textu jsou formální chyby modelu.
+     */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
@@ -149,13 +154,13 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
-            return ToolOutcome::error(HisWordsInTurn::NOT_HIS_WORDS);
+            return ToolOutcome::error(HisWordsInTurn::NOT_HIS_WORDS)->failedAs(AttemptFailure::Formal);
         }
         $appointment = MovableAppointment::open($call, $run->turn->companyId);
         $card = is_string($appointment) ? $appointment
-            : CompanyContext::run($run->turn->companyId, fn (): array|string => $this->card($call, $run, $appointment));
-        if (is_string($card)) {
-            return ToolOutcome::error($card);
+            : CompanyContext::run($run->turn->companyId, fn (): array|string|ToolOutcome => $this->card($call, $run, $appointment));
+        if (! is_array($card)) {
+            return is_string($card) ? ToolOutcome::error($card)->failedAs(AttemptFailure::Refusal) : $card;
         }
         [$deferral, $message, $time] = $card;
 
@@ -167,11 +172,11 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     /**
      * Karta s řetězem přesunu a zprávy, znění zprávy s novým časem a nový čas pro kontrolu proti jeho slovům (vybrala ho
-     * Bára z jeho slov, #2064), nebo instruktivní chyba; čte v kontextu firmy tahu.
+     * Bára z jeho slov, #2064), nebo odmítnutí cesty (text), nebo formální chyba textu; čte v kontextu firmy tahu.
      *
-     * @return array{Deferral, string, FilledTime}|string
+     * @return array{Deferral, string, FilledTime}|string|ToolOutcome
      */
-    private function card(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
+    private function card(ToolCall $call, ToolRun $run, Appointment $appointment): array|string|ToolOutcome
     {
         $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
         if ($customer === null || ! app(ReachableRoom::class)->reaches($customer->id)) {
@@ -185,7 +190,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $during[0]->start, $timezone, $violation);
         if ($text === null) {
-            return (string) $violation;
+            return ToolOutcome::error((string) $violation)->failedAs(AttemptFailure::Formal);
         }
         $propose = PreviousTime::with(['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during)], $appointment, $timezone);
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li

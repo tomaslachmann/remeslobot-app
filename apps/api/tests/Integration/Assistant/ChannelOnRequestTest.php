@@ -194,7 +194,7 @@ it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schvál
     [$card] = wishCards($scene->company);
     $payload = json_decode($card->payload, true);
 
-    expect($payload['text'])->toBe('Komu: Jana Nováková, e-mailem. Napsala bych takhle. Můžu to poslat?')
+    expect($payload['text'])->toBe('Komu: Jana Nováková, jana.novakova@example.cz, e-mailem. Napsala bych takhle. Můžu to poslat?')
         ->and($payload['command']['input']['channel'])->toBe('email');
 
     Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);

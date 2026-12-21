@@ -5,6 +5,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
@@ -35,6 +36,7 @@ use Tests\Support\Rules;
  * | nástroj × zákaz | chování |
  * |---|---|
  * | nabídka / přesun / zrušení × „mluvím jen já“ / zákaz kontaktu / „nikdy nezahajuj“ | žádná karta, termín beze změny, žádná zpráva, důvod pro Báru |
+ * | čtyři odmítnutí zákazem u dvou zákazníků, pak platné zrušení u třetího | odmítnutí pokus ze společného stropu nespotřebují (#2051), karta vznikne |
  */
 
 uses(CleanDatabase::class);
@@ -112,3 +114,38 @@ it('zákaz u zprávy o termínu: karta ani úkon nevzniknou, termín zůstane a 
     'zákaz kontaktu' => [fn ($test) => expect(CompanyActions::run($test->scene->company, new SetContactRefusal($test->scene->customerId, true))->ok())->toBeTrue(), CustomerBans::REFUSED],
     '„nikdy nezahajuj“' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'person', $test->scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), CustomerBans::NEVER],
 ]);
+
+it('odmítnutí zákazem pokus ze společného stropu nespotřebují: po čtyřech u dvou zákazníků platné zrušení u třetího kartu založí (#2051)', function () {
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($this->scene->customerId, true))->ok())->toBeTrue();
+    $silent = $this->scene->otherCustomer('602333444');
+    $silentId = $silent->agreed(Appointments::slot('2026-11-12 09:00'));
+    Outbound::silent($silent->company, $silent->customerId);
+    $other = $this->scene->otherCustomer();
+    $otherId = $other->agreed(Appointments::slot('2026-11-13 09:00'));
+    Turns::drainEvents();
+    BlindFake::knows($silentId, 'termín druhého zákazníka z přípravy testu');
+    BlindFake::knows($otherId, 'termín třetího zákazníka z přípravy testu');
+    $call = fn (string $tool, string $id, array $input) => fn () => Reply::withToolCall($tool, ['said' => 'napiš jí to', 'claims' => TradesmanTurns::saidClaims($this->scene), ...$input], id: $id);
+    $cancel = fn (string $appointment) => ['appointment_id' => $appointment, 'text' => 'Pan Hájek {time:1} bohužel nestihne, termín ruší.'];
+    $model = TradesmanTurns::ask($this->scene, 'Zařiď to a napiš jim to.', [
+        $call(CancelAppointmentTool::NAME, 'call_1', $cancel($this->agreedId)),
+        $call(RescheduleAppointmentTool::NAME, 'call_2', ['appointment_id' => $this->agreedId, 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?']),
+        $call(OfferAppointmentTool::NAME, 'call_3', ['job_id' => $this->scene->jobId, 'kind' => 'survey', 'parts' => [['date' => '2026-11-12', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?']),
+        $call(CancelAppointmentTool::NAME, 'call_4', $cancel($silentId)),
+        $call(CancelAppointmentTool::NAME, 'call_5', $cancel($otherId)),
+        ReplyTurns::checkPasses(),
+        Reply::withText('Dvěma to nejde, třetímu je to nachystané.'),
+    ]);
+    $results = ReplyTurns::results($model);
+    Turns::drainEvents();
+
+    expect(array_map(fn (array $result) => explode("\n\n", $result[0])[0], array_slice($results, 0, 4)))->toBe([
+        CancellableAppointment::NOT_CANCELLED.CustomerBans::REFUSED,
+        OfferAppointmentTool::NOT_RAISED.CustomerBans::REFUSED,
+        OfferAppointmentTool::NOT_RAISED.CustomerBans::REFUSED,
+        CancellableAppointment::NOT_CANCELLED.CustomerBans::SILENT,
+    ])
+        ->and($results[4][1])->toBeFalse()
+        ->and($results[4][0])->toStartWith(CancelAppointmentTool::READY)->not->toContain(DictationCheck::GAVE_UP)
+        ->and(bansCardsAndSent($this))->toBe([1, 0]);
+});

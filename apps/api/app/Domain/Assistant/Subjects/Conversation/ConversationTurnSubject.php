@@ -3,11 +3,13 @@
 namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Company\Membership;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
@@ -61,6 +63,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         private WaitingProposals $waiting,
         private SpokenWindow $window,
         private SeenCards $cards,
+        private CustomerPersonas $personas,
     ) {}
 
     public function name(): string
@@ -110,11 +113,15 @@ final readonly class ConversationTurnSubject implements TurnSubject
         [$summary, $history, $omitted] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
         $salutation = CompanyContext::run($turn->companyId, fn (): ?string => Membership::salutationOf($turn->subjectId));
+        $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
             ...($name === null ? [] : ['tradesman_name' => $name]),
             // Jak ho má oslovovat, když to řekl (#1651): jeho slovy, vokativ si tvoří model; chybí, dokud to neřekl.
             ...($salutation === null ? [] : ['tradesman_salutation' => $salutation]),
+            // Jak o něm Bára mluví se zákazníkem (#2064 díl 3): za koho mluví, týž zastupovaný jako v jejím představení
+            // a v podkladu kontroly ({@see CustomerPersonas}); dokud jeho tvary jména neznáme, klíč chybí.
+            ...($speaksFor === null ? [] : [ClaimCheck::SPEAKS_FOR => $speaksFor]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.

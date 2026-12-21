@@ -2,53 +2,33 @@
 
 namespace App\Http\Controllers\Calendar\Appointment;
 
-use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Calendar\PastVisits;
+use App\Domain\Appointments\Calendar\Detail\AppointmentDetail;
 use App\Domain\Appointments\Proposer;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Jobs\Briefs\BriefSide;
-use App\Domain\Jobs\Briefs\EnquiryBrief;
-use App\Domain\Jobs\Job;
-use App\Domain\People\Identifiers\Phone\PhoneType;
-use App\Http\Controllers\Calendar\CalendarDetail;
-use App\Support\Time\IsoTimeRange;
+use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-final readonly class AppointmentDetailController implements CalendarDetail
+/** Detail termínu po klepnutí na kalendář v rozhovoru (#605); jen čtení. */
+final class AppointmentDetailController extends Controller
 {
-    public function __construct(private PastVisits $visits) {}
-
     /**
-     * Aktuální termín včetně zrušeného. Poznámka, nabídka a údaje návštěvy patří celé zakázce.
-     * Telefon je první z kontaktů zobrazovaných v detailu člověka. Stav určuje, na koho termín čeká.
+     * Termín firmy v jakémkoli stavu, i zrušený, s tím, co karta ukáže nad blokem.
      *
-     * @response array{id: string, kind: AppointmentKind, state: AppointmentState, parts: list<array{starts_at: string, ends_at: string}>, proposed_by: Proposer, hold_expires_at: string|null, job: string, address: string|null, customer: string|null, initial: string|null, phone: string|null, job_note: string|null, quote_amount: string|null, visit: array{photo_count: int, invoices: list<array{number: string, amount: string, paid: bool, last_payment_on: string|null}>}|null}
+     * Časy jsou s posunem pásma firmy. `state` říká, na koho termín čeká (`awaiting_tradesman`, `awaiting_customer`),
+     * `proposed_by` kdo čas navrhl a `hold_expires_at` do kdy čekání platí. `job.source` je kanál, odkud zakázka
+     * přišla (`manual` = zadaná ručně). Zákazník nese adresu záznamu v Šuplíku a kontakty (`identifiers`) v zápisu
+     * pro čtení, od prvního; bez kontaktu je seznam prázdný. Poznámky jsou ze zápisu poptávky (`enquiry_note` část
+     * pro zákazníka, `company_note` zápis firmy), `materials` otevřené záznamy Zápisníku u zakázky, `quote`
+     * nejnovější odeslaná nabídka. `visit` má jen proběhlá návštěva (domluvený termín, jehož část už skončila):
+     * vystavené faktury zakázky a počet fotek zakázky. Termín jiné firmy nebo neexistující je 404.
+     *
+     * @response array{id: string, kind: AppointmentKind, state: AppointmentState, parts: list<array{starts_at: string, ends_at: string}>, proposed_by: Proposer, hold_expires_at: string|null, replaces_appointment_id: string|null, job: array{address: string, title: string, source: string, job_site_address: string|null}, customer: array{address: string, name: string|null, initial: string|null, identifiers: list<array{type: string, value: string}>}|null, enquiry_note: string|null, company_note: string|null, materials: list<array{list: string, text: string, amount: string|null}>, quote: array{payable: string|null, state: string}|null, visit: array{photo_count: int, invoices: list<array{address: string, number: string, payable: string, paid: bool, paid_on: string|null}>}|null}
      */
-    public function __invoke(Request $request, string $company): JsonResponse
+    public function __invoke(AppointmentDetail $detail, string $company, string $appointment): JsonResponse
     {
-        $appointment = Appointment::query()->findOrFail((string) $request->route('appointment'));
-        $job = Job::query()->with('customer.identifiers')->findOrFail($appointment->job_id);
-        $customer = $job->customer;
-        $now = TurnClock::now();
-        $zone = TurnClock::timezone();
-        $visited = $this->visits->all($now)->whereKey($appointment->id)->exists();
-
-        return response()->json([
-            ...$appointment->facts($zone),
-            'kind' => $appointment->kind,
-            'proposed_by' => $appointment->proposed_by,
-            'hold_expires_at' => $appointment->hold_expires_at === null ? null : IsoTimeRange::instantIn($appointment->hold_expires_at, $zone),
-            'job' => $job->title,
-            'address' => $job->job_site_address,
-            'customer' => $customer?->display_name,
-            'initial' => $customer?->initial,
-            'phone' => collect($customer?->shownIdentifiers() ?? [])->firstWhere('type', PhoneType::NAME)['value'] ?? null,
-            'job_note' => EnquiryBrief::ofJob($job->id, BriefSide::Company)?->about,
-            'quote_amount' => JobContext::quote($job->id),
-            'visit' => $visited ? JobContext::visit($job->id, $zone->localDate($now)) : null,
-        ])->header('Cache-Control', 'private, no-store');
+        return response()->json($detail->of(strtolower($appointment)) ?? throw new NotFoundHttpException)
+            ->header('Cache-Control', 'private, no-store');
     }
 }

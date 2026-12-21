@@ -24,6 +24,12 @@ final class JobSubject implements FileSubject
         return $id;
     }
 
+    /** @return list<string> */
+    public function idsOfJob(string $jobId): array
+    {
+        return [$jobId];
+    }
+
     public function customerId(string $id): string
     {
         return JobCustomer::of($id);

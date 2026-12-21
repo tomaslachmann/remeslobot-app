@@ -2,105 +2,40 @@
 
 namespace App\Http\Controllers\Calendar\Window;
 
-use App\Domain\Appointments\Booking\AlternativeSlots;
-use App\Domain\Appointments\Calendar\WorkerSchedule;
-use App\Domain\Appointments\Side;
-use App\Domain\Assistant\Subjects\TurnClock;
-use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Calendar\Availability;
-use App\Domain\Calendar\CalendarNotConfigured;
-use App\Domain\Calendar\CompanyCalendar;
+use App\Domain\Appointments\Calendar\Detail\WindowDetail;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Http\Controllers\Calendar\CalendarDetail;
+use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
-use App\Support\Time\HolidaysNotCovered;
 use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Illuminate\Validation\ValidationException;
 
-final readonly class WindowDetailController implements CalendarDetail
+/** Detail volného okna z bloku volna v rozhovoru (#605); jen čtení. */
+final class WindowDetailController extends Controller
 {
-    public function __construct(
-        private CompanyCalendar $calendar,
-        private Availability $availability,
-        private AlternativeSlots $offers,
-        private WorkerSchedule $schedule,
-    ) {}
-
     /**
-     * Okno z bloku v kalendáři přihlášeného člena. Ověří zbývající čas okna a zda ho kalendář dovolí
-     * nabídnout na zaměření (bez dojezdu ke konkrétnímu zákazníkovi). Neříká, že už ho někdo nabídl.
-     * Neznámá dostupnost je null. Čekající termíny mohou do starého okna mezitím přibýt.
+     * Okno z kalendáře přihlášeného člena, jak ho poslal blok (`starts_at`, `ends_at` s posunem pásma), ověřené znovu.
      *
-     * @response array{starts_at: string, ends_at: string, available: bool|null, survey_offerable: bool|null, proposals: list<array{appointment_id: string, job: string, start: string, end: string}>}
+     * Okno leží v jednom dni firmy. `available` říká, jestli je zbytek okna od teď pořád celý volný (minulé okno ne),
+     * `offered_to_customers`, jestli by v něm parťák zákazníkovi nabídl zaměření; obojí je `null`, když to kalendář
+     * neví (nenapojený zdroj, kalendář bez nastavení). `proposals` jsou čekající termíny člena, které do okna
+     * zasahují. Nic se nedrží ani nenabízí.
+     *
+     * @response array{starts_at: string, ends_at: string, available: bool|null, offered_to_customers: bool|null, proposals: list<array{appointment_id: string, state: AppointmentState, job: string, customer: string|null, start: string, end: string}>}
      */
-    public function __invoke(Request $request, string $company): JsonResponse
+    public function __invoke(Request $request, WindowDetail $detail, string $company): JsonResponse
     {
         $fields = $request->validate([
-            'starts_at' => ['required', 'string', 'date_format:Y-m-d\TH:i:sP'],
-            'ends_at' => ['required', 'string', 'date_format:Y-m-d\TH:i:sP'],
+            'starts_at' => ['required', 'string', 'date_format:'.DATE_ATOM],
+            'ends_at' => ['required', 'string', 'date_format:'.DATE_ATOM],
         ]);
         $window = IsoTimeRange::fromFields($fields);
-        $zone = TurnClock::timezone();
         if ($window === null || ! Company::current()->dayOf($window->start)->contains($window)) {
-            throw new NotFoundHttpException;
+            throw ValidationException::withMessages(['ends_at' => 'Okno musí skončit po svém začátku a ležet v jednom dni.']);
         }
 
-        $worker = UserContext::active();
-        $waiting = array_column(Side::awaitingStates(), 'value');
-        $proposals = [];
-        foreach ($this->schedule->between($worker, $window, $zone) as $part) {
-            if (in_array($part['state'], $waiting, true)) {
-                $proposals[] = array_intersect_key($part, array_flip(['appointment_id', 'job', 'start', 'end']));
-            }
-        }
-
-        try {
-            [$available, $offerable] = $this->check($worker, $window);
-        } catch (HolidaysNotCovered) {
-            [$available, $offerable] = [null, null];
-        }
-
-        return response()->json([
-            ...IsoTimeRange::toFieldsIn($window, $zone),
-            'available' => $available,
-            'survey_offerable' => $offerable,
-            'proposals' => $proposals,
-        ])->header('Cache-Control', 'private, no-store');
-    }
-
-    /** @return array{bool|null, bool|null} */
-    private function check(string $worker, TimeRange $window): array
-    {
-        $now = TurnClock::now();
-        if ($window->end <= $now) {
-            return [false, false];
-        }
-        $remaining = new TimeRange(max($now, $window->start), $window->end);
-        $known = $this->calendar->known($worker, $remaining);
-        if ($known instanceof CalendarNotConfigured || $known->unknown !== []) {
-            return [null, null];
-        }
-        foreach ($this->availability->slots($known->snapshot, $remaining) as $free) {
-            if (! $free->contains($remaining)) {
-                continue;
-            }
-            $offers = $this->offers->windows($worker, AppointmentKind::Survey, $remaining, $now);
-            if ($offers === null || $offers->minutes === null) {
-                return [true, null];
-            }
-            foreach ($offers->windows as $offer) {
-                $inside = $offer->intersection($remaining);
-                if ($inside !== null && $inside->start->addMinutes($offers->minutes) <= $inside->end) {
-                    return [true, true];
-                }
-            }
-
-            return [true, false];
-        }
-
-        return [false, false];
+        return response()->json($detail->of(UserContext::active(), $window))->header('Cache-Control', 'private, no-store');
     }
 }

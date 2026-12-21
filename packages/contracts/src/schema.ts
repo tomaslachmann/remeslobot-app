@@ -1551,6 +1551,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/quote-revisions/{revision}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** PDF konkrétní odeslané verze nabídky pro uživatele firmy. Koncept, chybějící render i cizí verze vrací 404 */
+        get: operations["companies.quote-revisions.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/rooms/{room}": {
         parameters: {
             query?: never;
@@ -2710,7 +2727,8 @@ export interface components {
              *     den znamená (`due` splatnost faktury, `valid_until` platnost nabídky, `lapsed` platnost už skončila), `day`
              *     je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
              *     (s ISO datem) je pro Báru. `sent_at` je jen u nabídky: kdy byla odeslána verze, kterou zákazník vidí (`null` u konceptu),
-             *     i po odpovědi zákazníka.
+             *     i po odpovědi zákazníka. Časy přijetí, odmítnutí a doplacení jsou v pásmu firmy, jen u proběhlého kroku.
+             *     `revision_no` je číslo zobrazené verze, `pdf_revision_id` odkazuje jen na její hotové PDF.
              */
             document?: {
                 summary: string;
@@ -2719,6 +2737,11 @@ export interface components {
                     day: string;
                 } | null;
                 sent_at?: string | null;
+                revision_no?: number;
+                pdf_revision_id?: string;
+                accepted_at?: string;
+                declined_at?: string;
+                paid_at?: string;
             };
         };
         /** DrawerResource */
@@ -6540,6 +6563,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.quote-revisions.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

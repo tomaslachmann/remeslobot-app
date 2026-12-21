@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { isNetworkFailure, isRejection } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { documentPdfTexts } from './documentPdfTexts';
-import { fetchDocumentPdf } from './fetchDocumentPdf';
+import { fetchDocumentPdf, type PdfRequest } from './fetchDocumentPdf';
 import type { PdfViewer } from './viewer/PdfViewer';
 
 /** Co otevření řeklo: PDF se ještě připravuje (žádná chyba), nebo čitelná chyba. */
@@ -32,9 +32,9 @@ async function showInViewer(viewer: PdfViewer, fileName: string, bytes: Uint8Arr
  * Otevře PDF vystaveného dokladu `documentId` firmy `companyId` (#1508): stáhne ho a ukáže
  * systémovým náhledem nebo sdílením (`Services.pdfViewer`). Čtení, nic se neukládá do fronty: bez
  * sítě je to chyba a další ťuknutí zkusí znovu. Ťuknutí během stahování nic nepošle. Použije ho
- * Šuplík Doklady (#292) i věta po vystavení.
+ * Šuplík Doklady (#292) i věta po vystavení. Pro nabídku předá volající čtení konkrétní verze (`load`).
  */
-export function useOpenDocumentPdf(companyId: string, documentId: string): OpenDocumentPdf {
+export function useOpenDocumentPdf(companyId: string, documentId: string, load?: PdfRequest): OpenDocumentPdf {
   const { api, pdfViewer } = useServices();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<DocumentPdfNotice | null>(null);
@@ -46,7 +46,7 @@ export function useOpenDocumentPdf(companyId: string, documentId: string): OpenD
     setBusy(true);
     setNotice(null);
     try {
-      const pdf = await fetchDocumentPdf(api, companyId, documentId);
+      const pdf = await fetchDocumentPdf(api, companyId, documentId, load);
       if (pdf.status === 'preparing') setNotice({ kind: 'preparing', text: documentPdfTexts.preparing });
       else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes);
     } catch (error) {
@@ -55,7 +55,7 @@ export function useOpenDocumentPdf(companyId: string, documentId: string): OpenD
       running.current = false;
       setBusy(false);
     }
-  }, [api, pdfViewer, companyId, documentId]);
+  }, [api, pdfViewer, companyId, documentId, load]);
 
   return { open, busy, notice };
 }

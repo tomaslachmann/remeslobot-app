@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -199,4 +200,24 @@ it('řádek renderu nejde změnit ani smazat a cizí firma ho nevidí', function
         expect(fn () => CompanyActions::run($this->company, new RunStatement($statement, [])))->toThrow(QueryException::class, 'quote_render_is_immutable');
     }
     expect(CompanyContext::run($other->id, fn () => DB::table('quote_renders')->count()))->toBe(0);
+});
+
+it('šuplík nabídne jen hotové PDF zobrazené verze a jiná firma ho nestáhne', function () {
+    ['token' => $token, 'company' => $other, 'user' => $user] = CompanyDetailsApi::owner($this);
+    Companies::addMember($this->company, $user);
+    $revision = ($this->send)();
+    $get = fn (string $company) => $this->withToken($token)->getJson("/api/companies/{$company}/quote-revisions/{$revision}/pdf");
+    $row = fn () => $this->withToken($token)->getJson("/api/companies/{$this->company->id}/drawer/records?kind=quotes")->assertOk()->json('items.0.document');
+
+    $get($this->company->id)->assertNotFound();
+    expect($row())->not->toHaveKey('pdf_revision_id');
+    ($this->render)($revision);
+    expect($row())->toMatchArray(['revision_no' => 1, 'pdf_revision_id' => $revision]);
+    $response = $get($this->company->id)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect(hash('sha256', $response->streamedContent()))->toBe(($this->state)()['renders'][0]['sha256']);
+    $get($other)->assertNotFound();
+    expect(CompanyActions::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Vinyl')))->ok())->toBeTrue();
+    expect($row()['pdf_revision_id'])->toBe($revision);
+    ($this->send)(3);
+    expect($row()['revision_no'])->toBe(2)->and($row())->not->toHaveKey('pdf_revision_id');
 });

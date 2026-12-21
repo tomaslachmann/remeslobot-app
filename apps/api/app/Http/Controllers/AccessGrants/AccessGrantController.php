@@ -10,6 +10,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\Question\Contents\AccessOffer\OpenAccessOffer;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Responses\ActionFailure;
@@ -43,9 +44,13 @@ final class AccessGrantController extends Controller
      *
      * @throws Rejection
      */
-    public function grant(Request $request, Actions $actions, string $company, string $kind): JsonResponse
+    public function grant(Request $request, Actions $actions, OpenAccessOffer $offer, string $company, string $kind): JsonResponse
     {
-        return $this->run($request, $actions, $company, new GrantAccess($kind));
+        $response = $this->run($request, $actions, $company, new GrantAccess($kind));
+        // Vypínač v Účtu u nabídnutého přístupu (#1636): čekající kartu nabídky vyřídí jako ťuknutí na „Povolit“.
+        $offer->allowed(Actor::tradesman($company, UserContext::active()), $kind, RequireIdempotencyKey::key($request));
+
+        return $response;
     }
 
     /**

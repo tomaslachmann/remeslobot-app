@@ -37,6 +37,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Profile\TradesmanProfile;
@@ -281,6 +282,20 @@ it('pokusy mají strop: po třetím neúspěchu Bára dostane pokyn to nezkouše
         ->and($results[1])->toEndWith('Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
         ->and($results[2])->toBe(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: „zítra“: '.ReplyTurns::FINDING_REASON.'.')
         ->and($results[3])->toBe(DictationCheck::GAVE_UP)
+        ->and(saidCards($this->scene))->toBe([]);
+});
+
+it('strop pokusů je společný všem nástrojům termínů v tahu: dva nálezy u zrušení a třetí u přesunu a Bára dostane pokyn to nezkoušet (#2064)', function () {
+    $cancel = fn (int $n) => [saidCall(saidClaims($this->scene), 'Dobrý den, pan Hájek {time:1} nestihne, přijde zítra.', "call_{$n}"), ReplyTurns::checkFinds('zítra')];
+    $move = fn () => Reply::withToolCall(RescheduleAppointmentTool::NAME, [
+        'said' => 'zruš', 'appointment_id' => $this->agreedId, 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]],
+        'text' => 'Dobrý den, pan Hájek by termín přesunul na zítra, hodilo by se vám {time:1}?', 'claims' => TradesmanTurns::saidClaims($this->scene),
+    ], id: 'call_move');
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [...$cancel(1), ...$cancel(2), $move, ReplyTurns::checkFinds('zítra'), Reply::withText('Nesedí mi to.')]);
+    saidDrain();
+
+    expect(saidChecks($model))->toHaveCount(3)
+        ->and(saidResults($model)[2])->toStartWith(DictationCheck::GAVE_UP)
         ->and(saidCards($this->scene))->toBe([]);
 });
 

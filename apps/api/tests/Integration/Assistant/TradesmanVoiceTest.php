@@ -98,12 +98,12 @@ it('write_customer říká, že Bára píše za sebe a o něm jménem ze speaks_
         ->and(voiceInstructions())->not->toContain('ne za něj v 1. osobě')->not->toContain('bez speaks_for');
 });
 
-it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u karty se zněním', function () {
+it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u zprávy, kterou chce nejdřív vidět', function () {
     $instructions = voiceInstructions();
 
     expect($instructions)->not->toContain('jako by ji psal on sám')
         ->not->toContain('Ta zpráva odejde pod jeho jménem')
-        ->toContain('Nic, co neřekl, k ní nepřidávej.');
+        ->toContain('Nic, co neřekl, ke zprávě nepřidávej.');
 });
 
 it('nástroje termínů mají týž Bářin hlas jako write_customer, ne zprávu pod jeho jménem v 1. osobě', function () {

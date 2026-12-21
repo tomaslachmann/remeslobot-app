@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Blocks;
 
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Calendar\WindowExtent;
 use App\Support\Text\Shortened;
 use App\Support\Time\IsoTimeRange;
@@ -24,12 +25,16 @@ final class ScheduleSlots
     /** Okamžik s posunem pásma firmy. */
     public const string TIME = '{"type":"string"}';
 
-    /** Povinné vlastnosti části termínu, schéma každé v JSON. */
-    private const array PART = [
-        'appointment_id' => '{"type":"string"}', 'start' => self::TIME, 'end' => self::TIME,
-        'kind' => '{"type":"string"}', 'state' => '{"type":"string"}',
-        'customer' => '{"type":["string","null"]}', 'job' => '{"type":"string"}',
-    ];
+    /** @return array<string, string> Povinné vlastnosti části termínu, schéma každé v JSON. */
+    private static function part(): array
+    {
+        return [
+            'appointment_id' => '{"type":"string"}', 'start' => self::TIME, 'end' => self::TIME,
+            'kind' => '{"type":"string"}',
+            'state' => json_encode(['type' => 'string', 'enum' => array_column(AppointmentState::cases(), 'value')], JSON_THROW_ON_ERROR),
+            'customer' => '{"type":["string","null"]}', 'job' => '{"type":"string"}',
+        ];
+    }
 
     /** Kolik položek seznamu a kolik znaků textu nese výtah bloku v historii (moje volba, #806). */
     private const int BRIEF_ITEMS = 10;
@@ -67,13 +72,13 @@ final class ScheduleSlots
      */
     public static function appointments(): string
     {
-        return '{"type":"array","items":'.self::withOptional(self::PART, ['customer_short' => self::PART_EXTRAS['customer_short']]).'}';
+        return '{"type":"array","items":'.self::withOptional(self::part(), ['customer_short' => self::PART_EXTRAS['customer_short']]).'}';
     }
 
     /** Části termínů v blocích kalendáře a návštěv: navíc smí nést {@see self::PART_EXTRAS}. */
     public static function calendarParts(): string
     {
-        return '{"type":"array","items":'.self::withOptional(self::PART, self::PART_EXTRAS).'}';
+        return '{"type":"array","items":'.self::withOptional(self::part(), self::PART_EXTRAS).'}';
     }
 
     /**

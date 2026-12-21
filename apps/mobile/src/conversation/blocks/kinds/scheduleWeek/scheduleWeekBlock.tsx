@@ -30,9 +30,10 @@ function legendOf(parts: readonly AppointmentPart[]): { readonly people: readonl
  * Týden (návrh 7f, „Co mám tenhle týden?“): obrázek týdne s pruhy termínů v barvě člověka,
  * legenda se jmény a pod ní dny, které něco mají, se jmény a časy („Horáková 13:00“). Řádky
  * dnů, hlavička s rozsahem a sedm dnů zůstávají (rozhodnutí orchestrátora k #602): čtečka
- * z nich přečte, co obrázek ukazuje, a klepnutí na řádek dne otevře detail jeho termínu (první, má-li víc, #606). Prázdný týden to řekne.
+ * z nich přečte, co obrázek ukazuje, a klepnutí na řádek dne otevře detail jeho termínu, má-li den víc termínů, ukáže ho Bára po hodinách (#606). Prázdný týden to řekne.
  */
-export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appointments }, { today, openDetail }) => {
+export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appointments }, context) => {
+  const { today } = context;
   const barOf = weekBars(appointments);
   const legend = legendOf(appointments);
   const days = daysBetween(from, to).map((day) => ({ day, parts: appointments.filter((part) => dateOf(part.start) === day.date) }));
@@ -58,7 +59,7 @@ export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appo
     rows: [
       grid,
       ...busy.map(({ day, parts }) => (
-        <DateRow key={day.date} {...dayTileOf(day, today)} spoken={[spokenDate(day), ...parts.map(spokenHeadlineOf)].join(', ')} title={parts.map(labelledHeadlineOf).join(', ')} {...dayPress(openDetail, parts)} />
+        <DateRow key={day.date} {...dayTileOf(day, today)} spoken={[spokenDate(day), ...parts.map(spokenHeadlineOf)].join(', ')} title={parts.map(labelledHeadlineOf).join(', ')} {...dayPress(context, day, parts)} />
       )),
     ],
   };

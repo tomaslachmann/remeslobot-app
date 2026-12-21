@@ -2,9 +2,9 @@ import { useRecordDetail } from '@/drawer/records/detail/useRecordDetail';
 import { calendarDetailTexts } from '../../calendarDetailTexts';
 import { DetailSheet } from '../../DetailSheet';
 import { paramOf, type DetailModule, type DetailTargets } from '../../detailModule';
+import { windowContent, type WindowData } from './windowContent';
 
 type Target = DetailTargets['window'];
-import { windowContent, type WindowData } from './windowContent';
 
 /**
  * Okno firmy `companyId` od `starts_at` do `ends_at`, časy s posunem pásma tak, jak je poslal blok. Klient zakóduje
@@ -22,13 +22,20 @@ function WindowDetail({ companyId, target, onClose }: { companyId: string; targe
   return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={read.data === null ? null : windowContent(read.data)} onClose={onClose} />;
 }
 
+/**
+ * Čas s posunem pásma („2026-11-03T11:00:00+01:00“) v parametru trasy: `+` by dekódování adresy mohlo změnit na mezeru
+ * (a server by okno odmítl), proto v adrese stojí `p` („…T11:00:00p01:00“), které se v čase jinak nevyskytuje. Jediné místo převodu.
+ */
+const toParam = (instant: string) => instant.replace('+', 'p');
+const fromParam = (value: string) => value.replace('p', '+');
+
 export const windowDetail: DetailModule<Target> = {
-  params: ({ starts_at, ends_at }) => ({ starts_at, ends_at }),
+  params: ({ starts_at, ends_at }) => ({ starts_at: toParam(starts_at), ends_at: toParam(ends_at) }),
   targetOf: (params) => {
     const starts_at = paramOf(params, 'starts_at');
     const ends_at = paramOf(params, 'ends_at');
 
-    return starts_at === undefined || ends_at === undefined ? null : { starts_at, ends_at };
+    return starts_at === undefined || ends_at === undefined ? null : { starts_at: fromParam(starts_at), ends_at: fromParam(ends_at) };
   },
   Detail: WindowDetail,
 };

@@ -36,5 +36,6 @@ export function requestOf(kind: string, params: DetailParams): DetailRequest | n
   if (!isDetailKind(kind)) return null;
   const target = targetOf(kind, params);
 
+  // Přetypování je nutné: TypeScript neumí z obecného `Kind` a jeho údajů složit člen sjednocení `DetailRequest`; `targetOf` vrací údaje právě druhu `kind`.
   return target === null ? null : ({ kind, ...target } as DetailRequest);
 }

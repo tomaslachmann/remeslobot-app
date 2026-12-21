@@ -3,8 +3,9 @@ import { calendarDetailTexts } from '../../calendarDetailTexts';
 import { DetailSheet } from '../../DetailSheet';
 import { paramOf, type DetailModule, type DetailTargets } from '../../detailModule';
 
-type Target = DetailTargets['appointment'];
 import { appointmentContent, type AppointmentData } from './appointmentContent';
+
+type Target = DetailTargets['appointment'];
 
 /** Termín `id` firmy `companyId` z API (#605). */
 const useAppointment = (companyId: string, id: string) =>

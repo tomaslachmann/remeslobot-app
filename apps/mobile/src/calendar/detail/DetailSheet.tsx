@@ -59,8 +59,8 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
         <>
           {content.badge === null ? null : <Badge kind={content.badge.kind} text={content.badge.text} />}
           <View style={styles.when}>
-            {content.when.map(({ text, spoken }) => (
-              <Text key={text} accessibilityLabel={spoken} style={styles.whenText}>
+            {content.when.map(({ text, spoken }, index) => (
+              <Text key={`${index}:${text}`} accessibilityLabel={spoken} style={styles.whenText}>
                 {text}
               </Text>
             ))}

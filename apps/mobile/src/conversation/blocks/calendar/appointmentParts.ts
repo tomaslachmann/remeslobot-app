@@ -4,7 +4,7 @@ import { shortName } from '@/people/names/personNames';
 import { slotLooks, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import type { BlockContext } from '@/conversation/blocks/blockModule';
-import { clockOf, dateOf, minuteOf, spokenRange } from '@/time/calendar/calendarDates';
+import { clockOf, dateOf, minuteOf, spokenDate, spokenRange, type CalendarDay } from '@/time/calendar/calendarDates';
 
 /** Část termínu v bloku kalendáře nebo návštěv; tvar je jeden pro všechny bloky (`ScheduleSlots`). */
 export type AppointmentPart = components['schemas']['ScheduleDayBlock']['slots']['appointments'][number];
@@ -51,11 +51,17 @@ type Press = { readonly onPress?: () => void; readonly hint?: string };
 export const appointmentPress = (openDetail: BlockContext['openDetail'], part: Pick<AppointmentPart, 'appointment_id'>): Press =>
   openDetail === undefined ? {} : { onPress: () => openDetail({ kind: 'appointment', id: part.appointment_id }), hint: calendarDetailTexts.hints.appointment };
 
-/** Ťuknutí na den s termíny otevře detail prvního z nich; další najde v řádcích téhož dne. */
-export const dayPress = (openDetail: BlockContext['openDetail'], parts: readonly AppointmentPart[]): Press => {
-  const first = parts.reduce<AppointmentPart | undefined>((earliest, part) => (earliest === undefined || Date.parse(part.start) < Date.parse(earliest.start) ? part : earliest), undefined);
+/**
+ * Ťuknutí na den v týdnu nebo měsíci (#606): den s jedním termínem otevře rovnou jeho detail, den s víc termíny
+ * řekne Báře, ať den ukáže (denní blok, každý termín v něm se otevře sám); den bez termínů nic.
+ */
+export const dayPress = (context: Pick<BlockContext, 'openDetail' | 'sendText'>, day: CalendarDay, parts: readonly AppointmentPart[]): Press => {
+  const [only, second] = parts;
 
-  return first === undefined ? {} : appointmentPress(openDetail, first);
+  if (context.openDetail === undefined || only === undefined) return {};
+  if (second === undefined) return appointmentPress(context.openDetail, only);
+
+  return { onPress: () => void context.sendText(calendarDetailTexts.askDay(spokenDate(day))), hint: calendarDetailTexts.hints.day };
 };
 
 /** Ťuknutí na volné okno otevře jeho detail. */

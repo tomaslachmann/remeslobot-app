@@ -3,13 +3,14 @@ import { Linking } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { BlockView } from '@/conversation/blocks/conversationBlocks';
+import { useQuickReplies } from '@/conversation/quickReplies/useQuickReplies';
 import { blockSamples, sampleToday } from '@/conversation/blocks/stories/blockSamples';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem, setPlatform } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, labelledOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { CalendarDetailScreen } from './CalendarDetailScreen';
 import { detailHref, requestOf } from './detailKinds';
@@ -81,7 +82,13 @@ async function open(kind: string, params: Record<string, string>, reply: (reques
 }
 
 const openAppointment = (data: AppointmentData) => open('appointment', { id: APPOINTMENT }, (request) => (request.path === APPOINTMENT_PATH ? { status: 200, body: data } : { status: 404 }));
-const openWindow = (data: WindowData) => open('window', { starts_at: data.starts_at, ends_at: data.ends_at }, (request) => (request.path === WINDOW_PATH ? { status: 200, body: data } : { status: 404 }));
+/** Parametry trasy okna tak, jak je zapíše `detailHref` (bez firmy a druhu). */
+const windowParams = (starts_at: string, ends_at: string) => {
+  const { company: _company, kind: _kind, ...params } = (detailHref(COMPANY, { kind: 'window', starts_at, ends_at }) as { params: Record<string, string> }).params;
+
+  return params;
+};
+const openWindow = (data: WindowData) => open('window', windowParams(data.starts_at, data.ends_at), (request) => (request.path === WINDOW_PATH ? { status: 200, body: data } : { status: 404 }));
 const buttons = (screen: Awaited<ReturnType<typeof openAppointment>>['screen']) => labelledOf(screen).filter((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel !== 'Zavřít').map((node) => node.props.accessibilityLabel);
 
 it('domluvený termín: nadpis zákazník, štítek, kdy, adresa, telefon, poznámka a materiál; čtečka čte v pořadí očí', async () => {
@@ -148,6 +155,27 @@ it('zrušený termín se ukáže se štítkem „zrušeno“, bez navigace a bez
   expect(textsOf(screen)).toContain('zrušeno');
   expect(textsOf(screen)).not.toContain('Posunout nebo zrušit? Řekni to Báře.');
   expect(buttons(screen)).toEqual([CALL]);
+});
+
+it('stav, který aplikace nezná, nemá štítek ani větu a netvrdí o termínu nic; volat jde', async () => {
+  const { screen } = await openAppointment({ ...agreed, state: 'archived' as never });
+
+  expect(textsOf(screen)).not.toEqual(expect.arrayContaining(['návrh · čeká na tebe']));
+  expect(textsOf(screen)).not.toContain('potvrzeno');
+  expect(textsOf(screen)[1]).toBe('út 3. 11. · 13:00–14:00');
+  expect(buttons(screen)).toEqual([CALL]);
+});
+
+it('časy okna s posunem pásma přežijí trasu, i když ji dekóduje i naivní čtení adresy, kde `+` je mezera', () => {
+  const window = { starts_at: '2026-11-03T11:00:00+01:00', ends_at: '2026-11-03T17:00:00+01:00' };
+  const params = windowParams(window.starts_at, window.ends_at);
+  // Nejhorší dekódování: hodnoty bez kódování v adrese, `URLSearchParams` z `+` udělá mezeru.
+  const decoded = Object.fromEntries(new URLSearchParams(Object.entries(params).map(([name, value]) => `${name}=${value}`).join('&')));
+
+  expect(Object.values(params).some((value) => value.includes('+'))).toBe(false);
+  expect(decoded).toEqual(params);
+  expect(requestOf('window', decoded)).toEqual({ kind: 'window', ...window });
+  expect(requestOf('window', Object.fromEntries(new URLSearchParams(new URLSearchParams(params).toString())))).toEqual({ kind: 'window', ...window });
 });
 
 it('návrh čeká na tebe: kdo ho navrhl a do kdy platí podržení; čekající na zákazníka má vlastní štítek a větu', async () => {
@@ -242,12 +270,13 @@ it('cesta k detailu nese druh v adrese a údaje v parametrech', () => {
 });
 
 /** Blok se řádky, na které jde ťuknout, a ťuknutí na řádek podle popisku. */
-async function tapped(block: ConversationBlock, label: string | RegExp) {
+async function tapped(block: ConversationBlock, label: string | RegExp, { busy = false }: { busy?: boolean } = {}) {
   const openDetail = vi.fn();
-  const screen = await renderNative(<BlockView block={block} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={vi.fn()} busy={false} openDetail={openDetail} />);
+  const sendText = vi.fn(() => Promise.resolve(true));
+  const screen = await renderNative(<BlockView block={block} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={sendText} busy={busy} openDetail={openDetail} />);
   await tap(buttonNamed(screen, label));
 
-  return { openDetail, screen };
+  return { openDetail, sendText, screen };
 }
 
 const svoboda = blockSamples.day.slots.appointments[0];
@@ -261,15 +290,51 @@ it('den: ťuknutí na termín otevře jeho detail, na mezeru mezi termíny detai
   });
 });
 
-it('týden: ťuknutí na řádek dne otevře první termín dne; měsíc: den s termínem ho otevře, den bez termínu nic', async () => {
-  const week = await tapped(blockSamples.week, /^čtvrtek 29\. října/);
-  expect(week.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.week.slots.appointments[1].appointment_id });
+const twoInMonth: ConversationBlock = {
+  type: 'schedule_month',
+  slots: { ...blockSamples.month.slots, appointments: [...blockSamples.month.slots.appointments, { ...blockSamples.month.slots.appointments[0], appointment_id: 'druhy', start: '2026-11-02T17:00:00+01:00', end: '2026-11-02T18:00:00+01:00' }] },
+};
 
-  const month = await tapped(blockSamples.month, /^pondělí 2\. listopadu/);
-  expect(month.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.month.slots.appointments[0].appointment_id });
-  const emptyDay = readableOf(month.screen).find((node) => String(node.props.accessibilityLabel).startsWith('úterý 3. listopadu') === false && String(node.props.accessibilityLabel).includes('nic v kalendáři'));
-  expect(emptyDay?.props.accessibilityRole).toBeUndefined();
-  expect(emptyDay?.props.onPress).toBeUndefined();
+it('týden a měsíc: den s jedním termínem otevře rovnou detail, den s víc termíny požádá Báru o den (detail až z denního bloku)', async () => {
+  const single = await tapped(blockSamples.week, /^úterý 27\. října/);
+  expect(single.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.week.slots.appointments[0].appointment_id });
+  expect(single.sendText).not.toHaveBeenCalled();
+
+  const week = await tapped(blockSamples.week, /^čtvrtek 29\. října/);
+  expect(week.openDetail).not.toHaveBeenCalled();
+  expect(week.sendText).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: čtvrtek 29. října');
+
+  const month = await tapped(twoInMonth, /^pondělí 2\. listopadu/);
+  expect(month.openDetail).not.toHaveBeenCalled();
+  expect(month.sendText).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: pondělí 2. listopadu');
+  expect(buttonNamed(month.screen, /^pondělí 2\. listopadu/)?.props.accessibilityHint).toBe('Ukáže ten den po hodinách');
+
+  const oneInMonth = await tapped(blockSamples.month, /^úterý 3\. listopadu/);
+  expect(oneInMonth.openDetail).toHaveBeenCalledExactlyOnceWith({ kind: 'appointment', id: blockSamples.month.slots.appointments[1]?.appointment_id });
+});
+
+it('měsíc: den bez termínu není tlačítko', async () => {
+  const screen = await renderNative(<BlockView block={blockSamples.month} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={vi.fn()} busy={false} openDetail={vi.fn()} />);
+  const empty = labelledOf(screen).filter((node) => String(node.props.accessibilityLabel).includes('nic v kalendáři'));
+
+  expect(empty.length).toBeGreaterThan(0);
+  expect(empty.filter((node) => node.props.accessibilityRole === 'button' || node.props.onPress !== undefined)).toEqual([]);
+});
+
+/** Rozhovor v malém: blok kalendáře s `sendText` přes skutečné `useQuickReplies`, jako v `ConversationScreen`. */
+function Conversation({ send }: { send: (text: string) => Promise<boolean> }) {
+  const replies = useQuickReplies(send, false);
+
+  return <BlockView block={twoInMonth} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={replies.onReply} busy={replies.busy} openDetail={vi.fn()} />;
+}
+
+it('dvě rychlá ťuknutí na den s víc termíny pošlou Báře jednu větu, ne dvě', async () => {
+  const send = vi.fn(() => new Promise<boolean>(() => undefined));
+  const screen = await renderNative(<Conversation send={send} />);
+  await tap(buttonNamed(screen, /^pondělí 2\. listopadu/));
+  await tap(buttonNamed(screen, /^pondělí 2\. listopadu/));
+
+  expect(send).toHaveBeenCalledExactlyOnceWith('Ukaž mi den: pondělí 2. listopadu');
 });
 
 it('volno: řádek okna otevře jeho detail s časy z bloku; návštěvy: řádek návštěvy detail termínu', async () => {

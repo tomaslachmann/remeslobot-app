@@ -19,9 +19,9 @@ export const dayPerson = (parts: readonly AppointmentPart[], look: SlotLookName 
 /**
  * Měsíc (návrh 7f, „Jak vypadá listopad?“): mřížka dnů s plným kolečkem u domluvených dnů
  * a obrysem u návrhů, obojí v barvě člověka, pod ní věta. Čtečka přečte každý den se jmény
- * a časy, den bez termínů jako „nic v kalendáři“; prázdný měsíc jen jednou větou. Klepnutí na den s termínem otevře detail (prvního, má-li víc, #606), den bez termínů nic.
+ * a časy, den bez termínů jako „nic v kalendáři“; prázdný měsíc jen jednou větou. Klepnutí na den s jedním termínem otevře jeho detail, na den s víc termíny ho ukáže Bára po hodinách (#606), den bez termínů nic.
  */
-export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appointments }, { openDetail }) => {
+export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appointments }, context) => {
   const days = daysOfMonth(month);
   const empty = appointments.length === 0;
 
@@ -43,7 +43,7 @@ export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appoi
             number: String(day.day),
             look,
             personId: dayPerson(parts, look),
-            ...dayPress(openDetail, parts),
+            ...dayPress(context, day, parts),
             spoken: [spokenDate(day), ...(parts.length === 0 ? [blockTexts.emptyMonthDay] : parts.map(spokenHeadlineOf))].join(', '),
           };
         })}

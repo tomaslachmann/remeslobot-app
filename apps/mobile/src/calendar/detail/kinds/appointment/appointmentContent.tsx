@@ -19,9 +19,9 @@ type State = components['schemas']['AppointmentState'];
 
 /**
  * Co o termínu říká jeho stav: štítek, jestli se na něj dá navigovat (zrušený a uvolněný termín nikam nevede)
- * a věta dole. Stav, který aplikace nezná (novější server), je jako návrh čekající na tebe bez věty.
+ * a věta dole. Stav, který aplikace nezná (novější server), je bez štítku a bez věty: nic o něm netvrdí.
  */
-type StateLook = { readonly badge: { readonly kind: BadgeKindName; readonly text: string }; readonly navigable: boolean; readonly say: string | null };
+type StateLook = { readonly badge: { readonly kind: BadgeKindName; readonly text: string } | null; readonly navigable: boolean; readonly say: string | null };
 
 const stateLooks: Readonly<Record<State, StateLook>> = {
   agreed: { badge: { kind: 'quoteAccepted', text: texts.states.agreed }, navigable: true, say: texts.say.agreed },
@@ -31,7 +31,7 @@ const stateLooks: Readonly<Record<State, StateLook>> = {
   released: { badge: { kind: 'quoteWithdrawn', text: texts.states.released }, navigable: false, say: null },
 };
 
-const unknownState: StateLook = { badge: { kind: 'waiting', text: texts.states.awaitingTradesman }, navigable: false, say: null };
+const unknownState: StateLook = { badge: null, navigable: false, say: null };
 
 const lookOf = (state: string): StateLook => (Object.hasOwn(stateLooks, state) ? stateLooks[state as State] : unknownState);
 

@@ -30,3 +30,16 @@ export const Design: Story = {
     </StorySection>
   ),
 };
+
+/** Dlouhý název kroku s druhem přístupu; při největším písmu (AX5) jde čas nad název a ten se láme po slovech, ne po písmenech. */
+export const LongTitle: Story = {
+  name: 'Dlouhý název',
+  render: () => (
+    <StorySection title="Řádek deníku" layout="column">
+      <RowGroup>
+        <StepLogRow state="taken" time="14:38" icon="lock" step="Vypnutí přístupu · Přesměrování hovorů" origin="udělala sama" onOpen={noop} />
+        <StepLogRow state="taken" time="14:37" icon="lock" step="Vypnutí přístupu · Oznámení" origin="udělala sama" onOpen={noop} />
+      </RowGroup>
+    </StorySection>
+  ),
+};

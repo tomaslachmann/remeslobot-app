@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools\OfferAppointment;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
+use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
@@ -31,13 +33,13 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
 
     /** Porušení kontraktu slovy pro model; `%1$s` je klíč místa, `%2$d` číslo. */
     private const array WORDING = [
-        ClaimText::EMPTY => 'Text zprávy je prázdný, karta nevznikla. Napiš ho a zavolej nástroj znovu.',
-        ClaimText::MALFORMED => 'Čas má v textu tvar {%1$s:1}. Karta nevznikla, oprav text a zavolej nástroj znovu.',
-        ClaimText::MISSING_ITEM => 'Čas je jen jeden, {%1$s:1}; jiné číslo karta nezná. Karta nevznikla, oprav text a zavolej nástroj znovu.',
-        ClaimText::NOT_FILLED => 'Čas je jen jeden, {%1$s:1}. Karta nevznikla, oprav text a zavolej nástroj znovu.',
-        ClaimText::UNUSED => 'Ve zprávě chybí čas: místo dne a hodiny dej do textu {%1$s:%2$d}. Karta nevznikla, oprav text a zavolej nástroj znovu.',
+        ClaimText::EMPTY => 'Text zprávy je prázdný, nic se nepřipravilo. Napiš ho a zavolej nástroj znovu.',
+        ClaimText::MALFORMED => 'Čas má v textu tvar {%1$s:1}. Nic se nepřipravilo, oprav text a zavolej nástroj znovu.',
+        ClaimText::MISSING_ITEM => 'Čas je jen jeden, {%1$s:1}; jiné číslo není. Nic se nepřipravilo, oprav text a zavolej nástroj znovu.',
+        ClaimText::NOT_FILLED => 'Čas je jen jeden, {%1$s:1}. Nic se nepřipravilo, oprav text a zavolej nástroj znovu.',
+        ClaimText::UNUSED => 'Ve zprávě chybí čas: místo dne a hodiny dej do textu {%1$s:%2$d}. Nic se nepřipravilo, oprav text a zavolej nástroj znovu.',
         // Čas je v textu podruhé vedle místa (#1781); `%3$s` je fráze, kterou místo doplní.
-        ClaimText::REPEATED_TIME => 'Den ani hodinu do textu nepiš, celé je to v {%1$s:1}: kód tam doplní „%3$s“. Karta nevznikla: přepiš větu tak, aby v ní čas byl jen jako {%1$s:1} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.',
+        ClaimText::REPEATED_TIME => 'Den ani hodinu do textu nepiš, celé je to v {%1$s:1}: kód tam doplní „%3$s“. Nic se nepřipravilo: přepiš větu tak, aby v ní čas byl jen jako {%1$s:1} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.',
     ];
 
     public function __construct(private ClaimKinds $kinds) {}
@@ -51,6 +53,15 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
         $violation = $text->violation();
 
         return $violation === null ? $text->rendered() : null;
+    }
+
+    /**
+     * Návrh `$draft` s časem začátku `$startsAt` v místě `{time:1}` pro kontrolu proti jeho slovům: stejná fráze jako na
+     * kartě ({@see self::card()}) a odkud čas je (`$origin`), aby kontrola čas od kódu nebrala jako slova Báry (#2064).
+     */
+    public static function filled(string $draft, CarbonImmutable $startsAt, Timezone $timezone, TimeOrigin $origin): FilledTime
+    {
+        return new FilledTime($draft, '{'.self::KEY.':1}', SpokenTime::on($startsAt, $timezone), $origin);
     }
 
     /**

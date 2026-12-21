@@ -4,7 +4,7 @@ namespace App\Domain\Appointments\Calendar\Detail;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
-use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -16,6 +16,7 @@ use App\Domain\People\Person;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
@@ -43,8 +44,8 @@ final readonly class AppointmentDetail
             return null;
         }
         $job = Job::query()->with('customer.identifiers')->find($appointment->job_id) ?? throw new LogicException("Termín {$appointment->id} bez zakázky.");
-        $now = TurnClock::now();
-        $zone = TurnClock::timezone();
+        $zone = Company::current()->timezone;
+        $now = CarbonImmutable::now($zone->name);
         $visited = $this->visits->all($now)->whereKey($appointment->id)->exists();
 
         return [

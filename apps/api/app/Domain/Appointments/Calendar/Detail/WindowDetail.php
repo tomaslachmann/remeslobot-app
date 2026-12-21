@@ -5,11 +5,11 @@ namespace App\Domain\Appointments\Calendar\Detail;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Appointments\Side;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
 use App\Domain\Calendar\CompanyCalendar;
+use App\Domain\Company\Company;
 use App\Support\Time\HolidaysNotCovered;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
@@ -39,8 +39,8 @@ final readonly class WindowDetail
     /** @return Detail */
     public function of(string $workerUserId, TimeRange $window): array
     {
-        $now = TurnClock::now();
-        $zone = TurnClock::timezone();
+        $zone = Company::current()->timezone;
+        $now = CarbonImmutable::now($zone->name);
         $waiting = array_column(Side::awaitingStates(), 'value');
         $proposals = [];
         foreach ($this->schedule->between($workerUserId, $window, $zone) as $part) {
@@ -74,12 +74,12 @@ final readonly class WindowDetail
             return [false, false];
         }
         $offers = $this->offers->windows($workerUserId, AppointmentKind::Survey, $remaining, $now);
-        if ($offers === null || $offers->minutes === null) {
+        if ($offers === null) {
             return [true, null];
         }
         foreach ($offers->windows as $offer) {
             $inside = $offer->intersection($remaining);
-            if ($inside !== null && $inside->start->addMinutes($offers->minutes) <= $inside->end) {
+            if ($inside !== null && $inside->start->addMinutes($offers->minutes ?? 0) <= $inside->end) {
                 return [true, true];
             }
         }

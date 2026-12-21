@@ -131,7 +131,7 @@ final readonly class OfferAccessTool implements TurnTool
 
         // Táž nabídka u člena čeká nejvýš jednou i při souběhu porady a rozhovoru: klíč skupiny drží unikátní index (#226).
         $conversation = new SubjectRef(ConversationSubject::NAME, $userId);
-        $groupKey = RaiseProposal::groupKey(QuestionType::NAME, $conversation, AccessOfferContent::NAME.':'.$access);
+        $groupKey = AccessOfferContent::groupKey($userId, $access);
         $content = AccessOfferContent::content($access, $text);
         $raised = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $conversation, $content, TurnKey::question($run->idempotencyKey), $groupKey));
         if ($raised->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {

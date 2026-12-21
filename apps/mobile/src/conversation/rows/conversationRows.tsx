@@ -7,6 +7,7 @@ import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import type { DetailRequest } from '@/calendar/detail/detailModule';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
 import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
@@ -83,6 +84,8 @@ export type RowActions = {
   readonly openSection: (name: DrawerSectionName) => void;
   /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
   readonly openPerson: (personId: string) => void;
+  /** Detail termínu nebo volného okna, kam vede klepnutí na kalendář v bloku (#606). */
+  readonly openDetail: (request: DetailRequest) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
   /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
   readonly reader: ReaderGender;
@@ -117,8 +120,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   thinkingTrace: ({ thought, fresh }) => (
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
-  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, quickReplies }) => (
-    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
+  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, openDetail, quickReplies }) => (
+    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
     <ProposalCard

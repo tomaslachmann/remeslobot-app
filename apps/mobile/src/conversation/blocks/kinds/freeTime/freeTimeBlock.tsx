@@ -9,12 +9,12 @@ import { timeWindowRow } from '@/conversation/blocks/calendar/timeWindowRow';
  * (soukromé obsazení, nepřítomnosti), řekne větou pod nadpisem: neznámé není volné. Hlavička
  * s rozsahem a ikonou zůstává (rozhodnutí orchestrátora k #602).
  */
-export const freeTimeBlock: BlockModule<'free_time'> = ({ from, to, windows, unknown, appointments = [] }, { today }) => {
+export const freeTimeBlock: BlockModule<'free_time'> = ({ from, to, windows, unknown, appointments = [] }, { today, openDetail }) => {
   const notes = [...(windows.length === 0 ? [blockTexts.noWindows] : []), ...(unknown.length === 0 ? [] : [blockTexts.unknown(unknown)])];
 
   return {
     header: { icon: 'clock', title: rangeTitle(from, to), spoken: spokenDays(from, to) },
     ...(notes.length === 0 ? {} : { text: { body: notes.join('. ') } }),
-    ...(windows.length === 0 ? {} : { rows: windows.map((window) => timeWindowRow(window, appointments, today)) }),
+    ...(windows.length === 0 ? {} : { rows: windows.map((window) => timeWindowRow(window, appointments, today, openDetail)) }),
   };
 };

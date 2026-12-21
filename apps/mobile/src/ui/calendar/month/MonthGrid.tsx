@@ -1,13 +1,16 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, radii, spacing, typography } from '@/ui/theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { calendarSizes, colors, minimumTouchTarget, radii, spacing, typography } from '@/ui/theme';
 import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { monthWeeks } from './monthWeeks';
 
 /**
  * Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů), u člověka v jeho barvě,
- * a den větou pro čtečku.
+ * a den větou pro čtečku; vybraný den (`selected`, rozbalený seznam jeho termínů) má tmavý kroužek a čtečka ho čte jako rozbalený. Den s `onPress` je tlačítko s plochou aspoň 44 (detail termínu, #606).
  */
-export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string };
+export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string; readonly onPress?: () => void; readonly hint?: string; readonly selected?: boolean };
+
+/** Číslo dne je v kruhu o 34 bodech: větší písmo než 1,3násobek by dvojciferné číslo zalomilo nebo kruh roztáhlo přes sousední dny; zvětšuje se hlavně plocha dne. */
+const DAY_NUMBER_MAX_FONT_SCALE = 1.3;
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
@@ -57,11 +60,20 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
               const look = day?.look ? slotLookOf(day.look, day.personId) : null;
 
               return day ? (
-                <View key={day.key} accessible accessibilityLabel={day.spoken} style={styles.cell}>
-                  <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null]}>
-                    <Text style={styles.number}>{day.number}</Text>
+                <Pressable
+                  key={day.key}
+                  accessible
+                  accessibilityRole={day.onPress ? 'button' : undefined}
+                  accessibilityLabel={day.spoken}
+                  accessibilityHint={day.onPress ? day.hint : undefined}
+                  accessibilityState={day.selected === undefined ? undefined : { expanded: day.selected }}
+                  onPress={day.onPress}
+                  style={styles.cell}
+                >
+                  <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null, day.selected ? styles.selected : null]}>
+                    <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={DAY_NUMBER_MAX_FONT_SCALE} style={styles.number}>{day.number}</Text>
                   </View>
-                </View>
+                </Pressable>
               ) : (
                 <View key={`blank-${place}`} style={styles.cell} />
               );
@@ -81,7 +93,7 @@ const styles = StyleSheet.create({
   title: { ...typography.cardTitle, color: colors.text.ink },
   weeks: { gap: spacing.xs },
   week: { flexDirection: 'row' },
-  cell: { flex: 1, alignItems: 'center' },
+  cell: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   weekday: { ...typography.dayName, flex: 1, textAlign: 'center', color: colors.text.gray },
   circle: {
     minWidth: calendarSizes.monthDayCircle,
@@ -90,6 +102,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  selected: { borderWidth: 2, borderColor: colors.text.ink },
   number: { ...typography.controlSmall, color: colors.text.ink },
   note: { ...typography.note, color: colors.text.gray },
 });

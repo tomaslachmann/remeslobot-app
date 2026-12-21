@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -34,9 +35,15 @@ final readonly class OpenAccessOffer
         if (! is_string($id)) {
             return;
         }
-        $answered = $this->proposals->answer($actor, $id, ['option' => AccessOfferContent::ALLOW], $idempotencyKey.':card');
-        if (! $answered->ok() && $answered->rejectionCode('') !== self::ALREADY_DECIDED) {
-            Log::warning('Zapnutí přístupu z Účtu nevyřídilo kartu nabídky.', ['proposal' => $id, 'access' => $access, 'code' => $answered->rejectionCode($answered->outcome->value), 'reason' => $answered->reason]);
+        try {
+            $answered = $this->proposals->answer($actor, $id, ['option' => AccessOfferContent::ALLOW], $idempotencyKey.':card');
+            $code = $answered->ok() ? null : $answered->rejectionCode($answered->outcome->value);
+        } catch (ModelNotFoundException) {
+            // Karta, kterou člen nevidí (cizí rozhovor): akce ji odmítne jako neexistující.
+            $code = 'not_found';
+        }
+        if ($code !== null && $code !== self::ALREADY_DECIDED) {
+            Log::warning('Zapnutí přístupu z Účtu nevyřídilo kartu nabídky.', ['proposal' => $id, 'access' => $access, 'code' => $code]);
         }
     }
 }

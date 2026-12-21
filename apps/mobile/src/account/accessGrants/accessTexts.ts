@@ -6,9 +6,9 @@
 export const accessTexts = {
   title: 'Přístupy',
   loading: 'Načítám přístupy',
-  /** Vypnutý přístup nejde z Účtu zapnout (TODO(#1635): zapnutí s dotazem na oprávnění telefonu z karty nabídky). */
-  turnOnImpossible: 'Z Účtu to zatím zapnout nejde.',
-  /** Hlášení čtečce po vypnutí; `title` je druh přístupu. */
+  turnOnImpossible: 'V téhle verzi aplikace přístup zapnout nejde.',
+  offered: 'Na nabídku přístupu můžeš odpovědět v rozhovoru s Bárou.',
+  turnedOn: (title: string) => `${title}: přístup zapnutý.`,
   turnedOff: (title: string) => `${title}: přístup vypnutý.`,
 
   sheetTitle: (title: string) => `Vypnout přístup: ${title}?`,

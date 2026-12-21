@@ -7,10 +7,14 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Sections\Documents\DocumentsSection;
+use App\Domain\Events\EventLog;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -22,6 +26,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Quotes;
 
@@ -83,7 +88,7 @@ it('aplikace dostane větu bez data a datum zvlášť, Bára podtitulek s datem 
         ->and($invoice->toArray()['document'])->toBe(['summary' => 'Jan Novák, 2 375 Kč, zbývá 2 375 Kč', 'date' => ['kind' => 'due', 'day' => '2026-11-19']])
         ->and($invoice->forModel())->not->toHaveKey('document')
         ->and($quote->subtitle)->toBe('Jan Novák, 7 000 Kč, platí do 2026-12-05')
-        ->and($quote->toArray()['document'])->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05'], 'sent_at' => '2026-11-05T10:01:00+01:00'])
+        ->and($quote->toArray()['document'])->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05'], 'revision_no' => 1, 'sent_at' => '2026-11-05T10:01:00+01:00'])
         ->and($quote->forModel())->not->toHaveKey('document');
 });
 
@@ -166,3 +171,32 @@ it('model druh documents nedostane: list_records a search_records ho brána odm�
         ->and(RecordTools::body($read['text'])['record'])->toBeNull()
         ->and([$schema(ListRecordsTool::NAME), $schema(SearchRecordsTool::NAME), $schema(GetRecordTool::NAME)])->each->not->toContain('"documents"');
 });
+
+it('čas doplacení je u poslední platné splátky, po stornu zmizí a model ho nevidí', function () {
+    $actor = Actor::tradesman($this->company->id, $this->owner->id);
+    $row = fn () => ($this->list)()->items[1];
+    expect(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 100000), actor: $actor)->ok())->toBeTrue();
+    expect($row()->toArray()['document'])->not->toHaveKey('paid_at');
+    test()->travel(3)->minutes();
+    $payment = CompanyActions::run($this->company, new RecordManualPayment($this->invoice), actor: $actor);
+    $recorded = ($this->in)(fn () => app(EventLog::class)->latest(PaymentRecorded::class, $payment->data['payment_id']));
+    expect($payment->ok())->toBeTrue()
+        ->and($row()->toArray()['document']['paid_at'])->toBe($recorded->occurredAt->setTimezone('Europe/Prague')->format(DATE_ATOM))
+        ->and($row()->forModel())->not->toHaveKey('document');
+
+    expect(CompanyActions::run($this->company, new ReversePayment($payment->data['payment_id']), actor: $actor)->ok())->toBeTrue()
+        ->and($row()->toArray()['document'])->not->toHaveKey('paid_at');
+});
+
+it('dobropis po platbě neudělá ze splátky doplatek ani nezruší skutečné doplacení', function (?int $amount) {
+    $invoice = CreditNotes::invoice($this->company);
+    $actor = Actor::tradesman($this->company->id, $this->owner->id);
+    expect(CompanyActions::run($this->company, new RecordManualPayment($invoice, $amount), actor: $actor)->ok())->toBeTrue();
+    $read = fn () => collect(($this->list)()->items)->first(fn ($item) => $item->address->id === $invoice);
+    $before = $read()->toArray()['document']['paid_at'] ?? null;
+    expect($before !== null)->toBe($amount === null);
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
+    $row = $read();
+    expect($row->status)->toBe('paid')
+        ->and($row->toArray()['document']['paid_at'] ?? null)->toBe($before);
+})->with([[1448000], [null]]);

@@ -79,7 +79,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     public const string READY = 'Zákazníkovi nic neodešlo a čas zatím nikdo nedrží: až to řemeslník schválí, čas se zákazníkovi podrží a zpráva odejde.';
 
-    private const string FAILED = 'Kartu se nepodařilo založit';
+    private const string FAILED = 'Nepodařilo se to připravit';
 
     public const string NO_KIND = self::NOT_RAISED.'Pošli kind a parts; když z věty nepoznáš druh, zeptej se „Zaměření, nebo práce?“';
 

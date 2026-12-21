@@ -76,7 +76,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     public const string READY = 'Termín zatím platí v původním čase a zákazníkovi nic neodešlo: až to řemeslník schválí, nový čas počká na zákazníka a zpráva odejde.';
 
-    private const string FAILED = 'Kartu se nepodařilo založit';
+    private const string FAILED = 'Nepodařilo se to připravit';
 
     /** Věta karty podle stavu termínu: komu, původní čas a nový čas; znění zprávy ukáže karta. */
     public const array CARD = [

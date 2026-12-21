@@ -68,7 +68,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     public const string READY = 'Termín zatím platí a zákazníkovi nic neodešlo: až to řemeslník schválí, termín se zruší a zpráva odejde.';
 
-    private const string FAILED = 'Kartu se nepodařilo založit';
+    private const string FAILED = 'Nepodařilo se to připravit';
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 

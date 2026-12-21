@@ -310,5 +310,8 @@ return [
         'filters[subject]' => 'filtr předmětu',
         'filters[kind]' => 'filtr druhu',
         'filters[list]' => 'filtr seznamu',
+        // Detail volného okna v kalendáři (#605).
+        'starts_at' => 'začátek',
+        'ends_at' => 'konec',
     ],
 ];

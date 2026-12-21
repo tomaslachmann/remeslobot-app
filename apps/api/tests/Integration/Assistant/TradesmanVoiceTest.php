@@ -17,6 +17,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Za koho Bára zákazníkovi píše z rozhovoru s řemeslníkem (#2064 díl 3, zakladatel 17. 12. 2026: „Vždy Bářina
@@ -36,15 +37,19 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Zastupovaný člen firmy scény dostane rod a tvary jména (jako po `propose_account_name_forms`). */
-function voiceNamed(Appointments $scene): void
+/**
+ * Zastupovaný člen firmy scény dostane rod a tvary jména (jako po `propose_account_name_forms`).
+ *
+ * @param  array<string, string>  $forms  tvary jako {@see NamedMembers::HAJEK}
+ */
+function voiceNamed(Appointments $scene, string $gender = 'male', array $forms = NamedMembers::HAJEK): void
 {
     $owner = CompanyContext::run($scene->company->id, fn (): ?string => Principal::memberId($scene->company->id));
     DB::connection(Connections::OWNER)->table('users')->where('id', $owner)->update([
-        'gender' => 'male',
-        'short_name' => 'Hájek',
-        'initial' => 'H',
-        'name_forms' => json_encode(['genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem']),
+        'gender' => $gender,
+        'short_name' => $forms['short_name'],
+        'initial' => $forms['initial'],
+        'name_forms' => json_encode(array_intersect_key($forms, array_flip(['genitive', 'dative', 'accusative', 'instrumental']))),
     ]);
 }
 
@@ -69,17 +74,28 @@ it('rozhovor nese speaks_for: jak o něm Bára mluví se zákazníkem, týž čl
         ->and($opening)->toContain("asistentka {$speaksFor['genitive']}");
 });
 
+it('zastupovaná žena: speaks_for je „paní“ ve všech pádech a s tvary jejího jména, jako v představení', function () {
+    voiceNamed($this->scene, 'female', NamedMembers::HAJKOVA);
+
+    $speaksFor = TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation']['speaks_for'];
+    $opening = CompanyContext::run($this->scene->company->id, fn (): string => app(FirstContact::class)->opening($this->scene->company->id, null));
+
+    expect($speaksFor)->toBe(['name' => 'paní Hájková', 'genitive' => 'paní Hájkové', 'dative' => 'paní Hájkové', 'accusative' => 'paní Hájkovou', 'instrumental' => 'paní Hájkovou'])
+        ->and($opening)->toContain('asistentka paní Hájkové');
+});
+
 it('bez tvarů jména speaks_for v rozhovoru chybí, jméno se nevymýšlí', function () {
     expect(TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation'])->toHaveKey('history')->not->toHaveKey('speaks_for');
 });
 
-it('write_customer i pokyny režimu říkají, že Bára píše za sebe a o něm jménem ze speaks_for', function () {
+it('write_customer říká, že Bára píše za sebe a o něm jménem ze speaks_for, a pokyny režimu to neopakují', function () {
     $prompt = voicePrompt($this->scene);
     $write = array_values(array_filter($prompt->tools, fn ($tool) => $tool->name === WriteCustomerTool::NAME))[0];
-    $instructions = voiceInstructions();
 
-    expect($write->description)->toContain('ne za něj v 1. osobě')->toContain('jménem ze speaks_for')
-        ->and($instructions)->toContain('ne za něj v 1. osobě: o něm zákazníkovi mluvíš jménem ze speaks_for');
+    // Pravidlo hlasu jednou (review #2164 L1): i s náhradou pro firmu bez tvarů jména jen v CustomerVoice.
+    expect($write->description)->toContain(CustomerVoice::ABOUT_HIM)
+        ->and(CustomerVoice::ABOUT_HIM)->toContain('jménem ze speaks_for')->toContain('bez speaks_for o něm mluv jako o řemeslníkovi')
+        ->and(voiceInstructions())->not->toContain('ne za něj v 1. osobě')->not->toContain('bez speaks_for');
 });
 
 it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u karty se zněním', function () {

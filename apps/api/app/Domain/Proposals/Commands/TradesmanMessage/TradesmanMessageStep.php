@@ -32,6 +32,8 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  * Zpráva je Bářina, ne řemeslníkova (zakladatel 21. 12. 2026 k #2064: „Ano, vše Bářino (Doporučeno)“): jde jako její
  * vlastní text ke schválení ({@see OwnTextReply}), takže ji převzetí začne oznámením AI (při prvním kontaktu i s firmou)
  * a drží ji zákaz kontaktu, „nikdy nezahajuj“ i „mluvím jen já“ jako každou její zprávu; původ zůstává `tradesman`.
+ * Zákaz platí už při volání nástroje termínu, takže karta ani úkon nevzniknou (`CustomerBans`, review #2164 B1); tady
+ * je jen pojistka pro zákaz, který přišel mezi kartou a schválením: úkon karty pak proběhl a zpráva neodejde.
  */
 abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand
 {

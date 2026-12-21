@@ -4,8 +4,10 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
+use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
@@ -50,7 +52,8 @@ use Tests\Support\Rules;
  * | situace | výsledek |
  * |---|---|
  * | „zeptej se jí na středu v 9“ / „zruš mu středu“ / „přesuň ho na čtvrtek v 10“ (#1601) s výchozí dohodou nebo s dohodou jen pro tohoto zákazníka | karta vyřízená dohodou, řetěz jako po ťuknutí, výsledek dostane tentýž tah, další tah nevznikne |
- * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“, u zákazníka „mluvím jen já“, s dohodou jen pro jiného zákazníka | karta čeká na řemeslníka, beze změny |
+ * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“, s dohodou jen pro jiného zákazníka | karta čeká na řemeslníka, beze změny |
+ * | totéž u zákazníka „mluvím jen já“ s výchozí dohodou | nic nevznikne: karta, úkon ani zpráva, Bára dostane důvod (review #2164 B1) |
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
@@ -216,13 +219,26 @@ it('bez platné dohody o termínech pro tohoto zákazníka karta čeká na řeme
     'zrušení, bez výchozích dohod' => ['cancel', 'none', CancelAppointmentTool::READY, 1],
     'zrušení, ukončená dohoda' => ['cancel', 'ended', CancelAppointmentTool::READY, 1],
     'zrušení, dohoda změněná na „zeptej se“' => ['cancel', 'forbidden', CancelAppointmentTool::READY, 1],
-    'nabídka, zákazník „mluvím jen já“' => ['offer', 'silent', OfferAppointmentTool::READY, 0],
-    'zrušení, zákazník „mluvím jen já“' => ['cancel', 'silent', CancelAppointmentTool::READY, 1],
     'nabídka, dohoda jen pro jiného zákazníka a dohoda firmy ukončená' => ['offer', 'other_customer', OfferAppointmentTool::READY, 0],
     'zrušení, dohoda jen pro jiného zákazníka a dohoda firmy ukončená' => ['cancel', 'other_customer', CancelAppointmentTool::READY, 1],
     'přesun, bez výchozích dohod' => ['reschedule', 'none', RescheduleAppointmentTool::READY, 1],
     'přesun, dohoda změněná na „zeptej se“' => ['reschedule', 'forbidden', RescheduleAppointmentTool::READY, 1],
     'přesun, dohoda jen pro jiného zákazníka a dohoda firmy ukončená' => ['reschedule', 'other_customer', RescheduleAppointmentTool::READY, 1],
+]);
+
+it('dohoda „sama“ u zákazníka „mluvím jen já“: karta ani úkon nevzniknou, termíny beze změny a Bára dostane důvod', function (string $action, string $refusal, int $appointments) {
+    $scene = byAgreementScene('silent');
+
+    $model = byAgreementTurn($scene, $action);
+
+    expect(byAgreementResult($model))->toBe($refusal.CustomerBans::SILENT)
+        ->and(CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'approval')->count()))->toBe(0)
+        ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene)))->toBe(array_fill(0, $appointments, AppointmentState::Agreed))
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
+})->with([
+    'nabídka' => ['offer', OfferAppointmentTool::NOT_RAISED, 0],
+    'zrušení' => ['cancel', CancellableAppointment::NOT_CANCELLED, 1],
+    'přesun' => ['reschedule', OfferAppointmentTool::NOT_RAISED, 1],
 ]);
 
 it('provedení po schválení dohodou selže (čas mezitím zabral jiný domluvený termín): neprovedení jako po ťuknutí a zákazníkovi nic', function () {

@@ -26,6 +26,7 @@ final readonly class DictatedMessageCheck implements CheckKind
     // TODO(#636): instrukce nejsou v `agent_version`, stejně jako u ostatních druhů kontroly.
     // TODO(#2064 díl 4): pravidlo relativního dne (3. odstavec, den najít v at.calendar) je druhá definice vedle
     // `InitiatedMessageCheck` (holý den je nález, převod podle content.at); sjednotit v jedné kontrole.
+    // TODO(#2064 D3a): věta „odchází pod jménem řemeslníka… v 1. osobě“ (4. odstavec) u zpráv termínů neplatí, jsou Bářiny ve 3. osobě (díl 3).
     private const string INSTRUCTIONS = <<<'TEXT'
         Kontroluješ zprávu, kterou parťák podle pokynu řemeslníka připravil pro jeho zákazníka, než ji řemeslník uvidí ke schválení. Dostaneš message: text zprávy, jak ho napsal parťák; dictation: co řemeslník parťákovi řekl, každá jeho zpráva v said, kdy ji napsal v at (date, weekday, time) s kalendářem dnů od toho dne v at.calendar (date, weekday, week), a když odpovídal na otázku parťáka (na kartě nebo v poslední zprávě parťáka před ní), i ta otázka v question („Ano“ pak znamená to, na co se ptala); times: když je v message místo jako {time:1}, co do něj doplní kód (place, phrase) a odkud ten čas je (origin); a tradesman_name: jméno řemeslníka, když je známé.
         Najdi v message všechno, co řemeslník v dictation neřekl nebo co jeho slovům odporuje: cenu, částku, termín, čas, den, slevu, slib, dostupnost (kdy má čas nebo kdy přijede), důvod a jakýkoli jiný fakt. Zpráva smí říct jen to, co je v jeho slovech; nic nepřidává, nezpřesňuje ani nemění.

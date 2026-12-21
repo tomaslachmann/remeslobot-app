@@ -5,11 +5,13 @@ use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Rules;
 
 /*
  * Nástroj `get_person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
@@ -63,9 +66,13 @@ function contactFact(array $changes = []): array
     return [...['reachable_channels' => [], 'recorded' => [], 'unverified' => [], 'billing' => ['name' => false, 'address' => false, 'ico' => false, 'dic' => false]], ...$changes];
 }
 
+/** Tělo výsledku bez přehledu dohod (`autonomy`, #1618), ten má vlastní test. */
 function contactBody(array $result): array
 {
-    return json_decode(explode("\n\n", $result['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
+    $body = json_decode(explode("\n\n", $result['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
+    unset($body['autonomy']);
+
+    return $body;
 }
 
 it('na dotaz podle jména vrátí telefon a e-mail, nic dalšího', function () {
@@ -313,4 +320,19 @@ it('fakt contact ukáže fakturační jméno a DIČ, bez hodnot (#1995)', functi
 
     expect(contactBody($result)['contact']['billing'])->toBe(['name' => true, 'address' => false, 'ico' => false, 'dic' => true])
         ->and(json_encode(contactBody($result)['contact']))->not->toContain('Interi')->not->toContain('27074358');
+});
+
+it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreements` jako čtení člověka (#1618)', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+    Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    Rules::agree($scene->company, 'never_initiate', 'person', $jana, Rules::COMPOSED, ['forbids' => true]);
+
+    $body = json_decode(explode("\n\n", contactCall($scene, ['name' => 'Nováková'])['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
+    $record = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->readForModel("people/{$jana}", $scene->assistantFor()));
+
+    expect($body['autonomy'])->toBe($record['autonomy'])
+        ->and($body['agreements'])->toBe($record['agreements'])
+        ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková']);
 });

@@ -135,6 +135,19 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
+     * Čeho se čtení záznamu týká v logu událostí: adresa agregátu, na který se zapisují jeho události (paměť nástrojů
+     * podle toho pozná změnu, #2137). U druhu bez {@see WritesOnOtherAggregate} je to záznam sám.
+     *
+     * @throws Rejection druh registr nezná
+     */
+    public function touchedBy(RecordAddress $address): RecordAddress
+    {
+        $kind = $this->known($address->kind);
+
+        return $kind instanceof WritesOnOtherAggregate ? $kind->aggregateOf($address) : $address;
+    }
+
+    /**
      * Součet míry druhu nad záznamy, které odpovídají filtrům (#922): sčítá kód, ne model. Částky
      * dává míra ({@see Measure}) ze záznamů za pevnou hranicí a sečtou se stejnou celočíselnou
      * aritmetikou jako doklady ({@see ExactAmount}).

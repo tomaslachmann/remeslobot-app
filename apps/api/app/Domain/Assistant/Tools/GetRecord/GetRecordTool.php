@@ -89,7 +89,7 @@ final readonly class GetRecordTool implements Free, TurnTool
                 // Bára dostane záznam bez toho, co druh dal jen aplikaci ke kreslení (průběh zakázky).
                 $record = $this->kinds->readForModel($address, $run->actor());
                 // Čeho se čtení týká; co o tom Bára ví, přiloží jádro tahu, nástroj paměť nečte (#902).
-                $touched = $record === null ? [] : [RecordAddress::parse($address)];
+                $touched = $record === null ? [] : [$this->kinds->touchedBy(RecordAddress::parse($address))];
             } catch (Rejection $rejection) {
                 return ToolOutcome::error($rejection->getMessage());
             }

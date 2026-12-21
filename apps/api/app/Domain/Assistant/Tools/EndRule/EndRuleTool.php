@@ -23,7 +23,6 @@ use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\IsoTimeRange;
 
 /**
  * Ukončení dohody bez náhrady `end_rule(rule_version_id)` (#1616, zakladatel 25. 11. 2026: dohoda se ruší „Přes Báru
@@ -117,14 +116,7 @@ final readonly class EndRuleTool implements TurnTool
             return new ToolOutcome(self::NONE);
         }
         $timezone = Company::current()->timezone;
-        $rows = array_map(fn (RuleBookEntry $entry) => [
-            'id' => $entry->rule->versionId,
-            'sentence' => $entry->rule->sentence,
-            'applies_to' => $entry->scopeLabel,
-            'origin' => $entry->rule->origin?->value,
-            'enforced' => $entry->enforced,
-            'valid_from' => $entry->rule->validFrom === null ? null : IsoTimeRange::instantIn($entry->rule->validFrom, $timezone),
-        ], $entries);
+        $rows = array_map(fn (RuleBookEntry $entry) => $entry->described($timezone), $entries);
 
         return new ToolOutcome(SourcedResult::of(self::NAME, ['in_force' => $rows])->text."\n\n".self::CHOOSE);
     }

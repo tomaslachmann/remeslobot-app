@@ -36,7 +36,6 @@ use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\Devices\DevicesTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
@@ -187,7 +186,6 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RecordAgreedRescheduleTool::class,
             ChangeJobStatusTool::class,
             ChangeJobStatusOnAnswerTool::class,
-            DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
             WithdrawOwnProposalTool::class,
             SkipCustomerReplyTool::class,

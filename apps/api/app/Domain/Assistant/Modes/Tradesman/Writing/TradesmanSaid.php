@@ -32,7 +32,7 @@ use App\Support\Tenancy\UserContext;
 final readonly class TradesmanSaid
 {
     /** `%d` je pořadí odkazu ve volání. TODO(#746): nový text pro model bez evalu. */
-    public const string NOT_IN_TURN = 'Nic neodešlo: odkaz %d v tradesman_message_ids není jeho zpráva z tohoto tahu. Dej jen id jeho zpráv z tohoto tahu (pole id u vstupu). Co ti řekl dřív, nech ho zopakovat, nebo to připrav na kartu se zněním (draft_customer_message).';
+    public const string NOT_IN_TURN = 'Nic neodešlo: odkaz %d v tradesman_message_ids není jeho zpráva z tohoto tahu. Dej jen id jeho zpráv z tohoto tahu (pole id u vstupu). Co ti řekl dřív, nech ho zopakovat.';
 
     public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim) {}
 

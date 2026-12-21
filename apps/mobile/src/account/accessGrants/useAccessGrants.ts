@@ -4,6 +4,7 @@ import { useMemo, useRef } from 'react';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection } from '@/api/rejection';
+import { proposalsKey } from '@/conversation/proposals/proposalSource';
 import { useFailureMessage } from '@/drawer/source/useDrawerRead';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
@@ -83,6 +84,8 @@ export function useChangeAccess(companyId: string) {
         // I při výpadku následného čtení platí potvrzený stav ze zápisu. Rozsah vrací jen GET.
         client.setQueryData<AccessGrant[]>(queryKey, (list) => list?.map((item) => item.kind === result.kind ? { ...item, ...result } : item));
         announce(result.state === 'granted' ? texts.turnedOn(row.module.title) : texts.turnedOff(row.module.title));
+        // Zapnutí z Účtu vyřídí na serveru i čekající kartu nabídky: konverzace ji hned ukáže jako vyřízenou.
+        if (userId !== null && result.state === 'granted') void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) });
         await client.invalidateQueries({ queryKey });
       },
     });

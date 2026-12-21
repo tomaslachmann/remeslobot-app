@@ -125,6 +125,8 @@ final readonly class TradesmanSaid
     {
         // Scénář zákazníka strana řemeslníka nemá, druh ho dostane prázdný (stejně jako `DictationCheck`).
         $support = $this->claim->support(['conversation_entry_id' => $input->id], new ScriptContent([], [], [], [], []));
+        // TODO(#2064 díl 4): druhý tvar `at` – opora nese `TradesmanWords::week()` s kalendářem, tady ho přepisuje
+        // `moment()` bez kalendáře; sjednotit s jednou kontrolou zprávy na jeho pokyn.
 
         return $support === null ? null : ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, 'at' => TradesmanWords::moment($input->receivedAt, TurnClock::timezone()), 'to' => $to]];
     }

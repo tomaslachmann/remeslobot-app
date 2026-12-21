@@ -288,6 +288,7 @@ return [
         'step_kind' => 'druh kroku',
         'question' => 'otázka',
         'section' => 'přihrádka',
+        'state' => 'stav položky',
         // Filtry výpisu záznamů šuplíku (#912): parametry dotazu se v kontraktu jmenují `filters[pole]`.
         'filters' => 'filtry',
         'filters[role]' => 'filtr role',

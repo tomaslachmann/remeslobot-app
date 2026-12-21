@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\Sentences\JobSentences;
@@ -72,7 +73,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
      */
     private WeakMap $facts;
 
-    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences)
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences, private AgreementsRecordKind $agreements)
     {
         $this->facts = new WeakMap;
     }
@@ -168,6 +169,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
                 ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
             ])->all()),
+            // Co je s Bárou domluvené u zákazníka zakázky (#1618); jen pro model, aplikace to nečte (`DrawerJobResource`).
+            ...$this->agreements->aboutCustomer($job->customer, $job->id),
             ...JobInvoiceDraft::of($job, $actor),
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Rules\Scopes\NamesBriefly;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -61,6 +62,26 @@ final readonly class RuleInEffect
         Log::error('Uložená dohoda má neplatné parametry.', ['kind' => $this->kind, 'rule_version_id' => $this->versionId, 'detail' => $detail]);
 
         return new UnexpectedValueException("Dohoda {$this->kind} ({$this->versionId}) má neplatné parametry: {$detail}");
+    }
+
+    /**
+     * Pro koho jen dohoda platí (krátký popisek rozsahu, u člověka jen jméno, {@see NamesBriefly}), když neplatí pro celou
+     * firmu ({@see coversEveryone()}); jinak `null`.
+     */
+    public function onlyFor(ScopeTypes $scopes): ?string
+    {
+        if ($this->coversEveryone($scopes)) {
+            return null;
+        }
+        $type = $scopes->get((string) $this->scopeType);
+
+        return $type instanceof NamesBriefly ? $type->briefLabel((string) $this->scopeId) : $type->label((string) $this->scopeId);
+    }
+
+    /** Platí pro celou firmu: rozsah pokrývá i prázdný cíl. Výchozí věta bez dohody rozsah nemá a platí pro všechny. */
+    public function coversEveryone(ScopeTypes $scopes): bool
+    {
+        return $this->scopeType === null || $this->scopeId === null || $scopes->get($this->scopeType)->covers($this->scopeId, new RuleTarget);
     }
 
     public static function fallback(string $kind, string $sentence): self

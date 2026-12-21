@@ -22,6 +22,8 @@ use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -34,8 +36,10 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversation\RecordingStream;
 use Tests\Support\Conversations;
+use Tests\Support\Rules;
 
 /*
  * Režim `tradesman` (#219): řemeslník se v aplikaci ptá parťáka, parťák čte kalendář nástroji,
@@ -53,6 +57,15 @@ use Tests\Support\Conversations;
  * | firma s výchozím účtem a údajem o zápisu | další tah vidí `bank_accounts: 1`, `default_bank_account: true`, `registry_entry: true` |
  * | účet má jen jiná firma | tah firmy A ho nevidí |
  * | tah zákazníka | `known_so_far` nedostane |
+ *
+ * Co smí sama (#1618): vedle `known_so_far` je `autonomy`, totéž co složka myšlení (`AutonomyRules::overview()` pro celou firmu).
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | nová firma s výchozími dohodami | `autonomy` nese jejich úrovně po oblastech, oblast bez dohody `ask`; do 400 znaků |
+ * | dohoda o oblasti se změní, pak skončí | další tah vidí novou úroveň, po ukončení `ask` |
+ * | dohoda pro jednoho zákazníka | `autonomy` ji nenese (jen rozsah firma) |
+ * | tah zákazníka | `autonomy` nedostane |
  *
  * TODO(#746): eval, že se Bára podle `known_so_far` zeptá na účet před fakturou převodem.
  */
@@ -255,9 +268,31 @@ it('obnovený tah blok nezdvojí ani nepřepíše: pád po nástroji, nový běh
 /** `known_so_far` z vrstvy 5 promptu tahu řemeslníka (`null`, když chybí). */
 function tradesmanKnownSoFar(Prompt $prompt): ?array
 {
+    return tradesmanFacts($prompt)['known_so_far'] ?? null;
+}
+
+/** Řádek s `known_so_far` a `autonomy` z vrstvy 5 promptu tahu řemeslníka (`null`, když chybí). */
+function tradesmanFacts(Prompt $prompt): ?array
+{
     $line = strtok(strstr($prompt->system, '{"known_so_far":') ?: '', "\n");
 
-    return $line === false ? null : json_decode($line, true, flags: JSON_THROW_ON_ERROR)['known_so_far'];
+    return $line === false ? null : json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+}
+
+/** `autonomy` tahu řemeslníka jako `oblast => úroveň`. */
+function tradesmanAutonomy(Appointments $scene, string $question = 'Co smíš dělat sama?'): array
+{
+    $facts = tradesmanFacts(TradesmanTurns::ask($scene, $question, [Reply::withText('Podívám se.')])->prompts()[0]);
+
+    return array_column($facts['autonomy'], 'level', 'area');
+}
+
+/** Výchozí dohody nové firmy, přesně jak je zapíše registrace ({@see DefaultAgreements}). */
+function tradesmanDefaultAgreements(Company $company): void
+{
+    foreach (app(DefaultAgreements::class)->forNewCompany() as $default) {
+        CompanyActions::run($company, $default, actor: Rules::tradesman($company));
+    }
 }
 
 function tradesmanBankAccount(Company $company, string $number, bool $default): void
@@ -300,11 +335,12 @@ it('účet jiné firmy tah nevidí', function () {
     expect([$known['bank_accounts'], $known['default_bank_account']])->toBe([0, false]);
 });
 
-it('tah zákazníka known_so_far nedostane', function () {
+it('tah zákazníka known_so_far ani autonomy nedostane', function () {
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     $company = Appointments::scene()->company;
+    tradesmanDefaultAgreements($company);
     $room = ReplyTurns::room($company);
     $model = FakeModel::swap([ReplyTurns::call('Dobrý den, kde se oprava bude dělat?'), ReplyTurns::checkPasses()]);
 
@@ -312,7 +348,41 @@ it('tah zákazníka known_so_far nedostane', function () {
     $prompt = $model->prompts()[0];
 
     expect($prompt->system)->not->toBe('')
-        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $prompt->stablePrefix)).$prompt->system)->not->toContain('known_so_far');
+        ->and(implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $prompt->stablePrefix)).$prompt->system)->not->toContain('known_so_far')
+        ->and($prompt->system)->not->toContain('"autonomy":');
+});
+
+it('nová firma: tah řemeslníka nese co smí sama podle výchozích dohod, oblast bez dohody se ptá', function () {
+    $scene = Appointments::scene();
+    tradesmanDefaultAgreements($scene->company);
+
+    $autonomy = tradesmanFacts(TradesmanTurns::ask($scene, 'Co smíš dělat sama?', [Reply::withText('Podívám se.')])->prompts()[0])['autonomy'];
+
+    expect(array_column($autonomy, 'level', 'area'))->toBe(['appointments' => 'do_and_tell', 'money' => 'ask', 'invoice_facts' => 'do_and_tell', 'messages' => 'do_and_tell'])
+        ->and($autonomy)->toBe(Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)['autonomy'])
+        ->and(mb_strlen((string) json_encode($autonomy, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(400);
+});
+
+it('po změně a ukončení dohody o oblasti vidí další tah novou úroveň, pak „zeptá se“', function () {
+    $scene = Appointments::scene();
+    $id = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'money']));
+    $before = tradesmanAutonomy($scene)['money'];
+    $this->travel(1)->minutes();
+    $alone = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'money'], supersedes: $id));
+    $this->travel(1)->minutes();
+    $changed = tradesmanAutonomy($scene, 'A teď?')['money'];
+    $this->travel(1)->minutes();
+
+    CompanyActions::run($scene->company, new EndRule($alone), actor: Rules::tradesman($scene->company));
+
+    expect([$before, $changed, tradesmanAutonomy($scene, 'A co teď?')['money']])->toBe(['do_and_tell', 'alone', 'ask']);
+});
+
+it('dohoda pro jednoho zákazníka v autonomy firmy není', function () {
+    $scene = Appointments::scene();
+    Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
+
+    expect(tradesmanAutonomy($scene)['appointments'])->toBe('ask');
 });
 
 it('odpověď bez textu po založené kartě není ticho: tah skončí bez vrácení Báře (#1712)', function () {

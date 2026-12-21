@@ -41,6 +41,20 @@ final readonly class RuleBook
         return $entries;
     }
 
+    /**
+     * Platné dohody, jejichž rozsah cíl `$target` pokrývá (firma, role a skupiny zákazníka, on sám, u zakázky i ona), od
+     * nejnovější; s `$beyondCompany` jen ty, které neplatí pro celou firmu. Čte je druh záznamu `agreements` i čtení člověka a zakázky.
+     *
+     * @return list<RuleBookEntry>
+     */
+    public function covering(RuleTarget $target, bool $beyondCompany = false): array
+    {
+        return array_values(array_filter($this->entries(), function (RuleBookEntry $entry) use ($target, $beyondCompany): bool {
+            return $this->scopes->get((string) $entry->rule->scopeType)->covers((string) $entry->rule->scopeId, $target)
+                && ! ($beyondCompany && $entry->rule->coversEveryone($this->scopes));
+        }));
+    }
+
     /** Kolik dohod firmy teď platí (údaj na dlaždici přihrádky); popisky rozsahů kvůli počtu nečte. */
     public function count(): int
     {

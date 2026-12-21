@@ -109,6 +109,12 @@ it('příběh má krok přijetí zákazníkem a odmítnutí zákazníkem, u odm�
     $accepted = answeredQuote($this, '777111111', fn (string $quote, string $revision) => new AcceptQuote($quote, $revision, 2));
     $declined = answeredQuote($this, '777222222', fn (string $quote, string $revision) => new DeclineQuote($quote, $revision, 'Moc drahé.', 2));
 
+    $rows = array_column(($this->list)([])->toArray()['items'], 'document', 'address');
+    expect($rows["quotes/{$accepted}"]['accepted_at'])->toBe(($this->read)($accepted)['story'][2]['at'])
+        ->and($rows["quotes/{$accepted}"])->not->toHaveKey('declined_at')
+        ->and($rows["quotes/{$declined}"]['declined_at'])->toBe(($this->read)($declined)['story'][2]['at'])
+        ->and($rows["quotes/{$declined}"])->not->toHaveKey('accepted_at');
+
     // Vytvoření a odeslání jdou v testech akcí bez uživatele (aktér systém); rozhoduje poslední krok.
     $steps = fn (string $id) => array_slice(array_map(fn (array $step) => [$step['kind'], $step['by']], ($this->read)($id)['story']), 2);
 
@@ -156,4 +162,13 @@ it('cizí firma, zákazník a odkaz zákazníka detail ani verze nenačtou', fun
     expect(fn () => ($this->in)(fn (RecordKinds $kinds) => $kinds->read("quotes/{$quote}", $customer)))->toThrow(Rejection::class, 'Záznamy druhu quotes vidí jen vlastník firmy')
         ->and(fn () => ($this->in)(fn (RecordKinds $kinds) => $kinds->readForModel("quotes/{$quote}", $customer)))->toThrow(Rejection::class)
         ->and(CompanyContext::run($other->id, fn () => app(RecordKinds::class)->read("quotes/{$quote}", Actor::assistantFor($other->id, $this->owner->id))))->toBeNull();
+});
+
+it('odmítnutí patří jen odeslané verzi, nová úprava ho skryje až odesláním', function () {
+    $quote = answeredQuote($this, '777111111', fn ($id, $revision) => new DeclineQuote($id, $revision, null, 2));
+    $row = fn () => ($this->list)([])->items[0]->toArray()['document'];
+    expect(CompanyActions::run($this->company, new EditQuote($quote, 3, Quotes::content()))->ok())->toBeTrue();
+    expect($row())->toMatchArray(['revision_no' => 1, 'declined_at' => ($this->read)($quote)['story'][2]['at']]);
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 4))->ok())->toBeTrue();
+    expect($row()['revision_no'])->toBe(2)->and($row())->not->toHaveKey('declined_at');
 });

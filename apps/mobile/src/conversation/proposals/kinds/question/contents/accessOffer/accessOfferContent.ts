@@ -1,5 +1,4 @@
-import { Linking } from 'react-native';
-import type { AccessKind, AccessOutcome } from '@/access/AccessKind';
+import { openPhoneSettings, requestOrDenied } from '@/access/phoneAccess';
 import { accessKindOf } from '@/account/accessGrants/kinds/accessKinds';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
@@ -8,22 +7,6 @@ import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/opt
 const texts = proposalTexts.accessOffer;
 
 const ALLOW = 'allow';
-
-/** Otevře nastavení tohohle telefonu pro aplikaci; když to systém odmítne, ťuknutí nic neudělá. */
-const openPhoneSettings = () => void Linking.openSettings().catch(() => undefined);
-
-/**
- * Požádá systém o oprávnění. Nativní chyba (modul nejde načíst, systém žádost shodí) se uživateli neukáže anglicky ani
- * surově: bere se jako odmítnutí (hlášení s odkazem do nastavení), surový text je jen v logu.
- */
-const requestOrDenied = async (kind: AccessKind): Promise<AccessOutcome> => {
-  try {
-    return await kind.request();
-  } catch (error) {
-    console.warn('Žádost o oprávnění selhala', error);
-    return 'denied';
-  }
-};
 
 /**
  * Nabídka přístupu (#1634, #1635): věta Báry, co z přístupu bude, a pod ní, co s ním uvidí a co ne (obojí ze serveru).

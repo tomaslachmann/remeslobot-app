@@ -32,7 +32,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -42,6 +42,7 @@ final class DrawerStepResource extends JsonResource
         $outcome = $step->result['outcome'] ?? null;
         $change = $step->result['change'] ?? null;
         $change = is_string($change) ? StepChange::tryFrom($change) : null;
+        $access = $step->result['access'] ?? null;
         $period = $step->result['period'] ?? null;
         $previousPeriod = $step->result['previous_period'] ?? null;
 
@@ -68,6 +69,14 @@ final class DrawerStepResource extends JsonResource
              * @optional
              */
             'change' => $change ?? new MissingValue,
+            /**
+             * Druh vypnutého přístupu (např. calendar) u kroku access_revoked.
+             *
+             * @var string
+             *
+             * @optional
+             */
+            'access' => $change === StepChange::AccessRevoked && is_string($access) ? $access : new MissingValue,
             /**
              * Od–do, kterého se změna týká (obsazení, nepřítomnost, zrušený záznam), v ISO 8601 s posunem pásma firmy;
              * nepřítomnost od půlnoci prvního dne do půlnoci dne návratu. Chybí u kroku bez času.

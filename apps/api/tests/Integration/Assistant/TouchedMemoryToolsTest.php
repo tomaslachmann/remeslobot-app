@@ -3,7 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
@@ -11,7 +12,6 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
@@ -19,16 +19,16 @@ use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
-use Tests\Support\Rooms;
 
 /*
- * Vybavení u hledání, výpisu, kontaktu a konceptu zprávy (#933, návrh vybavování v #285): každý
+ * Vybavení u hledání, výpisu, kontaktu a zprávy zákazníkovi (`write_customer`, #933, návrh vybavování v #285): každý
  * z těch nástrojů řekne, kterých lidí a zakázek se jeho výsledek týká, a Báře se k němu vybaví,
  * co o nich ví. Nástroj sám paměť nečte. Výsledek o víc než třech lidech a zakázkách nepřikládá nic.
  */
@@ -37,9 +37,9 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     TradesmanTurns::install();
-    Outbound::registerTestModules();
+    WriteCustomerScene::install();
     $this->travelTo(Appointments::at('2026-11-10 08:00'));
-    Queue::fake();
+    Outbound::at('2026-11-10 08:00');
     $this->scene = Appointments::scene();
 });
 
@@ -52,13 +52,13 @@ const MEMORY_ON_TOUCH_HEADING = 'Co si pamatuješ';
 
 const MEMORY_ON_TOUCH_INSTRUCTION = 'Napiš Dvořákovi, že přijdu ráno.';
 
-const MEMORY_ON_TOUCH_MESSAGE = 'Řemeslník přijde ráno.';
+const MEMORY_ON_TOUCH_MESSAGE = 'Dobrý den, pan Hájek přijde ráno.';
 
-/** Člověk, který firmě napsal, takže mu jde napsat zpátky; vrátí jeho ID. */
+/** Člověk, který firmě napsal a už dostal představení, takže mu jde napsat zpátky (dohoda o zprávách „zeptej se“); vrátí jeho ID. */
 function memoryOnTouchWriter(Appointments $scene, string $name, string $phone): string
 {
-    $person = People::create($scene->company, $name, $phone);
-    Rooms::sms($scene->company, $phone, 'Kdy dorazíte?');
+    WriteCustomerScene::asks($scene);
+    $person = WriteCustomerScene::introduced($scene, $name, $phone, 'Kdy dorazíte?')['person'];
     Turns::drainEvents();
 
     return $person;
@@ -82,11 +82,10 @@ function memoryOnTouchLines(string $result): array
     return array_values(array_map(fn (string $line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines));
 }
 
-/** Tah „Napiš Dvořákovi“: výsledek `draft_customer_message`, jak ho dostal model. */
+/** Tah „Napiš Dvořákovi“: výsledek `write_customer`, jak ho dostal model. */
 function memoryOnTouchDraft(Appointments $scene, array $input): string
 {
-    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
-    $model = TradesmanTurns::ask($scene, MEMORY_ON_TOUCH_INSTRUCTION, [$call, TradesmanTurns::checkPassesOr(Reply::withText('Máš to ke schválení.')), Reply::withText('Máš to ke schválení.')]);
+    $model = TradesmanTurns::ask($scene, MEMORY_ON_TOUCH_INSTRUCTION, [WriteCustomerScene::write($scene, $input, 'call_draft'), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
 
     return RecordTools::results($model)[0]['text'];
 }
@@ -280,13 +279,13 @@ it('get_person_contact: kandidáti na výběr jsou ti, o kterých je řeč; nikd
         ->and($many['text'])->not->toContain(MEMORY_ON_TOUCH_HEADING);
 });
 
-it('„Napiš Dvořákovi, že přijdu ráno“ s pamětí „ráno nevolat“: paměť je u výsledku konceptu, krok nese jen odkazy', function () {
+it('„Napiš Dvořákovi, že přijdu ráno“ s pamětí „ráno nevolat“: paměť je u výsledku zprávy, krok nese jen odkazy', function () {
     $dvorak = memoryOnTouchWriter($this->scene, 'Jan Dvořák', '+420777000004');
     $memory = Memories::id(Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak));
 
     $result = memoryOnTouchDraft($this->scene, ['name' => 'Jan Dvořák', 'text' => MEMORY_ON_TOUCH_MESSAGE]);
 
-    expect($result)->toStartWith(DraftCustomerMessageTool::READY)->toContain(MEMORY_ON_TOUCH_HEADING)->toContain('Ráno nevolat, spí po noční.')
+    expect($result)->toStartWith(CustomerCard::PENDING)->toContain(MEMORY_ON_TOUCH_HEADING)->toContain('Ráno nevolat, spí po noční.')
         ->and(memoryOnTouchRecalled($this->scene))->toEqual([['about' => ["people/{$dvorak}"], 'memories' => [$memory], 'omitted' => 0]]);
 });
 
@@ -295,7 +294,7 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
     Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
-    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jan Dvořák', 'text' => MEMORY_ON_TOUCH_MESSAGE, 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft');
+    $call = WriteCustomerScene::write($this->scene, ['name' => 'Jan Dvořák', 'text' => MEMORY_ON_TOUCH_MESSAGE], 'call_draft');
     expect(fn () => TradesmanTurns::ask($this->scene, MEMORY_ON_TOUCH_INSTRUCTION, [$call, ReplyTurns::checkPasses()]))->toThrow(TurnFailed::class);
 
     Turns::repairInserts();
@@ -303,11 +302,11 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
     $resumed = FakeModel::swap([Reply::withText('Máš to ke schválení.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(array_last($resumed->prompts()[0]->messages)->content[0]->content)->toStartWith(DraftCustomerMessageTool::READY)->toContain('Ráno nevolat, spí po noční.')
+    expect(array_last($resumed->prompts()[0]->messages)->content[0]->content)->toStartWith(CustomerCard::PENDING)->toContain('Ráno nevolat, spí po noční.')
         ->and(memoryOnTouchRecalled($this->scene)[0]['about'] ?? null)->toBe(["people/{$dvorak}"]);
 });
 
-it('koncept bez karty: u kandidátů i u člověka, kterému nejde napsat, se vybaví, co o nich Bára ví; nikdo takový nic', function () {
+it('zpráva bez karty: u kandidátů i u člověka, kterému nejde napsat, se vybaví, co o nich Bára ví; nikdo takový nic', function () {
     $dvorak = memoryOnTouchWriter($this->scene, 'Jan Dvořák', '+420777000004');
     $novak = People::create($this->scene->company, 'Adam Novák', '+420777000001');
     // Bez kontaktu: se zapsaným číslem by mu zpráva šla i bez rozhovoru (#1926); testovací e-mail doručí komukoli.
@@ -320,7 +319,7 @@ it('koncept bez karty: u kandidátů i u člověka, kterému nejde napsat, se vy
     $unreachable = memoryOnTouchDraft($this->scene, ['name' => 'Adam Novák', 'text' => MEMORY_ON_TOUCH_MESSAGE]);
     $nobody = memoryOnTouchDraft($this->scene, ['name' => 'Nikdo Takový', 'text' => MEMORY_ON_TOUCH_MESSAGE]);
 
-    expect($candidates)->toContain('Ráno nevolat, spí po noční.')->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES)
-        ->and($unreachable)->toStartWith(DraftCustomerMessageTool::UNREACHABLE)->toContain('Novák chce kotel do Vánoc.')
+    expect($candidates)->toContain('Ráno nevolat, spí po noční.')->toContain(TradesmanWriting::AFTER_CANDIDATES)
+        ->and($unreachable)->toStartWith(TradesmanWriting::UNREACHABLE)->toContain('Novák chce kotel do Vánoc.')
         ->and($nobody)->not->toContain(MEMORY_ON_TOUCH_HEADING);
 });

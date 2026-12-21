@@ -1,6 +1,9 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { DocumentPdfAction } from '@/documents/pdf/DocumentPdfAction';
+import { quoteRevisionRequest } from '@/documents/pdf/fetchDocumentPdf';
+import { useOpenDocumentPdf } from '@/documents/pdf/useOpenDocumentPdf';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
-import { colors, typography } from '@/ui/theme';
+import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../../drawerTexts';
 import { RecordList } from '../../../../records/list/RecordList';
 import type { RecordRow } from '../../../../records/recordSource';
@@ -31,7 +34,7 @@ export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsSta
         {drawerTexts.sections.documents.title}
       </Text>
       {[quotes, invoices].map((records, index) => (
-        <DocumentRows key={index === 0 ? 'quotes' : 'invoices'} records={records as RecordsState} onOpen={onOpen} />
+        <DocumentRows companyId={documents.companyId} key={index === 0 ? 'quotes' : 'invoices'} records={records as RecordsState} onOpen={onOpen} />
       ))}
       {bothFailed ? (
         <ReadStatus loaded failure={documents.quotes.failure} loading={documents.quotes.loading || documents.invoices.loading} retry={() => (documents.quotes.retry(), documents.invoices.retry())} loadingLabel={drawerTexts.documents.loading} />
@@ -40,7 +43,7 @@ export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsSta
   );
 }
 
-function DocumentRows({ records, onOpen }: { records: RecordsState; onOpen: (row: RecordRow) => void }) {
+function DocumentRows({ companyId, records, onOpen }: { companyId: string; records: RecordsState; onOpen: (row: RecordRow) => void }) {
   if (silent(records)) return null;
 
   return (
@@ -48,7 +51,10 @@ function DocumentRows({ records, onOpen }: { records: RecordsState; onOpen: (row
       {(rows) => (
         <RowGroup>
           {rows.map((row) => (
-            <RecordListRow key={row.address} row={row} onOpen={onOpen} />
+            <View key={row.address}>
+              <RecordListRow row={row} onOpen={onOpen} />
+              <Revision companyId={companyId} row={row} />
+            </View>
           ))}
         </RowGroup>
       )}
@@ -56,4 +62,30 @@ function DocumentRows({ records, onOpen }: { records: RecordsState; onOpen: (row
   );
 }
 
-const styles = StyleSheet.create({ heading: { ...typography.sectionTitle, color: colors.text.ink } });
+/** Číslo jako v tisku nabídky. Dokud není render, zůstává jen číslo. */
+function Revision({ companyId, row }: { companyId: string; row: RecordRow }) {
+  const number = row.document?.revision_no;
+  if (number === undefined) return null;
+
+  const title = drawerTexts.documents.quote.revision(number);
+  const revision = row.document?.pdf_revision_id;
+  if (!revision) return <Text style={styles.version}>{title}</Text>;
+
+  return (
+    <View style={styles.pdf}>
+      <QuotePdf key={revision} companyId={companyId} revision={revision} title={title} />
+    </View>
+  );
+}
+
+function QuotePdf({ companyId, revision, title }: { companyId: string; revision: string; title: string }) {
+  const { open, busy, notice } = useOpenDocumentPdf(companyId, revision, quoteRevisionRequest);
+
+  return <DocumentPdfAction title={title} busy={busy} notice={notice} onOpen={() => void open()} />;
+}
+
+const styles = StyleSheet.create({
+  heading: { ...typography.sectionTitle, color: colors.text.ink },
+  pdf: { paddingHorizontal: spacing.l, paddingBottom: spacing.m },
+  version: { ...typography.callout, color: colors.text.inkSoft, paddingHorizontal: spacing.l, paddingBottom: spacing.m },
+});

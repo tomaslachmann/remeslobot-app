@@ -4964,6 +4964,73 @@
                 }
             }
         },
+        "/companies/{company}/quote-revisions/{revision}/pdf": {
+            "get": {
+                "operationId": "companies.quote-revisions.pdf",
+                "summary": "PDF konkr\u00e9tn\u00ed odeslan\u00e9 verze nab\u00eddky pro u\u017eivatele firmy. Koncept, chyb\u011bj\u00edc\u00ed render i ciz\u00ed verze vrac\u00ed 404",
+                "tags": [
+                    "QuotePdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/rooms/{room}": {
             "get": {
                 "operationId": "companies.rooms.show",
@@ -9344,7 +9411,7 @@
                     },
                     "document": {
                         "type": "object",
-                        "description": "Jen u faktury a nab\u00eddky, ostatn\u00ed druhy pole nemaj\u00ed. `summary` je v\u011bta pod n\u00e1zvem (odb\u011bratel nebo z\u00e1kazn\u00edk,\n\u010d\u00e1stka, u faktury zb\u00fdv\u00e1) bez data a `date` datum zvl\u00e1\u0161\u0165, `null`, kdy\u017e doklad \u017e\u00e1dn\u00e9 nem\u00e1: `kind` \u0159\u00edk\u00e1, co\nden znamen\u00e1 (`due` splatnost faktury, `valid_until` platnost nab\u00eddky, `lapsed` platnost u\u017e skon\u010dila), `day`\nje den (`Y-m-d`). Aplikace z nich skl\u00e1d\u00e1 podtitulek a den form\u00e1tuje stejn\u011b jako v detailu dokladu, `subtitle` \u0159\u00e1dku\n(s ISO datem) je pro B\u00e1ru. `sent_at` je jen u nab\u00eddky: kdy byla odesl\u00e1na verze, kterou z\u00e1kazn\u00edk vid\u00ed (`null` u konceptu),\ni po odpov\u011bdi z\u00e1kazn\u00edka.",
+                        "description": "Jen u faktury a nab\u00eddky, ostatn\u00ed druhy pole nemaj\u00ed. `summary` je v\u011bta pod n\u00e1zvem (odb\u011bratel nebo z\u00e1kazn\u00edk,\n\u010d\u00e1stka, u faktury zb\u00fdv\u00e1) bez data a `date` datum zvl\u00e1\u0161\u0165, `null`, kdy\u017e doklad \u017e\u00e1dn\u00e9 nem\u00e1: `kind` \u0159\u00edk\u00e1, co\nden znamen\u00e1 (`due` splatnost faktury, `valid_until` platnost nab\u00eddky, `lapsed` platnost u\u017e skon\u010dila), `day`\nje den (`Y-m-d`). Aplikace z nich skl\u00e1d\u00e1 podtitulek a den form\u00e1tuje stejn\u011b jako v detailu dokladu, `subtitle` \u0159\u00e1dku\n(s ISO datem) je pro B\u00e1ru. `sent_at` je jen u nab\u00eddky: kdy byla odesl\u00e1na verze, kterou z\u00e1kazn\u00edk vid\u00ed (`null` u konceptu),\ni po odpov\u011bdi z\u00e1kazn\u00edka. \u010casy p\u0159ijet\u00ed, odm\u00edtnut\u00ed a doplacen\u00ed jsou v p\u00e1smu firmy, jen u prob\u011bhl\u00e9ho kroku.\n`revision_no` je \u010d\u00edslo zobrazen\u00e9 verze, `pdf_revision_id` odkazuje jen na jej\u00ed hotov\u00e9 PDF.",
                         "properties": {
                             "summary": {
                                 "type": "string"
@@ -9372,6 +9439,21 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "revision_no": {
+                                "type": "integer"
+                            },
+                            "pdf_revision_id": {
+                                "type": "string"
+                            },
+                            "accepted_at": {
+                                "type": "string"
+                            },
+                            "declined_at": {
+                                "type": "string"
+                            },
+                            "paid_at": {
+                                "type": "string"
                             }
                         },
                         "required": [
@@ -9644,6 +9726,10 @@
                     "change": {
                         "description": "Co krok zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (`contact_refused`, `contact_allowed`, `busy_time_recorded`, `absence_recorded`,\n`busy_time_cancelled`, `absence_cancelled`); chyb\u00ed u kroku bez takov\u00e9 zm\u011bny.",
                         "$ref": "#/components/schemas/StepChange"
+                    },
+                    "access": {
+                        "type": "string",
+                        "description": "Druh vypnut\u00e9ho p\u0159\u00edstupu (nap\u0159. calendar) u kroku access_revoked."
                     },
                     "period": {
                         "type": "object",

@@ -128,7 +128,7 @@ final class BilledCosts
         foreach (Document::query()->whereKey($credited)->get() as $invoice) {
             try {
                 // Jen položka, která na faktuře něco stála: položku za 0 Kč dobropis jiné položky neuvolní (review #2162 L1).
-                $priced = array_flip(DB::table('document_lines')->where('document_id', $invoice->id)->where('unit_price', '<>', 0)->where('quantity', '<>', 0)->pluck('position')->map(fn (mixed $position) => (int) $position)->all());
+                $priced = array_flip(DB::table('document_lines')->where('document_id', $invoice->id)->where('unit_price', '<>', 0)->where('quantity', '<>', 0)->pluck('position')->map(fn (mixed $position) => is_numeric($position) ? (int) $position : -1)->all());
                 $released[$invoice->id] = array_map(fn () => true, array_filter(CreditNoteContent::remaining($invoice), fn (array $line, int $position) => $line['amount'] === 0 && isset($priced[$position]), ARRAY_FILTER_USE_BOTH));
             } catch (Rejection) {
                 continue;

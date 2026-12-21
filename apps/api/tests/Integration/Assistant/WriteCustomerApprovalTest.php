@@ -34,6 +34,7 @@ use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
@@ -74,6 +75,7 @@ use Tests\Support\Rules;
  * | schválení ve 23:00 s „Ráno v …“, v noci zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ | ráno neodejde: zpráva stažená s důvodem pravidla, karta už nečeká na ráno, Bára dostane podnět nad místností (#2064) |
  * | schválení s „Ráno v …“ bez zákazu / se zákazem u jiného zákazníka / se zákazem zrušeným před ránem | ráno odejde |
  * | přímé odeslání na pokyn (dohoda „sama“), zákaz kontaktu v okně na vrácení | neodejde, stažená s `contact_refused` |
+ * | šablona, kterou Bára zahajuje na pokyn řemeslníka (původ `tradesman`), zákaz po zařazení | stažená; tatáž šablona jako reakce odejde |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ až mezi kartou a schválením | nic neodejde, karta skončí „neprovedeno“ s důvodem pravidla a Bára se řemeslníkovi ozve (zákaz se ruší změnou pravidla, ne schválením karty) |
  */
 
@@ -433,3 +435,14 @@ it('přímé odeslání na pokyn a zákaz kontaktu v okně na vrácení: zpráva
         ->and(Outbound::message($this->scene->company, $queued->id))->initiated_by->toBe(InitiatedBy::Tradesman)->assistant_initiated->toBeTrue()
         ->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::CONTACT_REFUSED);
 });
+
+it('šablona, kterou zahajuje Bára na pokyn řemeslníka, se po zákazu kontaktu stáhne; tatáž šablona jako reakce ne', function (bool $initiated, OutboundStatus $status) {
+    $novakova = wcaNovakova($this->scene);
+    $template = new MessageTemplates([new ReminderTemplate])->render(new ReminderTemplate()->name());
+    $message = Outbound::queued($this->scene->company, Outbound::send($this->scene->company, $novakova['room'], $initiated ? $template->initiated() : $template, InitiatedBy::Tradesman));
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect($message->assistant_initiated)->toBe($initiated)
+        ->and(Outbound::message($this->scene->company, $message->id))->status->toBe($status);
+})->with(['zahajuje ji Bára' => [true, OutboundStatus::Withdrawn], 'reakce na pokyn' => [false, OutboundStatus::Sent]]);

@@ -32,10 +32,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
-use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\TestCommand;
-use Tests\Support\Rooms;
 
 /*
  * Po rozhodnutí o kartě Bára sama pokračuje (#761, zakladatel 8. 11. 2026: „Ano, pokračovat
@@ -435,7 +433,7 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru výsledek od 
         Reply::withText('Máš to na kartě.'),
     ]);
     cardDrain();
-    $card = TradesmanTurns::api($scene)[2];
+    $card = array_values(array_filter(TradesmanTurns::api($scene), fn (array $entry) => $entry['kind'] === 'proposal_ref'))[0];
 
     decide($scene, $card['proposal_id'], 'approve');
     // Pokyn řemeslníka a jeho rozhodnutí o kartě.
@@ -445,7 +443,8 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru výsledek od 
     TradesmanTurns::run($scene);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
+    // Řádek kroku (`step_ref`) je představení zákazníka z přípravy scény, ne součást tahu.
+    expect(array_values(array_diff(array_column(TradesmanTurns::entries($scene), 0), ['step_ref'])))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'proposal_outcome', 'text_assistant'])
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('')
         ->and($inputs[0]['outcome'])->toMatchArray(['answer' => 'Schváleno, je to hotové.', 'answered_via' => 'card', 'result' => 'approved'])

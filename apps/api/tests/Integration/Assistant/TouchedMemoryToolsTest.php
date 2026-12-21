@@ -3,11 +3,11 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
-use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
-use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Tenancy\Connections;
@@ -26,7 +26,6 @@ use Tests\Support\Memories;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
-use Tests\Support\Rooms;
 
 /*
  * Vybavení u hledání, výpisu, kontaktu a zprávy zákazníkovi (`write_customer`, #933, návrh vybavování v #285): každý

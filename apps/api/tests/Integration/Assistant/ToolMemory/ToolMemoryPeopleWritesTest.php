@@ -9,7 +9,6 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
@@ -20,7 +19,6 @@ use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
 use Tests\Support\People;
-use Tests\Support\Rooms;
 
 /*
  * Paměť nástrojů u zápisů nad lidmi (#1667, rodič #1492): hledání, které vrátilo dva záznamy, a kandidáti, které nástroj
@@ -94,5 +92,5 @@ it('zpráva: dvě kandidátky, pak „ta s číslem na 777“: write_customer s 
     expect($card['command']['input']['reply']['text'])->toBe($text)
         ->and($card['text'])->toContain('Jana Nováková')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1)
-        ->and(array_last(ToolMemories::records($this->scene->company))->input['person_id'])->toBe($jana);
+        ->and(array_column(array_map(fn ($record) => $record->input, ToolMemories::records($this->scene->company)), 'person_id'))->toBe([$jana]);
 });

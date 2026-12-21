@@ -50,7 +50,6 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*

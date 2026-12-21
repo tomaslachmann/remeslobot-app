@@ -2,6 +2,10 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Principal\Principal;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -76,4 +80,15 @@ it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, a
     expect($instructions)->not->toContain('jako by ji psal on sám')
         ->not->toContain('Ta zpráva odejde pod jeho jménem')
         ->toContain('Nic, co neřekl, k ní nepřidávej.');
+});
+
+it('nástroje termínů mají týž Bářin hlas jako write_customer, ne zprávu pod jeho jménem v 1. osobě', function () {
+    $tools = array_column(array_map(fn ($tool) => [$tool->name, $tool->description], voicePrompt($this->scene)->tools), 1, 0);
+
+    foreach ([OfferAppointmentTool::NAME, RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME, WriteCustomerTool::NAME] as $name) {
+        expect($tools[$name])->toContain(CustomerVoice::ABOUT_HIM)->not->toContain('odejde pod jeho jménem');
+    }
+    foreach ([OfferAppointmentTool::NAME, RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME] as $name) {
+        expect($tools[$name])->toContain(CustomerVoice::NO_OPENING);
+    }
 });

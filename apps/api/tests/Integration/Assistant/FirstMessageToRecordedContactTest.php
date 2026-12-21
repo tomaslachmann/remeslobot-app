@@ -44,7 +44,7 @@ use Tests\Support\Users\NamedMembers;
  *
  * | situace | chování |
  * |---|---|
- * | přesun / zrušení termínu zákazníkovi jen se zapsaným číslem, bez místnosti | karta mu založí místnost, po schválení odejde SMS na číslo (`reply_to_id = null`) s podpisem „jméno, firma“ (první zpráva, #1973) |
+ * | přesun / zrušení termínu zákazníkovi jen se zapsaným číslem, bez místnosti | karta mu založí místnost, po schválení odejde SMS na číslo (`reply_to_id = null`) jako Bářina zpráva bez podpisu (představení přidá převzetí, #2064) |
  * | zrušení omylem bez zprávy, zákazník jen se zapsaným číslem | neprojde (`customer_knows`): zprávu o zrušení dostat může |
  * | zákazník mezi kartou a schválením napsal | zpráva odejde jako odpověď na jeho zprávu jeho kanálem |
  * | karta s původem `tradesman` bez tahu, z tahu zákazníka nebo z tahu cizí firmy (nikdo ho nedoložil) | bere se jako `assistant`/`reply`, první zprávu nepošle (`no_reply_channel`) |
@@ -69,9 +69,6 @@ beforeEach(function () {
     Turns::drainEvents();
     BlindFake::knows($this->agreedId, 'termín zákazníka bez místnosti z přípravy testu');
 });
-
-/** Podpis první zprávy člověku, který nikdy nepsal (#1973): prázdný řádek a „jméno řemeslníka, firma“. */
-const FIRST_SIGN_OFF = "\n\nJan Hájek, Hájek podlahy";
 
 /** Čas `$local`, jak ho řekne člověk. */
 function firstSpoken(string $local): string
@@ -134,8 +131,8 @@ it('zákazník bez rozhovoru, jen se zapsaným číslem: karta mu založí míst
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)->body->toBe($body);
 })->with([
-    'přesun' => [RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Dobrý den, hodilo by se vám {time:1}?'], RescheduleAppointmentTool::READY, 'Dobrý den, hodilo by se vám '.firstSpoken('2026-11-12 10:00').'?'.FIRST_SIGN_OFF],
-    'zrušení' => [CancelAppointmentTool::NAME, ['said' => 'zruš', 'text' => 'Dobrý den, {time:1} to nestihnu, termín ruším.'], CancelAppointmentTool::READY, 'Dobrý den, '.firstSpoken('2026-11-11 09:00').' to nestihnu, termín ruším.'.FIRST_SIGN_OFF],
+    'přesun' => [RescheduleAppointmentTool::NAME, ['said' => 'přesuň', 'parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Dobrý den, hodilo by se vám {time:1}?'], RescheduleAppointmentTool::READY, 'Dobrý den, hodilo by se vám '.firstSpoken('2026-11-12 10:00').'?'],
+    'zrušení' => [CancelAppointmentTool::NAME, ['said' => 'zruš', 'text' => 'Dobrý den, {time:1} to nestihnu, termín ruším.'], CancelAppointmentTool::READY, 'Dobrý den, '.firstSpoken('2026-11-11 09:00').' to nestihnu, termín ruším.'],
 ]);
 
 it('zrušení omylem bez zprávy u zákazníka jen se zapsaným číslem neprojde: zprávu o zrušení dostat může', function () {

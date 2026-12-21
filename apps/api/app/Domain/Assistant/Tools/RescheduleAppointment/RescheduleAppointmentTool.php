@@ -12,6 +12,7 @@ use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -67,7 +68,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     private const string DESCRIPTION = 'Přesune termín na jiný čas a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho přesuneš („přesuň Nováka na čtvrtek na deset“). Vznikne karta se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, nový čas čeká, až ho zákazník potvrdí, a zpráva odejde. Původní termín platí, dokud zákazník nový nepotvrdí. Když řekne, že přesun má se zákazníkem už domluvený, tohle nevolej a zapiš ho přes '.RecordAgreedRescheduleTool::NAME.'. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. parts nového času pošli stejně jako u record_agreed_appointment. '
-        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: v 1. osobě, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. '.CustomerVoice::ABOUT_HIM.' '.CustomerVoice::NO_OPENING.' Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá. '
         .'Když je nový čas obsazený, řekni mu s čím a podle get_free_time mu nabídni volno.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín přesuneš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
@@ -192,9 +193,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
         if ($room === null) {
             return self::UNREACHABLE;
         }
-        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
-        $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
+        $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
         // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
         $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), SpokenTime::on($during[0]->start, $timezone));

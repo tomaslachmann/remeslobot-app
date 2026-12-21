@@ -12,6 +12,7 @@ use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -59,7 +60,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     private const string DESCRIPTION = 'Zruší termín a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho zrušíš („Nováka ve středu zruš, nestihnu to“). Domluvený termín se zruší, nabídka, která čeká na zákazníka, se stáhne. Vznikne karta se zprávou: termín se zruší a zpráva odejde, až ji schválí on, nebo hned dohoda o termínech. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. Když jen přemýšlí nahlas, nevolej to. '
-        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: v 1. osobě, krátce a slušně, nic, co neřekl, nepřidávej. Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Do claims dej jeho zprávy, o které se zpráva opírá. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, nic, co neřekl, nepřidávej. '.CustomerVoice::ABOUT_HIM.' '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Do claims dej jeho zprávy, o které se zpráva opírá. '
         .'Když termín zapsal omylem a zákazník o něm nic neví, volej '.CancelMistakenAppointmentTool::NAME.'.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín zrušíš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
@@ -187,15 +188,13 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         if ($room === null) {
             return self::UNREACHABLE;
         }
-        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
         // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
         $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone));
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment, $timezone)],
-            ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $signed[1])],
+            ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $text)],
         ]])), $text, OfferedTimeText::filled($draft, $appointment->startsAt(), $timezone, TimeOrigin::Calendar)];
     }
 }

@@ -15,6 +15,7 @@ use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Receipts;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
@@ -48,7 +49,7 @@ final readonly class ReadReceiptTool implements TurnTool
         .'mode new: řemeslník řekl, že je to jiný, nový nákup, nebo to z výsledku čtení vyplynulo. '
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
         .'mode detach: řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. '
-        .'mode lines: řemeslník chce jednotlivé položky z účtenky, která už je u nákladu (třeba aby je přeúčtoval zákazníkovi); nástroj je přečte jen poprvé a vrátí je s line_id, náklad se nemění. '
+        .'mode lines: řemeslník chce jednotlivé položky z účtenky, která už je u nákladu (třeba aby je přeúčtoval zákazníkovi); nástroj je přečte jen poprvé a vrátí je s číslem položky (item), náklad se nemění. '
         .'Zápis účtenky položky nevrací, ale jdou přečíst hned po něm: chce-li řemeslník účtenku zapsat a zároveň slyšet položky, zavolej v tomtéž tahu nejdřív read_receipt jen s file_id a po zápisu znovu s mode lines. '
         .'Zakázku v otevřených zakázkách z výsledku poznáš podle názvu i podle zákazníka (customer_name). '
         .'Údaje ber z výsledku a nic nedopočítávej.';
@@ -151,9 +152,12 @@ final readonly class ReadReceiptTool implements TurnTool
     private function lines(ToolRun $run, string $fileId): ToolOutcome
     {
         try {
-            return ReceiptLinesText::of($this->receiptLines->read($run->actor(), $fileId));
+            $outcome = $this->receiptLines->read($run->actor(), $fileId);
         } catch (ModelNotFoundException) {
             return ToolOutcome::error(self::NOT_FOUND);
         }
+
+        // Kde je položka přeúčtovaná (#1465), se čte ve firmě tahu.
+        return CompanyContext::run($run->turn->companyId, fn () => ReceiptLinesText::of($outcome));
     }
 }

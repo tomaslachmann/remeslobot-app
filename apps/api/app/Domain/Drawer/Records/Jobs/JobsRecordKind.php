@@ -168,6 +168,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
                 ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
             ])->all()),
+            ...JobInvoiceDraft::of($job, $actor),
         ];
     }
 

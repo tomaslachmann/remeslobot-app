@@ -4,16 +4,16 @@ namespace App\Domain\Assistant\Tools\ReadReceipt;
 
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Costs\Receipts\Lines\ReceiptItems;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Units\Quantity\Quantity;
-use App\Domain\Units\Unit;
 use LogicException;
 
 /**
- * Výsledek `read_receipt` s `mode lines` pro model (#1463): položky účtenky jako data s `line_id`, částky jako hotový
- * text ({@see SpokenAmount}) a množství s jednotkou, jak se říkají, aby Bára nic nepřepočítávala. Prázdný údaj je
+ * Výsledek `read_receipt` s `mode lines` pro model (#1463): položky účtenky v tvaru {@see ReceiptItems} (číslo položky,
+ * nákupní ceny jako hotový text a množství s jednotkou, jak se říkají, a kde je položka přeúčtovaná, #1465), aby Bára
+ * nic nepřepočítávala a položku do faktury vybrala číslem, ne ID. Prázdný údaj je
  * nejasný (`unclear`), na ten se Bára doptá, jen když ho k dalšímu kroku potřebuje. Kde náklad je, nese výsledek jeho
  * zapsané údaje stejně jako ostatní výsledky nákladů ({@see ReceiptOutcomeText::cost()}), aby částka nákladu měla oporu.
  *
@@ -69,15 +69,7 @@ final class ReceiptLinesText
     /** @param list<StoredLine> $lines */
     private static function lines(string $costId, array $lines, ?string $currency): string
     {
-        $data = array_map(fn (array $line): array => [
-            'line_id' => $line['id'],
-            'name' => $line['name'],
-            'quantity' => $line['quantity'] === null ? null : Quantity::fromDecimal($line['quantity'])->spoken(),
-            'unit' => $line['unit'] === null ? null : Unit::from($line['unit'])->label(),
-            'unit_price' => SpokenAmount::inCurrency($line['unit_price'], $currency),
-            'total' => SpokenAmount::inCurrency($line['total'], $currency),
-            ...($line['unclear'] === [] ? [] : ['unclear' => $line['unclear']]),
-        ], $lines);
+        $data = ReceiptItems::items($costId, $lines, $currency);
         $unclear = array_filter($lines, fn (array $line): bool => $line['unclear'] !== []) === [] ? '' : self::UNCLEAR;
 
         return sprintf(self::LINES, $costId, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)).$unclear;

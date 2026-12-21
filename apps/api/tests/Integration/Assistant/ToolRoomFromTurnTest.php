@@ -166,8 +166,9 @@ const TOOL_ARGUMENTS = [
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu. `without_job` (#1880) jen řekne, že faktura je
     // na zákazníka bez zakázky; zákazníka dál určí `name`/`person_id` ve firmě tahu. Upravovanou fakturu `invoice_id` (#1509)
     // čte kód ve firmě tahu (RLS) a osoba je zákazník dokladu; `version` jen hlídá zastaralou úpravu. Přijatou nabídku
-    // `quote_id` (#1539) čte kód ve firmě tahu (RLS) a osoba je zákazník zakázky nabídky.
-    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'version', 'without_job'],
+    // `quote_id` (#1539) čte kód ve firmě tahu (RLS) a osoba je zákazník zakázky nabídky. Zdroj řádku `lines.cost_id`
+    // (#1464) a číslo položky jeho účtenky `lines.receipt_item` (#1465) čte kód ve firmě tahu a nikoho neurčují.
+    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_item', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'version', 'without_job'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.

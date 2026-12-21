@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostTotals;
+use App\Domain\Costs\Receipts\Lines\ReceiptItems;
 use App\Domain\Costs\Text\CostText;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\AppOnly;
@@ -26,7 +27,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `costs` (#1543, story #65 UC-6): náklady firmy, aby Bára řekla, kolik řemeslník utratil, které
- * náklady nemají doklad a co je k upřesnění, a na náklad navázala jeho `cost_id`. Hledá se v popisu, dodavateli
+ * náklady nemají doklad a co je k upřesnění, a na náklad navázala jeho `cost_id`. Čtení nese položky účtenky a kde
+ * je náklad přeúčtovaný ({@see ReceiptItems}, #1465). Hledá se v popisu, dodavateli
  * a názvu zakázky; filtruje se zakázkou, obdobím nákupu, stavem, režií a měnou.
  *
  * Stav (`cost_state`, stálá hodnota řádku i filtru; slovo k ní má aplikace) je odvozený, nikdy uložený: k upřesnění
@@ -128,6 +130,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             'cost_state' => self::stateOf($cost),
             'unclear' => $cost->unclear_fields,
             'job' => self::jobAddress($cost),
+            ...ReceiptItems::of($cost),
         ];
     }
 

@@ -1,0 +1,160 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceDraftFacts;
+use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\Actions\RecordReceiptLines;
+use App\Domain\Costs\CostOrigin;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Sources\DraftLineSources;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Units\Unit;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\Issuing;
+use Tests\Support\Files\FileFixtures;
+use Tests\Support\PriceList;
+
+/*
+ * Bára přidá účtenku do konceptu faktury v rozhovoru (#1465, story #65 UC-8) přes šev tahu se slepým fakem: model
+ * smí poslat jen ID, které viděl v promptu. Koncept založený mimo rozhovor vidí ve čtení zakázky, položky účtenky ve
+ * čtení nákladu s číslem a nákupní cenou; do faktury je vybere číslem a server dosadí zdroj. Prodejní cenu řekl
+ * řemeslník (nebo je z ceníku), nákupní cena je jen podklad. Že model cenu z ceníku vezme, nebo se zeptá, měří eval.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | „přidej do faktury materiál z Hornbachu, lepidlo za 450 a spárovačku za 520“ | čtení zakázky ukáže koncept, čtení nákladu položky; koncept má obě položky se zdrojem, nic nezmizelo |
+ * | táž položka účtenky na další faktuře téže zakázky | nic se nezapíše; Bára dostane, že je přeúčtovaná na faktuře s číslem |
+ * | jiná položka téže účtenky na další faktuře | zapíše se se zdrojem |
+ * | přeúčtovaná položka přejmenovaná a posunutá naráz („místo lepidla flexibilní a dej ho nahoru“) | Bára dostane zvlášť, že položka z účtenky na faktuře už není |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    PriceList::acceptSignatures();
+    FileFixtures::bindRetention();
+    Queue::fake([ScanFileObject::class]);
+    app()->forgetInstance(DeferredCommands::class);
+    TradesmanTurns::install();
+    $this->scene = Appointments::scene();
+    $company = $this->scene->company;
+    DocumentDrafts::withDocumentDetails($company);
+    CompanyActions::run($company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$company->id]));
+    Issuing::bankAccount($company);
+    $this->job = DocumentDrafts::job($company);
+    $photo = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png('hornbach')), 'company', $company->id, 'communication');
+    $this->cost = CompanyActions::string(CompanyActions::run($company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, $this->job, 'Hornbach Brno', '2026-11-20', 84460, 'CZK', null, []), actor: $this->scene->tradesman())->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
+    $line = fn (int $position, string $name, int $price) => ['position' => $position, 'name' => $name, 'quantity' => '1', 'unit' => 'package', 'unit_price' => $price, 'total' => $price, 'unclear' => []];
+    $this->receiptLines = CompanyActions::run($company, new RecordReceiptLines($this->cost, $photo, [$line(1, 'Lepidlo', 38990), $line(2, 'Spárovačka', 45470)]), actor: $this->scene->tradesman())->data['line_ids'] ?? [];
+    // Koncept založený mimo rozhovor (karta, dřívější den): Bára o něm z paměti nástrojů neví.
+    $this->draft = Issuing::draft($company, [new DraftLine('Pokládka', '1', Unit::LumpSum, 650000, null, 'said')], DocumentDrafts::create($company, job: $this->job));
+    $this->sources = fn (string $draft): array => CompanyContext::run($company->id, fn () => array_map(fn (DraftLine $line) => [$line->name, $line->unitPrice, $line->sourceCostId, $line->sourceReceiptLineId], DraftLines::of(Document::query()->findOrFail($draft))));
+    $this->input = fn (array $input): array => ['invoice_id' => null, 'version' => null, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => [], 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null, ...$input];
+    $this->line = fn (string $name, int $price, ?int $item = null, string $unit = 'package'): array => ['name' => $name, 'quantity' => '1', 'unit' => $unit, 'unit_price' => $price, 'price_list_item_id' => null, 'vat_code' => null, ...($item === null ? [] : ['cost_id' => $this->cost, 'receipt_item' => $item])];
+    $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $this->direct = function (array $input, int $call = 0) use ($turn) {
+        $toolCall = new ToolCall("call_{$call}", ProposeInvoiceTool::NAME, (string) json_encode(($this->input)($input)));
+        $outcome = app(ProposeInvoiceTool::class)->run($toolCall, new ToolRun($turn, TurnKey::call($turn->id, 1, $call), Actor::assistantFor($turn->companyId, $this->scene->workerId)));
+        Turns::drainEvents();
+
+        return $outcome;
+    };
+    Turns::drainEvents();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+it('„přidej do faktury materiál z Hornbachu“: koncept zakázky ve čtení zakázky, položky účtenky číslem, zdroj dosadí server', function () {
+    BlindFake::knows($this->job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
+    BlindFake::knows($this->cost, 'náklad z přípravy testu; Bára ho má z hledání nákladů, test ten krok vynechává');
+    $model = FakeModel::swap([
+        Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$this->job}"], id: 'call_job'),
+        Reply::withToolCall(GetRecordTool::NAME, ['address' => "costs/{$this->cost}"], id: 'call_cost'),
+        Reply::withToolCall(ProposeInvoiceTool::NAME, ($this->input)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [
+            ($this->line)('Pokládka', 6500, unit: 'lump_sum'), ($this->line)('Lepidlo', 450, 1), ($this->line)('Spárovačka', 520, 2),
+        ]]), id: 'call_invoice'),
+        Reply::withText('Přidala jsem lepidlo a spárovačku z Hornbachu, máš to na kartě.'),
+    ]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Přidej do faktury pro Nováka materiál z Hornbachu, lepidlo za 450 a spárovačku za 520.']);
+
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+    [$job, $cost, $invoice] = ReplyTurns::results($model);
+    $receiptLine = fn (int $index) => strtolower($this->receiptLines[$index]);
+
+    expect($job[0])->toContain('"invoice_draft":{"invoice_id":"'.$this->draft.'","version":2')
+        ->and($cost[0])->toContain('"receipt_items":[{"item":1,"name":"Lepidlo"')
+        ->and($cost[0])->toContain('"purchase_unit_price":"389,90 Kč"')
+        ->and($cost[0])->not->toContain($this->receiptLines[0])
+        ->and($invoice[1])->toBeFalse()
+        ->and($invoice[0])->not->toContain('zmizely')
+        ->and($invoice[0])->toContain('"from":"položka z účtenky Hornbach Brno"')
+        ->and(($this->sources)($this->draft))->toBe([
+            ['Pokládka', 650000, null, null],
+            ['Lepidlo', 45000, strtolower($this->cost), $receiptLine(0)],
+            ['Spárovačka', 52000, strtolower($this->cost), $receiptLine(1)],
+        ]);
+});
+
+it('po položkách: táž položka na další faktuře téže zakázky se odmítne s číslem faktury, jiná položka projde', function () {
+    $company = $this->scene->company;
+    expect(Issuing::issue($company, [new DraftLine('Lepidlo', '1', Unit::Package, 45000, null, 'said', null, false, $this->cost, $this->receiptLines[0])], $this->draft)->ok())->toBeTrue();
+    $number = CompanyContext::run($company->id, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($this->draft)));
+
+    $same = ($this->direct)(['job_id' => $this->job, 'lines' => [($this->line)('Lepidlo', 450, 1)]]);
+    $other = ($this->direct)(['job_id' => $this->job, 'lines' => [($this->line)('Spárovačka', 520, 2)]], 1);
+    $second = CompanyContext::run($company->id, fn () => (string) Document::query()->where('state', Document::DRAFT)->value('id'));
+
+    expect($same->text)->toContain(sprintf(DraftLineSources::RECEIPT_LINE_BILLED, "na faktuře {$number}"))
+        ->and($other->isError)->toBeFalse()
+        ->and(($this->sources)($second))->toBe([['Spárovačka', 52000, strtolower($this->cost), strtolower($this->receiptLines[1])]]);
+});
+
+it('přeúčtovaná položka přejmenovaná a posunutá naráz: Bára dostane zvlášť, že položka z účtenky na faktuře už není', function () {
+    $first = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), ($this->line)('Lepidlo', 450, 1)]]);
+
+    $renamed = ($this->direct)(['invoice_id' => $this->draft, 'version' => 3, 'lines' => [($this->line)('Flexibilní lepidlo', 450), ($this->line)('Pokládka', 6500, unit: 'lump_sum')]], 1);
+
+    expect($first->isError)->toBeFalse()
+        ->and($renamed->text)->toContain(sprintf(ReplacedLines::RELEASED, 'Položka z účtenky Hornbach Brno', 'Lepidlo'))
+        ->and($renamed->text)->not->toContain('zmizely: Lepidlo')
+        ->and(($this->sources)($this->draft))->toBe([['Flexibilní lepidlo', 45000, null, null], ['Pokládka', 650000, null, null]])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => InvoiceDraftFacts::of(Document::query()->findOrFail($this->draft))))->not->toContain('"from"');
+});
+
+it('čtení zakázky nese čekající koncept faktury jen vlastníkovi: Hlídač bez uživatele ho nedostane', function () {
+    $read = fn (Actor $actor) => CompanyContext::run($this->scene->company->id, fn () => app(RecordKinds::class)->readForModel("jobs/{$this->job}", $actor));
+
+    expect($read($this->scene->tradesman())['invoice_draft'] ?? null)->toBe(CompanyContext::run($this->scene->company->id, fn () => InvoiceDraftFacts::data(Document::query()->findOrFail($this->draft))))
+        ->and($read(Actor::assistant($this->scene->company->id)))->not->toHaveKey('invoice_draft');
+});

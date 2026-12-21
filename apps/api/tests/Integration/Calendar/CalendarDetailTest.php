@@ -88,8 +88,10 @@ it('proběhlá návštěva: počet čistých fotek zakázky a vystavená faktura
 
     $invoice = DocumentDrafts::create($s->company, job: $s->jobId);
     expect(CompanyActions::run($s->company, new IssueDocumentContent($invoice, lumpSum: 237500))->reason)->toBeNull();
+    expect(CompanyActions::run($s->company, new RecordManualPayment($invoice, 100000), actor: $s->tradesman())->ok())->toBeTrue();
+    // Částečně zaplacená faktura zaplacená není, den zaplacení nemá.
     ($this->detail)($id)->assertOk()->assertJsonPath('visit.invoices.0.paid', false)->assertJsonPath('visit.invoices.0.paid_on', null);
-    expect(CompanyActions::run($s->company, new RecordManualPayment($invoice, 237500), actor: $s->tradesman())->ok())->toBeTrue();
+    expect(CompanyActions::run($s->company, new RecordManualPayment($invoice, 137500), actor: $s->tradesman())->ok())->toBeTrue();
 
     $visit = ($this->detail)($id)->assertOk()->assertJsonPath('visit.invoices', [[
         'address' => "invoices/{$invoice}", 'number' => '2026000001', 'payable' => '2 375 Kč', 'paid' => true, 'paid_on' => '2026-11-12',
@@ -130,6 +132,9 @@ it('volné okno se ověří znovu: volné a nabízené, mimo pracovní dobu ne, 
     // Dnešek parťák zákazníkům nenabízí (lhůta na potvrzení), volný ale je.
     $this->withToken($this->token)->getJson(($this->window)('2026-11-09T10:00:00+01:00', '2026-11-09T16:00:00+01:00'))->assertOk()
         ->assertJsonPath('starts_at', '2026-11-09T10:00:00+01:00')->assertJsonPath('available', true)->assertJsonPath('offered_to_customers', false);
+    // Kratší zbytek okna, než trvá zaměření: volný, ale zaměření se do něj nevejde.
+    $this->withToken($this->token)->getJson(($this->window)('2026-11-12T15:30:00+01:00'))->assertOk()
+        ->assertJsonPath('available', true)->assertJsonPath('offered_to_customers', false);
     $this->withToken($this->token)->getJson(($this->window)('2026-11-09T07:00:00+01:00', '2026-11-09T08:00:00+01:00'))->assertOk()
         ->assertJsonPath('available', false)->assertJsonPath('offered_to_customers', false);
 

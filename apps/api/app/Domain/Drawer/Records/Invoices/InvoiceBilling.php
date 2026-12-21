@@ -141,14 +141,18 @@ final class InvoiceBilling
             return [];
         }
         $log = app(EventLog::class);
-        $allocations = ActiveAllocations::query()->whereIn('a.document_id', $ids)->get(['a.payment_id', 'a.document_id']);
-        $payments = array_values(array_unique(array_filter($allocations->pluck('payment_id')->all(), is_string(...))));
-        $events = $log->latestOf(PaymentRecorded::class, $payments);
+        $pairs = [];
+        foreach (ActiveAllocations::query()->whereIn('a.document_id', $ids)->get(['a.payment_id', 'a.document_id']) as $allocation) {
+            if (is_string($allocation->payment_id) && is_string($allocation->document_id)) {
+                $pairs[] = [$allocation->payment_id, $allocation->document_id];
+            }
+        }
+        $events = $log->latestOf(PaymentRecorded::class, array_values(array_unique(array_column($pairs, 0))));
         $last = [];
-        foreach ($allocations as $allocation) {
-            $event = $events[$allocation->payment_id] ?? null;
-            if ($event !== null && isset($balances[$allocation->document_id]) && $event->seq > ($last[$allocation->document_id]->seq ?? 0)) {
-                $last[$allocation->document_id] = $event;
+        foreach ($pairs as [$paymentId, $documentId]) {
+            $event = $events[$paymentId] ?? null;
+            if ($event !== null && isset($balances[$documentId]) && $event->seq > ($last[$documentId]->seq ?? 0)) {
+                $last[$documentId] = $event;
             }
         }
         if ($last === []) {

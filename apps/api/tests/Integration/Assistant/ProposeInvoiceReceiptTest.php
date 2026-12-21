@@ -217,7 +217,7 @@ it('„za nákupku“: položka z účtenky za nákupní cenu u plátce s cenami
 
     expect($outcome->isError)->toBeFalse($outcome->text)
         ->and(str_contains($outcome->text, sprintf(PurchasePricedLines::SAID, 'Spárovací hmota', 'Hornbach Brno', $vatSaid, '290 Kč')))->toBe($said)
-        ->and($outcome->text)->toContain($said ? 'DPH se k ní ještě přičte' : 'Koncept faktury');
+        ->and(str_contains($outcome->text, 'DPH se k ní ještě přičte'))->toBe($said);
 })->with([
     'DPH účtenky neznámá (live33)' => [null, 29000, 290, true],
     'nákupní ceny s DPH' => [5033, 29000, 290, true],
@@ -225,11 +225,15 @@ it('„za nákupku“: položka z účtenky za nákupní cenu u plátce s cenami
     'jiná cena než nákupní' => [null, 29000, 350, false],
 ]);
 
-it('„za nákupku“ u neplátce DPH nic nepřičte, proto nic neříká', function () {
-    PriceList::vatPayer($this->scene->company, false);
+it('„za nákupku“ u neplátce DPH, nebo u cen s DPH, nic nepřičte, proto nic neříká', function (bool $payer, string $basis) {
+    PriceList::vatPayer($this->scene->company, $payer);
+    CompanyActions::run($this->scene->company, new RunStatement('update companies set price_basis = ? where id = ?', [$basis, $this->scene->company->id]));
 
-    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), [...($this->line)('Lepidlo', 389.90, 1), 'vat_code' => 'standard']]]);
+    $outcome = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [($this->line)('Pokládka', 6500, unit: 'lump_sum'), [...($this->line)('Lepidlo', 0, 1), 'unit_price' => 389.9, 'vat_code' => 'standard']]]);
 
     expect($outcome->isError)->toBeFalse($outcome->text)
         ->and($outcome->text)->not->toContain('DPH se k ní ještě přičte');
-});
+})->with([
+    'neplátce' => [false, 'net'],
+    'plátce s cenami s DPH' => [true, 'gross'],
+]);

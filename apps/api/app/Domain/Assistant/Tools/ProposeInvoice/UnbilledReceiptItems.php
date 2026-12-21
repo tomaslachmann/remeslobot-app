@@ -41,8 +41,8 @@ final class UnbilledReceiptItems
         if ($draft->job_id === null || $new === []) {
             return '';
         }
-        $costs = Cost::query()->where('job_id', $draft->job_id)->whereNull('cancelled_at')->whereNotNull('file_id')->orderBy('purchased_on')->orderBy('id')->get()->all();
-        $billed = BilledCosts::lines(array_map(fn (Cost $cost) => $cost->id, $costs));
+        $costs = Cost::query()->where('job_id', $draft->job_id)->whereNull('cancelled_at')->whereNotNull('file_id')->orderBy('purchased_on')->orderBy('id')->get()->values()->all();
+        $billed = BilledCosts::lines(array_values(array_map(fn (Cost $cost) => $cost->id, $costs)));
         $receipts = array_filter(array_map(fn (Cost $cost) => self::receipt($cost, $billed), $costs));
 
         return $receipts === [] ? '' : sprintf(self::SAID, implode(', ', array_map(fn (DraftLine $line) => "„{$line->name}“", $new)), implode('; ', $receipts));

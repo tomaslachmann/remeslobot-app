@@ -55,7 +55,8 @@ use LogicException;
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
  * - zákaz kontaktu (#1038) zapnutý po zařazení: zpráva s původem, který ho drží, se stáhne s důvodem
  *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop}), hned, ještě před tichými hodinami; stejně dohoda
- *   „nikdy nezahajuj“ uzavřená po zařazení ({@see self::AGREEMENT_FORBIDS}, #260);
+ *   „nikdy nezahajuj“ uzavřená po zařazení ({@see self::AGREEMENT_FORBIDS}, #260); zprávu, kterou zahajuje Bára sama
+ *   (`assistant_initiated`, i na pokyn řemeslníka nebo schválenou s „Ráno v …“), oba drží jako původ `assistant` (#2064);
  * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
  *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
  *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
@@ -143,8 +144,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zákaz kontaktu (#1038) zapnutý po zařazení: hned, pro každý původ, který ho drží, a bez otázky; stáří, přeověření
         // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
         // Dohoda „nikdy nezahajuj“ uzavřená po zařazení (#260) stejně: hned a bez otázky; zprávu se zakázkou drží i dohoda
-        // na rozsahu té zakázky (b2).
-        $refused = CustomerStop::refusal($message->room_id, $origin) ?? CustomerStop::agreement($message->room_id, $origin, CustomerStop::agreementTopic($message->template, $message->topic), $message->job_id);
+        // na rozsahu té zakázky (b2). Zprávu, kterou zahajuje Bára sama (i schválenou s „Ráno v …“), drží jako původ `assistant` (#2064).
+        $rules = CustomerStop::rulesOrigin($origin, $message->assistant_initiated);
+        $refused = CustomerStop::refusal($message->room_id, $rules) ?? CustomerStop::agreement($message->room_id, $rules, CustomerStop::agreementTopic($message->template, $message->topic), $message->job_id);
         if ($refused !== null) {
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }

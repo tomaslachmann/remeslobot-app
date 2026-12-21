@@ -32,6 +32,13 @@ interface OutboundContent
     public function allowedWhenSilent(): bool;
 
     /**
+     * Zahajuje zprávu Bára sama svým textem nebo šablonou, i na pokyn řemeslníka a i schválenou na kartě (#2064)? Pak ji
+     * zákaz kontaktu a dohoda „nikdy nezahajuj“ drží jako zprávu s původem `assistant` až do odeslání, ať má původ
+     * jakýkoli ({@see CustomerStop::rulesOrigin()}). Odpověď zákazníkovi a text řemeslníka ne.
+     */
+    public function assistantInitiated(): bool;
+
+    /**
      * Je zpráva odpověď parťáka přímo v rozhovoru (šablona tahu, odpověď po kontrole)? V hovoru ji neposílá hranice
      * psaně, řekne ji modul hovoru (#45). Psaná odpověď, kterou schválil řemeslník, ne.
      */

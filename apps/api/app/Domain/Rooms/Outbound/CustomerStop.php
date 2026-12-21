@@ -2,8 +2,10 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -31,6 +33,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá; dohodu pro celou firmu ano.
+ *
+ * Zprávu, kterou zahajuje Bára sama (`assistant_initiated`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
+ * zákaz kontaktu a dohoda jako původ `assistant` při zařazení i převzetí ({@see self::rulesOrigin()}); tiché hodiny a strop
+ * se dál řídí jejím původem.
  */
 final readonly class CustomerStop
 {
@@ -69,6 +75,16 @@ final readonly class CustomerStop
     public static function storedTopic(?string $template, ?string $topic): ?string
     {
         return $template === null ? $topic : self::topicOf($template);
+    }
+
+    /**
+     * Původ, podle kterého o zprávě rozhodne zákaz kontaktu a dohoda „nikdy nezahajuj“: u zprávy, kterou zahajuje Bára sama
+     * (`$assistantInitiated`, {@see OutboundContent::assistantInitiated()}), `assistant`, jako když ji píše bez pokynu
+     * (stejné pravidlo jako pojistky tahu řemeslníka a schválení vlastního textu, #2064); jinak původ zprávy `$origin`.
+     */
+    public static function rulesOrigin(MessageOrigin $origin, bool $assistantInitiated): MessageOrigin
+    {
+        return $assistantInitiated ? app(MessageOrigins::class)->of(InitiatedBy::Assistant) : $origin;
     }
 
     /** @throws ModelNotFoundException */

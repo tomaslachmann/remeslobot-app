@@ -173,7 +173,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until']),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['assistant_initiated'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],

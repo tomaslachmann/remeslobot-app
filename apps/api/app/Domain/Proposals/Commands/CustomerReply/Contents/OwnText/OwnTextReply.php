@@ -21,7 +21,10 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
  * Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ ale platí i při schválení, ať přišly kdykoli (zakladatel
  * 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty): stejná pravidla jako pro Bářin vlastní text při
  * volání ({@see CustomerStop::of()} s původem `assistant`, téma podle {@see CustomerStop::agreementTopic()}). Původ
- * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah.
+ * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
+ * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `assistant_initiated`; zakladatel 17. 12. 2026 k #2064:
+ * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
+ * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}).
  */
 final readonly class OwnTextReply implements ReplyContent
 {
@@ -41,14 +44,7 @@ final readonly class OwnTextReply implements ReplyContent
         }
     }
 
-    /**
-     * Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru.
-     *
-     * TODO(#2064): pravidla drží jen v okamžiku schválení. Zpráva schválená s volbou „Ráno v …“ čeká ve frontě s původem
-     * `tradesman` a převzetí (`ClaimMessage`) podle něj zákaz kontaktu, „nikdy nezahajuj“ ani „mluvím jen já“ nedrží, takže
-     * zákaz, který přijde mezi schválením a ranním odesláním, ji nezastaví. Pojistka patří k zařazení a převzetí (příznak
-     * zprávy podobný `allowed_when_silent`); rozhodne zakladatel u #2064 (review #2077, kolo 2).
-     */
+    /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
@@ -61,10 +57,10 @@ final readonly class OwnTextReply implements ReplyContent
         )?->text;
     }
 
-    /** Vlastní text jde pod klíčem příkazu a platí stále. */
+    /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return ['key' => $command->idempotencyKey, 'valid_until' => null];
+        return ['key' => $command->idempotencyKey, 'valid_until' => null, 'assistant_initiated' => true];
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

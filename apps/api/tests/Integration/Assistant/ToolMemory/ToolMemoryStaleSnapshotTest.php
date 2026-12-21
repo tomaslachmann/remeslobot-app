@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
@@ -27,6 +28,7 @@ use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,6 +47,7 @@ use Tests\Support\Documents\Issuing;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
+use Tests\Support\Rules;
 
 /*
  * Zastaralé snímky v paměti nástrojů (#1717, varianta B; zakladatel 18. 12. 2026: „Hned po opravách A (Doporučeno)“). Živé
@@ -66,6 +69,7 @@ use Tests\Support\Quotes;
  * | po čtení nabídky přijde úprava položek | se značkou |
  * | po čtení zakázky se změní nabídka na zakázce (událost jiného agregátu s vazbou `job_id`) | beze značky: hlídá se jen změna samotného záznamu |
  * | po čtení zakázky se zakázka sama změní (přejmenování) | se značkou |
+ * | přečtení dohody (`get_record`), pak `end_rule` (události patří dohodě, ne její verzi) | čtení v paměti se značkou dřívějšího stavu |
  * | čtení logu při zápisu selže | záznam se uloží bez verze a přehraje se jako dřív |
  */
 
@@ -296,4 +300,17 @@ it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se be
 
     expect($stored)->not->toBeNull()
         ->and($stored->about)->toBeNull();
+});
+
+it('dohoda ukončená po přečtení: čtení dohody je v paměti dřívější stav (události patří dohodě, ne její verzi)', function () {
+    $version = Rules::id(Rules::agree($this->company, 'tone', 'company', null, 'Zákazníkům vykám.'));
+    BlindFake::knows($version, 'dohoda z výpisu dohod v předchozí zprávě');
+    ToolMemories::say($this->scene, 'Platí ještě vykání?', Reply::withToolCall(GetRecordTool::NAME, ['address' => AgreementsRecordKind::NAME.'/'.$version], id: 'call_agreement'));
+    $read = staleSnapshotStored($this, GetRecordTool::NAME);
+    $this->travel(2)->minutes();
+    expect(CompanyActions::run($this->company, new EndRule($version), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
+    $this->travel(2)->minutes();
+
+    expect($read)->toContain($version)
+        ->and(staleSnapshotRemembered($this, 'Platí ještě vykání?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
 });

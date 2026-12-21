@@ -196,7 +196,7 @@ it('faktura bez dne vystavení krok nemá, ale v dokladech je', async () => {
 it('při výpadku nad načtenými řádky je jedna chyba a jedno „Zkusit znovu“, které obnoví oba výpisy; řádky zůstávají', async () => {
   const retried: string[] = [];
   const state = (kind: string, rows: RecordRow[]) => memoryRecords(rows, { failure: networkFailure.message, retry: () => retried.push(kind) });
-  const screen = await renderNative(<JobDocuments documents={{ quotes: state('quotes', [quote]), invoices: state('invoices', [invoice]) }} onOpen={() => undefined} />);
+  const screen = await renderNative(<JobDocuments documents={{ companyId: COMPANY, quotes: state('quotes', [quote]), invoices: state('invoices', [invoice]) }} onOpen={() => undefined} />);
 
   expect(textsOf(screen).filter((text) => text === networkFailure.message)).toHaveLength(1);
   expect(touchableOf(screen).filter((node) => node.props.accessibilityLabel === 'Zkusit znovu')).toHaveLength(1);

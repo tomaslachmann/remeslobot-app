@@ -141,12 +141,14 @@ final class InvoiceBilling
             return [];
         }
         $log = app(EventLog::class);
-        $payments = ActiveAllocations::query()->whereIn('a.document_id', $ids)->pluck('a.payment_id')->all();
+        $allocations = ActiveAllocations::query()->whereIn('a.document_id', $ids)->get(['a.payment_id', 'a.document_id']);
+        $payments = array_values(array_unique(array_filter($allocations->pluck('payment_id')->all(), is_string(...))));
+        $events = $log->latestOf(PaymentRecorded::class, $payments);
         $last = [];
-        foreach ($log->latestOf(PaymentRecorded::class, array_values(array_filter($payments, is_string(...)))) as $event) {
-            $id = $event->payload['document_id'];
-            if (is_string($id) && isset($balances[$id]) && $event->seq > ($last[$id]->seq ?? 0)) {
-                $last[$id] = $event;
+        foreach ($allocations as $allocation) {
+            $event = $events[$allocation->payment_id] ?? null;
+            if ($event !== null && isset($balances[$allocation->document_id]) && $event->seq > ($last[$allocation->document_id]->seq ?? 0)) {
+                $last[$allocation->document_id] = $event;
             }
         }
         if ($last === []) {

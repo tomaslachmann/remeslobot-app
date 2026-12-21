@@ -43,7 +43,7 @@ export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsSta
   );
 }
 
-function DocumentRows({ companyId, records, onOpen }: { companyId: string | undefined; records: RecordsState; onOpen: (row: RecordRow) => void }) {
+function DocumentRows({ companyId, records, onOpen }: { companyId: string; records: RecordsState; onOpen: (row: RecordRow) => void }) {
   if (silent(records)) return null;
 
   return (
@@ -62,8 +62,8 @@ function DocumentRows({ companyId, records, onOpen }: { companyId: string | unde
   );
 }
 
-/** Číslo jako v tisku nabídky. Dokud není render, zůstává jen číslo. Storybook bez firmy ukazuje samotné tlačítko. */
-function Revision({ companyId, row }: { companyId: string | undefined; row: RecordRow }) {
+/** Číslo jako v tisku nabídky. Dokud není render, zůstává jen číslo. */
+function Revision({ companyId, row }: { companyId: string; row: RecordRow }) {
   const number = row.document?.revision_no;
   if (number === undefined) return null;
 
@@ -73,11 +73,7 @@ function Revision({ companyId, row }: { companyId: string | undefined; row: Reco
 
   return (
     <View style={styles.pdf}>
-      {companyId === undefined ? (
-        <DocumentPdfAction title={title} busy={false} notice={null} onOpen={() => undefined} />
-      ) : (
-        <QuotePdf key={revision} companyId={companyId} revision={revision} title={title} />
-      )}
+      <QuotePdf key={revision} companyId={companyId} revision={revision} title={title} />
     </View>
   );
 }

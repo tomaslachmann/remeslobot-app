@@ -2,7 +2,7 @@ import type { RecordFilters } from '../../../../records/recordSource';
 import { useRecords, type RecordsState } from '../../../../records/useRecords';
 
 /** Doklady zakázky: její nabídky a faktury, každé svým výpisem ze šuplíku (od nejnovějšího). */
-export type JobDocumentsState = { readonly companyId?: string; readonly quotes: RecordsState; readonly invoices: RecordsState };
+export type JobDocumentsState = { readonly companyId: string; readonly quotes: RecordsState; readonly invoices: RecordsState };
 
 /**
  * Nabídky a faktury zakázky `jobId` firmy `companyId` dvěma existujícími výpisy (`quotes`, `invoices`) s filtrem

@@ -56,7 +56,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -111,6 +111,7 @@ export const DocumentHistory: Story = {
   name: 'Odmítnutá a přijatá nabídka, PDF verze a doplacená faktura',
   args: {
     documents: {
+      companyId: 'company-1',
       quotes: memoryRecords([
         {
           ...documentRow, kind: 'quotes', address: 'quotes/2', title: 'Nabídka: Podlaha 2026', status: 'accepted', date: '2026-11-01T10:00:00+01:00',

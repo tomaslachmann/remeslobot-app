@@ -28,13 +28,13 @@ export function jobSteps(job: Pick<Job, 'visits'>, documents: { quotes: readonly
 
     return [
       ...done(document?.sent_at, texts.quoteSent, year),
-      ...done(document?.accepted_at, 'Nabídka přijata', year),
-      ...done(document?.declined_at, 'Nabídka odmítnuta', year),
+      ...done(document?.accepted_at, texts.quoteAccepted, year),
+      ...done(document?.declined_at, texts.quoteDeclined, year),
     ];
   });
   const invoices = documents.invoices.flatMap(({ date, title, document }) => [
     ...done(date, texts.invoiceIssued(title), year),
-    ...done(document?.paid_at, `${title} uhrazena`, year),
+    ...done(document?.paid_at, texts.invoicePaid(title), year),
   ]);
 
   return [...timedVisitSteps(job, year, onPress), ...quotes, ...invoices].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(({ step }) => step);

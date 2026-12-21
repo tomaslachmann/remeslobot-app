@@ -105,3 +105,26 @@ export const BalanceIncomplete: Story = {
 };
 export const BalanceCostsMore: Story = { name: 'Náklady na víc stránek', ...owned(balanceOf(), memoryRecords(spent, { hasMore: true })) };
 export const BalanceCostsFailed: Story = { name: 'Náklady se nenačetly', ...owned(balanceOf(), memoryRecords(null, { failure: networkFailure.message })) };
+
+const documentRow = { initial: null, origin: null, job: null, subtitle: null };
+export const DocumentHistory: Story = {
+  name: 'Odmítnutá a přijatá nabídka, PDF verze a doplacená faktura',
+  args: {
+    documents: {
+      quotes: memoryRecords([
+        {
+          ...documentRow, kind: 'quotes', address: 'quotes/2', title: 'Nabídka: Podlaha 2026', status: 'accepted', date: '2026-11-01T10:00:00+01:00',
+          document: { summary: 'Horáková, 42 000 Kč', date: null, revision_no: 2, sent_at: '2026-11-02T09:00:00+01:00', accepted_at: '2026-11-03T11:00:00+01:00', pdf_revision_id: 'revision-2' },
+        },
+        {
+          ...documentRow, kind: 'quotes', address: 'quotes/1', title: 'Nabídka: Podlaha 2026', status: 'declined', date: '2026-10-30T10:00:00+01:00',
+          document: { summary: 'Horáková, 58 000 Kč', date: null, revision_no: 1, sent_at: '2026-10-30T11:00:00+01:00', declined_at: '2026-10-31T12:00:00+01:00' },
+        },
+      ]),
+      invoices: memoryRecords([{
+        ...documentRow, kind: 'invoices', address: 'invoices/1', title: 'Faktura 2026000042', status: 'paid', date: '2026-11-09T16:00:00+01:00',
+        document: { summary: 'Horáková, 42 000 Kč', date: null, paid_at: '2026-11-10T10:00:00+01:00' },
+      }]),
+    },
+  },
+};

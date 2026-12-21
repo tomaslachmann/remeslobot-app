@@ -121,9 +121,10 @@ final class DrawerRecordRowResource extends JsonResource
              * den znamená (`due` splatnost faktury, `valid_until` platnost nabídky, `lapsed` platnost už skončila), `day`
              * je den (`Y-m-d`). Aplikace z nich skládá podtitulek a den formátuje stejně jako v detailu dokladu, `subtitle` řádku
              * (s ISO datem) je pro Báru. `sent_at` je jen u nabídky: kdy byla odeslána verze, kterou zákazník vidí (`null` u konceptu),
-             * i po odpovědi zákazníka.
+             * i po odpovědi zákazníka. Časy přijetí, odmítnutí a doplacení jsou v pásmu firmy, jen u proběhlého kroku.
+             * `revision_no` je číslo zobrazené verze, `pdf_revision_id` odkazuje jen na její hotové PDF.
              *
-             * @var array{summary: string, date: array{kind: DocumentDateKind, day: string}|null, sent_at?: string|null}
+             * @var array{summary: string, date: array{kind: DocumentDateKind, day: string}|null, sent_at?: string|null, revision_no?: int, pdf_revision_id?: string, accepted_at?: string, declined_at?: string, paid_at?: string}
              *
              * @optional
              */

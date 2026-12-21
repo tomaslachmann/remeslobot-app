@@ -1,6 +1,7 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
+import { documentPdfTexts } from '@/documents/pdf/documentPdfTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
@@ -72,19 +73,20 @@ const page = (items: RecordRow[]): RecordPage => ({ items, count: items.length, 
 const quote = doc('quotes', 'q1', 'Nabídka: Podlaha 2026', 'Horáková, 12 546 Kč', '2026-10-28T10:00:00+01:00', 'sent', '2026-10-29T14:00:00+01:00');
 const invoice = doc('invoices', 'i1', 'Faktura 2026000042', 'Horáková, 12 546 Kč', '2026-11-05T09:30:00+01:00', 'payable');
 
-type Reply = { status: number; body?: unknown } | 'network';
-type Replies = { quotes?: Reply | (() => Reply); invoices?: Reply | (() => Reply) };
+type Reply = { status: number; body?: unknown; text?: string } | 'network';
+type Replies = { pdf?: Reply; quotes?: Reply | (() => Reply); invoices?: Reply | (() => Reply) };
 
 async function open(documents: Replies, job: Job = floor) {
   const answer = (reply: Reply | (() => Reply) | undefined): Reply => (reply === undefined ? { status: 200, body: page([]) } : typeof reply === 'function' ? reply() : reply);
   const reply = (request: Recorded): Reply => {
+    if (request.path.endsWith('/pdf')) return answer(documents.pdf);
     if (request.path !== RECORDS_PATH) return { status: 200, body: job };
     if (request.query.kind === 'quotes') return answer(documents.quotes);
     if (request.query.kind === 'invoices') return answer(documents.invoices);
 
     return { status: 200, body: page([]) };
   };
-  const { server, services } = fakeServices(reply);
+  const { server, services, pdfs } = fakeServices(reply);
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
@@ -93,7 +95,7 @@ async function open(documents: Replies, job: Job = floor) {
   );
   await settle();
 
-  return { screen, server };
+  return { screen, server, pdfs };
 }
 
 const buttonsNamed = ({ screen }: Awaited<ReturnType<typeof open>>, label: string) => touchableOf(screen).filter((node) => node.props.accessibilityLabel === label);
@@ -129,7 +131,7 @@ it('zakázka bez dokladů nemá oddíl Doklady', async () => {
 });
 
 const ok = (...rows: RecordRow[]): Reply => ({ status: 200, body: page(rows) });
-const stepsOf = (shown: Awaited<ReturnType<typeof open>>) => textsOf(shown.screen).filter((text) => /^(Nabídka odeslána|Návštěva|Faktura \d+ vystavena)$/.test(text));
+const stepsOf = (shown: Awaited<ReturnType<typeof open>>) => textsOf(shown.screen).filter((text) => /^(Nabídka (odeslána|přijata|odmítnuta)|Návštěva|Faktura \d+ (vystavena|uhrazena))$/.test(text));
 
 it('kroky z dokladů jsou jen proběhlé a řazené s návštěvami podle času: odeslání nabídky, návštěva, vystavená faktura', async () => {
   const shown = await open({ quotes: ok(quote), invoices: ok(invoice) });
@@ -234,4 +236,47 @@ it('dokud se doklady čtou, oddíl ani jeho nadpis nejsou vidět (neposkočí)',
   const shown = await open({ quotes: never, invoices: never });
 
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
+});
+
+const version = { ...quote, document: { ...quote.document!, revision_no: 2, pdf_revision_id: 'revision-2' } };
+
+it('řadí odpovědi a doplacení s návštěvou podle času, čtečka řekne den a stažená nabídka nemá žádný krok', async () => {
+  const accepted = { ...version, status: 'accepted', document: { ...version.document, accepted_at: '2026-11-02T09:00:00+01:00' } };
+  const declined = { ...quote, address: 'quotes/q2', status: 'declined', document: { ...quote.document!, sent_at: '2026-10-27T09:00:00+01:00', declined_at: '2026-10-28T15:00:00+01:00' } };
+  const withdrawn = { ...declined, address: 'quotes/q3', status: 'withdrawn' };
+  const paid = { ...invoice, status: 'paid', document: { ...invoice.document!, paid_at: '2026-11-06T09:00:00+01:00' } };
+  const shown = await open({ quotes: ok(accepted, declined, withdrawn), invoices: ok(paid) });
+  expect(stepsOf(shown)).toEqual(['Nabídka odeslána', 'Nabídka odmítnuta', 'Nabídka odeslána', 'Návštěva', 'Nabídka přijata', 'Faktura 2026000042 vystavena', 'Faktura 2026000042 uhrazena']);
+  expect(readableOf(shown.screen).map((node) => node.props.accessibilityLabel)).toEqual(
+    expect.arrayContaining(['Nabídka odmítnuta, hotovo 28. 10.', 'Nabídka přijata, hotovo 2. 11.', 'Faktura 2026000042 uhrazena, hotovo 6. 11.']),
+  );
+});
+
+it('otevře uložené PDF uvedené verze bez přechodu na detail nabídky', async () => {
+  const { screen, server, pdfs } = await open({ quotes: ok(version), pdf: { status: 200, text: '%PDF-1.7 nabídka' } });
+  await tap(buttonNamed(screen, 'Otevřít PDF, Verze 2'));
+  await settle();
+  expect(server.requests.filter(({ path }) => path.endsWith('/pdf')).map(({ path }) => path)).toEqual([`/companies/${COMPANY}/quote-revisions/revision-2/pdf`]);
+  expect(new TextDecoder().decode(pdfs.shown[0]?.bytes)).toBe('%PDF-1.7 nabídka');
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('bez renderu ukáže číslo verze a nechá otevřít detail, PDF nenabídne', async () => {
+  const { screen } = await open({ quotes: ok({ ...quote, document: { ...quote.document!, revision_no: 3 } }) });
+  expect(textsOf(screen)).toContain('Verze 3');
+  expect(touchableOf(screen).some((node) => node.props.accessibilityLabel?.startsWith('Otevřít PDF'))).toBe(false);
+  await tap(buttonNamed(screen, /^Nabídka: Podlaha/));
+  expect(nativeSystem.navigations).toHaveLength(1);
+});
+
+it('výpadek stažení oznámí čtečce a PDF lze zkusit znovu', async () => {
+  const { screen, server, pdfs } = await open({ quotes: ok(version), pdf: 'network' });
+  await tap(buttonNamed(screen, 'Otevřít PDF, Verze 2'));
+  await settle();
+  expect(nativeSystem.announcements).toContain(documentPdfTexts.offline);
+  expect(textsOf(screen)).toContain(documentPdfTexts.offline);
+  await tap(buttonNamed(screen, 'Otevřít PDF, Verze 2'));
+  await settle();
+  expect(server.requests.filter(({ path }) => path.endsWith('/pdf'))).toHaveLength(2);
+  expect(pdfs.shown).toEqual([]);
 });

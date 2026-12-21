@@ -38,6 +38,7 @@ use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Quotes\QuotePdfController;
 use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
@@ -183,6 +184,8 @@ Route::middleware('user')->group(function () {
         // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
         Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.pdf');
+        Route::get('/companies/{company}/quote-revisions/{revision}/pdf', QuotePdfController::class)->whereUuid(['company', 'revision'])
+            ->name('companies.quote-revisions.pdf');
         // PDF podepsaného předávacího protokolu (#1952): uložený soubor z renderu po podpisu.
         Route::get('/companies/{company}/handover-protocols/{protocol}/pdf', HandoverProtocolPdfController::class)->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.pdf');

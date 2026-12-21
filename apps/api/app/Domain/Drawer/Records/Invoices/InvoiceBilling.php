@@ -2,17 +2,25 @@
 
 namespace App\Domain\Drawer\Records\Invoices;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Events\DocumentIssued;
+use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Events\EventLog;
+use App\Support\Time\IsoTimeRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use LogicException;
 use WeakMap;
 
 /**
@@ -25,9 +33,13 @@ final class InvoiceBilling
     /** @var WeakMap<Document, array{state: BillingState, outstanding: int}> */
     private WeakMap $balances;
 
+    /** @var WeakMap<Document, string> */
+    private WeakMap $paidAt;
+
     public function __construct()
     {
         $this->balances = new WeakMap;
+        $this->paidAt = new WeakMap;
     }
 
     /**
@@ -53,7 +65,11 @@ final class InvoiceBilling
             /** @var list<Document> $loaded */
             $loaded = array_values($result->all());
             $balances = DocumentBilling::balances($loaded, Company::current()->today());
+            $times = self::paymentTimes($balances);
             foreach ($loaded as $document) {
+                if (isset($times[$document->id])) {
+                    $this->paidAt[$document] = $times[$document->id];
+                }
                 $this->balances[$document] = $balances[$document->id];
             }
         });
@@ -103,8 +119,62 @@ final class InvoiceBilling
             $facts->summary($document->due_date),
             $document->issued_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $facts->state->value,
-            document: AppOnly::each($facts->forApp($document->due_date)),
+            document: AppOnly::each([
+                ...$facts->forApp($document->due_date),
+                ...(isset($this->paidAt[$document]) ? ['paid_at' => $this->paidAt[$document]] : []),
+            ]),
         );
+    }
+
+    /**
+     * Poslední platná platba doplacené faktury, hromadně za stránku. Dobropis není platba:
+     * pokud zůstatek klesl na nulu až pozdějším dobropisem, poslední splátka nebyla doplatkem.
+     * Pořadí i při stejném čase určuje log, stejně jako v příběhu dokladu.
+     *
+     * @param  array<string, array{state: BillingState, outstanding: int}>  $balances
+     * @return array<string, string>
+     */
+    private static function paymentTimes(array $balances): array
+    {
+        $ids = array_keys(array_filter($balances, fn ($balance) => $balance['state'] === BillingState::Paid));
+        if ($ids === []) {
+            return [];
+        }
+        $log = app(EventLog::class);
+        $payments = ActiveAllocations::query()->whereIn('a.document_id', $ids)->pluck('a.payment_id')->all();
+        $last = [];
+        foreach ($log->latestOf(PaymentRecorded::class, array_values(array_filter($payments, is_string(...)))) as $event) {
+            $id = $event->payload['document_id'];
+            if (is_string($id) && isset($balances[$id]) && $event->seq > ($last[$id]->seq ?? 0)) {
+                $last[$id] = $event;
+            }
+        }
+        if ($last === []) {
+            return [];
+        }
+        $credits = Document::query()->whereIn('original_document_id', array_keys($last))->where('state', Document::ISSUED)->get();
+        $issued = $log->latestOf(DocumentIssued::class, array_values(array_filter($credits->modelKeys(), is_string(...))));
+        $later = [];
+        foreach ($credits as $credit) {
+            $id = $credit->original_document_id;
+            if ($id !== null && isset($last[$id], $issued[$credit->id]) && $issued[$credit->id]->seq > $last[$id]->seq) {
+                $amount = $credit->totals['payable'] ?? null;
+                $later[$id][] = is_int($amount) ? $amount : throw new LogicException('Vystavený dobropis nemá částku k úhradě.');
+            }
+        }
+        $times = [];
+        foreach ($last as $id => $payment) {
+            try {
+                $corrections = ExactAmount::sum($later[$id] ?? []);
+            } catch (Rejection $overflow) {
+                throw new LogicException('Dobropisy přesáhly rozsah částky.', previous: $overflow);
+            }
+            if ($balances[$id]['outstanding'] <= $corrections) {
+                $times[$id] = IsoTimeRange::instantIn($payment->occurredAt, Company::current()->timezone);
+            }
+        }
+
+        return $times;
     }
 
     /** @return array{state: BillingState, outstanding: int} */

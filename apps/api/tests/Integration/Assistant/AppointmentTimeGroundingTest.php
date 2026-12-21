@@ -55,9 +55,9 @@ beforeEach(function () {
     BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
 });
 
-const GROUNDING_CANCEL = 'Dobrý den, termín {time:1} musím bohužel zrušit. Omlouvám se.';
+const GROUNDING_CANCEL = 'Pan Hájek musí termín {time:1} bohužel zrušit. Omlouvá se.';
 
-const GROUNDING_MOVE = 'Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám {time:1}?';
+const GROUNDING_MOVE = 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?';
 
 /** Čas `$local`, jak ho řekne člověk (a jak ho kód vypíše do místa). */
 function groundingSpoken(string $local): string

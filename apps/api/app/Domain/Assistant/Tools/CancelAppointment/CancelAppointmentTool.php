@@ -53,6 +53,9 @@ use App\Support\Time\SpokenTime;
  * ({@see CancellableAppointment}), dosažitelnost zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText})
  * a zprávu proti jeho slovům ({@see DictationCheck}). Jen režim řemeslníka.
  *
+ * U zákazníka se zákazem ({@see CustomerBans}) karta termín jen zruší, zpráva nevznikne a výsledek řekne Báře proč
+ * a ať se řemeslníka zeptá, jestli má zákazníkovi dát vědět (zakladatel 21. 12. 2026).
+ *
  * Věta nad kartou říká jen komu a který termín; znění zprávy a čas rušeného termínu ukáže karta (#1600, #1978).
  */
 final readonly class CancelAppointmentTool implements OwnAttemptLimit
@@ -70,6 +73,12 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     public const string READY = 'Termín zatím platí a zákazníkovi nic neodešlo: až to řemeslník schválí, termín se zruší a zpráva odejde.';
 
+    /** Karta zrušení bez zprávy u zákazníka se zákazem čeká na řemeslníka. */
+    public const string READY_SILENT = 'Termín zatím platí: až to řemeslník schválí, termín se zruší.';
+
+    /** Za výsledek zrušení u zákazníka se zákazem; `%s` je důvod zákazu ({@see CustomerBans}). */
+    public const string SILENT = 'Zákazníkovi o zrušení nic neodejde: %s Zeptej se řemeslníka, jestli má zákazníkovi přesto dát vědět.';
+
     private const string FAILED = 'Nepodařilo se to připravit';
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
@@ -78,6 +87,12 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
     public const array CARD = [
         'agreed' => 'Komu: %1$s. Zruším domluvený termín %2$s. Můžu to poslat?',
         'awaiting_customer' => 'Komu: %1$s. Stáhnu nabídku termínu %2$s. Můžu to poslat?',
+    ];
+
+    /** Věta karty zrušení bez zprávy u zákazníka se zákazem, podle stavu termínu. */
+    public const array CARD_SILENT = [
+        'agreed' => 'Zákazník: %1$s. Zruším domluvený termín %2$s, zpráva mu kvůli zákazu neodejde. Můžu to zrušit?',
+        'awaiting_customer' => 'Zákazník: %1$s. Stáhnu nabídku termínu %2$s, zpráva mu kvůli zákazu neodejde. Můžu ji stáhnout?',
     ];
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
@@ -148,17 +163,22 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         if (is_string($card)) {
             return ToolOutcome::error($card);
         }
-        [$deferral, $message, $time] = $card;
+        [$deferral, $message, $time, $banned] = $card;
+        $refused = $message === null || $time === null ? null : app(DictationCheck::class)->refusal($call, $run, $message, $time);
+        if ($refused !== null) {
+            return $refused;
+        }
+        $outcome = $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $banned === null ? self::READY : self::READY_SILENT, self::FAILED);
 
-        return app(DictationCheck::class)->refusal($call, $run, $message, $time)
-            ?? $this->agreement->outcome($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
+        return $banned === null || $outcome->isError ? $outcome : $outcome->saying($outcome->text.' '.sprintf(self::SILENT, $banned));
     }
 
     /**
      * Karta s řetězem zrušení a zprávy, znění zprávy s časem a čas rušeného termínu z kalendáře pro kontrolu proti jeho
-     * slovům (fakt systému, #2064), nebo instruktivní chyba.
+     * slovům (fakt systému, #2064), nebo instruktivní chyba. U zákazníka se zákazem karta jen zruší, zpráva ani její
+     * kontrola nejsou a čtvrtý prvek nese důvod zákazu ({@see CustomerBans}).
      *
-     * @return array{Deferral, string, FilledTime}|string
+     * @return array{Deferral, ?string, ?FilledTime, ?string}|string
      */
     private function card(ToolCall $call, ToolRun $run): array|string
     {
@@ -170,7 +190,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return CompanyContext::run($run->turn->companyId, fn (): array|string => $this->composed($call, $run, $appointment));
     }
 
-    /** @return array{Deferral, string, FilledTime}|string */
+    /** @return array{Deferral, ?string, ?FilledTime, ?string}|string */
     private function composed(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
     {
         $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
@@ -189,18 +209,22 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         if ($room === null) {
             return self::UNREACHABLE;
         }
-        // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
-        $banned = app(CustomerBans::class)->reason($room, null);
-        if ($banned !== null) {
-            return CancellableAppointment::NOT_CANCELLED.$banned;
-        }
         // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
         // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
-        $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone));
+        $named = [$customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone)];
+        // Zákazníkovi se zákazem Bára nepíše, termín ale zruší bez zprávy tímtéž krokem karty a dohoda o termínech platí
+        // pro úkon dál (zakladatel 21. 12. 2026: „Zrušit bez zpráv a zeptat se jestli mu má dát vědět, že má zákaz“).
+        $banned = app(CustomerBans::class)->reason($room, $appointment->job_id);
+        if ($banned !== null) {
+            $sentence = sprintf(self::CARD_SILENT[$appointment->state->value] ?? self::CARD_SILENT['agreed'], ...$named);
+
+            return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(CancelForTradesmanCommand::NAME, CancelForTradesmanCommand::input($appointment, $timezone))), null, null, $banned];
+        }
+        $sentence = sprintf(self::CARD[$appointment->state->value] ?? self::CARD['agreed'], ...$named);
 
         return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
             ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment, $timezone)],
             ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $text)],
-        ]])), $text, OfferedTimeText::filled($draft, $appointment->startsAt(), $timezone, TimeOrigin::Calendar)];
+        ]])), $text, OfferedTimeText::filled($draft, $appointment->startsAt(), $timezone, TimeOrigin::Calendar), null];
     }
 }

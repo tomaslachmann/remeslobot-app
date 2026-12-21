@@ -195,7 +195,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
-        $banned = app(CustomerBans::class)->reason($room, null);
+        $banned = app(CustomerBans::class)->reason($room, $appointment->job_id);
         if ($banned !== null) {
             return OfferAppointmentTool::NOT_RAISED.$banned;
         }

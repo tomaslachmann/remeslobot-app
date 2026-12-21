@@ -153,7 +153,8 @@ it('nabídka termínu člověku, který nikdy nepsal: karta nese podpis, kontrol
         ->and($card->payload['text'])->not->toContain($text)
         ->and(signCardStepText($card, 'text'))->toBe($text.CARD_SIGN_OFF)
         ->and(signCardStepText($card, 'draft'))->toBe(CARD_SIGNED_OFFER.CARD_SIGN_OFF)
-        ->and($checked)->toBe([$text])
+        // Kontrola dostane zprávu, jak ji Bára napsala (místo času, bez podpisu); čas od kódu jde zvlášť (#2064).
+        ->and($checked)->toBe([CARD_SIGNED_OFFER])
         ->and($sent->body)->toBe($text.CARD_SIGN_OFF)
         ->and(array_column(Outbound::sms(), 'text', 'phone')['+420777555444'] ?? null)->toBe($text.CARD_SIGN_OFF);
 });

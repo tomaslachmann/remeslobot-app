@@ -319,14 +319,15 @@ it('zpráva, která den nebo hodinu píše sama vedle místa pro čas, kartu nez
     'den s měsícem za místem' => 'Dobrý den, mohl bych přijet {time:1}, tedy 11. listopadu. Hodí se vám to?',
 ]);
 
-it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s doplněným časem', function () {
+it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s místem a doplněný čas zvlášť', function () {
     [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.'], ReplyTurns::checkFinds('Stojí 500 Kč.'), model: $model);
     $checks = array_values(array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME));
 
     expect($error)->toBeTrue()
         ->and($result)->toContain('Stojí 500 Kč.')
         ->and($checks)->toHaveCount(1)
-        ->and(ReplyTurns::firstMessage($checks[0]))->toContain('Dobrý den, hodilo by se vám zaměření '.askedTime().'? Stojí 500 Kč.')
+        ->and(ReplyTurns::checkInput($checks[0])['message'])->toBe('Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.')
+        ->and(ReplyTurns::checkInput($checks[0])['times'])->toBe([['place' => '{time:1}', 'phrase' => askedTime(), 'origin' => 'his_words']])
         ->and(askedCards($this))->toBe([]);
 });
 

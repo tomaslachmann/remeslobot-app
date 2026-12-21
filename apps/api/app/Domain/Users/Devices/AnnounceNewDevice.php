@@ -17,7 +17,6 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Lang;
 use RuntimeException;
 
 /**
@@ -62,10 +61,10 @@ final class AnnounceNewDevice implements ShouldQueue
     /** Věta s platformou nového zařízení; platforma bez názvu je věta bez závorky. */
     private function text(): string
     {
-        $key = 'devices.platforms.'.$this->platform;
+        $platform = OwnDevices::platformName($this->platform);
 
-        return $this->platform !== '' && Lang::has($key)
-            ? (string) __('devices.new_device.text_with_platform', ['platform' => __($key)])
+        return $platform !== null
+            ? (string) __('devices.new_device.text_with_platform', ['platform' => $platform])
             : (string) __('devices.new_device.text');
     }
 

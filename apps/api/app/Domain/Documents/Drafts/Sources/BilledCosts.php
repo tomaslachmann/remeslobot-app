@@ -118,7 +118,7 @@ final class BilledCosts
      *
      * @param  list<string>  $invoiceIds
      * @return array<string, array<int, true>> ID faktury => pořadí položky
-     * Fakturu, jejíž zbytek nejde spočítat (částka mimo `bigint`), neuvolní: položka zůstane přeúčtovaná.
+     *                                         Fakturu, jejíž zbytek nejde spočítat (částka mimo `bigint`), neuvolní: položka zůstane přeúčtovaná.
      */
     private static function released(array $invoiceIds): array
     {

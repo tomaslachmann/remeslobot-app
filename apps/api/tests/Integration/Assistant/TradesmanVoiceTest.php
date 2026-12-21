@@ -16,7 +16,7 @@ use Tests\Support\CleanDatabase;
 /*
  * Za koho Bára zákazníkovi píše z rozhovoru s řemeslníkem (#2064 díl 3, zakladatel 17. 12. 2026: „Vždy Bářina
  * (Doporučeno)“): tah řemeslníka zná, jak o něm se zákazníkem mluví (`speaks_for`, týž zastupovaný jako v jejím
- * představení), a pokyn k 1. osobě platí jen pro kartu se zněním pod jeho jménem. Model je fake: že Bára napíše
+ * představení), a pokyn psát v 1. osobě řemeslníka z pokynů režimu zmizel. Model je fake: že Bára napíše
  * „pan Hájek přijde“, ověřuje živá zkouška.
  */
 
@@ -70,9 +70,10 @@ it('write_customer i pokyny režimu říkají, že Bára píše za sebe a o něm
         ->and($instructions)->toContain('ne za něj v 1. osobě: o něm zákazníkovi mluvíš jménem ze speaks_for');
 });
 
-it('pokyn k 1. osobě platí jen pro kartu se zněním pod jeho jménem, ne pro každou zprávu zákazníkovi', function () {
+it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u karty se zněním', function () {
     $instructions = implode("\n", array_map(fn ($segment) => $segment->text, voicePrompt($this->scene)->stablePrefix));
 
-    expect($instructions)->toContain('Jen zpráva z draft_customer_message odejde pod jeho jménem jako jeho vlastní, tak jen tu piš jeho slovy v 1. osobě')
-        ->not->toContain('Ta zpráva odejde pod jeho jménem');
+    expect($instructions)->not->toContain('jako by ji psal on sám')
+        ->not->toContain('Ta zpráva odejde pod jeho jménem')
+        ->toContain('Nic, co neřekl, k ní nepřidávej.');
 });

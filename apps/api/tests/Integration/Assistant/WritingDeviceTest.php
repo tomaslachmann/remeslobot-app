@@ -36,6 +36,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | „odhlas ho“ na B | karta s podpisem |
  * | tah bez zařízení (zpráva bez tokenu zařízení) | fakt „nevíš“, žádné označení |
  * | slova napsaná do karty s podpisem zařízení B | další tah označí B |
+ * | v jednom tahu zpráva z A a pak odpověď na kartu z B | označí B (naposledy psalo) |
  * | aplikace pošle `device_id` sama v těle | server ho nebere, zařízení je z tokenu; v pohledu aplikace není |
  */
 
@@ -123,6 +124,20 @@ it('slova napsaná do karty s podpisem telefonu B: další tah označí B', func
     Turns::drainEvents();
     $hash = Proposals::load($this->scene->company, $card)->payload_hash;
     $answer = ['text' => 'Ten starý, odhlas ho.'];
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, $answer, new DeviceSignature($hash, $this->phoneB->sign(ProposalSignature::message($this->scene->company->id, $card, $hash, $answer))));
+    Turns::drainEvents();
+    [$listed] = ($this->turn)();
+
+    expect(writingDevices($listed))->toBe([$this->phoneB->deviceId]);
+});
+
+it('v jednom tahu zpráva z A a pak podepsaná odpověď z B: zařízení tahu je B, to, které psalo naposledy', function () {
+    ($this->put)($this->tokenA, 'Ztratil jsem telefon.')->assertOk();
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => 'Který telefon jsi ztratil?', 'options' => ['iPhone', 'Android']], $this->scene->workerId, subjectType: 'conversation'));
+    Turns::drainEvents();
+    $hash = Proposals::load($this->scene->company, $card)->payload_hash;
+    $answer = ['text' => 'Ten starý.'];
 
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, $answer, new DeviceSignature($hash, $this->phoneB->sign(ProposalSignature::message($this->scene->company->id, $card, $hash, $answer))));
     Turns::drainEvents();

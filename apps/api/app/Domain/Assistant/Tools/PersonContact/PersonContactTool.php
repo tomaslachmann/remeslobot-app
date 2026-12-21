@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
@@ -24,10 +25,10 @@ use Carbon\CarbonImmutable;
 /**
  * Čtecí nástroj `get_person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
  * a e-mail člověka ve firmě tahu, čas poslední zprávy s ním ({@see LastMessage}, #795), co o něm Bára ví a neví
- * ({@see ContactFact}, #1995) a jeho otevřené zakázky s adresou místa realizace (#1995: adresu uloženou u zakázky
- * Bára jinak „neviděla“), nic dalšího. Člověka najde podle jména
- * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
- * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
+ * ({@see ContactFact}, #1995), jeho otevřené zakázky s adresou místa realizace (#1995: adresu uloženou u zakázky
+ * Bára jinak „neviděla“) a co je s Bárou u něj domluvené ({@see AgreementsRecordKind::aboutCustomer()}, #1618),
+ * nic dalšího. Člověka najde podle jména ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod
+ * vrátí modelu a ten se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
  * konkrétně neptal. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  * Co chybí, se Bára zákazníka doptá sama přes `write_customer` (#1997, věta v `Modes/Tradesman/instructions.md`).
  */
@@ -53,7 +54,7 @@ final readonly class PersonContactTool implements Free, TurnTool
     /** Pro model, když jménu odpovídá víc lidí, než dostal na výběr. */
     private const string MORE_PEOPLE = 'Takových lidí je víc, než je tady. Zeptej se řemeslníka na celé jméno.';
 
-    public function __construct(private LastMessage $lastMessage, private ContactFact $facts, private CustomerJobs $jobs) {}
+    public function __construct(private LastMessage $lastMessage, private ContactFact $facts, private CustomerJobs $jobs, private AgreementsRecordKind $agreements) {}
 
     public function name(): string
     {
@@ -125,6 +126,8 @@ final readonly class PersonContactTool implements Free, TurnTool
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),
             // Poslední zpráva se zákazníkem a její stáří (#795): podle nich Bára posoudí, jestli je ticho delší.
             ...$this->lastMessage->of($person, $now),
+            // Co je s Bárou domluvené u něj, totéž co ve čtení člověka (#1618): pokyn režimu sem posílá pro všechno o zákazníkovi.
+            ...$this->agreements->aboutCustomer($person),
         ];
     }
 

@@ -3,9 +3,9 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { Icon } from '@/ui/icon/Icon';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { colors, widgetSizes } from '@/ui/theme';
-import type { BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
+import type { BlockContext, BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { customerOf, spokenWorkOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
+import { appointmentPress, customerOf, spokenWorkOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 import { calendarDay, clockRange, dateOf, monthShortYear, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
 
 /**
@@ -41,7 +41,7 @@ function customerRow(slots: VisitsSlots) {
  * Návštěva: den, zakázka s délkou z časů („Oprava prahu · 2,5 h“), druh a čas.
  * TODO(#1526): částka a „zaplaceno“ u návštěvy (návrh 7f), až budou platby.
  */
-function visitRow(part: AppointmentPart) {
+function visitRow(part: AppointmentPart, openDetail: BlockContext['openDetail']) {
   const day = calendarDay(dateOf(part.start));
   const minutes = (Date.parse(part.end) - Date.parse(part.start)) / 60000;
 
@@ -53,6 +53,7 @@ function visitRow(part: AppointmentPart) {
       spoken={[spokenDate(day), spokenWorkOf(part), spokenRange(part.start, part.end)].join(', ')}
       title={[part.job, blockTexts.hours(minutes)].join(' · ')}
       detail={[blockTexts.kinds[part.kind], clockRange(part.start, part.end)].filter(Boolean).join(' · ')}
+      {...appointmentPress(openDetail, part)}
     />
   );
 }
@@ -61,13 +62,13 @@ function visitRow(part: AppointmentPart) {
  * Návštěvy u zákazníka (návrh 7f, „Kdy jsem byl u Malého?“): zákazník s avatarem a skutečným
  * počtem návštěv ze šuplíku, pod tím návštěvy od nejnovější s datem, zakázkou, délkou, druhem
  * a časem, pod kartou odkaz na detail zákazníka v šuplíku. Zákazník krátkým jménem, bez něj celým
- * (#484). Starší blok bez ID zákazníka odkaz nemá.
+ * (#484). Starší blok bez ID zákazníka odkaz nemá. Klepnutí na návštěvu otevře detail termínu (#606).
  */
-export const visitsBlock: BlockModule<'visits'> = (slots, { openPerson }) => {
+export const visitsBlock: BlockModule<'visits'> = (slots, { openPerson, openDetail }) => {
   const { person_id, visits } = slots;
 
   return {
-    rows: [customerRow(slots), ...visits.map(visitRow)],
+    rows: [customerRow(slots), ...visits.map((part) => visitRow(part, openDetail))],
     ...(person_id === undefined ? {} : { link: { label: blockTexts.openInDrawer, onPress: () => openPerson(person_id) } }),
   };
 };

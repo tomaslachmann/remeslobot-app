@@ -58,6 +58,21 @@ export const WithoutPeople: Story = {
 };
 
 /** Karta, která právě přišla: jednou vyjede a zazáří (bez „Omezit pohyb“). */
+/** Den s víc termíny se rozbalí v kartě: týden pod řádkem dne, měsíc pod mřížkou (#606); klepnutím na den ho jde rozbalit a sbalit. */
+export const BusyDay: Story = {
+  name: 'Den s víc termíny',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Týden · čtvrtek má dva termíny" layout="column">
+        <BlockView block={blockSamples.week} {...context} />
+      </StorySection>
+      <StorySection title="Měsíc · 5. 11. má tři termíny" layout="column">
+        <BlockView block={blockSamples.monthWithBusyDay} {...context} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
 export const Arriving: Story = { name: 'Přichází', args: { block: blockSamples.visits, arriving: true } };
 
 /** Prázdné bloky: den, týden a měsíc bez termínů, žádné volné okno, zákazník bez návštěv. */

@@ -3,8 +3,8 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
-use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;

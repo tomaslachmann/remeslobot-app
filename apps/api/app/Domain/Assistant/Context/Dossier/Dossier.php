@@ -15,6 +15,7 @@ use App\Domain\Memories\Recall\Recollections;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
@@ -142,10 +143,10 @@ final readonly class Dossier
             return [
                 ...HistoryEnvelope::of($message, $timezone),
                 ...self::shortened('body', $message->body),
-                // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, která neodešla, i kód proč
-                // (zákaz ve frontě, #2064), ať ho Bára ví, i když se pravidlo mezitím zrušilo.
+                // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, kterou zastavil zákaz
+                // zákazníka, i proč jako fakt ({@see StopFacts}, #2064), ať to Bára ví, i když se pravidlo mezitím zrušilo.
                 'status' => $message->status?->value,
-                ...($message->status_reason === null ? [] : ['status_reason' => $message->status_reason]),
+                ...(StopFacts::why($message->status_reason) === null ? [] : ['why_not_sent' => StopFacts::why($message->status_reason)]),
                 'initiated_by' => $message->initiated_by?->value,
             ];
         }, $this->timeline->since($focus['room_id'], $focus['job_id'], $since, self::PER_PART));

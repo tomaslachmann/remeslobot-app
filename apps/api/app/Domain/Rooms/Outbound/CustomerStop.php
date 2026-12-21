@@ -11,6 +11,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -85,6 +86,19 @@ final readonly class CustomerStop
     public static function rulesOrigin(MessageOrigin $origin, bool $heldAsAssistant): MessageOrigin
     {
         return $heldAsAssistant ? app(MessageOrigins::class)->of(InitiatedBy::Assistant) : $origin;
+    }
+
+    /**
+     * Zákaz kontaktu a dohoda „nikdy nezahajuj“, jak drží zprávu `$message` ve frontě s původem `$origin` (#2064): jedna
+     * definice pro převzetí ({@see ClaimMessage}) i výčet zpráv, které po zákazu neodejdou ({@see Stops\StoppedQueue}).
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function forbidding(RoomMessage $message, MessageOrigin $origin): ?self
+    {
+        $rules = self::rulesOrigin($origin, $message->held_as_assistant);
+
+        return self::refusal($message->room_id, $rules) ?? self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id);
     }
 
     /** @throws ModelNotFoundException */

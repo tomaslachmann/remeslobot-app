@@ -145,8 +145,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
         // Dohoda „nikdy nezahajuj“ uzavřená po zařazení (#260) stejně: hned a bez otázky; zprávu se zakázkou drží i dohoda
         // na rozsahu té zakázky (b2). Zprávu, kterou zahajuje Bára sama (i schválenou s „Ráno v …“), drží jako původ `assistant` (#2064).
-        $rules = CustomerStop::rulesOrigin($origin, $message->held_as_assistant);
-        $refused = CustomerStop::refusal($message->room_id, $rules) ?? CustomerStop::agreement($message->room_id, $rules, CustomerStop::agreementTopic($message->template, $message->topic), $message->job_id);
+        $refused = CustomerStop::forbidding($message, $origin);
         if ($refused !== null) {
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }

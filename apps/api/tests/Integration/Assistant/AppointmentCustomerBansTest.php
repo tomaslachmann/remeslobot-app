@@ -101,7 +101,7 @@ it('zákaz u zprávy o termínu: karta ani úkon nevzniknou, termín zůstane a 
         // Volání modelu: tah a odpověď po výsledku, kontrola diktátu ne.
         ->and($calls)->toBe(2)
         ->and(bansAppointments($this))->toBe($before)
-        ->and($before)->toBe([[AppointmentState::Agreed->value, $before[0][1], Appointments::at('2026-11-11 09:00')->toIso8601String()]])
+        ->and($before)->toBe([[AppointmentState::Agreed->value, $before[0][1], Appointments::at('2026-11-11 09:00')->utc()->toIso8601String()]])
         ->and(bansCardsAndSent($this))->toBe([0, 0]);
 })->with([
     'nabídka' => [OfferAppointmentTool::NAME, fn ($test) => ['job_id' => $test->scene->jobId, 'kind' => 'survey', 'parts' => [['date' => '2026-11-12', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?'], OfferAppointmentTool::NOT_RAISED],

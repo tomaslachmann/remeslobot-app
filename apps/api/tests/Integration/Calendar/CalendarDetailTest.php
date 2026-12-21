@@ -11,6 +11,8 @@ use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
@@ -24,6 +26,7 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 
 // Soubor fotky vzniká mimo transakci (`Files::store`), proto bez obalující transakce Feature testů.
 uses(CleanDatabase::class);
@@ -80,11 +83,30 @@ it('proběhlá návštěva: počet čistých fotek zakázky a vystavená faktura
     $person = People::run($this->scene->company, new CreatePerson('Jana Dvořáková'))->data['person_id'];
     $s = new Appointments($this->scene->company, $this->scene->workerId, $person, Jobs::create($this->scene->company, $person));
     $id = $s->agreed($this->slot);
+    $other = Jobs::create($s->company, $person, 'Jiná zakázka');
+    $system = Actor::system($s->company->id);
+    $files = app(Files::class);
+    $messageOf = function (string $jobId): string {
+        $message = Rooms::sms($this->scene->company, '777123456', 'Fotka k zakázce.')->messageId ?? throw new LogicException('Zpráva se neuložila.');
+        DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message)->update(['job_id' => $jobId]);
+
+        return $message;
+    };
+    $stored = function (string $subject, string $id, string $bytes, bool $trusted = false) use ($files, $system): void {
+        $file = $trusted ? $files->storeTrusted($system, FileFixtures::stream($bytes), $subject, $id, 'communication') : $files->storeIncoming($system, FileFixtures::stream($bytes), $subject, $id, 'communication');
+        $files->recordScan($system, $file, ScanStatus::Clean);
+    };
+    // Počítají se čisté příchozí obrázky zakázky: její vlastní, zprávy její kapitoly a doklady; ostatní ne.
     ($this->photo)($s->jobId);
+    $stored('message', $messageOf($s->jobId), FileFixtures::png('zprava'));
+    $stored('document', DocumentDrafts::create($s->company, job: $s->jobId), FileFixtures::png('doklad'));
     ($this->photo)($s->jobId, clean: false);
-    ($this->photo)(Jobs::create($s->company, $person, 'Jiná zakázka'));
+    ($this->photo)($other);
+    $stored('message', $messageOf($other), FileFixtures::png('cizi-zprava'));
+    $stored('job', $s->jobId, "%PDF-1.4\n%%EOF\n");
+    $stored('job', $s->jobId, FileFixtures::png('system'), trusted: true);
     $this->travelTo(Appointments::at('2026-11-12 13:00'));
-    ($this->detail)($id)->assertOk()->assertJsonPath('visit', ['photo_count' => 1, 'invoices' => []]);
+    ($this->detail)($id)->assertOk()->assertJsonPath('visit', ['photo_count' => 3, 'invoices' => []]);
 
     $invoice = DocumentDrafts::create($s->company, job: $s->jobId);
     expect(CompanyActions::run($s->company, new IssueDocumentContent($invoice, lumpSum: 237500))->reason)->toBeNull();

@@ -23,11 +23,9 @@ interface FileSubject extends Named
 
     /**
      * Opak {@see jobId()} pro čtení souborů zakázky (fotky v detailu návštěvy, #605): ID subjektů tohoto typu, které
-     * patří zakázce `$jobId`, jako seznam nebo poddotaz s jedním sloupcem ID; `null` = subjekt zakázce nepatří nikdy.
-     *
-     * @return list<string>|Builder|null
+     * patří zakázce `$jobId`, jako poddotaz s jedním sloupcem ID; `null` = subjekt zakázce nepatří nikdy.
      */
-    public function idsOfJob(string $jobId): array|Builder|null;
+    public function idsOfJob(string $jobId): ?Builder;
 
     /**
      * Zákazník, kterého se subjekt týká ({@see ConcernsCustomer}), načtený ve firmě z kontextu;

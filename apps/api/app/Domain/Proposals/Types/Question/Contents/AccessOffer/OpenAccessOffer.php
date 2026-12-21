@@ -3,10 +3,10 @@
 namespace App\Domain\Proposals\Types\Question\Contents\AccessOffer;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Čekající karta nabídky přístupu, když řemeslník přístup povolí v Účtu (#1636, zakladatel 21. 12. 2026: „zapnutí z Účtu
@@ -24,8 +24,8 @@ final readonly class OpenAccessOffer
     /**
      * Vyřídí kartu nabídky přístupu `$access` v rozhovoru člena `$actor`, když čeká; bez karty nic. Klíč odpovědi je odvozený
      * od klíče požadavku z telefonu, ať opakování požadavku kartu nevyřizuje podruhé.
-     *
-     * @throws Rejection odpověď na kartu selhala z jiného důvodu než že už je vyřízená
+     * Přístup je v tu chvíli už udělený, takže selhání odpovědi na kartu z jiného důvodu než „už vyřízeno“ se jen zaloguje:
+     * telefon nedostane chybu u přístupu, který platí, a karta se vyřídí při dalším zapnutí nebo ťuknutí.
      */
     public function allowed(Actor $actor, string $access, string $idempotencyKey): void
     {
@@ -36,7 +36,7 @@ final readonly class OpenAccessOffer
         }
         $answered = $this->proposals->answer($actor, $id, ['option' => AccessOfferContent::ALLOW], $idempotencyKey.':card');
         if (! $answered->ok() && $answered->rejectionCode('') !== self::ALREADY_DECIDED) {
-            throw new Rejection($answered->rejectionCode($answered->outcome->value), (string) $answered->reason);
+            Log::warning('Zapnutí přístupu z Účtu nevyřídilo kartu nabídky.', ['proposal' => $id, 'access' => $access, 'code' => $answered->rejectionCode($answered->outcome->value), 'reason' => $answered->reason]);
         }
     }
 }

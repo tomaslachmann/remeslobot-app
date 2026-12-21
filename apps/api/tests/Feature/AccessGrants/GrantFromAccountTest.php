@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
@@ -27,14 +28,17 @@ use Tests\Support\Http\IdempotencyKey;
  * | zapnutí bez karty (nic nenabídnuto) | přístup `granted`, žádná karta nevznikne |
  * | karta téhož člena v jiné firmě | zůstane čekat |
  * | karta jiného druhu přístupu téhož člena | zůstane čekat |
+ * | karta po „Teď ne“, nebo stažená | přístup `granted`, karta zůstane, jak byla |
+ * | karta v rozhovoru jiného člena téže firmy | zůstane čekat |
+ * | odpověď na kartu selže jinak než „už vyřízeno“ | přístup `granted`, telefon dostane 200, chyba se zaloguje |
  */
 
 /** Karta nabídky přístupu `$access` v rozhovoru člena `$userId` jako ji položí nástroj Báry; vrátí ID karty. */
-function accessOfferCard(string $company, string $userId, string $access): string
+function accessOfferCard(string $company, string $userId, string $access, ?string $subject = null): string
 {
     app(Actions::class)->run(Actor::assistant($company), new OfferAccess($access, $userId));
     $raised = app(Proposals::class)->raise(Actor::assistant($company), new RaiseProposal(
-        type: QuestionType::NAME, subjectType: 'conversation', subjectId: $userId, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
+        type: QuestionType::NAME, subjectType: 'conversation', subjectId: $subject ?? $userId, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
         idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($userId, $access),
     ));
 
@@ -84,4 +88,45 @@ it('kartu jiného druhu přístupu a kartu téhož člena v jiné firmě zapnut�
 
     expect(accessOfferCardRow($company, $contacts)['status'])->toBe(ProposalStatus::Pending->value)
         ->and(accessOfferCardRow($other->id, $calendarElsewhere)['status'])->toBe(ProposalStatus::Pending->value);
+});
+
+it('karta po „Teď ne“ i stažená karta zůstanou, jak byly: přístup se udělí, nic se nevyřizuje', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $declined = accessOfferCard($company, $user->id, 'calendar');
+    app(Proposals::class)->answer(Actor::tradesman($company, $user->id), $declined, ['option' => AccessOfferContent::NOT_NOW], IdempotencyKey::header()['Idempotency-Key']);
+    $withdrawn = accessOfferCard($company, $user->id, 'contacts');
+    app(Proposals::class)->withdraw(Actor::assistant($company), $withdrawn, (string) Str::uuid7());
+
+    foreach (['calendar', 'contacts'] as $access) {
+        $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/{$access}/grant", [], IdempotencyKey::header())->assertOk()->assertJsonPath('state', 'granted');
+    }
+
+    expect(accessOfferCardRow($company, $declined)['answer'])->toBe(['option' => AccessOfferContent::NOT_NOW])
+        ->and(accessOfferCardRow($company, $withdrawn)['status'])->toBe(ProposalStatus::Withdrawn->value);
+});
+
+it('kartu v rozhovoru jiného člena téže firmy zapnutí z Účtu nevyřídí', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $colleague = Companies::user();
+    Companies::addMember(Companies::find($company), $colleague);
+    $card = accessOfferCard($company, $colleague->id, 'calendar');
+
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk()->assertJsonPath('state', 'granted');
+
+    expect(accessOfferCardRow($company, $card)['status'])->toBe(ProposalStatus::Pending->value);
+});
+
+it('když se karta vyřídit nepovede, přístup je udělený, telefon dostane úspěch a chyba se zaloguje', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $colleague = Companies::user();
+    Companies::addMember(Companies::find($company), $colleague);
+    // Karta s klíčem skupiny tohoto člena, ale v cizím rozhovoru: odpovědět na ni nesmí (404 jako cizí návrh).
+    $card = accessOfferCard($company, $colleague->id, 'calendar', $colleague->id);
+    CompanyContext::run($company, fn () => DB::table('proposals')->where('id', $card)->update(['group_key' => AccessOfferContent::groupKey($user->id, 'calendar')]));
+    Log::spy();
+
+    $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/calendar/grant", [], IdempotencyKey::header())->assertOk()->assertJsonPath('state', 'granted');
+
+    Log::shouldHaveReceived('warning')->once();
+    expect(accessOfferCardRow($company, $card)['status'])->toBe(ProposalStatus::Pending->value);
 });

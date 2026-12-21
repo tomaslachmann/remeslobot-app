@@ -80,7 +80,7 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
      */
     public static function groupKey(string $userId, string $access): string
     {
-        return RaiseProposal::groupKey(QuestionType::NAME, new SubjectRef(ConversationSubject::NAME, strtolower($userId)), self::NAME.':'.$access);
+        return RaiseProposal::groupKey(QuestionType::NAME, new SubjectRef(ConversationSubject::NAME, $userId), self::NAME.':'.$access);
     }
 
     /** „Povolit“ jen u druhu, který telefon z karty umí povolit; „Teď ne“ vždy. */

@@ -9645,6 +9645,10 @@
                         "description": "Co krok zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (`contact_refused`, `contact_allowed`, `busy_time_recorded`, `absence_recorded`,\n`busy_time_cancelled`, `absence_cancelled`); chyb\u00ed u kroku bez takov\u00e9 zm\u011bny.",
                         "$ref": "#/components/schemas/StepChange"
                     },
+                    "access": {
+                        "type": "string",
+                        "description": "Druh vypnut\u00e9ho p\u0159\u00edstupu (nap\u0159. calendar) u kroku access_revoked."
+                    },
                     "period": {
                         "type": "object",
                         "description": "Od\u2013do, kter\u00e9ho se zm\u011bna t\u00fdk\u00e1 (obsazen\u00ed, nep\u0159\u00edtomnost, zru\u0161en\u00fd z\u00e1znam), v ISO 8601 s posunem p\u00e1sma firmy;\nnep\u0159\u00edtomnost od p\u016flnoci prvn\u00edho dne do p\u016flnoci dne n\u00e1vratu. Chyb\u00ed u kroku bez \u010dasu.",

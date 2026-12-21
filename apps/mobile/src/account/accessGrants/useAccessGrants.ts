@@ -44,33 +44,49 @@ export function useAccessGrants(companyId: string): AccessGrantsRead {
   return useMemo(() => ({ grants: query.data ?? null, loading: query.isFetching, failure, retry: () => void refetch() }), [failure, query.data, query.isFetching, refetch]);
 }
 
-/**
- * Vypnutí přístupu (#1636): `DELETE …/access-grants/{kind}` smaže, co Bára přístupem dostala. Zapnout z Účtu nejde
- * (TODO(#1635)). Po odpovědi se přístupy čtou znovu; neúspěch je text pro oddíl a nic se neopakuje samo (ADR 0043).
- */
-export function useRevokeAccess(companyId: string) {
-  const { api } = useServices();
-  const session = useSessionState();
+/** Jedna změna od ťuknutí přes případný systémový dialog až po odpověď serveru. */
+export function useChangeAccess(companyId: string) {
+  const { api, session } = useServices();
   const client = useQueryClient();
-  const userId = session.status === 'signedIn' ? session.me.id : null;
-  const lastKind = useRef<string | null>(null);
-  const mutation = useIdempotentMutation((key, kind: string) =>
-    answer(api.DELETE('/companies/{company}/access-grants/{kind}', { params: { path: { company: companyId, kind }, header: key.headers() } })),
-  );
-  const { mutate, resetKey, reset } = mutation;
+  const current = useSessionState();
+  const userId = current.status === 'signedIn' ? current.me.id : null;
+  const lastAction = useRef<string | null>(null);
+  const mutation = useIdempotentMutation(async (key, { grant, module, on }: AccessRow) => {
+    const params = { path: { company: companyId, kind: grant.kind }, header: key.headers() };
+    if (on) return answer(api.DELETE('/companies/{company}/access-grants/{kind}', { params }));
 
-  const revoke = ({ grant, module }: AccessRow) => {
-    // Opakování téhož přístupu po výpadku sítě nese stejný klíč, ať se neprovede dvakrát; jiný druh je jiná akce a nový klíč.
-    if (lastKind.current !== grant.kind) resetKey();
-    lastKind.current = grant.kind;
-    reset();
-    mutate(grant.kind, {
-      onSuccess: async () => {
-        announce(texts.turnedOff(module.title));
-        await client.invalidateQueries({ queryKey: grantsKey(userId, companyId) });
+    const { permission } = module;
+    if (permission) {
+      if (!permission.available()) return null;
+      const outcome = await permission.request().catch(() => 'denied');
+      if (outcome !== 'granted') return null;
+    }
+    const active = session.getState();
+    if (active.status !== 'signedIn' || active.me.id !== userId) return null;
+
+    return answer(api.PUT('/companies/{company}/access-grants/{kind}/grant', { params }));
+  });
+
+  const change = (row: AccessRow) => {
+    const action = JSON.stringify([userId, companyId, row.grant.kind, row.on]);
+    if (lastAction.current !== action) mutation.resetKey();
+    lastAction.current = action;
+    mutation.mutate(row, {
+      onSuccess: async (result) => {
+        if (result === null) return;
+        const queryKey = grantsKey(userId, companyId);
+        // I při výpadku následného čtení platí potvrzený stav ze zápisu. Rozsah vrací jen GET.
+        client.setQueryData<AccessGrant[]>(queryKey, (list) => list?.map((item) => item.kind === result.kind ? { ...item, ...result } : item));
+        announce(result.state === 'granted' ? texts.turnedOn(row.module.title) : texts.turnedOff(row.module.title));
+        await client.invalidateQueries({ queryKey });
       },
     });
   };
 
-  return { revoke, busy: mutation.isPending, error: isRejection(mutation.error) ? mutation.error.message : null };
+  return {
+    change,
+    busy: mutation.isPending,
+    denied: mutation.data === null ? mutation.variables?.grant.kind ?? null : null,
+    error: isRejection(mutation.error) ? mutation.error.message : null,
+  };
 }

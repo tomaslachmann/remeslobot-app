@@ -1,3 +1,4 @@
+import { accessKindOf } from '@/account/accessGrants/kinds/accessKinds';
 import type { IconName } from '@/ui/icon/icons';
 import { stepLogTexts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';
@@ -28,6 +29,7 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   approval: 'checks',
   question: 'chatText',
   notice: 'bell',
+  access_revoked: 'lock',
   contact_refused: 'warningTriangle',
   contact_allowed: 'chatText',
   notebook_entry_added: 'notepadLine',
@@ -57,11 +59,12 @@ export type StepSubject = { readonly title: string; readonly icon: IconName };
  * bez tvarů stojí jméno za názvem tak, jak je. Krok nákladu bez zákazníka má za názvem výčet nákladu ze serveru (`cost.text`, #1549),
  * jinak je jen název.
  */
-export function stepSubject({ command, change, message, proposal, customer, cost }: DrawerStep): StepSubject {
+export function stepSubject({ command, change, message, proposal, customer, cost, access }: DrawerStep): StepSubject {
   const name = [command, change ?? null, message === null ? null : 'message', proposal?.type ?? null].find(isSubjectName);
   const { texts, icon } = name === undefined ? unknownSubject : { texts: stepLogTexts.subjects[name], icon: icons[name] };
   const forms = customer?.name_forms ?? null;
-  const shown = customer?.name ?? customer?.short_name ?? cost?.text ?? null;
+  const accessTitle = access === undefined ? null : accessKindOf(access)?.title;
+  const shown = customer?.name ?? customer?.short_name ?? cost?.text ?? accessTitle ?? null;
 
   return { title: forms !== null ? texts.named(forms) : shown !== null ? stepLogTexts.unnamed(texts.plain, shown) : texts.plain, icon };
 }

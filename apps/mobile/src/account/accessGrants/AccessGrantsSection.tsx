@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { Button } from '@/ui/controls/button/Button';
 import { Switch } from '@/ui/controls/switch/Switch';
@@ -9,7 +10,7 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography } from '@/ui/theme';
 import { accessRows, type AccessRow } from './kinds/accessKinds';
 import { accessTexts as texts } from './accessTexts';
-import { useAccessGrants, useRevokeAccess, type AccessGrantsRead } from './useAccessGrants';
+import { useAccessGrants, useChangeAccess, type AccessGrantsRead } from './useAccessGrants';
 
 /**
  * Oddíl Přístupy v Účtu (#1636, UC-4): přístupy, které dnes něco dělají (kalendář, kontakty), s vypínačem, větou co
@@ -17,7 +18,7 @@ import { useAccessGrants, useRevokeAccess, type AccessGrantsRead } from './useAc
  * řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82).
  */
 export function AccessGrantsSection({ companyId }: { companyId: string }) {
-  const { revoke, busy, error } = useRevokeAccess(companyId);
+  const { change, busy, denied, error } = useChangeAccess(companyId);
   const [pending, setPending] = useState<AccessRow | null>(null);
 
   return (
@@ -26,9 +27,11 @@ export function AccessGrantsSection({ companyId }: { companyId: string }) {
       busy={busy}
       error={error}
       pending={pending}
-      onAskOff={setPending}
+      denied={denied}
+      available={(row) => row.module.permission?.available() ?? true}
+      onToggle={(row) => row.on ? setPending(row) : change(row)}
       onConfirm={() => {
-        if (pending !== null) revoke(pending);
+        if (pending !== null) change(pending);
         setPending(null);
       }}
       onClose={() => setPending(null)}
@@ -38,19 +41,21 @@ export function AccessGrantsSection({ companyId }: { companyId: string }) {
 
 type ViewProps = {
   readonly read: AccessGrantsRead;
-  /** Vypnutí běží: vypínače jsou neaktivní. */
+  /** Změna běží: vypínače jsou neaktivní. */
   readonly busy: boolean;
-  /** Proč se vypnutí nepovedlo (server, spojení). */
+  /** Proč se změna nepovedla (server, spojení). */
   readonly error: string | null;
   /** Přístup, jehož potvrzovací list je otevřený. */
   readonly pending: AccessRow | null;
-  readonly onAskOff: (row: AccessRow) => void;
+  readonly denied: string | null;
+  readonly available: (row: AccessRow) => boolean;
+  readonly onToggle: (row: AccessRow) => void;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 };
 
 /** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, řádky přístupů, neúspěch vypnutí a potvrzovací list. */
-export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, pending, onAskOff, onConfirm, onClose }: ViewProps) {
+export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, pending, denied, available, onToggle, onConfirm, onClose }: ViewProps) {
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -61,42 +66,55 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
       {grants === null ? null : (
         <RowGroup>
           {accessRows(grants).map((row) => (
-            <AccessRowView key={row.grant.kind} row={row} busy={busy} onAskOff={onAskOff} />
+            <AccessRowView key={row.grant.kind} row={row} busy={busy} available={available(row)} denied={denied === row.grant.kind} onToggle={onToggle} />
           ))}
         </RowGroup>
       )}
-      <RevokeSheet row={pending} onConfirm={onConfirm} onClose={onClose} />
+      <RevokeSheet row={pending} available={pending !== null && available(pending)} onConfirm={onConfirm} onClose={onClose} />
     </View>
   );
 }
 
-function AccessRowView({ row, busy, onAskOff }: { row: AccessRow; busy: boolean; onAskOff: (row: AccessRow) => void }) {
-  const { module, on } = row;
-  const notes = [module.sees, module.hidden, ...(on ? [] : [module.without, texts.turnOnImpossible])];
+function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProps, 'busy' | 'onToggle'> & { row: AccessRow; available: boolean; denied: boolean }) {
+  const { module, on, grant } = row;
+  const offered = grant.state === 'offered';
+  const showSwitch = on || available;
+  const notes = [module.sees, module.hidden];
+  if (grant.state === 'revoked') notes.push(module.without);
+  if (!showSwitch) notes.push(texts.turnOnImpossible);
+  else if (offered) notes.push(texts.offered);
 
   return (
     <View style={styles.row}>
-      <Switch label={module.title} hint={notes.join(' ')} value={on} disabled={busy || !on} onToggle={() => onAskOff(row)} />
-      {/* Čtečka je čte jako nápovědu vypínače, ne podruhé zvlášť. */}
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.notes}>
+      {showSwitch ? (
+        <Switch label={module.title} hint={notes.join(' ')} value={on} disabled={busy || offered} onToggle={() => onToggle(row)} />
+      ) : (
+        <Text style={styles.lead}>{module.title}</Text>
+      )}
+      {/* U vypínače čtečka přečte věty v nápovědě. Bez něj se čtou samostatně. */}
+      <View accessibilityElementsHidden={showSwitch} importantForAccessibility={showSwitch ? 'no-hide-descendants' : 'auto'} style={styles.notes}>
         {notes.map((note) => (
           <Text key={note} style={styles.note}>
             {note}
           </Text>
         ))}
       </View>
+      {denied && !on && showSwitch ? (
+        <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied}
+          action={{ label: proposalTexts.accessOffer.openSettings, onPress: () => void Linking.openSettings().catch(() => undefined) }} />
+      ) : null}
     </View>
   );
 }
 
-/** Potvrzení před vypnutím: co se smaže a že zpět to z Účtu nejde. Zavření nic nevypne. */
-function RevokeSheet({ row, onConfirm, onClose }: { row: AccessRow | null; onConfirm: () => void; onClose: () => void }) {
+/** Potvrzení před vypnutím. Zavření nic nevypne. */
+function RevokeSheet({ row, available, onConfirm, onClose }: { available: boolean; row: AccessRow | null; onConfirm: () => void; onClose: () => void }) {
   return (
     <BottomSheet visible={row !== null} title={row === null ? texts.sheetTitle('') : texts.sheetTitle(row.module.title)} onClose={onClose}>
       {row === null ? null : (
         <View style={styles.body}>
           <Text style={styles.lead}>{row.module.forgets}</Text>
-          <Text style={styles.explain}>{texts.turnOnImpossible}</Text>
+          {available ? null : <Text style={styles.explain}>{texts.turnOnImpossible}</Text>}
           <View style={styles.actions}>
             <Button label={texts.sheetConfirm} onPress={onConfirm} />
             <Button label={texts.sheetCancel} variant="secondary" onPress={onClose} />

@@ -9,7 +9,6 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\TurnClock;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
 use App\Domain\Conversation\ConversationEntry;
@@ -23,7 +22,7 @@ use Illuminate\Support\Str;
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky, na kartě
  * i v její poslední zprávě ({@see AnsweredQuestion}), aby „Ano“ něco znamenalo, a kdy to napsal (`at` s kalendářem dnů od
  * toho dne, {@see TradesmanWords::week()}), aby kontrola převod „zítra“ na den posoudila bez počítání (#2064). Kontrolní
- * volání pak porovná zprávu s tímhle diktátem, ne se scénářem ({@see DraftCustomerMessageTool}). Zpráva z rozhovoru
+ * volání pak porovná zprávu s tímhle diktátem, ne se scénářem (nástroje termínů na jeho pokyn). Zpráva z rozhovoru
  * (`TradesmanSaid`) má čas v tvaru bez kalendáře a `at` si přepíše.
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo

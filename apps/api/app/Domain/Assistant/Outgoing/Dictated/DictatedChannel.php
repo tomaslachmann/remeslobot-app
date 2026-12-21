@@ -11,9 +11,10 @@ use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Tenancy\CompanyContext;
 
@@ -51,7 +52,7 @@ final readonly class DictatedChannel implements OutgoingChannel
 
     public function tally(): Tally
     {
-        return new StepTally(DraftCustomerMessageTool::NAME, OfferAppointmentTool::NAME);
+        return new StepTally(OfferAppointmentTool::NAME, CancelAppointmentTool::NAME, RescheduleAppointmentTool::NAME);
     }
 
     public function unsent(): string

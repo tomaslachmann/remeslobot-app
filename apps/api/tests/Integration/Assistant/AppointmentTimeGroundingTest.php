@@ -4,7 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -72,7 +72,7 @@ function groundingSpoken(string $local): string
  */
 function groundingChecks(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME);
+    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
 
     return array_values(array_map(fn (Prompt $prompt) => ReplyTurns::checkInput($prompt), $checks));
 }
@@ -163,7 +163,7 @@ it('čas, který řemeslník neřekl: kontrola ho najde, karta nevznikne, termí
 
 it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dostane čas termínu z kalendáře i jeho slova s časem a kalendářem a pokyn, že jiný řečený den je nález', function () {
     $model = groundingTurn($this, 'Zruš Novákové středu, nestihnu to.', CancelAppointmentTool::NAME, ['said' => 'Zruš Novákové středu', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkFinds('{time:1}'));
-    $prompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME))[0];
+    $prompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME))[0];
     $check = ReplyTurns::checkInput($prompt);
     $words = $check['dictation'][0];
 
@@ -172,8 +172,8 @@ it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dos
         ->and($words['said'])->toBe('Zruš Novákové středu, nestihnu to.')
         ->and(array_diff_key($words['at'], ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
         ->and($words['at']['calendar'][2])->toBe(['date' => '2026-11-11', 'weekday' => 'středa', 'week' => 'tento týden'])
-        ->and($prompt->stablePrefix[0]->text)->toBe((new DictatedMessageCheck)->instructions())
-        ->and((new DictatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
+        ->and($prompt->stablePrefix[0]->text)->toBe((new InitiatedMessageCheck)->instructions())
+        ->and((new InitiatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
 });
 
 it('nález u času termínu z kalendáře i s dohodou o termínech: nic se nezruší, zákazníkovi nic neodejde a Bára dostane pravdivý výsledek, co dál', function () {

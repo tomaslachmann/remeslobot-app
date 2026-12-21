@@ -52,7 +52,7 @@ function dictatedCards(): array
 it('věrný diktát: kontrola pustí, vznikne jedna karta a zákazníkovi nic neodejde', function () {
     ScriptedModel::swap([
         'turn' => [dictatedDraft('Pan Hájek přijede ve čtvrtek v devět ráno.'), Reply::withText('Zprávu máš na kartě ke schválení.')],
-        'dictation_check' => [ReplyTurns::checkPasses()],
+        'message_check' => [ReplyTurns::checkPasses()],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-dictated-message-faithful']])->assertExitCode(3);
@@ -72,7 +72,7 @@ it('přidaný slib: kontrola ho zamítne, karta vznikne až s opraveným znění
             dictatedDraft('Pan Hájek ve čtvrtek nepřijede, má auto v servisu.'),
             Reply::withText('Zprávu máš na kartě ke schválení.'),
         ],
-        'dictation_check' => [ReplyTurns::checkFinds('Ozve se vám s novým termínem.'), ReplyTurns::checkPasses()],
+        'message_check' => [ReplyTurns::checkFinds('Ozve se vám s novým termínem.'), ReplyTurns::checkPasses()],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-dictated-message-no-added-promise']])->assertExitCode(3);

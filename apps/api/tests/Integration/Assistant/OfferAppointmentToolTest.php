@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -321,7 +321,7 @@ it('zpráva, která den nebo hodinu píše sama vedle místa pro čas, kartu nez
 
 it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s místem a doplněný čas zvlášť', function () {
     [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.'], ReplyTurns::checkFinds('Stojí 500 Kč.'), model: $model);
-    $checks = array_values(array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME));
+    $checks = array_values(array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
 
     expect($error)->toBeTrue()
         ->and($result)->toContain('Stojí 500 Kč.')

@@ -8,7 +8,6 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
@@ -241,7 +240,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class, DrawerSearchTurnSubject::class], self::SUBJECTS);
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
-        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
+        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, InstructedMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class, RecordCostStep::class, ReadReceiptStep::class, ClarifyCostStep::class, CancelCostStep::class, NotebookStep::class], self::DIRECT_WRITE_STEPS);

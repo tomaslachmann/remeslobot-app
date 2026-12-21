@@ -6,7 +6,6 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
@@ -22,8 +21,9 @@ use App\Support\Tenancy\UserContext;
  * ({@see HisWordsInTurn::inputs()}, stejný výběr jako u zápisu termínu na jeho slovo), a jen ta, kterou napsal on
  * v rozhovoru vlastníka tahu ({@see TradesmanSaidClaim::support()}: jeho slova, u odpovědi na kartu i otázka). Starší zpráva,
  * zpráva z cizího rozhovoru, podvržené ID i odpověď Báry oporou nejsou a dopadnou stejně: model se nedozví, jestli
- * cizí záznam existuje. Zpráva tohoto tahu je i ta, na kterou se tah obnovil. Čas zprávy (`at`) má stejný tvar jako
- * čas odpovědi na kartu ({@see TradesmanWords::moment()}): podle něj kontrola posoudí převod „zítra“ na den.
+ * cizí záznam existuje. Zpráva tohoto tahu je i ta, na kterou se tah obnovil. Čas zprávy (`at`) dává opora tvrzení
+ * s kalendářem dnů od toho dne ({@see TradesmanWords::week()}), stejně jako u nástrojů termínů: podle něj jediná
+ * kontrola slov řemeslníka posoudí převod „zítra“ na den (#2064).
  *
  * Každý podklad nese i příjemce zprávy (`to`: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
  * `Person::display_name` a {@see Person::shownIdentifiers()}): jeho slova dokládají tvrzení jen pro toho, o kom mluvil,
@@ -125,10 +125,9 @@ final readonly class TradesmanSaid
     {
         // Scénář zákazníka strana řemeslníka nemá, druh ho dostane prázdný (stejně jako `DictationCheck`).
         $support = $this->claim->support(['conversation_entry_id' => $input->id], new ScriptContent([], [], [], [], []));
-        // TODO(#2064 díl 4): druhý tvar `at` – opora nese `TradesmanWords::week()` s kalendářem, tady ho přepisuje
-        // `moment()` bez kalendáře; sjednotit s jednou kontrolou zprávy na jeho pokyn.
+        // Čas jeho slov (`at` s kalendářem) dává opora sama, stejně jako nástrojům termínů (jedna kontrola, #2064).
 
-        return $support === null ? null : ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, 'at' => TradesmanWords::moment($input->receivedAt, TurnClock::timezone()), 'to' => $to]];
+        return $support === null ? null : ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, 'to' => $to]];
     }
 
     /**

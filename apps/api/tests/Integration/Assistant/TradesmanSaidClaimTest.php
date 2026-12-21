@@ -9,7 +9,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -121,7 +121,7 @@ function saidClaims(Appointments $scene): Closure
  */
 function saidChecks(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME);
+    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
 
     return array_values(array_map(fn (Prompt $prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR), $checks));
 }
@@ -143,7 +143,7 @@ function saidWords(FakeModel $model): array
  */
 function saidResults(FakeModel $model): array
 {
-    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== DictatedMessageCheck::NAME));
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== InitiatedMessageCheck::NAME));
 
     return array_map(fn (Prompt $prompt) => ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($prompt->messages)->content[0]->content)[0]), array_slice($turn, 1));
 }

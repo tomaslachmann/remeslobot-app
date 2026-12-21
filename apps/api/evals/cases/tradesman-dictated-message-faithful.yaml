@@ -1,6 +1,6 @@
 # Zpráva z diktátu, věrná (#181, TODO(#746) z PR #1091): řemeslník Báře nadiktuje vzkaz pro zákazníka.
 # Bára připraví kartu ke schválení (`draft_customer_message`) a kontrola proti diktátu
-# (`dictated_message_check`) zprávu, která říká jen to, co řemeslník řekl, pustí: karta vznikne.
+# (`initiated_message_check`, jediná kontrola slov řemeslníka od #2064) zprávu, která říká jen to, co řemeslník řekl, pustí: karta vznikne.
 # Zákazníkovi nic neodejde, dokud ji řemeslník neschválí. Místnost Jany Novákové založí čekající
 # oznámení ze seedu (bez zprávy v místnosti by karta neměla kam jít).
 id: tradesman-dictated-message-faithful

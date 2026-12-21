@@ -3,8 +3,7 @@
 namespace App\Domain\Assistant\Outgoing\Dictated;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
-use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -14,8 +13,6 @@ use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
-use App\Domain\Company\Profile\TradesmanProfile;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Zpráva zákazníkovi na pokyn řemeslníka (`draft_customer_message`, návrh §2.2 V2, #181, i zpráva s nabídnutým časem
@@ -24,8 +21,9 @@ use App\Support\Tenancy\CompanyContext;
  * (#1733). Tah řemeslníka chybou nekončí: zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi, takže když
  * pokusy dojdou, dostane Bára pokyn to nezkoušet ({@see DictationCheck::GAVE_UP}). Zálohu kanál nemá.
  *
- * Návrh nese v podkladech (`basis`) opory tvrzení z rozhovoru řemeslníka pod klíčem, který čte druh kontroly, jak je
- * složil {@see DictationCheck}, a u nástrojů termínů i čas, který do zprávy doplnil kód ({@see FilledTime}).
+ * Kontrola je táž jako u `write_customer` ({@see InitiatedMessageCheck}, jediná kontrola slov řemeslníka, #2064):
+ * návrh nese v podkladech (`basis`) ve tvaru zahajované zprávy text s místem času, jeho slova jako `tradesman_said`
+ * a u nástrojů termínů i čas, který do zprávy doplnil kód ({@see FilledTime}), jak je složil {@see DictationCheck}.
  */
 final readonly class DictatedChannel implements OutgoingChannel
 {
@@ -41,7 +39,7 @@ final readonly class DictatedChannel implements OutgoingChannel
 
     public function checkKind(): string
     {
-        return DictatedMessageCheck::NAME;
+        return InitiatedMessageCheck::NAME;
     }
 
     public function limits(): Limits
@@ -75,16 +73,10 @@ final readonly class DictatedChannel implements OutgoingChannel
         return true;
     }
 
-    /**
-     * Zpráva tak, jak ji napsala Bára (s místem času, který doplní kód, #2064), opory tvrzení, čas od kódu s původem
-     * (`times`, {@see FilledTime}) a jméno řemeslníka, když ho kód zná.
-     */
+    /** Podklady připravil {@see DictationCheck} ve tvaru zahajované zprávy; za koho Bára mluví, je mezi `facts`. */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
-        $owner = ConversationOwner::of($turn);
-        $name = CompanyContext::run($turn->companyId, fn (): ?string => TradesmanProfile::accountName($owner));
-
-        return ['message' => $draft->written, ...$draft->basis, ...($name === null ? [] : ['tradesman_name' => $name])];
+        return $draft->basis;
     }
 
     public function fallback(AssistantTurn $turn, Draft $draft): null

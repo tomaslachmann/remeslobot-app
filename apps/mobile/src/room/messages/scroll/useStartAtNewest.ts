@@ -4,6 +4,9 @@ import { Keyboard, StyleSheet, type FlatList, type LayoutChangeEvent, type Nativ
 /** Jak blízko horního okraje se starší zprávy začnou dočítat, a kdy je historie „dole“. */
 const EDGE = 80;
 
+/** Po ťuknutí tak dlouho je růst obsahu jeho následek (rozbalení dne v bloku kalendáře, #606), ne nová zpráva. */
+const TAP_GRACE_MS = 700;
+
 /**
  * Seznam historie, který po otevření stojí dole u nejnovější zprávy (17a). Dokud tam nesjede,
  * je skrytý očím i čtečce, takže nikdo neuvidí nejdřív nejstarší zprávy a skok ke konci.
@@ -23,6 +26,7 @@ export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { reado
   const list = useRef<FlatList<Item>>(null);
   const [settled, setSettled] = useState(false);
   const following = useRef(true);
+  const touchedAt = useRef(0);
   const size = useRef({ viewport: 0, content: 0 });
   const settle = () => setSettled(true);
   const shrankForKeyboard = useRef(false);
@@ -80,7 +84,12 @@ export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { reado
     onContentSizeChange: (_width: number, height: number) => {
       size.current.content = height;
       settleWhenFits();
-      if (following.current) scrollToNewest();
+      // Obsah, který vyrostl hned po ťuknutí (rozbalení v bloku), čtenáře nestrhne ke konci: ťuknutý řádek zůstane, kde je.
+      if (following.current && Date.now() - touchedAt.current < TAP_GRACE_MS) following.current = false;
+      else if (following.current) scrollToNewest();
+    },
+    onTouchStart: () => {
+      touchedAt.current = Date.now();
     },
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;

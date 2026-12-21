@@ -125,7 +125,7 @@ final readonly class RevokeAccessTool implements TurnTool
         }
 
         $fact = sprintf(self::REVOKED, Lang::get("access_grants.kinds.{$kind->name()}.to"), $kind instanceof ForgetsData ? Lang::get("access_grants.kinds.{$kind->name()}.forgotten") : '');
-        // TODO(#1636): Účet má vlastní seznam druhů (mobil `accessKinds`); dnes se shoduje s `grantsOnCard`, shodu hlídá `kindTitles.test.ts`.
+        // TODO(#1636): Účet má vlastní seznam druhů (mobil `accessKinds`); dnes se shoduje s `grantsOnCard`, shodu hlídá `stepSubjects.test.ts`.
         $next = $this->kinds->grantsOnCard($kind->name()) ? self::ENABLE_IN_ACCOUNT : self::UNAVAILABLE;
 
         return ToolOutcome::fromAction($result, $fact.' '.$next);

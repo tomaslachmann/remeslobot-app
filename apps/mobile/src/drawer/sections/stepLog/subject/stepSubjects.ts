@@ -1,4 +1,4 @@
-import { accessKindTitle } from '@/access/kindTitles';
+import { accessKindTitle } from '@/access/AccessKind';
 import type { IconName } from '@/ui/icon/icons';
 import { stepLogTexts } from '../stepLogTexts';
 import type { DrawerStep } from '../useSteps';

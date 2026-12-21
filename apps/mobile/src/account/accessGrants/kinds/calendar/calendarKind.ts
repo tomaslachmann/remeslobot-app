@@ -1,4 +1,4 @@
-import { accessKindTitles } from '@/access/kindTitles';
+import { accessKindTitles } from '@/access/AccessKind';
 import { calendarAccess } from '@/access/kinds/calendar/calendarAccess';
 import type { AccessKindModule } from '../accessKind';
 

@@ -1,4 +1,4 @@
-import { accessKindTitles } from '@/access/kindTitles';
+import { accessKindTitles } from '@/access/AccessKind';
 import { contactsAccess } from '@/access/kinds/contacts/contactsAccess';
 import type { AccessKindModule } from '../accessKind';
 

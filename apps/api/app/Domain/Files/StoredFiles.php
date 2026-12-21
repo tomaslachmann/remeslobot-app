@@ -17,6 +17,18 @@ final class StoredFiles
     /** Jak dlouho od čisté kontroly virů čeká volající na převod obrázku, než ho použije bez něj (#1961). */
     public const int CONVERSION_WAIT_MINUTES = 15;
 
+    /** Čisté obrázky přímo u zakázky, bez příloh jiných subjektů a bez obsahu souborů. */
+    public static function jobImageCount(string $jobId): int
+    {
+        CompanyContext::active();
+
+        return DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->where('files.subject_type', 'job')->where('files.subject_id', $jobId)->where('files.announced', true)
+            ->where('file_objects.status', FileObjectStatus::Ready->value)->where('file_objects.scan_status', ScanStatus::Clean->value)
+            ->where('file_objects.mime', 'like', 'image/%')->count();
+    }
+
     public static function exists(string $fileId): bool
     {
         CompanyContext::active();

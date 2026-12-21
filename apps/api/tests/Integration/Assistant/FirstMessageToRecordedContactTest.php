@@ -40,7 +40,7 @@ use Tests\Support\Users\NamedMembers;
 /*
  * První zpráva zákazníkovi na zapsaný kontakt i u termínů (#1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to
  * nedava smysl jinak.“). Nabídku termínu a zprávu z věty hlídají `OfferAppointmentToolTest`
- * a `DraftCustomerMessageToolTest`; tady přesun, zrušení se zprávou, zrušení omylu bez zprávy a původ zprávy.
+ * a `WriteCustomerTradesmanTest`; tady přesun, zrušení se zprávou, zrušení omylu bez zprávy a původ zprávy.
  *
  * | situace | chování |
  * |---|---|

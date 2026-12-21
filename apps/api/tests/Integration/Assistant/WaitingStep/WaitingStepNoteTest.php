@@ -1,13 +1,13 @@
 <?php
 
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
@@ -98,14 +98,14 @@ it('sdílené věty pro model nemluví o mechanice karet', function (string $sen
     'znění karty' => [CardInResult::ON_CARD],
     'návrh čeká' => [ProposeDecision::PENDING],
     'zpráva zákazníkovi čeká' => [CustomerCard::PENDING],
-    'zpráva ze znění řemeslníka čeká' => [DraftCustomerMessageTool::READY],
+    'zpráva z tahu řemeslníka čeká na souhlas' => [TradesmanWriting::ALREADY_PENDING],
     'odpověď větou zapsaná' => [AnswerCardTool::ANSWERED],
     'odpověď větou vyřízená' => [AnswerCardTool::SETTLED],
     'odpověď větou bez příkazu' => [AnswerCardTool::SETTLED_WITHOUT_COMMAND],
     'odpověď větou k předání' => [AnswerCardTool::SETTLED_RELAYED],
     'odpověď větou probíhá' => [AnswerCardTool::PENDING],
     'vzato zpátky' => [WithdrawProposalTool::WITHDRAWN],
-    'zpráva nevznikla' => [DraftCustomerMessageTool::AFTER_CANDIDATES],
+    'zpráva nevznikla' => [TradesmanWriting::AFTER_CANDIDATES],
     'odpověď větou chce telefon' => [AnswerCardTool::SIGNATURE_REQUESTED],
     'popis: odpověď větou' => [CardAnswerHints::ON_CARD_OR_HERE],
     'popis: odpověď v telefonu' => [CardAnswerHints::IN_PHONE_SIGNED],

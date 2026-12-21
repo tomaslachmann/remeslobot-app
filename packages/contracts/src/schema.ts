@@ -2864,6 +2864,8 @@ export interface components {
              *     `busy_time_cancelled`, `absence_cancelled`); chybí u kroku bez takové změny.
              */
             change?: components["schemas"]["StepChange"];
+            /** @description Druh vypnutého přístupu (např. calendar) u kroku access_revoked. */
+            access?: string;
             /**
              * @description Od–do, kterého se změna týká (obsazení, nepřítomnost, zrušený záznam), v ISO 8601 s posunem pásma firmy;
              *     nepřítomnost od půlnoci prvního dne do půlnoci dne návratu. Chybí u kroku bez času.

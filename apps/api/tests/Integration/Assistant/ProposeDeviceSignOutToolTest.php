@@ -46,8 +46,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | souhlas bez podpisu | nic se nezmění |
  * | kartu chce schválit jiný člen firmy (i s podpisem svého zařízení) | kartu nevidí, nic se nezmění |
  * | souhlas podepsaný právě odhlašovaným zařízením | nic se nezmění, karta neprojde (`current_device`) |
- * | už odhlášené (nebo cizí) zařízení | věta pro Báru, že mezi jeho zařízeními není, žádná karta |
- * | jediné zařízení řemeslníka | věta pro Báru, žádná karta |
+ * | už odhlášené (nebo cizí) zařízení | chyba „Nic se nenavrhlo:“, že mezi jeho zařízeními není, žádná karta |
+ * | jediné zařízení řemeslníka | chyba „Nic se nenavrhlo:“ s tím, kde se odhlásí sám, žádná karta |
  * | zařízení mezi kartou a souhlasem odhlášené jinou cestou (z Účtu, vypršením) | systém kartu stáhne (fakt `device_signed_out` u výsledku karty), v rozhovoru jen výsledek karty bez tahu, souhlas už nejde |
  * | zařízení zmizí, než stažení doběhne (souběh se souhlasem) | po souhlasu karta schválená, bez důvodu neprovedení |
  * | na zařízení se mezi kartou a souhlasem přihlásí znovu | zůstane přihlášené, karta neprojde s důvodem pro Báru (`signed_in_again`), nová karta nese nové přihlášení |
@@ -142,7 +142,7 @@ it('souhlas podepsaný právě odhlašovaným zařízením nic neodhlásí, kart
         ->json()->toEqual(['reason' => 'Tohle zařízení se odhlašuje obyčejným odhlášením.', 'outcome' => 'rejected']);
 });
 
-it('už odhlášené i cizí zařízení: věta pro Báru, žádná karta', function () {
+it('už odhlášené i cizí zařízení: chyba „nic se nenavrhlo“ pro Báru, žádná karta', function () {
     $this->lost->revoke($this->scene->workerId);
     BlindFake::knows($this->lost->deviceId, 'odhlášené zařízení už seznam nevrací, Bára má jeho id z dřívějška');
     $foreign = DeviceKey::registeredFor(Companies::user()->id);
@@ -151,14 +151,14 @@ it('už odhlášené i cizí zařízení: věta pro Báru, žádná karta', func
     $signedOut = ($this->signOut)($this->lost->deviceId)[1];
     $other = ($this->signOut)($foreign->deviceId)[1];
 
-    expect([$signedOut, $other])->each->toBe([ProposeDeviceSignOutTool::NOT_AMONG_DEVICES, false])
+    expect([$signedOut, $other])->each->toBe([ProposeDeviceSignOutTool::NOT_AMONG_DEVICES, true])
         ->and(($this->cards)())->toBe([]);
 });
 
-it('jediné zařízení řemeslníka: věta pro Báru, žádná karta', function () {
+it('jediné zařízení řemeslníka: chyba „nic se nenavrhlo“ s tím, kde se odhlásí sám, žádná karta', function () {
     $this->lost->revoke($this->scene->workerId);
 
-    expect(($this->signOut)($this->phone->deviceId)[1])->toBe([ProposeDeviceSignOutTool::ONLY_DEVICE, false])
+    expect(($this->signOut)($this->phone->deviceId)[1])->toBe([ProposeDeviceSignOutTool::ONLY_DEVICE, true])
         ->and(($this->cards)())->toBe([]);
 });
 

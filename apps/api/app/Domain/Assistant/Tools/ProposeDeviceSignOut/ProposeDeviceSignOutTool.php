@@ -29,26 +29,32 @@ use App\Domain\Users\Actions\SignOutOtherDevice;
  * stejná akce jako odhlášení z Účtu). Které zařízení řemeslník myslí, pozná model z jeho slov; kód jen ověří, že zařízení
  * je jeho a přihlášené. Zařízení, které mezi jeho zařízeními není (odhlášené, cizí), zařízení, ze kterého řemeslník píše
  * ({@see TurnInputs::device()}, stejné pravidlo jako akce: {@see SignOutOtherDevice::assertNotCurrent()}), i jediné zařízení
- * řemeslníka kartu nedají, Bára dostane větu proč. Odhlásí se až po souhlasu s podpisem; zařízení, které souhlas podepíše,
- * odhlásit nejde. Jen v režimu řemeslník. Karta stejného zařízení nevznikne dvakrát, karty různých zařízení čekají vedle sebe.
+ * řemeslníka kartu nedají: výsledek je chyba „Nic se nenavrhlo: …“ s důvodem a u zařízení, ze kterého píše, i s tím, kde
+ * se odhlásí sám (živá zkouška 31: z výsledku bez chyby a bez „nic se nenavrhlo“ Bára složila „návrh je připravený“).
+ * Odhlásí se až po souhlasu s podpisem; zařízení, které souhlas podepíše, odhlásit nejde. Jen v režimu řemeslník. Karta
+ * stejného zařízení nevznikne dvakrát, karty různých zařízení čekají vedle sebe.
  */
 final readonly class ProposeDeviceSignOutTool implements TurnTool
 {
     public const string NAME = 'propose_device_sign_out';
 
+    /** Začátek každého výsledku bez karty (chyba, jako u ostatních nástrojů `propose_*`): nic nevzniklo, na nic se nečeká. */
+    private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+
     /**
      * Výsledek bez karty: zařízení mezi jeho zařízeními není. Odhlášené zařízení ze seznamu zmizí a od cizího nebo
      * neznámého id ho rozlišit nejde, proto věta neříká, které z toho to je. TODO(#746): změna textu pro model bez evalu.
      */
-    public const string NOT_AMONG_DEVICES = 'Zařízení s tímhle id mezi zařízeními řemeslníka není. Odhlášené zařízení ze seznamu zařízení zmizí.';
+    public const string NOT_AMONG_DEVICES = self::NOT_PROPOSED.'zařízení s tímhle id mezi zařízeními řemeslníka není. Odhlášené zařízení ze seznamu zařízení zmizí.';
 
-    /** Výsledek bez karty před důvodem akce: z tohoto zařízení řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
-    public const string WRITING_FROM_IT = 'Z tohoto zařízení řemeslník právě píše. ';
+    /**
+     * Výsledek bez karty: z tohoto zařízení řemeslník píše; kde se odhlásí sám, říká fakt sdílený s výpisem
+     * ({@see DevicesTool::SIGN_OUT_HERE}). TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string WRITING_FROM_IT = self::NOT_PROPOSED.'z tohoto zařízení řemeslník právě píše. '.DevicesTool::SIGN_OUT_HERE;
 
     /** Výsledek bez karty: zařízení je jediné, tedy to, ze kterého řemeslník píše. TODO(#746): změna textu pro model bez evalu. */
-    public const string ONLY_DEVICE = 'Je to jediné přihlášené zařízení řemeslníka, tedy to, ze kterého teď píše.';
-
-    private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+    public const string ONLY_DEVICE = self::NOT_PROPOSED.'je to jediné přihlášené zařízení řemeslníka, tedy to, ze kterého teď píše. '.DevicesTool::SIGN_OUT_HERE;
 
     private const string FAILED = 'Návrh nešel založit';
 
@@ -107,15 +113,16 @@ final readonly class ProposeDeviceSignOutTool implements TurnTool
             $devices = SignOutDeviceCommand::devices(ConversationOwner::of($run->turn));
             $device = SignOutDeviceCommand::device($devices, is_string($call->input['device_id'] ?? null) ? $call->input['device_id'] : '');
             if ($device === null) {
-                return new ToolOutcome(self::NOT_AMONG_DEVICES);
+                return ToolOutcome::error(self::NOT_AMONG_DEVICES);
             }
             try {
                 SignOutOtherDevice::assertNotCurrent($device['id'], TurnInputs::device($run->turn));
-            } catch (Rejection $rejection) {
-                return new ToolOutcome(self::WRITING_FROM_IT.$rejection->getMessage());
+            } catch (Rejection) {
+                // Pravidlo je akce; důvod akce („obyčejné odhlášení“) je pro API, Bára dostane, kde se odhlásí sám.
+                return ToolOutcome::error(self::WRITING_FROM_IT);
             }
             if (count($devices) === 1) {
-                return new ToolOutcome(self::ONLY_DEVICE);
+                return ToolOutcome::error(self::ONLY_DEVICE);
             }
             $input = SignOutDeviceCommand::input($device);
             try {

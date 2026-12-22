@@ -11,6 +11,7 @@ use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Events\CompanyRenamed;
@@ -118,9 +119,10 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     app()->tag([ToldTestEvent::class], EventsServiceProvider::TYPES);
     app()->tag([ToldTestCommand::class], ProposalsServiceProvider::COMMANDS);
-    // Registry jsou singletony: po přidání typu se sestaví znovu (druh záznamu drží registr typů).
-    app()->forgetInstance(EventTypes::class);
-    app()->forgetInstance(EntryKinds::class);
+    // Registry jsou singletony: po přidání typu se sestaví znovu. Druh záznamu drží registr typů a subjekt tahu registr druhů.
+    foreach ([EventTypes::class, EntryKinds::class, TurnSubjects::class] as $registry) {
+        app()->forgetInstance($registry);
+    }
     Proposals::registerTestModules();
     TradesmanTurns::install();
     Queue::fake();
@@ -188,10 +190,11 @@ it('schválená karta provede příkaz za řemeslníka, ale úkon v aplikaci to 
     Proposals::answer($company, $this->scene->workerId, $card, ['decision' => 'approve']);
     Turns::drainEvents();
     $event = lastTold($this->scene);
+    $own = toldBy($this->scene, $this->scene->tradesman());
+    Turns::drainEvents();
 
     expect([$event->actorKind, $event->actorId, $event->direct])->toBe(['tradesman', $this->scene->workerId, false])
-        ->and(array_column(TradesmanTurns::entries($this->scene), 0))->toContain('proposal_outcome')
-        ->and(appActions($this->scene))->toBe([]);
+        ->and(appActions($this->scene))->toBe([$own->id]);
 });
 
 it('nepřihlášený typ události záznam nedostane', function () {

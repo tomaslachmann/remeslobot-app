@@ -4,13 +4,13 @@ namespace App\Domain\Notebook\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\Recurrence;
 use App\Domain\Units\Unit;
@@ -66,7 +66,8 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     ) {}
 
     /**
-     * @throws Rejection
+     * @throws Rejection i `person_erased` u zakázky vymazaného zákazníka
+     * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
      * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
      */
     public function handle(ActionContext $context): array
@@ -77,7 +78,8 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         $this->assertValues($list, $text);
         $recurrence = $this->recurrence();
         if ($this->jobId !== null) {
-            AggregateLookup::shared(Job::class, $this->jobId);
+            // Text jsou volná slova: k zakázce vymazaného zákazníka nepřibude (#1569).
+            JobCustomer::shareForText($this->jobId);
         }
         $known = NotebookEntry::inList(DB::table('notebook_entries'), $list)->orderBy('created_at')->value('list');
         $list = is_string($known) ? $known : $list;

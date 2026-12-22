@@ -15,7 +15,9 @@ use App\Domain\HandoverProtocols\Messages\HandoverSignedSubject;
 use App\Domain\HandoverProtocols\Messages\HandoverSignedTemplate;
 use App\Domain\HandoverProtocols\Messages\SendSignedHandoverProtocols;
 use App\Domain\HandoverProtocols\Pdf\RenderSignedHandoverProtocols;
+use App\Domain\HandoverProtocols\PersonErasure\HandoverProtocolsErasureStep;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -32,5 +34,6 @@ final class HandoverProtocolsServiceProvider extends ServiceProvider
         $this->app->tag([RenderSignedHandoverProtocols::class, SendSignedHandoverProtocols::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([HandoverSignedTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([HandoverSignedSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        $this->app->tag([HandoverProtocolsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 }

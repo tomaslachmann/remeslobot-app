@@ -12,6 +12,7 @@ use App\Domain\Costs\Events\CostReceiptDetached;
 use App\Domain\Costs\Events\CostReceiptLinesRecorded;
 use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Costs\Events\CostRestored;
+use App\Domain\Costs\PersonErasure\CostsErasureStep;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\ReceiptRetention;
 use App\Domain\Costs\StepUndo\AttachedReceipt\AttachedReceiptUndo;
@@ -19,6 +20,7 @@ use App\Domain\Costs\StepUndo\CancelledCost\CancelledCostUndo;
 use App\Domain\Costs\StepUndo\RecordedCost\RecordedCostUndo;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -36,5 +38,6 @@ final class CostsServiceProvider extends ServiceProvider
         $this->app->tag([ReceiptReader::class], StartupCheck::TAG);
         $this->app->tag([ReceiptRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([RecordedCostUndo::class, CancelledCostUndo::class, AttachedReceiptUndo::class], StepsServiceProvider::UNDOS);
+        $this->app->tag([CostsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 }

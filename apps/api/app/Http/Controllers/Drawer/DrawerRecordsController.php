@@ -11,6 +11,7 @@ use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Jobs\Finances\JobMoney;
 use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\RoomCustomer;
@@ -79,6 +80,7 @@ final class DrawerRecordsController extends Controller
      * náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
      * `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
      * `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
+     * `money` (jen vlastník, jinak `null`) je nejnovější odeslaná nabídka a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
      * Zakázka jiné firmy je 404.
      *
      * @throws Rejection
@@ -88,11 +90,13 @@ final class DrawerRecordsController extends Controller
         $reader = $this->reader($company);
         $record = $this->record(JobsRecordKind::NAME, $job, $reader) ?? throw new NotFoundHttpException;
 
-        // Náklady a „zbývá na práci“ jen vlastníkovi (#1547), počítá je jediná definice (#1467).
-        $workBalance = CompanyRoles::ownerActs($reader) ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
+        // Finance jen vlastníkovi: „zbývá na práci“ (#1547) počítá jediná definice (#1467), nabídku a zaplaceno `JobMoney` (#293).
+        $owner = CompanyRoles::ownerActs($reader);
+        $workBalance = $owner ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
+        $money = $owner ? JobMoney::of($reader, strtolower($job)) : null;
 
         // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
-        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance]);
+        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance, 'money' => $money]);
     }
 
     /**

@@ -21,6 +21,7 @@ use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
+use App\Domain\Rules\Scopes\Person\Erasure\PersonScopeErasureStep;
 use App\Domain\Rules\Scopes\Person\Merge\PersonScopeMergeStep;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
@@ -51,6 +52,7 @@ final class RulesServiceProvider extends ServiceProvider
 
         $this->app->tag([RuleAgreed::class, RuleEnded::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonScopeMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([PersonScopeErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         // Karta výchozích dohod oboru při seznámení (#305).
         $this->app->tag([AdoptRuleTemplatesCommand::class], ProposalsServiceProvider::COMMANDS);
     }

@@ -50,8 +50,8 @@ final readonly class CustomerNoteContent extends QuestionContentModule implement
      * o paměti. TODO(#746): text bez evalu.
      */
     private const array MEANINGS = [
-        self::REMEMBER => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil: připomínky a všechno ostatní se dál řídí tím, na čem jste domluvení.',
-        self::DISCARD => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil: připomínky a všechno ostatní se dál řídí tím, na čem jste domluvení.',
+        self::REMEMBER => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil: co bylo na řadě před poznámkou (třeba připomínka platby), je na řadě dál a řídí se tím, na čem jste domluvení.',
+        self::DISCARD => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil: co bylo na řadě před poznámkou (třeba připomínka platby), je na řadě dál a řídí se tím, na čem jste domluvení.',
     ];
 
     public function name(): string

@@ -21,6 +21,7 @@ namespace App\Domain\Steps;
  * doplnila nejasné údaje, `cost_corrected` opravila jisté údaje (i částku podle účtenky), `cost_cancelled` náklad
  * zrušila a `cost_restored` ho obnovila.
  * `access_revoked` Bára na pokyn řemeslníka vypnula přístup; krok nese druh přístupu (`access`) (#1634).
+ * `data_exported` Bára připravila export dat firmy ke stažení; krok nese `export_id` (#71).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -55,4 +56,5 @@ enum StepChange: string
     case CostCancelled = 'cost_cancelled';
     case CostRestored = 'cost_restored';
     case AccessRevoked = 'access_revoked';
+    case DataExported = 'data_exported';
 }

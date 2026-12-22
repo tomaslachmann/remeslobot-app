@@ -1,8 +1,12 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ReadPriceList\ReadPriceListTool;
+use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Files\Files;
+use App\Domain\Files\ScanStatus;
 use App\Domain\PriceList\Photos\PricePhotoReader;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
@@ -117,16 +121,33 @@ it('jinou cenu jen řekne a položku nepřepíše', function () {
         ->and(PriceList::all($this->company->id)[0]->unit_price)->toBe(3900);
 });
 
+it('výstup mimo schéma s bm se neuloží ani částečně, po opravě model vrátí metre', function () {
+    $file = $this->turns->png('metr');
+    ($this->read)($file, ['is_document' => true, 'lines' => [$this->line, [...$this->line, 'unit' => 'bm']]]);
+    expect(PriceList::all($this->company->id))->toBeEmpty()->and(($this->cards)())->toBeEmpty();
+
+    ($this->read)($file, ['is_document' => true, 'lines' => [$this->line]]);
+    expect(($this->cards)())->toHaveCount(1)->and(($this->calls)())->toHaveCount(2);
+});
+
 it('jiný dokument nevytvoří položky ani karty', function () {
     ($this->read)($this->turns->png('jina'), ['is_document' => false, 'lines' => [$this->line]]);
     expect(PriceList::all($this->company->id))->toBeEmpty()->and(($this->cards)())->toBeEmpty();
 });
 
-it('fotku mimo rozhovor ani před kontrolou nepošle modelu', function () {
+it('fotku před kontrolou nepošle modelu', function () {
     $file = $this->turns->photo(FileFixtures::png('ceka'), false);
     ($this->read)($file);
-    $foreign = (string) Str::uuid7();
+    expect(($this->calls)())->toBeEmpty()->and(($this->cards)())->toBeEmpty();
+});
+
+it('čistou fotku jiné firmy nepošle modelu', function () {
+    $other = Appointments::scene(phone: '602999888');
+    app(ConversationFiles::class)->append($other->tradesman(), (string) Str::uuid7(), FileFixtures::stream(FileFixtures::png('cizi')), null);
+    $foreign = (string) CompanyContext::run($other->company->id, fn () => DB::table('files')->value('id'));
+    app(Files::class)->recordScan(Actor::system($other->company->id), $foreign, ScanStatus::Clean);
     BlindFake::knows($foreign, 'test podvrženého ID mimo vlastní rozhovor');
-    ($this->read)($foreign);
+    $model = $this->turns->turn('Přečti fakturu.', [Reply::withToolCall(ReadPriceListTool::NAME, ['file_id' => $foreign])]);
+    expect(ReceiptTurns::result($model))->toContain('Fotku teď nejde otevřít');
     expect(($this->calls)())->toBeEmpty()->and(($this->cards)())->toBeEmpty();
 });

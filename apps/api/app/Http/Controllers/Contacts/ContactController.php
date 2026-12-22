@@ -10,6 +10,7 @@ use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
+use App\Domain\People\Identifiers\Phone\PhoneRegion;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Responses\ActionFailure;
@@ -23,7 +24,7 @@ final class ContactController extends Controller
     /**
      * Odvozený klíč pouze přihlášeného člena této firmy.
      * Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
-     * Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ).
+     * Normalizace odpovídá serverovému registru IdentifierTypes; region čísel bez předvolby je `phone_region` ze stavu synchronizace.
      */
     public function key(Contacts $contacts): JsonResponse
     {
@@ -31,7 +32,8 @@ final class ContactController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function state(Contacts $contacts): JsonResponse
+    /** Stav synchronizace člena a telefonní region firmy, podle kterého telefon převádí čísla bez předvolby na E.164. */
+    public function state(Contacts $contacts, PhoneRegion $region): JsonResponse
     {
         $state = $contacts->ownState();
 
@@ -39,6 +41,7 @@ final class ContactController extends Controller
             /** @var 'all'|'limited'|'none' */
             'access' => $state['access'],
             'version' => (int) $state['version'],
+            'phone_region' => $region->current(),
         ])->header('Cache-Control', 'no-store, private');
     }
 

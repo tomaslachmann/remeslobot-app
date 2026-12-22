@@ -19,6 +19,8 @@ use LogicException;
  * Balík pro účetní za měsíc (CONTEXT: Balík pro účetní, #301): vystavené doklady s PDF a ISDOC a jejich tabulka
  * ({@see PackDocumentsPart}), tabulka nákladů s fotkami účtenek ({@see PackCostsPart}). Měsíc bez dokladů i nákladů
  * balík nemá, budoucí měsíc také ne; za běžící měsíc vznikne a oznámení řekne, že ještě neskončil.
+ *
+ * TODO(#1624): výsledek nástroje řekne Báře, u kterého dokladu nebo nákladu co chybí (`company_export_items.missing`).
  */
 final readonly class AccountantPack implements ExportKind
 {

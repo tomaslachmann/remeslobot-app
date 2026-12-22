@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
@@ -104,6 +105,13 @@ function packedDocuments(array $entries): array
     return array_map(fn (array $row) => [$row[0], $row[1], $row[7]], packRows($entries['vydane-doklady.csv']));
 }
 
+/** @return list<array{string, string, list<string>}> zapsaný obsah balíku: druh, ID a co chybí */
+function packedItems(Company $company, string $export): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('company_export_items')->where('export_id', $export)->orderBy('item_type')->get()
+        ->map(fn (object $row) => [$row->item_type, $row->item_id, json_decode($row->missing, true)])->all());
+}
+
 /** @return list<list<string>> řádky tabulky bez hlavičky, přečtené jako v českém Excelu */
 function packRows(string $csv): array
 {
@@ -134,17 +142,17 @@ it('měsíc s fakturou, dobropisem a účtenkou: PDF, ISDOC, dvě tabulky a fotk
         'doklady/2026000001.isdoc', 'doklady/2026000001.pdf', 'doklady/2026000002.isdoc', 'doklady/2026000002.pdf',
         'doklady/D2026000001.isdoc', 'doklady/D2026000001.pdf', 'naklady.csv', 'uctenky/001.png', 'vydane-doklady.csv',
     ]);
-    expect($entries['vydane-doklady.csv'])->toContain("Číslo;DUZP;Odběratel;Základ;DPH;Celkem;\"Stav úhrady\";\"Doplněk za měsíc\"\r\n")
+    expect($entries['vydane-doklady.csv'])->toContain("Číslo;DUZP;Odběratel;Základ;DPH;Celkem;\"Stav úhrady\";\"Doplněk za měsíc\";Poznámka\r\n")
         ->and(packRows($entries['vydane-doklady.csv']))->toBe([
             // Splatnost je 14 dní od 20. 10., 2. 11. ještě neuplynula. 3 × 123,45 = 370,35 a DPH 21 % na haléře.
-            ['2026000001', '05.10.2026', 'Jan Novák', '15130,00', '0,00', '15130,00', 'k úhradě', ''],
-            ['2026000002', '06.10.2026', 'Jan Novák', '370,35', '77,77', '448,12', 'uhrazeno', ''],
-            ['D2026000001', '20.10.2026', 'Jan Novák', '-650,00', '0,00', '-650,00', '', ''],
+            ['2026000001', '05.10.2026', 'Jan Novák', '15130,00', '0,00', '15130,00', 'k úhradě', '', ''],
+            ['2026000002', '06.10.2026', 'Jan Novák', '370,35', '77,77', '448,12', 'uhrazeno', '', ''],
+            ['D2026000001', '20.10.2026', 'Jan Novák', '-650,00', '0,00', '-650,00', '', '', ''],
         ]);
-    expect($entries['naklady.csv'])->toContain("Datum;Dodavatel;Popis;Částka;Měna;Zakázka;Doklad\r\n")
+    expect($entries['naklady.csv'])->toContain("Datum;Dodavatel;Popis;Částka;Měna;Zakázka;Doklad;\"Doplněk za měsíc\";Poznámka\r\n")
         ->and(packRows($entries['naklady.csv']))->toBe([
-            ['12.10.2026', 'Hornbach Brno', '', '1234,50', 'CZK', 'Koupelna Nováková', 'uctenky/001.png'],
-            ['13.10.2026', '', 'Parkovné', '200,05', 'CZK', 'režie', 'bez dokladu'],
+            ['12.10.2026', 'Hornbach Brno', '', '1234,50', 'CZK', 'Koupelna Nováková', 'uctenky/001.png', '', ''],
+            ['13.10.2026', '', 'Parkovné', '200,05', 'CZK', 'režie', 'bez dokladu', '', ''],
         ]);
     expect($entries['uctenky/001.png'])->toBe(FileFixtures::png('hornbach'))
         ->and($entries['doklady/2026000001.pdf'])->toStartWith('%PDF')
@@ -173,8 +181,8 @@ it('účtenka s nejasným datem je v měsíci, kdy byla zapsaná, podle dne v p�
     ($this->receipt)(null, ($this->photo)('listopad'), supplier: 'Listopadová');
     $this->travelTo('2026-12-01 08:00:00');
 
-    expect(array_map(fn (array $row) => [$row[0], $row[1]], packRows(($this->pack)('2026-10-01')['naklady.csv'])))->toBe([['', 'Říjnová']])
-        ->and(array_map(fn (array $row) => [$row[0], $row[1]], packRows(($this->pack)('2026-11-01')['naklady.csv'])))->toBe([['', 'Listopadová']]);
+    expect(array_map(fn (array $row) => [$row[0], $row[1], $row[8]], packRows(($this->pack)('2026-10-01')['naklady.csv'])))->toBe([['', 'Říjnová', 'chybí datum']])
+        ->and(array_map(fn (array $row) => [$row[0], $row[1], $row[8]], packRows(($this->pack)('2026-11-01')['naklady.csv'])))->toBe([['', 'Listopadová', 'chybí datum']]);
 });
 
 it('zrušený náklad ani jeho fotka v balíku nejsou; měsíc jen s ním je prázdný', function () {
@@ -273,19 +281,70 @@ it('listopad složený až po prosinci doplněk nezopakuje a znovu složený pro
         ->and(packedDocuments($november))->toBe([['2026000003', '10.11.2026', '']]);
 });
 
-it('doklad, jehož PDF v balíku chybělo, zabalený není: přijde v dalším, a pak už ne', function () {
-    ($this->invoice)('2026-10-05');
+it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v dalším balíku už není', function (?string $damage, bool $rendered, array $missing, array $files) {
+    $invoice = ($this->invoice)('2026-10-05');
+    $rendered && ($this->render)();
+    $damage === null || DB::connection(Connections::OWNER)->transaction(function ($owner) use ($damage, $invoice): void {
+        $owner->statement('set local session_replication_role = replica');
+        expect($owner->update("update documents set {$damage} where id = ?", [$invoice]))->toBe(1);
+    });
     $this->travelTo('2026-11-01 06:00:00');
     $october = ($this->pack)('2026-10-01', render: false);
+    $notice = ($this->notice)();
+    $recorded = packedItems($this->company, $this->export);
+    $this->travelTo('2026-11-02 06:00:00');
+    ($this->spoken)('2026-11-02', 'Parkovné');
     $this->travelTo('2026-12-01 06:00:00');
-    $november = ($this->pack)('2026-11-01');
-    ($this->spoken)('2026-12-01', 'Parkovné');
-    $this->travelTo('2027-01-01 06:00:00');
 
-    expect($october)->toHaveKey('doklady/2026000001.isdoc')->and($october['missing.txt'])->toContain('doklady/2026000001.pdf')
-        ->and(packedDocuments($november))->toBe([['2026000001', '05.10.2026', 'říjen 2026']])
-        ->and($november)->toHaveKeys(['doplnek/2026000001.pdf', 'doplnek/2026000001.isdoc'])->not->toHaveKey('missing.txt')
-        ->and(packedDocuments(($this->pack)('2026-12-01')))->toBe([]);
+    $row = packRows($october['vydane-doklady.csv'])[0];
+    expect([$row[0], $row[1], $row[8]])->toBe(['2026000001', '05.10.2026', 'chybí '.implode(', ', $missing)])
+        ->and($recorded)->toBe([['document', $invoice, $missing]])
+        ->and(array_values(array_filter(array_keys($october), fn (string $name) => str_starts_with($name, 'doklady/'))))->toBe($files)
+        ->and($notice)->toContain('Něco se do něj nedostalo')
+        ->and(packedDocuments(($this->pack)('2026-11-01', render: $damage === null)))->toBe([])
+        // Celý ho dá znovu složený balík jeho měsíce.
+        ->and(packRows(($this->pack)('2026-10-01', render: false)['vydane-doklady.csv'])[0][8])->toBe($damage === null ? '' : 'chybí '.implode(', ', $missing));
+})->with([
+    'bez PDF' => [null, false, ['PDF'], ['doklady/2026000001.isdoc']],
+    'bez ISDOC' => ["totals = totals - 'lines'", true, ['ISDOC'], ['doklady/2026000001.pdf']],
+    'bez souborů i údajů: zbude řádek s číslem' => ["totals = totals - 'lines' - 'total'", false, ['ISDOC', 'PDF', 'údaje'], []],
+]);
+
+it('účtenka za už zabalený měsíc jde do dalšího balíku jako doplněk, a jen do jednoho', function () {
+    ($this->spoken)('2026-10-13', 'Parkovné');
+    $this->travelTo('2026-11-01 06:00:00');
+    ($this->pack)('2026-10-01');
+    $this->travelTo('2026-11-20 10:00:00');
+    ($this->receipt)('2026-10-30', ($this->photo)('pozdni'));
+    ($this->receipt)('2026-11-10', ($this->photo)('listopad'), supplier: 'Stavebniny');
+    // Září nikdo nebalil: jeho účtenka doplněk není.
+    ($this->spoken)('2026-09-10', 'Září');
+    $this->travelTo('2026-12-01 06:00:00');
+
+    $november = ($this->pack)('2026-11-01');
+    $again = ($this->pack)('2026-11-01');
+    ($this->spoken)('2026-12-01', 'Prosinec');
+    $this->travelTo('2027-01-01 06:00:00');
+    $december = ($this->pack)('2026-12-01');
+
+    $rows = [
+        ['30.10.2026', 'Hornbach Brno', '', '1234,50', 'CZK', 'režie', 'doplnek/uctenky/001.png', 'říjen 2026', ''],
+        ['10.11.2026', 'Stavebniny', '', '1234,50', 'CZK', 'režie', 'uctenky/002.png', '', ''],
+    ];
+    expect(packRows($november['naklady.csv']))->toBe($rows)->and(packRows($again['naklady.csv']))->toBe($rows)
+        ->and($november['doplnek/uctenky/001.png'])->toBe(FileFixtures::png('pozdni'))
+        ->and(array_column(packRows($december['naklady.csv']), 2))->toBe(['Prosinec']);
+});
+
+it('náklad bez data zapsaný až po balíku běžícího měsíce je v dalším jako doplněk a řekne, že datum chybí', function () {
+    ($this->spoken)('2026-10-13', 'Parkovné');
+    ($this->pack)('2026-10-01');
+    $this->travelTo('2026-10-25 10:00:00');
+    $undated = ($this->receipt)(null, ($this->photo)('bez-data'));
+    $this->travelTo('2026-12-01 06:00:00');
+
+    expect(array_map(fn (array $row) => [$row[0], $row[7], $row[8]], packRows(($this->pack)('2026-11-01')['naklady.csv'])))->toBe([['', 'říjen 2026', 'chybí datum']])
+        ->and(packedItems($this->company, $this->export))->toBe([['cost', $undated, ['datum']]]);
 });
 
 it('doklad vystavený před balíkem, který v něm přesto není, se neztratí', function () {
@@ -309,7 +368,7 @@ it('dobropis vystavený po balíku běžícího měsíce je v dalším jako dopl
 
     $entries = ($this->pack)('2026-11-01');
 
-    expect(packRows($entries['vydane-doklady.csv']))->toBe([['D2026000001', '25.10.2026', 'Jan Novák', '-650,00', '0,00', '-650,00', '', 'říjen 2026']])
+    expect(packRows($entries['vydane-doklady.csv']))->toBe([['D2026000001', '25.10.2026', 'Jan Novák', '-650,00', '0,00', '-650,00', '', 'říjen 2026', '']])
         ->and($entries)->toHaveKeys(['doplnek/D2026000001.pdf', 'doplnek/D2026000001.isdoc']);
 });
 
@@ -360,7 +419,8 @@ it('fotka, kterou nejde přečíst, balík nezastaví: řekne to tabulka, missin
     $entries = ($this->pack)('2026-10-01');
 
     expect(array_keys($entries))->toBe(['missing.txt', 'naklady.csv', 'uctenky/002.png', 'vydane-doklady.csv'])
-        ->and(array_column(packRows($entries['naklady.csv']), 6))->toBe(['fotku nejde přiložit', 'uctenky/002.png'])
+        ->and(array_column(packRows($entries['naklady.csv']), 6))->toBe(['', 'uctenky/002.png'])
+        ->and(array_column(packRows($entries['naklady.csv']), 8))->toBe(['chybí fotka', ''])
         ->and($entries['missing.txt'])->toContain('uctenky/001.png: Fotka se ještě kontroluje, nebo ji nejde přečíst.')
         ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Stáhnout si ho můžeš 24 hodin.'
             .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, seznam najdeš v souboru missing.txt.');

@@ -26,7 +26,7 @@ final readonly class FinishExport implements Action, ConcernsNoCustomer, Confirm
     /** Kolik řádků obsahu jde jedním dotazem (Postgres jich víc než 65 535 hodnot nevezme). */
     private const int CHUNK = 1000;
 
-    /** @param  array<string, list<string>>  $items  druh záznamu => ID, které archiv nese ({@see ExportArchive::items()}) */
+    /** @param  array<string, array<string, list<string>>>  $items  druh záznamu => ID, které archiv nese => co z něj chybí ({@see ExportArchive::items()}) */
     public function __construct(public string $exportId, public ?CarbonImmutable $expiresAt, public int $missing = 0, public array $items = []) {}
 
     /** @throws Rejection */
@@ -57,15 +57,16 @@ final readonly class FinishExport implements Action, ConcernsNoCustomer, Confirm
 
     private function recordItems(CompanyExport $export): void
     {
-        foreach ($this->items as $type => $ids) {
-            foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-                DB::table('company_export_items')->insert(array_map(fn (string $id): array => [
+        foreach ($this->items as $type => $records) {
+            foreach (array_chunk($records, self::CHUNK, true) as $chunk) {
+                DB::table('company_export_items')->insert(array_map(fn (string $id, array $missing): array => [
                     'id' => (string) Str::uuid7(),
                     'company_id' => $export->company_id,
                     'export_id' => $export->id,
                     'item_type' => $type,
                     'item_id' => $id,
-                ], $chunk));
+                    'missing' => json_encode($missing, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                ], array_keys($chunk), $chunk));
             }
         }
     }

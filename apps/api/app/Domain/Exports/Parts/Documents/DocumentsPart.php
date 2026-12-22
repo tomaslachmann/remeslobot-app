@@ -58,25 +58,33 @@ final readonly class DocumentsPart implements ExportPart
     }
 
     /**
-     * Zapíše ISDOC a PDF dokladu `$id` jako `$path` s příponou; sdílí to balík pro účetní (#301). Vrátí, jestli je
-     * v archivu PDF, tedy doklad sám.
+     * Zapíše ISDOC a PDF dokladu `$id` jako `$path` s příponou; sdílí to balík pro účetní (#301). Vrátí, co
+     * z nich v archivu chybí.
+     *
+     * @return list<string>
      */
-    public function add(Actor $system, ExportArchive $archive, string $id, string $path): bool
+    public function add(Actor $system, ExportArchive $archive, string $id, string $path): array
     {
-        $this->addIsdoc($system->companyId ?? throw new LogicException('Export patří firmě.'), $archive, $id, "{$path}.isdoc");
+        $company = $system->companyId ?? throw new LogicException('Export patří firmě.');
+        $added = [
+            'ISDOC' => $this->addIsdoc($company, $archive, $id, "{$path}.isdoc"),
+            'PDF' => $this->addPdf($system, $archive, $id, "{$path}.pdf"),
+        ];
 
-        return $this->addPdf($system, $archive, $id, "{$path}.pdf");
+        return array_keys($added, false, true);
     }
 
-    private function addIsdoc(string $company, ExportArchive $archive, string $id, string $name): void
+    private function addIsdoc(string $company, ExportArchive $archive, string $id, string $name): bool
     {
         $isdoc = ExportArchive::attempt(fn () => CompanyContext::run($company, fn () => IsdocWriter::write(Document::query()->findOrFail($id))));
         if ($isdoc === null) {
             $archive->missing($name, self::ISDOC_MISSING);
 
-            return;
+            return false;
         }
         $archive->addText($name, $isdoc);
+
+        return true;
     }
 
     private function addPdf(Actor $system, ExportArchive $archive, string $id, string $name): bool

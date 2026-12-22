@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * takže balík nečeká na export všech dat ani naopak.
  *
  * `company_export_items` je obsah hotového exportu: které záznamy opravdu nese. Vede ho druh exportu, který podle něj
- * pozná, co už předal (doklady v balíku pro účetní). Druh záznamu je jméno, ne cizí klíč, aby tabulka stačila i dalším.
+ * pozná, co už předal (doklady a náklady v balíku pro účetní). `missing` je, co ze záznamu v exportu chybí („PDF“). Druh záznamu je jméno, ne cizí klíč, aby tabulka stačila i dalším.
  */
 return new class extends Migration
 {
@@ -32,6 +32,7 @@ return new class extends Migration
             CompanyTable::foreign($table, 'export_id', 'company_exports', index: false);
             $table->string('item_type', 32);
             $table->uuid('item_id');
+            $table->jsonb('missing')->default('[]');
             $table->unique(['company_id', 'export_id', 'item_type', 'item_id'], 'company_export_items_once');
             $table->index(['company_id', 'item_type', 'item_id']);
         });

@@ -20,19 +20,24 @@ use Symfony\Component\Mime\MimeTypes;
 /**
  * Náklady balíku podle data nákupu (rozhodnutí 23. 11. 2026, #505: „Ano, tabulka a fotky“): tabulka a fotky účtenek.
  * Řádek říká jméno souboru své fotky, nebo „bez dokladu“. Zrušený náklad (#1544) v balíku není. Náklad s nejasným
- * datem nákupu patří do měsíce, kdy byl zapsaný (den v pásmu firmy), a datum má prázdné, jinak by nebyl v žádném balíku.
+ * datem nákupu patří do měsíce, kdy byl zapsaný (den v pásmu firmy,
+ * rozhodnutí 22. 12. 2026: „Podle dne zápisu“); v poznámce má „chybí datum“. Účtenka zapsaná až po balíku svého měsíce
+ * jde do dalšího jako doplněk (rozhodnutí 22. 12. 2026: „Ano, doplněk“).
  */
 final readonly class PackCostsPart implements ExportPart
 {
     public const string TABLE = 'naklady.csv';
 
+    /** Druh záznamu v obsahu exportu. */
+    private const string ITEM = 'cost';
+
     private const string FOLDER = 'uctenky';
 
-    private const array HEADER = ['Datum', 'Dodavatel', 'Popis', 'Částka', 'Měna', 'Zakázka', 'Doklad'];
+    private const string SUPPLEMENT_FOLDER = 'doplnek/uctenky';
+
+    private const array HEADER = ['Datum', 'Dodavatel', 'Popis', 'Částka', 'Měna', 'Zakázka', 'Doklad', 'Doplněk za měsíc', 'Poznámka'];
 
     private const string WITHOUT_RECEIPT = 'bez dokladu';
-
-    private const string PHOTO_UNREADABLE = 'fotku nejde přiložit';
 
     private const string PHOTO_MISSING = 'Fotka se ještě kontroluje, nebo ji nejde přečíst.';
 
@@ -50,31 +55,32 @@ final readonly class PackCostsPart implements ExportPart
     }
 
     /**
-     * Nezrušené náklady měsíce `$month`. Volá se v kontextu firmy.
+     * Nezrušené náklady balíku za měsíc `$month` podle data nákupu, s nejasným datem podle dne zápisu v pásmu firmy,
+     * i s doplňky ({@see PackItems}). Volá se v kontextu firmy.
      *
      * @return Builder<Cost>
      */
     public static function costs(LocalDate $month): Builder
     {
-        $next = AccountantPack::next($month);
-        $recorded = Company::current()->timezone->days($month, $next->previous());
-
-        return Cost::query()->whereNull('cancelled_at')->where(fn (Builder $wanted) => $wanted
-            ->where(fn (Builder $dated) => $dated->where('purchased_on', '>=', (string) $month)->where('purchased_on', '<', (string) $next))
-            ->orWhere(fn (Builder $undated) => $undated->whereNull('purchased_on')->where('created_at', '>=', $recorded->start)->where('created_at', '<', $recorded->end)));
+        return PackItems::of(Cost::query()->whereNull('cancelled_at'), $month, self::ITEM,
+            'coalesce(costs.purchased_on, (costs.created_at at time zone ?::text)::date)', [Company::current()->timezone->name]);
     }
 
     public function write(Actor $system, ExportArchive $archive): void
     {
         $company = $system->companyId ?? throw new LogicException('Export patří firmě.');
-        /** @var list<Cost> $costs */
-        $costs = CompanyContext::run($company, fn (): array => array_values(self::costs($this->month)->with('job:id,title')
-            ->orderBy('purchased_on')->orderBy('created_at')->orderBy('id')->get()->all()));
+        [$costs, $timezone] = CompanyContext::run($company, fn (): array => [array_values(self::costs($this->month)->with('job:id,title')
+            ->orderBy('purchased_on')->orderBy('created_at')->orderBy('id')->get()->all()), Company::current()->timezone]);
 
         $rows = [];
+        $carried = [];
         $photos = 0;
         foreach ($costs as $cost) {
-            $receipt = $cost->file_id === null ? self::WITHOUT_RECEIPT : $this->addPhoto($system, $company, $archive, $cost->file_id, sprintf('%s/%03d', self::FOLDER, ++$photos));
+            $day = $cost->purchased_on === null ? $timezone->localDate($cost->created_at) : LocalDate::fromString($cost->purchased_on);
+            $supplementFor = PackItems::supplementFor($day, $this->month);
+            $folder = $supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER;
+            $photo = $cost->file_id === null ? null : $this->addPhoto($system, $company, $archive, $cost->file_id, sprintf('%s/%03d', $folder, ++$photos));
+            $missing = array_keys(array_filter(['datum' => $cost->purchased_on === null, 'fotka' => $cost->file_id !== null && $photo === null]));
             $rows[] = [
                 CsvFile::date($cost->purchased_on),
                 CsvFile::text($cost->supplier),
@@ -83,14 +89,21 @@ final readonly class PackCostsPart implements ExportPart
                 CsvFile::text($cost->currency),
                 // Nejasná zakázka účtenky není režie.
                 in_array('job', $cost->unclear_fields, true) ? '' : CsvFile::text(CostText::allocation($cost)),
-                $receipt,
+                $cost->file_id === null ? self::WITHOUT_RECEIPT : $photo ?? '',
+                $supplementFor ?? '',
+                PackItems::note($missing),
             ];
+            $carried[$cost->id] = $missing;
         }
         $archive->addText(self::TABLE, CsvFile::of(self::HEADER, $rows));
+        // Až s tabulkou: náklady části, která selhala, zabalené nejsou.
+        foreach ($carried as $id => $missing) {
+            $archive->carries(self::ITEM, $id, $missing);
+        }
     }
 
-    /** Přidá fotku jako `$path` s příponou podle typu a vrátí, co o ní řekne tabulka. */
-    private function addPhoto(Actor $system, string $company, ExportArchive $archive, string $fileId, string $path): string
+    /** Přidá fotku jako `$path` s příponou podle typu a vrátí její jméno, nebo `null`, když ji přečíst nejde. */
+    private function addPhoto(Actor $system, string $company, ExportArchive $archive, string $fileId, string $path): ?string
     {
         $file = CompanyContext::run($company, fn () => DB::table('files')->join('file_objects', function (JoinClause $join): void {
             $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
@@ -106,7 +119,7 @@ final readonly class PackCostsPart implements ExportPart
         if ($stream === null) {
             $archive->missing($name, self::PHOTO_MISSING);
 
-            return self::PHOTO_UNREADABLE;
+            return null;
         }
         try {
             $archive->addStream($name, $stream);

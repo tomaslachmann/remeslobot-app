@@ -38,7 +38,7 @@ final class ExportArchive
     /** @var list<string> */
     private array $missing = [];
 
-    /** @var array<string, list<string>> */
+    /** @var array<string, array<string, list<string>>> */
     private array $items = [];
 
     /** @param  string  $directory  prázdný pracovní adresář jen pro tento archiv */
@@ -91,15 +91,17 @@ final class ExportArchive
     }
 
     /**
-     * Záznam `$id` druhu `$type` archiv opravdu nese. Hlásí to jen část, která podle obsahu dřívějších exportů pozná, co
-     * už předala (balík pro účetní, #301), a až když ho má v archivu celý.
+     * Záznam `$id` druhu `$type` archiv opravdu nese, a co z něj v archivu chybí. Hlásí to jen část, která podle obsahu
+     * dřívějších exportů pozná, co už předala (balík pro účetní, #301).
+     *
+     * @param  list<string>  $missing  co ze záznamu chybí, slovy pro řemeslníka („PDF“)
      */
-    public function carries(string $type, string $id): void
+    public function carries(string $type, string $id, array $missing): void
     {
-        $this->items[$type][] = $id;
+        $this->items[$type][$id] = $missing;
     }
 
-    /** @return array<string, list<string>> druh záznamu => ID, které archiv nese ({@see self::carries()}) */
+    /** @return array<string, array<string, list<string>>> druh záznamu => ID, které archiv nese => co z něj chybí ({@see self::carries()}) */
     public function items(): array
     {
         return $this->items;

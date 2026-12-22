@@ -9,22 +9,19 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Exports\Archive\ExportArchive;
-use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Database\Query\JoinClause;
 use LogicException;
 
 /**
  * Vystavené doklady balíku (faktury i dobropisy) podle data plnění: PDF a ISDOC stejně jako v exportu všech dat
  * ({@see DocumentsPart}) a tabulka se zapečetěnými součty, nic se nepřepočítává.
  *
- * Doklad s datem plnění v měsíci, který už zabalený je, jde do dalšího balíku jako doplněk: má vlastní složku a v tabulce
- * měsíc, za který je.
+ * Doplněk ({@see PackItems}) má vlastní složku a v tabulce měsíc, za který je. V tabulce je každý doklad balíku, i ten,
+ * kterému něco chybí.
  */
 final readonly class PackDocumentsPart implements ExportPart
 {
@@ -34,7 +31,7 @@ final readonly class PackDocumentsPart implements ExportPart
 
     private const string SUPPLEMENT_FOLDER = 'doplnek';
 
-    private const array HEADER = ['Číslo', 'DUZP', 'Odběratel', 'Základ', 'DPH', 'Celkem', 'Stav úhrady', 'Doplněk za měsíc'];
+    private const array HEADER = ['Číslo', 'DUZP', 'Odběratel', 'Základ', 'DPH', 'Celkem', 'Stav úhrady', 'Doplněk za měsíc', 'Poznámka'];
 
     /** @var array<value-of<BillingState>, string> dobropis vlastní úhradu nemá */
     private const array STATES = [
@@ -44,7 +41,10 @@ final readonly class PackDocumentsPart implements ExportPart
         BillingState::Paid->value => 'uhrazeno',
     ];
 
-    private const string ROW_MISSING = 'Doklad v tabulce chybí, jeho údaje nejdou přečíst.';
+    /** Co dokladu chybí, když jeho snímek nejde přečíst: v tabulce je jen číslo a datum plnění. */
+    private const string DATA = 'údaje';
+
+    private const string ROW_MISSING = 'Údaje dokladu do tabulky nejdou přečíst.';
 
     /** @param  LocalDate  $month  první den měsíce balíku */
     public function __construct(private DocumentsPart $files, private LocalDate $month) {}
@@ -60,27 +60,13 @@ final readonly class PackDocumentsPart implements ExportPart
     }
 
     /**
-     * Doklady balíku za měsíc `$month`: s datem plnění v něm a doplňky. Doplněk je starší doklad, jehož měsíc už zabalený
-     * je a který nenese balík jiného měsíce. Co balík nese, říká jeho zapsaný obsah, ne časy: doklad, který balík minul
-     * (vystavený později nebo bez PDF), přijde příště a znovu složený balík svůj doplněk neztratí. Volá se v kontextu firmy.
+     * Doklady balíku za měsíc `$month` podle data plnění, i s doplňky ({@see PackItems}). Volá se v kontextu firmy.
      *
      * @return Builder<Document>
      */
     public static function documents(LocalDate $month): Builder
     {
-        $packs = fn (QueryBuilder $query): QueryBuilder => $query->from('company_exports as pack')->selectRaw('1')->whereColumn('pack.company_id', 'documents.company_id')
-            ->where('pack.kind', AccountantPack::NAME)->where('pack.state', CompanyExport::READY);
-        $carriers = fn (QueryBuilder $query): QueryBuilder => $packs($query)->join('company_export_items as item', function (JoinClause $join): void {
-            $join->on('item.company_id', '=', 'pack.company_id')->on('item.export_id', '=', 'pack.id');
-        })->where('item.item_type', DocumentSubject::NAME)->whereColumn('item.item_id', 'documents.id');
-
-        return Document::query()->where('state', Document::ISSUED)->where(fn (Builder $wanted) => $wanted
-            ->where(fn (Builder $own) => $own->where('taxable_date', '>=', (string) $month)->where('taxable_date', '<', (string) AccountantPack::next($month)))
-            ->orWhere(fn (Builder $supplement) => $supplement->where('taxable_date', '<', (string) $month)
-                ->whereExists(fn (QueryBuilder $query) => $packs($query)->whereRaw("pack.month = date_trunc('month', documents.taxable_date)::date"))
-                ->where(fn (Builder $kept) => $kept
-                    ->whereExists(fn (QueryBuilder $query) => $carriers($query)->where('pack.month', (string) $month))
-                    ->orWhereNotExists(fn (QueryBuilder $query) => $carriers($query)->where('pack.month', '<>', (string) $month)))));
+        return PackItems::of(Document::query()->where('state', Document::ISSUED), $month, DocumentSubject::NAME, 'documents.taxable_date');
     }
 
     public function write(Actor $system, ExportArchive $archive): void
@@ -94,21 +80,22 @@ final readonly class PackDocumentsPart implements ExportPart
         foreach ($documents as $id => $taxableDate) {
             $number = DocumentsPart::numberOf($company, $id);
             $taxable = LocalDate::fromString($taxableDate);
-            $supplementFor = $taxable->compare($this->month) < 0 ? AccountantPack::spoken($taxable) : null;
+            $supplementFor = PackItems::supplementFor($taxable, $this->month);
             $row = ExportArchive::attempt(fn (): array => CompanyContext::run($company, fn (): array => self::row(Document::query()->findOrFail($id), $number)));
             if ($row === null) {
                 $archive->missing(self::TABLE." ({$number})", self::ROW_MISSING);
-            } else {
-                $rows[] = [...$row, $supplementFor ?? ''];
             }
-            if ($this->files->add($system, $archive, $id, ($supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER)."/{$number}")) {
-                $carried[] = $id;
-            }
+            $missing = [
+                ...$this->files->add($system, $archive, $id, ($supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER)."/{$number}"),
+                ...($row === null ? [self::DATA] : []),
+            ];
+            $rows[] = [...($row ?? [CsvFile::text($number), CsvFile::date($taxableDate), '', '', '', '', '']), $supplementFor ?? '', PackItems::note($missing)];
+            $carried[$id] = $missing;
         }
         $archive->addText(self::TABLE, CsvFile::of(self::HEADER, $rows));
         // Až s tabulkou: doklady části, která selhala, zabalené nejsou.
-        foreach ($carried as $id) {
-            $archive->carries(DocumentSubject::NAME, $id);
+        foreach ($carried as $id => $missing) {
+            $archive->carries(DocumentSubject::NAME, $id, $missing);
         }
     }
 

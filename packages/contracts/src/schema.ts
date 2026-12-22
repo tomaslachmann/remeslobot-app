@@ -2667,13 +2667,14 @@ export interface components {
             decline_customer_words: string | null;
             /** @description poslední den platnosti */
             valid_until: string | null;
-            /** @description verze od první: číslo, částka k úhradě v haléřích, odesláno (`null` u konceptu), přijata zákazníkem */
+            /** @description verze od první: číslo, částka k úhradě v haléřích, odesláno (`null` u konceptu), přijata zákazníkem, ID verze pro stažení PDF (`null`, dokud PDF není) */
             revisions: {
                 revision_no: number;
                 sent_at: string | null;
                 accepted: boolean;
                 payable_hellers: number | null;
                 currency: string;
+                pdf_revision_id: string | null;
             }[];
             /** @description příběh od nejstaršího kroku, `by` říká, kdo krok provedl (odmítnutí zákazníkem × řemeslníkem při ztrátě zakázky); druhů může přibýt, neznámý mobil přeskočí */
             story: {

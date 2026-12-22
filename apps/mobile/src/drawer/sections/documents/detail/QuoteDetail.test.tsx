@@ -47,8 +47,8 @@ const quote = {
   decline_customer_words: null,
   valid_until: '2026-12-03',
   revisions: [
-    { revision_no: 1, sent_at: '2026-10-29T09:00:00+01:00', accepted: false, payable_hellers: 2200000, currency: 'CZK' },
-    { revision_no: 2, sent_at: '2026-11-03T10:00:00+01:00', accepted: false, payable_hellers: 2420000, currency: 'CZK' },
+    { revision_no: 1, sent_at: '2026-10-29T09:00:00+01:00', accepted: false, payable_hellers: 2200000, currency: 'CZK', pdf_revision_id: 'revision-1' },
+    { revision_no: 2, sent_at: '2026-11-03T10:00:00+01:00', accepted: false, payable_hellers: 2420000, currency: 'CZK', pdf_revision_id: 'revision-2' },
   ],
   story: [
     { kind: 'created', at: '2026-10-29T08:30:00+01:00', revision_no: 1, by: 'tradesman' },
@@ -62,7 +62,7 @@ const quote = {
 /** Texty obrazovky s nedělitelnými mezerami (částky, data) jako obyčejnými, ať test čte, co čte člověk. */
 const textsOf = (screen: Parameters<typeof rawTextsOf>[0]) => rawTextsOf(screen).map((text) => text.replaceAll('\u00a0', ' '));
 
-type Reply = { status: number; body?: unknown } | 'network';
+type Reply = { status: number; body?: unknown; text?: string } | 'network';
 
 async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search' | 'money' | 'job') {
   const fake = fakeServices(reply);
@@ -97,9 +97,11 @@ it('čte nabídku podle ID a ukáže stav, zákazníka, částku zobrazené verz
     'Verze 1',
     '29. 10.',
     '22 000 Kč',
+    'Otevřít PDF',
     'Verze 2',
     '3. 11. · zákazník vidí',
     '24 200 Kč',
+    'Otevřít PDF',
     'Příběh nabídky',
     'Odeslána zákazníkovi',
     '3. 11. 10:00 · verze 2',
@@ -170,12 +172,30 @@ it('odmítnutí zákazníkem ukáže jeho slova a krok příběhu; odmítnutí �
 });
 
 it('verze bez částky říká jen své číslo; stav, který aplikace nezná, nemá odznak', async () => {
-  const revisions = [{ revision_no: 2, sent_at: '2026-11-03T10:00:00+01:00', accepted: false, payable_hellers: null, currency: 'CZK' }];
+  const revisions = [{ revision_no: 2, sent_at: '2026-11-03T10:00:00+01:00', accepted: false, payable_hellers: null, currency: 'CZK', pdf_revision_id: null }];
   const { screen } = await open(serving({ state: 'something_new', revisions }));
 
   expect(textsOf(screen)).toContain('Verze 2');
   expect(textsOf(screen)).toContain('3. 11. · zákazník vidí');
   expect(textsOf(screen)).not.toContain('Odeslána');
+});
+
+it('otevře uložené PDF vybrané verze, i starší, a v telefonu ho ukáže', async () => {
+  const { screen, server, pdfs } = await open((request) => (request.path.endsWith('/pdf') ? { status: 200, text: '%PDF-1.7 verze 1' } : serving()(request)));
+
+  await tap(buttonNamed(screen, 'Otevřít PDF, Verze 1'));
+  await settle();
+
+  expect(server.requests.filter(({ path }) => path.endsWith('/pdf')).map(({ path }) => path)).toEqual([`/companies/${COMPANY}/quote-revisions/revision-1/pdf`]);
+  expect(new TextDecoder().decode(pdfs.shown[0]?.bytes)).toBe('%PDF-1.7 verze 1');
+});
+
+it('verze bez hotového PDF tlačítko nemá', async () => {
+  const revisions = quote.revisions.map((revision) => ({ ...revision, pdf_revision_id: revision.revision_no === 1 ? 'revision-1' : null }));
+  const { screen } = await open(serving({ revisions }));
+
+  expect(buttonNamed(screen, 'Otevřít PDF, Verze 1')).toBeDefined();
+  expect(buttonNamed(screen, 'Otevřít PDF, Verze 2')).toBeUndefined();
 });
 
 it('Sdílet vydá odkaz k nabídce podle jejího ID', async () => {

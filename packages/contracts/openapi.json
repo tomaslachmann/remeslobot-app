@@ -9458,7 +9458,7 @@
                     },
                     "revisions": {
                         "type": "array",
-                        "description": "verze od prvn\u00ed: \u010d\u00edslo, \u010d\u00e1stka k \u00fahrad\u011b v hal\u00e9\u0159\u00edch, odesl\u00e1no (`null` u konceptu), p\u0159ijata z\u00e1kazn\u00edkem",
+                        "description": "verze od prvn\u00ed: \u010d\u00edslo, \u010d\u00e1stka k \u00fahrad\u011b v hal\u00e9\u0159\u00edch, odesl\u00e1no (`null` u konceptu), p\u0159ijata z\u00e1kazn\u00edkem, ID verze pro sta\u017een\u00ed PDF (`null`, dokud PDF nen\u00ed)",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -9482,6 +9482,12 @@
                                 },
                                 "currency": {
                                     "type": "string"
+                                },
+                                "pdf_revision_id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
                                 }
                             },
                             "required": [
@@ -9489,7 +9495,8 @@
                                 "sent_at",
                                 "accepted",
                                 "payable_hellers",
-                                "currency"
+                                "currency",
+                                "pdf_revision_id"
                             ]
                         }
                     },

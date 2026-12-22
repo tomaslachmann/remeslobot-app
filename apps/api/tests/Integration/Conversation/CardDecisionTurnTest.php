@@ -230,7 +230,7 @@ it('schválené prodloužení lhůty, které akce odmítne: výsledek nese věcn
         Appointments::timers();
         Appointments::timers();
         Appointments::ok($scene->extend($scene->tradesman(), $held));
-    }, 'Lhůta termínu už jednou prodloužená je, podruhé to nejde.'],
+    }, 'Lhůta termínu už jednou prodloužená byla, podruhé to nejde.'],
     'po začátku termínu' => [function (Appointments $scene, string $held) {
         test()->travelTo(Appointments::at('2026-11-10 12:00'));
         Appointments::timers();

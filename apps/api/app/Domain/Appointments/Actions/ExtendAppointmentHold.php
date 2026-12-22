@@ -36,7 +36,7 @@ final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmU
     public const string NOT_ASKED = 'Lhůtu termínu jde prodloužit až po otázce, jestli termín uvolnit, nebo ještě počkat.';
 
     /** Lhůta se prodlužuje jen jednou. */
-    public const string ALREADY_EXTENDED = 'Lhůta termínu už jednou prodloužená je, podruhé to nejde.';
+    public const string ALREADY_EXTENDED = 'Lhůta termínu už jednou prodloužená byla, podruhé to nejde.';
 
     /** Termín už začal. */
     public const string STARTED = 'Termín už začal, lhůtu prodloužit nejde.';

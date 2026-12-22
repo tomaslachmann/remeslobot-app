@@ -157,7 +157,7 @@ it('zvolený účet firma mezitím odebrala: nic se nevystaví, návrh failed s 
 
     expect(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Tenhle bankovní účet firma odebrala. Vyber jiný účet.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Tenhle bankovní účet firma odebrala.')
         ->and(DocumentDrafts::load($company, $next)->state)->toBe(Document::ISSUED)
         ->and(Proposals::load($company, $nextCard)->outcome)->toBe(SettlementOutcome::Approved);
 });

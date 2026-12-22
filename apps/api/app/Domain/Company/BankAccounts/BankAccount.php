@@ -68,7 +68,7 @@ final class BankAccount extends Model
     {
         $account = AggregateLookup::find(self::class, $id);
         if ($account->removed_at !== null) {
-            throw new Rejection(self::REMOVED, 'Tenhle bankovní účet firma odebrala. Vyber jiný účet.', ['bank_account_id' => $account->id]);
+            throw new Rejection(self::REMOVED, 'Tenhle bankovní účet firma odebrala.', ['bank_account_id' => $account->id]);
         }
 
         return $account;

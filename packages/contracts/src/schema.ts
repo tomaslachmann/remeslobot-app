@@ -181,7 +181,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní */
+        /** Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní a parťák firmy */
         get: operations["companies.show"];
         put?: never;
         post?: never;
@@ -1814,13 +1814,16 @@ export interface paths {
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
          *     Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
          *     přihlášení existujícího uživatele rod nežádá.
+         *     Nový uživatel s telefonem musí poslat i e-mail (`email`), jinak dostane `email_required`;
+         *     neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mail se neověřuje
+         *     a nepřihlašuje se jím.
          *     Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
          *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
          *     zobrazení a registraci kvůli nim neodmítne.
          *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. Ve všech
-         *     třech případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+         *     těchto případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
          *     15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
          *     Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
@@ -2157,6 +2160,19 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            assistant: {
+                name: string;
+                /** @enum {string} */
+                gender: "female" | "male";
+                forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                    possessive_plural: string;
+                };
+                sample_url: string | null;
+            };
         };
         /** ConsentResource */
         ConsentResource: {
@@ -3633,7 +3649,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -3873,6 +3889,11 @@ export interface components {
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
             gender?: components["schemas"]["AccountGender"] | null;
+            /**
+             * @description Jen nový uživatel; u registrace telefonem povinný (`email_required`, #210). Tvar posoudí
+             *     registrace (`invalid_email`), přihlášení existujícího uživatele e-mail nečte.
+             */
+            email?: string | null;
             device: {
                 /** Format: uuid */
                 id: string;

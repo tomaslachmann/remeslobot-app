@@ -86,7 +86,7 @@ it('„Píšu sám“: Bára ví, že zprávu napsal sám, bez jejího textu', f
 
     $message = inApp($this, 'POST', "/rooms/{$customer['room']}/messages", ['text' => 'Dorazím v pátek, Jane.'])->assertCreated()->json('id');
 
-    expect(toldInNextTurn($this))->toBe([['what' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms']]);
+    expect(toldInNextTurn($this))->toBe([['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms']]);
 });
 
 it('vrácení zprávy: po zprávě, kterou napsal, se hlásí i její vrácení', function () {
@@ -99,8 +99,8 @@ it('vrácení zprávy: po zprávě, kterou napsal, se hlásí i její vrácení'
     inApp($this, 'POST', "/rooms/{$customer['room']}/messages/{$message}/undo")->assertOk();
 
     expect(toldInNextTurn($this))->toBe([
-        ['what' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms'],
-        ['what' => 'message_undone', 'message_id' => $message, 'room_id' => $customer['room'], 'status' => 'undone'],
+        ['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms'],
+        ['action' => 'message_undone', 'message_id' => $message, 'room_id' => $customer['room'], 'status' => 'undone'],
     ]);
 });
 
@@ -123,7 +123,7 @@ it('„Mluvím jen já“: Bára ví, u koho a jaký režim nastavil', function 
 
     inApp($this, 'PUT', "/rooms/{$customer['room']}/reply-mode", ['reply_mode' => 'silent'])->assertOk();
 
-    expect(toldInNextTurn($this))->toBe([['what' => 'reply_mode_changed', 'person_id' => $customer['person'], 'reply_mode' => 'silent']]);
+    expect(toldInNextTurn($this))->toBe([['action' => 'reply_mode_changed', 'person_id' => $customer['person'], 'reply_mode' => 'silent']]);
 });
 
 it('odmítnutý úkon (režim v místnosti bez člověka) nic nehlásí', function () {
@@ -145,9 +145,9 @@ it('přiřazení místnosti: nový zákazník, přiřazení i jeho vrácení, be
 
     $facts = toldInNextTurn($this);
     expect($facts)->toBe([
-        ['what' => 'person_created', 'person_id' => $person, 'kind' => 'individual'],
-        ['what' => 'room_assigned', 'room_id' => $room, 'target_room_id' => $target, 'person_id' => $person],
-        ['what' => 'room_unassigned', 'room_id' => $room, 'target_room_id' => $target],
+        ['action' => 'person_created', 'person_id' => $person, 'kind' => 'individual'],
+        ['action' => 'room_assigned', 'room_id' => $room, 'target_room_id' => $target, 'person_id' => $person],
+        ['action' => 'room_unassigned', 'room_id' => $room, 'target_room_id' => $target],
     ])->and(json_encode($facts))->not->toContain('Petr');
 });
 

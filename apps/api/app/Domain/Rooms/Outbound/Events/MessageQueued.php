@@ -45,7 +45,7 @@ final readonly class MessageQueued implements TellsConversation
         foreach ($events as $event) {
             // Verze 1 autora nenese: nejde poznat, že ji napsal sám.
             if (($event->payload['author'] ?? null) === AuthorKind::Tradesman->value) {
-                $told[$event->id] = ['what' => 'message_written', 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'channel' => $event->payload['channel']];
+                $told[$event->id] = ['action' => 'message_written', 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'channel' => $event->payload['channel']];
             }
         }
 

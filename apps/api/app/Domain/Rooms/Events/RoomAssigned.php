@@ -31,7 +31,7 @@ final readonly class RoomAssigned implements TellsConversation
     {
         $told = [];
         foreach ($events as $event) {
-            $told[$event->id] = ['what' => 'room_assigned', 'room_id' => $event->aggregateId, 'target_room_id' => $event->payload['target_room_id'], 'person_id' => $event->payload['person_id']];
+            $told[$event->id] = ['action' => 'room_assigned', 'room_id' => $event->aggregateId, 'target_room_id' => $event->payload['target_room_id'], 'person_id' => $event->payload['person_id']];
         }
 
         return $told;

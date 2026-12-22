@@ -35,7 +35,7 @@ final class PersonReplyModeChanged implements TellsConversation
     {
         $told = [];
         foreach ($events as $event) {
-            $told[$event->id] = ['what' => 'reply_mode_changed', 'person_id' => $event->aggregateId, 'reply_mode' => $event->payload['reply_mode']];
+            $told[$event->id] = ['action' => 'reply_mode_changed', 'person_id' => $event->aggregateId, 'reply_mode' => $event->payload['reply_mode']];
         }
 
         return $told;

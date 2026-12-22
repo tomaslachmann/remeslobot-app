@@ -47,7 +47,7 @@ final readonly class RoomUnassigned implements StartsRoomTurn, TellsConversation
     {
         $told = [];
         foreach ($events as $event) {
-            $told[$event->id] = ['what' => 'room_unassigned', 'room_id' => $event->aggregateId, 'target_room_id' => $event->payload['target_room_id']];
+            $told[$event->id] = ['action' => 'room_unassigned', 'room_id' => $event->aggregateId, 'target_room_id' => $event->payload['target_room_id']];
         }
 
         return $told;

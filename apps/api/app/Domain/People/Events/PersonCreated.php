@@ -35,7 +35,7 @@ final class PersonCreated implements TellsConversation
     {
         $told = [];
         foreach ($events as $event) {
-            $told[$event->id] = ['what' => 'person_created', 'person_id' => $event->aggregateId, 'kind' => $event->payload['kind']];
+            $told[$event->id] = ['action' => 'person_created', 'person_id' => $event->aggregateId, 'kind' => $event->payload['kind']];
         }
 
         return $told;

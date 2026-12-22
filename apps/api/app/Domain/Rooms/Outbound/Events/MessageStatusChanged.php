@@ -79,7 +79,7 @@ final class MessageStatusChanged implements AsksTradesman, Cueing, TellsConversa
         $told = [];
         foreach ($events as $event) {
             if (in_array($event->payload['status'], [OutboundStatus::Undone->value, OutboundStatus::Unknown->value], true)) {
-                $told[$event->id] = ['what' => 'message_undone', 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'status' => $event->payload['status']];
+                $told[$event->id] = ['action' => 'message_undone', 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'status' => $event->payload['status']];
             }
         }
 

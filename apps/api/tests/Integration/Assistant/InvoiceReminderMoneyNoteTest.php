@@ -187,8 +187,8 @@ it('poznámku, která přišla po zařazení, řemeslník do odeslání vyříd�
 })->with([
     'ano, zaplatil' => [['text' => 'Ano, zaplatil.'], ['answer' => 'Ano, zaplatil.']],
     'nezaplatil' => [['text' => 'Nezaplatil, připomeň mu to.'], ['answer' => 'Nezaplatil, připomeň mu to.']],
-    'zahodit' => [['option' => 'discard'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.']],
-    'zapamatovat' => [['option' => 'remember'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.']],
+    'zahodit' => [['option' => 'discard'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil ani nepovolil: připomínky a všechno ostatní se dál řídí tím, na čem jste domluvení.']],
+    'zapamatovat' => [['option' => 'remember'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. Jestli je pravda, co zákazník píše (třeba že zaplatil), tím neřekl. Nic tím nezastavil ani nepovolil: připomínky a všechno ostatní se dál řídí tím, na čem jste domluvení.']],
 ])->with(['o čtvrt hodiny později' => ['2026-11-23 21:45'], 'v téže sekundě' => [null]]);
 
 it('odpověď na poznámku až po stažení zařazené připomínky probudí myšlení nad zákazníkem', function () {

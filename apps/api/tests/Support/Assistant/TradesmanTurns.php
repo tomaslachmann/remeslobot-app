@@ -8,7 +8,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
@@ -175,6 +175,6 @@ final class TradesmanTurns
      */
     public static function checkPassesOr(Reply $otherwise): Closure
     {
-        return fn (Prompt $prompt): Reply => $prompt->purpose === DictatedMessageCheck::NAME ? ReplyTurns::checkPasses() : $otherwise;
+        return fn (Prompt $prompt): Reply => $prompt->purpose === InitiatedMessageCheck::NAME ? ReplyTurns::checkPasses() : $otherwise;
     }
 }

@@ -10,7 +10,6 @@ use App\Domain\Push\PushDevices;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -41,7 +40,9 @@ final readonly class SyncNextStops
             $companies[$member->user_id][] = $member->company_id;
         }
         $deadline = CarbonImmutable::now()->addMinutes(self::MAX_MINUTES);
-        foreach (Arr::shuffle(array_keys($companies)) as $userId) {
+        $userIds = array_keys($companies);
+        shuffle($userIds);
+        foreach ($userIds as $userId) {
             if (CarbonImmutable::now() >= $deadline) {
                 Log::warning('Rozesílání další zastávky nestihlo všechny členy, zbytek dostane další běh.');
 

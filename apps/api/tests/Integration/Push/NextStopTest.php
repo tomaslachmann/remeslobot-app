@@ -192,9 +192,8 @@ it('aktivitu, kterou server nemá čím obnovit, před limitem aspoň ukončí',
 it('rozdělaná večerní návštěva zůstane zastávkou do konce a časný termín je vidět před začátkem', function () {
     $evening = $this->scene->agreed(Appointments::slot('2027-03-01 21:30', 90));
     $early = $this->scene->otherCustomer()->agreed(Appointments::slot('2027-03-02 05:30'));
-    stopDevice($this, 'ios', live: ['live_activity_token' => 'live-1']);
-
     $this->travelTo(Appointments::at('2027-03-01 21:59'));
+    stopDevice($this, 'ios', live: ['live_activity_token' => 'live-1']);
     expect(liveRequest(syncStops()[0])[2]['appointment_id'])->toBe($evening);
     $this->travelTo(Appointments::at('2027-03-01 22:30'));
     expect(syncStops())->toBe([]);
@@ -322,7 +321,7 @@ it('dlouhé údaje zakázky se zkrátí, aby se zpráva vešla do 4 KB', functio
     $this->scene->agreed(Appointments::slot('2027-03-01 09:00'));
     $long = str_repeat('ř', 1000);
     DB::connection(Connections::OWNER)->table('jobs')->where('id', $this->scene->jobId)->update(['job_site_address' => $long]);
-    DB::connection(Connections::OWNER)->table('persons')->where('id', $this->scene->customerId)->update(['display_name' => $long]);
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $this->scene->customerId)->update(['display_name' => str_repeat('ř', 255)]);
     stopDevice($this, 'ios', live: ['live_activity_start_token' => 'start-1']);
 
     [$request] = syncStops();

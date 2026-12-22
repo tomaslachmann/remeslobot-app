@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -15,7 +16,6 @@ use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -54,6 +54,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversation\ConversationSummaries;
 use Tests\Support\Conversation\ToldTestEvent;
 use Tests\Support\Conversations;
 use Tests\Support\Events\RecordEvent;
@@ -347,21 +348,17 @@ it('každý typ úkonu začíná sdělením, že ho udělal řemeslník a ne Bá
     'typ, který vrací i pole jádra' => [OverridingToldTestEvent::class, 'day_left_free'],
 ]);
 
-it('víc úkonů je v seznamu od nejstaršího; kdo záznam píše, se nemění a shrnutí i věta o změnách ho dál mají mezi záznamy', function () {
+it('víc úkonů je v seznamu od nejstaršího; kdo záznam píše, se nemění', function () {
     $first = toldBy($this->scene, $this->scene->tradesman());
     Conversations::assistantText($this->scene->company, $this->scene->workerId);
     Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: OtherToldTestEvent::class), actor: $this->scene->tradesman()));
     Turns::drainEvents();
-    $entries = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => array_values(ConversationEntry::query()->orderBy('seq')->get()->all())));
-    $digest = fn (Closure $read) => UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => $read(app(EntryDigest::class))));
     $kinds = app(EntryKinds::class);
     $conversation = nextConversation($this->scene);
 
     expect(array_column($conversation['tradesman_in_app'], 'action'))->toBe(['day_left_free', 'day_taken'])
         ->and($conversation['tradesman_in_app'][0]['done_at'])->toBe(doneAt($first))
         ->and(array_column($conversation['history'], 'author'))->toBe(['assistant'])
-        ->and(array_map(array_keys(...), $digest(fn (EntryDigest $d) => $d->briefs($entries, 'Europe/Prague'))))->toBe([['author', 'at', 'text'], ['author', 'at', 'tradesman_in_app'], ['author', 'at', 'tradesman_in_app']])
-        ->and(array_column($digest(fn (EntryDigest $d) => $d->fulls($entries, 'Europe/Prague')), 'tradesman_in_app'))->toHaveCount(2)
         // Spouštění tahů a opora jeho slov se řídí tím, kdo záznam píše: úkon zůstává záznamem od systému.
         ->and($kinds->stored('app_action')->author())->toBe(EntryAuthor::Assistant)
         ->and($kinds->writtenBy(EntryAuthor::Tradesman))->not->toContain('app_action')
@@ -457,19 +454,28 @@ it('typ, který při čtení selže, tah neshodí ani nevezme fakta ostatním: c
     'chyba SQL, která by přerušila transakci' => [fn () => DB::select('select 1 / 0'), QueryException::class],
 ]);
 
-it('úkony se do prahu shrnutí nepočítají: shrnutí spustí až řeč', function () {
+it('úkony se do prahu shrnutí nepočítají: shrnutí spustí až řeč a úkony dostane jako tah, v seznamu vedle záznamů', function () {
     config(['ai.conversation_summary.enabled' => true]);
-    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, ConversationSummaryComposer::THRESHOLD - 1);
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 5);
     foreach (range(1, 3) as $ignored) {
         toldBy($this->scene, $this->scene->tradesman());
     }
+    Turns::drainEvents();
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, ConversationSummaryComposer::THRESHOLD - 6);
     Turns::drainEvents();
     Queue::assertNotPushed(ComposeConversationSummary::class);
 
     Conversations::assistantText($this->scene->company, $this->scene->workerId);
     Turns::drainEvents();
+    $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste dlažbu.')]);
+    ConversationSummaries::compose($this->scene->company->id, $this->scene->workerId);
+    $data = ConversationSummaries::data(ConversationSummaries::prompts($model)[0]);
 
     Queue::assertPushed(ComposeConversationSummary::class, 1);
+    // Úkony 6–8 mezi řečí (posledních deset vět zůstává doslova) nejsou: ani shrnutí je nedostane jako záznam s autorem.
+    expect(array_column($data['entries'], 'seq'))->toBe([...range(1, 5), ...range(9, 23)])
+        ->and(array_column($data['tradesman_in_app'], 'action'))->toBe(['day_left_free', 'day_left_free', 'day_left_free'])
+        ->and(array_keys($data))->toBe(['previous_summary', 'entries', 'tradesman_in_app']);
 });
 
 it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí, mezi vynechané kroky Báry se nepočítá a typ ji čte najednou', function () {

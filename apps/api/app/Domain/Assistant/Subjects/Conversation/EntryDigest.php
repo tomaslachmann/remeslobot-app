@@ -74,12 +74,26 @@ final readonly class EntryDigest
 
     /**
      * Historie tahu: záznamy rozhovoru ({@see briefs()}, s `id` pro tvrzení) a zvlášť fakta záznamů o tom, co se stalo
-     * mimo rozhovor ({@see OutsideHistory}), v seznamech pod svým klíčem od nejstaršího. Záznam bez faktů v nich chybí.
+     * mimo rozhovor ({@see apart()}).
      *
      * @param  list<ConversationEntry>  $entries
      * @return array{0: list<array<string, mixed>>, 1: array<string, list<mixed>>}
      */
     public function history(array $entries, string $timezone): array
+    {
+        [$said, $lists] = $this->apart($entries);
+
+        return [$this->briefs($said, $timezone, citable: true), $lists];
+    }
+
+    /**
+     * Jedno dělení pro tah i shrnutí: záznamy rozhovoru a zvlášť fakta záznamů o tom, co se stalo mimo rozhovor
+     * ({@see OutsideHistory}), v seznamech pod svým klíčem od nejstaršího. Záznam bez faktů v nich chybí.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array{0: list<ConversationEntry>, 1: array<string, list<mixed>>}
+     */
+    public function apart(array $entries): array
     {
         $outside = $this->kinds->outsideHistory();
         $apart = array_values(array_filter($entries, fn (ConversationEntry $entry) => in_array($entry->kind, $outside, true)));
@@ -93,7 +107,7 @@ final readonly class EntryDigest
             }
         }
 
-        return [$this->briefs($said, $timezone, citable: true), $lists];
+        return [$said, $lists];
     }
 
     /**

@@ -175,8 +175,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
      * o tom, co bylo až po vstupu. Vypnuté shrnutí se nepoužije vůbec.
      *
      * Okno i strop se počítají jen z vět; záznamy stranou (kroky, karty a jejich výsledky) do nich nepatří a model je
-     * vidí mezi nimi, nejvýš stejně mnoho ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč
-     * řemeslníka nevytlačí. Kolik záznamů stranou se nevešlo, dostane model počtem.
+     * vidí mezi nimi (úkony v aplikaci v seznamu za historií, {@see OutsideHistory}), nejvýš stejně mnoho
+     * ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč řemeslníka nevytlačí. Kolik záznamů
+     * stranou se nevešlo, dostane model počtem.
      *
      * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}, 3: array<string, list<mixed>>}
      */

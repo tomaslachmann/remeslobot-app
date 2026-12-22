@@ -22,8 +22,8 @@ use Throwable;
 /**
  * Úkon řemeslníka přímo v aplikaci, mimo kartu, jako záznam od systému (ADR 0049 zásada 10, #2196): obsah je jen
  * `event_id`. Co udělal, říká při čtení typ události ({@see TellsConversation}), takže se do záznamu nic nekopíruje.
- * Bára o něm ví v dalším tahu: ne jako o záznamu historie, ale ze seznamu úkonů vedle ní ({@see OutsideHistory}). Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace
- * ho neukazuje.
+ * Bára o něm ví v dalším tahu: ne jako o záznamu historie, ale ze seznamu úkonů vedle ní ({@see OutsideHistory}).
+ * Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace ho neukazuje.
  */
 final readonly class AppActionKind implements Aside, NotAThing, OutsideHistory
 {

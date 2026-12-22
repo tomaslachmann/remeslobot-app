@@ -132,6 +132,12 @@ final readonly class AddPriceListItemTool implements TurnTool
         $key = InvocationKeys::fromMessage('price_list_item', $run->turn->lastInput(), hash('sha256', $name), $unit, (string) $price, $vat ?? 'none');
         $written = $this->actions->run($run->actor(), new AddPriceListItem($name, $unit, $price, $vat, PriceListItemOrigin::Conversation), $key);
 
+        return $this->offer($call, $run, $written, $price, $vat, $saidVat);
+    }
+
+    /** Stejná podepisovaná karta pro novou položku z fotky i pro položku z věty. */
+    public function offer(ToolCall $call, ToolRun $run, Result $written, int $price, ?string $vat, ?string $saidVat = null): ToolOutcome
+    {
         $outcome = $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->proposal($written, $price, $vat, $saidVat, $run), self::FAILED, self::REPLACING, cardInResult: true);
         $first = $outcome->isError || ! $written->ok() ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => self::firstItemOfPayer());
 

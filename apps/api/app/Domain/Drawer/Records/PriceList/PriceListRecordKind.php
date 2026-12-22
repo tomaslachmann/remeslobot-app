@@ -15,11 +15,13 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\PriceList\Uses\PriceListUses;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use WeakMap;
 
@@ -73,10 +75,29 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         ]);
     }
 
+    /**
+     * Jen pro čtení v Šuplíku. Neúplný řádek zůstane v podkladu fotky, takže z něj nejde
+     * vystavit doklad ani ho potvrdit. Společný dotaz drží stránkování, hledání i filtr stavu.
+     *
+     * @return Builder<PriceListItem>
+     */
+    private static function withUnreadable(): Builder
+    {
+        $items = DB::table('price_list_items')->selectRaw('id, company_id, name, unit, unit_price, currency, vat_code, state, origin, created_at, null::text as note');
+        $drafts = DB::table('price_list_photos')->crossJoin(DB::raw('lateral jsonb_array_elements(lines) with ordinality as draft(line, position)'))
+            ->whereRaw("line->>'note' is not null")
+            ->selectRaw(<<<'SQL'
+                (line->>'id')::uuid, company_id, coalesce(line->>'name', 'Řádek ' || position),
+                line->>'unit', (line->>'unit_price')::bigint, 'CZK', null, line->>'state', 'photo', created_at, line->>'note'
+                SQL);
+
+        return PriceListItem::query()->fromSub($items->unionAll($drafts), 'price_list_items');
+    }
+
     public function source(Actor $actor): Builder
     {
         // Počty použití dostanou naráz všechny položky, které dotaz vrátí, ne každý řádek zvlášť.
-        return PriceListItem::query()->afterQuery(function (Collection $result): void {
+        return self::withUnreadable()->afterQuery(function (Collection $result): void {
             /** @var list<PriceListItem> $items */
             $items = array_values($result->all());
             $uses = PriceListUses::of(array_map(fn (PriceListItem $item) => $item->id, $items));
@@ -102,10 +123,19 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     {
         // Mimo zdroj druhu: jeho `afterQuery` by načetl počty pro řádek, které celá položka nepotřebuje. Ceník nic
         // nevyřazuje (`NothingToExclude`), firmu drží `BelongsToCompany` i RLS.
-        $item = PriceListItem::query()->find($address->id);
+        $item = self::withUnreadable()->find($address->id);
 
         if ($item === null) {
             return null;
+        }
+
+        if ($item->getAttribute('note') !== null) {
+            return [
+                'address' => $address->toString(), 'name' => $item->name, 'state' => $item->state->value,
+                'origin' => $item->origin->value, 'note' => $item->getAttribute('note'),
+                'unit' => $item->getRawOriginal('unit'),
+                'unit_price' => $item->getRawOriginal('unit_price') === null ? null : SpokenAmount::of($item->unit_price, $item->currency),
+            ];
         }
 
         return [
@@ -164,9 +194,10 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $item->id),
             $item->name,
-            $item->spokenUnitPrice(),
+            $item->getAttribute('note') === null ? $item->spokenUnitPrice() : 'nečitelné',
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
+            origin: $item->origin === PriceListItemOrigin::Photo ? 'z fotky faktury' : null,
             priceListItem: AppOnly::each([
                 'uses' => $this->uses[$item] ?? throw new LogicException("Položka ceníku {$item->id} nepřišla z dotazu druhu, použití nejsou načtená."),
             ]),

@@ -71,7 +71,13 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
 
     protected function refusal(ApprovedCommand $command): ?string
     {
-        $appointment = AggregateLookup::find(Appointment::class, is_string($id = $command->input['appointment_id'] ?? null) ? $id : '');
+        return self::stands($command->input['appointment_id'] ?? null);
+    }
+
+    /** Proč zpráva o zrušení termínu `$appointmentId` neodejde, protože pořád platí, nebo `null`; čte ve firmě z kontextu. */
+    public static function stands(mixed $appointmentId): ?string
+    {
+        $appointment = AggregateLookup::find(Appointment::class, is_string($appointmentId) ? $appointmentId : '');
 
         return in_array($appointment->state, [AppointmentState::Cancelled, AppointmentState::Released], true)
             ? null : self::STILL_STANDS;

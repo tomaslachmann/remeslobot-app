@@ -125,14 +125,18 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
         wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí, že přijdeš zítra v osm.'),
     ]);
     $said = wcsSaid(wcsFacts($model)[0]);
+    $recipient = array_values(array_filter(wcsFacts($model)[0], fn (array $fact) => $fact['kind'] === ClaimCheck::RECIPIENT));
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content']['said'])->toBe(WCS_SAID)
         ->and($said[0]['content']['at'])->toMatchArray(['date' => '2026-11-09', 'time' => '10:05'])->toHaveKey('weekday')
         // Příjemce, ať kontrola pozná slova o jiném zákazníkovi (review #2061 S1); porozumění je na evalu (TODO(#746)).
-        ->and($said[0]['content']['to']['name'])->toBe('Jana Nováková')
-        ->and($said[0]['content']['to']['identifiers'])->toHaveCount(1)
+        // Vlastní podklad, ne pole u jeho slov: jinak ho kontrola nepoznala a hlásila „jiného zákazníka“ (live37).
+        ->and($said[0]['content'])->not->toHaveKey('to')
+        ->and($recipient)->toHaveCount(1)
+        ->and($recipient[0]['content']['name'])->toBe('Jana Nováková')
+        ->and($recipient[0]['content']['identifiers'])->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);
 });

@@ -14,6 +14,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -53,7 +54,8 @@ use Tests\Support\Rules;
  * | „zeptej se jí na středu v 9“ / „zruš mu středu“ / „přesuň ho na čtvrtek v 10“ (#1601) s výchozí dohodou nebo s dohodou jen pro tohoto zákazníka | karta vyřízená dohodou, řetěz jako po ťuknutí, výsledek dostane tentýž tah, další tah nevznikne |
  * | totéž bez výchozích dohod, s ukončenou dohodou, s dohodou změněnou na „zeptej se“, s dohodou jen pro jiného zákazníka | karta čeká na řemeslníka, beze změny |
  * | nabídka a přesun u zákazníka „mluvím jen já“ s výchozí dohodou | nic nevznikne: karta, úkon ani zpráva, Bára dostane důvod (review #2164 B1) |
- * | zrušení u zákazníka „mluvím jen já“ s výchozí dohodou | karta jen se zrušením čeká na řemeslníka (dohoda u „mluvím jen já“ neplatí, `AutonomyRules`), nic neodešlo, Bára dostane důvod (zakladatel 21. 12. 2026) |
+ * | zrušení u zákazníka „mluvím jen já“ s výchozí dohodou | karta jen se zrušením čeká na řemeslníka (dohoda u „mluvím jen já“ neplatí, `AutonomyRules`), nic neodešlo, otázka na zprávu až po zrušení (zakladatel 21. a 22. 12. 2026) |
+ * | zrušení u zákazníka „nikdy mu sama nepiš“ s výchozí dohodou | termín zrušený hned, nic neodešlo, tentýž tah to ví a otázka na jednu zprávu čeká (zakladatel 22. 12. 2026) |
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
@@ -80,7 +82,7 @@ beforeEach(function () {
 /**
  * Scéna tahu řemeslníka; firma s výchozími dohodami (`$agreements` = 'defaults'), bez nich ('none'), s ukončenými ('ended'),
  * s dohodou o termínech, kterou řemeslník změnil na „zeptej se“ ('forbidden'), s výchozími dohodami a zákazníkem
- * „mluvím jen já“ ('silent'), nebo s ukončenými dohodami firmy a dohodou o termínech jen pro jiného zákazníka
+ * „mluvím jen já“ ('silent') nebo s „nikdy mu sama nepiš“ ('never'), nebo s ukončenými dohodami firmy a dohodou o termínech jen pro jiného zákazníka
  * ('other_customer') či jen pro zákazníka scény ('this_customer').
  */
 function byAgreementScene(string $agreements = 'defaults'): Appointments
@@ -101,6 +103,9 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     $person = ['other_customer' => fn () => $scene->otherCustomer()->customerId, 'this_customer' => fn () => $scene->customerId][$agreements] ?? null;
     if ($person !== null) {
         Appointments::ok(Rules::agree($scene->company, AutonomyKind::NAME, PersonScopeType::NAME, $person(), Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'appointments']));
+    }
+    if ($agreements === 'never') {
+        Appointments::ok(Rules::agree($scene->company, 'never_initiate', PersonScopeType::NAME, $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
     }
     if ($agreements === 'silent') {
         Outbound::silent($scene->company, $scene->customerId);
@@ -245,9 +250,22 @@ it('dohoda „sama“ u zákazníka „mluvím jen já“: karta zrušení bez z
 
     $model = byAgreementTurn($scene, 'cancel');
 
-    expect(byAgreementResult($model))->toBe(CancelAppointmentTool::READY_SILENT.' '.sprintf(CancelAppointmentTool::SILENT, CustomerBans::SILENT))
+    expect(byAgreementResult($model))->toBe(CancelAppointmentTool::READY_SILENT)
         ->and(byAgreementCard($scene)->status)->toBe(ProposalStatus::Pending)
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene)))->toBe([AppointmentState::Agreed])
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
+});
+
+it('dohoda „sama“ u „nikdy mu sama nepiš“: termín se zruší hned bez zprávy, tentýž tah se dozví, že nic neodešlo, a otázka na zprávu čeká na řemeslníka', function () {
+    $scene = byAgreementScene('never');
+
+    $model = byAgreementTurn($scene, 'cancel');
+    $cards = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'approval')->orderBy('created_at')->orderBy('id')->get()->all());
+
+    expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
+        ->and(byAgreementArrived($model)[0]['outcome']['answer'])->toContain(CancelWithoutMessageCommand::NOTE)
+        ->and(array_map(fn (Proposal $card) => $card->status, $cards))->toBe([ProposalStatus::Answered, ProposalStatus::Pending])
+        ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($scene)))->toBe([AppointmentState::Cancelled])
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
 });
 

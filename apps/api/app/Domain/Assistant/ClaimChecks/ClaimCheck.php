@@ -55,6 +55,13 @@ final readonly class ClaimCheck
     public const string TRADESMAN_SAID = 'tradesman_said';
 
     /**
+     * Podklad kontroly: zákazník, kterému zpráva z rozhovoru s řemeslníkem jde (jméno a identifikátory). Vlastní podklad,
+     * ne pole u slov řemeslníka: uvnitř nich ho kontrola nepoznala a hlásila „jiného zákazníka“ (živá zkouška live37).
+     * Dodává ho kód z místnosti (`TradesmanSaid`), model ho neposílá.
+     */
+    public const string RECIPIENT = 'recipient';
+
+    /**
      * Podklad kontroly: co se v tomhle tahu doopravdy stalo u řemeslníka (#745, zakladatel: „Opora z tahu“).
      * Dodává ho kód z kroků tahu, model ho neposílá a není to druh tvrzení; slova zákazníka v něm nejsou.
      */

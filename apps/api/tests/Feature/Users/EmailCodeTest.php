@@ -5,7 +5,10 @@ use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Rooms\Channels\DispatchResult;
+use App\Domain\Users\Codes\Channels\Email\EmailCodeChannel;
+use App\Domain\Users\Codes\VerificationCodes;
 use App\Domain\Users\SignIn\SignInNonces;
+use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use AsyncAws\Ses\SesClient;
 use Illuminate\Support\Facades\DB;
@@ -62,16 +65,20 @@ function emailProofRejection(string $proof, string $email = CODE_EMAIL): ?string
 }
 
 /**
- * Ovladač, který vrací předem dané výsledky.
+ * Ovladač, který vrací předem dané výsledky; `$during` proběhne během každého odeslání.
  *
  * @param  list<DispatchResult>  $results
+ * @param  (Closure(EmailMessage): void)|null  $during
  */
-function emailCodeDriver(array $results, bool $delivers = true): void
+function emailCodeDriver(array $results, bool $delivers = true, ?Closure $during = null): void
 {
-    app()->instance(EmailDriver::class, new class($results, $delivers) implements EmailDriver
+    app()->instance(EmailDriver::class, new class($results, $delivers, $during) implements EmailDriver
     {
-        /** @param  list<DispatchResult>  $results */
-        public function __construct(private array $results, private readonly bool $delivers) {}
+        /**
+         * @param  list<DispatchResult>  $results
+         * @param  (Closure(EmailMessage): void)|null  $during
+         */
+        public function __construct(private array $results, private readonly bool $delivers, private readonly ?Closure $during) {}
 
         public function name(): string
         {
@@ -80,7 +87,12 @@ function emailCodeDriver(array $results, bool $delivers = true): void
 
         public function send(EmailMessage $message): DispatchResult
         {
-            return array_shift($this->results) ?? throw new LogicException('Další e-mail, se kterým test nepočítá.');
+            $result = array_shift($this->results) ?? throw new LogicException('Další e-mail, se kterým test nepočítá.');
+            if ($this->during !== null) {
+                ($this->during)($message);
+            }
+
+            return $result;
         }
 
         public function delivers(): bool
@@ -230,6 +242,50 @@ it('odmítnuté odeslání řekne, že kód neodešel, a nový jde poslat hned',
         ->assertJsonPath('message', 'Kód se nepodařilo poslat. Zkus to znovu.');
     expect(DB::table('sign_in_codes')->sole())->code_hash->toBeNull()->sent_count->toBe(0);
     requestEmailCode($this)->assertStatus(202);
+});
+
+it('odmítnuté odeslání nezruší novější kód téhož e-mailu', function () {
+    $newer = false;
+    // Během prvního odeslání si člověk vyžádá další kód; ten odejde, první pak poskytovatel odmítne.
+    emailCodeDriver([DispatchResult::failed('email_message_rejected'), DispatchResult::sent('stub', '1')], during: function (EmailMessage $message) use (&$newer) {
+        app(FakeEmailSender::class)->send($message);
+        if (! $newer) {
+            $newer = true;
+            $this->travel(61)->seconds();
+            app(VerificationCodes::class)->send(EmailCodeChannel::NAME, $message->to, new SignInOrigin('192.0.2.10'));
+        }
+    });
+
+    requestEmailCode($this)->assertStatus(422)->assertJsonPath('code', 'code_not_sent');
+    confirmEmailCode($this, lastEmailCode())->assertOk();
+});
+
+it('odmítnuté odeslání se do globálního stropu počítá dál', function () {
+    config(['sign_in.limits.email_codes_per_day' => 1]);
+    emailCodeDriver([DispatchResult::failed('email_message_rejected')]);
+
+    requestEmailCode($this)->assertStatus(422)->assertJsonPath('code', 'code_not_sent');
+    requestEmailCode($this)->assertStatus(429)->assertJsonPath('code', 'rate_limited');
+});
+
+it('potvrzení kódů z jedné adresy má limit za minutu', function () {
+    config(['sign_in.limits.attempts_per_ip_per_minute' => 2]);
+
+    confirmEmailCode($this, '000000', 'jana@example.cz')->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    confirmEmailCode($this, '000000', 'petr@example.cz')->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    confirmEmailCode($this, '000000', 'eva@example.cz')->assertStatus(429)->assertJsonPath('code', 'rate_limited');
+});
+
+it('odpověď neprozradí, že e-mail patří existujícímu účtu', function () {
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $this->postJson('/api/auth/phone', ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), ...SignIns::acceptance(), 'email' => CODE_EMAIL])
+        ->assertCreated();
+
+    $known = requestEmailCode($this)->assertStatus(202);
+    $unknown = requestEmailCode($this, 'nikdo@example.cz')->assertStatus(202);
+
+    expect($known->json())->toBe($unknown->json());
 });
 
 it('když se výsledek odeslání neví, kód platí dál', function () {

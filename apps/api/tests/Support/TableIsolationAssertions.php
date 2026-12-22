@@ -52,7 +52,7 @@ final class TableIsolationAssertions
             'event_consumers' => 'globální kurzory konzumentů',
             'sign_in_codes' => 'kódy z SMS a e-mailu před ověřením uživatele; jen otisky adresy a kódu (#13, #210)',
             'sign_in_locks' => 'zámky špatných kódů před ověřením uživatele; jen otisky klíčů (#13)',
-            'sign_in_nonces' => 'jednorázové nonce pro Apple a Google před ověřením uživatele; jen otisky (#13)',
+            'sign_in_nonces' => 'jednorázové nonce pro Apple a Google a doklady o ověřeném e-mailu před ověřením uživatele; jen otisky (#13, #210)',
         ];
         // Tabulky s firmou mimo RLS, které aplikace nevidí vůbec: čte a zapisuje je jen úzká funkce SECURITY DEFINER.
         $definerOnly = DefinerOnlyTables::TABLES;

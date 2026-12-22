@@ -1443,7 +1443,7 @@
         "/companies/{company}/contacts/key": {
             "get": {
                 "operationId": "contacts.key",
-                "summary": "Odvozen\u00fd kl\u00ed\u010d pouze p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena t\u00e9to firmy.\nTelefon dek\u00f3duje hex na 32 bajt\u016f a po\u010d\u00edt\u00e1 HMAC-SHA256 nad UTF-8 E.164.\nNormalizace odpov\u00edd\u00e1 serverov\u00e9mu registru IdentifierTypes (region firmy, v\u00fdchoz\u00ed CZ)",
+                "summary": "Odvozen\u00fd kl\u00ed\u010d pouze p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena t\u00e9to firmy.\nTelefon dek\u00f3duje hex na 32 bajt\u016f a po\u010d\u00edt\u00e1 HMAC-SHA256 nad UTF-8 E.164.\nNormalizace odpov\u00edd\u00e1 serverov\u00e9mu registru IdentifierTypes; region \u010d\u00edsel bez p\u0159edvolby je `phone_region` ze stavu synchronizace",
                 "tags": [
                     "Contact"
                 ],
@@ -1503,6 +1503,7 @@
         "/companies/{company}/contacts": {
             "get": {
                 "operationId": "contacts.state",
+                "summary": "Stav synchronizace \u010dlena a telefonn\u00ed region firmy, podle kter\u00e9ho telefon p\u0159ev\u00e1d\u00ed \u010d\u00edsla bez p\u0159edvolby na E.164",
                 "tags": [
                     "Contact"
                 ],
@@ -1534,11 +1535,15 @@
                                         },
                                         "version": {
                                             "type": "integer"
+                                        },
+                                        "phone_region": {
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
                                         "access",
-                                        "version"
+                                        "version",
+                                        "phone_region"
                                     ]
                                 }
                             }

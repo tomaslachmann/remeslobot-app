@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Contacts;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
-use App\Domain\People\Identifiers\Phone\PhoneRegion;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Responses\ActionFailure;
@@ -33,7 +33,7 @@ final class ContactController extends Controller
     }
 
     /** Stav synchronizace člena a telefonní region firmy, podle kterého telefon převádí čísla bez předvolby na E.164. */
-    public function state(Contacts $contacts, PhoneRegion $region): JsonResponse
+    public function state(Contacts $contacts): JsonResponse
     {
         $state = $contacts->ownState();
 
@@ -41,7 +41,7 @@ final class ContactController extends Controller
             /** @var 'all'|'limited'|'none' */
             'access' => $state['access'],
             'version' => (int) $state['version'],
-            'phone_region' => $region->current(),
+            'phone_region' => Company::current()->phone_region,
         ])->header('Cache-Control', 'no-store, private');
     }
 

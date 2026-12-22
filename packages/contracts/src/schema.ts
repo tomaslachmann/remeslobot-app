@@ -315,7 +315,7 @@ export interface paths {
         /**
          * Odvozený klíč pouze přihlášeného člena této firmy.
          *     Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
-         *     Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ)
+         *     Normalizace odpovídá serverovému registru IdentifierTypes; region čísel bez předvolby je `phone_region` ze stavu synchronizace
          */
         get: operations["contacts.key"];
         put?: never;
@@ -333,6 +333,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Stav synchronizace člena a telefonní region firmy, podle kterého telefon převádí čísla bez předvolby na E.164 */
         get: operations["contacts.state"];
         /**
          * Rozdíly kontaktů: jen 64 malých hex znaků HMAC, nikdy čísla ani jména.
@@ -4966,6 +4967,7 @@ export interface operations {
                         /** @enum {string} */
                         access: "all" | "limited" | "none";
                         version: number;
+                        phone_region: string;
                     };
                 };
             };

@@ -121,7 +121,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
                 'claims' => [
                     'type' => 'array',
                     'minItems' => 1,
-                    // Stejný strop jako `draft_customer_message`: kontrola je táž.
+                    // Každé tvrzení zvětší data kontroly.
                     'maxItems' => 10,
                     'description' => 'O co se zpráva opírá: jeho zprávy, aspoň jedna.',
                     'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->claims->side(tradesman: true))],

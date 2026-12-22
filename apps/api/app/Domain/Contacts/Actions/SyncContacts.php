@@ -12,6 +12,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
+use App\Domain\Contacts\Events\ContactsChanged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -77,6 +78,10 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         // Ve vstupech zůstane nejvýš tato dávka (pseudonymizované údaje mimo uživatelskou RLS).
         Contacts::forgetSyncInputs($context, $userId);
 
-        return ['access' => $this->access, 'version' => Contacts::bump($context, $userId)];
+        // Rozhovoru se hlásí jen změna přístupu (i první import), tu udělal řemeslník. Dávku se stejným přístupem posílá
+        // telefon sám na pozadí a Bára s ní nic neudělá.
+        $change = ($state->access ?? 'none') === $this->access ? [] : ['change' => ContactsChanged::ACCESS_CHANGED, 'access' => $this->access];
+
+        return ['access' => $this->access, 'version' => Contacts::bump($context, $userId, $change)];
     }
 }

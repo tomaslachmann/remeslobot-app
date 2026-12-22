@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Calendar\Appointment\AppointmentDetailController;
+use App\Http\Controllers\Calendar\Window\WindowBusyTimeController;
 use App\Http\Controllers\Calendar\Window\WindowDetailController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
@@ -46,9 +47,13 @@ use App\Http\Controllers\Quotes\QuotePdfController;
 use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
+use App\Http\Controllers\Webhooks\InboundEmailController;
 use App\Http\Controllers\Webhooks\SesEventController;
+use App\Http\Controllers\Webhooks\SubscriptionPaymentController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\Controllers\Webhooks\VonageMessageStatusController;
+use App\Http\Middleware\Webhooks\VerifyInboundEmail;
+use App\Http\Middleware\Webhooks\VerifyPaymentSignature;
 use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -86,6 +91,7 @@ Route::middleware('user')->group(function () {
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}/calendar/appointments/{appointment}', AppointmentDetailController::class)->whereUuid(['company', 'appointment'])->name('companies.calendar.appointment');
         Route::get('/companies/{company}/calendar/window', WindowDetailController::class)->whereUuid('company')->name('companies.calendar.window');
+        Route::post('/companies/{company}/calendar/window/busy-time', WindowBusyTimeController::class)->whereUuid('company')->middleware('idempotent')->name('companies.calendar.window.busy-time');
 
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
         Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
@@ -167,6 +173,8 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.rooms.assignment.people.create');
         Route::post('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'assign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment');
+        Route::get('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'preview'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.assignment.preview');
         Route::delete('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'unassign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment.delete');
         // Napsat člověku (#1992): místnost člověka s kontaktem, která se při prvním otevření založí.
@@ -260,3 +268,14 @@ Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEB
 // `DeliveryReceipts` a stížnosti, starší stav nepřepíše novější.
 Route::post('/webhooks/ses/events', SesEventController::class)
     ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifySnsSignature::class])->name('webhooks.ses.events');
+
+// Příchozí e-mail na adresu parťáka (#242): veřejná adresa, pak projde jen webhook ověřený nastaveným poskytovatelem, jinak
+// 401 bez zápisu. Limit podle adresy sdílí s událostmi SES: v provozu volá oba webhooky SNS. Opakování zastaví unikát
+// (`provider`, `provider_message_id`) v `Inbox` (výjimka v `tests/Arch/IdempotentWritesTest.php`).
+Route::post('/webhooks/email/inbound', InboundEmailController::class)
+    ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifyInboundEmail::class])->name('webhooks.email.inbound');
+// Platby předplatného (#319): veřejná adresa s limitem podle adresy; poskytovatele vybírá jméno v adrese a projde
+// jen webhook s jeho platným podpisem, jinak 401 bez zápisu (`VerifyPaymentSignature`). Opakované doručení zastaví idempotenční klíč
+// z poskytovatele a ID platby. S vypnutými platbami adresa neexistuje.
+Route::post('/webhooks/subscription-payments/{gateway}', SubscriptionPaymentController::class)
+    ->middleware(['throttle:'.RateLimits::PAYMENT_WEBHOOK, VerifyPaymentSignature::class])->name('webhooks.subscription_payments');

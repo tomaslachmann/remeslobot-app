@@ -56,6 +56,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,
         'App\Domain\Appointments\Actions\HoldAppointment' => ['request_until_granted'],
+        // „Nech mi volno“ v detailu volného okna (#610): vlastní čas řemeslníka jako `RecordBusyTime`, nic ven.
+        'App\Domain\Appointments\Actions\LeaveWindowFree' => $people,
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         // Termín domluvený mimo aplikaci zapíše řemeslník nebo Bára na jeho výslovný pokyn, bez karty (#1598, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
         'App\Domain\Appointments\Actions\RecordAgreedAppointment' => $people,
@@ -268,6 +270,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\SetPreferredChannel' => $free,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
+        // Zápis fakturačních údajů z podepsané karty, která mění IČO (#1572).
+        'App\Domain\People\Actions\SetSignedPersonBillingDetails' => $settings,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
@@ -362,6 +366,8 @@ function approvedActionClasses(): array
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.
         'App\Domain\Subscriptions\Actions\ChooseBillingPeriod' => $settings,
+        // Přijatá platba (#319): fakt od poskytovatele, zapisuje jen systém z ověřeného webhooku (`system_required`); zákazník nikdy.
+        'App\Domain\Subscriptions\Actions\RecordPeriodPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }

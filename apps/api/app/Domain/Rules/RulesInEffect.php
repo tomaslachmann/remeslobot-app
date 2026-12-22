@@ -17,7 +17,7 @@ use UnexpectedValueException;
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  *
- * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string}
+ * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string, signed: bool}
  */
 final readonly class RulesInEffect
 {
@@ -135,7 +135,7 @@ final readonly class RulesInEffect
         $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
             ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
 
-        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref);
+        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref, $row->signed);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect
@@ -162,6 +162,7 @@ final readonly class RulesInEffect
         /** @var list<VersionRow> */
         return DB::select(<<<SQL
             select v.id, v.rule_id, v.kind, v.params, v.scope_type, v.scope_id, v.canonical_sentence, v.origin, v.origin_ref,
+                   v.signed_key_fingerprint is not null as signed,
                    to_char(lower(v.valid_during) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as valid_from
             from rule_versions v
             join rules r on r.company_id = v.company_id and r.id = v.rule_id

@@ -227,7 +227,7 @@ it('„tohle zapomeň“: text i text_tsv jsou prázdné, zůstane kostra a text
         ->and(Memories::stored($a, $id))->toMatchArray(['text' => null, 'text_tsv' => null, 'subject_type' => 'job', 'job_id' => $job, 'kind' => 'fact', 'origin' => 'said'])
         ->and(Memories::stored($a, $id)['forgotten_at'])->toStartWith('2026-12-03 10:00:00')
         ->and(Memories::traces($a))->not->toContain('rohožkou')->not->toContain('rohozkou')->not->toContain('Klíče')
-        ->and(CompanyActions::events($a, 'memory.forgotten'))->toEqual([['type' => 'memory.forgotten', 'aggregate_id' => $id, 'payload' => []]]);
+        ->and(CompanyActions::events($a, 'memory.forgotten'))->toEqual([['type' => 'memory.forgotten', 'aggregate_id' => $id, 'payload' => ['requested' => true]]]);
 });
 
 it('paměť s odkazem na původ, který žádné další místo se slovy nemá, Bára zapomene stejně, i když dostane ID velkými písmeny', function () {
@@ -266,6 +266,8 @@ it('zapomenutí opravené paměti zapomene i starší znění, která opravila',
     $result = Memories::forget($a, $second);
 
     expect($result->data['emptied_ids'])->toBe([$second, $first])
+        // Zapomenout nechal řemeslník jen opravu; starší znění šlo s ní.
+        ->and(array_column(CompanyActions::events($a, 'memory.forgotten'), 'payload', 'aggregate_id'))->toEqual([$second => ['requested' => true], $first => ['requested' => false]])
         // Starší znění přestalo platit opravou, ne až zapomenutím.
         ->and(Memories::stored($a, $first)['forgotten_at'])->toStartWith('2026-12-02 09:00:00')
         ->and(Memories::stored($a, $second)['forgotten_at'])->toStartWith('2026-12-03 10:00:00')

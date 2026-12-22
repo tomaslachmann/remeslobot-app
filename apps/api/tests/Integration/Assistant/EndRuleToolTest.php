@@ -49,6 +49,8 @@ use Tests\Support\Rules;
  * | končí dohoda skupiny, platí jiná dohoda pro roli | karta dodá, že u člena s jinou dohodou role nebo skupiny platí ta |
  * | zákazník „mluvím jen já“ | karta nic nepřevezme (brána mu nepovolí nic) |
  * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
+ * | končí „zeptej se“, zprávy vlastními slovy pouští dohoda o zprávách | „Pak platí: „Ve věcech o zprávách…““ (#1617) |
+ * | totéž, ale „zeptej se“ v oblasti platí dál obecněji, nebo se i na zprávy ptá | dohoda o zprávách na kartě není |
  * | osobní dohoda bez oblasti | převezmou ji firemní dohody oblastí, ve zbytku „Jinak se zeptám.“ |
  * | okno zpráv (výchozí drží kód) | „Pak platí:“ výchozí okno větou dohody |
  * | výpis | řádky říkají původ (výchozí `default`) a jestli dohodu vynucuje kód |
@@ -243,7 +245,7 @@ it('sloučení odmítnuté kvůli dvěma dohodám nabídne ukončení; po ukonč
     endAnswer($this->scene);
 
     expect($refused->rejectionCode(''))->toBe('merge_rule_conflict')
-        ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.')
+        ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Sloučit je jde, až budou dohody stejné, nebo zůstane jen jedna z nich.')
         ->and(endState($this->scene, $own))->toBe('ended')
         ->and($merge()->outcome)->toBe(Outcome::Ok);
 });
@@ -362,4 +364,46 @@ it('zákazník „mluvím jen já“: karta nic nepřevezme, brána mu jednat sa
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
 
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999.');
+});
+
+const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.“';
+
+// „Zeptej se“ v oblasti drží i zprávy vlastními slovy; po jejím konci je pustí dohoda o zprávách (review #2185 kolo 3 S1).
+it('končí „zeptej se“ v oblasti: karta řekne dohodu o zprávách, která zprávy vlastními slovy pustí', function (string $area, ?string $messages, string $ends) {
+    if ($messages !== null) {
+        endAutonomy($this->scene, 'company', null, $messages, 'messages', 'default');
+    }
+    $asking = endAutonomy($this->scene, 'company', null, 'ask', $area);
+
+    endCall($this->scene, [[], ['rule_version_id' => $asking]], 'Na tohle už se mě neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith("se nejdřív zeptej.“ Platí pro: celá firma.{$ends}");
+})->with([
+    'peníze, zprávy sama' => ['money', 'do_and_tell', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
+    'termíny, zprávy sama' => ['appointments', 'do_and_tell', ' Pak platí: '.END_OWN_TEXTS.' Jinak se zeptám.'],
+    'peníze, bez dohody o zprávách' => ['money', null, ' Pak se zeptám.'],
+    'peníze, i na zprávy se ptá' => ['money', 'ask', ' Pak se zeptám.'],
+]);
+
+it('končí osobní „zeptej se“: obecnější „zeptej se“ zprávy drží dál, povolení je pustí a karta řekne obě dohody', function (string $company, string $ends) {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'messages', 'default');
+    endAutonomy($this->scene, 'company', null, $company, 'appointments');
+    $own = endAutonomy($this->scene, 'person', $novak, 'ask', 'appointments');
+
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na termíny neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith("+420 777 888 999. Pak platí: {$ends}");
+})->with([
+    'firma se ptá' => ['ask', '„Ve věcech o termínech se nejdřív zeptej.“'],
+    'firma jedná sama' => ['do_and_tell', '„Ve věcech o termínech jednej sama a dej vědět.“ '.END_OWN_TEXTS],
+]);
+
+it('končí „zeptej se“ pro zákazníky a stálí mají vlastní dohodu o zprávách: karta řekne, že u nich platí ta', function () {
+    endAutonomy($this->scene, 'group', 'regular', 'alone', 'messages');
+    $asking = endAutonomy($this->scene, 'role', 'customer', 'ask', 'money');
+
+    endCall($this->scene, [[], ['rule_version_id' => $asking]], 'Na peníze už se mě neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('. Pak se zeptám. Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.');
 });

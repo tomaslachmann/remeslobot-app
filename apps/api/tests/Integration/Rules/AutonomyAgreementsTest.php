@@ -56,10 +56,10 @@ use Tests\Support\Rules;
  * | firma má jen peníze `do_and_tell` | podržení čeká (jiná oblast) |
  * | řemeslník řekne Báře, ať termíny sama nepotvrzuje | karta dohody; po schválení podržení zase čeká |
  * | firma má všechno `alone` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
- * | firma má peníze `alone`, nebo všechno `alone` | zápis platby, vystavení dokladu i změna ceny jdou dál na kartu (#1613) |
+ * | firma má peníze `alone`, nebo všechno `alone` | zápis platby i změna ceny jdou dál na kartu (#1613); vystavení faktury podepsaná dohoda povolí (#1617) |
  * | zákazník, který ve firmě není (cizí nebo neznámé ID) | povolení se nedá |
  * | akce bez zákazníka | platí jen dohoda firmy |
- * | akce s podpisem v povolené oblasti | povolení se nedá, dokud dohoda není podepsaná (TODO(#58)) |
+ * | akce s podpisem v povolené oblasti | povolení se nedá, když podpis nahradit nesmí, ani podle podepsané dohody |
  * | přehled pro složku a Šuplík | jako brána: u „mluvím jen já“ nic; oblast bez úkonu nic nepovolí (`allows`) |
  */
 
@@ -98,7 +98,10 @@ it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je slo�
         ->and($kind->sentence($stored))->toBe($sentence);
 })->with([
     'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama a dej vědět.'],
-    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o penězích se nejdřív zeptej.'],
+    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy se nejdřív zeptej.'],
+    // Povolení zprávy o penězích nepouští, věta je proto neslibuje (#1617).
+    'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], ['level' => 'do_and_tell', 'topic' => 'money'], 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.'],
+    'peníze: sama' => [['level' => 'alone', 'area' => 'money'], ['level' => 'alone', 'topic' => 'money'], 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama.'],
     'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
 ]);
 
@@ -181,7 +184,8 @@ it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samosta
     'smazání konceptu dokladu' => [DeleteDocumentDraft::class, fn () => null, false],
     // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě „ve všem jednej sama“.
     'ruční platba' => [RecordManualPayment::class, fn (Appointments $scene) => $scene->customerId, false],
-    'vystavení dokladu' => [IssueDocument::class, fn (Appointments $scene) => $scene->customerId, false],
+    // Dohoda „ve všem“ je podepsaná (#1617).
+    'vystavení faktury' => [IssueDocument::class, fn (Appointments $scene) => $scene->customerId, true],
     'neznámý zákazník' => [HoldAppointment::class, fn () => (string) Str::uuid7(), false],
     'zákazník jiné firmy' => [HoldAppointment::class, fn () => Appointments::scene()->customerId, false],
 ]);
@@ -193,7 +197,7 @@ it('akce bez zákazníka: dohoda jen pro zákazníka povolení nedá', function 
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
 });
 
-it('akce s podpisem v povolené oblasti povolení z nepodepsané dohody nedostane (review #1804 S2)', function () {
+it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z podepsané dohody (review #1804 S2)', function () {
     autonomyAgreed($this->scene, 'alone');
     $signed = new class implements InAppointmentsArea, RequiresSignature
     {
@@ -228,8 +232,8 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ->and($withVersions[3]['version_id'])->toBeNull()
         ->and($overview(new RuleTarget))->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-            // Oblast peněz zatím žádný úkon nedeklaruje: dohoda nic nepovolí (review #1804 L3, #1613, #1930).
-            ['area' => 'money', 'level' => 'alone', 'allows' => false],
+            // Oblast peněz deklaruje vystavení faktury (#1617).
+            ['area' => 'money', 'level' => 'alone', 'allows' => true],
             // Oblast faktury deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
@@ -242,9 +246,9 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ], ['appointments', 'money', 'invoice_facts', 'messages']));
 });
 
-// Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz; doklad má podpis zařízení.
+// Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.
 // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
-it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby, změna ceny i vystavení dokladu dál na kartu', function (?string $area, string $type) {
+it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby a změna ceny dál na kartu', function (?string $area, string $type) {
     autonomyAgreed($this->scene, 'alone', $area);
     $forUser = Actor::assistantFor($this->scene->company->id, $this->scene->workerId);
 
@@ -253,7 +257,6 @@ it('s dohodou o penězích, o faktuře i „ve všem sama“ jdou zápis platby,
     'peníze: ruční platba' => ['money', RecordManualPayment::class],
     've všem: ruční platba' => [null, RecordManualPayment::class],
     'peníze: změna ceny v ceníku' => ['money', ChangePriceListItemPrice::class],
-    'peníze: vystavení dokladu' => ['money', IssueDocument::class],
     // Úzká oblast faktury (#1930) pustí jen tvrzení o vystavené faktuře, ne akce s penězi.
     'faktura: ruční platba' => ['invoice_facts', RecordManualPayment::class],
     'faktura: vystavení dokladu' => ['invoice_facts', IssueDocument::class],

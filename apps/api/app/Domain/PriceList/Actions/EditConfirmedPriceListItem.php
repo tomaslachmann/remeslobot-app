@@ -29,7 +29,8 @@ use App\Support\Json\CanonicalJson;
  *
  * Řádky odeslaných nabídek a vystavených dokladů mají vlastní snímek a úprava na ně nesahá. Z rozhovoru vede sem karta
  * „Změnit v ceníku?“ (příkaz `edit_confirmed_price_list_item`, {@see self::fromApproved()}).
- * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
+ * Vždy kartou s podpisem, i po povolení peněz, proto bez `GrantReplacesSignature` (zakladatel 25. 11. 2026: „Vždy
+ * kartou s Face ID (Doporučeno)“, #1617).
  */
 final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {
@@ -93,7 +94,7 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
     {
         $item->assertNotRetired();
         if ($item->state === PriceListItemState::Unconfirmed) {
-            throw new Rejection('item_unconfirmed', 'Položka ještě není potvrzená, oprav ji rovnou.');
+            throw new Rejection('item_unconfirmed', 'Položka ještě není potvrzená.');
         }
         $unit = PriceListItem::assertUnit($this->unit);
         if ($unit !== $item->unit && $this->unitPrice === null) {

@@ -6,15 +6,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\ReducedModeReason;
-use App\Domain\Company\Vat\DefaultVatCode;
-use App\Domain\Documents\PriceBases\Net\NetBasis;
-use App\Domain\Documents\Totals\DocumentTotals;
-use App\Domain\Documents\Totals\LineItem;
-use App\Domain\Documents\Totals\PaymentMethod;
-use App\Domain\Documents\VatModes\Standard\StandardMode;
-use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Subscriptions\Overview\PaymentTerms;
 use App\Domain\Subscriptions\Payments\PaymentSettings;
+use App\Domain\Subscriptions\Payments\PriceWithVat;
 use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Plans\Plan;
 use App\Domain\Subscriptions\Subscription;
@@ -51,12 +45,10 @@ final class LivePayments implements SubscriptionPayments
     public function payment(Company $company, Subscription $subscription, LocalDate $today): PaymentTerms
     {
         $price = PaymentSettings::monthlyPrice();
-        $line = new LineItem('1', $price, (new StandardMode)->name(), DefaultVatCode::STANDARD);
-        $totals = DocumentTotals::compute([$line], (new NetBasis)->name(), $today, PaymentMethod::Cashless, VatRateSchedule::fromTable());
 
         return new PaymentTerms(
             pricePoint: $price,
-            pricePointWithVat: $totals->total,
+            pricePointWithVat: PriceWithVat::of($price, $today),
             currency: $subscription->currency,
             billingPeriod: $subscription->billing_period,
             trialEndsAt: $company->mode === CompanyMode::Trial ? $subscription->trial_ends_at : null,

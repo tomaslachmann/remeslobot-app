@@ -1380,6 +1380,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/email/inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Příchozí e-mail na adresu parťáka
+         * @description Volá jen poskytovatel e-mailu s ověřeným webhookem, ne mobil. Přijatý, opakovaný i ignorovaný e-mail potvrdí 204;
+         *     na jinou odpověď poskytovatel posílá znovu. E-mail na adresu, která nepatří žádné firmě, vrátí 503, ať ho
+         *     poskytovatel zopakuje.
+         */
+        post: operations["webhooks.email.inbound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal-documents": {
         parameters: {
             query?: never;
@@ -1725,7 +1747,8 @@ export interface paths {
          *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465). `sign_off` je podpis čtoucího člena
          *     („Jan Hájek, Hájek podlahy“, u účtu bez jména jen firma, firma stejná jako jméno se vynechá), který „Píšu sám“ ukáže
          *     na konci textu, dokud je zpráva v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591).
-         *     Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí.
+         *     Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí. `assigned_rooms` jsou původní místnosti bez
+         *     člověka přiřazené do téhle, od naposledy přiřazené: jejich přiřazení jde vrátit (#479); bez nich chybí.
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -1870,7 +1893,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Náhled vrácení přiřazení původní místnosti
+         * @description Co by vrácení teď udělalo, ve tvaru jeho výsledku; nic nezmění. `moved_count` je počet zpráv z historie, které by se vrátily (bez těch, které řemeslník vzal zpět), `withdrawn_messages` jsou zařazené odpovědi parťáka, které by se zastavily. Než řemeslník potvrdí, může zpráva odejít: platí až výsledek vrácení. Nepřiřazená místnost vrátí `room_not_assigned`, místnost sloučeného člověka `person_merged`.
+         */
+        get: operations["companies.rooms.assignment.preview"];
         put?: never;
         /**
          * Přiřadí anonymní místnost
@@ -1984,6 +2011,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/subscription-payments/{gateway}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Platba předplatného od poskytovatele plateb
+         * @description Volá jen poskytovatel plateb s podepsaným webhookem, ne mobil. Přijatá platba otevře firmě předplacené
+         *     období. Zapsanou, opakovanou i ignorovanou událost potvrdí 204; na jinou odpověď poskytovatel posílá znovu.
+         *     S vypnutými platbami nebo pro neznámého poskytovatele adresa neexistuje (404).
+         */
+        post: operations["webhooks.subscription_payments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/vonage/messages/inbound": {
         parameters: {
             query?: never;
@@ -2021,6 +2070,27 @@ export interface paths {
          *     ať ji Vonage zopakuje.
          */
         post: operations["webhooks.vonage.messages.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/calendar/window/busy-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zapíše celé okno jako obsazený čas přihlášeného člena, bez důvodu; zákazníkům se pak nenabízí. Nic se nepřesouvá
+         *     ani neruší a nikomu se nic neposílá. Okno leží v jednom dni firmy; už skončené je 422 `busy_time_in_past`,
+         *     okno, které už celé volné není, 422 `window_not_free`, a okno, u kterého kalendář některý zdroj nezná, 422 `window_unknown`
+         */
+        post: operations["companies.calendar.window.busy-time"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2205,10 +2275,19 @@ export interface components {
                 unit: "metre" | "square_metre" | "cubic_metre" | "piece" | "package" | "hour" | "day" | "kilogram" | "tonne" | "litre" | "lump_sum" | "kilometre" | "set" | "roll";
                 /** @description Cena za jednotku v haléřích. */
                 unit_price: number;
-                /** @description Kód sazby DPH; neplátce `null`. */
-                vat_code: string | null;
+                /**
+                 * @description Kód sazby DPH; neplátce `null`.
+                 * @enum {string|null}
+                 */
+                vat_code: "reduced" | "standard" | null;
             }[];
         };
+        /**
+         * ChainStepName
+         * @description Jména kroků řetězu na kartě schválení (`payload.command.input.steps[].type` u příkazu `chain`); vstup příkazu je volný JSON. Výčet je otevřený: novější server může poslat i jiný krok a aplikace ho přeskočí.
+         * @enum {string}
+         */
+        ChainStepName: "release_appointment" | "confirm_appointment" | "release_lost_collision" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "ended_time_message";
         /**
          * ChangeNotebookEntryStateRequest
          * @description Ťuknutí na věc v Zápisníku (#1584): cílový stav `done` (odškrtnout), nebo `open` (vrátit); zrušit jde jen větou.
@@ -2217,6 +2296,12 @@ export interface components {
             /** @enum {string} */
             state: "open" | "done";
         };
+        /**
+         * CommandName
+         * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
+         * @enum {string}
+         */
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -2281,6 +2366,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            timezone: string;
             assistant: {
                 name: string;
                 /** @enum {string} */
@@ -3781,7 +3867,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "email_unverified" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "email_unverified" | "signing_key_exists" | "room_already_assigned" | "room_not_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -3885,6 +3971,10 @@ export interface components {
             reply_mode: "normal" | "silent" | null;
             morning_at?: string;
             sign_off?: string;
+            assigned_rooms?: {
+                id: string;
+                assigned_at: string | null;
+            }[];
         };
         /** RoomUnassignmentResource */
         RoomUnassignmentResource: {
@@ -4154,6 +4244,14 @@ export interface components {
                 initial?: string;
                 total?: number;
             };
+        };
+        /**
+         * WindowRequest
+         * @description Okno z bloku volna (`starts_at`, `ends_at` s posunem pásma), které leží v jednom dni firmy: pro jeho detail i akce nad ním.
+         */
+        WindowRequest: {
+            starts_at: string;
+            ends_at: string;
         };
         /**
          * WriteRoomMessageRequest
@@ -6600,6 +6698,50 @@ export interface operations {
             };
         };
     };
+    "webhooks.email.inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description An error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example
+                         */
+                        message: string;
+                    };
+                };
+            };
+        };
+    };
     "legal-documents": {
         parameters: {
             query?: never;
@@ -7453,6 +7595,40 @@ export interface operations {
             };
         };
     };
+    "companies.rooms.assignment.preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomUnassignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomUnassignmentResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.rooms.assignment": {
         parameters: {
             query?: never;
@@ -7714,6 +7890,38 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    "webhooks.subscription_payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     "webhooks.vonage.messages.inbound": {
         parameters: {
             query?: never;
@@ -7798,6 +8006,47 @@ export interface operations {
                          */
                         message: string;
                     };
+                };
+            };
+        };
+    };
+    "companies.calendar.window.busy-time": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindowRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        busy_time_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

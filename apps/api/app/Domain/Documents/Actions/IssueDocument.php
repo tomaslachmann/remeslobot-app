@@ -12,7 +12,6 @@ use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Document;
@@ -23,6 +22,7 @@ use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\InMoneyArea;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
@@ -30,8 +30,8 @@ use Carbon\CarbonImmutable;
  * Vystaví koncept faktury z jeho položek (CONTEXT: Vystavení; ADR 0003 a 0039; #1488): doklad dostane číslo z řady
  * svého typu, položky a součty z položek konceptu ({@see DocumentContent::fromDraft()}), snapshot stran a pečeť
  * ({@see Issuance}). Položky před vystavením žijí jen v konceptu a mění je `ReviseInvoiceDraft` (#1487). Nejde to
- * vrátit a mění částku pro zákazníka, proto podpis zařízení; parťákovi za uživatele ho nahradí povolení oblasti
- * (zakladatel 5. 11. 2026, #275: faktura je `RequiresSignature` a `GrantReplacesSignature`). Zákazník doklady
+ * vrátit a mění částku pro zákazníka, proto podpis zařízení; parťákovi za uživatele ho nahradí podepsané
+ * povolení oblasti peněz ({@see InMoneyArea}, #1617; zakladatel 5. 11. 2026, #275). Zákazník doklady
  * nevystavuje.
  *
  * Řemeslník schvaluje, co viděl: vstup nese verzi konceptu, částku k úhradě z náhledu (`$payable`) a otisk celého
@@ -56,7 +56,7 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */
-final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, WithoutArea
+final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, ExpectsVersion, GrantReplacesSignature, InMoneyArea
 {
     /**
      * @param  int  $payable  částka k úhradě z náhledu v haléřích
@@ -92,10 +92,19 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
      */
     public static function fromApproved(ApprovedCommand $command): self
     {
-        /** @var array{document_id: string, expected_version: int, payable: int, preview_digest: string|null, payment_method: string, due_days: int, bank_account_id: string|null, preview: array{buyer: array<string, mixed>}} $input */
-        $input = $command->input;
+        return self::ofCard($command->input, $command->signedMessage());
+    }
 
-        return new self($input['document_id'], $input['expected_version'], $input['payable'], $input['preview_digest'] ?? '', PaymentMethod::from($input['payment_method']), $input['due_days'], $input['bank_account_id'], $command->signedMessage(), $input['preview']['buyer']);
+    /**
+     * Vystavení ze vstupu karty `issue_invoice`, dokud souhlas není: brána podle něj řekne, jestli ho dohoda povolí
+     * (#1617). Provádí se jen {@see self::fromApproved()}.
+     *
+     * @param  array<string, mixed>  $input  ověřený vstup karty
+     */
+    public static function ofCard(array $input, ?string $approvedMessage = null): self
+    {
+        /** @var array{document_id: string, expected_version: int, payable: int, preview_digest: string|null, payment_method: string, due_days: int, bank_account_id: string|null, preview: array{buyer: array<string, mixed>}} $input */
+        return new self($input['document_id'], $input['expected_version'], $input['payable'], $input['preview_digest'] ?? '', PaymentMethod::from($input['payment_method']), $input['due_days'], $input['bank_account_id'], $approvedMessage, $input['preview']['buyer']);
     }
 
     public function customerId(): string
@@ -120,10 +129,10 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         $content = DocumentContent::fromDraft($document, Company::current()->timezone->localDate($issuedAt), $payment);
         if ($content->totals->payable !== $this->payable) {
-            throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
+            throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila.', ['payable' => $content->totals->payable]);
         }
         if (! hash_equals($content->digest(), $this->previewDigest) || ! $this->sameBuyer($document)) {
-            throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+            throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil.');
         }
 
         return Issuance::issue($context, $document, $content, $issuedAt);

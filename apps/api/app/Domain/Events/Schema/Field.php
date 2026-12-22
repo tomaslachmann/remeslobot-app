@@ -3,6 +3,7 @@
 namespace App\Domain\Events\Schema;
 
 use App\Support\Registry\Named;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
 use BackedEnum;
 use Closure;
@@ -63,6 +64,12 @@ final readonly class Field
 
             return true;
         });
+    }
+
+    /** Okamžik v ISO 8601 s posunem pásma firmy (`2026-11-12T08:00:00+01:00`, {@see IsoTimeRange::instantIn()}). */
+    public static function instant(): self
+    {
+        return new self(fn (mixed $value) => is_string($value) && IsoTimeRange::instant($value)?->format(DATE_ATOM) === $value);
     }
 
     public static function boolean(): self

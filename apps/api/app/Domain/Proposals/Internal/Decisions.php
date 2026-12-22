@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Internal;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
@@ -121,10 +122,10 @@ final class Decisions
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
 
         if ($proposal->requires_signature && $accepted->binding && $signature === null) {
-            throw new Rejection('signature_required', 'Souhlas s tímto návrhem musí podepsat zařízení.');
+            throw new Rejection('signature_required', Actions::CONFIRM_IN_PHONE);
         }
         if ($signedHash !== null && ! hash_equals($proposal->payload_hash, $signedHash)) {
-            throw new Rejection('payload_changed', 'Podepsaný obsah neodpovídá návrhu.');
+            throw new Rejection('payload_changed', 'Potvrzení nesedí s tím, co je teď v návrhu. Zkontroluj ho a potvrď znovu.');
         }
 
         if ($signature !== null && $context->signedBy === null) {

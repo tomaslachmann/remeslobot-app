@@ -116,7 +116,7 @@ it('krok, který se do řetězu hlásí, se odmítne s podpisem i se schopností
         ->and($result->data['code'] ?? null)->toBe('invalid_payload')
         ->and($result->reason)->toBe($reason);
 })->with([
-    's podpisem' => [fn () => new class('test_signed_step', signed: true) extends ChainStepProbe {}, 'Příkaz test_signed_step vyžaduje podpis, krokem řetězu být nemůže.'],
+    's podpisem' => [fn () => new class('test_signed_step', signed: true) extends ChainStepProbe {}, 'Tohle se potvrzuje zvlášť, nejde to spojit s dalšími kroky.'],
     'se složeným textem' => [fn () => new class('test_composed_step') extends ChainStepProbe implements ComposesText
     {
         public function text(array $input): ?string

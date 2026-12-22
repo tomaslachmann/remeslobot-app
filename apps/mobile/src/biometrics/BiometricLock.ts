@@ -74,6 +74,9 @@ export class BiometricLock {
     return this.available ?? 'fingerprint';
   }
 
+  /** Čím se potvrzuje schválení nebo odhlášení zařízení (texty `confirmationTexts`). */
+  confirmationMethod = (): BiometricKind | 'passcode' => this.available ?? 'passcode';
+
   /** Načte volbu a schopnosti telefonu při startu. Nikdy nevyhodí. */
   async prepare(): Promise<void> {
     const [preference, available] = await Promise.all([this.readPreference(), this.detectKind()]);

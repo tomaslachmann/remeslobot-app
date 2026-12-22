@@ -1,3 +1,4 @@
+import { confirmationTexts, type ConfirmationMethod } from '@/biometrics/biometricTexts';
 import type { SigningFailureTexts } from '@/signature/signedAction';
 import type { ProposalType } from './proposalModule';
 
@@ -23,7 +24,7 @@ export const proposalTexts = {
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
   /** Karta s podpisem, o jejíž podpis server požádal (#1811) a která čeká: list se sám neotevřel nebo ho řemeslník zavřel. */
-  signatureWaiting: 'Čeká na tvůj podpis.',
+  signatureWaiting: 'Čeká na tvoje potvrzení.',
   openRoom: 'Otevřít místnost',
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726); věty pod nadpisem posílá server. */
   done: 'V tahu se stihlo:',
@@ -176,25 +177,25 @@ export const proposalTexts = {
    * stálých kódů podpisu v telefonu (`SigningFailure`) a odmítnutí serveru (#275).
    */
   signature: {
-    title: 'Podepsat a schválit',
-    explain: 'Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.',
-    confirm: 'Podepsat a schválit',
+    title: 'Potvrdit a schválit',
+    explain: (method: ConfirmationMethod) => `Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na ${confirmationTexts[method].asks}.`,
+    confirm: 'Potvrdit a schválit',
     /** Co systém ukáže u dotazu na obličej nebo kód. */
-    reason: 'Podepsat schválení',
-    failures: {
-      cancelled: 'Podpis se nedokončil, nic neodešlo.',
-      unavailable: 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.',
-      failed: 'Podpis v telefonu se nepovedl. Zkus to znovu.',
-      missing: 'V telefonu chybí klíč pro podpis, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
+    reason: 'Potvrdit schválení',
+    failures: (method: ConfirmationMethod) => ({
+      cancelled: 'Potvrzení se nedokončilo, nic neodešlo.',
+      unavailable: 'Telefon to teď neumí potvrdit. Nastav si v telefonu kód.',
+      failed: 'Ověření v telefonu se nepovedlo. Zkus to znovu.',
+      missing: 'Potvrzování v telefonu není nastavené, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
       // TODO(#1785): podpis na Androidu.
-      unsupported: 'Schválení s podpisem zatím umí jen iPhone, nic neodešlo.',
-      unregistered: 'Klíč pro podpis se zatím nedostal na server, nic neodešlo. Zkontroluj připojení a zkus to znovu.',
-      signature_required: 'Tohle se musí podepsat. Zkus to znovu.',
+      unsupported: 'Tohle jde zatím schválit jen na iPhonu, nic neodešlo.',
+      unregistered: 'Potvrzování se ještě nenastavilo, nic neodešlo. Zkontroluj připojení a zkus to znovu.',
+      signature_required: `Tohle musíš potvrdit ${confirmationTexts[method].by}. Zkus to znovu.`,
       // TODO(#50): obnova klíče v Zařízeních v Účtu; zatím odhlášení smaže starý klíč na serveru (oba texty).
-      signing_key_exists: 'Server má pro tenhle telefon jiný klíč pro podpis, nic neodešlo. Odhlas se a přihlas znovu.',
-      rejected_signature: 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.',
-      payload_changed: 'Podpis se s návrhem nesešel, nic neodešlo. Dej mi vědět.',
-    } satisfies SigningFailureTexts,
+      signing_key_exists: 'Potvrzování v tomhle telefonu přestalo platit, nic neodešlo. Odhlas se a přihlas znovu.',
+      rejected_signature: 'Potvrzení z tohohle telefonu neprošlo. Když se to opakuje, odhlas se a přihlas znovu.',
+      payload_changed: 'Návrh se mezitím změnil, nic neodešlo. Dej mi vědět.',
+    }) satisfies SigningFailureTexts,
   },
   cancelOffer: { note: 'Čeká to na tebe už přes den. Mám to zrušit?', confirm: 'Zruš to.' },
   appointmentRequest: {

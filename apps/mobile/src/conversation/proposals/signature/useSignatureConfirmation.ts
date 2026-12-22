@@ -15,13 +15,15 @@ export const isSigned = (choice: ProposalChoice): boolean => (choice as Proposal
  * (`unsupported`, TODO(#1785) Android).
  */
 export function useSignatureConfirmation(cards: ProposalCards) {
-  const { signer } = useServices();
+  const { signer, biometricLock } = useServices();
   const [pending, setPending] = useState<Pending | null>(null);
 
   return {
     cards: { ...cards, choose: (proposal, choice) => (isSigned(choice) && signer.supported ? setPending({ proposal, choice }) : cards.choose(proposal, choice)) } satisfies ProposalCards,
     /** Návrh, jehož list je otevřený. */
     pending: pending?.proposal ?? null,
+    /** Čím tenhle telefon potvrzuje (text listu). */
+    method: biometricLock.confirmationMethod(),
     confirm: () => {
       setPending(null);
       if (pending !== null) cards.choose(pending.proposal, pending.choice);

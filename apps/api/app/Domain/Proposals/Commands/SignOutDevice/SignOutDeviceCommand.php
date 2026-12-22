@@ -97,7 +97,7 @@ final readonly class SignOutDeviceCommand implements ComposesText, LabelsKind
         $platform = OwnDevices::platformName(is_string($input['platform']) ? $input['platform'] : '');
 
         return sprintf(
-            'Odhlásit zařízení%s (přihlášené %s)? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.',
+            'Odhlásit zařízení%s (přihlášené %s)? Přestane na něm platit přihlášení i potvrzování, dokud se na něm znovu nepřihlásíš.',
             $platform === null ? '' : ' '.$platform,
             SpokenTime::withYear($signedInAt->toDateTimeImmutable(), Company::current()->timezone),
         );

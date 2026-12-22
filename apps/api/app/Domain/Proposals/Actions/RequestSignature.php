@@ -38,14 +38,14 @@ final readonly class RequestSignature implements Action, ConcernsNoCustomer, Fre
     {
         $actor = $context->actor;
         if (! $actor->assistsUser() || $actor->id === null) {
-            throw new Rejection('answer_by_tradesman', 'O podpis takhle žádá jen parťák za uživatele.');
+            throw new Rejection('answer_by_tradesman', 'Potvrzení v telefonu takhle vyžádá jen parťák za uživatele.');
         }
         $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
         if (! app(ProposalSubjects::class)->visibleTo($proposal->subject_type, $proposal->subject_id, $actor->id)) {
             throw (new ModelNotFoundException)->setModel(Proposal::class, [$this->proposalId]);
         }
         if (! $proposal->requires_signature) {
-            throw new Rejection('signature_not_required', 'Tenhle návrh podpis nechce.');
+            throw new Rejection('signature_not_required', 'Tohle v telefonu potvrzovat nemusíš.');
         }
         self::record($context, $proposal, $actor->id, $this->said);
 

@@ -114,7 +114,7 @@ export const stepLogTexts = {
     ok: null,
     rejected: 'nešlo to udělat',
     rejected_hard_limit: 'narazila na pevnou hranici',
-    rejected_signature: 'chyběl tvůj podpis',
+    rejected_signature: 'chybělo tvoje potvrzení',
     conflict: 'mezitím se to změnilo',
   } satisfies Record<components['schemas']['Outcome'], string | null>,
   /** Kde je zpráva, kterou krok nese; staženou říká `withdrawn` i s důvodem. */

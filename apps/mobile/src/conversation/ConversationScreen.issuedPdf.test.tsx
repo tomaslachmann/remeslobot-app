@@ -96,7 +96,7 @@ it('schválení faktury s podpisem: PDF až po provedení, pod stopou, a otevře
   expect(pdfButtons(screen)).toHaveLength(0);
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
   expect(textsOf(screen)).toContain('Faktura 2026000018');
 
@@ -110,7 +110,7 @@ it('schválení, které server neprovedl (failed): stopa zůstane, PDF se nenab�
   const { screen } = await withInvoiceCard(decided(invoice.id, 'failed', null));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
   expect(pdfButtons(screen)).toHaveLength(0);
@@ -121,7 +121,7 @@ it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl'
   const { screen, client, executed } = await withInvoiceCard(decided(invoice.id, null, null));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   expect(pdfButtons(screen)).toHaveLength(0);
 
   // Exekutor fakturu vystavil; den se přečte znovu s další obnovou výpisu karet.
@@ -135,7 +135,7 @@ it('karta vyřízená před půlnocí, kterou dnešek nenese: den se s obnovami 
   const { screen, server, client } = await withInvoiceCard(null);
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   const read = requests(server, 'GET', DAY_PATH).length;
   await refreshList(client);
   await refreshList(client);

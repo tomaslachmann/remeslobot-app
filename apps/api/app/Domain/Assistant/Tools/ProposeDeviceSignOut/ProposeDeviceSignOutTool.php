@@ -62,7 +62,7 @@ final readonly class ProposeDeviceSignOutTool implements TurnTool
     private const array REPLACING = ['device_id'];
 
     /** TODO(#746): změna textu pro model bez evalu; TODO(#1638): případ v eval sadě. */
-    private const string DESCRIPTION = 'Navrhne řemeslníkovi odhlásit jeho jiné přihlášené zařízení, třeba ztracený nebo prodaný telefon: přestane na něm platit přihlášení i podpis. '
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi odhlásit jeho jiné přihlášené zařízení, třeba ztracený nebo prodaný telefon: přestane na něm platit přihlášení i potvrzování Face ID nebo kódem telefonu. '
         .'device_id vezmi z list_devices. Když jeho slovům odpovídá víc zařízení nebo žádné, zeptej se ho, které myslí (platforma, kdy ho naposledy použil), a nehádej. '
         .'Když výsledek řekne, že zařízení mezi jeho zařízeními není, nic nenavrhuj; když ho list_devices dřív vrátil, je už odhlášené. '
         .'Odhlásí se až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED;

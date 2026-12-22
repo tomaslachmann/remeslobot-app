@@ -912,7 +912,7 @@
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
-                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, a jeho role v n\u00ed",
+                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, jeho role v n\u00ed a par\u0165\u00e1k firmy",
                 "tags": [
                     "Company"
                 ],
@@ -7333,12 +7333,67 @@
                             "owner",
                             "member"
                         ]
+                    },
+                    "assistant": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "gender": {
+                                "type": "string",
+                                "enum": [
+                                    "female",
+                                    "male"
+                                ]
+                            },
+                            "forms": {
+                                "type": "object",
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    },
+                                    "possessive_plural": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental",
+                                    "possessive_plural"
+                                ]
+                            },
+                            "sample_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "gender",
+                            "forms",
+                            "sample_url"
+                        ]
                     }
                 },
                 "required": [
                     "id",
                     "name",
-                    "role"
+                    "role",
+                    "assistant"
                 ],
                 "title": "CompanyMembershipResource"
             },

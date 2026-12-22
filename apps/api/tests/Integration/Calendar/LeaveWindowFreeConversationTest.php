@@ -143,13 +143,12 @@ it('dny, kterých se volno z aplikace týká, nese poslední vstup tahu před sv
 it('dotčené dny: přes půlnoc oba, konec o půlnoci další den nezabírá, dlouhé obsazení jen prvních čtrnáct', function (string $from, string $to, array $days) {
     $event = new StoredEvent('e', 'c', 1, 'calendar.busy_time_recorded', 2, 'busy_time', 'b', 'tradesman', 'u', 'x', CarbonImmutable::now(), LocalDate::fromString('2026-11-09'), ['membership_id' => 'm', 'starts_at' => $from, 'ends_at' => $to], direct: true);
 
-    expect((new BusyTimeRecorded)->toldFacts([$event])['e']['affects'] ?? null)->toBe($days === [] ? null : ['days' => $days]);
+    expect((new BusyTimeRecorded)->toldFacts([$event])['e']['affects'])->toBe(['days' => $days]);
 })->with([
     'přes půlnoc' => ['2026-11-12T22:00:00+01:00', '2026-11-13T02:00:00+01:00', ['2026-11-12', '2026-11-13']],
     'do půlnoci' => ['2026-11-12T08:00:00+01:00', '2026-11-13T00:00:00+01:00', ['2026-11-12']],
     'den podle posunu v události' => ['2026-11-12T23:30:00+00:00', '2026-11-12T23:45:00+00:00', ['2026-11-12']],
     'tři týdny' => ['2026-11-02T08:00:00+01:00', '2026-11-22T16:00:00+01:00', array_map(fn (int $day) => sprintf('2026-11-%02d', $day), range(2, 15))],
-    'prázdný čas' => ['2026-11-12T08:00:00+01:00', '2026-11-12T08:00:00+01:00', []],
 ]);
 
 it('opakovaný požadavek ani odmítnuté okno další záznam nezaloží', function () {

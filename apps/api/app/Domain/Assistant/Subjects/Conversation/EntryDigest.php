@@ -130,6 +130,9 @@ final readonly class EntryDigest
             foreach ($items as $item) {
                 $affects = is_array($item) ? $item[OutsideHistory::AFFECTS] ?? [] : [];
                 foreach (is_array($affects) ? $affects : [] as $what => $which) {
+                    if (! is_string($what)) {
+                        continue;
+                    }
                     $known = $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] ?? [];
                     $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] = array_values(array_unique([...$known, ...(is_array($which) ? array_values($which) : [$which])], SORT_REGULAR));
                 }

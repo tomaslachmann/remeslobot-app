@@ -5,6 +5,7 @@ namespace App\Domain\Users;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Users\Codes\Channels\CodeChannels;
+use App\Domain\Users\Codes\Channels\Email\EmailCodeChannel;
 use App\Domain\Users\Codes\Channels\Sms\SmsCodeChannel;
 use App\Domain\Users\Consents\AiAssistant\AiAssistantConsent;
 use App\Domain\Users\Consents\Consents;
@@ -45,7 +46,7 @@ final class UsersServiceProvider extends ServiceProvider
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
 
-        $this->app->tag([SmsCodeChannel::class], self::CODE_CHANNELS);
+        $this->app->tag([SmsCodeChannel::class, EmailCodeChannel::class], self::CODE_CHANNELS);
         CodeChannels::bind($this->app, self::CODE_CHANNELS);
 
         $consents = [TermsConsent::class, AiAssistantConsent::class];

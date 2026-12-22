@@ -36,7 +36,7 @@ final readonly class MoneyNoteWaitingRecheck implements ExplainsStop
     /** TODO(#746): text pro model bez evalu. */
     public function whyNotSent(): string
     {
-        return 'Neodešla, protože poznámka od zákazníka o penězích čekala na vyřízení.';
+        return 'Neodešla a už neodejde: zahodila se, protože od zákazníka mezitím přišla poznámka o penězích. Faktura tím zůstala bez připomínky; další vznikne, jen když ji připravíš znovu.';
     }
 
     public function stillValid(RoomMessage $message): bool

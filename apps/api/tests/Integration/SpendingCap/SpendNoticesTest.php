@@ -31,6 +31,7 @@ use Tests\Support\CompanySpends;
 use Tests\Support\Memories;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Persona\FixedPersonas;
+use Tests\Support\Subscriptions;
 
 /*
  * Oznámení firmě a alarm provozovateli u stropů útraty (#1120, návrh §1.6): po zápisu útraty
@@ -282,6 +283,7 @@ it('člen, který přibude po tvrdém stropu, dostane jen větu tvrdého stropu'
 
 it('firma v úsporném režimu z jiného důvodu v něm zůstane a žádnou větu nedostane, alarm s jejím důvodem ano', function () {
     CompanySpends::rate('2026-10-01', 20_000);
+    Subscriptions::payments();
     app(Actions::class)->run(Actor::system($this->company->id), SwitchReducedMode::enter(TrialEndReason::NAME));
     $alarms = CompanySpends::captureAlarms();
     spendNoticeCrowns($this->company, '2026-11-20', 30_000);
@@ -443,4 +445,16 @@ it('hlídání, které selže i po opakování, pošle alarm provozovateli', fun
     expect($alarms)->toHaveCount(1)
         ->and($alarms[0][0])->toContain('selhalo')
         ->and($alarms[0][1])->toBe(['company_id' => $this->company->id, 'failure' => RuntimeException::class]);
+});
+
+it('pilotní firma po tvrdém stropu přejde do úsporného režimu a další měsíc je opět aktivní', function () {
+    Subscriptions::start($this->company);
+    CompanySpends::spentToday($this->company, 300);
+    spendNoticeWatch($this->company);
+
+    expect(spendNoticeMode($this->company))->toBe([CompanyMode::Reduced, 'hard_cap', CompanyMode::Active]);
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 01:00', 'Europe/Prague'));
+    $this->artisan('companies:reduced-mode-return')->assertSuccessful();
+    expect(spendNoticeMode($this->company))->toBe([CompanyMode::Active, null, null]);
 });

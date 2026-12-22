@@ -18,7 +18,10 @@ it('firmu vidí jen její aktivní člen; cizí firma i čekající pozvánka js
     app(Actions::class)->run(Actor::system($invited->id), new AddMember((string) $userId, 'member'));
 
     $response = $this->withToken($token)->getJson("/api/companies/{$own}");
-    $response->assertOk()->assertExactJson(['id' => $own, 'name' => 'Moje firma', 'role' => 'owner']);
+    $response->assertOk()->assertExactJson(['id' => $own, 'name' => 'Moje firma', 'role' => 'owner', 'assistant' => [
+        'name' => 'Bára', 'gender' => 'female', 'sample_url' => null,
+        'forms' => ['genitive' => 'Báry', 'dative' => 'Báře', 'accusative' => 'Báru', 'instrumental' => 'Bárou', 'possessive_plural' => 'Bářiny'],
+    ]]);
     ApiContract::matches($response, 'GET', '/companies/{company}');
 
     $this->withToken($token)->getJson("/api/companies/{$foreign->id}")->assertNotFound();

@@ -339,7 +339,7 @@ describe('nástroj resend_document', function () {
         'kontakt má, ale nejde na něj psát' => [function ($test) {
             CompanyActions::run($test->scene->company, new RunStatement('delete from person_identifiers where person_id = ?', [$test->customer]));
             CompanyActions::run($test->scene->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $test->customer]));
-        }, 'Karta k opětovnému poslání dokladu nevznikla: zákazník kontakt má, ale teď na něj doklad poslat nejde. Řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.'],
+        }, 'Karta k opětovnému poslání dokladu nevznikla: zákazník kontakt má, ale teď na něj doklad poslat nejde. Řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má.'],
         'neznámý doklad' => [function ($test) {
             $test->invoice = (string) Str::uuid7();
             BlindFake::knows($test->invoice, 'neexistující ID');

@@ -155,7 +155,7 @@ it('zákazník bez kontaktu nebo se zákazem kontaktu nic nedostane: odkaz ani m
     'kontakt má, ale nejde na něj psát' => [function () {
         CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = ?', [$this->customer]));
         CompanyActions::run($this->company, new RunStatement('update persons set unverified_contacts = ? where id = ?', ['{"phone":"+420777000111"}', $this->customer]));
-    }, 'unreachable', 'Podepsaný předávací protokol zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.'],
+    }, 'unreachable', 'Podepsaný předávací protokol zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.'],
 ]);
 
 it('podpis ve všední den v noci: zpráva počká na ráno', function () {

@@ -89,3 +89,28 @@ it('detail dobropisu v Šuplíku nese k úhradě, součty a položky s názvem, 
             ['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'hour', 'unit_price' => '650 Kč', 'vat_code' => null, 'vat_rate_bp' => 0],
         ]);
 });
+
+it('haléře v jednotkové ceně zůstanou v nástrojích Báry i v detailu dobropisu', function () {
+    $invoice = CreditNotes::invoice($this->company, [...CreditNotes::INVOICE, 'lines' => [
+        [...CreditNotes::INVOICE['lines'][0], 'unit_price' => 123450],
+    ]]);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(1, '1')], -123450);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+
+    [$lines, $read] = CompanyContext::run($this->company->id, fn () => [
+        JobDocuments::lines(DocumentDrafts::load($this->company, $invoice), 'CZK'),
+        app(RecordKinds::class)->read("credit_notes/{$credit->data['document_id']}", Actor::assistantFor($this->company->id, $this->owner->id)),
+    ]);
+
+    expect([$lines[0]['unit_price'], $lines[0]['total']])->toBe(['1 234,50 Kč', '1 234,50 Kč'])
+        ->and($read['lines'][0]['unit_price'])->toBe('1 234,50 Kč');
+});
+
+it('bez částky položky ve snímku součtů nástroje skončí chybou, neřeknou nulu ani položku bez ceny', function () {
+    $document = DocumentDrafts::load($this->company, $this->invoice);
+    // Vystavený doklad je v databázi neměnný: poškozený snímek se podstrčí jen v paměti.
+    $document->totals = [...$document->totals, 'lines' => [[], []]];
+
+    expect(fn () => CompanyContext::run($this->company->id, fn () => JobDocuments::lines($document, 'CZK')))
+        ->toThrow(LogicException::class, 'Snímek součtů nemá částku položky dokladu.');
+});

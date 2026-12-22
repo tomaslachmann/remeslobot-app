@@ -45,7 +45,7 @@ final class SpokenCardPreview
     }
 
     /**
-     * Tvar jedné položky pro model z položky karty, stejný jako u položky vystaveného dokladu ({@see JobDocuments::lines()}): `unit_price`
+     * Tvar jedné položky pro model, jediná definice pro karty i detail dokladu ({@see JobDocuments::lines()}): `unit_price`
      * je jednotková cena BEZ DPH, `total` cena celé položky (u plátce s DPH). Označení u položky nemá ani detail dokladu,
      * proto ho nemají ani fakta karty.
      *

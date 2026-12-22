@@ -53,7 +53,7 @@ final class Profile
     }
 
     /**
-     * Firmy, ve kterých má uživatel aktivní členství, s rolí a názvem. Název a parťák se čtou
+     * Firmy, ve kterých má uživatel aktivní členství, s rolí, názvem a časovým pásmem. Název, pásmo a parťák se čtou
      * v jednom kontextu firmy, který se otevře jen pro ověřené aktivní členství.
      *
      * @return list<CompanyMembership>
@@ -64,6 +64,7 @@ final class Profile
             $membership['company_id'],
             Company::current()->name,
             $membership['role'],
+            Company::current()->timezone,
             CompanyAssistant::of($membership['company_id']),
         )), OwnMemberships::active());
     }

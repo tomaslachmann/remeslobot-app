@@ -77,4 +77,5 @@ const assistant = {
   sample_url: null,
 };
 
-export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, assistant }] };
+/** Pásmo firmy v testech je pásmo, ve kterém běží test, ať místní časy fixtur sedí; jiné pásmo než telefon hlídá `messageTime.test.ts`. */
+export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, assistant }] };

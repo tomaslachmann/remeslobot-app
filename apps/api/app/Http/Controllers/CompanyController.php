@@ -13,7 +13,7 @@ use LogicException;
 final class CompanyController extends Controller
 {
     /**
-     * Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní a parťák firmy.
+     * Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní, časové pásmo firmy a parťák firmy.
      */
     public function show(Request $request): CompanyMembershipResource
     {
@@ -21,6 +21,7 @@ final class CompanyController extends Controller
 
         return new CompanyMembershipResource(new CompanyMembership(
             $company->id, $company->name, ActForCompany::role($request) ?? throw new LogicException('Roli ve firmě ověřuje middleware company.'),
+            $company->timezone,
             CompanyAssistant::of($company->id),
         ));
     }

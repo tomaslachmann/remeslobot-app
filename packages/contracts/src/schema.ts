@@ -2280,6 +2280,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            timezone: string;
             assistant: {
                 name: string;
                 /** @enum {string} */

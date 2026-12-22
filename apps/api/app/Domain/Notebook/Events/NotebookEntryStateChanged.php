@@ -3,9 +3,7 @@
 namespace App\Domain\Notebook\Events;
 
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
-use App\Domain\Notebook\NotebookEntry;
 
 /** Věc Zápisníku změnila stav: odškrtnutá, vrácená, nebo zrušená (#2203). Text věci do logu nepatří (ADR 0040). */
 final class NotebookEntryStateChanged implements TellsConversation
@@ -27,7 +25,7 @@ final class NotebookEntryStateChanged implements TellsConversation
 
     public function payload(): array
     {
-        return ['state' => Field::oneOf(...NotebookEntry::STATES), 'previous_state' => Field::oneOf(...NotebookEntry::STATES)];
+        return ['state' => Field::code(), 'previous_state' => Field::code()];
     }
 
     public function toldFacts(array $events): array

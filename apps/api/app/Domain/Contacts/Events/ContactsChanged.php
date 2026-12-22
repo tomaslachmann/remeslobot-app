@@ -4,7 +4,6 @@ namespace App\Domain\Contacts\Events;
 
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 use Illuminate\Support\Arr;
 
@@ -64,7 +63,9 @@ final class ContactsChanged implements TellsConversation
         foreach ($events as $event) {
             $change = $event->payload['change'] ?? null;
             if ($change !== null) {
-                $told[$event->id] = ['action' => $change, ...array_filter(Arr::except($event->payload, ['version', 'change']), fn (mixed $value) => $value !== null)];
+                /** @var array<string, mixed> $details */
+                $details = array_filter(Arr::except($event->payload, ['version', 'change']), fn (mixed $value) => $value !== null);
+                $told[$event->id] = ['action' => $change, ...$details];
             }
         }
 

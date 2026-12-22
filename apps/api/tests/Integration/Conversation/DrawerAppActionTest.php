@@ -118,7 +118,7 @@ it('odškrtnutí v Zápisníku Bára ví; odškrtnutí jejím nástrojem, věc b
     ($this->send)('PUT', "drawer/notebook/entries/{$glue}/state", ['state' => 'done'])->assertUnprocessable();
 
     expect(($this->recorded)())->toBe(1)
-        ->and(($this->told)())->toBe([['action' => 'notebook_entry_state_changed', 'entry_id' => $silicone, 'previous_state' => 'open', 'state' => 'done']]);
+        ->and(($this->told)())->toBe([['action' => 'notebook_entry_state_changed', 'entry_id' => $silicone, 'state' => 'done', 'previous_state' => 'open']]);
 });
 
 it('„zapomeň“ z aplikace Bára ví jedním záznamem i u paměti se starším zněním; její nástroj záznam nemá', function () {

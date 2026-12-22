@@ -3,7 +3,6 @@
 namespace App\Domain\Memories\Events;
 
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /**

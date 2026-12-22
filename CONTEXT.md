@@ -1045,6 +1045,11 @@ Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečen
 _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
+**Export**:
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, později záznamy firmy, zprávy a soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+_Kód_: CompanyExport, `ExportPart`
+_Avoid_: záloha, balík pro účetní (to je výběr dokladů za období), dump
+
 ## Zápisník
 
 Věci řemeslníka samotného v seznamech, které si pojmenuje on nebo parťák („Nákup“, „Půjčovna“); jdou odškrtnout. Seznamy nejsou pevné druhy: kód podle názvu seznamu nic nerozlišuje (zakladatel 18. 12. 2026, PR #2118).

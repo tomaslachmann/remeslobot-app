@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import { bytesOf, clear, draft, edited, form, JOB, layoutPad, noteOf, open, padOf, PATH, PNG_HEADER, save, sign, SIGN_PATH, signed, stroke, touch, type SignReply } from '@/testSupport/handoverScreen';
-import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { keyboardDidShow, nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { setCompanyTimeZone } from '@/time/company/companyTimeZone';
 import { handoverTexts as texts } from './handoverTexts';
@@ -382,7 +382,7 @@ it('při psaní výhrady jede stránka za koncem textu, jak pole roste a kláves
   expect(await moves(() => page()?.props.onContentSizeChange(390, 900))).toBe(0);
 
   expect(await moves(() => noteOf(screen)?.props.onFocus({}))).toBe(1);
-  expect(await moves(() => page()?.props.onLayout({}))).toBe(1);
+  expect(await moves(() => keyboardDidShow())).toBe(1);
   await act(async () => noteOf(screen)?.props.onChangeText('Škrábanec na dveřích.'));
   await act(async () => noteOf(screen)?.props.onSelectionChange({ nativeEvent: { selection: { start: 21, end: 21 } } }));
   expect(await moves(() => page()?.props.onContentSizeChange(390, 940))).toBe(1);
@@ -394,4 +394,5 @@ it('při psaní výhrady jede stránka za koncem textu, jak pole roste a kláves
   await act(async () => noteOf(screen)?.props.onSelectionChange({ nativeEvent: { selection: { start: 21, end: 21 } } }));
   await act(async () => noteOf(screen)?.props.onBlur({}));
   expect(await moves(() => page()?.props.onContentSizeChange(390, 1020))).toBe(0);
+  expect(await moves(() => keyboardDidShow())).toBe(0);
 });

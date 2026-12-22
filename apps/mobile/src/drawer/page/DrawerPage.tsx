@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { colors, spacing } from '@/ui/theme';
@@ -19,18 +19,21 @@ type Props = {
  */
 export function DrawerPage({ children, bar, followEnd = false }: Props) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const follow = () => {
-    if (followEnd) scroll.current?.scrollToEnd({ animated: true });
-  };
   useEffect(() => {
-    if (followEnd) scroll.current?.scrollToEnd({ animated: true });
+    if (!followEnd) return;
+    const toEnd = () => scroll.current?.scrollToEnd({ animated: true });
+    toEnd();
+    // Až klávesnice dojede: `onLayout` přijde dřív, než se výřez doopravdy zmenší, a posun by skončil moc brzy.
+    const shown = Keyboard.addListener('keyboardDidShow', toEnd);
+
+    return () => shown.remove();
   }, [followEnd]);
 
   return (
     <View style={styles.screen}>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
         <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
-          <ScrollView ref={scroll} onLayout={follow} onContentSizeChange={follow} style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scroll} onContentSizeChange={() => followEnd && scroll.current?.scrollToEnd({ animated: true })} style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
           {bar === undefined ? null : <View style={styles.bar}>{bar}</View>}

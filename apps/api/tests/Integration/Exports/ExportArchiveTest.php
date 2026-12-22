@@ -1,0 +1,77 @@
+<?php
+
+use App\Domain\Exports\Archive\ArchiveStore;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Support\Files\FileFixtures;
+
+/*
+ * Dočasný archiv exportu na disku (#71): bezpečná jména, soukromá práva a úklid podle konce platnosti.
+ */
+
+beforeEach(function () {
+    $this->root = sys_get_temp_dir().'/export-archive-'.Str::uuid7();
+    config(['files.root' => $this->root]);
+    $this->store = new ArchiveStore;
+    $this->company = (string) Str::uuid7();
+    $this->export = (string) Str::uuid7();
+});
+
+afterEach(fn () => File::deleteDirectory($this->root));
+
+it('jméno vedoucí ven z archivu, vyhrazené nebo podruhé odmítne', function (string $name) {
+    $archive = $this->store->begin($this->company, $this->export);
+    $archive->addText('documents/1.isdoc', 'obsah');
+
+    expect(fn () => $archive->addText($name, 'x'))->toThrow(LogicException::class)
+        ->and(fn () => $archive->addStream($name, FileFixtures::stream('x')))->toThrow(LogicException::class);
+})->with(['../ven.txt', 'a/../../ven.txt', '/etc/passwd', 'a//b', './a', '', 'a\\b', 'C:/a', "a\0b", 'documents/1.isdoc', 'Documents/1.ISDOC', 'missing.txt', 'Empty.txt']);
+
+it('hotový archiv čte jen vlastník procesu, má obsah textu i streamu a po dokončení nezbude pracovní adresář', function () {
+    $archive = $this->store->begin($this->company, $this->export);
+    $archive->addText('people.json', '{"jméno":"Král"}');
+    $archive->addStream('files/Střecha.png', FileFixtures::stream(FileFixtures::png()));
+    expect($this->store->find($this->company, $this->export))->toBeNull();
+
+    $this->store->publish($this->company, $this->export, $archive, now()->addDay());
+
+    $path = (string) $this->store->find($this->company, $this->export);
+    $zip = new ZipArchive;
+    expect($zip->open($path, ZipArchive::CHECKCONS))->toBeTrue()
+        ->and($zip->getFromName('people.json'))->toBe('{"jméno":"Král"}')->and($zip->getFromName('files/Střecha.png'))->toBe(FileFixtures::png())
+        ->and(fileperms($path) & 0777)->toBe(0600)->and(fileperms(dirname($path)) & 0777)->toBe(0700)
+        ->and(File::directories(dirname($path)))->toBe([]);
+});
+
+it('nový pokus začíná od prázdného archivu', function () {
+    $this->store->begin($this->company, $this->export)->addText('stary.txt', 'x');
+
+    $archive = $this->store->begin($this->company, $this->export);
+    $archive->addText('novy.txt', 'y');
+    $this->store->publish($this->company, $this->export, $archive, now()->addDay());
+
+    $zip = new ZipArchive;
+    $zip->open((string) $this->store->find($this->company, $this->export));
+    expect($zip->numFiles)->toBe(1)->and($zip->getNameIndex(0))->toBe('novy.txt');
+});
+
+it('úklid smaže archiv po konci platnosti a den starý zbytek úlohy, platný archiv a běžící úlohu nechá', function () {
+    [$valid, $running, $dead] = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+    foreach ([[$this->export, now()], [$valid, now()->addMinute()]] as [$id, $expiresAt]) {
+        $this->store->publish($this->company, $id, $this->store->begin($this->company, $id), $expiresAt);
+    }
+    $this->store->begin($this->company, $running)->addText('a.txt', 'x');
+    $this->store->begin($this->company, $dead)->addText('a.txt', 'x');
+    $directory = "{$this->root}/exports/{$this->company}";
+    touch("{$directory}/{$dead}.build/1.part", now()->subDays(2)->getTimestamp());
+
+    expect($this->store->clean(now()))->toBe(2)
+        ->and($this->store->find($this->company, $this->export))->toBeNull()
+        ->and($this->store->find($this->company, $valid))->not->toBeNull()
+        ->and(is_file("{$directory}/{$running}.build/1.part"))->toBeTrue()
+        ->and(is_file("{$directory}/{$dead}.build/1.part"))->toBeFalse();
+});
+
+it('cesta archivu vzniká jen z ID', function () {
+    $this->store->find('../../etc', $this->export);
+})->throws(LogicException::class);

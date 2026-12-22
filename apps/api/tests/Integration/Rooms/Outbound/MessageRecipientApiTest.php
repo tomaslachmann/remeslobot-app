@@ -301,3 +301,14 @@ it('zahajovaná zpráva Hlídače s dohodou „nikdy nezahajuj“: karta nic neu
     expect(replyRecipient($this))->toBeNull()
         ->and(approvedOutcome($this, $card))->toBe(SettlementOutcome::Failed);
 });
+
+it('odpověď zákazníkovi z jeho tahu s dohodou „nikdy nezahajuj“: není to zahajovaná zpráva, karta adresu ukáže dál', function () {
+    FixedTurnOrigins::allow(InitiatedBy::Reply, customer: true);
+    $customer = Outbound::customer($this->company, 'sms');
+    $call = CustomerReplyCommand::call(InitiatedBy::Reply, ['text' => 'Dobrý den, přijedeme ve čtvrtek.'], $customer['input']);
+    Proposals::approval($this->company, $customer['room'], ['type' => $call->name, 'input' => $call->input], text: 'Poslat odpověď?');
+
+    Rules::agree($this->company, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
+
+    expect(replyRecipient($this))->toBe(['channel' => 'sms', 'address' => '+420731000111']);
+});

@@ -75,6 +75,10 @@ function wcrouteJana(Company $company, array $contacts, ?string $wish = null): s
 {
     $identifiers = array_map(fn (array $contact) => ['type' => $contact[0], 'value' => $contact[1]], $contacts);
     $jana = (string) People::run($company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: $identifiers))->data['person_id'];
+    // Pořadí stáří kontaktů napevno: hodiny databáze stojí, při shodě času by „nejstarší“ rozhodlo náhodné ID.
+    foreach ($contacts as $age => [, $value]) {
+        DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $jana)->where('value_normalized', $value)->update(['created_at' => now()->subDays(10 - $age)]);
+    }
     if ($wish !== null) {
         People::run($company, new SetPreferredChannel($jana, $wish));
     }

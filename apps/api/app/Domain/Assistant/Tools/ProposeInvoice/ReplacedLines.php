@@ -6,6 +6,7 @@ use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Units\Quantity\Quantity;
+use Illuminate\Support\Str;
 
 /**
  * Položky, které čekající koncept měl a nový úplný seznam z `propose_invoice` nemá (review #1658 S1, rozhodnutí
@@ -13,8 +14,9 @@ use App\Domain\Units\Quantity\Quantity;
  * může být starší, takže z věty „přidej ještě…“ může poslat jen novou položku; výčet jí řekne, co z konceptu zmizelo, aby to řemeslníkovi řekla
  * nebo poslala seznam znovu celý. Položka zůstala, když nový seznam má dosud nespárovanou položku se stejným názvem a stejnou
  * položkou ceníku ({@see DraftLine::changedFields()}); jiná cena nebo množství je úprava, ne zmizení. Údaje jsou z konceptu,
- * nic se nepočítá. U přeúčtované položky výčet řekne, odkud byla (#1464), a zdroj, který zmizel u položky, která zůstala
- * ({@see KeptSources::lost()}), řekne zvlášť.
+ * nic se nepočítá. Zdroj, který nový seznam nenese ({@see KeptSources::lost()}), řekne zvlášť: u položky, která zůstala
+ * (#1464), i u zmizelé přeúčtované položky (#1465); výčet zmizelých ji pak nemá. Přeúčtovaná položka, jejíž zdroj
+ * převzala jiná položka, je ve výčtu i s tím, odkud byla.
  */
 final class ReplacedLines
 {
@@ -23,6 +25,12 @@ final class ReplacedLines
 
     /** Zdroj zmizel u položky, která zůstala (#1464). TODO(#746): změna textu pro model bez evalu. */
     public const string LOST = ' Položka „%s“ už není vedená jako %s; řekni to řemeslníkovi a zeptej se, jestli to tak má být.';
+
+    /**
+     * Přeúčtovaná položka zmizela a její zdroj nenese žádná položka nového seznamu (#1465, živá zkouška 27: ve výčtu
+     * zmizelých ji Bára vzala za chtěnou a řemeslníkovi to neřekla). TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string RELEASED = ' %s „%s“ už na faktuře není a žádná položka ji teď nepřeúčtovává; řekni to řemeslníkovi a zeptej se, jestli to tak má být.';
 
     /** Pole, podle kterých je položka v novém seznamu „táž“. */
     private const array IDENTITY = ['name', 'price_list_item_id'];
@@ -49,12 +57,16 @@ final class ReplacedLines
             }
         }
         $from = InvoiceDraftFacts::origins($before);
-        // Zdroj, který zmizel u položky, která zůstala (nešel jednoznačně přiřadit, #1464): Bára se to dozví a zeptá se.
-        $stayed = array_diff_key(KeptSources::lost($before, $after), $missing);
-        $lost = array_map(fn (DraftLine $line, int $index) => sprintf(self::LOST, $line->name, $from[$index] ?? ''), $stayed, array_keys($stayed));
-        $spoken = array_map(fn (DraftLine $line, int $index) => self::spoken($line, $from[$index] ?? null), $missing, array_keys($missing));
+        // Zdroj, který nový seznam nenese (#1464): u položky, která zůstala (nešel jednoznačně přiřadit), i u zmizelé
+        // položky (#1465) to Bára dostane zvlášť, ne jen ve výčtu zmizelých, a zeptá se.
+        $lost = KeptSources::lost($before, $after);
+        $sources = array_map(fn (DraftLine $line, int $index) => isset($missing[$index])
+            ? sprintf(self::RELEASED, Str::ucfirst($from[$index] ?? ''), $line->name)
+            : sprintf(self::LOST, $line->name, $from[$index] ?? ''), $lost, array_keys($lost));
+        $listed = array_diff_key($missing, $lost);
+        $spoken = array_map(fn (DraftLine $line, int $index) => self::spoken($line, $from[$index] ?? null), $listed, array_keys($listed));
 
-        return ($missing === [] ? '' : sprintf($said, implode('; ', $spoken))).implode('', $lost);
+        return ($listed === [] ? '' : sprintf($said, implode('; ', $spoken))).implode('', $sources);
     }
 
     private static function spoken(DraftLine $line, ?string $from): string

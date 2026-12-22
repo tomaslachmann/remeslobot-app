@@ -103,7 +103,7 @@ Upřesnění z implementace (#1110, sloučení lidí):
 Upřesnění z implementace (#296, výmaz člověka):
 - Maže akce `ErasePerson` (vždy na potvrzení; řemeslník nebo systém, zákazník nikdy). Co o člověku drží jiné domény, mažou kroky výmazu: rozhraní `ErasureStep` v registru `ErasureSteps`, každá doména svůj modul registrovaný pod `PeopleServiceProvider::ERASURE_STEPS`; jádro se podle domény nevětví. Krok dostane člověka ještě s identifikátory a ID všech, kteří se do něj sloučili (`PersonMerge::mergedInto`). Údaje samotného člověka vyprázdní jádro až po všech krocích, takže na pořadí kroků nezáleží. Všechno je jedna transakce, odmítnutí kroku ji vrátí celou.
 - Po výmazu zůstane kostra: `erased_at`, `kind`, role, `reply_mode` a `contact_refused`. Prázdné osobní sloupce drží CHECK `persons_erased_empty_check`; nový sloupec s osobním údajem patří i do něj. Událost `person.erased` nese jen ID. Vystavené doklady výmaz nemění.
-- Zápis k vymazanému člověku odmítne stráž `UnmergedPerson` kódem `person_erased`, i sloučení s ním. Výmaz zamyká člověka `FOR UPDATE`, takže souběžný zápis počká a výmaz po zámku uvidí. Opakovaný výmaz nic nezmění (`erased: false`). Další zpráva z téhož čísla založí nového člověka.
+- Zápis přímo k vymazanému člověku odmítne stráž `UnmergedPerson` kódem `person_erased`, i sloučení s ním. Zápisy přes jeho zakázku (`SetJobSite`, `RenameJob`, `KeepEnquiryBrief`, `close_note`, `RememberMemory` se subjektem `job`) stráž v dílu A nehlídá, dodá ji díl B. Příchozí a odchozí zpráva se kvůli výmazu neodmítá. Výmaz zamyká člověka `FOR UPDATE`, takže souběžný zápis počká a výmaz po zámku uvidí. Opakovaný výmaz nic nezmění (`erased: false`). Další zpráva z téhož čísla založí nového člověka.
 
 ---
 

@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Collection;
  * nezaloží vedle ní samostatnou kartu položky. Obsah je vždy aktuální stav položek, které jsou pořád nepotvrzené.
  *
  * @phpstan-import-type PhotoReading from PricePhotoReader
+ * @phpstan-import-type PricedLine from PhotoPrices
  * @phpstan-import-type SaidPrices from PhotoPrices
  */
 final readonly class PhotoItemsCard
@@ -142,18 +143,17 @@ final readonly class PhotoItemsCard
         $company = $run->turn->companyId;
         $applied = self::saidOf($card);
         $said = ['price_basis' => $said['price_basis'] ?? $applied['price_basis'], 'vat_code' => $said['vat_code'] ?? $applied['vat_code']];
-        $prices = fn (array $by): array => CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $by));
-        ['items' => $items, 'missing' => $missing] = $prices($said);
+        ['items' => $items, 'missing' => $missing] = self::prices($company, $reading, $said);
         if ($missing === [PhotoPrices::RATE_SCOPE]) {
             $said = ['price_basis' => $said['price_basis'], 'vat_code' => $applied['vat_code']];
-            $items = $prices($said)['items'];
+            $items = self::prices($company, $reading, $said)['items'];
         } elseif ($missing !== []) {
             return ['missing' => $missing, 'kept' => [], 'said' => $applied];
         }
         if ($said === $applied) {
             return ['missing' => $missing, 'kept' => [], 'said' => $applied];
         }
-        $before = $prices($applied)['items'];
+        $before = self::prices($company, $reading, $applied)['items'];
         $kept = [];
         foreach (CompanyContext::run($company, fn (): array => self::unconfirmed(self::itemsOf($card))->all()) as $item) {
             $now = ['name' => $item->name, 'unit' => $item->unit->value, 'unit_price' => $item->unit_price, 'vat_code' => $item->vat_code];
@@ -217,13 +217,27 @@ final readonly class PhotoItemsCard
     }
 
     /**
+     * {@see PhotoPrices::of()} ve firmě `$company`.
+     *
+     * @param  PhotoReading  $reading
+     * @param  SaidPrices  $said
+     * @return array{items: array<int, PricedLine>, missing: list<string>}
+     *
+     * @throws Rejection
+     */
+    private static function prices(string $company, array $reading, array $said): array
+    {
+        return CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $said));
+    }
+
+    /**
      * Podle čeho jsou ceny položek karty: s čím vznikla, u stažené pro nejasné ceny co drží důvod stažení.
      *
      * @return SaidPrices
      */
     private static function saidOf(Proposal $card): array
     {
-        $said = ($card->withdrawal['reason'] ?? null) === UnclearPhotoPricesWithdrawal::NAME ? $card->withdrawal['facts'] ?? [] : data_get($card->payload, 'command.input.said');
+        $said = ($card->withdrawal['reason'] ?? null) === UnclearPhotoPricesWithdrawal::NAME ? data_get($card->withdrawal, 'facts') : data_get($card->payload, 'command.input.said');
         $value = fn (string $field): ?string => is_string($found = data_get($said, $field)) ? $found : null;
 
         return ['price_basis' => $value(PhotoPrices::BASIS), 'vat_code' => $value(PhotoPrices::RATE)];

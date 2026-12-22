@@ -60,7 +60,7 @@ type ViewProps = {
  * Pod dlaždicemi je odkaz „Účet a předplatné“ (návrh 10b), i když se šuplík nenačetl: na účet
  * a odhlášení se jde dostat vždycky.
  *
- * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
+ * TODO(#1623): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
  */
 export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount }: ViewProps) {
   const { drawer } = state;

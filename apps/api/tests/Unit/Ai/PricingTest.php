@@ -25,3 +25,23 @@ it('odmítne model pro odhad, který není v ceníku: odhad by byl tichá nula',
     expect(fn () => new Pricing(['model' => $rates], 'jiny-model'))->toThrow(InvalidArgumentException::class, 'jiny-model')
         ->and((new Pricing(['model' => $rates], 'model'))->estimateMicroUsd(new Usage(inputTokens: 10, outputTokens: 1)))->toBe(12);
 });
+
+it('volání s opakováním stojí součet pokusů: dlouhý je jen pokus, který hranici sám překročil, a zaokrouhlí se až součet', function () {
+    $rates = fn (float $rate) => ['input' => $rate, 'output' => $rate, 'cache_read' => $rate, 'cache_write_short' => $rate, 'cache_write_long' => $rate];
+    $pricing = new Pricing(['model' => [...$rates(0.5), 'long_prompt' => ['above_tokens' => 100, 'prices' => $rates(3)]]], 'model');
+    $short = new Usage(inputTokens: 61);
+
+    $usage = $short->plus($short)->plus(new Usage(inputTokens: 101));
+
+    // 30,5 + 30,5 + 303.
+    expect($usage->inputTokens)->toBe(223)
+        ->and($pricing->microUsd('model', $usage))->toBe(364)
+        ->and($pricing->estimateMicroUsd($usage))->toBe(364);
+});
+
+it('součet pokusů sčítá každou kolonku spotřeby zvlášť', function () {
+    $sum = (new Usage(1, 2, 3, 4, 5))->plus(new Usage(10, 20, 30, 40, 50));
+
+    expect([$sum->inputTokens, $sum->outputTokens, $sum->cacheReadTokens, $sum->cacheWriteShortTokens, $sum->cacheWriteLongTokens])
+        ->toBe([11, 22, 33, 44, 55]);
+});

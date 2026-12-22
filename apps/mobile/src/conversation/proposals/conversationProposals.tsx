@@ -6,9 +6,9 @@ import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { Widget } from '@/ui/conversation/widget/Widget';
+import { defaultAssistant, useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
-import { conversationTexts } from '@/conversation/conversationTexts';
 import { contactRouteOf } from '@/links/external/contactRoutes';
 import { openExternal } from '@/links/external/openExternal';
 import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
@@ -35,7 +35,7 @@ export const conversationProposals: { readonly [Type in ProposalType]: ProposalM
 };
 
 /** Registr pod obecným klíčem: server může poslat druh, o kterém typy nevědí. */
-type ProposalRegistry = Readonly<Record<string, (proposal: never, reader: ReaderGender) => ProposalFace | null>>;
+type ProposalRegistry = Readonly<Record<string, (proposal: never, reader: ReaderGender, assistant: Assistant) => ProposalFace | null>>;
 
 const cancelChoice: ProposalChoice = { label: proposalTexts.cancelOffer.confirm, send: (target, key) => target.confirmCancel(key) };
 
@@ -76,11 +76,12 @@ function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites
 /**
  * Jak návrh vypadá podle modulu svého druhu, v rodě toho, kdo čte (`reader`, bez něj jako dosud);
  * poptávku, kterou návrh nese, k tomu přidá {@link withEnquiry}. `null`: tahle verze aplikace ho ukázat neumí.
+ * `assistant` (#457) musí dodat každý, kdo text karty ukazuje; výchozí stačí jen tomu, kdo se ptá na volby.
  */
-export function faceOf(proposal: OpenProposal, reader: ReaderGender = null, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
+export function faceOf(proposal: OpenProposal, reader: ReaderGender = null, assistant: Assistant = defaultAssistant, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
   if (!Object.hasOwn(registry, proposal.type)) return null;
-  const module = registry[proposal.type] as (proposal: OpenProposal, reader: ReaderGender) => ProposalFace | null;
-  const own = module(proposal, reader);
+  const module = registry[proposal.type] as (proposal: OpenProposal, reader: ReaderGender, assistant: Assistant) => ProposalFace | null;
+  const own = module(proposal, reader, assistant);
   const face = own && withEnquiry(own, proposal);
 
   return face && (statusFaces.get(proposal.status)?.(face) ?? face);
@@ -155,7 +156,8 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
-  const face = faceOf(proposal, reader);
+  const assistant = useAssistant();
+  const face = faceOf(proposal, reader, assistant);
   const online = useOnline();
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
@@ -188,7 +190,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
 
   return (
     <View style={styles.proposal}>
-      {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
+      {sentence ? <AssistantSentence ref={anchor} assistantName={assistant.name} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {proposal.signature_request ? <Text style={styles.note}>{proposalTexts.signatureWaiting}</Text> : null}
       {done.length > 0 ? (

@@ -1,8 +1,13 @@
 import { confirmationTexts, type ConfirmationMethod } from '@/biometrics/biometricTexts';
 import type { SigningFailureTexts } from '@/signature/signedAction';
+import { gendered } from '@/text/byGender';
+import { inAssistantGender, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
+
+/** „Další jsem neposlala“ v rodě parťáka (#457). */
+const notSent = gendered('neposlala', 'neposlal');
 
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
@@ -132,7 +137,7 @@ export const proposalTexts = {
     channel: 'Kudy odejde',
     unsent: 'Neodejde, jen se vystaví',
     /** Důvod, proč faktura bez kanálu neodejde, podle kódu `preview.unsent` (`PortalMessageOutcome` na serveru); neznámý kód má `unsent`. */
-    unsentReasons: { customer_refused: 'Neodejde: zákazník nechce zprávy od Báry', no_contact: 'Neodejde: u zákazníka chybí kontakt' } as Readonly<Record<string, string>>,
+    unsentReasons: ({ forms }: Assistant): Readonly<Record<string, string>> => ({ customer_refused: `Neodejde: zákazník nechce zprávy od ${forms.genitive}`, no_contact: 'Neodejde: u zákazníka chybí kontakt' }),
     payment: 'Platba',
     methods: { cash: 'Hotově', cashless: 'Převodem' } as Readonly<Record<string, string>>,
     due: 'Splatnost',
@@ -262,7 +267,7 @@ export const proposalTexts = {
     allow: 'Povolit',
     notNow: 'Teď ne',
     /** Zamítnutí systémem telefonu: přístup se neudělil, tlačítko vede do nastavení telefonu. */
-    denied: 'Telefon oprávnění nedal, takže Báře přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.',
+    denied: ({ forms }: Assistant) => `Telefon oprávnění nedal, takže ${forms.dative} přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.`,
     openSettings: 'Otevřít nastavení',
   },
   weekendReminders: {
@@ -271,7 +276,7 @@ export const proposalTexts = {
     keep: 'Platí i pro ně.',
   },
   initiatedLimit: {
-    sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
+    sentence: (date: string, limit: number, assistant: Assistant) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem ${inAssistantGender(notSent, assistant)}.`,
     question: 'Poslat ji i tak?',
     recipient: (accusative: string) => `Pro ${accusative}`,
     /** Popisek a co za ním stojí samo (jméno bez tvaru, kanál): tečka je pro oko, čtečka dostane čárku. */

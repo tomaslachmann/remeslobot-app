@@ -1,14 +1,17 @@
+import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
+
 /**
  * Texty obrazovky místnosti na jednom místě. „Zpět k Báře“ a „Všechno“ jsou
  * z návrhu (hlavička, 17a); prázdné stavy a popisky pro čtečku návrh nekreslí, jsou to volby
  * agenta k #183 (prázdná místnost podle rozhodnutí manažera k #183).
- *
- * TODO(#457): jméno parťáka a jeho tvary („Bára“, „k Báře“, „Bářiny“) z API; zatím výchozí „Bára“.
+ * Jméno parťáka a jeho tvary („k Báře“, „Bářiny“) jsou data z API (#457, `useAssistant`).
  */
 export const roomTexts = {
-  assistantName: 'Bára',
-  back: 'Zpět k Báře',
-  everyone: (name: string) => `Místnost · ${name} vidí tvoje i Bářiny zprávy`,
+  /** TODO(#457, díl B2): čte už jen šuplík (`drawerTexts`); zmizí, až bude brát jméno z `useAssistant`. */
+  assistantName: defaultAssistant.name,
+  // TODO(#1645): předložka „k“ je napevno; po přejmenování větou („ke Kláře“) ji musí s tvarem dodat server.
+  back: ({ forms }: Assistant) => `Zpět k ${forms.dative}`,
+  everyone: (name: string, { forms }: Assistant) => `Místnost · ${name} vidí tvoje i ${forms.possessive_plural} zprávy`,
   nobody: (name: string) => `Místnost · ${name} tyhle zprávy nevidí`,
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
   /** Kontakt, který zákazník uvedl sám a nikdo ho neověřil (#804); hodnota je ze serveru. */

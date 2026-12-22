@@ -48,6 +48,7 @@ use Tests\Support\People;
  * | účtenka s nejasnou zakázkou a popisem | zakázka se upřesní, popis se odmítne zvlášť |
  * | souběh (verze se mezitím posunula) | věta o souběhu, nic se nezmění |
  * | náklad cizí firmy | nenalezený, nic se nezmění |
+ * | „doklad nemám“ s nejasným údajem (#1550) | údaj se upřesní, volba se odmítne zvlášť; sama projde a účtenka z fotky ji odmítne |
  * | obnovené upřesnění účtenky | vezme hotové upřesnění, ne opravu |
  * | náklad z věty s doloženou fotkou | opraví se (zakladatel 8. 12. 2026: „Povolit opravu“) |
  * | dodavatel, měna | odmítnuto, nic se nezmění; stejná hodnota z paměti nevadí |
@@ -110,7 +111,7 @@ it('„ta cesta byla za 2 500, ne 2 000“ s cost_id z paměti opraví tentýž 
         ->and($this->turns->costIds())->toBe([$id])
         ->and(($this->row)($id))->toMatchArray(['total' => 250000, 'version' => 2])
         ->and(($this->corrected)())->toEqual([['type' => 'cost.corrected', 'aggregate_id' => $id, 'payload' => [
-            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $this->scene->jobId, 'cost_only' => false,
+            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $this->scene->jobId, 'cost_only' => false, 'no_receipt' => false,
         ]]]);
 });
 
@@ -189,10 +190,10 @@ it('„tu cestu přesuň k Malému“ přeřadí tentýž náklad; částka, cos
         ->and($this->turns->costs())->toBe([['file_id' => $file, 'job_id' => null, 'total' => 200000, 'origin' => 'spoken']])
         ->and(($this->corrected)())->toEqual([
             ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
-                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $other, 'cost_only' => false,
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $other, 'cost_only' => false, 'no_receipt' => false,
             ]],
             ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
-                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $other, 'job_id' => null, 'cost_only' => false,
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $other, 'job_id' => null, 'cost_only' => false, 'no_receipt' => false,
             ]],
         ])
         ->and($sentence)->toBe('Náklad 2 000 Kč (cesta k Novákovi) je opravený.');
@@ -350,6 +351,20 @@ it('náklad změněný mezi načtením a opravou: pravdivá věta o souběhu, ne
 
     expect([$outcome->text, $outcome->isError])->toBe([CostCorrection::CONFLICT, true])
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'description' => 'cesta do Brna', 'version' => 2]);
+});
+
+it('„doklad nemám“ s nejasným datem: datum se upřesní a o volbě výsledek řekne, že se nezapsala; sama dostane důvod (#1550)', function () {
+    $cost = ($this->photoCost)(['purchased_on'], $this->scene->jobId);
+    $marked = fn (): bool => CompanyContext::run($this->scene->company->id, fn () => (bool) DB::table('costs')->where('id', $cost)->value('no_receipt'));
+
+    $alone = ($this->correct)($cost, ['no_receipt' => true]);
+    $together = ($this->correct)($cost, ['purchased_on' => '2026-11-19', 'no_receipt' => true]);
+
+    expect([$alone->text, $alone->isError])->toBe([CostCorrection::NOT_CHANGED.'U tohohle nákladu doklad už je.', true])
+        ->and($together->isError)->toBeFalse($together->text)
+        ->and($together->text)->toContain(ClarifyCostTool::NO_RECEIPT_CHOICE)->not->toContain(ClarifyCostTool::NO_BILLING)
+        ->and(($this->row)($cost)['purchased_on'])->toBe('2026-11-19')
+        ->and($marked())->toBeFalse();
 });
 
 it('náklad cizí firmy nástroj nenajde a nic na něm nezmění', function () {

@@ -53,18 +53,23 @@ final class Profile
     }
 
     /**
-     * Firmy, ve kterých má uživatel aktivní členství, s rolí a názvem. Název a parťák se čtou
+     * Firmy, ve kterých má uživatel aktivní členství, s rolí, názvem a časovým pásmem. Název, pásmo a parťák se čtou
      * v jednom kontextu firmy, který se otevře jen pro ověřené aktivní členství.
      *
      * @return list<CompanyMembership>
      */
     public static function companies(): array
     {
-        return array_map(fn (array $membership) => CompanyContext::run($membership['company_id'], fn () => new CompanyMembership(
-            $membership['company_id'],
-            Company::current()->name,
-            $membership['role'],
-            CompanyAssistant::of($membership['company_id']),
-        )), OwnMemberships::active());
+        return array_map(fn (array $membership) => CompanyContext::run($membership['company_id'], function () use ($membership) {
+            $company = Company::current();
+
+            return new CompanyMembership(
+                $membership['company_id'],
+                $company->name,
+                $membership['role'],
+                $company->timezone,
+                CompanyAssistant::of($membership['company_id']),
+            );
+        }), OwnMemberships::active());
     }
 }

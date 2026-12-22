@@ -32,6 +32,19 @@ final readonly class VatRateSchedule
     }
 
     /**
+     * Kódy sazeb, které tabulka zná, bez ohledu na platnost, podle abecedy.
+     *
+     * @return list<string>
+     */
+    public function codes(): array
+    {
+        $codes = array_values(array_unique(array_column($this->rates, 'code')));
+        sort($codes);
+
+        return $codes;
+    }
+
+    /**
      * Sazba v basis pointech platná v daný den.
      *
      * @throws Rejection když sazba s tímto kódem v ten den neplatí

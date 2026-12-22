@@ -1,5 +1,7 @@
+import { gendered } from '@/text/byGender';
 import { countForm } from '@/text/countForm';
 import { decimalComma } from '@/text/decimalComma';
+import { inAssistantGender, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { BlockSlots, BlockType } from './blockModule';
 
 type UnknownSource = BlockSlots<'free_time'>['unknown'][number];
@@ -36,6 +38,9 @@ const unknownSources: Readonly<Record<UnknownSource, string>> = { busy_time: 'o 
 /** Novější server může poslat zdroj, který tahle verze aplikace nezná: technický klíč se neukáže. */
 const isNamedSource = (source: string) => Object.hasOwn(unknownSources, source);
 
+/** „Co jsem se naučila“ v rodě parťáka (#457). */
+const learned = gendered('naučila', 'naučil');
+
 /** Texty bloků kalendáře a návštěv v rozhovoru na jednom místě (návrh 7f). */
 export const blockTexts = {
   emptyDay: 'Nic v kalendáři',
@@ -63,7 +68,11 @@ export const blockTexts = {
   /** Délka návštěvy z časů v hodinách na desetiny („2,5 h“). */
   hours: (minutes: number) => `${decimalComma(Math.round(minutes / 6) / 10)} h`,
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
-  learnedWeek: { title: 'Tento týden jsem se naučila', agreementFromProposal: 'Z mého návrhu', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
+  learnedWeek: {
+    title: (assistant: Assistant) => `Tento týden jsem se ${inAssistantGender(learned, assistant)}`,
+    agreementFromProposal: 'Z mého návrhu',
+    inAgreements: (assistant: Assistant) => `Všechno, co jsem se ${inAssistantGender(learned, assistant)}, je v Dohodách`,
+  },
   /** Nabídka dvojic jméno a hlas (#1649). */
   assistantPairs: {
     title: 'Vyber si jméno a hlas',
@@ -79,13 +88,13 @@ export const blockTexts = {
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */
-  arrived: {
+  arrived: (assistant: Assistant) => ({
     schedule_day: 'Tady máš ten den v kalendáři.',
     schedule_week: 'Tady máš ten týden v kalendáři.',
     schedule_month: 'Tady máš ten měsíc v kalendáři.',
     free_time: 'Tady máš volná okna v kalendáři.',
     visits: 'Tady máš návštěvy u zákazníka.',
-    learned_week: 'Tady máš, co jsem se tento týden naučila.',
+    learned_week: `Tady máš, co jsem se tento týden ${inAssistantGender(learned, assistant)}.`,
     assistant_pairs: 'Tady máš čtyři dvojice jméno a hlas.',
-  } satisfies { readonly [Type in BlockType]: string },
+  } satisfies { readonly [Type in BlockType]: string }),
 };

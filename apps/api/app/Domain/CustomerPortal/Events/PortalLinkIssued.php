@@ -8,7 +8,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /** Příjemce dostal odkaz do portálu zakázky. Log nese jen vazby ({@see BelongsToPortalLink}). */
-final class PortalLinkIssued implements TellsConversation, LeavesRecordUnchanged, LinksAggregates
+final class PortalLinkIssued implements LeavesRecordUnchanged, LinksAggregates, TellsConversation
 {
     use BelongsToPortalLink;
 

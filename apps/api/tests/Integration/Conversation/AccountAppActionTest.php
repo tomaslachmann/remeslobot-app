@@ -65,7 +65,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     ['token' => $this->token, 'company' => $companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($companyId);
-    $this->scene = Appointments::scene($this->company, workerId: (string) $user->id);
+    $this->scene = Appointments::scene($this->company, phone: '602333444', workerId: (string) $user->id);
     // Nový kurzor konzumenta začíná od teď: události přípravy ho nezajímají.
     Turns::drainEvents();
 });
@@ -196,7 +196,7 @@ it('položky přepsané na kartě faktury Bára dostane jako úkon bez názvů a
 
     expect(accountTold($this))->toEqual([[
         'what' => 'document_draft_revised', 'document_id' => $draft, 'doc_type' => 'invoice',
-        'changes' => [['line' => 1, 'change' => 'changed', 'fields' => ['unit_price', 'origin']]],
+        'changes' => [['line' => 1, 'change' => 'changed', 'fields' => ['unit_price']]],
     ]]);
 });
 

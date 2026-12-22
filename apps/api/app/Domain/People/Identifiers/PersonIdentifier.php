@@ -50,6 +50,15 @@ final class PersonIdentifier extends Model
         return $this->hasOne(IdentifierComplaint::class, 'fingerprint', 'fingerprint');
     }
 
+    /**
+     * Identifikátor firmy s otiskem `$fingerprint`. Z otisku se adresa nepřečte, proto spočítá otisk každého: jen pro
+     * vzácný signál (stížnost), ne pro příjem zpráv.
+     */
+    public static function byFingerprint(string $fingerprint): ?self
+    {
+        return self::query()->without('complaint')->cursor()->first(fn (self $identifier) => $identifier->fingerprint === $fingerprint);
+    }
+
     /** @return Attribute<string|null, never> */
     protected function fingerprint(): Attribute
     {

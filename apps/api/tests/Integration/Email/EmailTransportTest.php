@@ -9,6 +9,7 @@ use App\Domain\Email\EmailServiceProvider;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RemovePersonIdentifier;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\Rooms\Channels\DispatchResult;
@@ -105,7 +106,7 @@ function emailTransport(Company $company, string $roomId, ?string $replyTo, stri
 /** Stížnost příjemce na adresu `$address` (#1594). */
 function emailComplain(Company $company, string $address): void
 {
-    expect(People::run($company, new RecordIdentifierComplaint('email', $address))->ok())->toBeTrue();
+    expect(People::run($company, new RecordIdentifierComplaint(IdentifierFingerprint::of($company->id, 'email', $address)))->ok())->toBeTrue();
 }
 
 beforeEach(fn () => Outbound::at('2026-11-03 10:00'));

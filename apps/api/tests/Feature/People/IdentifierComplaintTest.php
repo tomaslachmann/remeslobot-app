@@ -66,7 +66,7 @@ function complaintRemove(Company $company, string $personId, string $email = COM
 /** Stížnost na adresu; vrací `changed`. */
 function complain(Company $company, string $email = COMPLAINT_ADDRESS): mixed
 {
-    return People::run($company, new RecordIdentifierComplaint('email', $email))->data['changed'] ?? null;
+    return People::run($company, new RecordIdentifierComplaint(IdentifierFingerprint::of($company->id, 'email', $email)))->data['changed'] ?? null;
 }
 
 /** @return list<string> kontakty, na které jde člověku psát */
@@ -119,7 +119,7 @@ it('stížnost, která přijde až po odebrání adresy, se zapíše bez událos
     $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
     complaintRemove($a, $jana);
 
-    expect(complain($a, strtoupper(COMPLAINT_ADDRESS)))->toBeTrue()
+    expect(complain($a))->toBeTrue()
         ->and(People::events($a, 'person.identifier_complained'))->toBe([]);
     complaintAdd($a, $jana);
 

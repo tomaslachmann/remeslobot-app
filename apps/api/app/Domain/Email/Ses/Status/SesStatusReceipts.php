@@ -82,7 +82,8 @@ final readonly class SesStatusReceipts
 
                 continue;
             }
-            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($identifier->type, $identifier->value), 'complaint:'.IdentifierFingerprint::of($companyId, $identifier->type, $identifier->value));
+            $fingerprint = IdentifierFingerprint::of($companyId, $identifier->type, $identifier->value);
+            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($fingerprint), "complaint:{$fingerprint}");
             if (! $result->ok()) {
                 Log::warning('Stížnost SES se nezapsala.', [...$trace, 'reason' => $result->reason]);
             }

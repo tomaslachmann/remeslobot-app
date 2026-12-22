@@ -10,6 +10,7 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Events\PersonIdentifierComplained;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -315,9 +316,9 @@ it('stížnosti na dvě adresy zapíše obě', function () {
 it('stížnost zapsaná podruhé jiným klíčem nic nezapíše', function () {
     $message = sesDispatched($this->company);
     sesEmailOf($this->company, $message);
-    $first = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS));
+    $first = CompanyActions::run($this->company, new RecordIdentifierComplaint(IdentifierFingerprint::of($this->company->id, 'email', SES_ADDRESS)));
 
-    $second = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS));
+    $second = CompanyActions::run($this->company, new RecordIdentifierComplaint(IdentifierFingerprint::of($this->company->id, 'email', SES_ADDRESS)));
 
     expect($first->data['changed'] ?? null)->toBeTrue()
         ->and($second->data['changed'] ?? null)->toBeFalse()
@@ -330,8 +331,8 @@ it('stížnost zapisuje jen systém: řemeslník ani parťák akcí neprojdou', 
     $user = Companies::user();
     Companies::addMember($this->company, $user);
 
-    $tradesman = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS), actor: Actor::tradesman($this->company->id, (string) $user->id));
-    $assistant = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS), actor: Actor::assistant($this->company->id));
+    $tradesman = CompanyActions::run($this->company, new RecordIdentifierComplaint(IdentifierFingerprint::of($this->company->id, 'email', SES_ADDRESS)), actor: Actor::tradesman($this->company->id, (string) $user->id));
+    $assistant = CompanyActions::run($this->company, new RecordIdentifierComplaint(IdentifierFingerprint::of($this->company->id, 'email', SES_ADDRESS)), actor: Actor::assistant($this->company->id));
 
     expect($tradesman->rejectionCode('ok'))->toBe('system_required')
         ->and($assistant->rejectionCode('ok'))->not->toBe('ok')

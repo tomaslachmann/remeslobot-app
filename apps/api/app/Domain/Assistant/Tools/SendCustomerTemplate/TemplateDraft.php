@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
@@ -136,12 +137,25 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
+     * Proč nabídka `$offer` zprávu teď drží ({@see HeldOffer}), nebo `null`. Čte ve firmě volajícího.
+     *
+     * @param  Focus  $focus
+     */
+    public function held(TemplateOffer $offer, array $focus): ?string
+    {
+        return $offer instanceof HeldOffer ? $offer->held($focus) : null;
+    }
+
+    /**
      * Při schválení karty: tvrzení se ověří znovu nad subjektem tahu, který kartu založil, a šablona musí vyjít přesně
      * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde.
+     * Platná zpráva, kterou nabídka teď drží ({@see HeldOffer}), neodejde s jejím důvodem.
      */
     public function refusal(string $companyId, string $proposalId, array $reply): ?string
     {
-        return $this->approved($companyId, $proposalId, $reply) === null ? self::CHANGED : null;
+        $approved = $this->approved($companyId, $proposalId, $reply);
+
+        return $approved === null ? self::CHANGED : CompanyContext::run($companyId, fn (): ?string => $this->held($approved['offer'], $approved['focus']));
     }
 
     /** Klíč z nabídky (u termínu s jeho ID) a lhůta šablony, stejně jako při provedení (review #1314 S1). */
@@ -153,12 +167,12 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Nabídka, ID záznamů a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
+     * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
      * subjektem tahu, který kartu založil, vyjde přesně text z karty; jinak `null` (zmizelý tah, subjekt, šablona mimo
      * katalog, tvrzení neplatí nebo jiný text).
      *
      * @param  array<string, mixed>  $reply
-     * @return array{offer: TemplateOffer, ids: array<string, string>, valid_until: CarbonImmutable|null}|null
+     * @return array{offer: TemplateOffer, ids: array<string, string>, focus: Focus, valid_until: CarbonImmutable|null}|null
      */
     private function approved(string $companyId, string $proposalId, array $reply): ?array
     {
@@ -172,7 +186,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $ids = $reply['ids'] ?? [];
             $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
 
-            return $offer !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'valid_until' => $draft['valid_until']] : null;
+            return $offer !== null && $focus !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']] : null;
         });
     }
 }

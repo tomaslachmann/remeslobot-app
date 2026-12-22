@@ -3,11 +3,12 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
 
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\OpenMoneyNotes;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 
 /**
@@ -18,14 +19,19 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
  * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
  * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
  * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne.
+ * Dokud řemeslník nevyřídí poznámku zákazníka o penězích, připomínka počká ({@see OpenMoneyNotes}, #1522); totéž hlídá
+ * před odesláním `MoneyNoteWaitingRecheck`.
  */
-final readonly class InvoiceReminderOffer implements TemplateOffer
+final readonly class InvoiceReminderOffer implements HeldOffer
 {
     /** TODO(#746): text pro model bez evalu. */
     public const string NOT_OPEN = 'Doklad %s není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
 
     /** TODO(#746): text pro model bez evalu. TODO(#1521): druhou a další připomínku přidá #1521. */
     public const string ALREADY_SENT = 'K faktuře %s už první připomínka odešla; další připomínku zatím poslat nejde, nic neodešlo.';
+
+    /** Pro model i jako důvod, proč schválená připomínka neodešla. TODO(#746): text pro model bez evalu. */
+    public const string MONEY_NOTE_WAITS = 'Od zákazníka čeká na vyřízení poznámka o penězích. Dokud vyřízená není, připomínka platby nepůjde; nic neodešlo.';
 
     public function name(): string
     {
@@ -53,6 +59,11 @@ final readonly class InvoiceReminderOffer implements TemplateOffer
         }
 
         return app(DocumentReminders::class)->of([$document->id], 1, [...OutboundStatus::left(), OutboundStatus::Queued]) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
+    }
+
+    public function held(array $focus): ?string
+    {
+        return $focus['room_id'] !== null && OpenMoneyNotes::waitIn($focus['room_id']) ? self::MONEY_NOTE_WAITS : null;
     }
 
     public function messageKey(array $ids, string $key): string

@@ -29,7 +29,8 @@ use Illuminate\Database\Eloquent\Collection;
  * Faktura se změnila (zapsaná nebo stornovaná platba, vystavený dobropis) a čekající karta s připomínkou její platby
  * (#53) by chtěla starou částku: Bára ji stáhne, ať řemeslník neschvaluje, co neodejde (živá zkouška #2074). Platí totéž
  * pravidlo jako při schválení karty ({@see TemplateDraft::refusal()}): šablona z aktuální faktury musí vyjít přesně
- * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál.
+ * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál,
+ * i když ji drží poznámka zákazníka o penězích (#1522).
  * Zaplacenou fakturu nabídka znovu nepřipomene, s novým zbytkem ji Bára může poslat hned (karta už nečeká).
  *
  * Stažení nese důvod ({@see InvoiceChangedWithdrawal}) za toho, kdo změnu zapsal: Bára to uvidí v jeho rozhovoru v dalším
@@ -63,7 +64,7 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         foreach ($this->pending($invoice) as $card) {
             /** @var array<string, mixed> $reply hledání karet výš hlídá odpověď se šablonou */
             $reply = data_get($card->payload, 'command.input.reply');
-            if ($this->drafts->refusal($event->companyId, $card->id, $reply) === null) {
+            if ($this->drafts->refusal($event->companyId, $card->id, $reply) !== TemplateDraft::CHANGED) {
                 continue;
             }
             $actor = $for === null ? Actor::assistant($event->companyId) : Actor::assistantFor($event->companyId, $for);

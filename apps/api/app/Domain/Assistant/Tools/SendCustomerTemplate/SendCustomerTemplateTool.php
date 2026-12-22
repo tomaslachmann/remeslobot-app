@@ -267,7 +267,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         if ($focus === null || $room === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
-        $draft = $this->guards->refusal($turn, $room, $offer->name(), $focus['job_id']) ?? $this->drafts->compose($turn->companyId, $offer, $ids, $focus);
+        $draft = $this->guards->refusal($turn, $room, $offer->name(), $focus['job_id']) ?? $this->drafts->held($offer, $focus) ?? $this->drafts->compose($turn->companyId, $offer, $ids, $focus);
 
         return is_string($draft) ? ToolOutcome::error($draft) : [...$draft, 'room' => $room];
     }

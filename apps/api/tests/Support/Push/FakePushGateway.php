@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Push;
 
+use App\Domain\Push\NextStop\NextStop;
 use App\Domain\Push\PushGateway;
 use App\Domain\Push\PushMessage;
 use App\Domain\Push\PushResult;
@@ -29,6 +30,16 @@ final class FakePushGateway implements PushGateway
     public function answer(string $token, PushResult $result): void
     {
         $this->results[$token] = $result;
+    }
+
+    public function configured(): bool
+    {
+        return true;
+    }
+
+    public function nextStop(array $device, ?NextStop $stop): ?array
+    {
+        return null;
     }
 
     public function send(PushMessage $message, string $token): PushResult

@@ -69,7 +69,7 @@ final readonly class DemoData
             // Před kontrolou dávky, aby ho dostala i firma, která dnešní termíny už má. Duplicitu zastaví klíč akce.
             $this->seedCalendar($system, $userId, $today, $key.':calendar');
             $jana = $this->personId($world, self::JANA);
-            $worker = Actor::tradesman($companyId, $userId);
+            $worker = Actor::onBehalfOfTradesman($companyId, $userId);
             if ($this->actions->completed($worker, RecordAgreedAppointment::class, $key) !== null) {
                 return false;
             }

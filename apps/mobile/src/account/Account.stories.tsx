@@ -62,7 +62,7 @@ function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, de
       company={<CompanyView read={{ details: registered, loading: false, failure: null, retry: noop }} onChange={noop} />}
       settings={<SettingsView read={{ settings: told, nameForms: hajek, loading: false, failure: null, retry: noop }} onChange={noop} />}
       access={<AccessGrantsView read={{ grants: access, loading: false, failure: null, retry: noop }} busy={false} error={accessError} pending={null} denied={denied} available={() => available} onToggle={noop} onConfirm={noop} onClose={noop} />}
-      devices={<DevicesView read={devicesRead(devices)} now={now} busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
+      devices={<DevicesView read={devicesRead(devices)} now={now} method="faceId" busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
       signOut={<Button label={accountTexts.signOut} variant="link" onPress={noop} />}

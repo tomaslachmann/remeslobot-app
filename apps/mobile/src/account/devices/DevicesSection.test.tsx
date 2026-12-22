@@ -38,7 +38,7 @@ afterEach(async () => {
 const SIGN_OUT_LOST = `/devices/${lostPhone.id}/sign-out`;
 const SIGN_OUT_SECOND = 'Odhlásit iPhone, Naposledy použito dnes 7:15';
 const SIGN_OUT_LOST_LABEL = 'Odhlásit Android, Naposledy použito 17. 12. 14:02';
-const CONFIRM = 'Podepsat a odhlásit';
+const CONFIRM = 'Potvrdit a odhlásit';
 
 type Reply = { status: number; body?: unknown } | 'network';
 
@@ -119,13 +119,24 @@ it('„Odhlásit“ nic neodešle, jen otevře list; zavření nic nepodepíše'
   const { screen, server } = await open(() => [thisPhone, lostPhone], undefined, keys.signer);
 
   await press(screen, SIGN_OUT_LOST_LABEL);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Odhlásit zařízení?', 'Odhlášení potvrdíš podpisem. Telefon se zeptá na obličej nebo kód.']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Odhlásit zařízení?', 'Odhlášení potvrdíš kódem telefonu.']));
   expect(posts(server)).toEqual([]);
 
   await press(screen, 'Zrušit');
   expect(textsOf(screen)).not.toContain('Odhlásit zařízení?');
   expect(keys.signed).toEqual([]);
   expect(posts(server)).toEqual([]);
+});
+
+it.each([
+  ['faceId', 'Odhlášení potvrdíš Face ID nebo kódem telefonu.'],
+  ['fingerprint', 'Odhlášení potvrdíš otiskem nebo kódem telefonu.'],
+] as const)('list jmenuje ověření podle telefonu (%s)', async (method, text) => {
+  const { screen, services } = await open(() => [thisPhone, lostPhone], undefined, phone().signer);
+  vi.spyOn(services.biometricLock, 'confirmationMethod').mockReturnValue(method);
+
+  await press(screen, SIGN_OUT_LOST_LABEL);
+  expect(textsOf(screen)).toContain(text);
 });
 
 it('„Podepsat a odhlásit“ pošle odhlášení s podpisem zprávy z kontraktu, seznam se načte znovu a zařízení je odhlášené', async () => {
@@ -149,7 +160,7 @@ it('„Podepsat a odhlásit“ pošle odhlášení s podpisem zprávy z kontrakt
   expect(post?.body).toEqual({ signed_in_at: lostPhone.signed_in_at, signature: 'signature-1' });
   expect(post?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
   expect(keys.signed).toEqual([
-    { message: `{"action":"sign_out_device","device_id":"${lostPhone.id}","signed_in_at":"${lostPhone.signed_in_at}","user_id":"${me.id}"}`, reason: 'Podepsat odhlášení zařízení' },
+    { message: `{"action":"sign_out_device","device_id":"${lostPhone.id}","signed_in_at":"${lostPhone.signed_in_at}","user_id":"${me.id}"}`, reason: 'Potvrdit odhlášení zařízení' },
   ]);
   expect(reads(server)).toHaveLength(2);
   expect(labels(screen)).toContain('Android, Odhlášené');
@@ -176,9 +187,9 @@ it('zařízení, které se mezitím samo odhlásilo, jen zmizí z tlačítek: se
 });
 
 it.each([
-  ['cancelled', 'Podpis se nedokončil, nic se neodhlásilo.'],
-  ['unavailable', 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.'],
-  ['failed', 'Podpis v telefonu se nepovedl, nic se neodhlásilo. Zkus to znovu.'],
+  ['cancelled', 'Potvrzení se nedokončilo, nic se neodhlásilo.'],
+  ['unavailable', 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.'],
+  ['failed', 'Ověření v telefonu se nepovedlo, nic se neodhlásilo. Zkus to znovu.'],
 ] as const)('podpis v telefonu %s nic neodešle, řekne proč a zařízení zůstává přihlášené', async (code, message) => {
   const { screen, server } = await open(() => [thisPhone, lostPhone], undefined, phone(code).signer);
 
@@ -206,7 +217,7 @@ it('server podpis odmítne: řekne to a nic se nezměnilo; výpadek sítě řekn
 
   await press(screen, SIGN_OUT_LOST_LABEL);
   await press(screen, CONFIRM);
-  expect(textsOf(screen)).toContain('Podpis z tohohle telefonu neprošel, nic se neodhlásilo. Když se to opakuje, odhlas se a přihlas znovu.');
+  expect(textsOf(screen)).toContain('Potvrzení z tohohle telefonu neprošlo, nic se neodhlásilo. Když se to opakuje, odhlas se a přihlas znovu.');
 
   reply = 'network';
   await press(screen, SIGN_OUT_LOST_LABEL);

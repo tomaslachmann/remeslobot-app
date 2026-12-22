@@ -667,7 +667,7 @@ _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
 **Úkon v aplikaci**:
-Co řemeslník udělal sám přímo v aplikaci, mimo kartu a mimo rozhovor. Systém ho zapíše do jeho rozhovoru, aby o něm Bára v dalším tahu věděla; není to jeho zpráva, nic nespouští a aplikace ho v rozhovoru neukazuje. Krok Báry ani příkaz schválené karty úkon v aplikaci není.
+Co řemeslník udělal sám přímo v aplikaci, mimo kartu a mimo rozhovor. Systém ho zapíše do jeho rozhovoru, aby o něm Bára v dalším tahu věděla; není to jeho zpráva, nic nespouští a aplikace ho v rozhovoru neukazuje. Krok Báry, příkaz schválené karty, registrace ani ukázková data úkon v aplikaci nejsou.
 _Kód_: `app_action`, AppActionKind, TellsConversation
 _Avoid_: akce, krok (ten je Bářin), událost
 

@@ -180,6 +180,7 @@ return [
 
     // Jména polí, která API přijímá (těla požadavků i parametry dotazu z kontraktu).
     'attributes' => [
+        'email_proof' => 'doklad o ověření e-mailu',
         // Kontakty (#236 A–B). Jména polí platí pro celé API: jiné pole `access`, `reset`
         // nebo `private` jinde by dostalo tentýž popisek, proto ho tam pojmenuj jinak.
         'access' => 'přístup ke kontaktům',
@@ -203,7 +204,7 @@ return [
         'platform' => 'platforma',
         'push_token' => 'token pro oznámení',
         'signed_in_at' => 'čas přihlášení zařízení',
-        'signing_public_key' => 'podpisový klíč zařízení',
+        'signing_public_key' => 'nastavení potvrzování v telefonu',
         'gender' => 'rod',
         'short_name' => 'krátké jméno',
         'initial' => 'iniciála',
@@ -263,8 +264,8 @@ return [
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
-        'payload_hash' => 'otisk obsahu návrhu',
-        'signature' => 'podpis zařízení',
+        'payload_hash' => 'obsah návrhu',
+        'signature' => 'potvrzení v telefonu',
         'segments' => 'segmenty přepisu',
         'segments.*' => 'segment přepisu',
         'segments.*.segment_id' => 'ID segmentu',

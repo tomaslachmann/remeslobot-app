@@ -1,32 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
-import { DetailSheet, type DetailContent } from './DetailSheet';
-import { appointmentContent, type AppointmentData } from './kinds/appointment/appointmentContent';
+import { offlineMessage } from '@/connectivity/offlineTexts';
+import { DetailSheet, type DetailContent, type DetailDecision, type DetailNotice } from './DetailSheet';
+import { appointmentContent } from './kinds/appointment/appointmentContent';
+import { agreedAppointment as agreed, waitingAppointment as waiting } from './kinds/appointment/appointmentFixtures';
+import type { AppointmentDecision } from './kinds/appointment/decisions/appointmentDecision';
+import { confirmDecision } from './kinds/appointment/decisions/confirm/confirmDecision';
+import { otherTimeDecision } from './kinds/appointment/decisions/otherTime/otherTimeDecision';
 import { windowContent, type WindowData } from './kinds/window/windowContent';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
- * štítkem stavu, řádky a „Navigovat“ a „Zavolat“. Tlačítka bez adresy nebo čísla chybí, „Potvrdit termín“,
- * „Jiný čas“, „Nabídni“ a „Nech mi volno“ přijdou s #607 až #610. Při největším písmu jdou tlačítka pod sebe.
+ * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Jiný čas“ (#608), „Navigovat“ a „Zavolat“. Tlačítka bez adresy nebo čísla chybí,
+ * „Nabídni“ a „Nech mi volno“ přijdou s #609 a #610. Při největším písmu jdou tlačítka pod sebe.
  */
 const noop = () => undefined;
-
-const agreed: AppointmentData = {
-  id: 'a-1',
-  kind: 'work',
-  state: 'agreed',
-  parts: [{ starts_at: '2026-11-03T13:00:00+01:00', ends_at: '2026-11-03T14:00:00+01:00' }],
-  proposed_by: 'tradesman',
-  hold_expires_at: null,
-  replaces_appointment_id: null,
-  job: { address: 'jobs/j-1', title: 'Podlaha 2026', source: 'manual', job_site_address: 'Na Ořechovce 14, Praha 6' },
-  customer: { address: 'people/0192f0c1-7a3e-7000-8000-000000000003', name: 'Jana Horáková', initial: 'H', identifiers: [{ type: 'phone', value: '+420 777 123 456' }] },
-  enquiry_note: 'Chce šedý vinyl, i do chodby.',
-  company_note: null,
-  materials: [{ list: 'Podlaha 2026', text: 'Vinyl šedý, 11 balení', amount: null }],
-  quote: null,
-  visit: null,
-};
 
 const free: WindowData = {
   starts_at: '2026-11-03T11:00:00+01:00',
@@ -35,6 +23,12 @@ const free: WindowData = {
   offered_to_customers: true,
   proposals: [{ appointment_id: 'p-1', state: 'awaiting_tradesman', job: 'Podlaha 2026', customer: 'Jana Horáková', start: '2026-11-03T13:00:00+01:00', end: '2026-11-03T14:00:00+01:00' }],
 };
+
+/** „Potvrdit termín“ a „Jiný čas“ ve společném stavu `state` (bez signálu); `busy` je to, které pracuje, druhé je zatím neaktivní. */
+const decide = (state: Partial<DetailDecision> = {}, busy: AppointmentDecision | null = null): DetailDecision[] =>
+  [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
+
+const warning = (message: string): DetailNotice => ({ kind: 'warning', message });
 
 const settled = { loading: false, failure: null, retry: noop };
 
@@ -53,9 +47,18 @@ type Story = StoryObj<typeof meta>;
 
 export const Agreed: Story = { name: 'Potvrzený termín', args: { content: appointmentContent(agreed) } };
 export const WaitingForYou: Story = {
-  name: 'Návrh čeká na tebe',
-  args: { content: appointmentContent({ ...agreed, state: 'awaiting_tradesman', proposed_by: 'customer', hold_expires_at: '2026-11-02T12:00:00+01:00' }) },
+  name: 'Návrh čeká na tebe: „Potvrdit termín“ a „Jiný čas“',
+  args: { content: appointmentContent(waiting, decide()) },
 };
+export const Confirming: Story = { name: 'Potvrzuje se', args: { content: appointmentContent(waiting, decide({}, confirmDecision)) } };
+export const AskingOtherTime: Story = { name: 'Předává se „Jiný čas“', args: { content: appointmentContent(waiting, decide({}, otherTimeDecision)) } };
+export const ConfirmOffline: Story = { name: 'Bez signálu: rozhodnutí neaktivní', args: { content: appointmentContent(waiting, decide({ disabled: true, hint: offlineMessage })) } };
+export const ConfirmFailed: Story = { name: 'Rozhodnutí neprošlo', args: { content: appointmentContent(waiting, decide(), warning(networkFailure.message)) } };
+export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], warning(confirmDecision.rejected)) } };
+export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], warning(confirmDecision.unseen)) } };
+export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: otherTimeDecision.handedOver ?? '' }) } };
+export const OtherTimeUnseen: Story = { name: '„Jiný čas“ možná odešel, jisté to není', args: { content: appointmentContent(waiting, [], warning(otherTimeDecision.unseen)) } };
+export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez rozhodnutí', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };
 export const NoAddress: Story = { name: 'Bez adresy: jen „Zavolat“', args: { content: appointmentContent({ ...agreed, job: { ...agreed.job, job_site_address: null } }) } };
 export const NoPhone: Story = {

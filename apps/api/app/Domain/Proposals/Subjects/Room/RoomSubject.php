@@ -67,7 +67,16 @@ final readonly class RoomSubject implements ProposalSubject
      */
     public static function openIn(string $roomId): Builder
     {
-        return Proposal::query()->where('subject_type', self::NAME)->whereIn('subject_id', RoomRedirect::merged($roomId))
-            ->whereIn('status', ProposalStatus::open());
+        return self::in($roomId)->whereIn('status', ProposalStatus::open());
+    }
+
+    /**
+     * Všechny návrhy k místnosti `$roomId` (i sloučeným), čekající i vyřízené.
+     *
+     * @return Builder<Proposal>
+     */
+    public static function in(string $roomId): Builder
+    {
+        return Proposal::query()->where('subject_type', self::NAME)->whereIn('subject_id', RoomRedirect::merged($roomId));
     }
 }

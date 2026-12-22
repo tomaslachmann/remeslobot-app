@@ -14,6 +14,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -275,11 +276,26 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
         ->and($this->scene->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
     'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
-    // Poznámka zákazníka jen ťuknutím, předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
-    'poznámka zákazníka: možnost' => ['customer_note', ['text' => 'Má doma psa.'], ['option' => 'remember'], AnswerCardTool::NOT_BY_SENTENCE],
-    'poznámka zákazníka: jeho slova' => ['customer_note', ['text' => 'Má doma psa.'], null, AnswerCardTool::NOT_BY_SENTENCE],
+    // Předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
     'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::NOT_BY_SENTENCE],
     'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
+]);
+
+it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastními slovy, a připomínku pak nedrží', function (?array $choice, ?string $command) {
+    $card = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $this->room));
+    $waits = fn (): bool => CompanyContext::run($this->company->id, fn () => MoneyNotes::waitIn($this->room));
+    expect($waits())->toBeTrue();
+
+    $results = SentenceAnswers::turn($this, $this->scene, 'Nezaplatil, připomeň mu to.', sentenceChoice($card, 'Nezaplatil, připomeň mu to', $choice));
+
+    expect($results[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered)
+        ->and(SentenceAnswers::command($this->company, $card)[0])->toBe($command)
+        ->and($waits())->toBeFalse();
+})->with([
+    'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
+    'zahodit' => [['option' => 'discard'], null],
+    'jeho slova' => [null, null],
 ]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {

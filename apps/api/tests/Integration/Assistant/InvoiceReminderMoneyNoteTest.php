@@ -2,11 +2,9 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
-use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\RoutesMessage;
@@ -53,16 +51,14 @@ use Tests\Support\Rooms;
  * |---|---|
  * | čeká poznámka o penězích (i bez příznaku) | připomínka ani karta nevznikne, Bára ví proč |
  * | poznámka o penězích není, je jiného zákazníka, nebo ji řemeslník vyřídil | připomínka se zařadí |
- * | poznámka přijde mezi zařazením a odesláním | zpráva stažená (`money_note_waiting`), důvod je ve složce zákazníka |
- * | poznámka přijde bez příchozí zprávy (např. ji Bára založí později) a řemeslník ji do odeslání vyřídí | připomínka odejde |
- * | zákazník po zařazení napíše a poznámka čeká | stažená (`money_note_waiting`) |
- * | zákazník po zařazení napíše a řemeslník poznámku vyřídí | stažená (`customer_wrote`), týž den už Bára znovu nepřipomene |
- * | po stažení pro poznámku a jejím vyřízení týž den | Bára může připomenout znovu, odejde jednou |
- * | potvrzená zpráva (`confirmed_at`) a starší čekající poznámka | stažená (`money_note_waiting`), nové otázky není |
- * | čeká poznámka a faktura je zaplacená | Bára se dozví, že není co připomínat, ne o poznámce |
- * | čeká karta připomínky a přijde poznámka | karta ve výpisu nemá příjemce |
+ * | poznámka přijde mezi zařazením a odesláním a čeká | zpráva stažená (`money_note_waiting`), důvod je ve složce zákazníka |
+ * | táž, řemeslník ji do odeslání vyřídí (jakkoli, i „zaplatil“) | zařazená stejně neodejde, Bára smí připomenout znovu |
+ * | zákazník po zařazení napíše a poznámka vznikne | stažená pro poznámku, ne „zákazník napsal“ |
+ * | potvrzená zpráva (`confirmed_at`): poznámka čeká / byla vyřízená před souhlasem | stažená bez nové otázky / odejde |
  * | karta připomínky čeká, přijde poznámka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
  * | karta čeká, řemeslník napřed vyřídí poznámku a pak kartu schválí | připomínka odejde |
+ * | čeká poznámka a faktura je zaplacená | Bára se dozví, že není co připomínat, ne o poznámce |
+ * | čeká karta připomínky a přijde poznámka | karta ve výpisu nemá příjemce |
  * | karta s platným zbytkem čeká, log teprve zpracuje platbu, čeká poznámka | karta čeká dál |
  * | poznámka se zapíše, zatímco odesílání čeká na zámek místnosti | připomínka neodejde |
  * | jiná zahajovaná zpráva u zákazníka s poznámkou | odejde |
@@ -159,16 +155,20 @@ it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve
     expect(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
 });
 
-it('poznámku bez příchozí zprávy, která přišla po zařazení, řemeslník do odeslání vyřídí: připomínka odejde', function () {
+it('poznámku, která přišla po zařazení, řemeslník do odeslání vyřídí: zařazená neodejde, novou Bára poslat smí', function (array $answer) {
     $message = moneyNoteQueuedReminder($this);
-    Proposals::answer($this->company, $this->tradesman, moneyNoteRaised($this->company, $this->room), ['text' => 'Nezaplatil.']);
+    Outbound::at('2026-11-23 21:45');
+    Proposals::answer($this->company, $this->tradesman, moneyNoteRaised($this->company, $this->room), $answer);
 
     Outbound::dispatch('2026-11-24 09:00');
+    InvoiceReminders::thought($this->company, $this->job, $this->invoice);
+    Outbound::dispatch('2026-11-24 09:30');
 
-    expect(Outbound::message($this->company, $message)->status)->toBe(OutboundStatus::Sent);
-});
+    expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
+        ->and(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
+})->with(['ano, zaplatil' => [['text' => 'Ano, zaplatil.']], 'nezaplatil' => [['text' => 'Nezaplatil.']], 'zahodit' => [['option' => 'discard']]]);
 
-it('zákazník po zařazení napíše: s čekající poznámkou ji stáhne poznámka, s vyřízenou to, že zákazník napsal', function (bool $settled, string $reason) {
+it('zákazník po zařazení napíše a vznikne poznámka: stáhne ji poznámka, i když ji řemeslník vyřídí', function (bool $settled) {
     $message = moneyNoteQueuedReminder($this);
     Outbound::at('2026-11-23 21:45');
     $phone = CompanyContext::run($this->company->id, fn () => DB::table('person_identifiers')->where('type', 'phone')
@@ -181,28 +181,25 @@ it('zákazník po zařazení napíše: s čekající poznámkou ji stáhne pozn�
 
     Outbound::dispatch('2026-11-24 09:00');
 
-    expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($reason);
+    expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting');
+})->with(['poznámka čeká' => false, 'poznámka vyřízená' => true]);
 
-    if ($settled) {
-        $model = InvoiceReminders::thought($this->company, $this->job, $this->invoice);
-
-        expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(TemplateGuards::SAME_TODAY, InvoiceReminderTemplate::NAME))
-            ->and(InvoiceReminders::messages($this->company, $this->room))->toHaveCount(1);
-    }
-})->with(['poznámka čeká' => [false, 'money_note_waiting'], 'poznámka vyřízená' => [true, 'customer_wrote']]);
-
-it('potvrzenou připomínku stáhne i poznámka starší než souhlas a na nic se znovu neptá', function () {
+it('potvrzená připomínka: čekající starší poznámka ji stáhne bez otázky, vyřízená před souhlasem nedrží', function (bool $settled) {
     $message = moneyNoteQueuedReminder($this);
-    moneyNoteRaised($this->company, $this->room);
+    Outbound::at('2026-11-23 21:45');
+    $note = moneyNoteRaised($this->company, $this->room);
+    if ($settled) {
+        Proposals::answer($this->company, $this->tradesman, $note, ['text' => 'Nezaplatil.']);
+    }
     Outbound::at('2026-11-23 22:00');
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message)->update(['confirmed_at' => now()]);
 
     Outbound::dispatch('2026-11-24 09:00');
     InvoiceReminders::consume();
 
-    expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
+    expect(Outbound::message($this->company, $message))->status->toBe($settled ? OutboundStatus::Sent : OutboundStatus::Withdrawn)
         ->and(array_filter(Outbound::proposals($this->company), fn (Proposal $proposal) => isset($proposal->payload['withdrawal'])))->toBe([]);
-});
+})->with(['poznámka čeká' => false, 'poznámka vyřízená' => true]);
 
 it('u zaplacené faktury Bára neslyší o poznámce, ale že není co připomínat', function () {
     GrantedAreas::install(granted: true);
@@ -240,6 +237,7 @@ it('karta připomínky čeká a přijde poznámka: schválená nic nepošle a sk
     if ($settled) {
         Proposals::answer($this->company, $this->tradesman, $note, ['option' => 'discard']);
     }
+    Outbound::at('2026-11-23 09:05');
 
     InvoiceReminders::approve($this->company, $this->tradesman);
     $card = Proposals::load($this->company, InvoiceReminders::cards($this->company)[0]->id);

@@ -3,19 +3,20 @@
 namespace App\Domain\Documents\Rechecks\MoneyNoteWaiting;
 
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
-use App\Domain\Proposals\Types\Question\Contents\CustomerNote\OpenMoneyNotes;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
 use App\Domain\Rooms\Outbound\Rechecks\ExplainsStop;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Připomínka platby faktury čeká na odeslání (tiché hodiny, okno na vrácení) a zákazník mezitím řekl něco o penězích,
- * co řemeslník ještě nevyřídil (#1522, příběh 105): dokud neodpoví, zákazníkovi se platba nepřipomíná, ani když
- * připomínku schválil dřív. Pravidlo je totéž jako u nabídky připomínky ({@see OpenMoneyNotes}). Připomínku pozná podle
- * klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
+ * Připomínka platby faktury čeká na odeslání (tiché hodiny, okno na vrácení) a zákazník mezitím řekl něco o penězích
+ * (#1522, příběh 105, {@see MoneyNotes}). Dokud řemeslník neodpoví, zákazníkovi se platba nepřipomíná, ani když
+ * připomínku schválil dřív. Zařazená připomínka neodejde ani po odpovědi (zakladatel 22. 12.: po „ano, zaplatil“ se
+ * zahodí, i když platba zapsaná není). Kód odpovědi nerozumí, proto platí pro každou: o nové rozhodne Bára podle jeho
+ * slov. Připomínku pozná podle klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
  *
- * Výjimka z pravidla {@see Recheck} pro potvrzenou zprávu (`confirmed_at`): počítá se i poznámka, která přišla před
- * souhlasem. Drží, dokud na ni řemeslník neodpoví, takže i po „Poslat i tak“ se připomínka stáhne a znovu se neptá.
+ * U potvrzené zprávy (`confirmed_at`) se vyřízená poznámka počítá jen po souhlasu ({@see Recheck}). Výjimka je čekající
+ * poznámka: ta drží, i když přišla před souhlasem, takže se připomínka po „Poslat i tak“ stáhne a znovu se neptá.
  */
 final readonly class MoneyNoteWaitingRecheck implements ExplainsStop
 {
@@ -38,6 +39,10 @@ final readonly class MoneyNoteWaitingRecheck implements ExplainsStop
 
     public function stillValid(RoomMessage $message): bool
     {
-        return ReminderMessageKey::documentId((string) $message->idempotency_key) === null || ! OpenMoneyNotes::waitIn($message->room_id);
+        if (ReminderMessageKey::documentId((string) $message->idempotency_key) === null) {
+            return true;
+        }
+
+        return ! MoneyNotes::waitIn($message->room_id) && ! MoneyNotes::raisedSince($message->room_id, $message->confirmed_at ?? $message->created_at);
     }
 }

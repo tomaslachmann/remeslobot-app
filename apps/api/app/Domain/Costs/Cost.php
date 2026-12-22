@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $currency
  * @property int|null $vat_amount
  * @property string|null $cancelled_at
+ * @property bool $cost_only řemeslník řekl „jen náklad“, zákazníkovi se nepřeúčtuje (#1466)
  * @property int $version posouvá výslovně každá akce, která řádek mění (ADR 0038)
  * @property list<string> $unclear_fields
  * @property bool $needs_clarification
@@ -49,6 +50,7 @@ final class Cost extends Model
             'origin' => CostOrigin::class,
             'unclear_fields' => 'array',
             'needs_clarification' => 'boolean',
+            'cost_only' => 'boolean',
             'created_at' => 'immutable_datetime',
         ];
     }

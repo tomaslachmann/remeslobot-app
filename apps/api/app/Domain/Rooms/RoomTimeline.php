@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonImmutable;
@@ -200,29 +201,28 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Odešla už zákazníkovi do místnosti tímto kanálem nějaká zpráva parťáka ({@see OutboundStatus::reached()},
+     * Odešla už příjemci `$personId` do místnosti tímto kanálem nějaká zpráva parťáka ({@see OutboundStatus::reached()},
      * nebo `failed` z doručenky: poskytovatel ji přijal, má jeho ID; „Jen po odeslání“, zakladatel 15. 11. 2026, #1034)?
      * První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033); zpráva, která se ještě může vrátit
-     * nebo selhala už při odeslání, to za další zprávy neřekne.
+     * nebo selhala už při odeslání, to za další zprávy neřekne. Bez příjemce (skryté číslo) platí celá místnost.
      */
-    public function assistantReached(string $roomId, string $channel): bool
+    public function assistantReached(string $roomId, string $channel, ?string $personId): bool
     {
-        return $this->assistantOutbound($roomId, $channel)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
+        return $this->assistantOutbound($roomId, $channel, $personId)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
     }
 
-    /**
-     * @return Builder<RoomMessage>
-     */
-    private function assistantOutbound(string $roomId, string $channel): Builder
+    /** @return Builder<RoomMessage> */
+    private function assistantOutbound(string $roomId, string $channel, ?string $personId): Builder
     {
-        return $this->messages($roomId)->where('direction', MessageDirection::Outbound)
-            ->where('author_kind', AuthorKind::Assistant)->where('channel', $channel);
+        $messages = $this->messages($roomId)->where('direction', MessageDirection::Outbound)->where('author_kind', AuthorKind::Assistant)->where('channel', $channel);
+
+        return $personId === null ? $messages : Addressee::addressedTo($messages, $personId);
     }
 
-    /** Odesílá se právě zákazníkovi do místnosti tímto kanálem zpráva parťáka (`dispatching`)? */
-    public function assistantDispatching(string $roomId, string $channel): bool
+    /** Odesílá se právě příjemci `$personId` do místnosti tímto kanálem zpráva parťáka (`dispatching`)? */
+    public function assistantDispatching(string $roomId, string $channel, ?string $personId): bool
     {
-        return $this->assistantOutbound($roomId, $channel)->where('status', OutboundStatus::Dispatching->value)->exists();
+        return $this->assistantOutbound($roomId, $channel, $personId)->where('status', OutboundStatus::Dispatching->value)->exists();
     }
 
     /**

@@ -80,7 +80,7 @@ final readonly class CustomerOutbox
     {
         $inbound = $this->writtenReplyInput($roomId, $inputId);
 
-        if ($inbound === null || ! AiDisclosure::owedIn($inbound->room_id, $this->replyChannel->of($inbound))) {
+        if ($inbound === null || ! AiDisclosure::owedIn($inbound->room_id, $this->replyChannel->of($inbound), $inbound->id)) {
             return null;
         }
 

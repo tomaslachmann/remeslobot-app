@@ -9,6 +9,7 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
@@ -19,6 +20,7 @@ use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MessageRejected;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Database\TransactionLock;
 use Illuminate\Support\Str;
 
@@ -33,6 +35,7 @@ use Illuminate\Support\Str;
  *   autorovi. Člověk má jednu místnost; chybí-li, vznikne.
  * - `routed` (odesílatel poznaný podle čísla nebo adresy): bez `roomPersonId` se zeptá modulů {@see InboundRoute}, jestli
  *   autor nepíše za někoho jiného (#137). Čte se v transakci zápisu, autor zůstává ten, kdo psal.
+ *   Výjimky pro každý modul drží {@see self::mayRoute()}.
  * - Bez autora i bez místnosti (skryté nebo neplatné číslo) jde zpráva do místnosti bez
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
@@ -76,7 +79,10 @@ final readonly class ReceiveMessage implements Action, Free
         // Souběžné doručení téže zprávy jde za sebou, druhé najde první a nic nezapíše.
         TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$this->provider}:{$this->providerMessageId}");
 
-        [$author, $roomPerson] = self::current($this->authorPersonId, $this->roomPersonId ?? $this->routedRoomPersonId());
+        $routedPersonId = $this->roomPersonId === null ? $this->routedRoomPersonId() : null;
+        [$writer, $owner] = self::current($this->authorPersonId, $this->roomPersonId ?? $routedPersonId);
+        $author = $writer?->id;
+        $roomPerson = $routedPersonId !== null && ! self::mayRoute($writer, $owner) ? null : $owner?->id;
         $identity = new InboundIdentity(
             $channel,
             $this->authorKind,
@@ -124,6 +130,16 @@ final readonly class ReceiveMessage implements Action, Free
     }
 
     /**
+     * Smí zpráva odesílatele `$author` do místnosti `$owner`? Rozhoduje se až pod zámkem lidí, pro každý modul směrování
+     * stejně: odesílatel v režimu „mluvím jen já“ zůstane ve své místnosti, kde režim platí ({@see RoomCustomer::silent()}
+     * čte člověka místnosti), a k člověku s vymazanými údaji (#296) se nic nového nezapisuje.
+     */
+    private static function mayRoute(?Person $author, ?Person $owner): bool
+    {
+        return $author !== null && ! RoomCustomer::silentPerson($author) && $owner?->erased_at === null;
+    }
+
+    /**
      * Identifikátor, ze kterého zpráva přišla, jen když patří autorovi (#1037). Identifikátor se při sloučení přesouvá
      * s člověkem pod jeho zámkem, autor je výsledný člověk zamčený `FOR SHARE`, takže se shodují; jinak se neuloží nic
      * a odpověď vezme číslo člověka. Identifikátor, který ve firmě není (mezi párováním odesílatele a zápisem ho
@@ -147,13 +163,13 @@ final readonly class ReceiveMessage implements Action, Free
      * sloučení ({@see UnmergedPerson::shareCurrentMany()}), takže se příjem se sloučením kontaktní osoby a zákazníka
      * nezamkne navzájem. ID, které ve firmě není (cizí firma, není UUID), je 404, ne chyba cizího klíče.
      *
-     * @return array{0: string|null, 1: string|null}
+     * @return array{0: Person|null, 1: Person|null}
      */
     private static function current(?string $authorPersonId, ?string $roomPersonId): array
     {
         $ids = [$authorPersonId, $roomPersonId];
         $current = UnmergedPerson::shareCurrentMany(array_values(array_filter($ids, is_string(...))));
 
-        return array_map(fn (?string $id) => $id === null ? null : $current[strtolower($id)]->id, $ids);
+        return array_map(fn (?string $id) => $id === null ? null : $current[strtolower($id)], $ids);
     }
 }

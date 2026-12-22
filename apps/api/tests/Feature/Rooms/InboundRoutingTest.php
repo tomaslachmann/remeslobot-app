@@ -6,16 +6,21 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\Actions\AddPersonRole;
+use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
 use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\MessageRejected;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 use Tests\Support\Sms\VonageWebhooks;
@@ -27,10 +32,13 @@ use Tests\Support\Sms\VonageWebhooks;
  * |---|---|
  * | kontaktní osoba jediné zakázky, i dokončené | zákazníka, autorem je ona, roli zákazník nedostane |
  * | kontaktní osoba zakázek dvou zákazníků (i když je jedna dokončená), dvou zakázek téhož zákazníka | vlastní |
- * | kontaktní osoba, která je sama zákazníkem jiné zakázky | vlastní |
+ * | kontaktní osoba, která je sama zákazník (jiné zakázky, i bez zakázky) | vlastní |
+ * | kontaktní osoba v režimu „mluvím jen já“ | vlastní: režim platí pro člověka místnosti |
  * | odebraná kontaktní osoba, zákazník s vymazanými údaji | vlastní |
  * | opakované doručení po přidání nebo odebrání kontaktní osoby | uložená zpráva, nic nového |
  * | odesílatel určený adaptérem (portál, výloha) | vlastní |
+ * | místnost určená volajícím | ta, směrování ji nepřebije |
+ * | skryté číslo, totéž ID zprávy v jiném hovoru | kolize ID, jako bez směrování |
  * | táž osoba u zakázky jiné firmy | vlastní |
  * | dva moduly směrování ukážou na různé lidi | vlastní |
  */
@@ -115,13 +123,13 @@ it('SMS z webhooku Vonage od kontaktní osoby skončí v místnosti zákazníka'
 
 it('e-mail kontaktní osoby se směruje stejně: rozhoduje odesílatel, ne kanál', function () {
     [$a] = Companies::two();
-    $received = Rooms::receive($a, new IncomingMessage('email', 'postmark', '<1@mail>', 'Dobrý den', senderAddress: 'jana@novakova.cz'));
-    [$customer] = routingJob($a, (string) $received->senderPersonId);
+    $created = People::run($a, new CreatePerson('Jana Nováková', identifiers: [['type' => 'email', 'value' => 'jana@novakova.cz']]));
+    [$customer] = routingJob($a, (string) $created->data['person_id']);
 
-    $next = Rooms::receive($a, new IncomingMessage('email', 'postmark', '<2@mail>', 'Píšu za manžela.', senderAddress: 'jana@novakova.cz'));
+    $received = Rooms::receive($a, new IncomingMessage('email', 'postmark', '<1@mail>', 'Píšu za manžela.', senderAddress: 'jana@novakova.cz'));
 
-    expect(Rooms::room($a, (string) $next->roomId)->person_id)->toBe($customer)
-        ->and($next->senderPersonId)->toBe($received->senderPersonId);
+    expect(Rooms::owners($a))->toBe([$customer])
+        ->and($received->senderPersonId)->toBe($created->data['person_id']);
 });
 
 it('když není jasné, za koho kontaktní osoba píše, zpráva jde do její vlastní místnosti', function (Closure $arrange) {
@@ -142,6 +150,8 @@ it('když není jasné, za koho kontaktní osoba píše, zpráva jde do její vl
     }],
     'dvě zakázky téhož zákazníka' => [fn (Company $a, string $contact, string $customer) => Jobs::run($a, new AddJobContact(Jobs::create($a, $customer, 'Podlaha'), $contact))],
     'sama je zákazníkem jiné zakázky' => [fn (Company $a, string $contact) => Jobs::create($a, $contact, 'Její kuchyň')],
+    'sama je zákazník bez zakázky' => [fn (Company $a, string $contact) => People::run($a, new AddPersonRole($contact, PersonRole::Customer))],
+    'je v režimu „mluvím jen já“' => [fn (Company $a, string $contact) => Outbound::silent($a, $contact)],
     'už kontaktní osobou není' => [fn (Company $a, string $contact, string $customer, string $job) => Jobs::run($a, new RemoveJobContact($job, $contact))],
     'zákazník má vymazané údaje' => [function (Company $a, string $contact, string $customer) {
         $result = CompanyActions::run($a, new ErasePerson($customer), actor: Actor::tradesman($a->id, (string) Str::uuid7()));
@@ -167,7 +177,7 @@ it('opakované doručení po změně kontaktní osoby je táž zpráva, ne koliz
         ->and(People::count($a, 'room_messages'))->toBe(1);
 })->with(['mezitím odebraná' => [true], 'mezitím přidaná' => [false]]);
 
-it('souběžné doručení po změně kontaktní osoby pozná i akce pod zámkem', function () {
+it('opakované doručení po změně kontaktní osoby pozná i samotná akce příjmu', function () {
     [$a] = Companies::two();
     $contact = routingContact($a);
     [, $job] = routingJob($a, $contact);
@@ -189,6 +199,27 @@ it('odesílatele, kterého určil adaptér, nesměruje: portál a výloha píšo
 
     expect(Rooms::owners($a))->toBe([$contact]);
 })->with(['portal', 'storefront']);
+
+it('místnost, kterou určil volající, směrování nepřebije', function () {
+    [$a] = Companies::two();
+    $contact = routingContact($a);
+    routingJob($a, $contact);
+    $other = People::create($a, 'SVJ Lipová 12', '+420777999888');
+
+    $result = People::run($a, new ReceiveMessage('sms', 'telnyx', 'msg-1', 'text', authorPersonId: $contact, roomPersonId: $other, routed: true));
+
+    expect($result->ok())->toBeTrue()
+        ->and(Rooms::owners($a))->toBe([$other]);
+});
+
+it('skryté číslo: totéž ID zprávy z jiného hovoru je kolize, ne opakované doručení', function () {
+    [$a] = Companies::two();
+    $call = fn (string $id) => Rooms::receive($a, new IncomingMessage('phone', 'telnyx', 'msg-1', 'Ozvěte se.', conversationKey: $id));
+
+    expect($call('call-1')->rejected)->toBeNull()
+        ->and($call('call-1')->duplicate)->toBeTrue()
+        ->and($call('call-2')->rejected)->toBe(MessageRejected::PROVIDER_MESSAGE_CONFLICT);
+});
 
 it('kontaktní osoba sloučená do jiného člověka píše za zákazníka dál', function () {
     [$a] = Companies::two();

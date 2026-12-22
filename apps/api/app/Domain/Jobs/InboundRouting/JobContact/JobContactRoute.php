@@ -3,15 +3,16 @@
 namespace App\Domain\Jobs\InboundRouting\JobContact;
 
 use App\Domain\Jobs\Job;
+use App\Domain\People\Roles\PersonRole;
+use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Kontaktní osoba jediné zakázky píše do místnosti jejího zákazníka (#137, CONTEXT: Kontaktní osoba, Místnost).
  * Počítají se všechny zakázky, i uzavřené: zpráva se může týkat i reklamace staré zakázky, a kdyby se počítaly jen
- * otevřené, skončila by u zákazníka té druhé. Nejednoznačné je i to, když je odesílatel sám zákazníkem nějaké zakázky.
- * Zákazníkovi s vymazanými údaji (#296) se do místnosti nic nového nezapisuje. Ve všech těchto případech zpráva zůstane
- * ve vlastní místnosti odesílatele.
+ * otevřené, skončila by u zákazníka té druhé. Nejednoznačný je i odesílatel, který je sám zákazník (role): může psát o své
+ * věci, třeba o faktuře bez zakázky. Pak zpráva zůstane ve vlastní místnosti odesílatele.
  */
 final readonly class JobContactRoute implements InboundRoute
 {
@@ -22,15 +23,14 @@ final readonly class JobContactRoute implements InboundRoute
 
     public function roomPersonId(string $authorPersonId): ?string
     {
-        $jobs = Job::query()
-            ->where(fn (Builder $query) => $query
-                ->where('customer_person_id', $authorPersonId)
-                ->orWhereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $authorPersonId)))
-            ->with('customer')
+        if (RoleAssignment::query()->where('person_id', $authorPersonId)->where('role', PersonRole::Customer)->exists()) {
+            return null;
+        }
+        $customers = Job::query()
+            ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $authorPersonId))
             ->limit(2)
-            ->get();
-        $customer = $jobs->count() === 1 ? $jobs->first()?->customer : null;
+            ->pluck('customer_person_id');
 
-        return $customer === null || $customer->id === $authorPersonId || $customer->erased_at !== null ? null : $customer->id;
+        return $customers->count() === 1 ? $customers->first() : null;
     }
 }

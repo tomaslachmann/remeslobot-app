@@ -21,6 +21,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
+use Tests\Support\Subscriptions;
 
 /*
  * Stav stropu útraty firmy nad skutečným portem `SpendingCap` (#1118, návrh §1.6): měkký 100 Kč,
@@ -113,6 +114,7 @@ it('úsporný režim po tvrdém stropu je tvrdý strop i s nulovou útratou', fu
 
 it('úsporný režim z jiného důvodu nad tvrdým stropem tvrdý strop nevrací (#662)', function (string $reason) {
     spent($this->company, '2026-11-20', 1000 * MICRO_USD_PER_CROWN);
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
 
     expect(capState($this->company))->toBe(SpendingCapState::Soft);
@@ -147,6 +149,7 @@ function capCueFor(Company $company): AssistantCue
 it('stráže podnětů: tvrdý strop sloučí podnět do ranní porady, konec zkušebního období nad stropem ho zahodí', function () {
     spent($this->company, '2026-11-20', 1000 * MICRO_USD_PER_CROWN);
     $hard = capCueFor($this->company);
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
     $trialEnd = capCueFor($this->company);
 

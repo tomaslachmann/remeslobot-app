@@ -161,7 +161,7 @@ it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve
     expect(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
 });
 
-it('poznámku, která přišla po zařazení, řemeslník do odeslání vyřídí: zařazená neodejde a jeho odpověď má Bára ve složce', function (array $answer, string $said, ?string $at) {
+it('poznámku, která přišla po zařazení, řemeslník do odeslání vyřídí: zařazená neodejde a jeho odpověď má Bára ve složce', function (array $answer, array $said, ?string $at) {
     $message = moneyNoteQueuedReminder($this);
     // Bez posunu vznikne poznámka v téže sekundě jako zařazená zpráva: i ta ji zahodí (`>=` v `MoneyNotes::raisedSince()`).
     if ($at !== null) {
@@ -178,14 +178,17 @@ it('poznámku, která přišla po zařazení, řemeslník do odeslání vyříd�
     );
 
     expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
-        ->and($answers(CueSubject::ROOM, $this->room))->toBe([['ref' => "proposals/{$note}", 'answer' => $said]])
-        ->and($answers(CueSubject::JOB, $this->job))->toBe([['ref' => "proposals/{$note}", 'answer' => $said]])
+        ->and($answers(CueSubject::ROOM, $this->room))->toBe([['ref' => "proposals/{$note}", ...$said]])
+        ->and($answers(CueSubject::JOB, $this->job))->toBe([['ref' => "proposals/{$note}", ...$said]])
+        // Holá hodnota volby ve složce není: Bára ji četla jako „nepřipomínej“ (živá zkouška #2218).
+        ->and(json_encode($answers(CueSubject::ROOM, $this->room)))->not->toContain('discard')->not->toContain('"remember"')
         // Slova zákazníka z poznámky se s odpovědí do složky nedostanou.
         ->and(Dossiers::text($this->company, CueSubject::ROOM, $this->room, now()->toImmutable()))->not->toContain('Už je to vyřízené.');
 })->with([
-    'ano, zaplatil' => [['text' => 'Ano, zaplatil.'], 'Ano, zaplatil.'],
-    'nezaplatil' => [['text' => 'Nezaplatil, připomeň mu to.'], 'Nezaplatil, připomeň mu to.'],
-    'zahodit' => [['option' => 'discard'], 'discard'],
+    'ano, zaplatil' => [['text' => 'Ano, zaplatil.'], ['answer' => 'Ano, zaplatil.']],
+    'nezaplatil' => [['text' => 'Nezaplatil, připomeň mu to.'], ['answer' => 'Nezaplatil, připomeň mu to.']],
+    'zahodit' => [['option' => 'discard'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.']],
+    'zapamatovat' => [['option' => 'remember'], ['choice' => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.']],
 ])->with(['o čtvrt hodiny později' => ['2026-11-23 21:45'], 'v téže sekundě' => [null]]);
 
 it('odpověď na poznámku až po stažení zařazené připomínky probudí myšlení nad zákazníkem', function () {

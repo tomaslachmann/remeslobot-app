@@ -4,12 +4,14 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredMoneyNotes\AnsweredMoneyNotes;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -296,7 +299,9 @@ it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastn
         ->and(SentenceAnswers::command($this->company, $card)[0])->toBe($command)
         ->and($waits())->toBeFalse()
         // Výsledek dostal rozhovor, ve kterém to řekl: myšlení odpověď na poznámku o penězích podruhé nebudí.
-        ->and(Proposals::settledCue($this->company, $card))->toBeNull();
+        ->and(Proposals::settledCue($this->company, $card))->toBeNull()
+        // Ve složce jsou jeho slova, i když z nich Bára vybrala možnost.
+        ->and(array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'][AnsweredMoneyNotes::NAME], 'answer'))->toBe(['Nezaplatil, připomeň mu to']);
 })->with([
     'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
     'zahodit' => [['option' => 'discard'], null],

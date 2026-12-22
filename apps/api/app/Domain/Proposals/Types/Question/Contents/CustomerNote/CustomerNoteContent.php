@@ -7,6 +7,7 @@ use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteComma
 use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ExplainsChoice;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -28,20 +29,30 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * `remember` (manažer 11. 11. 2026): běžná paměť vznikne jen s výslovným `false`.
  *
  * Odpověď na poznámku o penězích budí myšlení nad zákazníkem ({@see self::answerWakesThinking()}, #1522): poznámka
- * držela připomínku platby a Bára se po odpovědi rozhodne, jestli připomenout znovu. Odpověď najde ve složce.
+ * držela připomínku platby a Bára se po odpovědi rozhodne, jestli připomenout znovu. Odpověď najde ve složce; ťuknutí
+ * na volbu tam nejde jako hodnota, ale jako fakt, co rozhodlo a co ne ({@see self::choiceMeaning()}).
  *
  * Slova zákazníka Hlídač vidí ve složce u čekající karty ({@see self::customerWords()}, #1995).
  */
-final readonly class CustomerNoteContent extends QuestionContentModule implements AnsweredBySentence, AnswerWakesThinking, CarriesCustomerWords
+final readonly class CustomerNoteContent extends QuestionContentModule implements AnsweredBySentence, AnswerWakesThinking, CarriesCustomerWords, ExplainsChoice
 {
     public const string NAME = 'customer_note';
 
     /** Na co se karta ptá a co znamenají možnosti, jak to model dostane u odpovědi větou. TODO(#746): text bez evalu. */
-    public const string QUESTION = 'Od zákazníka přišla poznámka. Zapamatovat (remember): jeho slova si uložíš do paměti. Zahodit (discard): nikam se neuloží. Když řemeslník řekne něco jiného (třeba jestli zákazník zaplatil), jsou to jeho vlastní slova a i ta kartu vyřídí.';
+    public const string QUESTION = 'Od zákazníka přišla poznámka. Zapamatovat (remember): jeho slova si uložíš do paměti. Zahodit (discard): nikam se neuloží. Když řemeslník řekne něco jiného (třeba jestli zákazník zaplatil), jsou to jeho vlastní slova a i těmi je poznámka vyřízená.';
 
     private const string REMEMBER = 'remember';
 
     private const string DISCARD = 'discard';
+
+    /**
+     * Co volba rozhodla a co ne, jak to Bára dostane místo holé hodnoty ({@see self::choiceMeaning()}): volba je jen
+     * o paměti. TODO(#746): text bez evalu.
+     */
+    private const array MEANINGS = [
+        self::REMEMBER => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si máš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.',
+        self::DISCARD => 'Řemeslník tím rozhodl jen o paměti: slova zákazníka si nemáš pamatovat. K tomu, co zákazník píše (třeba jestli zaplatil), ani k tomu, co máš dělat dál, tím nic neřekl.',
+    ];
 
     public function name(): string
     {
@@ -84,6 +95,14 @@ final readonly class CustomerNoteContent extends QuestionContentModule implement
     public function answerWakesThinking(array $payload): bool
     {
         return MoneyNotes::flagged($payload);
+    }
+
+    /** Volba je jen o paměti ({@see self::MEANINGS}); jeho vlastní slova kód nevykládá. */
+    public function choiceMeaning(array $payload, array $answer): ?string
+    {
+        $option = $answer['option'] ?? null;
+
+        return is_string($option) ? self::MEANINGS[$option] ?? null : null;
     }
 
     /**

@@ -404,6 +404,22 @@ it('dávka čtyřiceti kroků karty z okna nevytlačí: kroky a karty mají kaž
         ->and($conversation['omitted_steps'] ?? null)->toBe(40 - ConversationTurnSubject::HISTORY_LIMIT);
 });
 
+it('karty nad strop skupiny se mezi vynechané počítají stejně jako kroky (#2196)', function () {
+    $scene = Appointments::scene();
+    $window = ConversationTurnSubject::HISTORY_LIMIT;
+    $room = Outbound::customer($scene->company, 'sms')['room'];
+    stepSayWithCards($scene, $room, 1, 2);
+    $assistant = Actor::assistantFor($scene->company->id, $scene->workerId);
+    foreach (range(1, $window) as $ignored) {
+        Conversations::append($assistant, $scene->workerId, 'proposal_ref', [], proposalId: Proposals::question($scene->company, $room));
+    }
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    // Odkaz a výsledek první karty se do stropu nevešly.
+    expect($conversation['omitted_steps'] ?? null)->toBe(2);
+});
+
 it('dávka čtyřiceti kroků karty ze shrnutí nevytlačí: strop kroků shrnutí neplatí pro karty (#1991)', function () {
     config(['ai.conversation_summary.enabled' => true]);
     $scene = Appointments::scene();

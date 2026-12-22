@@ -1,0 +1,42 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { Switch } from '@/ui/controls/switch/Switch';
+import { useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
+import { colors, spacing, typography } from '@/ui/theme';
+import type { ReplyModeState } from './useRoomReplyMode';
+
+/**
+ * Texty „Mluvím jen já“ (30d, #184), ke schválení zakladatelem. Název je pojem z `CONTEXT.md`; věta pod zapnutým
+ * přepínačem je podle pruhu v návrhu („Mluvíš s ní jen ty. Bára jí jen řekne, že se ozveš sám.“) bez zájmena
+ * a rodu čtenáře, které aplikace nezná; nápovědy pro čtečku jsou volby agenta. Jméno parťáka je z `useAssistant` (#457).
+ */
+const texts = {
+  label: 'Mluvím jen já',
+  on: ({ name }: Assistant) => `Se zákazníkem tady mluvíš jen ty. ${name} mu jen řekne, že se mu ozveš, a odpověď ti připraví ke schválení.`,
+  onHint: ({ name }: Assistant) => `Po zapnutí ${name} zákazníkovi jen řekne, že se mu ozveš, a odpověď ti připraví ke schválení.`,
+  offHint: ({ name }: Assistant) => `Po vypnutí ${name} zákazníkovi zase odpovídá.`,
+  changing: 'Přepínám, chvilku počkej.',
+};
+
+/**
+ * „Mluvím jen já“ v místnosti (30d, #184): přepínač přes celou šířku, který je vidět pořád, a pod zapnutým
+ * věta, co to znamená (v návrhu pruh se „Zrušit“; vypnutý stav návrh nekreslí, proto jeden přepínač pro oba).
+ * Během přepínání je neaktivní a čtečka řekne proč; neúspěch je věta nad ním a režim zůstává.
+ */
+export function ReplyModeSwitch({ replyMode }: { replyMode: ReplyModeState }) {
+  const assistant = useAssistant();
+  const { silent, busy, failure, toggle } = replyMode;
+
+  return (
+    <View style={styles.block}>
+      {failure === null ? null : <InfoStrip kind="warning" message={failure} />}
+      <Switch label={texts.label} hint={busy ? texts.changing : silent ? texts.offHint(assistant) : texts.onHint(assistant)} value={silent} disabled={busy} onToggle={toggle} />
+      {silent ? <Text style={styles.note}>{texts.on(assistant)}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.xs },
+  note: { ...typography.footnote, color: colors.text.inkSoft },
+});

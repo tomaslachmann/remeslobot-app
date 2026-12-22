@@ -110,8 +110,8 @@ type Props = {
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
   /** Přepsané položky karty (#1510); bez něj karta položky jen ukazuje. `true`: server úpravu vzal. */
   readonly onReviseLines?: ((proposal: OpenProposal, expectedVersion: number, lines: readonly CardLine[]) => Promise<boolean> | false) | undefined;
-  /** Otevře místnost zákazníka podle `room_id` návrhu. */
-  readonly onOpenRoom: (roomId: string) => void;
+  /** Otevře místnost zákazníka podle `room_id` návrhu; s `writing` rovnou k psaní („Napíšu sám“, #184). */
+  readonly onOpenRoom: (roomId: string, opening?: RoomOpening) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
   readonly anchor?: Ref<CardAnchor>;
   /** Rod toho, kdo čte (#992), pro věty a volby, které o čtenáři mluví; bez něj se mluví jako dosud. */
@@ -123,6 +123,9 @@ type Props = {
   /** „Otevřít PDF“ dokladu, který vyřízená karta vystavila (#1508): stojí pod stopou. */
   readonly issuedPdf?: ReactNode;
 };
+
+/** Jak se místnost z karty otevírá: `writing` dá kurzor rovnou do pole pro zprávu (17b). */
+export type RoomOpening = { readonly writing: true };
 
 /** Odkazy na jiné karty v rozhovoru: je karta v načteném rozhovoru, a posun k ní. */
 export type CardLinks = { readonly has: (proposalId: string) => boolean; readonly open: (proposalId: string) => void };
@@ -152,7 +155,9 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * proto i bez signálu.
  * Karta, jejíž schválení pošle zákazníkovi zprávu (`toCustomer`), nad sebou upozorní na zákaz kontaktu (#1038),
  * ať to řemeslník vidí před schválením; schválit jde dál.
- * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
+ * Karta se zprávou zákazníka (`customer_message`) má vedle ní „Napíšu sám“ (#184): otevře tutéž místnost rovnou
+ * s psaním (17b). Na kartu neodpovídá a nic neposílá, návrh čeká dál; co řemeslník v místnosti napíše, odejde
+ * jeho slovy pod jeho jménem.
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
@@ -181,6 +186,8 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
   const { sentence, note, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
+  // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
+  const writable = (proposal.customer_message ?? null) !== null;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -245,6 +252,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
         <View style={styles.room}>
           <JobSites jobs={sites} />
           <UnverifiedContacts contacts={proposal.customer?.unverified_contacts ?? []} />
+          {roomId === null || !writable ? null : <Button variant="secondary" size="M" icon="chatText" label={proposalTexts.writeMyself} accessibilityHint={proposalTexts.writeMyselfHint} onPress={() => onOpenRoom(roomId, { writing: true })} />}
           {roomId === null ? null : <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />}
         </View>
       )}

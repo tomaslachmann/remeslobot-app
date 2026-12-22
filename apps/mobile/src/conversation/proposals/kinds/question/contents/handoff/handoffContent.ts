@@ -37,7 +37,7 @@ const sentenceOf: SentenceOf = (payload) => {
  * řemeslníka), chybějící příznak nic netvrdí; v obou případech věta navíc není.
  * Po neúspěšném tahu (#1726) server pošle, co tah stihl zapsat (`done_writes`, hotové věty v pořadí zápisů), a karty
  * k rozhodnutí, které tah založil a pořád čekají (`waiting_cards`): karta věty ukáže, jak přišly, a na karty odkáže.
- * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
+ * U předání se zprávou zákazníka je pod kartou vedle „Otevřít místnost“ i „Napíšu sám“ (#184, `ProposalCard`): místnost rovnou k psaní.
  * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.
  */
 export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({

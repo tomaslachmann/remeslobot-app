@@ -25,6 +25,7 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
+import type { RoomOpening } from './proposals/conversationProposals';
 import { issuedDocumentsOf } from './proposals/issued/issuedDocuments';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
@@ -126,7 +127,9 @@ function Conversation({ userId, companyId }: Props) {
   const replyActions = { ...quickReplies, busy: quickReplies.busy || thinkingNow };
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
-  const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
+  // „Napíšu sám“ z karty (#184) otevře tutéž místnost s `write=1`: pole pro zprávu má hned kurzor.
+  const openRoom = (room: string, opening?: RoomOpening) =>
+    router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, ...(opening?.writing ? { write: '1' } : {}) } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));

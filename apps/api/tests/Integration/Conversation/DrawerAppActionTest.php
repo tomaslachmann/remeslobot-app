@@ -62,6 +62,7 @@ beforeEach(function () {
     // Úkony, jak je v dalším tahu dostane model, bez polí jádra: kdo (ověří se tady) a kdy.
     $this->told = function (): array {
         $prompt = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')])->prompts()[0];
+
         return array_map(function (array $facts): array {
             expect($facts[AppActionKind::DONE_BY])->toBe(AppActionKind::DONE_BY_TRADESMAN);
 

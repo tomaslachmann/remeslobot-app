@@ -102,7 +102,7 @@ function relayLookups(): ArrayObject
 function relayStored(object $test): void
 {
     $version = People::load($test->company, $test->novak)['person']->version;
-    CompanyActions::run($test->company, new SetPersonBillingDetails($test->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), Businesses::PRAGUE, 'CZ7801011234', $version));
+    CompanyActions::run($test->company, SetPersonBillingDetails::withoutSignature($test->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), Businesses::PRAGUE, 'CZ7801011234', $version));
 }
 
 /** @return list<array{id: string, status: string, subject: string, text: string, input: array<string, mixed>}> */

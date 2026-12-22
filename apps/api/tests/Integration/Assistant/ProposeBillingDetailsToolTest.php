@@ -125,7 +125,7 @@ it('po podepsaném souhlasu zapíše údaje za řemeslníka', function () {
 it('karta, kterou předběhl novější zápis, po souhlasu nic nepřepíše', function () {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
     $version = People::load($this->scene->company, $this->novak)['person']->version;
-    CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, null, null, null, 'CZ12345678', $version));
+    CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, null, null, null, 'CZ12345678', $version));
 
     Proposals::approveSigned($this->scene->company, $this->scene->workerId, billingCards($this->scene)[0]['id']);
     Turns::drainEvents();
@@ -136,7 +136,7 @@ it('karta, kterou předběhl novější zápis, po souhlasu nic nepřepíše', f
 
 it('karta řekne, co se smaže, a bez údajů nabídne smazat všechny', function (array $input, string $text) {
     $version = People::load($this->scene->company, $this->novak)['person']->version;
-    CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, 'Novák Interiéry', new BusinessAddress('Lipová', null, 'Brno', null, null), '08812349', null, $version));
+    CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, 'Novák Interiéry', new BusinessAddress('Lipová', null, 'Brno', null, null), '08812349', null, $version));
 
     billingToolCall($this->scene, $input);
 
@@ -175,7 +175,7 @@ it('člověk jiné firmy podle person_id neexistuje a karta nevznikne', function
 it('návrh, který nic nemění, kartu nezaloží a model ví proč', function (bool $stored, array $input) {
     if ($stored) {
         $version = People::load($this->scene->company, $this->novak)['person']->version;
-        CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ7801011234', $version));
+        CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ7801011234', $version));
     }
 
     $model = billingToolCall($this->scene, $input);

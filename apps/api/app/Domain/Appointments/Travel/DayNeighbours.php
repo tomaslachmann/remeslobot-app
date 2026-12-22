@@ -12,7 +12,8 @@ use App\Support\Time\Timezone;
  * Ke každému volnému oknu najde termíny člena téhož místního dne, mezi kterými okno leží: poslední,
  * který končí před oknem, a první, který začíná po něm. Bere čekající i domluvené termíny jako
  * kalendář (#26). Mezi termínem a oknem může být i jiné obsazení: cesta přímo od termínu je i tak
- * nejkratší možná, takže dřív člen na místě být nemůže.
+ * nejkratší možná, takže dřív člen na místě být nemůže. K oknu přidá i úsek dne, ve kterém člen
+ * vyjíždí z výchozího místa a vrací se do něj ({@see WindowLegs}).
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího (RLS); síť nevolá.
  */
@@ -41,6 +42,12 @@ final readonly class DayNeighbours
             ? null
             : new TravelNeighbour($leaving ? $part->ends_at : $part->starts_at, ($jobs[$part->appointment_id] ?? null)?->site()?->placeId);
 
+        $days = [];
+        foreach ($windows as $window) {
+            $day = (string) $timezone->localDate($window->start);
+            $days[$day] = new TimeRange(min($days[$day]->start ?? $window->start, $window->start), max($days[$day]->end ?? $window->end, $window->end));
+        }
+
         $legs = [];
         foreach ($windows as $window) {
             $day = (string) $timezone->localDate($window->start);
@@ -49,7 +56,7 @@ final readonly class DayNeighbours
             $after = array_filter($sameDay, fn (AppointmentDay $part) => $part->starts_at >= $window->end);
             // Části jsou v pořadí začátku; poslední končící před oknem se hledá podle konce.
             usort($before, fn (AppointmentDay $a, AppointmentDay $b) => $a->ends_at <=> $b->ends_at);
-            $legs[] = new WindowLegs($window, $neighbour(array_pop($before), true), $neighbour(array_shift($after), false));
+            $legs[] = new WindowLegs($window, $neighbour(array_pop($before), true), $neighbour(array_shift($after), false), $days[$day]);
         }
 
         return $legs;

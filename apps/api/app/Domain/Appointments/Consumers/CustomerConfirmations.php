@@ -25,6 +25,7 @@ use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
+use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -66,6 +67,7 @@ final readonly class CustomerConfirmations implements Consumer
         private QuietHours $quietHours,
         private UnheardConfirmations $unheard,
         private AgreedOutsideApp $outsideApp,
+        private PersonContact $contact,
     ) {}
 
     public function name(): string
@@ -131,7 +133,9 @@ final readonly class CustomerConfirmations implements Consumer
     {
         $start = $appointment->startsAt();
         $template = $this->templates->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $start));
-        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, $key);
+        // Zákazníkovi, který sám ještě nenapsal (psala jen kontaktní osoba), jde na zapsaný kontakt (#1921, #137).
+        $via = $this->contact->firstChannel($roomId);
+        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, $key, via: $via, reachableOnly: $via !== null);
 
         if (! $sent->ok() || $this->tooLate($template->sendWindow(), $sent, $start)) {
             $this->undelivered->tell($companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template->sendWindow(), $sent, $start));

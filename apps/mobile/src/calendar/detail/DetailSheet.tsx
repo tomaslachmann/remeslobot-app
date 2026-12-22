@@ -35,8 +35,8 @@ export type DetailNotice = { readonly kind: 'warning' | 'info'; readonly message
 /**
  * Co detail ukáže, ať je to termín, nebo volné okno (návrh 7f): nadpis, štítek stavu, kdy to je, řádky s ikonou,
  * jedno nebo dvě tlačítka a pod čarou věta, co se dá říct Báře. Tlačítko, které termín nemá čím splnit (bez
- * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod ním věta, jak
- * dopadlo (`notice`).
+ * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod nimi věty, jak
+ * dopadla (`notices`): každý úkon má svou, jedna druhou neschová.
  */
 export type DetailContent = {
   readonly title: string;
@@ -44,7 +44,9 @@ export type DetailContent = {
   readonly when: readonly DetailWhen[];
   readonly lines: readonly DetailLine[];
   readonly decisions?: readonly DetailDecision[];
-  readonly notice?: DetailNotice | null;
+  /** Rozhodnutí pod sebou na celou šířku: delší popisky by se vedle sebe lámaly na dva řádky. */
+  readonly stackedDecisions?: boolean;
+  readonly notices?: readonly DetailNotice[];
   readonly actions: readonly DetailAction[];
   /** Věta o parťákovi nese jeho jméno ve tvaru z API (#457). */
   readonly say: string | ByAssistant | null;
@@ -60,9 +62,10 @@ type Props = {
   onClose: () => void;
 };
 
-/** Tlačítka vedle sebe, při velkém písmu pod sebou; bez tlačítek nic. */
-function ButtonRow({ buttons }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[] }) {
-  const large = useLargeText();
+/** Tlačítka vedle sebe; při velkém písmu nebo na přání obsahu (`stacked`) pod sebou na celou šířku; bez tlačítek nic. */
+function ButtonRow({ buttons, stacked = false }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[]; stacked?: boolean }) {
+  const largeText = useLargeText();
+  const large = largeText || stacked;
 
   return buttons.length === 0 ? null : (
     <View style={[styles.actions, large && styles.actionsStacked]}>
@@ -103,8 +106,10 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
               ))}
             </RowGroup>
           )}
-          <ButtonRow buttons={content.decisions ?? []} />
-          {content.notice ? <InfoStrip kind={content.notice.kind} message={content.notice.message} /> : null}
+          <ButtonRow buttons={content.decisions ?? []} stacked={content.stackedDecisions ?? false} />
+          {(content.notices ?? []).map(({ kind, message }) => (
+            <InfoStrip key={`${kind}:${message}`} kind={kind} message={message} />
+          ))}
           <ButtonRow buttons={content.actions} />
           {content.say === null ? null : (
             <View style={styles.say}>

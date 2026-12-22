@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -18,14 +17,10 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
-use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
-use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -33,11 +28,8 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
-use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Jobs;
-use Tests\Support\Outbound;
 use Tests\Support\Proposals;
-use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
 
 /*
@@ -54,14 +46,12 @@ use Tests\Support\Quotes;
  * | vícedenní práce, která začala a má další den před sebou | zrušená celá |
  * | domluvený termín, jehož poslední část už začala | beze změny |
  * | čekající otázka řemeslníkovi k termínu z tahu zákazníka | stažená, zákazník se nic nedozví |
- * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde |
+ * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde (`QuoteMessageTest`) |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
  * | zpráva zákazníkovi, karta, otázka, oznámení, zamyšlení Hlídače | nevznikne žádné, ani později z časovačů |
  */
 uses(CleanDatabase::class);
-
-afterEach(fn () => Outbound::resetClock());
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -251,27 +241,6 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
         ->and($new)->not->toBeEmpty()
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
-
-it('odkaz na nabídku, který čeká na ráno, výmaz stáhne', function () {
-    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
-    InvoiceMessages::realOutbound();
-    $scene = Appointments::scene();
-    $quote = Quotes::load($scene->company, draftErasureQuote($scene, $scene->jobId));
-    Outbound::at('2026-11-09 22:30');
-    $input = CompanyContext::run($scene->company->id, fn () => ['quote_id' => $quote->id, 'expected_version' => $quote->version, ...app(QuoteSentMessage::class)->input($quote)]);
-    $card = Proposals::id(Proposals::raise($scene->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $scene->jobId, subjectType: 'job'));
-    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature(Proposals::load($scene->company, $card)->payload_hash, Quotes::SIGNED));
-    runErasureConsumers();
-    [$queued] = InvoiceMessages::sent($scene->company);
-
-    eraseSceneCustomer($scene);
-    runErasureConsumers();
-    Outbound::dispatch('2026-11-10 08:00');
-
-    expect(InvoiceMessages::sent($scene->company))->toHaveCount(1)
-        ->and(Outbound::message($scene->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn)
-        ->and(Quotes::load($scene->company, $quote->id)->state)->toBe(Quote::DECLINED);
-});
 
 it('nad dokončenou zakázkou vymazaného se Bára nezamýšlí', function () {
     $scene = Appointments::scene();

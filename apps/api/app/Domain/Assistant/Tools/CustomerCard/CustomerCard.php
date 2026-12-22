@@ -13,15 +13,20 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -91,7 +96,7 @@ final readonly class CustomerCard
      * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
      * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
      * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
-     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde ({@see ChannelWish::contact()}), ať
+     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde ({@see self::contact()}), ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
@@ -100,18 +105,37 @@ final readonly class CustomerCard
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
-        $recipient = $personId === null ? [] : CompanyContext::run($companyId, function () use ($personId, $wish, $call): array {
-            $person = Person::query()->with('identifiers')->find($personId);
+        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call));
+        $recipient = $personId === null ? [] : CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
+            $person = Person::query()->find($personId);
 
-            return $person === null ? [] : [$person->display_name, $wish->contact($call, $person)];
+            return $person === null ? [] : [$person->display_name, $this->contact($command, $companyId, $room, $run->turn->id)];
         });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($companyId, $recipient, $wish->words($call)),
-            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call)),
+            $command,
         );
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $personId), self::NOT_PENDING);
+    }
+
+    /**
+     * Kontakt, na který by zpráva příkazu `$command` odešla, v zápisu pro čtení: trasa schválené karty ({@see ReplyRoute::chosen()})
+     * a adresa z odeslání kanálu ({@see ReachableChannels::addressIn()}), stejně jako `recipient` karty v API (#788); žádné
+     * druhé hledání kontaktu. `null`, když zpráva teď nepůjde nebo kanál adresu nemá (výloha). Ve firmě z kontextu volajícího.
+     */
+    private function contact(CommandCall $command, string $companyId, string $room, string $turnId): ?string
+    {
+        $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $turnId, partOfConversation: false);
+        if ($route === null) {
+            return null;
+        }
+        $channel = app(Channels::class)->get($route->channel);
+        $address = app(ReachableChannels::class)->addressIn($channel, $route->recipient())['address'] ?? null;
+        $type = $channel->senderIdentifierType();
+
+        return $address === null || $type === null ? $address : app(IdentifierTypes::class)->get($type)->shown($address);
     }
 
     /** {@see self::RECIPIENT} pro člověka `$personId` firmy `$companyId`; prázdné, když ho nejde pojmenovat. */

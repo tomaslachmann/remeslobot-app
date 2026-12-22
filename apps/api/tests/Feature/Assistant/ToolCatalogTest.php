@@ -313,6 +313,14 @@ it('řemeslník má jediný nástroj vlastní zprávy zákazníkovi: write_custo
         ->and(array_filter($tools, fn (TurnTool $tool) => str_contains($tool->definition()->description.$tool->definition()->parametersSchema, 'draft_customer_message')))->toBe([]);
 });
 
+it('pozdrav po tichu (#795) má řemeslníkův režim u write_customer: v popisu nástroje i v pokynu režimu', function () {
+    $rule = 'Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí.';
+    [$tool] = array_values(array_filter(app(TurnTools::class)->forMode(AssistantMode::Tradesman), fn (TurnTool $tool) => $tool->name() === WriteCustomerTool::NAME));
+
+    expect($tool->definition()->description)->toContain($rule)
+        ->and((string) file_get_contents(app_path('Domain/Assistant/Modes/Tradesman/instructions.md')))->toContain($rule);
+});
+
 it('strict schémata každého režimu se vejdou do rozpočtu jednoho requestu', function (AssistantMode $mode) {
     expect(app(TurnTools::class)->budget($mode)->violations())->toBe([]);
 })->with(AssistantMode::cases());

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Events\EventType;
 use App\Domain\Events\TellsConversation;
 use App\Domain\Jobs\Events\JobCreated;
 use Illuminate\Database\Eloquent\Model;
@@ -9,15 +10,8 @@ use Tests\Support\Conversation\ToldTestEvent;
 /*
  * Typy událostí, o kterých se Bára dozví v rozhovoru jako o úkonu řemeslníka v aplikaci (#2196, ADR 0049 zásada 10).
  * Kontrakt `TellsConversation::toldFacts` platí pro každý přihlášený typ, proto ho hlídá test, ne jen komentář.
+ * Že je událost opravdu jeho úkon, ne registrace ani ukázka, drží `TradesmanActorTest` a `NotAppActionTest` (#2201).
  */
-
-/**
- * Přihlášené typy. TODO(#2201): dokud registrace (`SignIn`: firma, členství, předplatné, výchozí dohody) a ukázková
- * data (`Domain/Demo`) jednají jako řemeslník bez stropu verdiktu, mají jejich události `direct = true` a nový
- * řemeslník by dostal záznamy o úkonech, které neudělal. Do té doby sem smí jen typ, který registrace ani ukázka
- * nezapisuje. #2201 seznam nahradí testem, že registrace a ukázka žádnou takovou událost nezapíší.
- */
-const TOLD_EVENT_TYPES = [];
 
 /** @return list<class-string<TellsConversation>> přihlášené typy pod složkou `$dir` */
 function toldEventTypes(string $dir): array
@@ -49,10 +43,8 @@ function readsBeyondPayload(string $code): array
     return array_values(array_unique([...$reads, ...array_intersect(PhpFiles::calledFunctions($code), ['app', 'resolve'])]));
 }
 
-test('do rozhovoru se hlásí jen typy událostí ze seznamu', function () {
-    expect(toldEventTypes('app/Domain'))->toEqualCanonicalizing(TOLD_EVENT_TYPES)
-        // Hledání přihlášený typ opravdu najde.
-        ->and(toldEventTypes('tests/Support/Conversation'))->toBe([ToldTestEvent::class]);
+test('hledání přihlášený typ opravdu najde', function () {
+    expect(toldEventTypes('tests/Support/Conversation'))->toBe([ToldTestEvent::class]);
 });
 
 test('přihlášený typ události čte jen payload: nemá konstruktor, databázi, Eloquent ani kontejner', function () {
@@ -63,6 +55,13 @@ test('přihlášený typ události čte jen payload: nemá konstruktor, databáz
             ->and(readsBeyondPayload((string) file_get_contents((string) $type->getFileName())))->toBe([], "{$class} smí číst jen payload.");
     }
 });
+
+test('rozhovor ani karty se k rozhovoru nepřihlašují: zpráva a odpověď na kartu v něm už záznam mají', function (string $dir) {
+    $events = array_filter(PhpFiles::classesUnder($dir), fn (string $class) => class_exists($class) && is_subclass_of($class, EventType::class));
+
+    expect($events)->not->toBe([], "V {$dir} nejsou žádné typy událostí, test nic nehlídá.")
+        ->and(toldEventTypes($dir))->toBe([]);
+})->with(['app/Domain/Conversation', 'app/Domain/Proposals']);
 
 it('pozná typ, který sahá jinam než do payloadu', function (string $code, string $read) {
     expect(readsBeyondPayload("<?php\nnamespace App\\Domain\\Jobs;\n{$code}"))->toBe([$read]);

@@ -301,6 +301,19 @@ it('strop pokusů je společný všem nástrojům termínů v tahu: nález u př
         ->and(saidCards($this->scene))->toBe([]);
 });
 
+it('pokusy došlé formálními chybami: Bára dostane skutečný důvod, ne že řemeslník něco neřekl (review #2172 L2)', function () {
+    $foreign = (string) Str::uuid();
+    BlindFake::knows($foreign, 'schválně neexistující ID zprávy: test hlídá důvod po vyčerpání formálních pokusů');
+    $wrong = fn (int $n) => saidCall(fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $foreign]], id: "call_{$n}");
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [$wrong(1), $wrong(2), $wrong(3), Reply::withText('Nepovedlo se mi to.')]);
+    saidDrain();
+
+    expect(saidResults($model)[2])->toBe(DictationCheck::GAVE_UP.' Tvrzení 1 nemá oporu: dej id jeho zprávy, ve které ti to řekl.')
+        ->and(DictationCheck::GAVE_UP)->toContain('důvod je ve výsledcích těchto pokusů')->not->toContain('co ze zprávy nešlo opřít')
+        ->and(saidChecks($model))->toBe([])
+        ->and(saidCards($this->scene))->toBe([]);
+});
+
 it('#1733 tvrzení bez id jeho zprávy je formální chyba a pokus na nález neubírá: po ní dva nálezy a platný návrh kartu založí', function () {
     $foreign = (string) Str::uuid();
     BlindFake::knows($foreign, 'schválně neexistující ID zprávy: test hlídá formální chybu před nálezy');

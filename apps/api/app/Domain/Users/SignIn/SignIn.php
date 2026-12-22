@@ -43,15 +43,17 @@ final readonly class SignIn
         private Actions $actions,
         private SignInMethods $methods,
         private AccessTokens $tokens,
+        private SignInNonces $nonces,
     ) {}
 
     /**
      * @param  array<string, mixed>  $credentials
      * @param  GivenConsents  $consents  souhlasy a texty obrazovky registrace; posuzují se jen při registraci
+     * @param  string|null  $emailProof  doklad o ověření e-mailu (`/auth/email/confirm`); posuzuje se jen při registraci
      *
      * @throws SignInRejected
      */
-    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, GivenConsents $consents, ?string $name = null, ?AccountGender $gender = null, ?string $email = null): SignInResult
+    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, GivenConsents $consents, ?string $name = null, ?AccountGender $gender = null, ?string $email = null, ?string $emailProof = null): SignInResult
     {
         $signInMethod = $this->methods->get($method);
 
@@ -59,7 +61,7 @@ final readonly class SignIn
         return $this->onceMore(fn (): SignInResult => $signInMethod->verify(
             $credentials,
             $origin,
-            fn (string $identifier): SignInResult => Transaction::run(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name, $gender, $email)),
+            fn (string $identifier): SignInResult => Transaction::run(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name, $gender, $email, $emailProof)),
         ));
     }
 
@@ -89,14 +91,14 @@ final readonly class SignIn
     }
 
     /** @throws SignInRejected */
-    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name, ?AccountGender $gender, ?string $email): SignInResult
+    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name, ?AccountGender $gender, ?string $email, ?string $emailProof): SignInResult
     {
         $existing = $this->find($method, $identifier);
         $userId = $existing ?? (string) Str::uuid7();
 
-        return UserContext::run($userId, function () use ($existing, $userId, $method, $identifier, $device, $consents, $name, $gender, $email) {
+        return UserContext::run($userId, function () use ($existing, $userId, $method, $identifier, $device, $consents, $name, $gender, $email, $emailProof) {
             if ($existing === null) {
-                $this->register($userId, $method, $identifier, $consents, $name, $gender, $email);
+                $this->register($userId, $method, $identifier, $consents, $name, $gender, $email, $emailProof);
             }
 
             return new SignInResult($this->tokens->issue($userId, $device), $userId, $existing === null, Profile::missing());
@@ -113,11 +115,25 @@ final readonly class SignIn
     }
 
     /** @throws SignInRejected */
-    private function register(string $userId, SignInMethod $method, string $identifier, GivenConsents $consents, ?string $name, ?AccountGender $gender, ?string $email): void
+    private function register(string $userId, SignInMethod $method, string $identifier, GivenConsents $consents, ?string $name, ?AccountGender $gender, ?string $email, ?string $emailProof): void
     {
-        $kind = $method->name();
         // Neplatný e-mail má přednost před souhlasy: aplikace ho pošle ještě před jejich obrazovkou (#210).
         $email = $email === null ? null : AccountEmail::normalize($email);
+        $create = fn () => $this->createAccount($userId, $method, $identifier, $consents, $name, $gender, $email);
+        // Povinnost dokladu zapíná konfigurace (zakladatel 22. 12. 2026: „Postavit hned, zapnout s #490“). Neověřený
+        // e-mail se odmítne také před souhlasy. Doklad se spotřebuje, jen když účet vznikne.
+        if ($email !== null && $method->registrationNeedsEmail() && SignInSettings::flag('email_proof_required')) {
+            $this->nonces->consume($emailProof ?? '', $create, $email, SignInRejected::emailUnverified());
+
+            return;
+        }
+        $create();
+    }
+
+    /** @throws SignInRejected */
+    private function createAccount(string $userId, SignInMethod $method, string $identifier, GivenConsents $consents, ?string $name, ?AccountGender $gender, ?string $email): void
+    {
+        $kind = $method->name();
         VerifiedIdentity::write($kind, $identifier, fn () => $this->succeeded(
             $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name, $gender, $email)),
         ));
@@ -134,7 +150,7 @@ final readonly class SignIn
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
         // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).
         $companyId = (string) Str::uuid7();
-        $owner = Actor::tradesman($companyId, $userId);
+        $owner = Actor::onBehalfOfTradesman($companyId, $userId);
         $this->succeeded($this->actions->run($owner, new CreateCompany(
             SignInSettings::text('company.slug_prefix').Str::lower(Str::random(12)), SignInSettings::text('company.placeholder_name'),
         )));

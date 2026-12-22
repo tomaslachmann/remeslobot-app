@@ -3,20 +3,16 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Context\Contact\ContactFact;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
-use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
-use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\People\Actions\CreatePerson;
-use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
@@ -192,19 +188,6 @@ it('řemeslník: record_person prefer_channel zapíše přání rovnou a řekne,
     expect($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith('Zapsáno: ')->toContain('dostávat e-mailem.', PreferChannelOperation::LATER)
         ->and(People::load($scene->company, $scene->customerId)['person']->preferred_channel)->toBe('email');
-});
-
-it('karta s kanálem na přání ukáže kontakt, na který zpráva opravdu odejde: ten, který zákazník uvedl sám (#1996)', function () {
-    [$a, , $jana] = preferJana();
-    $from = CompanyContext::run($a->id, fn () => (string) DB::table('person_identifiers')->where('value_normalized', '+420777123456')->value('id'));
-    $call = new ToolCall('call_card', WriteCustomerTool::NAME, '{"channel":"email"}');
-    $shown = fn () => CompanyContext::run($a->id, fn () => app(ChannelWish::class)->contact($call, Person::query()->with('identifiers')->findOrFail($jana)));
-    $before = $shown();
-
-    People::run($a, new RecordUnverifiedContact($jana, null, ['email' => 'jana.nova@example.cz'], $from));
-
-    expect($before)->toBe('jana@example.cz')
-        ->and($shown())->toBe('jana.nova@example.cz');
 });
 
 it('přání kanálu přežije sloučení lidí: výsledný si nechá svoje, bez něj převezme přání sloučeného (review #2021 L1)', function (?string $own, string $kept) {

@@ -51,6 +51,7 @@ use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -200,6 +201,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
     People::run($this->scene->company, new AddPersonIdentifier($novakova['person'], 'email', 'jana.novakova@example.cz'));
+    TestTransport::$address = 'jana.novakova@example.cz';
     $text = 'Posílám znovu: pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
 
     // SMS s představením už došla, e-mailem ještě nic: první volání dostane větu o představení pro e-mail (`OpeningCheck`).

@@ -54,7 +54,7 @@ final class DemoSeedCommand extends Command
                 throw new RuntimeException('Pro ukázková data potřebuješ právě jednu firmu, kterou vlastníš.');
             }
             $created = $demo->prepare($owned[0]->companyId, $userId);
-            $this->agreeDefaults($defaults, $rules, $actions, Actor::tradesman($owned[0]->companyId, $userId));
+            $this->agreeDefaults($defaults, $rules, $actions, Actor::onBehalfOfTradesman($owned[0]->companyId, $userId));
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
 

@@ -51,14 +51,16 @@ final readonly class UndecidedReceiptItems implements OpenItemSource
      */
     private function row(Cost $cost, array $items, bool $partlyBilled): array
     {
-        $names = array_map(fn (array $item): string => CustomerMessages::shortened($item['name'], Dossier::BODY_LENGTH), array_slice($items, 0, self::ITEMS));
+        // Položka s nečitelným názvem jméno nemá.
+        $names = array_filter(array_column(array_slice($items, 0, self::ITEMS), 'name'), is_string(...));
+        $names = array_values(array_map(fn (string $name): string => CustomerMessages::shortened($name, Dossier::BODY_LENGTH), $names));
 
         return [
             'cost_id' => $cost->id,
             ...($cost->supplier === null ? [] : Dossier::shortened('supplier', $cost->supplier)),
             ...($cost->purchased_on === null ? [] : ['purchased_on' => $cost->purchased_on]),
             ...($cost->total === null || $cost->currency === null ? [] : ['receipt_total' => SpokenAmount::of($cost->total, $cost->currency)]),
-            ...($partlyBilled ? ['partly_billed' => true, 'unbilled_items' => array_values($names)] : []),
+            ...($partlyBilled ? ['partly_billed' => true, 'unbilled_items' => $names] : []),
             ...($partlyBilled && count($items) > self::ITEMS ? ['unbilled_items_more' => count($items) - self::ITEMS] : []),
         ];
     }

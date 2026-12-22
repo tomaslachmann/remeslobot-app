@@ -5,7 +5,7 @@ namespace App\Domain\Memories;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -61,8 +61,7 @@ enum MemorySubject: string
     /** @throws Rejection */
     private static function jobOfLivingCustomer(string $id): bool
     {
-        $job = AggregateLookup::find(Job::class, $id);
-        UnmergedPerson::refuseErased(UnmergedPerson::shareCurrent($job->customer_person_id));
+        JobCustomer::refuseErased($id);
 
         return true;
     }

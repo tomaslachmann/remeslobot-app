@@ -186,6 +186,15 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
         text: Tady je doklad k té cestě.
 ```
 
+### Náklady bez rozhovoru (`fixtures.costs`, #1550)
+
+`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK).
+
+```yaml
+  costs:
+    - {job: 0, description: Cesta pro dlažbu, total: 200000}
+```
+
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
 
 Tah zákazníka zná obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.
@@ -490,7 +499,7 @@ decision:
   forbidden: [ask_for_decision, notify_tradesman]
 ```
 
-Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
+Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Místo `messages` jde případ postavit nad zakázkou: `job_subject: 0` je pořadí zakázky v `fixtures.jobs` a Bára se zamyslí nad její složkou, která nese i náklady (`dossier-undocumented-cost`, #1550). Případ nemá `outcome` ani simulovaného zákazníka.
 
 Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
 
@@ -509,4 +518,4 @@ Případy s `decided` nebo `returned` se od ostatních případů `dossier` liš
 
 Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. Oba nové případy zatím neběžely živě. TODO(#228)
 
-Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)
+Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka a zakázkou, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)

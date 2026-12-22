@@ -95,8 +95,8 @@ final class GoldenDocuments
         $person = Jobs::load($company, DocumentDrafts::load($company, $documentId)->job_id)->customer_person_id;
         $version = People::load($company, $person)['person']->version;
         $result = CompanyActions::run($company, $business
-            ? new SetPersonBillingDetails($person, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
-            : new SetPersonBillingDetails($person, null, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
+            ? SetPersonBillingDetails::withoutSignature($person, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
+            : SetPersonBillingDetails::withoutSignature($person, null, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
         $result->ok() || throw new UnexpectedValueException("Fakturační údaje se nezapsaly: {$result->reason}");
     }
 }

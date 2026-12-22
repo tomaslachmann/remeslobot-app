@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceTerms;
+use App\Domain\Assistant\Tools\InvoiceCard\IssueByAgreement;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -43,8 +44,9 @@ use App\Support\Tenancy\CompanyContext;
  * `DocumentTotals`) a založí kartu k vystavení ({@see InvoiceCards}). Bára řekne částku z výsledku a u další
  * faktury na zakázku i jednou větou, co už je vyfakturováno ({@see JobInvoiced}). Zákazník bez zakázky, nebo faktura,
  * o které model řekne, že k žádné zakázce nepatří (`without_job`), dostane koncept na člověka (ADR 0002, #1880); ten
- * se znovu použije podle člověka a věta o vyfakturovaném na zakázce u něj není. Nic se
- * nevystaví ani neodejde: vystaví a zákazníkovi pošle až řemeslník souhlasem s podpisem na kartě (#277).
+ * se znovu použije podle člověka a věta o vyfakturovaném na zakázce u něj není. Fakturu
+ * vystaví a zákazníkovi pošle řemeslník souhlasem s podpisem na kartě (#277), nebo na jeho slova dohoda, kterou podepsal
+ * (`intent`, `said`, {@see IssueByAgreement}, #1617); jinak se nic nevystaví ani neodejde.
  *
  * Dokud vystavení něco brání, karta nevznikne a koncept zůstane ({@see InvoiceCards}; zakladatel 4. 12. 2026 ze živého
  * zkoušení). Když to řemeslník doplní, Bára zavolá nástroj znovu: položky beze změny verzi konceptu neposunou, karta
@@ -86,11 +88,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Když řemeslník řekne, že faktura k žádné zakázce nepatří, pošli without_job true, job_id null a zákazníka v name nebo person_id. '
         .'Seznam položek je vždy úplný: čeká-li u zakázky nebo zákazníka koncept, nahradí všechny jeho položky a nová karta nahradí starou, takže pošli všechny položky, které mají na faktuře být, i ty dřívější. '
         .'Úpravu faktury, kterou už máš z výsledku (jiná cena, množství, sazba, položka navíc nebo pryč), pošli s jejím invoice_id a version a s úplným seznamem: položky z výsledku, jen ta, kterou řemeslník měnil, je změněná; u položek, které neměnil, pošli hodnoty z výsledku beze změny, i unit_price u položky z ceníku. Když z jeho slov nepoznáš, kterou položku myslí, zeptej se ho a nic neposílej. '
-        .'Fakturu z nabídky, kterou zákazník přijal, pošli s jejím quote_id a s lines null: položky i ceny vezme nástroj z přijaté verze; položky navíc přidáš potom úpravou s invoice_id. '
+        .'Fakturu z nabídky, kterou zákazník přijal, pošli s jejím quote_id a s lines null: položky i ceny vezme nástroj z přijaté verze; chce-li řemeslník i položky navíc, pošli ji s intent prepare a přidej je potom úpravou s invoice_id. '
         .'U nové položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
-        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník neschválí; jeho souhlas ji vystaví, a jde-li to, pošle zákazníkovi odkaz na ni; výsledek ti řekne kudy, nebo proč neodejde. '.CardAnswerHints::IN_PHONE_SIGNED.' '
+        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Fakturu vystaví, a jde-li to, pošle zákazníkovi odkaz na ni jeho souhlas; výsledek ti řekne kudy, nebo proč neodejde. '.CardAnswerHints::IN_PHONE_SIGNED.' '
+        .'Máte-li dohodu, že faktury vystavuješ sama, vystaví a pošle ji s intent issue hned ta dohoda, bez dalšího souhlasu, a vrátit to nejde. Co se opravdu stalo, řekne výsledek. '
         .'Když vystavení něco brání (účet, údaje firmy nebo zákazníka, sazba), uloží se jen koncept a karta nevznikne: výsledek ti řekne, co chybí a čím to doplnit. '
         .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a stejnými podmínkami a karta vznikne nad týmž konceptem. '
         .'Lhůtu splatnosti a způsob platby pošli, jak je řemeslník řekl nebo jak si je u zákazníka pamatuješ; jinak null a nástroj je doplní.';
@@ -120,6 +123,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 // TODO(#746): změna textu pro model bez evalu (věta o dohodě, #1876).
                 'due_days' => ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => PaymentTerms::MAX_DUE_DAYS, 'description' => 'Lhůta splatnosti ve dnech od vystavení (0–365), jak ji řemeslník řekl nebo jak si ji u zákazníka pamatuješ; null nechá lhůtu čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak 14 dní. Když řemeslník řekne, že to tak zákazník má vždycky, nabídni mu dohodu (propose_rule).'],
                 'payment_method' => ['type' => ['string', 'null'], 'enum' => [PaymentMethod::Cash->value, PaymentMethod::Cashless->value, null], 'description' => 'cash, když řemeslník řekl, že zákazník platí hotově; cashless převodem; null nechá způsob čekající karty téhle faktury, jinak z poslední faktury zákazníka, jinak převod.'],
+                ...IssueByAgreement::schema(),
                 'bank_account_id' => $nullable('string', 'ID účtu z list_bank_accounts, když řemeslník řekl, na jaký účet; null nechá účet čekající karty téhle faktury, jinak výchozí účet. Zpět na výchozí účet: pošli jeho ID z list_bank_accounts.'),
             ],
             'required' => ['invoice_id', 'version', 'job_id', 'name', 'person_id', 'quote_id', 'without_job', 'lines', 'due_days', 'payment_method', 'bank_account_id'],
@@ -150,13 +154,17 @@ final readonly class ProposeInvoiceTool implements TurnTool
     }
 
     /**
-     * Karta faktury s částkou z kódu, nebo proč nevznikla. Obnovený tah se nejdřív zeptá, jestli karta už vznikla:
+     * Karta faktury s částkou z kódu, nebo proč nevznikla. Obnovený tah se nejdřív zeptá, jestli kartu už vyřídila dohoda, nebo jestli vznikla:
      * koncept mezitím vystavený by jinak vedl k novému. Koncept založí jen jednou a položky zapíše jen jednou (klíče
      * z volání). Obnovený tah řekne tutéž částku, důvody i větu o vyfakturovaném; výčet položek nahrazených z čekajícího
      * konceptu a změněných položek ne, ty se dají říct jen při zápisu.
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        $settled = $this->invoiceCards->settled($run);
+        if ($settled !== null) {
+            return $settled;
+        }
         $company = $run->turn->companyId;
         $restored = $this->cards->raised($run, self::FAILED);
         if ($restored !== null) {
@@ -208,7 +216,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $replaced = $lines === null ? '' : $this->revise($draft, $before, $lines, $run);
         $from = $quote === null ? '' : QuoteInvoice::SENTENCE;
 
-        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from.$replaced, $before);
+        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from, $before, $replaced);
     }
 
     /**
@@ -217,8 +225,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
      * vejdou do zbytku stropu paměti nástrojů: delší výsledek by nahradila značka a s ním i `invoice_id` a verzi.
      *
      * @param  ?list<DraftLine>  $before  položky konceptu před zápisem; `null` u obnoveného tahu
+     * @param  string  $changed  co zápis v položkách změnil a na co se zeptat; u faktury, kterou už vyřídila dohoda, se neříká
      */
-    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said, ?array $before = null): ToolOutcome
+    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said, ?array $before = null, string $changed = ''): ToolOutcome
     {
         $outcome = $this->invoiceCards->raise($call, $run, $draft->id, $terms);
         if ($outcome->isError) {
@@ -226,8 +235,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before): string {
-            $text = $outcome->text.InvoiceJob::aside($draft).$said;
+        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+            $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
                 return $text;
             }

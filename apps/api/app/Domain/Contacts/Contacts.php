@@ -102,8 +102,10 @@ final class Contacts
     /**
      * Jediné místo, kde se posouvá verze synchronizace člena a hlásí změna. Opožděná dávka
      * se starou verzí pak dostane 409. Bez řádku synchronizace není co posouvat (`null`).
+     *
+     * @param  array<string, mixed>  $change  co udělal řemeslník sám ({@see ContactsChanged::NO_CHANGE}); prázdné = nic
      */
-    public static function bump(ActionContext $context, string $userId): ?int
+    public static function bump(ActionContext $context, string $userId, array $change = []): ?int
     {
         /** @var object{id: string, version: int}|null $state */
         $state = self::state($userId)->first();
@@ -112,7 +114,7 @@ final class Contacts
         }
         $version = $state->version + 1;
         self::state($userId)->update(['version' => $version]);
-        $context->record(ContactsChanged::class, $state->id, ['version' => $version]);
+        $context->record(ContactsChanged::class, $state->id, [...ContactsChanged::NO_CHANGE, ...$change, 'version' => $version]);
 
         return $version;
     }
@@ -120,13 +122,15 @@ final class Contacts
     /**
      * Ohlásí změnu otázek bez posunu verze: otázky nejsou součástí seznamu hashů, takže
      * telefon kvůli nim nemá posílat celý seznam znovu (409).
+     *
+     * @param  array<string, mixed>  $change  jako u {@see self::bump()}
      */
-    public static function announce(ActionContext $context, string $userId): void
+    public static function announce(ActionContext $context, string $userId, array $change = []): void
     {
         /** @var object{id: string, version: int}|null $state */
         $state = self::state($userId)->first();
         if ($state !== null) {
-            $context->record(ContactsChanged::class, $state->id, ['version' => $state->version]);
+            $context->record(ContactsChanged::class, $state->id, [...ContactsChanged::NO_CHANGE, ...$change, 'version' => $state->version]);
         }
     }
 

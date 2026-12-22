@@ -2,6 +2,7 @@
 
 namespace App\Domain\AccessGrants;
 
+use App\Domain\AccessGrants\Events\AccessGrantChanged;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\AccessKinds;
 use App\Domain\AccessGrants\Kinds\NotUsedYet;
@@ -16,7 +17,8 @@ use Illuminate\Support\Str;
 
 /**
  * Záznam přístupů (`access_grants`, #77): čtení a jediné místo zápisu stavu. Zapisují ho jen akce
- * v `Actions`; druh bez řádku je „nic“ (`none`): ještě nenabídnutý ani neudělený.
+ * v `Actions` a každý zápis jde do logu ({@see AccessGrantChanged}); druh bez řádku je „nic“ (`none`):
+ * ještě nenabídnutý ani neudělený.
  */
 final class AccessGrants
 {
@@ -143,12 +145,15 @@ final class AccessGrants
     {
         $snoozedUntil = in_array($state, self::QUIET, true) ? now()->addDays(self::SNOOZE_DAYS) : null;
         $values = ['state' => $state, 'snoozed_until' => $snoozedUntil, 'updated_at' => now()];
-        if (self::row($kind, $holder)->exists()) {
+        $id = self::row($kind, $holder)->value('id');
+        if (is_string($id)) {
             self::row($kind, $holder)->update($values);
         } else {
-            DB::table('access_grants')->insert([...$values, 'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(),
+            $id = (string) Str::uuid7();
+            DB::table('access_grants')->insert([...$values, 'id' => $id, 'company_id' => $context->companyId(),
                 'kind' => $kind, 'user_id' => $holder, 'created_at' => now()]);
         }
+        $context->record(AccessGrantChanged::class, $id, ['access' => $kind, 'state' => $state]);
 
         return self::state($kind, $holder);
     }

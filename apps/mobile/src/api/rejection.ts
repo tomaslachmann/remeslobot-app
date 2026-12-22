@@ -59,6 +59,11 @@ export function rejectionOf(error: unknown): Rejection {
   return { code, message, retryAfter, ...(typeof body.successor_id === 'string' ? { successorId: body.successor_id } : {}) };
 }
 
+/** Odmítnutí z chyby, kterou zachytil `catch`: hotové nechá být, z čehokoli jiného ho přečte ({@link rejectionOf}). */
+export function asRejection(error: unknown): Rejection {
+  return isRejection(error) ? error : rejectionOf(error);
+}
+
 /** Výpadek sítě uprostřed požadavku: odpověď nedorazila, akci jde zopakovat se stejným klíčem. */
 export const networkFailure: Rejection = {
   code: 'network',

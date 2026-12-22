@@ -3,14 +3,14 @@
 namespace App\Domain\Costs\Events;
 
 use App\Domain\Costs\CostOrigin;
-use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
+use App\Domain\Events\TellsConversation;
 
 /**
  * Zrušení chybně zapsaného nákladu řemeslníkem (#1544): stav, ne smazání; náklad vypadne ze součtů, výpisů a kandidátů doložení. Payload nese, o jaký náklad šlo (původ, zakázka, doklad,
  * částka); dodavatel, popis ani datum do logu nepatří (ADR 0040, jako {@see CostRecorded}).
  */
-final class CostCancelled implements EventType
+final class CostCancelled implements TellsConversation
 {
     public function name(): string
     {
@@ -36,5 +36,15 @@ final class CostCancelled implements EventType
             'total' => Field::integer()->nullable(),
             'currency' => Field::code()->nullable(),
         ];
+    }
+
+    public function toldFacts(array $events): array
+    {
+        $told = [];
+        foreach ($events as $event) {
+            $told[$event->id] = ['action' => 'cost_cancelled', 'cost_id' => $event->aggregateId, 'job_id' => $event->payload['job_id']];
+        }
+
+        return $told;
     }
 }

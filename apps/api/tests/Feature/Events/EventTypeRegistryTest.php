@@ -84,9 +84,10 @@ it('payload pustí jen přesně podle schématu', function (array $payload, ?str
         'count' => Field::integer(),
         'paid' => Field::boolean()->nullable(),
         'channel' => Field::oneOf('sms', 'email'),
+        'starts_at' => Field::instant(),
     ])]);
     [$type] = $types->all();
-    $valid = ['job_id' => '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d', 'count' => 2, 'paid' => null, 'channel' => 'sms'];
+    $valid = ['job_id' => '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d', 'count' => 2, 'paid' => null, 'channel' => 'sms', 'starts_at' => '2026-11-12T08:00:00+01:00'];
     $check = fn () => $types->assertPayload($type, [...$valid, ...$payload]);
 
     $error === null
@@ -98,6 +99,8 @@ it('payload pustí jen přesně podle schématu', function (array $payload, ?str
     'ID, které není UUID' => [['job_id' => '+420777123456'], 'neplatné [job_id]'],
     'text místo čísla' => [['count' => '2'], 'neplatné [count]'],
     'hodnota mimo výčet' => [['channel' => 'pošta'], 'neplatné [channel]'],
+    'okamžik bez posunu pásma' => [['starts_at' => '2026-11-12T08:00:00'], 'neplatné [starts_at]'],
+    'okamžik, který neexistuje' => [['starts_at' => '2026-02-30T08:00:00+01:00'], 'neplatné [starts_at]'],
 ]);
 
 it('payload bez pole ze schématu odmítne', function () {

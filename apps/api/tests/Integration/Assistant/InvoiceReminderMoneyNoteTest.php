@@ -58,6 +58,7 @@ use Tests\Support\Rooms;
  * | řemeslník odpoví až po stažení zařazené připomínky | odpověď probudí myšlení nad zákazníkem |
  * | poznámka čeká v místnosti sloučené do zákazníkovy | drží stejně; odpověď na ni je ve složce |
  * | odpověď na poznámku, která není o penězích | mezi odpověďmi o penězích ve složce není |
+ * | poznámka o penězích, jejíž vyřízení se neprovedlo (stav `failed`) | mezi odpověďmi o penězích ve složce není |
  * | zákazník po zařazení napíše a poznámka vznikne | stažená pro poznámku, ne „zákazník napsal“ |
  * | potvrzená zpráva (`confirmed_at`): poznámka čeká / byla vyřízená před souhlasem | stažená bez nové otázky / odejde |
  * | karta připomínky čeká, přijde poznámka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
@@ -206,6 +207,17 @@ it('odpověď na poznámku, která není o penězích, Bára mezi odpověďmi o 
     InvoiceReminders::consume();
 
     expect(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredMoneyNotes::NAME);
+});
+
+it('poznámku o penězích, jejíž vyřízení se neprovedlo, Bára mezi odpověďmi o penězích nemá', function () {
+    $note = moneyNoteRaised($this->company, $this->room);
+    // Zapamatovat bez známého člověka (skryté číslo) skončí „neprovedeno“: řemeslník kartu vyřídil, ale nezodpověděl.
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $this->room)->update(['person_id' => null]);
+    Proposals::answer($this->company, $this->tradesman, $note, ['option' => 'remember']);
+    InvoiceReminders::consume();
+
+    expect(Proposals::load($this->company, $note)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredMoneyNotes::NAME);
 });
 
 it('poznámka v místnosti sloučené do zákazníkovy drží připomínku stejně a odpověď na ni je ve složce', function () {

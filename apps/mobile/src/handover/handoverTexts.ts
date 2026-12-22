@@ -1,0 +1,31 @@
+/**
+ * Texty obrazovky předávacího protokolu a podpisu prstem (#280). Všechna znění jsou volby agenta, ke schválení
+ * zakladatelem.
+ */
+export const handoverTexts = {
+  title: 'Předávací protokol',
+  loading: 'Načítám předávací protokol',
+  /** Pilulka zpět na zakázku protokolu. */
+  backToJob: { label: 'Zpět na zakázku', title: 'Zakázka' },
+  work: 'Co se předává',
+  reservations: 'Výhrady',
+  noReservations: 'Bez výhrad.',
+  photos: (count: number) => (count === 1 ? 'K protokolu patří 1 fotka.' : count < 5 ? `K protokolu patří ${count} fotky.` : `K protokolu patří ${count} fotek.`),
+  pad: {
+    label: 'Podpis zákazníka',
+    placeholder: 'Tady se zákazník podepíše prstem',
+    empty: 'Zatím bez podpisu',
+    signed: 'Podepsáno',
+  },
+  clear: 'Smazat podpis',
+  clearHint: 'Smaže podpis z plochy, zákazník se může podepsat znovu.',
+  save: 'Uložit podpis',
+  saveHint: 'Uloží podpis k protokolu a dokončí zakázku.',
+  /** Proč nejde uložit, dokud na ploše nic není. */
+  saveEmptyHint: 'Nejdřív se zákazník podepíše na plochu nad tlačítkem.',
+  offline: 'Bez připojení podpis neuložím. Zůstane na ploše, ulož ho, až budeš online.',
+  /** Hned po uložení podpisu. */
+  justSigned: 'Podpis je uložený a zakázka dokončená.',
+  /** Protokol podepsaný dřív; `day` je den podpisu („22. 12.“). */
+  signedOn: (day: string) => `Zákazník podepsal ${day} a protokol se už nemění.`,
+};

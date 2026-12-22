@@ -8,6 +8,7 @@ use App\Domain\Appointments\Travel\TravelCoverage;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeSlots\HomeTravelFact;
 use App\Domain\Assistant\Tools\FreeSlots\TravelDestination;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Actions\SetHomeBase;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\HomeBase\MemberHomeBases;
@@ -81,15 +82,15 @@ function homePilsenAtEleven(Appointments $scene, GeoPoint $prague): GeoPoint
 }
 
 /**
- * Tah zákazníka scény, ve kterém se model podívá na středu 11. 11.: věty o dojezdu a okna jako místní hodiny
+ * Tah zákazníka scény, ve kterém se model podívá na středu 11. 11. (nebo až do dne `$to`): věty o dojezdu a okna jako místní hodiny
  * od–do s minutami dojezdu, které okno nese (bez předpony `drive_` a přípony `_minutes`).
  *
  * @return array{travel: string, home_travel: string, windows: list<array{string, string, array<string, int|null>}>}
  */
-function homeWednesday(Appointments $scene): array
+function homeWednesday(Appointments $scene, string $to = '2026-11-11'): array
 {
     RecordingDecision::forget();
-    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11'], id: 'call_home'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => $to], id: 'call_home'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id')));
     $outcome = RecordingDecision::output('call_home');
     expect($outcome->isError)->toBeFalse();
@@ -265,4 +266,77 @@ it('izolace firem: výchozí místo ani termíny cizí firmy okna nezkracují', 
             ['13:00', '15:30', ['from_previous' => 60, 'to_home' => 30]],
         ])
         ->and(app(FakeRouting::class)->matrixQueries())->toEqual([[[$pragueB, $pilsen, $workshop], [$pragueB, $pilsen, $workshop]]]);
+});
+
+it('každý den období má vlastní první a poslední okno', function () {
+    $scene = Appointments::scene();
+    $prague = homeSite($scene, 'place-prague', HOME_PRAGUE);
+    homePilsenAtEleven($scene, $prague);
+    homeWorkshop($scene, $prague);
+
+    // Středa má v 11–12 termín v Plzni, čtvrtek je bez termínů; matice je i tak jedna.
+    expect(homeWednesday($scene, to: '2026-11-12')['windows'])->toBe([
+        ['08:21', '10:00', ['from_home' => 21, 'to_next' => 60]],
+        ['13:00', '15:30', ['from_previous' => 60, 'to_home' => 30]],
+        ['08:21', '15:30', ['from_home' => 21, 'to_home' => 30]],
+    ])->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
+});
+
+it('vícedenní termín: druhý den se jede od jeho části toho dne, z výchozího místa ne', function () {
+    $scene = Appointments::scene();
+    $prague = homeSite($scene, 'place-prague', HOME_PRAGUE);
+    homeWorkshop($scene, $prague);
+    $other = $scene->otherCustomer('602333444');
+    $pilsen = homeSite($other, 'place-pilsen', HOME_PILSEN);
+    app(FakeRouting::class)->answer($pilsen, $prague, DrivingRoute::found(3600, 93000));
+    app(FakeRouting::class)->answer($prague, $pilsen, DrivingRoute::found(3600, 93000));
+    Appointments::ok($other->hold($other->tradesman(), [Appointments::slot('2026-11-11 08:00', 480), Appointments::slot('2026-11-12 08:00', 120)], AppointmentKind::Work));
+
+    // Středa je celá obsazená; ve čtvrtek práce končí v 10:00 v Plzni.
+    expect(homeWednesday($scene, to: '2026-11-12')['windows'])->toBe([['11:00', '15:30', ['from_previous' => 60, 'to_home' => 30]]]);
+});
+
+it('okno kratší než cesta vypadne a výsledek řekne, že volno kvůli cestě chybí', function (int $there, array $windows) {
+    $scene = Appointments::scene();
+    $prague = homeSite($scene, 'place-prague', HOME_PRAGUE);
+    homeWorkshop($scene, $prague, there: $there, back: 4 * 3600);
+
+    $result = homeWednesday($scene);
+
+    expect($result['windows'])->toBe($windows)
+        ->and($result['home_travel'])->toContain('Volno, do kterého se po započtení cesty čas nevejde, mezi okny není.')
+        ->and($result['home_travel'])->toContain('zákazník neví');
+})->with([
+    // Z 8–16 zbude po čtyřech hodinách zpět 8–12.
+    'zaměření se vejde přesně' => [3 * 3600, [['11:00', '12:00', ['from_home' => 180, 'to_home' => 240]]]],
+    'o minutu se nevejde' => [3 * 3600 + 60, []],
+    'cesta tam a zpět je delší než celý den' => [5 * 3600, []],
+]);
+
+it('poloha výchozího místa, kterou mapa teď nevrátí: okno zůstane na té straně podle kalendáře, sousední termíny se počítají', function (bool $exhausted, array $asked, ?int $toNext, string $end) {
+    $scene = Appointments::scene();
+    $prague = homeSite($scene, 'place-prague', HOME_PRAGUE);
+    homePilsenAtEleven($scene, $prague);
+    // Uložený odkaz na místo, které mapa nezná.
+    Appointments::ok(app(Actions::class)->run($scene->tradesman(), new SetHomeBase(new HomeBase('Polní 3, Beroun', 'place-home'), 1)));
+    if ($exhausted) {
+        config(['routing.travel_lookup_budget' => 0]);
+    }
+
+    $result = homeWednesday($scene);
+
+    expect($result['windows'][0])->toBe(['08:00', $end, ['from_home' => null, 'to_next' => $toNext]])
+        ->and($result['home_travel'])->toBe(HomeTravelFact::of(HomeTravel::Incomplete))
+        ->and(app(FakeGeocoding::class)->placeQueries())->toBe($asked);
+})->with([
+    'mapa místo nezná' => [false, ['place-prague', 'place-home', 'place-pilsen'], 60, '10:00'],
+    'na výchozí místo už nezbyl čas' => [true, ['place-prague'], null, '11:00'],
+]);
+
+it('vlastní souřadnice výchozího místa platí, i když na hledání dalších míst nezbyl čas', function () {
+    $scene = Appointments::scene();
+    homeWorkshop($scene, homeSite($scene, 'place-prague', HOME_PRAGUE));
+    config(['routing.travel_lookup_budget' => 0]);
+
+    expect(homeWednesday($scene)['windows'])->toBe([['08:21', '15:30', ['from_home' => 21, 'to_home' => 30]]]);
 });

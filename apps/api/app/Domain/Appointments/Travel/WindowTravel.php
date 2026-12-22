@@ -30,8 +30,8 @@ use Closure;
  * Všechny dojezdy jedním dotazem na matici, jen potřebné směry: od míst před okny a z výchozího
  * místa k cíli a od cíle k místům po oknech a do výchozího místa. Volá síť (geocoding, trasy),
  * proto mimo transakci. Polohy se zjišťují po jedné, cíl první, výchozí místo hned po něm; skončí
- * u prvního výpadku geocodingu a po `routing.travel_lookup_budget` sekundách se další místo už
- * neptá, aby volání nedrželo rozhovor.
+ * u prvního výpadku geocodingu a po `routing.travel_lookup_budget` sekundách se na další místo,
+ * ani na výchozí, už neptá, aby volání nedrželo rozhovor.
  *
  * TODO(#143): dojezdy zatím nebere podržení termínu, `AlternativeSlots::surveys()` ani jiné časy
  * po srážce, a `stillFree()` u tvrzení `free_window` ověřuje čas jen proti kalendáři: okno vydané
@@ -146,7 +146,8 @@ final readonly class WindowTravel
     /**
      * Polohy ověřených míst v pořadí `$placeIds`, každé jednou, a poloha výchozího místa. Místo, které
      * geocoding nezná, chybí. U prvního výpadku geocodingu nebo po vyčerpání času končí; místa, na
-     * která nedošlo, chybí taky. Výchozí místo se hledá hned po prvním místě (cíli), jen když ten polohu má.
+     * která nedošlo, chybí taky. Výchozí místo se hledá hned po prvním místě (cíli), jen když ten polohu má;
+     * vlastní souřadnice výchozího místa síť nepotřebují, proto platí i po vyčerpání času.
      *
      * @param  non-empty-list<string>  $placeIds
      * @return array{array<string, GeoPoint>, GeoPoint|null}
@@ -167,7 +168,9 @@ final readonly class WindowTravel
             }
             if ($location->point !== null) {
                 $points[$placeId] = $location->point;
-                $homePoint = $order === 0 && $home !== null ? $this->homeBases->location($companyId, $home) : $homePoint;
+            }
+            if ($order === 0 && $location->point !== null && $home !== null && ($home->placeId === null || microtime(true) < $deadline)) {
+                $homePoint = $this->homeBases->location($companyId, $home);
             }
         }
 

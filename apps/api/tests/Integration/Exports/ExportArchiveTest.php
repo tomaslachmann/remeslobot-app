@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Exports\Archive\ArchiveStore;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\Files\FileFixtures;
 
@@ -70,6 +72,21 @@ it('úklid smaže archiv po konci platnosti a den starý zbytek úlohy, platný 
         ->and($this->store->find($this->company, $valid))->not->toBeNull()
         ->and(is_file("{$directory}/{$running}.build/1.part"))->toBeTrue()
         ->and(is_file("{$directory}/{$dead}.build/1.part"))->toBeFalse();
+});
+
+it('archiv, který úklid smazat nedokázal, zapíše do logu jako chybu', function () {
+    $this->store->publish($this->company, $this->export, $this->store->begin($this->company, $this->export), now());
+    $path = "{$this->root}/exports/{$this->company}/{$this->export}.zip";
+    Log::spy();
+    File::partialMock()->shouldReceive('delete')->once()->with($path)->andReturnFalse();
+    try {
+        expect($this->store->clean(now()))->toBe(0);
+    } finally {
+        File::swap(new Filesystem);
+    }
+
+    expect(is_file($path))->toBeTrue();
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context) => $context['path'] === $path);
 });
 
 it('cesta archivu vzniká jen z ID', function () {

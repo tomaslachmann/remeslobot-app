@@ -10,13 +10,17 @@ use App\Domain\Documents\Rendering\RenderedPdf;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use LogicException;
 use PDOException;
-use RuntimeException;
+use Throwable;
 
 /**
  * Vystavené doklady všech typů (#71): ke každému uložené PDF ({@see RenderedPdf}, nic se nerenderuje) a ISDOC
  * z {@see IsdocWriter}, oba pojmenované tištěným číslem dokladu. Koncepty v exportu nejsou.
+ *
+ * Vadný doklad (poškozený snímek) ani chybějící soubor další doklady nezdrží: co z něj nejde připravit, je ve výčtu
+ * chybějícího. Vystavený doklad se nemění, takže by jinak zkazil i každý příští export.
  *
  * Doklad pod omezením zpracování v exportu být musí (ADR 0040: „jen export“), proto se tu podle něj nic nevyřazuje.
  * TODO(#297): až omezení vznikne a čtení dokladů začne vyřazovat, export ho musí obejít.
@@ -24,6 +28,8 @@ use RuntimeException;
 final readonly class DocumentsPart implements ExportPart
 {
     public const string PDF_MISSING = 'PDF se ještě připravuje, nebo ho nejde přečíst.';
+
+    public const string ISDOC_MISSING = 'ISDOC tohoto dokladu nejde připravit.';
 
     public function __construct(private RenderedPdf $pdf) {}
 
@@ -44,28 +50,27 @@ final readonly class DocumentsPart implements ExportPart
         $ids = CompanyContext::run($company, fn (): array => array_values(Document::query()->where('state', Document::ISSUED)->orderBy('seal_no')->pluck('id')->all()));
 
         foreach ($ids as $id) {
-            [$number, $isdoc] = CompanyContext::run($company, function () use ($id): array {
-                $document = Document::query()->findOrFail($id);
-
-                return [IssuedPayment::of($document)->documentNumber, IsdocWriter::write($document)];
-            });
-            $archive->addText("documents/{$number}.isdoc", $isdoc);
+            // Číslo nezávisí na snímku dokladu; doklad bez čísla nebo roku řady se pojmenuje svým ID.
+            $number = self::attempt(fn () => CompanyContext::run($company, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($id)))) ?? $id;
+            $this->addIsdoc($company, $archive, $id, "documents/{$number}.isdoc");
             $this->addPdf($system, $archive, $id, "documents/{$number}.pdf");
         }
     }
 
+    private function addIsdoc(string $company, ExportArchive $archive, string $id, string $name): void
+    {
+        $isdoc = self::attempt(fn () => CompanyContext::run($company, fn () => IsdocWriter::write(Document::query()->findOrFail($id))));
+        if ($isdoc === null) {
+            $archive->missing($name, self::ISDOC_MISSING);
+
+            return;
+        }
+        $archive->addText($name, $isdoc);
+    }
+
     private function addPdf(Actor $system, ExportArchive $archive, string $id, string $name): void
     {
-        try {
-            $file = $this->pdf->read($system, $id);
-        } catch (PDOException $e) {
-            // Chyba databáze není chybějící soubor: úloha to zkusí znovu.
-            throw $e;
-        } catch (RuntimeException $e) {
-            // Obsah v úložišti chybí nebo nesedí jeho velikost (`Files::read()`).
-            report($e);
-            $file = null;
-        }
+        $file = self::attempt(fn () => $this->pdf->read($system, $id));
         if ($file === null) {
             $archive->missing($name, self::PDF_MISSING);
 
@@ -75,6 +80,28 @@ final readonly class DocumentsPart implements ExportPart
             $archive->addStream($name, $file->stream);
         } finally {
             fclose($file->stream);
+        }
+    }
+
+    /**
+     * Přečte jednu věc dokladu; co nejde (poškozený snímek, obsah chybí v úložišti), nahlásí a vrátí `null`. Chyba
+     * databáze není vada dokladu: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @return T|null
+     */
+    private static function attempt(Closure $read): mixed
+    {
+        try {
+            return $read();
+        } catch (PDOException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
     }
 }

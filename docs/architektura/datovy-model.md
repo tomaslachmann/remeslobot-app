@@ -40,6 +40,7 @@ erDiagram
   users ||--o{ user_action_invocations : ""
   companies ||--|| subscriptions : ""
   companies ||--o{ access_grants : ""
+  companies ||--o{ company_exports : ""
   companies ||--o{ number_series : ""
 ```
 
@@ -60,6 +61,7 @@ erDiagram
 | `sign_in_nonces` | `nonce_hash`, `expires_at` | technická tabulka bez RLS; jednorázový nonce pro Apple a Google (jen otisk); retence `sign-in:prune` |
 | `subscriptions` [A] | `plan` (modul tarifu), `price_point` (měsíční cena v haléřích bez DPH), `currency`, `billing_period` (modul období: `month`, `year`), `minutes_included` (za měsíc minut), `minutes_used_month`, `overage_cap` (měsíční strop doplatku, haléře), `minutes_month_start` (začátek aktuálního měsíce minut), `trial_ends_at` | právě jedno na firmu (UNIQUE `company_id`, vzniká s firmou při registraci, #317); minuty a strop doplatku jsou měsíční a měsíc minut je nezávislý na období platby (i při roční platbě se minuty nulují každý měsíc); minuty se počítají z hovorů, ne ručně; cenový bod dává vyvážený los (nejméně obsazený bod tarifu, shoda losem; počty přes firmy jen úzkou funkcí `subscription_price_point_counts`); stav firmy je `companies.mode`; firmám založeným před migrací se předplatné nedoplňuje, protože existují jen vývojová data (rozhodnutí v #317) |
 | `access_grants` [A] | `kind` (modul druhu: v pilotu `notifications`, `calendar`, `contacts`, `call_forwarding`; `mailbox`, `bank`, `location`, `gallery` až se svou funkcí), `user_id` (komu patří; prázdné = firmě), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until` | jeden záznam na `(company, kind, user_id)` (unikát `nulls not distinct`); komu přístup patří, určí modul druhu: přístup telefonu členovi, který ho dal, přesměrování hovorů a banka firmě (#77); „Teď ne“ = `declined` + `snoozed_until` za 14 dní, odebrání = `revoked` se stejným klidem (CHECK: odložení jen u `declined` a `revoked`); udělí jen uživatel sám, parťák jen nabídne; odebrání smaže data druhu (kontakty: hashe) |
+| `company_exports` | `requested_by`, `state` (`preparing`, `ready`, `failed`), `missing` (kolik věcí se do archivu nedostalo), `ready_at`, `expires_at` | export dat firmy (#71); nejvýš jeden připravovaný na firmu (částečný unikát); `ready_at` a `expires_at` má právě hotový (CHECK); zapisuje se jen akcemi `StartExport` a `FinishExport`; archiv je dočasný soubor na soukromém disku (`files.root/exports`) a po 24 hodinách ho smaže `exports:clean`, řádek zůstává; cizí klíče na `companies` a `memberships` jsou `restrict` |
 
 ---
 

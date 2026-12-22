@@ -29,7 +29,12 @@ final class BuildExport implements ShouldQueue
 
     public int $tries = 3;
 
-    /** Nejdelší běh, který dovolí `retry_after` fronty. */
+    /**
+     * Nejdelší běh, který dovolí `retry_after` fronty.
+     *
+     * TODO(#1622): fronta `default` má jediný worker a jdou přes ni i zprávy zákazníkům a push. S doklady ji export drží
+     * vteřiny, se soubory by to byly minuty: před nimi potřebuje export vlastní frontu a worker.
+     */
     public int $timeout = 180;
 
     /** @var list<int> */

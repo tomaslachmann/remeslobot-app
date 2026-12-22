@@ -54,7 +54,7 @@ final class ExportController extends Controller
      */
     public function latest(string $company): JsonResponse
     {
-        $export = CompanyExport::query()->orderByDesc('created_at')->orderByDesc('id')->first();
+        $export = CompanyExport::newest();
 
         return response()->json(['latest' => $export === null ? null : new CompanyExportResource($export)]);
     }
@@ -63,9 +63,9 @@ final class ExportController extends Controller
      * Jak je export na tom.
      *
      * `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
-     * když se složit nepodařil. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do `expires_at`
-     * a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu nedostaly;
-     * vyjmenovává je soubor `missing.txt` v něm.
+     * když se složit nepodařil nebo se připravuje déle než 2 hodiny. `download_url` má jen `ready`: podepsaná adresa
+     * archivu, která platí do `expires_at` a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí,
+     * které se do archivu nedostaly; vyjmenovává je soubor `missing.txt` v něm.
      */
     public function show(string $company, string $export): CompanyExportResource
     {

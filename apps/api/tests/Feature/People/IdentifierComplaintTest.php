@@ -8,8 +8,10 @@ use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
@@ -28,7 +30,10 @@ use Tests\Support\People;
  * | sloučení lidí | stížnost jde s adresou na výsledného |
  * | výmaz člověka | stížnost zůstane bez odkazu na člověka, znovu přidaná adresa je zablokovaná |
  * | stejná adresa v jiné firmě | jde na ni psát, stížnost cizí firmy nevidí |
- * | stejná hodnota jiného druhu | nezablokuje se |
+ * | stejná hodnota jiného druhu | nezablokuje se; vlastní stížnost se zapíše zvlášť |
+ * | dvě adresy člověka, stížnost na jednu | druhá platí, dokud si nestěžuje i na ni |
+ * | identifikátor bez načtených stížností | chyba, ne „jde na něj psát“ |
+ * | víc lidí najednou | stížnosti načte jeden dotaz |
  */
 
 const COMPLAINT_ADDRESS = 'jana@example.cz';
@@ -55,9 +60,9 @@ function complaintRemove(Company $company, string $personId, string $email = COM
 }
 
 /** Stížnost na adresu, kterou ve firmě někdo má; vrací `changed`. */
-function complain(Company $company, string $email = COMPLAINT_ADDRESS): mixed
+function complain(Company $company, string $email = COMPLAINT_ADDRESS, string $type = 'email'): mixed
 {
-    $identifier = CompanyContext::run($company->id, fn () => PersonIdentifier::query()->where('type', 'email')->where('value_normalized', $email)->sole());
+    $identifier = CompanyContext::run($company->id, fn () => PersonIdentifier::query()->where('type', $type)->where('value_normalized', $email)->sole());
 
     return People::run($company, new RecordIdentifierComplaint($identifier->id))->data['changed'] ?? null;
 }
@@ -174,4 +179,57 @@ it('stížnost na stejnou hodnotu jiného druhu adresu nezablokuje', function ()
     ]));
 
     expect(complaintReachable($a, $jana))->toBe(['+420777000111', COMPLAINT_ADDRESS]);
+});
+
+it('stížnost na stejnou hodnotu jiného druhu se zapíše zvlášť, s vlastní událostí', function () {
+    [$a] = Companies::two();
+    $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
+    People::run($a, new InsertRow('person_identifiers', [
+        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'person_id' => $jana, 'type' => 'phone', 'value_normalized' => COMPLAINT_ADDRESS,
+    ]));
+
+    expect(complain($a))->toBeTrue()
+        ->and(complain($a, type: 'phone'))->toBeTrue()
+        ->and(People::count($a, 'identifier_complaints'))->toBe(2)
+        ->and(array_column(array_column(People::events($a, 'person.identifier_complained'), 'payload'), 'type'))->toBe(['email', 'phone'])
+        ->and(complaintReachable($a, $jana))->toBe(['+420777000111']);
+});
+
+it('stížnost na jednu adresu nechá druhou dosažitelnou, dokud nepřijde i na ni; každá má svou událost', function () {
+    [$a] = Companies::two();
+    $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS, COMPLAINT_OTHER_ADDRESS);
+
+    expect(complain($a))->toBeTrue()
+        ->and(People::events($a, 'person.identifier_complained'))->toHaveCount(1)
+        ->and(complaintReachable($a, $jana))->toBe(['+420777000111', COMPLAINT_OTHER_ADDRESS])
+        ->and(complain($a, COMPLAINT_OTHER_ADDRESS))->toBeTrue()
+        ->and(People::events($a, 'person.identifier_complained'))->toHaveCount(2)
+        ->and(complaintReachable($a, $jana))->toBe(['+420777000111']);
+});
+
+it('identifikátor bez načtených stížností neřekne, že na něj jde psát, ale skončí chybou', function () {
+    [$a] = Companies::two();
+    $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
+    complain($a);
+    $identifier = People::load($a, $jana)['person']->complainedIdentifiers()->sole()->withoutRelations();
+
+    expect(fn () => $identifier->complained_at)->toThrow(LogicException::class);
+});
+
+it('stížnosti víc lidí načte jeden dotaz', function () {
+    [$a] = Companies::two();
+    foreach (range(1, 3) as $i) {
+        complaintPerson($a, "Zákazník {$i}", "+42077700011{$i}", "zakaznik{$i}@example.cz");
+    }
+
+    $queries = CompanyContext::run($a->id, function (): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Person::query()->with('identifiers')->get()->each(fn (Person $person) => $person->hasContact());
+        DB::disableQueryLog();
+
+        return array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $query) => str_contains($query, 'identifier_complaints'));
+    });
+
+    expect($queries)->toHaveCount(1);
 });

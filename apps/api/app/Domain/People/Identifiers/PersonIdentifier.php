@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 /**
  * Identifikátor člověka (`person_identifiers`, CONTEXT: Identifikátor). Hodnota je
@@ -50,9 +51,20 @@ final class PersonIdentifier extends Model
         return $this->hasMany(IdentifierComplaint::class, 'value_normalized', 'value_normalized');
     }
 
-    /** @return Attribute<CarbonImmutable|null, never> */
+    /**
+     * Bez načtených stížností se nečte: donačtení mimo kontext firmy by vrátilo prázdno a zablokovaná adresa by
+     * vypadala jako dosažitelná.
+     *
+     * @return Attribute<CarbonImmutable|null, never>
+     */
     protected function complainedAt(): Attribute
     {
-        return Attribute::get(fn (): ?CarbonImmutable => $this->complaints->firstWhere('type', $this->type)?->complained_at);
+        return Attribute::get(function (): ?CarbonImmutable {
+            if (! $this->relationLoaded('complaints')) {
+                throw new LogicException('Identifikátor nemá načtené stížnosti, takže se neví, jestli na něj jde psát. Načti ho dotazem.');
+            }
+
+            return $this->complaints->firstWhere('type', $this->type)?->complained_at;
+        })->withoutObjectCaching();
     }
 }

@@ -30,8 +30,8 @@ export const calendarDetailTexts = {
     hint: 'Bára vybere jiný čas a dá ti ho v rozhovoru k potvrzení',
     /** Řekne čtečka, když se detail po odeslání zavře. */
     handedOver: 'Předáno Báře. Pokračuje v rozhovoru.',
-    /** Při odesílání vypadlo spojení a karta zmizela: odpověď mohla dorazit. */
-    unseen: 'Prosba o jiný čas možná odešla, ale vypadlo spojení. Jak to je teď, uvidíš v rozhovoru.',
+    /** Vypadlo spojení nebo server skončil chybou: odpověď mohla dorazit, ale nevíme to. */
+    unseen: 'Prosba o jiný čas možná odešla, jisté to není. Jak to je teď, uvidíš v rozhovoru.',
     rejected: 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
   },
   call: { label: 'Zavolat', hint: 'Otevře volání na telefon zákazníka' },

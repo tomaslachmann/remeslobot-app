@@ -7,7 +7,7 @@ import { useOnline } from '@/connectivity/useOnline';
 import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
-import { announce } from '@/ui/accessibility/useAnnouncement';
+import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { DetailDecision } from '../../../DetailSheet';
 import type { AppointmentData } from '../appointmentContent';
 import type { AppointmentDecision } from './appointmentDecision';
@@ -46,7 +46,8 @@ export type AppointmentDecisions = {
  * Odmítnutí nic neprovedlo: detail hned řekne proč. Po každém neúspěchu termín přečte jednou znovu (zákazník ho mohl
  * v portálu přesunout).
  * Rozhodnutí, které termín samo nezmění (`handedOver`, „Jiný čas“ #608), na termín nečeká: po odeslání se detail zavře
- * a pokračuje se v rozhovoru. Věty o výsledku dodá modul rozhodnutí.
+ * a pokračuje se v rozhovoru. Věty o výsledku dodá modul rozhodnutí. Neúspěch, který přijde až po ručním zavření
+ * detailu, řekne aspoň čtečka.
  */
 export function useAppointmentDecisions(
   companyId: string,
@@ -60,18 +61,39 @@ export function useAppointmentDecisions(
   const [sent, setSent] = useState<Sent | null>(null);
   const [late, setLate] = useState(false);
   const lastSent = useRef<Sent | null>(null);
+  // Odpověď běží: `isPending` se do tlačítek promítne až o chvíli později a ťuknutí na druhé tlačítko by přepsalo, co odešlo.
+  const answering = useRef(false);
+  const attached = useRef(true);
+  useEffect(() => {
+    attached.current = true;
+
+    return () => {
+      attached.current = false;
+    };
+  }, []);
   const { mutate, resetKey, isPending, isSuccess, error } = useIdempotentMutation((requestKey, { decision, card: asked, answer }: Request) =>
     // Uvnitř zápisu, ne v `onSuccess`: detail se během odesílání může zavřít. Výpis se obnoví i po neúspěchu,
     // karta v rozhovoru pak neukazuje, co už neplatí.
     source
       .target(asked)
       .answer(answer, requestKey.headers())
-      .then(() => (decision.handedOver === null ? undefined : announce(decision.handedOver)))
+      .then(() => {
+        if (decision.handedOver === null) return;
+        if (attached.current) onClose();
+        // Až po zavření a ve frontě: přesun fokusu do rozhovoru by větu řečenou předem mohl utnout.
+        announceAfterSpeech(decision.handedOver);
+      })
       .catch((failure: unknown) => {
+        // TODO(#608): neúspěch po ručním zavření detailu řekne jen čtečka. Pro oko zůstává čekající karta v rozhovoru;
+        // věta u ní potřebuje, aby stav karty (`failure` v `useProposals`) šel nastavit i odsud.
+        if (!attached.current && isRejection(failure)) announceAfterSpeech(isTemporaryFailure(failure) ? decision.unseen : reasonOf(failure, decision));
         retry();
         throw failure;
       })
-      .finally(() => void client.invalidateQueries({ queryKey: key })),
+      .finally(() => {
+        answering.current = false;
+        void client.invalidateQueries({ queryKey: key });
+      }),
   );
 
   const waiting = data?.state === 'awaiting_tradesman';
@@ -96,11 +118,13 @@ export function useAppointmentDecisions(
   }, [settling]);
 
   const choose = (request: Request) => {
+    if (answering.current) return;
+    answering.current = true;
     const next = { card: request.card, decision: request.decision };
     if (lastSent.current?.card.id !== next.card.id || lastSent.current.decision !== next.decision) resetKey();
     lastSent.current = next;
     setSent(next);
-    mutate(request, request.decision.handedOver === null ? {} : { onSuccess: onClose });
+    mutate(request);
   };
 
   const working = isPending || settling;

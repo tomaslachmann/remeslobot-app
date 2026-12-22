@@ -3,6 +3,7 @@
 namespace App\Domain\Email\Inbound\Providers;
 
 use App\Domain\Email\EmailServiceProvider;
+use App\Domain\Email\Inbound\EmailInbox;
 use App\Domain\Email\Inbound\InboundEmail;
 use App\Support\Registry\Named;
 use Symfony\Component\HttpFoundation\HeaderBag;
@@ -10,7 +11,7 @@ use Symfony\Component\HttpFoundation\HeaderBag;
 /**
  * Poskytovatel příchozího e-mailu (#242): modul v podsložce `Providers` registrovaný pod
  * {@see EmailServiceProvider::INBOUND_PROVIDERS}, vybírá se jménem v `email.inbound.provider`. Zná jen podpis a tvar svého
- * webhooku; firma, místnost a opakování jsou společné ({@see \App\Domain\Email\Inbound\EmailInbox}).
+ * webhooku; firma, místnost a opakování jsou společné ({@see EmailInbox}).
  *
  * TODO(#242): modul Amazon SES (pravidlo příjmu → SNS, podpis jako `VerifySnsSignature`, rozbor MIME).
  */

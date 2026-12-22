@@ -212,7 +212,7 @@ final readonly class EntryDigest
     private function said(ConversationEntry $entry, string $timezone, array $content): array
     {
         return array_filter([
-            'author' => $this->kinds->stored($entry->kind)->author()->value,
+            'author' => $this->kinds->shownAuthor($entry->kind),
             'at' => $entry->created_at->setTimezone($timezone)->format(DATE_ATOM),
             ...$content,
         ], fn (mixed $value) => $value !== null);

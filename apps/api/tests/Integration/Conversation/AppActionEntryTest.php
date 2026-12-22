@@ -15,6 +15,7 @@ use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -22,6 +23,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Events\CompanyRenamed;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\AppAction\AppActionEntries;
 use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -321,7 +323,7 @@ it('v dalším tahu Bára o úkonu ví z historie i s časem úkonu; vstupem tah
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
     expect(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'])->toEqual([
-        ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
+        ['author' => 'system', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
     ])->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
 });
 
@@ -340,6 +342,23 @@ it('každý typ úkonu začíná sdělením, že ho udělal řemeslník a ne Bá
     'druhý typ' => [OtherToldTestEvent::class, 'day_taken'],
     'typ, který vrací i pole jádra' => [OverridingToldTestEvent::class, 'day_left_free'],
 ]);
+
+it('modelu se úkon neukazuje jako Bářin záznam, ani vedle její věty, v plném výpisu a bez faktů; kdo ho píše, se nemění', function () {
+    toldBy($this->scene, $this->scene->tradesman());
+    Turns::drainEvents();
+    Conversations::assistantText($this->scene->company, $this->scene->workerId);
+    $entries = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => array_values(ConversationEntry::query()->orderBy('seq')->get()->all())));
+    $fulls = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(EntryDigest::class)->fulls($entries, 'Europe/Prague')));
+    $kinds = app(EntryKinds::class);
+
+    expect(array_column(nextConversation($this->scene)['history'], 'author'))->toBe(['system', 'assistant'])
+        ->and(array_column($fulls, 'author'))->toBe(['system', 'assistant'])
+        ->and($fulls[0])->toHaveKey('tradesman_in_app')
+        // Spouštění tahů a opora jeho slov se řídí tím, kdo záznam píše: tam úkon zůstává záznamem od systému vedle Báry.
+        ->and($kinds->stored('app_action')->author())->toBe(EntryAuthor::Assistant)
+        ->and($kinds->writtenBy(EntryAuthor::Tradesman))->not->toContain('app_action')
+        ->and($kinds->systemInputs())->not->toContain('app_action');
+});
 
 it('úkon nejsou jeho slova: nejsou v nich v tomto tahu ani v dřívějších', function () {
     TradesmanTurns::ask($this->scene, 'Ve středu mám volno.', [Reply::withText('Dobře.')]);
@@ -400,7 +419,7 @@ it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený nen
 
     Exceptions::fake();
 
-    $bare = ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00'];
+    $bare = ['author' => AppActionKind::SHOWN_AUTHOR, 'at' => '2026-11-09T10:00:00+01:00'];
     $facts = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(AppActionKind::class)->facts(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()))));
 
     // Druh záznam bez faktů vynechá (kontrakt `EntryFacts`), neposílá prázdný klíč.

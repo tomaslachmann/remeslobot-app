@@ -42,6 +42,17 @@ final class EntryKinds extends NamedRegistry
     }
 
     /**
+     * Pod jakým autorem se záznam druhu ukazuje modelu: kdo ho píše, pokud druh neřekne jinak ({@see ShownAuthor}).
+     * Jediné místo, kde se to rozhoduje; spouštění tahů ani opora jeho slov se tím neřídí ({@see writtenBy()}).
+     */
+    public function shownAuthor(string $name): string
+    {
+        $kind = $this->stored($name);
+
+        return $kind instanceof ShownAuthor ? $kind->shownAuthor() : $kind->author()->value;
+    }
+
+    /**
      * Jména druhů od systému, jejichž záznam smí být vstupem tahu ({@see SystemInput}).
      *
      * @return list<string>

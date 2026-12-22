@@ -47,6 +47,12 @@ final readonly class CheckedReply implements OutboundContent
         return false;
     }
 
+    /** Zahajovaný text Báry ({@see initiated()}), i na pokyn řemeslníka; odpověď v rozhovoru ne. */
+    public function heldAsAssistant(): bool
+    {
+        return ! $this->partOfConversation();
+    }
+
     /** Odpověď tahu v rozhovoru, stejně jako šablona předání; zahajovaná zpráva ne. */
     public function partOfConversation(): bool
     {

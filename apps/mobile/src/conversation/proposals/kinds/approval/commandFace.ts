@@ -1,4 +1,8 @@
+import type { components } from '@remeslobot/contracts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+
+/** Jméno odloženého příkazu karty schválení, jak ho vypisuje kontrakt z registru na serveru (#1979): překlep neprojde kontrolou typů. */
+export type CommandName = components['schemas']['CommandName'];
 
 /**
  * Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde (`preview` jako text,

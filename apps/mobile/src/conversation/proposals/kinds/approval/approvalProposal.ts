@@ -6,7 +6,7 @@ import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalC
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
 import { appointmentFace } from './appointment/appointmentFace';
-import type { CommandFace } from './commandFace';
+import type { CommandFace, CommandName } from './commandFace';
 import { documentFace } from './document/documentFace';
 import { invoiceFace } from './invoice/invoiceFace';
 
@@ -20,8 +20,13 @@ const replyTextOf = (input: ProposalAnswer) => {
   return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
 
-/** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
-const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPerson | null) => CommandFace>([
+type FaceOf = (input: ProposalAnswer, person: ProposalPerson | null) => CommandFace;
+
+/**
+ * Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. Hledá se obecným řetězcem:
+ * `command.type` je v kontraktu otevřený a novější server může poslat příkaz mimo výčet.
+ */
+const commandFaces: ReadonlyMap<string, FaceOf> = new Map<CommandName, FaceOf>([
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', invoiceFace],

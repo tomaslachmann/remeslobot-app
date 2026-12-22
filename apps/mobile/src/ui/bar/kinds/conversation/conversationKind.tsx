@@ -1,3 +1,4 @@
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { Icon } from '@/ui/icon/Icon';
 import { barSizes, colors } from '@/ui/theme';
 
@@ -8,7 +9,7 @@ function KeyboardLeading() {
 
 /** Lišta v rozhovoru (návrh „Vstup a hlavička“, „Lišta · klid“). */
 export const conversationKind = {
-  placeholder: 'Zeptej se Báry…',
+  placeholder: ({ forms }: Assistant) => `Zeptej se ${forms.genitive}…`,
   Leading: KeyboardLeading,
   paddingStart: barSizes.keyboardPaddingStart,
 } as const;

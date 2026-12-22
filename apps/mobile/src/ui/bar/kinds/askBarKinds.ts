@@ -1,11 +1,12 @@
 import type { ComponentType } from 'react';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { conversationKind } from './conversation/conversationKind';
 import { searchKind } from './search/searchKind';
 
 /** Druh lišty: nápověda v poli, co stojí na jeho začátku a jak daleko od okraje. */
 export type AskBarKind = {
-  /** Nápověda v prázdném poli; čtečka ji čte jako popisek pole. */
-  readonly placeholder: string;
+  /** Nápověda v prázdném poli se jménem parťáka firmy ve 2. pádě (#457); čtečka ji čte jako popisek pole. */
+  readonly placeholder: (assistant: Assistant) => string;
   readonly Leading: ComponentType;
   readonly paddingStart: number;
 };

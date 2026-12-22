@@ -4,7 +4,7 @@ import { Icon } from '@/ui/icon/Icon';
 import type { IconName } from '@/ui/icon/icons';
 import { colors, widgetSizes } from '@/ui/theme';
 import { calendarDetailTexts as texts } from '../../calendarDetailTexts';
-import type { DetailContent, DetailLine } from '../../DetailSheet';
+import type { DetailContent, DetailDecision, DetailLine, DetailNotice } from '../../DetailSheet';
 
 /** Volné okno z API, jak ho čte detail (`GET /companies/{company}/calendar/window`). */
 export type WindowData = paths['/companies/{company}/calendar/window']['get']['responses'][200]['content']['application/json'];
@@ -24,10 +24,10 @@ const proposalLines = ({ proposals }: WindowData): DetailLine[] =>
 
 /**
  * Obsah detailu volného okna (návrh 7f): štítek „volno“, kdy to je, jestli ho výloha zákazníkům nabízí a které
- * čekající termíny do něj zasahují. Okno, které už není celé volné, to říká místo „volno“. Tlačítka doplní akce
- * (`actions/windowActions`); TODO(#609) „Nabídni“.
+ * čekající termíny do něj zasahují. Okno, které už není celé volné, to říká místo „volno“. `decisions` jsou
+ * tlačítka akcí (`actions/windowActions`; TODO(#609) „Nabídni“) a `notice`, jak poslední dopadla.
  */
-export function windowContent(data: WindowData): DetailContent {
+export function windowContent(data: WindowData, decisions: readonly DetailDecision[] = [], notice: DetailNotice | null = null): DetailContent {
   const { starts_at, ends_at, available, offered_to_customers } = data;
 
   return {
@@ -35,7 +35,9 @@ export function windowContent(data: WindowData): DetailContent {
     badge: { kind: 'waiting', text: available === false ? texts.window.taken : texts.window.free },
     when: [{ text: datedSpan(starts_at, appointmentSpan(starts_at, ends_at)), spoken: `${spokenDate(calendarDay(dateOf(starts_at)))}, ${spokenRange(starts_at, ends_at)}` }],
     lines: [...(offered_to_customers === null ? [] : [iconLine('offered', 'storefront', offered_to_customers ? texts.window.offered : texts.window.notOffered)]), ...proposalLines(data)],
+    decisions,
+    notice,
     actions: [],
-    say: texts.say.free,
+    say: decisions.length > 0 ? texts.say.freeDecision : texts.say.free,
   };
 }

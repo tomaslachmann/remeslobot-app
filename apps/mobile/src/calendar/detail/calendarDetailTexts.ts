@@ -65,6 +65,8 @@ export const calendarDetailTexts = {
     awaitingTradesmanDecision: 'Nebo řekni Báře, co jí má napsat.',
     awaitingCustomer: 'Mám ho popohnat? Řekni Báře.',
     free: 'Řekni Báře, co s tímhle časem.',
+    /** Volné okno, když je nad větou tlačítko. */
+    freeDecision: 'Nebo řekni Báře, co s ním.',
   },
   /** „Nech mi volno“ u volného okna (#610). */
   leaveFree: { label: 'Nech mi volno', hint: 'Zapíše tenhle čas jako obsazený, zákazníkům se nenabídne', done: 'Zapsáno jako obsazené.', taken: 'Tenhle čas už není celý volný.' },

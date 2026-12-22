@@ -78,10 +78,11 @@ export const Visit: Story = {
   },
 };
 const leaveFree: DetailDecision = { label: calendarDetailTexts.leaveFree.label, icon: 'lock', variant: 'outline', onPress: noop };
-const freeContent = { ...windowContent(free), decisions: [leaveFree] };
+const freeContent = windowContent(free, [leaveFree]);
 
 export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
 export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [{ ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
+export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], { kind: 'info', message: calendarDetailTexts.leaveFree.done }), fallbackTitle: 'Volno' } };
 export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notice: warning(networkFailure.message) }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };

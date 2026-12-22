@@ -20,16 +20,10 @@ const useWindow = (companyId: string, { starts_at, ends_at }: Target) =>
 function WindowDetail({ companyId, target, onClose }: { companyId: string; target: Target; onClose: () => void }) {
   const read = useWindow(companyId, target);
 
-  const results = windowActions.map((useAction) => useAction({ companyId, data: read.data, onClose }));
-  const message = results.find(({ notice }) => notice !== null)?.notice ?? null;
-  const content =
-    read.data === null
-      ? null
-      : {
-          ...windowContent(read.data),
-          decisions: results.flatMap(({ decision }) => (decision === null ? [] : [decision])),
-          notice: message === null ? null : ({ kind: 'warning', message } as const),
-        };
+  const results = windowActions.map((useAction) => useAction({ companyId, data: read.data }));
+  const decisions = results.flatMap(({ decision }) => (decision === null ? [] : [decision]));
+  const notice = results.find((result) => result.notice !== null)?.notice ?? null;
+  const content = read.data === null ? null : windowContent(read.data, decisions, notice);
 
   return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={content} onClose={onClose} />;
 }

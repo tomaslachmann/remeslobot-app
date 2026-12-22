@@ -188,6 +188,8 @@ it('Zaplatil s fakturou na kartě zapíše úhradu zbytku dnem, kdy to zákazní
     Outbound::at('2026-11-23 21:45');
     $question = paymentQuestionRaised($this->company, $this->room, $this->invoice);
     Outbound::at('2026-11-24 07:30');
+    // Konzument podnětů čte log od prvního běhu: bez něj by „myšlení se nebudí“ neříkalo nic.
+    InvoiceReminders::consume();
 
     expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::PAID])->ok())->toBeTrue();
     InvoiceReminders::consume();
@@ -236,6 +238,7 @@ it('Nezaplatil, připomeň pustí schválenou připomínku bez nové karty', fun
         expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(PaymentQuestionRecheck::NAME);
     }
     Outbound::at('2026-11-24 09:10');
+    InvoiceReminders::consume();
     $cards = count(Outbound::proposals($this->company));
 
     expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();

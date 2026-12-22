@@ -79,6 +79,11 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
         if (! $person->roles()->where('role', PersonRole::Customer)->exists() || ! Contacts::marksPrivate($this->userId, $person)) {
             return false;
         }
+        // Výmaz drží člověka `FOR UPDATE` a čeká na zámek kontaktů, který drží tahle nabídka: čekání cizího klíče na člověka
+        // by skončilo deadlockem. Mazanému člověku se otázka nenabízí (#296).
+        if (Person::query()->whereKey($person->id)->lock('for key share skip locked')->first() === null) {
+            return false;
+        }
         $added = DB::table('contact_questions')->insertOrIgnore([
             'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(),
             'user_id' => $this->userId, 'person_id' => $person->id,

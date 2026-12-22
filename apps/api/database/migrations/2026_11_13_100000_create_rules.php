@@ -52,7 +52,7 @@ return new class extends Migration
             $table->jsonb('params');
             $table->string('scope_type', 32);
             // ID člověka, zakázky nebo firmy, jméno role nebo skupiny; ověří modul rozsahu.
-            // TODO(#73): výmaz člověka a jeho dohody (cizí klíč tu není, věta ho může jmenovat).
+            // Cizí klíč tu není; dohody člověka smaže při jeho výmazu `PersonScopeErasureStep` (#296).
             $table->string('scope_id', 64);
             $table->text('canonical_sentence');
             $table->string('origin', 16);

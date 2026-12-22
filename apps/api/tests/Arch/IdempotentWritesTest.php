@@ -17,6 +17,8 @@ uses(TestCase::class);
 /** Zápisové routy bez klíče z telefonu a proč (vyjmenované i v PR k #414). */
 const KEYLESS_WRITES = [
     'POST api/auth/phone/code' => 'Přihlášení kódem: uživatel ještě není, klíč by v Actions::run neměl vlastníka; další SMS brzdí resend_after a limit sign_in_code.',
+    'POST api/auth/email/code' => 'Kód k ověření e-mailu při registraci (#210): uživatel ještě není, stejně jako u kódu z SMS; další e-mail brzdí resend_after a limit email-code.',
+    'POST api/auth/email/confirm' => 'Ověření e-mailu před registrací (#210): kód platí jednou a nic za uživatele nezapisuje. Důsledek: opakování po ztracené odpovědi skončí invalid_code a aplikace si vyžádá nový kód.',
     'POST api/auth/nonce' => 'Jednorázový nonce před přihlášením: nic za uživatele nezapisuje, opakování dá jen nový nonce a nepoužitý vyprší.',
     'POST api/auth/{method}' => 'Přihlášení: uživatel ještě není a kód či ID token platí jednou, druhé použití je odmítnutí, takže dvakrát nic nevznikne. Důsledek: opakování po ztracené odpovědi skončí invalid_code a první vydaný token zůstane osiřelý, dokud ho nesmaže retence nečinnosti; klíč by to nespravil, kód se ověřuje před Actions::run.',
     'POST api/me/identities/{method}' => 'Doplnění identity: jednorázový kód či ID token se ověří před zápisem a identitu, která už uživateli patří, nezapíše znovu. Důsledek: opakování po ztracené odpovědi skončí invalid_code, ač je identita doplněná (aplikace ji uvidí v /me).',

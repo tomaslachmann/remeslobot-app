@@ -47,6 +47,7 @@ final readonly class SesStatusReceipts
         }
         $trace = ['ses_message_id' => $event->sesMessageId, 'event_type' => $event->type, 'company_id' => $event->companyId];
         if ($event->companyId === null) {
+            // TODO(#490): systémový e-mail (kód při registraci, #210) štítek firmy nemá, takže varování zapíše i jeho běžné doručení.
             Log::warning('Událost SES bez štítku firmy; nic se nezměnilo.', $trace);
 
             return true;

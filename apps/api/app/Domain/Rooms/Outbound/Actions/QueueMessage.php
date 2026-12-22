@@ -127,7 +127,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
         // po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
         // zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
-        $stop = CustomerStop::queued($room->id, CustomerStop::rulesOrigin($origin, $this->heldAsAssistant), $this->allowedWhenSilent, $this->template, $this->topic);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

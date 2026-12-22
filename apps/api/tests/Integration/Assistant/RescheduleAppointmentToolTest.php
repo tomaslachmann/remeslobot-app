@@ -64,7 +64,7 @@ beforeEach(function () {
     BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
 });
 
-const RESCHEDULE_DRAFT = 'Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám {time:1}?';
+const RESCHEDULE_DRAFT = 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?';
 
 /** Čtvrtek 12. 11. 2026 10:00: nový čas z věty. */
 const RESCHEDULE_PARTS = [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]];
@@ -150,7 +150,7 @@ it('„přesuň Nováka na čtvrtek 10:00“, volno: karta se zněním a oběma 
         ->and($cards[0]->payload['text'])->not->toContain('Dobrý den')
         ->and($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'])->toHaveCount(1)
         ->and(CarbonImmutable::parse($cards[0]->payload['command']['input']['steps'][0]['input']['previous_parts'][0]['starts_at'])->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue()
-        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Dobrý den, termín bych potřeboval přesunout.')
+        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain('Pan Hájek potřebuje termín přesunout.')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['propose_appointment_time', 'offered_time_message'])
         ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $cards[0]->subject_id)['open_items']['waiting_for_tradesman'], 'message_if_approved', 'id')[$cards[0]->id])->toBe($cards[0]->payload['command']['input']['steps'][1]['input']['text'])
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
@@ -158,7 +158,7 @@ it('„přesuň Nováka na čtvrtek 10:00“, volno: karta se zněním a oběma 
         ->and(rescheduleOutbound($this))->toHaveCount($before);
 });
 
-it('po schválení nový čas čeká na zákazníka, původní platí a odejde jedna zpráva s novým časem jako zpráva řemeslníka', function () {
+it('po schválení nový čas čeká na zákazníka, původní platí a odejde jedna Bářina zpráva s novým časem na pokyn řemeslníka', function () {
     rescheduleTurn($this, $this->agreedId);
     $before = count(rescheduleOutbound($this));
 
@@ -171,7 +171,7 @@ it('po schválení nový čas čeká na zákazníka, původní platí a odejde j
         ->and(rescheduleStartsAt($this, (string) $moved?->id)->equalTo(Appointments::at('2026-11-12 10:00')))->toBeTrue()
         ->and(rescheduleState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0]->body)->toBe('Dobrý den, termín bych potřeboval přesunout. Hodilo by se vám '.rescheduleSpoken('2026-11-12 10:00').'?')
+        ->and($sent[0]->body)->toBe('Pan Hájek potřebuje termín přesunout. Hodilo by se vám '.rescheduleSpoken('2026-11-12 10:00').'?')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });

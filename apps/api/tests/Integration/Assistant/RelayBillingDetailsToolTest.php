@@ -13,6 +13,7 @@ use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
 use App\Domain\Proposals\Proposal;
@@ -131,7 +132,7 @@ it('IČO z registru: karta řemeslníkovi v místnosti nese údaje z registru a 
             'street' => 'Zkušební', 'building_number' => '1522/53a', 'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ',
             'ico' => '08812349', 'dic' => 'CZ7801011234', 'note' => RELAY_FROM_REGISTER,
         ])
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', SetPersonBillingDetails::class)->count()))->toBe(0);
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->whereIn('command_type', [SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class])->count()))->toBe(0);
 });
 
 it('IČO, které registr převzít nedá, jde na kartu, jak ho zákazník napsal, s důvodem', function (Closure $register, string $reason) {
@@ -190,17 +191,29 @@ it('čekající karta téhož člověka: nová ji nahradí a zákazník dostane 
         ->and(array_column(relayCards($this->company->id), 'status'))->toBe(['withdrawn', 'pending']);
 });
 
-it('po souhlasu řemeslníka zapíše údaje SetPersonBillingDetails za něj', function () {
+it('po podepsaném souhlasu řemeslníka zapíše údaje za něj', function () {
     Businesses::fake()->add(Businesses::prague());
     relayTurn($this->company->id, $this->room, ['ico' => Businesses::PRAGUE]);
     $tradesman = Proposals::tradesman($this->company);
 
-    expect(Proposals::answer($this->company, $tradesman, relayCards($this->company->id)[0]['id'], ['decision' => 'approve'])->ok())->toBeTrue();
+    expect(Proposals::approveSigned($this->company, $tradesman, relayCards($this->company->id)[0]['id'])->ok())->toBeTrue();
     Turns::drainEvents();
 
     expect(People::load($this->company, $this->novak)['person']->only(['billing_name', 'billing_city', 'ico', 'dic']))
         ->toBe(['billing_name' => 'Jan Zkušební', 'billing_city' => 'Praha 6', 'ico' => '08812349', 'dic' => 'CZ7801011234']);
 });
+
+it('karta od zákazníka chce podpis řemeslníka, jen když mění IČO (#1572)', function (array $input, bool $signature) {
+    Businesses::fake()->add(Businesses::lhota());
+    relayStored($this);
+
+    relayTurn($this->company->id, $this->room, $input);
+
+    expect(Proposals::load($this->company, relayCards($this->company->id)[0]['id'])->requires_signature)->toBe($signature);
+})->with([
+    'jiné IČO' => [['ico' => Businesses::LHOTA], true],
+    'jen adresa, IČO doplněné z uložených údajů' => [['address' => [...RELAY_ADDRESS, 'street' => 'Dlouhá']], false],
+]);
 
 it('kontrola odpovědi ví, že řemeslník údaje dostal, a „předala jsem to“ opře', function () {
     $model = relayTurn($this->company->id, $this->room, ['billing_name' => 'Jan Novák', 'address' => RELAY_ADDRESS]);

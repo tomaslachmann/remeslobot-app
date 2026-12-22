@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
@@ -17,6 +18,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DetailsCard\DetailsCard;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -32,9 +34,13 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Údaje od zákazníka (`relay_billing_details`, #1564) nesou ve vstupu `note`: větu, odkud údaje jsou, kterou karta
  * řekne na konci. Zápis ji nečte; řemeslník z ní pozná, že údaje neřekl on.
  *
+ * Podpis podle obsahu (#1572, zakladatel 25. 11. 2026: „Face ID při změně IČO“): karta, která mění IČO člověka (i nic → IČO),
+ * chce podpis zařízení a po souhlasu zapíše {@see SetSignedPersonBillingDetails}; název, adresu a DIČ stačí potvrdit. Platí
+ * bez ohledu na to, kdo údaj řekl. Verze ve vstupu váže rozhodnutí na údaje, ze kterých vzniklo.
+ *
  * TODO(#296): text karty (obsah návrhu) je kopie osobních údajů; výmaz člověka ho musí smazat.
  */
-final readonly class SetPersonBillingDetailsCommand implements ComposesText, LabelsKind
+final readonly class SetPersonBillingDetailsCommand implements ComposesText, LabelsKind, SignsByContent
 {
     public const string NAME = 'set_person_billing_details';
 
@@ -134,10 +140,22 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
         }
     }
 
-    /** TODO(#1572): rozhodnutí zakladatele „Face ID při změně IČO“, dokud podpis není, karta ho nežádá. */
+    /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
     public function requiresSignature(): bool
     {
         return false;
+    }
+
+    /** Mění karta IČO člověka, jak ho má teď? Neplatný vstup a neznámého člověka odmítne až `validate()`. */
+    public function requiresSignatureFor(array $input): bool
+    {
+        try {
+            [$person, $details] = self::read($input);
+        } catch (Rejection|ModelNotFoundException) {
+            return false;
+        }
+
+        return $details->changesIcoOf($person);
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -153,7 +171,13 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
             return new Result(Outcome::Rejected, null, ['code' => $rejection->reasonCode], $rejection->getMessage());
         }
 
-        return $this->actions->run($actor, $action, $command->idempotencyKey);
+        // Podpis v souhlasu má jen karta, která ho chtěla; nepodepsanou změnu IČO odmítne stráž akce.
+        return $this->actions->run(
+            $actor,
+            $command->signature === null ? $action : SetSignedPersonBillingDetails::fromApproved($command, $action),
+            $command->idempotencyKey,
+            $command->signature,
+        );
     }
 
     /**

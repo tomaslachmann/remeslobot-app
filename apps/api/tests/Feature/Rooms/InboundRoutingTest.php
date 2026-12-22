@@ -43,8 +43,8 @@ use Tests\Support\Sms\VonageWebhooks;
  *
  * | Situace | Místnost |
  * |---|---|
- * | kontaktní osoba jediné zakázky, i dokončené | zákazníka, autorem je ona, roli zákazník nedostane |
- * | kontaktní osoba zakázek dvou zákazníků (i když je jedna dokončená), dvou zakázek téhož zákazníka | vlastní |
+ * | kontaktní osoba jediné zakázky, i dokončené, a víc zakázek téhož zákazníka | zákazníka, autorem je ona, roli zákazník nedostane |
+ * | kontaktní osoba zakázek dvou zákazníků (i když je jedna dokončená nebo jich má jeden víc) | vlastní |
  * | kontaktní osoba, která je sama zákazník (jiné zakázky, i bez zakázky) | vlastní |
  * | kontaktní osoba v režimu „mluvím jen já“ | vlastní: režim platí pro člověka místnosti |
  * | odebraná kontaktní osoba, zákazník s vymazanými údaji | vlastní |
@@ -104,12 +104,15 @@ function routingRegister(InboundRoute $route): void
     app()->tag(["test.route.{$route->name()}"], RoomsServiceProvider::INBOUND_ROUTES);
 }
 
-it('SMS od kontaktní osoby jediné zakázky je v místnosti zákazníka, autorem je ona a zákazníkem se nestane', function (bool $completed) {
+it('SMS od kontaktní osoby zakázek jediného zákazníka je v jeho místnosti, autorem je ona a zákazníkem se nestane', function (bool $completed, int $moreJobs) {
     [$a] = Companies::two();
     $contact = routingContact($a);
     [$customer, $job] = routingJob($a, $contact);
     if ($completed) {
         routingComplete($a, $job);
+    }
+    for ($i = 0; $i < $moreJobs; $i++) {
+        expect(Jobs::run($a, new AddJobContact(Jobs::create($a, $customer, "Podlaha {$i}"), $contact))->ok())->toBeTrue();
     }
 
     $received = Rooms::sms($a, ROUTING_CONTACT, 'Klíče jsou u sousedky.');
@@ -121,7 +124,12 @@ it('SMS od kontaktní osoby jediné zakázky je v místnosti zákazníka, autore
         ->and($message->sender_identifier_id)->not->toBeNull()
         ->and(People::load($a, $contact)['roles'])->toBe([])
         ->and(Rooms::sms($a, '+420777123456')->roomId)->toBe($received->roomId);
-})->with(['otevřená zakázka' => [false], 'dokončená zakázka' => [true]]);
+})->with([
+    'otevřená zakázka' => [false, 0],
+    'dokončená zakázka' => [true, 0],
+    'dvě zakázky téhož zákazníka' => [false, 1],
+    'tři zakázky téhož zákazníka, jedna dokončená' => [true, 2],
+]);
 
 it('SMS z webhooku Vonage od kontaktní osoby skončí v místnosti zákazníka', function () {
     [$a] = Companies::two();
@@ -161,7 +169,10 @@ it('když není jasné, za koho kontaktní osoba píše, zpráva jde do její vl
         routingComplete($a, $job);
         routingJob($a, $contact, '+420777999888');
     }],
-    'dvě zakázky téhož zákazníka' => [fn (Company $a, string $contact, string $customer) => Jobs::run($a, new AddJobContact(Jobs::create($a, $customer, 'Podlaha'), $contact))],
+    'dvě zakázky téhož zákazníka a jedna jiného' => [function (Company $a, string $contact, string $customer) {
+        Jobs::run($a, new AddJobContact(Jobs::create($a, $customer, 'Podlaha'), $contact));
+        routingJob($a, $contact, '+420777999888');
+    }],
     'sama je zákazníkem jiné zakázky' => [fn (Company $a, string $contact) => Jobs::create($a, $contact, 'Její kuchyň')],
     'sama je zákazník bez zakázky' => [fn (Company $a, string $contact) => People::run($a, new AddPersonRole($contact, PersonRole::Customer))],
     'je v režimu „mluvím jen já“' => [fn (Company $a, string $contact) => Outbound::silent($a, $contact)],

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Skips\ContactPerson;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Skips\CustomerStarted\CustomerStartedTurns;
 use App\Domain\Assistant\Skips\TurnSkip;
@@ -19,8 +20,8 @@ use App\Support\Tenancy\CompanyContext;
  * se zákazníkem má rozsah zákazníka místnosti, takže by jí model řekl jeho faktury i jiné zakázky a její „nepište mi“ by
  * zapsal jemu. Když je mezi vstupy tahu zpráva autora, který není člověk místnosti, model se nezavolá.
  *
- * Týká se i navazujícího tahu, který předává slova řemeslníka: odpovídá na zprávu kontaktní osoby ve stejném rozsahu.
- * Šablonu pak podruhé nedostane a řemeslník z předání ví, že odpověď neodešla. Zpráva bez autora (skryté číslo) se
+ * Navazující tah se slovy řemeslníka k její zprávě nevznikne ({@see CustomerFollowUp::contactAuthor()}): odpovídal by jí ve
+ * stejném rozsahu. Slova jí Bára napíše z rozhovoru s řemeslníkem. Zpráva bez autora (skryté číslo) se
  * počítá za člověka místnosti; místnost bez člověka žádný cizí rozsah nemá.
  *
  * TODO(#137): až tah pozná rozsah jedné zakázky, Bára kontaktní osobě odpoví sama a pojistka zmizí.

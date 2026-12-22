@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
-use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -35,6 +34,7 @@ use Tests\Support\Rules;
 /*
  * Kontaktní osoba v místnosti zákazníka (#137) přes šev tahu s fake modelem a výchozími dohodami firmy, se kterými
  * by odpověď s fakturou zákazníkovi odešla rovnou. Pojistka: zakladatel 22. 12. 2026, „Ano, pro pilot stačí“.
+ * Slova řemeslníka pro ni: `ContactPersonRelayTest`.
  *
  * | Kdo píše | Výsledek |
  * |---|---|
@@ -43,7 +43,6 @@ use Tests\Support\Rules;
  * | kontaktní osoba „nepište mi“ | zákaz se nezapíše zákazníkovi ani jí |
  * | zákazník i ona v jedné dávce, v obou pořadích | model se nezavolá, řemeslník předání |
  * | zákazník po její vyřízené zprávě | tah s modelem jako dřív |
- * | navazující tah na její zprávu | model se nezavolá, nic neodejde, řemeslník předání |
  * | naposledy psala ona, řemeslník pošle fakturu | faktura jde zákazníkovi, i když on sám ještě nenapsal |
  * | totéž, řemeslník potvrdí termín | potvrzení jde zákazníkovi na zapsaný kontakt |
  */
@@ -149,21 +148,6 @@ it('zprávy zákazníka i kontaktní osoby v jedné dávce model nedostane', fun
         ->and(implode(' ', ($this->bodies)((string) $received->roomId)))->not->toContain(CONTACT_TURN_AMOUNT)
         ->and(Turns::handoffs($this->scene->company))->toEqual([Turns::handoff(($this->lastTurn)(), 'contact_person', customerNotified: true)]);
 })->with(['poslední ona' => [[CONTACT_TURN_CUSTOMER, CONTACT_TURN_PHONE]], 'poslední zákazník' => [[CONTACT_TURN_PHONE, CONTACT_TURN_CUSTOMER]]]);
-
-it('navazující tah na zprávu kontaktní osoby model nezavolá: nic jí neodejde a řemeslník to ví z předání', function () {
-    [, $room] = ($this->ask)(CONTACT_TURN_PHONE, 'Kolik máme zaplatit?', []);
-    $handoff = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('subject_id', $room)->where('type', 'question')->value('id'));
-    $before = ($this->bodies)($room);
-    FollowUpTurns::close($this->scene, $handoff, said: 'Řekni jí částku z faktury.');
-
-    $model = FollowUpTurns::run(FollowUpTurns::job(), ($this->amount)());
-    [$turn] = FollowUpTurns::turns($this->scene->company);
-
-    expect($model->prompts())->toBe([])
-        ->and(($this->bodies)($room))->toBe($before)
-        ->and(Turns::handoffs($this->scene->company))->toHaveCount(2)
-        ->and(array_last(Turns::handoffs($this->scene->company)))->toEqual(Turns::handoff($turn, 'contact_person', customerNotified: false));
-});
 
 it('faktura poslaná po SMS kontaktní osoby jde zákazníkovi, ne jí', function (bool $customerWrote) {
     $company = $this->scene->company;

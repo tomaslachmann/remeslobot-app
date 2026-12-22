@@ -25,7 +25,7 @@ final class CustomerRecipient
 
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
-    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
+    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku. Smí to být i kontaktní osoba zakázky: je u zprávy ve written_by nebo u zakázky v contacts.';
 
     private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -31,6 +32,8 @@ use Illuminate\Support\Str;
  * Sám nástroj zákazníkovi nic neposílá: po zavření na to naváže samostatný tah ({@see CustomerFollowUp}, #731;
  * zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“), když k zákazníkovi vůbec jde. Výsledek Báře řekne
  * po pravdě, co bude dál, ať to neřekne řemeslníkovi jinak.
+ * Psala-li místo zákazníka kontaktní osoba, navazující tah nevznikne a výsledek řekne, komu má Bára jeho slova napsat sama
+ * přes `write_customer` (#137, zakladatel 22. 12. 2026: „Sloučit a opravit hned v dalším dílu (Doporučeno)“).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class CloseHandoffTool implements TurnTool
@@ -55,6 +58,9 @@ final readonly class CloseHandoffTool implements TurnTool
 
     /** Řemeslník vzkaz nechce (zakladatel 8. 11. 2026: „Respektovat (Recommended)“). */
     public const string KEPT = self::SETTLED.' Zákazník: %s. Zákazníkovi nic nenapíšeš, řemeslník to tak chce. Řekni mu, koho se to týkalo, ať pozná případnou záměnu.';
+
+    /** Kdo psal místo zákazníka, za {@see CustomerFollowUp::CONTACT_PERSON}: jméno (bez něj kontakt) a ID pro `write_customer`. */
+    private const string CONTACT = ' Kontaktní osoba: %s, person_id: %s.';
 
     /** Zákazník, o kterém jméno nevíme; Bára ho neskloňuje, stojí samostatně za dvojtečkou. */
     private const string UNNAMED = 'jméno neznám';
@@ -176,6 +182,12 @@ final readonly class CloseHandoffTool implements TurnTool
         return self::SETTLED.($customer === null ? '' : " Zákazník: {$customer}.").' '.$obstacle;
     }
 
+    /** Komu má Bára napsat, když psala kontaktní osoba. */
+    public static function contactIs(Person $contact): string
+    {
+        return sprintf(self::CONTACT, $contact->shownName() ?? self::UNNAMED, $contact->id);
+    }
+
     /** Obnova tahu řekne, co slíbilo zavření: slib platí i s překážkou, která vznikla až potom. */
     private function resumedObstacle(ToolRun $run, string $id, bool $tell, Result $done): ?string
     {
@@ -195,10 +207,13 @@ final readonly class CloseHandoffTool implements TurnTool
     private function closed(ToolRun $run, string $id, bool $tell, ?string $obstacle): string
     {
         return CompanyContext::run($run->turn->companyId, function () use ($id, $tell, $obstacle): string {
-            $customer = $this->followUps->customerName(Proposal::query()->findOrFail($id));
+            $proposal = Proposal::query()->findOrFail($id);
+            $customer = $this->followUps->customerName($proposal);
 
             if ($obstacle !== null && ($tell || $obstacle === CustomerFollowUp::NOT_A_CUSTOMER)) {
-                return self::blockedFor($customer, $obstacle);
+                $contact = $obstacle === CustomerFollowUp::CONTACT_PERSON ? $this->followUps->contactAuthor($proposal) : null;
+
+                return self::blockedFor($customer, $obstacle).($contact === null ? '' : self::contactIs($contact));
             }
 
             return $tell ? self::closedFor($customer) : self::keptFor($customer);

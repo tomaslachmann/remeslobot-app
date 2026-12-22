@@ -52,7 +52,7 @@ Hashe jsou pseudonymizované osobní údaje. Ve firemních `action_invocations` 
 
 Část B #236 přidává dvě tabulky se stejnou ochranou (firemní i uživatelská RLS, per člen):
 
-- `contact_privacy`: výslovné soukromé označení hashe řemeslníkem. Kontakty samy žádné číslo soukromým nedělají (rozhodnutí zakladatele 3. 11. 2026).
+- `contact_privacy`: výslovné soukromé označení hashe řemeslníkem. Kontakty samy žádné číslo soukromým nedělají (rozhodnutí zakladatele 3. 11. 2026). _Nahrazeno 22. 12. 2026 (#238):_ zakladatel na zjištění, že Účet slibuje „nevede jako zákazníky“ i u čísel jen z kontaktů, ale server je nezastaví, doslova „Nesloučit, nejdřív opravit server (Doporučeno)“. Číslo z kontaktů, u kterého firma nikoho nevede, je proto soukromé i bez označení; člověk ze Šuplíku zůstává, čím je.
 - `contact_questions`: jednorázová otázka člena u člověka, který je jeho soukromý kontakt i zákazník, a jeho odpověď.
 
 Odebrání přístupu smaže obě tabulky člena. _Nahrazeno 20. 12. 2026 (#1634):_ zakladatel na otázku, zda má vypnutí přístupu ke kontaktům smazat i ruční označení soukromých čísel, doslova „Smazat jen otisky z telefonu (Doporučeno)“ (znění možnosti: ruční označení zůstane, protože nepochází z přístupu k telefonu). Odebrání přístupu (vypínač v Účtu, věta Báře i synchronizace s `none`) proto smaže jen hashe kontaktů; ruční označení a otázky člena zůstanou a rozlišení čísla je čte i bez přístupu. Výmaz člověka smaže jeho označená čísla a jeho otázky. Vstupy ručního označení (`SetContactPrivacy`) a odpovědi na otázku (`ResolveContactConflict`) se vyprazdňují spolu se vstupy synchronizace. Systémové nabídnutí otázky si vstup vyprázdní hned, protože by ve firemní stopě prozradilo, kdo má koho jako soukromý kontakt.

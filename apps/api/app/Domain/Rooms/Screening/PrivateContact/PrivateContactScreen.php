@@ -11,8 +11,8 @@ use LogicException;
 
 /**
  * Soukromý kontakt člena, kterému patří číslo, na které odesílatel píše nebo volá (#237).
- * Soukromé je jen číslo, které řemeslník výslovně potvrdil ({@see ContactClassifier}, #236);
- * ostatní čísla z kontaktů ani výsledek „nevím“ filtr nezastaví, aby se zákazník neztratil.
+ * Co je soukromé číslo, rozhoduje jen {@see ContactClassifier} (označené řemeslníkem, nebo z jeho kontaktů
+ * a ve firmě neznámé, #238); výsledek „nevím“ filtr nezastaví, aby se zákazník neztratil.
  * Zpráva soukromého kontaktu se neuloží vůbec (zakladatel 2. 11. 2026).
  *
  * Bez člena, kterému číslo patří, nejde rozhodnout, čí kontakty platí, a filtr nikoho nevyřadí.
@@ -21,7 +21,7 @@ final readonly class PrivateContactScreen implements SenderScreen
 {
     public const string NAME = 'private_contact';
 
-    /** Výsledek {@see ContactClassifier::resolve()} u výslovně potvrzeného soukromého čísla. */
+    /** Výsledek {@see ContactClassifier::resolve()} u soukromého čísla. */
     private const string PRIVATE = 'private';
 
     public function __construct(private ContactClassifier $contacts) {}

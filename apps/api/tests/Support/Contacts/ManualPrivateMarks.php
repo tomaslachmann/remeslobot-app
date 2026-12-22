@@ -21,13 +21,20 @@ use Tests\Support\Rooms;
  */
 final class ManualPrivateMarks
 {
+    /** Číslo je jen v kontaktech telefonu člena (první synchronizace), člen ho nijak neoznačil. Vrátí otisk. */
+    public static function inContacts(string $company, string $user, string $number): string
+    {
+        $hash = CompanyContext::run($company, fn () => app(ContactKeys::class)->hash($user, $number));
+        UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company, $user), new SyncContacts('all', [$hash], [], 0)));
+
+        return $hash;
+    }
+
     /** Číslo je v kontaktech telefonu člena (otisk) a člen ho sám označil jako soukromé. */
     public static function mark(string $company, string $user, string $number): void
     {
-        $hash = CompanyContext::run($company, fn () => app(ContactKeys::class)->hash($user, $number));
-        $actor = Actor::tradesman($company, $user);
-        UserContext::run($user, fn () => app(Actions::class)->run($actor, new SyncContacts('all', [$hash], [], 0)));
-        UserContext::run($user, fn () => app(Actions::class)->run($actor, new SetContactPrivacy($hash, true)));
+        $hash = self::inContacts($company, $user, $number);
+        UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company, $user), new SetContactPrivacy($hash, true)));
     }
 
     /** @return array{hashes: int, marks: int} otisky z telefonu a ruční označení člena */

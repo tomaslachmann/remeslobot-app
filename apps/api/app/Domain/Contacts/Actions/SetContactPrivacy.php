@@ -9,6 +9,7 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\Contacts\Events\ContactsChanged;
@@ -17,8 +18,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Výslovné potvrzení člena, nikdy automatický důsledek přítomnosti v kontaktech. Zrušení označení
- * smaže i čekající otázku k člověku, který už žádné označené číslo nemá.
+ * Výslovné označení člena, platí i po vypnutí přístupu ke kontaktům. Zrušení označení smaže i čekající otázku k člověku,
+ * který už žádné označené číslo nemá; číslo, které je pořád v kontaktech a nemá ve firmě člověka, zůstane soukromé
+ * ({@see ContactClassifier}, #238).
  */
 final readonly class SetContactPrivacy implements Action, CustomerNever, ForgettableInput, FreeForUser
 {

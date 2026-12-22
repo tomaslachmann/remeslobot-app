@@ -31,6 +31,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Contacts\ManualPrivateMarks;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -280,3 +281,16 @@ it('neplatné --limit a --seconds odmítne chybou', function (string $option, st
     expect(Artisan::call('dev:customer-messages', ['--company' => $this->company->id, '--follow' => true, $option => $value]))->toBe(1)
         ->and(trim(Artisan::output()))->toBe("{$option} musí být celé kladné číslo.");
 })->with([['--limit', 'abc'], ['--limit', '0'], ['--seconds', 'abc'], ['--seconds', '0'], ['--seconds', '-5']]);
+
+it('zprávu z čísla, které má vlastník jen v kontaktech telefonu, vyřadí stejně jako skutečná SMS', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    $owner = Companies::user();
+    Companies::addMember($this->company, $owner);
+    ManualPrivateMarks::inContacts($this->company->id, $owner->id, '+420731000222');
+
+    [$code, $output] = simulate($this->company, '+420 731 000 222');
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('private_contact')
+        ->and(simulatedInbound($this->company))->toBe([]);
+});

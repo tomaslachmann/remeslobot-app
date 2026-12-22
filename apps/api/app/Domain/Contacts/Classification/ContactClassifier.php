@@ -21,8 +21,9 @@ use LogicException;
 /**
  * Rozlišení příchozího čísla: soukromé, pracovní, nevím (#236). Rozhoduje jen člen, kterému
  * číslo patří (číslo, na které zákazník volá nebo píše); kontakty ostatních členů výsledek
- * neovlivní (zakladatel 21. 11. 2026: „Jen vlastník čísla (Recommended)“). Pravidla jsou moduly,
- * které se vzájemně vylučují, takže na pořadí registrace nezáleží.
+ * neovlivní (zakladatel 21. 11. 2026: „Jen vlastník čísla (Recommended)“). Které číslo je soukromé,
+ * říká jen {@see self::isPrivate()}. Pravidla jsou moduly, které se vzájemně vylučují, takže na pořadí
+ * registrace nezáleží.
  *
  * @extends NamedRegistry<ClassificationRule>
  *
@@ -31,7 +32,7 @@ use LogicException;
 final class ContactClassifier extends NamedRegistry
 {
     /** Člen bez aktivního členství, nebo bez přístupu ke kontaktům i bez ručních označení: o čísle nic neví. */
-    private const array NOTHING = ['private' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
+    private const array NOTHING = ['marked' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
 
     /**
      * Serverový šev pro #237: v kontextu firmy, bez uživatelského kontextu. Hash čísla se spočítá
@@ -59,14 +60,14 @@ final class ContactClassifier extends NamedRegistry
             $owner = UserContext::run($ownerUserId, fn () => $this->read($ownerUserId, $number, $person));
         }
         $facts = [
-            'private' => $owner['private'] && (! $customer || $owner['answer'] === false),
-            // Soukromý zákazník čeká na odpověď; neoznačený kontakt bez člověka nikdo nezná.
-            'unresolved' => $owner['private'] ? ($customer && $owner['answer'] === null) : ($owner['in_contacts'] && $person === null),
+            'private' => self::isPrivate($owner, known: $person !== null, customer: $customer),
+            // Zákazník, kterého člen označil jako soukromého, čeká na jeho odpověď.
+            'unresolved' => $owner['marked'] && $customer && $owner['answer'] === null,
             'known' => $person !== null,
             'incomplete' => $owner['incomplete'],
         ];
         $questions = [];
-        if ($person !== null && $customer && $owner['private'] && ! $owner['asked']) {
+        if ($person !== null && $customer && $owner['marked'] && ! $owner['asked']) {
             $result = app(Actions::class)->run(Actor::system(CompanyContext::active()), new ResolveContactConflict($ownerUserId, $person->id));
             if (($result->data['asked'] ?? false) === true) {
                 $questions[] = ['user_id' => $ownerUserId, 'person_id' => $person->id];
@@ -77,10 +78,25 @@ final class ContactClassifier extends NamedRegistry
     }
 
     /**
+     * Jediná definice soukromého čísla: člen ho sám označil, nebo ho má v kontaktech telefonu a firma u něj nikoho
+     * nevede (slib v Účtu, #238; zakladatel 22. 12. 2026: „Nesloučit, nejdřív opravit server (Doporučeno)“). Číslo
+     * člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá (vize v4, 3.1); u zákazníka, kterého člen označil,
+     * rozhodne jeho odpověď na otázku.
+     *
+     * @param  array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}  $owner
+     */
+    private static function isPrivate(array $owner, bool $known, bool $customer): bool
+    {
+        return $owner['marked']
+            ? ! $customer || $owner['answer'] === false
+            : $owner['in_contacts'] && ! $known;
+    }
+
+    /**
      * Bez přístupu ke kontaktům nejsou otisky z telefonu, ale ruční označení soukromých čísel a odpovědi na otázky
      * platí dál: řekl je člen sám (zakladatel 20. 12. 2026, #1634).
      *
-     * @return array{private: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}
+     * @return array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}
      */
     private function read(string $userId, string $number, ?Person $person): array
     {
@@ -94,7 +110,7 @@ final class ContactClassifier extends NamedRegistry
         $question = $person === null ? null : Contacts::questions($userId)->where('person_id', $person->id)->first();
 
         return [
-            'private' => Contacts::privacy($userId)->where('hmac', $hash)->exists(),
+            'marked' => Contacts::privacy($userId)->where('hmac', $hash)->exists(),
             'in_contacts' => Contacts::hashes($userId)->where('hmac', $hash)->exists(),
             'incomplete' => $access !== 'all',
             'answer' => $question?->use_for_work,

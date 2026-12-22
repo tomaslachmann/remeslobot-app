@@ -128,6 +128,8 @@ async function attempt({ api, companyId, userId, phone, granted, sha256, store, 
   // I prázdný seznam se pošle: `reset` smaže, co na serveru zbylo z dřívějška.
   const batches = hashes.length === 0 ? [[]] : chunks(hashes, CONTACT_BATCH);
   for (const [index, added] of batches.entries()) {
+    // Přístup mohl zmizet mezi dávkami: další otisky už telefon neposílá (server by je stejně odmítl, 409).
+    if (index > 0 && !(await granted())) return NOT_GRANTED;
     version = (await put({ access, added, removed: [], version, ...(index === 0 ? { reset: true } : {}) })).version;
   }
   await store.set(memoryKey, memory(version));

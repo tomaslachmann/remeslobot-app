@@ -36,7 +36,7 @@ function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['acce
     state.hashes.clear();
     state.version++;
   };
-  const hooks = { fail: (_request: Recorded): Reply | null => null, afterGrantCheck: () => {} };
+  const hooks = { fail: (_request: Recorded): Reply | null => null, afterGrantCheck: () => {}, afterPut: () => {} };
   const granted = async () => {
     const answer = state.granted;
     hooks.afterGrantCheck();
@@ -56,8 +56,10 @@ function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['acce
       state.access = body.access;
       state.version++;
     }
+    const reply = { status: 200, body: { access: state.access, version: state.version, phone_region: state.region } };
+    if (request.method === 'PUT') hooks.afterPut();
 
-    return { status: 200, body: { access: state.access, version: state.version, phone_region: state.region } };
+    return reply;
   });
   const store = memoryStore();
   const numbers = async () => {
@@ -286,6 +288,16 @@ describe('synchronizace kontaktů', () => {
 
     await expect(run(USER, cancel.signal)).rejects.toThrow();
     expect(puts()).toHaveLength(1);
+    expect(store.values.size).toBe(0);
+  });
+
+  it('přístup odebraný mezi dávkami: další otisky už neodešle', async () => {
+    const { run, hooks, revoke, state, store, puts } = setup(Array.from({ length: CONTACT_BATCH + 10 }, (_, index) => number(index)));
+    hooks.afterPut = revoke;
+
+    expect(await run()).toBe('off');
+    expect(puts()).toHaveLength(1);
+    expect(state).toMatchObject({ access: 'none', hashes: new Set() });
     expect(store.values.size).toBe(0);
   });
 

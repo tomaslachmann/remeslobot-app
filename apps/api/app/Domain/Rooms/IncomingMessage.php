@@ -33,7 +33,7 @@ final readonly class IncomingMessage
      * @param  string|null  $recipientUserId  člen firmy, kterému patří číslo, na které odesílatel píše nebo volá. Jen podle
      *                                        jeho kontaktů se pozná soukromý kontakt (zakladatel 21. 11. 2026, #236);
      *                                        `null`, když ho adaptér nezná, a soukromé kontakty se pak nefiltrují.
-     *                                        TODO(#37), TODO(#45): vazbu čísla firmy na člena dodá adaptér SMS a hovorů
+     *                                        TODO(#45): vazbu čísla firmy na člena dodá adaptér hovorů
      */
     public function __construct(
         public string $channel,

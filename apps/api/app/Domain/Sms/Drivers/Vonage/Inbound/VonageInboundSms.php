@@ -48,8 +48,10 @@ final readonly class VonageInboundSms
      * operátor) zůstane, jak přišel, a `Inbox` ho pošle do místnosti bez člověka; klíč rozhovoru je
      * adresa odesílatele, ať jeho zprávy jsou v jedné místnosti. `roomPersonId` se nepředává: původ
      * z webhooku SMS není prokázaný.
+     *
+     * @param  string|null  $recipientUserId  člen, kterému číslo parťáka patří ({@see IncomingMessage::$recipientUserId})
      */
-    public function toIncomingMessage(): IncomingMessage
+    public function toIncomingMessage(?string $recipientUserId): IncomingMessage
     {
         $sender = $this->senderNumber() ?? $this->from;
 
@@ -60,6 +62,7 @@ final readonly class VonageInboundSms
             body: $this->text,
             senderAddress: $sender,
             conversationKey: $sender,
+            recipientUserId: $recipientUserId,
         );
     }
 

@@ -69,11 +69,11 @@ function classifiedPerson(string $company, bool $customer = true): string
     return $person;
 }
 
-it('číslo z kontaktů bez člověka není soukromé, dokud ho řemeslník výslovně nepotvrdí', function () {
+it('číslo z kontaktů bez člověka je soukromé i bez označení; označení a jeho zrušení na tom nic nezmění (zakladatel 22. 12. 2026)', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $hash = classifiedHash($company, $user->id);
     classifiedSync($company, $user->id, hashes: [$hash]);
-    expect(classifyContact($company, $user->id))->toBe(['classification' => 'unknown', 'questions' => []]);
+    expect(classifyContact($company, $user->id))->toBe(['classification' => 'private', 'questions' => []]);
     $body = ['hmac' => $hash, 'private' => true];
     $headers = IdempotencyKey::header();
     $url = "/api/companies/{$company}/contacts/privacy";
@@ -81,8 +81,18 @@ it('číslo z kontaktů bez člověka není soukromé, dokud ho řemeslník výs
     $this->withToken($token)->putJson($url, $body, $headers)->assertOk();
     expect(classifyContact($company, $user->id, '+420 777 123 456'))->toBe(['classification' => 'private', 'questions' => []]);
     $this->withToken($token)->putJson($url, ['hmac' => $hash, 'private' => false], IdempotencyKey::header())->assertOk();
-    expect(classifyContact($company, $user->id)['classification'])->toBe('unknown');
+    expect(classifyContact($company, $user->id)['classification'])->toBe('private');
 });
+
+it('číslo z kontaktů u člověka ve firmě je pracovní a otázku nevyvolá; při omezeném přístupu je soukromé jen vybrané číslo', function (bool $customer) {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    classifiedSync($company, $user->id, 'limited', [classifiedHash($company, $user->id), classifiedHash($company, $user->id, '+420777123457')]);
+    classifiedPerson($company, $customer);
+
+    expect(classifyContact($company, $user->id))->toBe(['classification' => 'work', 'questions' => []])
+        ->and(classifyContact($company, $user->id, '+420777123457')['classification'])->toBe('private')
+        ->and(classifyContact($company, $user->id, '+420777123458')['classification'])->toBe('unknown');
+})->with(['zákazník' => true, 'bez role zákazníka' => false]);
 
 it('neznámé číslo při omezeném a chybějícím přístupu je nevím; při plném přístupu bez shody pracovní', function (string $access, string $expected) {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);

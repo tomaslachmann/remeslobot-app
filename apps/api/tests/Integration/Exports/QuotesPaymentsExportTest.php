@@ -55,6 +55,7 @@ uses(CleanDatabase::class);
  * | odmítnutá nabídka vymazaného zákazníka | důvod v exportu není |
  * | zapsaná a stornovaná platba | obě, stornovaná s `reversed_at`; doklad s číslem, pod kterým je v archivu |
  * | doklad s nečitelným číslem | platba v exportu je, číslo prázdné |
+ * | platba rozdělená na dva doklady | u každého dokladu jeho díl, ne celá platba |
  * | cizí firma | nic |
  * | víc nabídek a plateb | verze, položky a alokace jedním dotazem na dávku |
  * | adresy v obou souborech | jen druhy záznamů, které Šuplík zná |
@@ -202,6 +203,28 @@ it('platby: doklad s nečitelným číslem platbu nezdrží, číslo je prázdn�
 
     expect($records)->toHaveCount(1)
         ->and($records[0])->toMatchArray(['address' => "payments/{$payment}", 'documents' => [['document' => "invoices/{$invoice}", 'number' => null, 'amount' => 500000]]]);
+});
+
+it('platby: platba rozdělená na dva doklady nese u každého jeho díl, ne celou částku', function () {
+    $invoices = [CreditNotes::invoice($this->company), CreditNotes::invoice($this->company)];
+    sort($invoices);
+    $payment = (string) Str::uuid7();
+    // Platby z banky zatím nic nezapisuje (#1527) a ruční má jednu alokaci, proto přímo do tabulek mimo triggery.
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($invoices, $payment): void {
+        $owner->statement('set local session_replication_role = replica');
+        $row = ['company_id' => $this->company->id, 'created_at' => now(), 'updated_at' => now()];
+        $owner->table('payments')->insert([...$row, 'id' => $payment, 'source' => 'bank', 'amount' => 300000, 'currency' => 'CZK', 'paid_on' => '2026-11-21']);
+        foreach ([100000, 200000] as $index => $amount) {
+            $owner->table('payment_allocations')->insert([...$row, 'id' => (string) Str::uuid7(), 'payment_id' => $payment, 'document_id' => $invoices[$index], 'amount' => $amount]);
+        }
+    });
+
+    $records = partRecords($this->company, PaymentsPart::class, 'payments.json');
+
+    expect($records)->toHaveCount(1)
+        ->and($records[0])->toMatchArray(['address' => "payments/{$payment}", 'source' => 'bank', 'amount' => 300000, 'member' => null])
+        ->and(array_map(fn (array $document) => [$document['document'], $document['amount']], $records[0]['documents']))
+        ->toBe([["invoices/{$invoices[0]}", 100000], ["invoices/{$invoices[1]}", 200000]]);
 });
 
 it('cizí firma: její nabídky ani platby v exportu nejsou', function () {

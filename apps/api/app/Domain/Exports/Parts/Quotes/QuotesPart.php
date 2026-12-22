@@ -18,8 +18,11 @@ use Illuminate\Database\Eloquent\Collection;
  * neodešel, a neodeslaná úprava nad odeslanou verzí (`sent_at` je `null`). Částky jsou ze snímku verze, nic se
  * nepočítá znovu. PDF nabídek tu nejsou.
  *
- * Důvod odmítnutí jsou slova zákazníka a výmaz člověka (#296) je z databáze zatím nemaže (dluh #1569), proto ho
- * u nabídky zakázky vymazaného zákazníka nevydá už tahle část.
+ * Důvod odmítnutí jsou slova zákazníka a výmaz člověka (#296) je z databáze zatím nemaže, proto ho u nabídky zakázky
+ * vymazaného zákazníka nevydá už tahle část.
+ * TODO(#1569): až důvod odmítnutí smaže krok výmazu, podmínka `$customerErased` i dotaz na vymazané zákazníky odsud
+ * zmizí. Názvy položek nabídky jsou volný text a mohou nést jméno; výmaz je zatím nemění a export je vydává tak, jak
+ * jsou v databázi. Jestli je výmaz u konceptu a odmítnuté nabídky smaže, rozhodne #1569, a to ve výmazu, ne tady.
  */
 final readonly class QuotesPart implements ExportPart
 {

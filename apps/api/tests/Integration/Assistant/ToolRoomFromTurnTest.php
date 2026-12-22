@@ -67,7 +67,7 @@ const TOOL_ARGUMENTS = [
     // Dvojice jméno a hlas (#1649): klíč z pevného výčtu; firmu bere akce z kontextu, ne z argumentu.
     'choose_assistant_pair' => ['pair'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
-    'clarify_cost' => ['cost_id', 'currency', 'description', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
+    'clarify_cost' => ['billing', 'cost_id', 'currency', 'description', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],

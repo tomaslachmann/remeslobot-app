@@ -12,6 +12,8 @@ use App\Domain\Costs\Actions\ClarifyCost;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Receipts;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -44,6 +46,18 @@ final readonly class CostCorrection
     /** Souběh: náklad se změnil mezi načtením a opravou (review #1982 L1); technický důvod konfliktu modelu nepatří. */
     public const string CONFLICT = 'Nic se nezměnilo: náklad se mezitím změnil. Zavolej clarify_cost znovu se stejnými údaji, vezme jeho aktuální stav.';
 
+    /** Hodnoty `billing` (#1466): „jen náklad“, a volba vzatá zpátky. */
+    public const string COST_ONLY = 'cost_only';
+
+    public const string REBILL = 'rebill';
+
+    /** Co po volbě platí (#1466). TODO(#746): texty pro model bez evalu. */
+    public const string KEPT = ' Nákup zůstává jen jako náklad, zákazníkovi se nepřeúčtuje.';
+
+    public const string PARTLY_BILLED = ' Co z něj už na faktuře je, tam zůstává.';
+
+    public const string REOPENED = ' Volba „jen náklad“ je zrušená. Do faktury se tím nic nepřidalo; přidáš to přes propose_invoice s cost_id a receipt_item.';
+
     public const string NOT_CHANGED = 'Nic se nezměnilo. ';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
@@ -51,7 +65,8 @@ final readonly class CostCorrection
     /**
      * Je volání oprava? Ano u nákladu bez nejasných údajů (náklad z věty je nemá nikdy). Účtenka z fotky s nejasnými
      * údaji se upřesňuje; popis, který u ní není, odmítne nástroj zvlášť (review #1982 S2). Výjimkou je jiná zakázka
-     * u účtenky s jistou zakázkou, kde se žádný nejasný údaj neposílá (#1462): to je přeřazení, ne upřesnění.
+     * u účtenky s jistou zakázkou, kde se žádný nejasný údaj neposílá (#1462): to je přeřazení, ne upřesnění. Stejně
+     * samotná volba „jen náklad“ (#1466).
      *
      * @param  array<string, mixed>  $input
      */
@@ -62,7 +77,9 @@ final readonly class CostCorrection
         }
         $sent = array_keys(array_filter(array_intersect_key($input, array_flip(['supplier', 'purchased_on', 'total', 'currency'])), fn (mixed $value): bool => $value !== null));
 
-        return self::movesJob($cost, $input, $jobId) && array_intersect($sent, $cost->unclear_fields) === [];
+        $job = $jobId !== null || ($input['overhead'] ?? false) === true;
+
+        return ($job ? self::movesJob($cost, $input, $jobId) : self::costOnly($input) !== null) && array_intersect($sent, $cost->unclear_fields) === [];
     }
 
     /**
@@ -79,11 +96,12 @@ final readonly class CostCorrection
         }
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
         $overhead = ($input['overhead'] ?? false) === true;
-        if ($total === null && $text('description') === null && $text('purchased_on') === null && $jobId === null && ! $overhead) {
+        $costOnly = self::costOnly($input);
+        if ($costOnly === null && $total === null && $text('description') === null && $text('purchased_on') === null && $jobId === null && ! $overhead) {
             return new ToolOutcome(sprintf(ClarifyCostTool::UNCHANGED, $this->data($run, $cost->id)));
         }
         try {
-            $result = $this->actions->run($run->actor(), new CorrectCost($cost->id, $cost->version, $total, $text('description'), $text('purchased_on'), $jobId, $overhead), $run->idempotencyKey);
+            $result = $this->actions->run($run->actor(), new CorrectCost($cost->id, $cost->version, $total, $text('description'), $text('purchased_on'), $jobId, $overhead, $costOnly), $run->idempotencyKey);
         } catch (ModelNotFoundException) {
             return ToolOutcome::error(ClarifyCostTool::NOT_FOUND);
         }
@@ -110,7 +128,31 @@ final readonly class CostCorrection
             return ToolOutcome::fromAction($result, sprintf(ClarifyCostTool::UNCHANGED, ReceiptOutcomeText::cost($cost)));
         }
 
-        return ToolOutcome::fromAction($result, sprintf(self::CORRECTED, ReceiptOutcomeText::cost($cost)).ReceiptOutcomeText::unclear($cost));
+        return ToolOutcome::fromAction($result, sprintf(self::CORRECTED, ReceiptOutcomeText::cost($cost)).$this->billing($run, $result).ReceiptOutcomeText::unclear($cost));
+    }
+
+    /**
+     * Volba „jen náklad“ ze vstupu: `true` platí, `false` řemeslník ji vzal zpátky, `null` o ní nic neřekl.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function costOnly(array $input): ?bool
+    {
+        $billing = $input['billing'] ?? null;
+
+        return $billing === self::COST_ONLY ? true : ($billing === self::REBILL ? false : null);
+    }
+
+    /** Co platí po změně volby „jen náklad“; stav z databáze, ne z příkazu. */
+    private function billing(ToolRun $run, Result $result): string
+    {
+        $id = $result->data['cost_id'] ?? null;
+        if (! in_array('cost_only', (array) ($result->data['fields'] ?? []), true) || ! is_string($id)) {
+            return '';
+        }
+
+        return CompanyContext::run($run->turn->companyId, fn (): string => (Cost::query()->findOrFail($id)->cost_only ? self::KEPT : self::REOPENED)
+            .(BilledCosts::lines([$id]) === [] ? '' : self::PARTLY_BILLED));
     }
 
     private function data(ToolRun $run, string $costId): string

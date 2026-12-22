@@ -155,12 +155,15 @@ final class Contacts
 
     /**
      * Výmaz člověka u jednoho člena: hashe a soukromá označení jeho telefonních čísel členovým
-     * klíčem, otázky k němu a dřívější vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží.
+     * klíčem, otázky k němu a dřívější vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží. Maže i hash
+     * telefonu, který uvedl zákazník sám a nikdo ho neověřil, u všech `$personIds`: sloučenému zůstává jeho vlastní.
+     *
+     * @param  list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
      */
-    public static function forgetPerson(ActionContext $context, string $userId, Person $person): void
+    public static function forgetPerson(ActionContext $context, string $userId, Person $person, array $personIds): void
     {
         if (self::hashes($userId)->exists() || self::privacy($userId)->exists()) {
-            $hashes = self::personHashes($userId, $person);
+            $hashes = [...self::personHashes($userId, $person), ...self::unverifiedHashes($userId, $personIds)];
             self::hashes($userId)->whereIn('hmac', $hashes)->delete();
             self::privacy($userId)->whereIn('hmac', $hashes)->delete();
         }
@@ -181,6 +184,23 @@ final class Contacts
         $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
 
         return array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+    }
+
+    /**
+     * @param  list<string>  $personIds
+     * @return list<string>
+     */
+    private static function unverifiedHashes(string $userId, array $personIds): array
+    {
+        $hashes = [];
+        foreach (Person::query()->whereIn('id', $personIds)->get() as $person) {
+            $number = $person->unverified_contacts['phone'] ?? null;
+            if ($number !== null) {
+                $hashes[] = app(ContactKeys::class)->hash($userId, $number);
+            }
+        }
+
+        return $hashes;
     }
 
     /** Má člen některé číslo člověka výslovně označené jako soukromé? */

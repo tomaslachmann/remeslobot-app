@@ -27,11 +27,10 @@ use Illuminate\Support\Facades\Schema;
  * Výčty (`subject_type`, `kind`, `origin`) jsou jádro a mají CHECK se zmrazeným seznamem; soulad
  * s kódem hlídá `MemoriesIsolationTest`.
  *
- * TODO(#73): výmaz člověka musí smazat i jeho paměti a paměti jeho zakázek v téže transakci
- * (ADR 0040) a vyprázdnit vstup příkazů, které je zapsaly. Mazaná paměť může mít nástupce
- * (opravu k jinému subjektu): tomu musí výmaz nejdřív odpojit `supersedes_id`, jinak ho cizí
- * klíč zastaví. Cizí klíč na člověka výmaz do té doby zastaví celý, tiše nic nezůstane.
- * Paměť o členovi firmy (`user_id`) žije do smazání účtu (návrh §4.4): výmaz účtu ji musí
+ * Výmaz člověka maže jeho paměti a paměti jeho zakázek v téže transakci, vyprázdní vstup příkazů, které je zapsaly,
+ * a opravě k jinému subjektu odpojí `supersedes_id` (ADR 0040, `MemoriesErasureStep`, #296).
+ *
+ * TODO(#323): paměť o členovi firmy (`user_id`) žije do smazání účtu (návrh §4.4): výmaz účtu ji musí
  * smazat stejně, do té doby ho zastaví cizí klíč na členství.
  */
 return new class extends Migration

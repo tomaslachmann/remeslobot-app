@@ -24,7 +24,7 @@ vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).ro
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
-/* „Potvrdit termín“ v detailu kalendáře (#607): odpověď na kartu žádosti o termín, stejná jako ťuknutí v rozhovoru. */
+/* „Potvrdit termín“ (#607) a „Jiný čas“ (#608) v detailu kalendáře: odpověď na kartu žádosti o termín, stejná jako ťuknutí v rozhovoru. */
 
 beforeEach(() => {
   resetNativeSystem();
@@ -39,6 +39,8 @@ afterEach(async () => {
 const COMPANY = me.companies[0]!.id;
 const PROPOSALS = `/companies/${COMPANY}/proposals`;
 const CONFIRM = 'Potvrdit termín';
+const OTHER = 'Jiný čas';
+const HANDED_OVER = 'Předáno Báře. Pokračuje v rozhovoru.';
 const LATE = 'O termínu už je rozhodnuto, tady se to ale zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.';
 const ALREADY = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
 const ANSWERED = { status: 200, body: { proposal_id: 'p-1', status: 'answered' } };
@@ -99,8 +101,8 @@ async function open(world: World) {
 
 const world = (changes: Partial<World> = {}): World => ({ appointment: waitingAppointment, cards: [request('p-1')], answer: () => ANSWERED, ...changes });
 const names = (screen: TestInstance) => touchableOf(screen).filter(({ props }) => props.accessibilityRole === 'button').map(({ props }) => props.accessibilityLabel);
-const press = async (screen: TestInstance) => {
-  await tap(buttonNamed(screen, CONFIRM));
+const press = async (screen: TestInstance, label = CONFIRM) => {
+  await tap(buttonNamed(screen, label));
   await pass();
 };
 
@@ -125,7 +127,10 @@ it('potvrzení odešle možnost karty tak, jak přišla, a detail ukáže „pot
   expect(lists()).toBeGreaterThan(listed);
   // Příkaz běží na serveru na pozadí: tlačítko pracuje a druhé ťuknutí nic nepošle.
   expect(buttonNamed(screen, CONFIRM)?.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+  // „Jiný čas“ zůstává na místě, i když karta z výpisu už zmizela, a taky nic nepošle.
+  expect(buttonNamed(screen, OTHER)?.props.accessibilityState).toMatchObject({ busy: false, disabled: true });
   await press(screen);
+  await press(screen, OTHER);
   expect(answers()).toHaveLength(1);
 
   state.appointment = { ...agreedAppointment, proposed_by: 'customer' };
@@ -141,15 +146,109 @@ it.each([
   ['žádná karta nečeká', world({ cards: [] })],
   ['čeká karta jiného termínu', world({ cards: [request('p-2', 'a-2')] })],
   ['čeká jiná otázka o témže termínu', world({ cards: [otherTime] })],
-  ['karta potvrzení nenabízí', world({ cards: [request('p-1', 'a-1', ['propose', 'decline'])] })],
   ['termín už je domluvený', world({ appointment: agreedAppointment })],
   ['termín čeká na zákazníka', world({ appointment: { ...waitingAppointment, state: 'awaiting_customer' } })],
   ['termín je zrušený', world({ appointment: { ...waitingAppointment, state: 'cancelled' } })],
-])('%s: „Potvrdit termín“ v detailu není', async (_case, state) => {
+])('%s: rozhodnutí v detailu nejsou', async (_case, state) => {
   const { screen } = await open(state);
 
   expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+  expect(buttonNamed(screen, OTHER)).toBeUndefined();
   expect(textsOf(screen)).not.toContain('Nebo řekni Báře, co jí má napsat.');
+});
+
+it.each([
+  [OTHER, CONFIRM, ['propose', 'decline']],
+  [CONFIRM, OTHER, ['confirm', 'decline']],
+])('karta nabízí jen „%s“: „%s“ v detailu není', async (offered, missing, options) => {
+  const { screen } = await open(world({ cards: [request('p-1', 'a-1', options)] }));
+
+  expect(buttonNamed(screen, offered)).toBeDefined();
+  expect(buttonNamed(screen, missing)).toBeUndefined();
+});
+
+it('„Jiný čas“ odešle možnost karty, detail se jednou zavře a čtečka řekne, že pokračuje Bára', async () => {
+  let release: (reply: Reply) => void = () => undefined;
+  const state = world({ answer: () => new Promise<Reply>((resolve) => (release = resolve)) });
+  const { screen, answers, lists } = await open(state);
+  expect(names(screen).indexOf(OTHER)).toBe(names(screen).indexOf(CONFIRM) + 1);
+  const listed = lists();
+
+  await press(screen, OTHER);
+
+  // Dokud odpověď neodešla, detail zůstává a nejde ťuknout ani na potvrzení.
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(buttonNamed(screen, OTHER)?.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+  expect(buttonNamed(screen, CONFIRM)?.props.accessibilityState).toMatchObject({ busy: false, disabled: true });
+  await press(screen, OTHER);
+  await press(screen, CONFIRM);
+  expect(answers().map(({ path, body }) => [path, body])).toEqual([[`${PROPOSALS}/p-1/answer`, { answer: { option: 'propose' } }]]);
+
+  state.cards = [];
+  release(ANSWERED);
+  await pass();
+
+  expect(nativeSystem.navigations).toHaveLength(1);
+  expect(nativeSystem.announcements).toContain(HANDED_OVER);
+  expect(lists()).toBeGreaterThan(listed);
+});
+
+it('„Jiný čas“ po výpadku sítě: detail zůstane otevřený, řekne proč a opakování nese stejný klíč', async () => {
+  const replies: Reply[] = ['network', ANSWERED];
+  const { screen, answers } = await open(world({ answer: () => replies.shift() ?? 'network' }));
+
+  await press(screen, OTHER);
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(nativeSystem.announcements).not.toContain(HANDED_OVER);
+
+  await press(screen, OTHER);
+  const keys = answers().map(({ headers }) => headers.get(IDEMPOTENCY_HEADER));
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+  expect(nativeSystem.navigations).toHaveLength(1);
+});
+
+it('po výpadku u „Jiný čas“ řemeslník radši potvrdí: je to nová akce s novým klíčem', async () => {
+  const { screen, answers } = await open(world({ answer: () => 'network' }));
+
+  await press(screen, OTHER);
+  await press(screen, CONFIRM);
+
+  expect(answers().map(({ body }) => body)).toEqual([{ answer: { option: 'propose' } }, { answer: { option: 'confirm' } }]);
+  expect(answers()[0]?.headers.get(IDEMPOTENCY_HEADER)).not.toBe(answers()[1]?.headers.get(IDEMPOTENCY_HEADER));
+});
+
+it('„Jiný čas“ na kartu, kterou mezitím potvrdil jiný telefon: detail zůstane a ukáže nový stav', async () => {
+  const state = world({
+    answer: () => {
+      state.cards = [];
+      state.appointment = { ...agreedAppointment, proposed_by: 'customer' };
+
+      return ALREADY;
+    },
+  });
+  const { screen } = await open(state);
+
+  await press(screen, OTHER);
+  await pass(1_100);
+
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(nativeSystem.announcements).not.toContain(HANDED_OVER);
+  expect(textsOf(screen)).toContain('potvrzeno');
+});
+
+it('„Jiný čas“: ručně zavřený detail se po odeslání nezavírá podruhé a čtečka to řekne', async () => {
+  let release: (reply: Reply) => void = () => undefined;
+  const { screen } = await open(world({ answer: () => new Promise<Reply>((resolve) => (release = resolve)) }));
+  await press(screen, OTHER);
+
+  await unmountAll();
+  release(ANSWERED);
+  await pass();
+
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(nativeSystem.announcements).toContain(HANDED_OVER);
 });
 
 it('po výpadku sítě řekne proč a další ťuknutí pošle tutéž akci se stejným klíčem', async () => {
@@ -247,7 +346,7 @@ it('bez signálu je tlačítko neaktivní, čtečka řekne proč a nic se neode�
   const { screen, answers } = await open(world());
   await act(async () => onlineManager.setOnline(false));
 
-  expect(buttonNamed(screen, CONFIRM)?.props).toMatchObject({ accessibilityHint: offlineMessage, accessibilityState: { disabled: true } });
+  for (const label of [CONFIRM, OTHER]) expect(buttonNamed(screen, label)?.props).toMatchObject({ accessibilityHint: offlineMessage, accessibilityState: { disabled: true } });
   await press(screen);
   expect(answers()).toEqual([]);
 

@@ -7,6 +7,7 @@ import { useOnline } from '@/connectivity/useOnline';
 import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
+import { announce } from '@/ui/accessibility/useAnnouncement';
 import { calendarDetailTexts as texts } from '../../../calendarDetailTexts';
 import type { DetailDecision } from '../../../DetailSheet';
 import type { AppointmentData } from '../appointmentContent';
@@ -19,7 +20,7 @@ const REREAD_MS = 1_000;
 /** Jak dlouho detail čeká, než se rozhodnutí v termínu ukáže; pak řekne, kde to řemeslník uvidí. */
 const SETTLE_LIMIT_MS = 15_000;
 
-type Sent = { readonly card: string; readonly option: string };
+type Sent = { readonly card: OpenProposal; readonly option: string };
 type Request = { readonly decision: AppointmentDecision; readonly card: OpenProposal; readonly answer: ProposalAnswer };
 
 export type AppointmentDecisions = {
@@ -36,21 +37,32 @@ export type AppointmentDecisions = {
  * (týž výpis, `answer` i příkaz na serveru), nic vlastního. Opakování po výpadku nese stejný klíč, jiná volba nebo karta
  * je nová akce (ADR 0043). Server příkaz provede na pozadí, detail se proto po odpovědi čte znovu, dokud termín
  * na řemeslníka čeká; do té doby tlačítko pracuje. Kartu, kterou mezitím vyřídil někdo jiný, bere stejně.
+ * Rozhodnutí, které termín nezmění (`handedOver`, „Jiný čas“ #608), detail po odeslání zavře: pokračuje v rozhovoru.
  */
-export function useAppointmentDecisions(companyId: string, appointmentId: string, { data, loading, retry }: DrawerRead<AppointmentData>): AppointmentDecisions {
+export function useAppointmentDecisions(
+  companyId: string,
+  appointmentId: string,
+  { data, loading, retry }: DrawerRead<AppointmentData>,
+  onClose: () => void,
+): AppointmentDecisions {
   const client = useQueryClient();
   const online = useOnline();
   const { card, source, key } = useRequestCard(companyId, appointmentId);
   const [sent, setSent] = useState<Sent | null>(null);
   const [late, setLate] = useState(false);
   const lastSent = useRef<Sent | null>(null);
-  const { mutate, resetKey, isPending, isSuccess, error } = useIdempotentMutation((requestKey, { card: asked, answer }: Request) =>
-    // Výpis se obnoví i po zavření detailu a po neúspěchu: karta v rozhovoru pak neukazuje, co už neplatí.
-    source.target(asked).answer(answer, requestKey.headers()).finally(() => void client.invalidateQueries({ queryKey: key })),
+  const { mutate, resetKey, isPending, isSuccess, error } = useIdempotentMutation((requestKey, { decision, card: asked, answer }: Request) =>
+    // Uvnitř zápisu, ne v `onSuccess`: detail se během odesílání může zavřít. Výpis se obnoví i po neúspěchu,
+    // karta v rozhovoru pak neukazuje, co už neplatí.
+    source
+      .target(asked)
+      .answer(answer, requestKey.headers())
+      .then(() => (decision.handedOver === null ? undefined : announce(decision.handedOver)))
+      .finally(() => void client.invalidateQueries({ queryKey: key })),
   );
 
   const waiting = data?.state === 'awaiting_tradesman';
-  const answered = sent !== null && !isPending && (card === null || (isSuccess && card.id === sent.card));
+  const answered = sent !== null && !isPending && (card === null || (isSuccess && card.id === sent.card.id));
   const settling = waiting && answered;
 
   useEffect(() => {
@@ -68,23 +80,23 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
   }, [settling]);
 
   const choose = (request: Request) => {
-    const next = { card: request.card.id, option: request.decision.option };
-    if (lastSent.current?.card !== next.card || lastSent.current.option !== next.option) resetKey();
+    const next = { card: request.card, option: request.decision.option };
+    if (lastSent.current?.card.id !== next.card.id || lastSent.current.option !== next.option) resetKey();
     lastSent.current = next;
     setSent(next);
-    mutate(request);
+    mutate(request, request.decision.handedOver === null ? {} : { onSuccess: onClose });
   };
 
   const working = isPending || settling;
+  // Karta po odpovědi z výpisu zmizí dřív, než se změní termín: její tlačítka zatím zůstávají a to ťuknuté pracuje.
+  const shown = card ?? (working ? (sent?.card ?? null) : null);
   const buttonOf = (decision: AppointmentDecision): DetailDecision[] => {
     const { option, label, hint, icon, variant } = decision;
-    const answer = card === null ? undefined : answerOf(card, option);
-    const request = card === null || answer === undefined ? null : { decision, card, answer };
-    // Karta po odpovědi z výpisu zmizí dřív, než se změní termín: tlačítko zatím zůstává a pracuje.
+    const answer = shown === null ? undefined : answerOf(shown, option);
+    if (shown === null || answer === undefined) return [];
     const busy = working && sent?.option === option;
-    if (request === null && !busy) return [];
 
-    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: working || !online, onPress: () => (request === null ? undefined : choose(request)) }];
+    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: working || !online, onPress: () => choose({ decision, card: shown, answer }) }];
   };
   const failure = isRejection(error) ? (error.successorId === undefined ? error.message : proposalTexts.replaced) : null;
   const gaveUp = settling && late;

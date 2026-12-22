@@ -18,6 +18,8 @@ export const calendarDetailTexts = {
   navigate: { label: 'Navigovat', hint: 'Otevře adresu v mapách' },
   /** Rozhodnutí o termínu, který čeká na řemeslníka (#607). */
   confirm: { label: 'Potvrdit termín', hint: 'Potvrdí navržený čas' },
+  /** „Jiný čas“ (#608); popisek je společný s kartou v rozhovoru (`proposalTexts`). `handedOver` řekne čtečka, když se detail zavře. */
+  otherTime: { hint: 'Bára vybere jiný čas a dá ti ho v rozhovoru k potvrzení', handedOver: 'Předáno Báře. Pokračuje v rozhovoru.' },
   /** Rozhodnuto je, ale termín se do chvíle nezměnil. */
   decisionLate: 'O termínu už je rozhodnuto, tady se to ale zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.',
   call: { label: 'Zavolat', hint: 'Otevře volání na telefon zákazníka' },

@@ -25,9 +25,9 @@ const proposalLines = ({ proposals }: WindowData): DetailLine[] =>
 /**
  * Obsah detailu volného okna (návrh 7f): štítek „volno“, kdy to je, jestli ho výloha zákazníkům nabízí a které
  * čekající termíny do něj zasahují. Okno, které už není celé volné, to říká místo „volno“. `decisions` jsou
- * tlačítka akcí (`actions/windowActions`: „Nabídni“ #609, „Nech mi volno“ #610) a `notice`, jak poslední dopadla.
+ * tlačítka akcí (`actions/windowActions`: „Nabídni“ #609, „Nech mi volno“ #610) a `notices`, jak která dopadla.
  */
-export function windowContent(data: WindowData, decisions: readonly DetailDecision[] = [], notice: DetailNotice | null = null): DetailContent {
+export function windowContent(data: WindowData, decisions: readonly DetailDecision[] = [], notices: readonly DetailNotice[] = []): DetailContent {
   const { starts_at, ends_at, available, offered_to_customers } = data;
 
   return {
@@ -36,7 +36,7 @@ export function windowContent(data: WindowData, decisions: readonly DetailDecisi
     when: [{ text: datedSpan(starts_at, appointmentSpan(starts_at, ends_at)), spoken: `${spokenDate(calendarDay(dateOf(starts_at)))}, ${spokenRange(starts_at, ends_at)}` }],
     lines: [...(offered_to_customers === null ? [] : [iconLine('offered', 'storefront', offered_to_customers ? texts.window.offered : texts.window.notOffered)]), ...proposalLines(data)],
     decisions,
-    notice,
+    notices,
     actions: [],
     say: decisions.length > 0 ? texts.say.freeDecision : texts.say.free,
   };

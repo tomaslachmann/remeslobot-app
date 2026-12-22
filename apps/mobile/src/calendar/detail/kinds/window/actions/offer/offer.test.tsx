@@ -34,9 +34,14 @@ const free: WindowData = { ...window, available: true, offered_to_customers: tru
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-/** Otevře detail okna; `write` odpovídá na zprávu Báře. */
-async function open(data: WindowData, write: () => Reply | Promise<Reply> = () => ({ status: 200, body: {} }), params: { starts_at: string; ends_at: string } = window) {
-  const { server, services } = fakeServices((request: Recorded) => (request.method === 'PUT' ? write() : { status: 200, body: data }));
+const LEAVE = 'Nech mi volno';
+const LEFT_FREE = 'Zapsáno jako obsazené.';
+const written: Reply = { status: 200, body: { busy_time_id: 'b-1' } };
+
+/** Otevře detail okna; `write` odpovídá na zprávu Báře, `leave` na zápis obsazeného času („Nech mi volno“). */
+async function open(data: WindowData, write: () => Reply | Promise<Reply> = () => ({ status: 200, body: {} }), params: { starts_at: string; ends_at: string } = window, leave: () => Reply = () => written) {
+  const replies: Record<string, () => Reply | Promise<Reply>> = { PUT: write, POST: leave };
+  const { server, services } = fakeServices((request: Recorded) => replies[request.method]?.() ?? { status: 200, body: data });
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
@@ -135,4 +140,43 @@ it('bez signálu je tlačítko neaktivní, čtečka řekne proč a nic se neode�
   await tap(button);
   await settle();
   expect(writes()).toEqual([]);
+});
+
+it('po „Předáno Báře“ se odmítnuté „Nech mi volno“ ukáže a ohlásí vedle té věty, žádná druhou neschová', async () => {
+  const message = 'Tenhle čas už není celý volný. Nic se nezapsalo.';
+  const { screen, names } = await open(free, undefined, window, () => ({ status: 422, body: { code: 'window_not_free', message } }));
+
+  await tap(buttonNamed(screen, OFFER));
+  await settle();
+  await tap(buttonNamed(screen, LEAVE));
+  await settle();
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining([HANDED_OVER, message]));
+  expect(nativeSystem.announcements).toContain(message);
+  expect(names()).toContain(LEAVE);
+});
+
+it('po „Předáno Báře“ řekne i úspěšné „Nech mi volno“, že je zapsáno, a čtečka to ohlásí', async () => {
+  const { screen, names } = await open(free);
+
+  await tap(buttonNamed(screen, OFFER));
+  await settle();
+  await tap(buttonNamed(screen, LEAVE));
+  await settle();
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining([HANDED_OVER, LEFT_FREE]));
+  expect(nativeSystem.queuedAnnouncements).toEqual([HANDED_OVER, LEFT_FREE]);
+  expect(names()).not.toContain(LEAVE);
+});
+
+it('výpadek „Nabídni“ neschová, že „Nech mi volno“ pak prošlo: obě věty jsou vidět', async () => {
+  const { screen } = await open(free, () => 'network');
+
+  await tap(buttonNamed(screen, OFFER));
+  await settle();
+  await tap(buttonNamed(screen, LEAVE));
+  await settle();
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining([networkFailure.message, LEFT_FREE]));
+  expect(nativeSystem.queuedAnnouncements).toEqual([LEFT_FREE]);
 });

@@ -31,8 +31,8 @@ export type DetailNotice = { readonly kind: 'warning' | 'info'; readonly message
 /**
  * Co detail ukáže, ať je to termín, nebo volné okno (návrh 7f): nadpis, štítek stavu, kdy to je, řádky s ikonou,
  * jedno nebo dvě tlačítka a pod čarou věta, co se dá říct Báře. Tlačítko, které termín nemá čím splnit (bez
- * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod ním věta, jak
- * dopadlo (`notice`).
+ * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod nimi věty, jak
+ * dopadla (`notices`): každý úkon má svou, jedna druhou neschová.
  */
 export type DetailContent = {
   readonly title: string;
@@ -40,7 +40,7 @@ export type DetailContent = {
   readonly when: readonly DetailWhen[];
   readonly lines: readonly DetailLine[];
   readonly decisions?: readonly DetailDecision[];
-  readonly notice?: DetailNotice | null;
+  readonly notices?: readonly DetailNotice[];
   readonly actions: readonly DetailAction[];
   readonly say: string | null;
 };
@@ -97,7 +97,9 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
             </RowGroup>
           )}
           <ButtonRow buttons={content.decisions ?? []} />
-          {content.notice ? <InfoStrip kind={content.notice.kind} message={content.notice.message} /> : null}
+          {(content.notices ?? []).map(({ kind, message }) => (
+            <InfoStrip key={`${kind}:${message}`} kind={kind} message={message} />
+          ))}
           <ButtonRow buttons={content.actions} />
           {content.say === null ? null : (
             <View style={styles.say}>

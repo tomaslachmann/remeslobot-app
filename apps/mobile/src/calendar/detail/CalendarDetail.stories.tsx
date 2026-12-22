@@ -83,10 +83,10 @@ const freeContent = windowContent(free, [offer, leaveFree]);
 
 export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
 export const Offering: Story = { name: '„Nabídni zákazníkovi“ se odesílá', args: { content: { ...freeContent, decisions: [{ ...offer, busy: true, disabled: true }, leaveFree] }, fallbackTitle: 'Volno' } };
-export const Offered: Story = { name: '„Nabídni zákazníkovi“ předáno Báře', args: { content: windowContent(free, [leaveFree], { kind: 'info', message: calendarDetailTexts.offer.handedOver }), fallbackTitle: 'Volno' } };
+export const Offered: Story = { name: '„Nabídni zákazníkovi“ předáno Báře', args: { content: windowContent(free, [leaveFree], [{ kind: 'info', message: calendarDetailTexts.offer.handedOver }]), fallbackTitle: 'Volno' } };
 export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [offer, { ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
-export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], { kind: 'info', message: calendarDetailTexts.leaveFree.done }), fallbackTitle: 'Volno' } };
-export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notice: warning(networkFailure.message) }, fallbackTitle: 'Volno' } };
+export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], [{ kind: 'info', message: calendarDetailTexts.leaveFree.done }]), fallbackTitle: 'Volno' } };
+export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notices: [warning(networkFailure.message)] }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };
 export const Failed: Story = { name: 'Chyba načtení s „Zkusit znovu“', args: { content: null, failure: networkFailure.message } };

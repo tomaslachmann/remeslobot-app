@@ -1,9 +1,9 @@
-import { answer } from '@/api/answer';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection } from '@/api/rejection';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
+import { apiConversationSource } from '@/conversation/conversationSource';
 import { useServices } from '@/services/ServicesContext';
 import { calendarDay, dateOf, spokenAppointmentRange, spokenDate } from '@/time/calendar/calendarDates';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
@@ -20,10 +20,10 @@ import type { WindowAction } from '../windowActions';
  * detail zůstane otevřený, místo tlačítka řekne, že je předáno, a čtečka totéž ohlásí jednou. Bez signálu je neaktivní.
  */
 export const useOffer: WindowAction = ({ companyId, data }) => {
-  const { api } = useServices();
+  const { api, newUuid } = useServices();
   const online = useOnline();
   const { mutate, isPending, isSuccess, error } = useIdempotentMutation(async (key, text: string) => {
-    const sent = await answer(api.PUT('/companies/{company}/conversation/messages/{entry}', { params: { path: { company: companyId, entry: key.headers()[IDEMPOTENCY_HEADER] } }, body: { text } }));
+    const sent = await apiConversationSource(api, companyId, newUuid).send(key.headers()[IDEMPOTENCY_HEADER], text);
     // Uvnitř zápisu, ne v `onSuccess`: ten se po zavření detailu během odesílání už nezavolá. Klidný proužek se sám
     // neohlašuje; ve frontě, protože ťuknuté tlačítko zmizí a čtečka přesune fokus.
     announceAfterSpeech(texts.offer.handedOver);

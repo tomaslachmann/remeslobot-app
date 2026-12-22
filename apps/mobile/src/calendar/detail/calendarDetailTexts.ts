@@ -62,9 +62,9 @@ export const calendarDetailTexts = {
   /** Věta dole: co se k termínu dá říct Báře, podle toho, na koho čeká. */
   say: {
     agreed: ({ forms }: Assistant) => `Posunout nebo zrušit? Řekni to ${forms.dative}.`,
-    // TODO(#457): „jí“ je tu napevno a míní toho, komu se píše; ke schválení zakladateli (viz PR dílu B2).
-    awaitingTradesman: ({ forms }: Assistant) => `Řekni ${forms.dative}, co jí má napsat.`,
-    awaitingTradesmanDecision: ({ forms }: Assistant) => `Nebo řekni ${forms.dative}, co jí má napsat.`,
+    // Zakladatel 22. 12. 2026: „Ano, a „jí“ přepsat neutrálně (Doporučeno)“; proto „zákazníkovi“.
+    awaitingTradesman: ({ forms }: Assistant) => `Řekni ${forms.dative}, co má zákazníkovi napsat.`,
+    awaitingTradesmanDecision: ({ forms }: Assistant) => `Nebo řekni ${forms.dative}, co má zákazníkovi napsat.`,
     awaitingCustomer: ({ forms }: Assistant) => `Mám ho popohnat? Řekni ${forms.dative}.`,
     free: ({ forms }: Assistant) => `Řekni ${forms.dative}, co s tímhle časem.`,
     /** Volné okno, když je nad větou tlačítko. */

@@ -72,7 +72,7 @@ it('věta dole posílá s termínem za Tomášem, ať čeká na kohokoli', async
 
   expect(agreed).toContain('Posunout nebo zrušit? Řekni to Tomášovi.');
   expect(waitingForCustomer).toEqual(expect.arrayContaining(['Navrhl Tomáš', 'Mám ho popohnat? Řekni Tomášovi.']));
-  expect(waitingForTradesman).toContain('Řekni Tomášovi, co jí má napsat.');
+  expect(waitingForTradesman).toContain('Řekni Tomášovi, co má zákazníkovi napsat.');
   expect(namingBara([...agreed, ...waitingForCustomer, ...waitingForTradesman])).toEqual([]);
 });
 
@@ -83,7 +83,7 @@ it('„Jiný čas“ říká čtečce i po odeslání, že čas vybere Tomáš',
   await settle();
   const after = shownAndHeard(screen);
 
-  expect(before).toEqual(expect.arrayContaining(['Tomáš vybere jiný čas a dá ti ho v rozhovoru k potvrzení', 'Nebo řekni Tomášovi, co jí má napsat.']));
+  expect(before).toEqual(expect.arrayContaining(['Tomáš vybere jiný čas a dá ti ho v rozhovoru k potvrzení', 'Nebo řekni Tomášovi, co má zákazníkovi napsat.']));
   expect(after).toContain('Předáno Tomášovi. Jiný čas ti dá v rozhovoru k potvrzení.');
   expect(nativeSystem.announcements).toEqual(['Předáno Tomášovi. Jiný čas ti dá v rozhovoru k potvrzení.']);
   expect(namingBara([...before, ...after])).toEqual([]);
@@ -107,7 +107,7 @@ it('navrhovatel, kterého aplikace nezná (novější server), detail neshodí: 
   const all = shownAndHeard(await appointment({ ...waitingAppointment, proposed_by: 'broker' } as unknown as AppointmentData));
 
   expect(all).toContain('návrh · čeká na tebe');
-  expect(all).toContain('Řekni Tomášovi, co jí má napsat.');
+  expect(all).toContain('Řekni Tomášovi, co má zákazníkovi napsat.');
   expect(all.filter((text) => text.startsWith('Navrh'))).toEqual([]);
 });
 

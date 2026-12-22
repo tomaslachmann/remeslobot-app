@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnEnd;
@@ -30,6 +31,15 @@ final readonly class OutgoingText
      * Obecně, bez jmen nástrojů; „ji“ navazuje na slova kanálu.
      */
     public const string REREAD = 'Paměť z dřívějších tahů oporu nedává. Když ten údaj umíš zjistit nástrojem, nejdřív si ho teď přečti znovu a řiď se výsledkem; jinak to vynech (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka. Pak ji přepiš a zavolej nástroj znovu.';
+
+    /**
+     * Výtka za zástupné místo, které v hotovém textu nástroje zůstalo nevyplněné ({@see ClaimText::unfilled()}): `%1$s`
+     * jsou slova kanálu ({@see OutgoingChannel::unsent()}), `%2$s` místo. TODO(#746): nový text pro model bez evalu.
+     */
+    public const string UNFILLED = '%1$s: v textu zůstalo místo %2$s, které tenhle nástroj nevyplňuje, a člověk by ho dostal doslova. Napiš slovy, co mělo doplnit (čas dnem v týdnu nebo datem a hodinou), a zavolej nástroj znovu.';
+
+    /** Důvod za větou o vyčerpaných pokusech k {@see self::UNFILLED}. */
+    public const string UNFILLED_REASON = '%1$s: v textu zůstalo nevyplněné místo %2$s.';
 
     public function __construct(private ClaimCheck $check, private TurnJournal $journal) {}
 
@@ -56,9 +66,23 @@ final readonly class OutgoingText
             return Verdict::fail($composed);
         }
 
+        $composed = $composed instanceof Draft && $at instanceof ToolRun ? $this->filled($channel, $composed) : $composed;
+
         return $composed instanceof Malformed
             ? $this->failed($channel, $turn, AttemptFailure::Formal, $composed)
             : $this->checked($channel, $turn, $composed);
+    }
+
+    /**
+     * Hotový text nástroje nesmí nést nevyplněné zástupné místo (`{time:1}`, `{claim:2}`): člověk by ho dostal doslova,
+     * hned i z karty. Jedna definice pro všechny cesty nástrojů; je to formální chyba, ke kontrole nejde. Text na konci
+     * tahu kontrakt míst nemá a návrh nad stropem brány je nedoplněný záměrně a neodejde ({@see checked()}).
+     */
+    private function filled(OutgoingChannel $channel, Draft $draft): Draft|Malformed
+    {
+        $place = $draft->aboveGate ? null : ClaimText::unfilled($draft->text);
+
+        return $place === null ? $draft : new Malformed(sprintf(self::UNFILLED, $channel->unsent(), $place), sprintf(self::UNFILLED_REASON, $channel->unsent(), $place));
     }
 
     /**

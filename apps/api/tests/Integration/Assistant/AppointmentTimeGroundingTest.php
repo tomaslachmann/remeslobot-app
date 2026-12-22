@@ -6,6 +6,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -139,6 +140,15 @@ it('zrušení „zruš ten zítřejší termín“: kontrola dostane zprávu s m
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(groundingCards($this))->toHaveCount(1)
         ->and(json_encode(groundingCards($this)[0]->payload, JSON_UNESCAPED_UNICODE))->toContain(groundingSpoken('2026-11-10 09:00'));
+});
+
+it('místo cizího klíče {claim:1} ve zprávě nástroje termínu: tatáž pojistka jako u write_customer, kontrola neběží a karta nevznikne', function () {
+    $model = groundingTurn($this, 'Zruš ten zítřejší termín s paní Novákovou.', CancelAppointmentTool::NAME, ['said' => 'Zruš ten zítřejší termín', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL.' {claim:1}'], ReplyTurns::checkPasses());
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(OutgoingText::UNFILLED, 'Nic se nepřipravilo', '{claim:1}'), true])
+        ->and(groundingChecks($model))->toBe([])
+        ->and(groundingCards($this))->toBe([])
+        ->and($this->scene->load($this->agreedId)->state)->toBe(AppointmentState::Agreed);
 });
 
 it('přesun „na pátek v devět“: nový čas jde kontrole jako vybraný z jeho slov, s časem jeho zprávy a kalendářem dnů od toho dne; karta vznikne', function () {

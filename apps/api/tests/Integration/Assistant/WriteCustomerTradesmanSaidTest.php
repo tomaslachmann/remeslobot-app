@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
@@ -63,6 +64,7 @@ use Tests\Support\Users\NamedMembers;
  * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane, zpráva odejde s původem `assistant` |
  * | Hlídač pošle pole s ID jeho zprávy | pole nečte, kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  * | táž věta přes `write_customer`, kartu se zněním a nabídku termínu (#2064) | jedna kontrola, jeden pokyn, stejná jeho slova s časem a kalendářem |
+ * | zpráva s místem `{time:1}`, které `write_customer` nevyplňuje (živá zkouška #2168) | kontrola neběží, nic neodejde, výsledek říká, ať čas napíše slovy; druhé volání bez místa odejde |
  * | jeden pokyn kontroly (#2064) | odstavec o jeho slovech, o dni a o čase od kódu je v něm jednou, pravidlo „nic nezpřesňuje“ zmizelo |
  */
 
@@ -147,6 +149,20 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
         ->and($recipient[0]['content']['identifiers'])->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);
+});
+
+it('místo {time:1}, které write_customer nevyplňuje: kontrola neběží, nic neodejde a Bára dostane fakt, ať čas napíše slovy', function () {
+    $said = fn () => [TradesmanTurns::lastSaid($this->scene)];
+    $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
+        wcsWrite($said, 'Pan Hájek přijde {time:1}.'), wcsWrite($said, id: 'call_words'), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.'),
+    ]);
+    [[$result, $error]] = ReplyTurns::results($model);
+
+    expect($error)->toBeTrue()
+        ->and($result)->toBe(sprintf(OutgoingText::UNFILLED, WriteCustomerTool::UNSENT, '{time:1}'))
+        // Kontrola běžela jen nad druhým voláním: text s místem k ní nedošel a zákazník dostal jen zprávu beze závorek.
+        ->and(wcsFacts($model))->toHaveCount(1)
+        ->and(array_map(fn (RoomMessage $message) => $message->body, wcsSent($this->scene, $this->room)))->toBe([WCS_TEXT]);
 });
 
 it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a výsledek vede na otázku řemeslníkovi', function () {

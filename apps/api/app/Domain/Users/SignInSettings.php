@@ -25,6 +25,12 @@ final class SignInSettings
         return $value !== '' ? $value : throw new LogicException("Nastavení sign_in.{$key} nesmí být prázdné.");
     }
 
+    /** Přepínač; chybějící nebo jiná než logická hodnota je chyba nasazení. */
+    public static function flag(string $key): bool
+    {
+        return Config::boolean("sign_in.{$key}");
+    }
+
     /** @return list<string> */
     public static function smsRegions(): array
     {

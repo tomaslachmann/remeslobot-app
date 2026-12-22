@@ -46,6 +46,10 @@ return [
         'attempts_per_ip_per_minute' => (int) env('SIGN_IN_ATTEMPTS_PER_IP_PER_MINUTE', 20),
     ],
 
+    // Povinný doklad o ověřeném e-mailu při registraci s povinným e-mailem (#210). Zakladatel 22. 12. 2026: „Postavit
+    // hned, zapnout s #490“, protože dřív e-mail s kódem neodejde. TODO(#490): zapnout se skutečným odesíláním.
+    'email_proof_required' => (bool) env('SIGN_IN_EMAIL_PROOF_REQUIRED', false),
+
     // Rozhodnutí zakladatele (#13): nonce pro Apple a Google platí 10 min; stejně platí doklad o ověřeném e-mailu (#210).
     'nonce_seconds' => (int) env('SIGN_IN_NONCE_SECONDS', 600),
 

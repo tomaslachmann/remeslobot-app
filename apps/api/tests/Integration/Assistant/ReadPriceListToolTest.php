@@ -335,6 +335,10 @@ it('po stažení kvůli nejasné sazbě dá oprava jedné položky zase jednu ka
         ->and(($this->cards)(ConfirmPriceListItemCommand::NAME))->toBeEmpty();
     ($this->read)($file);
     expect(($this->cards)())->toHaveCount(2)->and(($this->cards)(status: 'pending'))->toHaveCount(1);
+
+    // Karta ví, podle čeho jsou ceny teď: vzít základ zpátky jde i po stažení.
+    ($this->read)($file, input: ['price_basis' => 'net']);
+    expect(($this->text)())->toContain('Kotvení lišt za 121 Kč/m', 'Montáž za 500 Kč/h');
 })->with([
     'jen sazba' => [[], '121 Kč/m'],
     'sazba i základ' => [['price_basis' => 'gross'], '100 Kč/m'],

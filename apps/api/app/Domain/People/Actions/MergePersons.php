@@ -17,6 +17,7 @@ use App\Domain\People\Merge\MergeStep;
 use App\Domain\People\Merge\MergeSteps;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Merge\SummarizesMerge;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
@@ -31,7 +32,7 @@ use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
  * Zámky: sdílený zámek nastavení odchozích zpráv, pak oba lidé v pořadí podle ID (stejné pořadí
  * jako přiřazení místnosti, #477). Ze dvou souběžných sloučení téhož člověka projde první, druhé
  * po zámku uvidí sloučení a skončí odmítnutím `person_already_merged`.
- * Odmítnutí: `tradesman_only`, `same_person`, `person_already_merged`, a odmítnutí kroků. Výsledek nese i shrnutí
+ * Odmítnutí: `tradesman_only`, `same_person`, `person_already_merged`, `person_erased`, a odmítnutí kroků. Výsledek nese i shrnutí
  * kroků ({@see SummarizesMerge}): nezodpovězené zprávy sloučeného `unanswered_ids`, jako přiřazení místnosti.
  */
 final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
@@ -68,6 +69,8 @@ final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCust
         if (PersonMerge::anyMerged($fromId, $intoId)) {
             throw new Rejection('person_already_merged', 'Jeden z lidí už je sloučený.');
         }
+        UnmergedPerson::refuseErased($from);
+        UnmergedPerson::refuseErased($into);
 
         $steps = app(MergeSteps::class)->all();
         // Co řemeslník o sloučeném potřebuje vědět (nezodpovězené zprávy), se čte před přesunem (#1113).

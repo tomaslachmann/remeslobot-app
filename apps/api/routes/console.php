@@ -3,6 +3,7 @@
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Notebook\Reminders\SendReminders;
+use App\Domain\Push\NextStop\SyncNextStops;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -43,6 +44,10 @@ Schedule::command('rooms:stale-quarantine')->everyMinute()->withoutOverlapping(5
 
 // Lhůty a připomínky termínů (#27, datový model §9.1).
 Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
+
+// Další zastávka na zamčené obrazovce (#495): konec termínu, přesun, nový den i obnova živé aktivity.
+Artisan::command('push:next-stop', fn (SyncNextStops $stops) => $stops->run())->purpose('Pošle telefonům členů jejich další zastávku, když se změnila');
+Schedule::command('push:next-stop')->everyMinute()->onOneServer()->withoutOverlapping(5);
 
 // Připomínky Zápisníku v čas (#300): oznámení řemeslníkovi a push, bez volání modelu.
 Artisan::command('notebook:reminders {--limit=500 : Kolik záznamů nejvýš zpracovat}', function (SendReminders $reminders): int {

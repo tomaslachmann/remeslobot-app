@@ -20,10 +20,9 @@ use Closure;
  * S povolením ji parťák za uživatele provede bez podpisu, jen když to akce deklaruje
  * (`GrantReplacesSignature`); jinak ji `Actions::run` odmítne.
  *
- * Povolení dávají dohody o samostatnosti (`AutonomyRules`, #1446); ty vznikají kartou bez podpisu, proto akce
- * s `RequiresSignature` (i `GrantReplacesSignature`) povolení zatím nedostane nikdy a jde dál na podepsaný návrh.
- * TODO(#58): podepsaná dohoda samostatnosti, teprve ta smí podpis nahradit. Změna ceníku a smazání po povolení
- * jsou nerozhodnuté (zakladatel 5. 11. 2026): do rozhodnutí bez `GrantReplacesSignature`.
+ * Povolení dávají dohody o samostatnosti (`AutonomyRules`, #1446). Akci s podpisem povolí jen dohoda, kterou řemeslník
+ * podepsal (#1617), dnes vystavení faktury. Změna ceníku a smazání jdou vždy na kartu, i po povolení peněz (zakladatel
+ * 25. 11. 2026: „Vždy kartou s Face ID (Doporučeno)“): `GrantReplacesSignature` nenesou.
  */
 final readonly class ConfirmUntilGrantedRisk implements RiskClass
 {

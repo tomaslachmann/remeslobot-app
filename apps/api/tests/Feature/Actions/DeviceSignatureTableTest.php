@@ -226,7 +226,7 @@ it('předstíraný strop s povolením bez skutečného povolení oblasti nic nep
         ->and(RiskActions::$executed)->toBe([]);
 });
 
-it('změna ceníku a smazání po povolení dál vyžadují podpis: nerozhodnuto, TODO(#58)', function (RequiresSignature $command) {
+it('změna ceníku a smazání po povolení dál vyžadují podpis (zakladatel 25. 11. 2026)', function (RequiresSignature $command) {
     grantMoneyArea($this);
 
     $result = app(Actions::class)->run(assistantThroughGate($this, $command), $command);

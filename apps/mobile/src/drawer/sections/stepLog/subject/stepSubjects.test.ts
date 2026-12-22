@@ -17,10 +17,10 @@ it('starší krok bez druhu i druh nové verze serveru mají jen obecný název'
   expect(revoked('mailbox')).toBe('Vypnutí přístupu');
 });
 
-it('příprava exportu má vlastní název a ikonu stažení, ne „Krok“ (#71)', () => {
+it('krok exportu má vlastní název a ikonu stažení, ne „Krok“ (#71)', () => {
   const exported = { change: 'data_exported', command: null, message: null, proposal: null } as unknown as DrawerStep;
 
-  expect(stepSubject(exported)).toEqual({ title: 'Příprava dat ke stažení', icon: 'downloadLine' });
+  expect(stepSubject(exported)).toEqual({ title: 'Připravila jsem export', icon: 'downloadLine' });
 });
 
 it('název druhu zná i druh, který Účet neukazuje; neznámý druh nemá nic', () => {

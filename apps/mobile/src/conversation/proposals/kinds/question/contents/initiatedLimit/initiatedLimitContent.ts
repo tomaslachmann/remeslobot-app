@@ -21,8 +21,8 @@ const labelOf = labelsFrom({ send_anyway: texts.sendAnyway, do_not_send: texts.d
  * ji jako odpověď vlastními slovy zavře bez odeslání, jinak by otevřená zůstala navždy (otázka nemá
  * nabídku zrušení ani platnost).
  */
-export const initiatedLimitContent: QuestionContent<'initiated_limit'> = ({ local_date, limit, withdrawal }, references) => {
-  const sentence = texts.sentence(longDate(calendarDay(local_date)), limit);
+export const initiatedLimitContent: QuestionContent<'initiated_limit'> = ({ local_date, limit, withdrawal }, references, _reader, assistant) => {
+  const sentence = texts.sentence(longDate(calendarDay(local_date)), limit, assistant);
 
   if (!withdrawal) return { sentence, labelOf, written: [proposalTexts.notice.acknowledge] };
 

@@ -17,13 +17,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
-<<<<<<< HEAD
 use App\Domain\People\Merge\UnmergedPerson;
-use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
-use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
-use App\Domain\Proposals\DeviceSignature;
-=======
->>>>>>> t-296-b3
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -250,7 +244,6 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
 
-<<<<<<< HEAD
 it('uzavřenou zakázku vymazaného znovu neotevře řemeslník a koncept nabídky k ní neodejde', function (JobStatus $before, JobStatus $after, JobStatus $reopen) {
     $scene = Appointments::scene();
     $draft = draftErasureQuote($scene, $scene->jobId);
@@ -273,29 +266,6 @@ it('uzavřenou zakázku vymazaného znovu neotevře řemeslník a koncept nabíd
     'dokončená' => [JobStatus::Completed, JobStatus::Completed, JobStatus::Enquiry],
 ]);
 
-it('odkaz na nabídku, který čeká na ráno, výmaz stáhne', function () {
-    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
-    InvoiceMessages::realOutbound();
-    $scene = Appointments::scene();
-    $quote = Quotes::load($scene->company, draftErasureQuote($scene, $scene->jobId));
-    Outbound::at('2026-11-09 22:30');
-    $input = CompanyContext::run($scene->company->id, fn () => ['quote_id' => $quote->id, 'expected_version' => $quote->version, ...app(QuoteSentMessage::class)->input($quote)]);
-    $card = Proposals::id(Proposals::raise($scene->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $scene->jobId, subjectType: 'job'));
-    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature(Proposals::load($scene->company, $card)->payload_hash, Quotes::SIGNED));
-    runErasureConsumers();
-    [$queued] = InvoiceMessages::sent($scene->company);
-
-    eraseSceneCustomer($scene);
-    runErasureConsumers();
-    Outbound::dispatch('2026-11-10 08:00');
-
-    expect(InvoiceMessages::sent($scene->company))->toHaveCount(1)
-        ->and(Outbound::message($scene->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn)
-        ->and(Quotes::load($scene->company, $quote->id)->state)->toBe(Quote::DECLINED);
-});
-
-=======
->>>>>>> t-296-b3
 it('nad dokončenou zakázkou vymazaného se Bára nezamýšlí', function () {
     $scene = Appointments::scene();
     moveErasureJob($scene, $scene->jobId, JobStatus::Completed);

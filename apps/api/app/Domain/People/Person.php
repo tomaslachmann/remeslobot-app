@@ -96,7 +96,8 @@ final class Person extends Model
      */
     public function erase(CarbonImmutable $at): void
     {
-        BillingDetails::told(null, null, null, null)->applyTo($this);
+        // Údaje prázdného člověka vyprázdní všechna fakturační pole.
+        BillingDetails::of(new self)->applyTo($this);
         $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
     }
 

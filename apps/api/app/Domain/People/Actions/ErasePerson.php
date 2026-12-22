@@ -14,9 +14,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Events\PersonErased;
-use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTypes;
-use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Merge\UnmergedPerson;
@@ -51,7 +50,10 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
         return PersonCustomer::of($this->personId);
     }
 
-    /** @throws Rejection */
+    /**
+     * @throws InvalidIdentifier
+     * @throws Rejection
+     */
     public function handle(ActionContext $context): array
     {
         if (! in_array($context->actor->kind, [ActorKind::Tradesman, ActorKind::System], true)) {
@@ -83,11 +85,18 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
         return ['person_id' => $person->id, 'erased' => true, 'version' => $person->version];
     }
 
-    /** Zámky identifikátorů jdou před zámkem člověka, jako u ostatních akcí modulu ({@see PersonRecords}). */
+    /**
+     * Zámky identifikátorů jdou před zámkem člověka, jako u ostatních akcí modulu ({@see PersonRecords}).
+     *
+     * @throws InvalidIdentifier
+     */
     private static function lockIdentifiers(ActionContext $context, Person $person): void
     {
         $types = app(IdentifierTypes::class);
-        PersonRecords::lockIdentifiers($context, array_values($person->identifiers()->get()
-            ->map(fn (PersonIdentifier $identifier): Identifier => $types->identify($identifier->type, $identifier->value_normalized))->all()));
+        $identifiers = [];
+        foreach ($person->identifiers()->get() as $identifier) {
+            $identifiers[] = $types->identify($identifier->type, $identifier->value_normalized);
+        }
+        PersonRecords::lockIdentifiers($context, $identifiers);
     }
 }

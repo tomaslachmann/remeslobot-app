@@ -11,12 +11,14 @@ use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
+use Tests\Support\AppProcess;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -33,6 +35,7 @@ uses(CleanDatabase::class);
 
 const APPOINTMENT_DETAIL = '/companies/{company}/calendar/appointments/{appointment}';
 const WINDOW_DETAIL = '/companies/{company}/calendar/window';
+const WINDOW_BUSY_TIME = '/companies/{company}/calendar/window/busy-time';
 
 beforeEach(function () {
     FileFixtures::bindRetention();
@@ -193,3 +196,93 @@ it('okno bez času, s koncem před začátkem nebo přes dva dny je chyba vstupu
     'konec před začátkem' => '?'.http_build_query(['starts_at' => '2026-11-12T16:00:00+01:00', 'ends_at' => '2026-11-12T08:00:00+01:00']),
     'přes dva dny' => '?'.http_build_query(['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-13T16:00:00+01:00']),
 ]);
+
+/** Ťuknutí na „Nech mi volno“ u okna 12. 11. od 8 do 16, není-li řečeno jinak; bez klíče nový klíč. */
+$leaveFree = fn (?string $key = null, string $from = '2026-11-12T08:00:00+01:00', string $to = '2026-11-12T16:00:00+01:00', ?string $token = null) => test()->withToken($token ?? test()->token)
+    ->withHeader('Idempotency-Key', $key ?? (string) Str::uuid7())->postJson(test()->base.'/window/busy-time', ['starts_at' => $from, 'ends_at' => $to]);
+$busyTimes = fn (): array => DB::connection(Connections::OWNER)->table('busy_times')->pluck('id')->all();
+
+it('„Nech mi volno“ zapíše okno jako obsazené: okno přestane být volné a nabízené, opakování se stejným klíčem vrátí původní výsledek', function () use ($leaveFree, $busyTimes) {
+    $key = (string) Str::uuid7();
+
+    $first = $leaveFree($key)->assertOk();
+    ApiContract::matches($first, 'POST', WINDOW_BUSY_TIME);
+    $leaveFree($key)->assertOk()->assertExactJson($first->json());
+
+    expect($busyTimes())->toBe([$first->json('busy_time_id')]);
+    $this->withToken($this->token)->getJson(($this->window)())->assertOk()->assertJsonPath('available', false)->assertJsonPath('offered_to_customers', false);
+});
+
+it('„Nech mi volno“ u okna, které už řemeslník obsadil, s novým klíčem druhý záznam nezaloží', function () use ($leaveFree, $busyTimes) {
+    $first = $leaveFree()->assertOk();
+
+    ApiContract::matches($leaveFree()->assertUnprocessable()->assertJsonPath('code', 'window_not_free'), 'POST', WINDOW_BUSY_TIME);
+
+    expect($busyTimes())->toBe([$first->json('busy_time_id')]);
+});
+
+it('„Nech mi volno“ nezapíše okno, ve kterém mezitím vznikl termín', function (string $state) use ($leaveFree, $busyTimes) {
+    $this->withToken($this->token)->getJson(($this->window)())->assertOk()->assertJsonPath('available', true);
+    $state === 'held' ? $this->scene->held($this->scene->customer(), $this->slot) : $this->scene->agreed($this->slot);
+
+    $leaveFree()->assertUnprocessable()->assertJsonPath('code', 'window_not_free')->assertJsonPath('message', 'Tenhle čas už není celý volný. Nic se nezapsalo.');
+
+    expect($busyTimes())->toBe([]);
+})->with(['čekající' => 'held', 'domluvený' => 'agreed']);
+
+it('„Nech mi volno“ nezapíše okno, o kterém kalendář neví, jestli je volné', function () use ($leaveFree, $busyTimes) {
+    DB::connection(Connections::OWNER)->table('calendar_settings')->where('company_id', $this->company)->delete();
+    $this->withToken($this->token)->getJson(($this->window)())->assertOk()->assertJsonPath('available', null);
+
+    $leaveFree()->assertUnprocessable()->assertJsonPath('code', 'window_unknown');
+
+    expect($busyTimes())->toBe([]);
+});
+
+it('„Nech mi volno“ v cizí firmě je 404 a nic nezapíše', function () use ($leaveFree, $busyTimes) {
+    ['token' => $stranger] = CompanyDetailsApi::owner($this);
+
+    $leaveFree(token: $stranger)->assertNotFound();
+
+    expect($busyTimes())->toBe([]);
+});
+
+it('„Nech mi volno“ u skončeného okna, okna přes dva dny nebo bez klíče řekne důvod a nic nezapíše', function () use ($leaveFree, $busyTimes) {
+    $leaveFree(null, '2026-11-06T08:00:00+01:00', '2026-11-06T16:00:00+01:00')->assertUnprocessable()->assertJsonPath('code', 'busy_time_in_past');
+    $leaveFree(null, '2026-11-12T08:00:00+01:00', '2026-11-13T16:00:00+01:00')->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+    $this->flushHeaders()->withToken($this->token)->postJson("{$this->base}/window/busy-time", ['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00'])
+        ->assertUnprocessable()->assertJsonValidationErrors('Idempotency-Key');
+
+    expect($busyTimes())->toBe([]);
+});
+
+it('dvě souběžná ťuknutí na „Nech mi volno“ ze dvou zařízení zapíšou okno jednou: druhé čeká na zámek pracovníka', function () use ($busyTimes) {
+    $owner = DB::connection(Connections::OWNER);
+    $key = TransactionLock::key('appointment_days', "{$this->company}:{$this->scene->workerId}");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);
+    $processes = [];
+    try {
+        $script = <<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'leave_window_free_test'");
+            Carbon\Carbon::setTestNow(Carbon\Carbon::parse($argv[3]));
+            Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse($argv[3]));
+            $window = new App\Support\Time\TimeRange(new DateTimeImmutable('2026-11-12T08:00:00+01:00'), new DateTimeImmutable('2026-11-12T16:00:00+01:00'));
+            $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Appointments\Actions\LeaveWindowFree($argv[2], $window));
+            echo $result->ok() ? 'ok' : $result->rejectionCode('');
+            PHP;
+        foreach ([1, 2] as $_) {
+            $processes[] = AppProcess::start($script, [$this->company, $this->scene->workerId, Appointments::at('2026-11-09 09:00')->toIso8601String()]);
+        }
+        AppProcess::waitUntilBlocked('leave_window_free_test', 2, $processes);
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
+    }
+    $outcomes = [];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        $outcomes[] = trim($process->getOutput());
+    }
+
+    expect($outcomes)->toEqualCanonicalizing(['ok', 'window_not_free'])->and($busyTimes())->toHaveCount(1);
+});

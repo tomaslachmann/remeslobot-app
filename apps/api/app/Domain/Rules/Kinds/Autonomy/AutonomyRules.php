@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\AreaPermissions;
@@ -26,9 +27,8 @@ use App\Support\Tenancy\CompanyContext;
  * rizika jako bez povolení). Bez zákazníka platí jen dohody firmy. Zákazník „mluvím jen já“ povolení nedostane
  * (rozhodl orchestrátor 5. 12. 2026). Kdykoli se nedá přečíst, komu akce patří (aktér bez firmy, zákazník, který ve
  * firmě není), povolení se nedá. Změna ceníku a mazání oblast nemají, takže je povolení nepustí.
- * Akce s podpisem ({@see RequiresSignature}) povolení nedostane: dohoda vzniká kartou bez podpisu a zakladatel
- * rozhodl, že podpis nahradí jen podepsané povolení oblasti (5. 11. 2026, #275; review #1804 S2).
- * TODO(#58): podepsaná dohoda samostatnosti, pak `GrantReplacesSignature` povolit.
+ * Akci s podpisem ({@see RequiresSignature}) povolí jen dohoda, kterou řemeslník podepsal ({@see RuleInEffect::$signed},
+ * #1617), a jen když podpis nahradit smí ({@see GrantReplacesSignature}; zakladatel 5. 11. 2026, #275; review #1804 S2).
  * TODO(#194): parťák za uživatele (`Actor::assistantFor`) nesmí dostat víc, než smí uživatel sám.
  */
 final readonly class AutonomyRules implements AreaPermissions
@@ -49,17 +49,21 @@ final readonly class AutonomyRules implements AreaPermissions
     public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
     {
         $area = $this->types->of($type);
-        if ($area === null || $actor->companyId === null || is_a($type, RequiresSignature::class, true)) {
+        if ($area === null || $actor->companyId === null) {
+            return null;
+        }
+        $needsSignature = is_a($type, RequiresSignature::class, true);
+        if ($needsSignature && ! is_a($type, GrantReplacesSignature::class, true)) {
             return null;
         }
 
-        return CompanyContext::run($actor->companyId, function () use ($area, $personId, $topic): ?string {
+        return CompanyContext::run($actor->companyId, function () use ($area, $personId, $topic, $needsSignature): ?string {
             $target = $personId === null ? new RuleTarget : $this->customer($personId);
             $layers = $target === null ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
             $own = AreaAgreements::onTopic($layers, $area->name());
             $stricter = $topic === null ? null : AreaAgreements::onTopic($layers, $topic);
 
-            return $own === null ? null : self::stricter(AutonomyKind::levelOf($own->params), $stricter === null ? null : AutonomyKind::levelOf($stricter->params));
+            return $own === null || ($needsSignature && ! $own->signed) ? null : self::stricter(AutonomyKind::levelOf($own->params), $stricter === null ? null : AutonomyKind::levelOf($stricter->params));
         });
     }
 

@@ -6,6 +6,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\DefaultsInCode;
+use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
@@ -66,6 +67,8 @@ final readonly class RuleBook
      * jako při rozhodování, nejkonkrétnější vrstva, která o téže oblasti mluví, {@see AreaAgreements::onTopic()}),
      * a kde žádná není, výchozí stav druhu: věta (`fallback()` nebo {@see DefaultsInCode}), nebo že se Bára zeptá
      * (`asks`). Dohoda bez oblasti mluví o všech: převezmou ji dohody jednotlivých oblastí, ve zbytku výchozí stav.
+     * Dohoda, která držela i dohodu jiné oblasti ({@see HoldsBackAgreements}), ji koncem pustí: patří mezi věty taky, ledaže ji
+     * drží dál některá z těch, které převzaly, nebo sama nic nepouští (#1617).
      * Druh, jehož dohody platí najednou (volné věty), nic nepřevezme: každá další platí sama a dál. U zákazníka „mluvím
      * jen já“ ({@see RoomCustomer::silentPerson()}) brána nic nepovolí, takže nic nepřevezme ani tady. Dohoda pro
      * členy (role, skupina) má navíc `members`, když člen může mít jinou dohodu téhož druhu pro svou roli nebo skupinu
@@ -94,16 +97,23 @@ final readonly class RuleBook
                 ? array_find($layers, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === null)
                 : AreaAgreements::onTopic($layers, $each);
             $uncovered = $uncovered || $rule === null;
-            $followers = $rule === null ? $followers : [...$followers, $rule->sentence];
+            $followers = $rule === null ? $followers : [...$followers, $rule];
         }
+        $held = $this->heldTopic($ending);
+        $released = $held === null ? null : AreaAgreements::onTopic($layers, $held);
+        if ($released !== null && ! array_any([...$followers, $released], fn (RuleInEffect $rule): bool => $this->heldTopic($rule) !== null)) {
+            $followers[] = $released;
+        }
+        $sentences = array_map(fn (RuleInEffect $rule): string => $rule->sentence, $followers);
         $default = $uncovered ? $this->withoutAgreement($kind) : ['sentence' => null, 'asks' => false];
 
-        return ['sentences' => array_values(array_unique([...$followers, ...($default['sentence'] === null ? [] : [$default['sentence']])])), 'asks' => $default['asks'], 'members' => $this->memberLayers($ending)];
+        return ['sentences' => array_values(array_unique([...$sentences, ...($default['sentence'] === null ? [] : [$default['sentence']])])), 'asks' => $default['asks'], 'members' => $this->memberLayers($ending)];
     }
 
     /**
      * Platí pro členy dohody `$ending` (rozsah bez jednoho zákazníka, který firmu celou nepokrývá: role, skupina) jiná
-     * dohoda téhož druhu na takovém rozsahu, stejně nebo méně konkrétním, o téže oblasti ({@see AreaAgreements::overlap()})?
+     * dohoda téhož druhu na takovém rozsahu, stejně nebo méně konkrétním, o téže oblasti ({@see AreaAgreements::overlap()}),
+     * nebo na kterémkoli takovém rozsahu o oblasti, kterou `$ending` držela ({@see HoldsBackAgreements})?
      * Brána člena vrství podle všech jeho rolí a skupin, takže u něj může rozhodnout ta.
      */
     private function memberLayers(RuleInEffect $ending): bool
@@ -112,12 +122,22 @@ final readonly class RuleBook
             return false;
         }
         $specificity = $this->scopes->get((string) $ending->scopeType)->specificity();
+        $held = $this->heldTopic($ending);
 
         return array_find($this->rules->everything(), fn (RuleInEffect $rule): bool => $rule->kind === $ending->kind
             && $rule->versionId !== $ending->versionId
             && $this->forMembers($rule)
-            && $this->scopes->get((string) $rule->scopeType)->specificity() <= $specificity
-            && AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), AreaAgreements::topicOf($ending->params))) !== null;
+            && (($held !== null && AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), $held))
+                || ($this->scopes->get((string) $rule->scopeType)->specificity() <= $specificity
+                    && AreaAgreements::overlap(AreaAgreements::topicOf($rule->params), AreaAgreements::topicOf($ending->params))))) !== null;
+    }
+
+    /** Oblast, jejíž dohody dohoda `$rule` drží ({@see HoldsBackAgreements::heldTopic()}); `null`, když nic nebo to její druh neumí. */
+    private function heldTopic(RuleInEffect $rule): ?string
+    {
+        $kind = $this->kinds->get($rule->kind);
+
+        return $kind instanceof HoldsBackAgreements ? $kind->heldTopic($rule->params) : null;
     }
 
     /** Je dohoda pro členy: rozsah bez jednoho zákazníka, který prázdný cíl (celou firmu) nepokrývá? */

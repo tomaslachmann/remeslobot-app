@@ -14,6 +14,7 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnKey;
@@ -38,6 +39,7 @@ use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Proposals\TestSubject;
 use Tests\Support\Proposals\YesNoContent;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Signatures\DeviceKey;
 
 /**
  * Harness pro testy návrhů: vznik za parťáka, odpověď za řemeslníka a čtení v kontextu firmy.
@@ -165,6 +167,15 @@ final class Proposals
     public static function answer(Company $company, string $userId, string $proposalId, array $answer, ?DeviceSignature $signed = null, ?string $key = null): Result
     {
         return app(DomainProposals::class)->answer(Actor::tradesman($company->id, $userId), $proposalId, $answer, $key ?? (string) Str::uuid7(), $signed);
+    }
+
+    /** Souhlas s kartou podepsaný skutečným klíčem nového zařízení řemeslníka. */
+    public static function approveSigned(Company $company, string $userId, string $proposalId): Result
+    {
+        $hash = self::load($company, $proposalId)->payload_hash;
+        $signature = DeviceKey::registeredFor($userId)->sign(ProposalSignature::message($company->id, $proposalId, $hash, ['decision' => 'approve']));
+
+        return self::answer($company, $userId, $proposalId, ['decision' => 'approve'], new DeviceSignature($hash, $signature));
     }
 
     public static function load(Company $company, string $proposalId): Proposal

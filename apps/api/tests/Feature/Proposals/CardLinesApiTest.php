@@ -41,6 +41,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | podpis staré karty na nové kartě | 422 `payload_changed`; odpověď na starou kartu `already_decided` |
  * | založení nové karty selže | odmítnutí, zápis položek i stažení staré karty se vrátí |
  * | sazba, kterou firma nesmí použít (neplátce se sazbou) | 422 `vat_code_not_applicable`, nic se nezmění |
+ * | kód sazby, který tabulka nezná (plátce) | 422 `vat_rate_not_found` z domény, ne chyba validace |
  * | vystavená faktura | 422 `document_already_issued` |
  * | přidaná položka | 422 `lines_count_changed` |
  * | karta mezitím odmítnutá (i s položkami beze změny) | 422 `already_decided`, zápis položek se vrátí |
@@ -167,6 +168,19 @@ it('odmítnutí nechá položky i kartu beze změny', function (Closure $arrange
     'karta mezitím odmítnutá' => [fn ($test, string $card) => Proposals::answer($test->company, $test->userId, $card, ['decision' => 'decline']), fn ($test) => ($test->lines)(), 'already_decided'],
     'karta mezitím odmítnutá, položky beze změny' => [fn ($test, string $card) => Proposals::answer($test->company, $test->userId, $card, ['decision' => 'decline']), fn ($test) => ($test->lines)(140000), 'already_decided'],
 ]);
+
+it('kód sazby mimo tabulku odmítne doména, ne validace požadavku: výčet v kontraktu je jen popis', function () {
+    DraftRevisions::payer($this->company);
+    Issuing::draft($this->company, [Issuing::freeRow(vatCode: 'standard')], $this->draft);
+    $old = ($this->card)();
+    $version = DocumentDrafts::load($this->company, $this->draft)->version;
+
+    cardLinesRequest($this, $old, $version, ($this->lines)(150000, 'unknown_rate'))
+        ->assertUnprocessable()->assertJsonPath('code', 'vat_rate_not_found');
+
+    expect(cardLinesStored($this)[0][0])->toBe(140000)
+        ->and(Proposals::load($this->company, $old)->status)->toBe(ProposalStatus::Pending);
+});
 
 it('vystavená faktura: 422 document_already_issued', function () {
     $old = ($this->card)();

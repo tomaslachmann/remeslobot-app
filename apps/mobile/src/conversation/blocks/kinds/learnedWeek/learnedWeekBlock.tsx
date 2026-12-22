@@ -30,13 +30,13 @@ function agreementDetailOf({ scope, agreed_at }: LearnedAgreement): string {
  * i s vrácením (oddíl „Co se naučila“, #295). Shrnutí přijde jen, když něco přibylo; co Bára mezitím
  * zapomněla, server neposílá.
  */
-export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories, agreements }, { openSection }) => ({
-  header: { icon: 'handshakeLine', title: blockTexts.learnedWeek.title },
+export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories, agreements }, { openSection, assistant }) => ({
+  header: { icon: 'handshakeLine', title: blockTexts.learnedWeek.title(assistant) },
   rows: [
     ...memories.map((memory) => <ListRow key={memory.address} title={memory.text} subtitle={detailOf(memory)} />),
     ...agreements.map((agreement) => (
       <ListRow key={agreement.id} title={agreement.sentence} subtitle={agreementDetailOf(agreement)} onPress={() => openSection('agreements')} />
     )),
-    <ListRow key="agreements" title={blockTexts.learnedWeek.inAgreements} onPress={() => openSection('agreements')} />,
+    <ListRow key="agreements" title={blockTexts.learnedWeek.inAgreements(assistant)} onPress={() => openSection('agreements')} />,
   ],
 });

@@ -1,4 +1,11 @@
+import type { components } from '@remeslobot/contracts';
+import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+
+/** Jméno odloženého příkazu karty schválení, jak ho vypisuje kontrakt z registru na serveru (#1979): překlep neprojde kontrolou typů. */
+export type CommandName = components['schemas']['CommandName'];
 
 /**
  * Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde (`preview` jako text,
@@ -13,3 +20,12 @@ export type CommandFace = {
   /** Schválení pošle zákazníkovi zprávu řemeslníkovým jménem (#1038): karta pak u zákazníka se zákazem kontaktu upozorní. */
   readonly toCustomer?: boolean;
 };
+
+/** Co příkaz ukáže v kartě ze svého vstupu. */
+export type FaceOf = (input: ProposalAnswer, person: ProposalPerson | null, assistant: Assistant) => CommandFace;
+
+/**
+ * Registr obsahu příkazů: jména jen z výčtu kontraktu, hledá se obecným řetězcem, protože `command.type` je
+ * v kontraktu otevřený a novější server může poslat příkaz mimo výčet.
+ */
+export const commandFacesOf = (faces: readonly (readonly [CommandName, FaceOf])[]): ReadonlyMap<string, FaceOf> => new Map(faces);

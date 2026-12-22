@@ -8,6 +8,7 @@ import { faceOf } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 const texts = proposalTexts.signature;
 
@@ -28,7 +29,8 @@ type Props = {
  * nic neodešle.
  */
 export function SignatureSheet({ proposal, reader, method, onConfirm, onClose }: Props) {
-  const face = proposal && faceOf(proposal, reader);
+  const assistant = useAssistant();
+  const face = proposal && faceOf(proposal, reader, assistant);
 
   return (
     <BottomSheet visible={face !== null} title={texts.title} onClose={onClose}>

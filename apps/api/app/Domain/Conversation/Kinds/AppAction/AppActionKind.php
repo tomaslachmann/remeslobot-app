@@ -9,10 +9,9 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\AsideGroup;
 use App\Domain\Conversation\Kinds\EntryContent;
-use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
-use App\Domain\Conversation\Kinds\ShownAuthor;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
@@ -23,31 +22,25 @@ use Throwable;
 /**
  * Úkon řemeslníka přímo v aplikaci, mimo kartu, jako záznam od systému (ADR 0049 zásada 10, #2196): obsah je jen
  * `event_id`. Co udělal, říká při čtení typ události ({@see TellsConversation}), takže se do záznamu nic nekopíruje.
- * Bára o něm ví v dalším tahu. Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace
+ * Bára o něm ví v dalším tahu: ne jako o záznamu historie, ale ze seznamu úkonů vedle ní ({@see OutsideHistory}). Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace
  * ho neukazuje.
  */
-final readonly class AppActionKind implements Aside, EntryFacts, NotAThing, ShownAuthor
+final readonly class AppActionKind implements Aside, NotAThing, OutsideHistory
 {
     public const string NAME = 'app_action';
 
     /** Pole obsahu: událost, kterou úkon zapsal. */
     public const string EVENT_ID = 'event_id';
 
-    /**
-     * Autor záznamu v datech pro model: záznam zapsal systém (ADR 0049 zásada 10), ne Bára. Pod `assistant` si úkon
-     * připsala v polovině odpovědí, i když fakta říkala, kdo ho udělal (přehrání živé zkoušky #2174).
-     */
-    public const string SHOWN_AUTHOR = 'system';
-
-    /** Klíč faktů pro model: sám říká, kdo to udělal a kde. */
+    /** Klíč faktů pro model a jméno jejich seznamu v kontextu tahu ({@see OutsideHistory}): sám říká, kdo to udělal a kde. */
     public const string FACTS = 'tradesman_in_app';
 
     /** První pole faktů: kdo to udělal, slovy. */
     public const string DONE_BY = 'done_by';
 
     /**
-     * Samotný klíč {@see self::FACTS} ani autor záznamu ({@see self::SHOWN_AUTHOR}) Báře nestačí, úkon by připsala sobě
-     * (živá zkouška #2174). Pro všechny typy stejně; typ sdělení nepřepíše ani nevynechá.
+     * Samotný klíč {@see self::FACTS} ani autor záznamu Báře nestačí, úkon by připsala sobě (živá zkouška #2174). Pro všechny
+     * typy stejně; typ sdělení nepřepíše ani nevynechá.
      */
     public const string DONE_BY_TRADESMAN = 'Tohle udělal řemeslník sám v aplikaci. Ty jsi to neudělala a nikdo tě o to nežádal.';
 
@@ -70,11 +63,6 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing, Show
     public function author(): EntryAuthor
     {
         return EntryAuthor::Assistant;
-    }
-
-    public function shownAuthor(): string
-    {
-        return self::SHOWN_AUTHOR;
     }
 
     public function validate(EntryContent $content): void

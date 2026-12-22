@@ -315,22 +315,26 @@ it('řádek logu bez příznaku direct se nečte jako „nejednal sám“, je to
     expect(fn () => StoredEvent::fromRow($row, app(EventTypes::class)))->toThrow(UnexpectedValueException::class);
 });
 
-it('v dalším tahu Bára o úkonu ví z historie i s časem úkonu; vstupem tahu není a nenese id', function () {
+it('v dalším tahu Bára o úkonu ví i s časem úkonu, ale ne jako o záznamu historie: je v seznamu vedle ní; vstupem tahu není a nenese id', function () {
     $event = toldBy($this->scene, $this->scene->tradesman());
     Turns::drainEvents();
+    Conversations::assistantText($this->scene->company, $this->scene->workerId, 'Mám to.');
 
     $model = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')]);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+    $conversation = TradesmanTurns::subject($model->prompts()[0]->system)['conversation'];
 
-    expect(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'])->toEqual([
-        ['author' => 'system', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
-    ])->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
+    expect($conversation['tradesman_in_app'])->toBe([['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']])
+        // Historie nese jen to, co v rozhovoru někdo řekl nebo co udělala Bára: úkon v ní není pod žádným autorem.
+        ->and($conversation['history'])->toBe([['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'text' => 'Mám to.']])
+        ->and(array_search('tradesman_in_app', array_keys($conversation), true))->toBeLessThan(array_search('history', array_keys($conversation), true))
+        ->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
 });
 
 it('každý typ úkonu začíná sdělením, že ho udělal řemeslník a ne Bára; typ ho nepřepíše ani nevynechá', function (string $type, string $action) {
     Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: $type), actor: $this->scene->tradesman()));
     Turns::drainEvents();
-    $told = nextConversation($this->scene)['history'][0]['tradesman_in_app'];
+    $told = nextConversation($this->scene)['tradesman_in_app'][0];
 
     // Na pořadí záleží: sdělení čte model dřív než úkon.
     expect(array_keys($told))->toBe(['done_by', 'done_at', 'action', 'day'])
@@ -343,21 +347,26 @@ it('každý typ úkonu začíná sdělením, že ho udělal řemeslník a ne Bá
     'typ, který vrací i pole jádra' => [OverridingToldTestEvent::class, 'day_left_free'],
 ]);
 
-it('modelu se úkon neukazuje jako Bářin záznam, ani vedle její věty, v plném výpisu a bez faktů; kdo ho píše, se nemění', function () {
-    toldBy($this->scene, $this->scene->tradesman());
-    Turns::drainEvents();
+it('víc úkonů je v seznamu od nejstaršího; kdo záznam píše, se nemění a shrnutí i věta o změnách ho dál mají mezi záznamy', function () {
+    $first = toldBy($this->scene, $this->scene->tradesman());
     Conversations::assistantText($this->scene->company, $this->scene->workerId);
+    Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: OtherToldTestEvent::class), actor: $this->scene->tradesman()));
+    Turns::drainEvents();
     $entries = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => array_values(ConversationEntry::query()->orderBy('seq')->get()->all())));
-    $fulls = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(EntryDigest::class)->fulls($entries, 'Europe/Prague')));
+    $digest = fn (Closure $read) => UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => $read(app(EntryDigest::class))));
     $kinds = app(EntryKinds::class);
+    $conversation = nextConversation($this->scene);
 
-    expect(array_column(nextConversation($this->scene)['history'], 'author'))->toBe(['system', 'assistant'])
-        ->and(array_column($fulls, 'author'))->toBe(['system', 'assistant'])
-        ->and($fulls[0])->toHaveKey('tradesman_in_app')
-        // Spouštění tahů a opora jeho slov se řídí tím, kdo záznam píše: tam úkon zůstává záznamem od systému vedle Báry.
+    expect(array_column($conversation['tradesman_in_app'], 'action'))->toBe(['day_left_free', 'day_taken'])
+        ->and($conversation['tradesman_in_app'][0]['done_at'])->toBe(doneAt($first))
+        ->and(array_column($conversation['history'], 'author'))->toBe(['assistant'])
+        ->and(array_map(array_keys(...), $digest(fn (EntryDigest $d) => $d->briefs($entries, 'Europe/Prague'))))->toBe([['author', 'at', 'text'], ['author', 'at', 'tradesman_in_app'], ['author', 'at', 'tradesman_in_app']])
+        ->and(array_column($digest(fn (EntryDigest $d) => $d->fulls($entries, 'Europe/Prague')), 'tradesman_in_app'))->toHaveCount(2)
+        // Spouštění tahů a opora jeho slov se řídí tím, kdo záznam píše: úkon zůstává záznamem od systému.
         ->and($kinds->stored('app_action')->author())->toBe(EntryAuthor::Assistant)
         ->and($kinds->writtenBy(EntryAuthor::Tradesman))->not->toContain('app_action')
-        ->and($kinds->systemInputs())->not->toContain('app_action');
+        ->and($kinds->systemInputs())->not->toContain('app_action')
+        ->and($kinds->outsideHistory())->toBe(['app_action']);
 });
 
 it('úkon nejsou jeho slova: nejsou v nich v tomto tahu ani v dřívějších', function () {
@@ -410,7 +419,7 @@ it('událost, o které typ nic neříká, záznam nedostane', function () {
     expect(appActions($this->scene))->toBe([$own->id]);
 });
 
-it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený není, je v historii bez faktů', function () {
+it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený není, model v kontextu tahu nedostane', function () {
     Appointments::ok(CompanyActions::run($this->scene->company, new RecordEvent(CompanyRenamed::class, $this->scene->company->id, ['version' => 2]), actor: $this->scene->tradesman()));
     $unsubscribed = CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'company.renamed')->value('id'));
     foreach ([(string) Str::uuid7(), $unsubscribed] as $eventId) {
@@ -419,12 +428,11 @@ it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený nen
 
     Exceptions::fake();
 
-    $bare = ['author' => AppActionKind::SHOWN_AUTHOR, 'at' => '2026-11-09T10:00:00+01:00'];
     $facts = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(AppActionKind::class)->facts(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()))));
 
     // Druh záznam bez faktů vynechá (kontrakt `EntryFacts`), neposílá prázdný klíč.
     expect($facts)->toBe([])
-        ->and(nextConversation($this->scene)['history'])->toEqual([$bare, $bare]);
+        ->and(nextConversation($this->scene))->not->toHaveKey('tradesman_in_app')->toHaveKey('history', []);
     Exceptions::assertNothingReported();
 });
 
@@ -432,7 +440,7 @@ it('typ, který při čtení selže, tah neshodí ani nevezme fakta ostatním: c
     toldBy($this->scene, $this->scene->tradesman());
     Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: OtherToldTestEvent::class), actor: $this->scene->tradesman()));
     Turns::drainEvents();
-    $told = fn (): array => array_column(array_column(nextConversation($this->scene)['history'], 'tradesman_in_app'), 'action');
+    $told = fn (): array => array_column(nextConversation($this->scene)['tradesman_in_app'] ?? [], 'action');
     $both = $told();
     ToldTestEvent::$failing = [$broken => $fail];
     Exceptions::fake();
@@ -478,7 +486,7 @@ it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí, mezi vyn
     ToldTestEvent::$calls = [];
     $conversation = nextConversation($this->scene);
 
-    expect(array_column($conversation['history'], 'tradesman_in_app'))->toHaveCount(ConversationTurnSubject::HISTORY_LIMIT)
+    expect($conversation['tradesman_in_app'])->toHaveCount(ConversationTurnSubject::HISTORY_LIMIT)
         ->and(array_column($conversation['history'], 'step'))->toHaveCount(1)
         ->and(array_column($conversation['history'], 'proposal_id'))->toBe([$card])
         ->and($conversation)->not->toHaveKey('omitted_steps')

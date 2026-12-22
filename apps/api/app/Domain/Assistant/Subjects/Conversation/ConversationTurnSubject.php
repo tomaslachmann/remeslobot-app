@@ -16,6 +16,7 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
@@ -110,7 +111,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     {
         $timezone = TurnClock::timezone()->name;
         $now = TurnClock::now();
-        [$summary, $history, $omitted] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
+        [$summary, $history, $omitted, $outside] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
         $salutation = CompanyContext::run($turn->companyId, fn (): ?string => Membership::salutationOf($turn->subjectId));
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
@@ -129,6 +130,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
             ...$this->waiting->of($turn->subjectId, $timezone),
             // Co si Bára pamatuje ze starší části rozhovoru (#807); dokud nic, klíč chybí.
             ...($summary === null ? [] : ['history_summary' => ['from_seq' => $summary->from_seq, 'to_seq' => $summary->to_seq, 'text' => $summary->text]]),
+            // Co se stalo mimo rozhovor a nikdo to v něm neřekl ({@see OutsideHistory}): vedle historie, ne v ní; když nic, klíče chybí.
+            ...$outside,
             'history' => $history,
             // Kolik starších kroků Báry se do okna nevešlo (#291); bez vynechaných klíč chybí.
             ...$omitted,
@@ -174,13 +177,15 @@ final readonly class ConversationTurnSubject implements TurnSubject
      * vidí mezi nimi, nejvýš stejně mnoho ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč
      * řemeslníka nevytlačí. Kolik záznamů stranou se nevešlo, dostane model počtem.
      *
-     * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}}
+     * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}, 3: array<string, list<mixed>>}
      */
     private function history(TurnInputs $inputs, string $timezone): array
     {
         [$summary, $slice] = $this->slice($inputs);
 
-        return [$summary, $this->digest->briefs($slice->entries, $timezone, citable: true), $slice->omitted()];
+        [$history, $outside] = $this->digest->history($slice->entries, $timezone);
+
+        return [$summary, $history, $slice->omitted(), $outside];
     }
 
     /** @return array{0: ConversationSummary|null, 1: SpokenSlice} použitelné shrnutí a výřez historie po něm ({@see history()}) */

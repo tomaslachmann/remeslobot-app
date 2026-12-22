@@ -91,15 +91,6 @@ it('ID uživatele velkými písmeny píše do téhož rozhovoru a navazuje v po�
         ->and(Conversations::visible($this->company, $this->userId))->toBe(2);
 });
 
-it('modelu se záznam ukazuje pod tím, kdo ho píše; jinak jen druh, který to sám řekne (úkon v aplikaci)', function () {
-    $kinds = app(EntryKinds::class);
-
-    expect(array_map($kinds->shownAuthor(...), array_combine($kinds->names(), $kinds->names())))->toBe([
-        'text_user' => 'tradesman', 'file_user' => 'tradesman', 'text_assistant' => 'assistant', 'block' => 'assistant', 'proposal_ref' => 'assistant',
-        'proposal_outcome' => 'assistant', 'step_ref' => 'assistant', 'learned_week' => 'assistant', 'app_action' => 'system',
-    ])->and(fn () => $kinds->shownAuthor('voice_note'))->toThrow(LogicException::class, 'není registrovaný');
-});
-
 it('uložený záznam s druhem bez modulu je chyba nasazení, ne odmítnutí čtenáře', function () {
     expect(fn () => app(EntryKinds::class)->stored('voice_note'))->toThrow(LogicException::class, 'není registrovaný')
         ->and(app(EntryKinds::class)->stored('text_user')->name())->toBe('text_user');

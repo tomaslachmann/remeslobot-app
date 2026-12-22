@@ -15,6 +15,7 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Rooms\MessageDirection;
@@ -77,6 +78,17 @@ final class TradesmanTurns
 
         /** @var array<string, mixed> */
         return json_decode($data, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Úkony řemeslníka v aplikaci, jak je model dostane v tahu: fakta ve vlastním seznamu vedle historie, od nejstaršího.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function toldInApp(string $system): array
+    {
+        /** @var list<array<string, mixed>> */
+        return self::subject($system)['conversation'][AppActionKind::FACTS] ?? [];
     }
 
     /** Jeden běh tahu nad rozhovorem řemeslníka scény, jak ho pouští job. */

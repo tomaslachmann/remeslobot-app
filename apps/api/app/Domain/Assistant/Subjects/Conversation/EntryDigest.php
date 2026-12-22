@@ -7,6 +7,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Proposal;
@@ -69,6 +70,30 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Historie tahu: záznamy rozhovoru ({@see briefs()}, s `id` pro tvrzení) a zvlášť fakta záznamů o tom, co se stalo
+     * mimo rozhovor ({@see OutsideHistory}), v seznamech pod svým klíčem od nejstaršího. Záznam bez faktů v nich chybí.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array{0: list<array<string, mixed>>, 1: array<string, list<mixed>>}
+     */
+    public function history(array $entries, string $timezone): array
+    {
+        $outside = $this->kinds->outsideHistory();
+        $apart = array_values(array_filter($entries, fn (ConversationEntry $entry) => in_array($entry->kind, $outside, true)));
+        $said = array_values(array_filter($entries, fn (ConversationEntry $entry) => ! in_array($entry->kind, $outside, true)));
+
+        $lists = [];
+        $facts = $this->facts($apart);
+        foreach ($apart as $entry) {
+            foreach ($facts[$entry->id] ?? [] as $key => $value) {
+                $lists[$key][] = $value;
+            }
+        }
+
+        return [$this->briefs($said, $timezone, citable: true), $lists];
     }
 
     /**
@@ -212,7 +237,7 @@ final readonly class EntryDigest
     private function said(ConversationEntry $entry, string $timezone, array $content): array
     {
         return array_filter([
-            'author' => $this->kinds->shownAuthor($entry->kind),
+            'author' => $this->kinds->stored($entry->kind)->author()->value,
             'at' => $entry->created_at->setTimezone($timezone)->format(DATE_ATOM),
             ...$content,
         ], fn (mixed $value) => $value !== null);

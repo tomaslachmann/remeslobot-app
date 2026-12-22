@@ -62,13 +62,11 @@ beforeEach(function () {
     // Úkony, jak je v dalším tahu dostane model, bez polí jádra: kdo (ověří se tady) a kdy.
     $this->told = function (): array {
         $prompt = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')])->prompts()[0];
-        $history = TradesmanTurns::subject($prompt->system)['conversation']['history'];
-
         return array_map(function (array $facts): array {
             expect($facts[AppActionKind::DONE_BY])->toBe(AppActionKind::DONE_BY_TRADESMAN);
 
             return array_diff_key($facts, [AppActionKind::DONE_BY => true, AppActionKind::DONE_AT => true]);
-        }, array_values(array_filter(array_column($history, AppActionKind::FACTS))));
+        }, TradesmanTurns::toldInApp($prompt->system));
     };
     $this->undo = function (string $change): TestResponse {
         $rows = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/steps")->assertOk()->json('items');

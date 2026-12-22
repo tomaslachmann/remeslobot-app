@@ -88,7 +88,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-it('volno zapsané ťuknutím má Bára v dalším tahu v historii i s časem v pásmu firmy; tah samo nespustí', function () {
+it('volno zapsané ťuknutím má Bára v dalším tahu vedle historie i s časem v pásmu firmy; tah samo nespustí', function () {
     $entryId = ($this->leaveFree)()->assertOk()->json('busy_time_id');
     Turns::drainEvents();
     $event = ($this->recorded)();
@@ -97,7 +97,7 @@ it('volno zapsané ťuknutím má Bára v dalším tahu v historii i s časem v 
     Queue::assertNotPushed(RunAssistantTurn::class);
 
     $model = TradesmanTurns::ask($this->scene, 'Co mám ve čtvrtek?', [Reply::withText('Volno.')]);
-    $told = array_column(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'], AppActionKind::FACTS);
+    $told = TradesmanTurns::toldInApp($model->prompts()[0]->system);
 
     expect($told)->toEqual([[
         'done_by' => AppActionKind::DONE_BY_TRADESMAN,

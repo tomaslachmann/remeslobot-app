@@ -3,9 +3,6 @@
 namespace App\Domain\Exports\Parts\Quotes;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
-use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\RecordsFile;
@@ -26,6 +23,16 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final readonly class QuotesPart implements ExportPart
 {
+    /**
+     * Druhy záznamů Šuplíku v adresách. Jména jsou tu jako data, ne přes třídy druhů z cizí domény (#538); že každé
+     * z nich Šuplík zná, hlídá test části.
+     */
+    private const string QUOTES = 'quotes';
+
+    private const string JOBS = 'jobs';
+
+    private const string PRICE_LIST = 'price_list';
+
     public function name(): string
     {
         return 'quotes';
@@ -63,8 +70,8 @@ final readonly class QuotesPart implements ExportPart
         $accepted = array_find($revisions, fn (QuoteRevision $revision) => $revision->id === $quote->accepted_revision_id);
 
         return [
-            'address' => RecordsFile::address(QuotesRecordKind::NAME, $quote->id),
-            'job' => RecordsFile::address(JobsRecordKind::NAME, $quote->job_id),
+            'address' => RecordsFile::address(self::QUOTES, $quote->id),
+            'job' => RecordsFile::address(self::JOBS, $quote->job_id),
             'state' => $quote->state,
             'accepted_revision_no' => $accepted?->revision_no,
             'accepted_at' => RecordsFile::instant($quote->accepted_at, $timezone),
@@ -104,7 +111,7 @@ final readonly class QuotesPart implements ExportPart
                 'vat_rate_bp' => $line['vat_rate_bp'],
                 'vat_estimated' => $line['vat_estimated'],
                 'origin' => $line['origin'],
-                'price_list_item' => RecordsFile::address(PriceListRecordKind::NAME, is_string($line['price_list_item_id']) ? $line['price_list_item_id'] : null),
+                'price_list_item' => RecordsFile::address(self::PRICE_LIST, is_string($line['price_list_item_id']) ? $line['price_list_item_id'] : null),
             ], $lines),
         ];
     }

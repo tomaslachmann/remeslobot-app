@@ -8,6 +8,8 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Parts\Payments\PaymentsPart;
 use App\Domain\Exports\Parts\Quotes\QuotesPart;
@@ -55,6 +57,7 @@ uses(CleanDatabase::class);
  * | doklad s nečitelným číslem | platba v exportu je, číslo prázdné |
  * | cizí firma | nic |
  * | víc nabídek a plateb | verze, položky a alokace jedním dotazem na dávku |
+ * | adresy v obou souborech | jen druhy záznamů, které Šuplík zná |
  */
 
 beforeEach(function () {
@@ -231,4 +234,18 @@ it('verze, položky, vymazaní zákazníci, alokace a doklady se čtou po dávce
     expect($quotes)->toHaveCount(2)->and($payments)->toHaveCount(2)
         ->and(array_column($payments, 'amount'))->toBe([100000, 200000])
         ->and([$reads('quote_revisions'), $reads('quote_lines'), $reads('jobs'), $reads('payment_allocations'), $reads('documents'), $reads('users')])->toBe([1, 1, 1, 1, 1, 1]);
+});
+
+it('adresy v nabídkách a platbách jsou jen druhů záznamů, které Šuplík zná', function () {
+    $item = PriceList::item($this->company);
+    $job = Jobs::create($this->company, People::create($this->company, 'Jan Novák', '777123456'));
+    done($this->company, new CreateQuote($job, new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, 'price_list', $item)], 'net', '2026-11-05')));
+    done($this->company, new RecordManualPayment(CreditNotes::invoice($this->company), 500000), $this->owner);
+    $quote = partRecords($this->company, QuotesPart::class, 'quotes.json')[0];
+    $payment = partRecords($this->company, PaymentsPart::class, 'payments.json')[0];
+
+    $addresses = [$quote['address'], $quote['job'], $quote['revisions'][0]['lines'][0]['price_list_item'], $payment['address'], $payment['documents'][0]['document']];
+
+    expect(array_map(fn (string $address) => RecordAddress::parse($address)->kind, $addresses))->toBe(['quotes', 'jobs', 'price_list', 'payments', 'invoices'])
+        ->each->toBeIn(app(RecordKinds::class)->names());
 });

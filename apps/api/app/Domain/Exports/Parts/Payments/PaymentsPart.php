@@ -7,8 +7,6 @@ use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Payment\Payment;
-use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
-use App\Domain\Drawer\Records\Payments\PaymentsRecordKind;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\RecordsFile;
@@ -25,6 +23,14 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final readonly class PaymentsPart implements ExportPart
 {
+    /**
+     * Druhy záznamů Šuplíku v adresách. Jména jsou tu jako data, ne přes třídy druhů z cizí domény (#538); že každé
+     * z nich Šuplík zná, hlídá test části.
+     */
+    private const string PAYMENTS = 'payments';
+
+    private const string INVOICES = 'invoices';
+
     public function name(): string
     {
         return 'payments';
@@ -47,13 +53,13 @@ final readonly class PaymentsPart implements ExportPart
                 $members = TradesmanProfile::accountNames(array_values(array_unique(array_filter([...$payments->pluck('told_by')->all(), ...$payments->pluck('reversed_by')->all()], is_string(...)))));
 
                 return array_values($payments->map(fn (Payment $payment) => [
-                    'address' => RecordsFile::address(PaymentsRecordKind::NAME, $payment->id),
+                    'address' => RecordsFile::address(self::PAYMENTS, $payment->id),
                     'source' => $payment->source,
                     'amount' => $payment->amount,
                     'currency' => $payment->currency,
                     'paid_on' => $payment->paid_on,
                     'documents' => array_values(array_map(fn (object $allocation) => [
-                        'document' => RecordsFile::address(InvoicesRecordKind::NAME, $allocation->document_id),
+                        'document' => RecordsFile::address(self::INVOICES, $allocation->document_id),
                         'number' => $numbers->get($allocation->document_id),
                         'amount' => (int) $allocation->amount,
                     ], $allocations->get($payment->id)?->all() ?? [])),

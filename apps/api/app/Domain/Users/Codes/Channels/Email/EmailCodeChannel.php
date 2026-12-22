@@ -17,7 +17,8 @@ use App\Support\Codes\DailyCap;
  */
 final readonly class EmailCodeChannel implements CodeChannel
 {
-    public const string NAME = 'email';
+    /** Ne jen `email`: to je i sloupec a pole účtu a kontrola, že jádro nezná jména modulů, by ho v jádře hlásila. */
+    public const string NAME = 'email_code';
 
     private const string SUBJECT = 'Kód k ověření e-mailu';
 

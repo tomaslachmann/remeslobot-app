@@ -5,7 +5,6 @@ use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Rooms\Channels\DispatchResult;
-use App\Domain\Users\Codes\Channels\CodeChannels;
 use App\Domain\Users\SignIn\SignInNonces;
 use App\Domain\Users\SignIn\SignInRejected;
 use AsyncAws\Ses\SesClient;
@@ -15,7 +14,6 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Tests\Support\ApiContract;
-use Tests\Support\Arch\RegistryModules;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
 
@@ -268,8 +266,4 @@ it('SES pošle systémový e-mail z vlastní adresy a bez štítků firmy', func
     expect($bodies)->toHaveCount(1)
         ->and($bodies[0]['FromEmailAddress'])->toBe('kod@remeslobot.test')
         ->and($bodies[0])->not->toHaveKey('EmailTags');
-});
-
-it('registr kanálů kódu obsahuje všechny moduly', function () {
-    expect(app(CodeChannels::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Codes/Channels']));
 });

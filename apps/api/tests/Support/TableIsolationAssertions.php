@@ -50,7 +50,7 @@ final class TableIsolationAssertions
             'rule_templates' => 'sdílené šablony dohod oborů (#262)',
             'usd_exchange_rates' => 'sdílené denní kurzy USD z ČNB pro převod útraty (#1117)',
             'event_consumers' => 'globální kurzory konzumentů',
-            'sign_in_codes' => 'kódy z SMS před ověřením uživatele; jen otisky telefonu a kódu (#13)',
+            'sign_in_codes' => 'kódy z SMS a e-mailu před ověřením uživatele; jen otisky adresy a kódu (#13, #210)',
             'sign_in_locks' => 'zámky špatných kódů před ověřením uživatele; jen otisky klíčů (#13)',
             'sign_in_nonces' => 'jednorázové nonce pro Apple a Google před ověřením uživatele; jen otisky (#13)',
         ];

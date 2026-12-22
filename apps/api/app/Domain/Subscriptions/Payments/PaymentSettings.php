@@ -2,14 +2,18 @@
 
 namespace App\Domain\Subscriptions\Payments;
 
-use Illuminate\Support\Facades\Config;
 use LogicException;
 
 final class PaymentSettings
 {
     public static function enabled(): bool
     {
-        return Config::boolean(SubscriptionPayments::CONFIG);
+        $enabled = config(SubscriptionPayments::CONFIG);
+        if (! is_bool($enabled)) {
+            throw new LogicException('SUBSCRIPTION_PAYMENTS_ENABLED musí být true, false nebo prázdné.');
+        }
+
+        return $enabled;
     }
 
     /** Měsíční cena v haléřích bez DPH. Neplatný vstup nesmí zmizet přetypováním. */

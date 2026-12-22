@@ -1,7 +1,8 @@
 <?php
 
 return [
-    'payments_enabled' => filter_var(env('SUBSCRIPTION_PAYMENTS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    // Prázdná hodnota = vypnuto. Neplatná je null a zastaví start (PaymentSettings::enabled()).
+    'payments_enabled' => filter_var(env('SUBSCRIPTION_PAYMENTS_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE),
     // Jedna měsíční cena po pilotu v haléřích bez DPH. Při zapnutí povinná.
     'monthly_price' => env('SUBSCRIPTION_MONTHLY_PRICE'),
     // HMAC-SHA256 ověřené identity „druh:identifikátor“ klíčem config('app.key').

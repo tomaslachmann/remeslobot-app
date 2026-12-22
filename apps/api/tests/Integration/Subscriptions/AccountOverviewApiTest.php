@@ -170,12 +170,25 @@ it('chybná konfigurace předplatného zastaví start aplikace', function (array
     expect($process->isSuccessful())->toBeFalse()
         ->and(AppProcess::output($process))->toContain($key);
 })->with([
+    'překlep v přepínači' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'ture'], 'SUBSCRIPTION_PAYMENTS_ENABLED'],
     'bez ceny' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => ''], 'SUBSCRIPTION_MONTHLY_PRICE'],
     'cena v korunách s čárkou' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => '499,00'], 'SUBSCRIPTION_MONTHLY_PRICE'],
     'nulová cena' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => '0'], 'SUBSCRIPTION_MONTHLY_PRICE'],
     'krátký otisk' => [['SUBSCRIPTION_FREE_PILOT_IDENTITY' => str_repeat('a', 63)], 'SUBSCRIPTION_FREE_PILOT_IDENTITY'],
     'nehexadecimální otisk' => [['SUBSCRIPTION_FREE_PILOT_IDENTITY' => str_repeat('z', 64)], 'SUBSCRIPTION_FREE_PILOT_IDENTITY'],
 ]);
+
+it('prázdný i chybějící přepínač znamená vypnuté platby', function () {
+    $empty = AppProcess::run("var_export(config('subscriptions.payments_enabled'));", [], ['SUBSCRIPTION_PAYMENTS_ENABLED' => '']);
+    // false proměnnou v procesu zruší; hodnotu, kterou pak doplní `.env`, smaže skript.
+    $missing = AppProcess::run(
+        "Illuminate\\Support\\Env::getRepository()->clear('SUBSCRIPTION_PAYMENTS_ENABLED'); var_export((require 'config/subscriptions.php')['payments_enabled']);",
+        [],
+        ['SUBSCRIPTION_PAYMENTS_ENABLED' => false],
+    );
+
+    expect(AppProcess::output($empty))->toBe('false')->and(AppProcess::output($missing))->toBe('false');
+});
 
 it('neověřená identita nezíská bezplatný pilot ani při shodě otisku', function () {
     $userId = $this->owner->id;

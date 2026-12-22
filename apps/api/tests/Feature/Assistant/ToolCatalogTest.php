@@ -194,6 +194,7 @@ const MODE_TOOLS = [
         'propose_tradesman_address',
         'propose_tradesman_salutation',
         'propose_working_hours',
+        'read_price_list',
         'read_receipt',
         'record_absence',
         'record_agreed_appointment',

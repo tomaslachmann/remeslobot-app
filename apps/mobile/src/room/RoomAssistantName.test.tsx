@@ -4,7 +4,7 @@ import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
 import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { renderNative, textsOf } from '@/testSupport/renderNative';
+import { buttonNamed, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import { history, layOut, room, roomElement, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { provideServices } from '@/testSupport/servicesMock';
 
@@ -18,12 +18,15 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 setUpRoomScreen();
 
 const [company] = me.companies;
+const preview = { room_id: 'room-anonymous', target_room_id: room.id, moved_count: 1, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] };
 const refused = { ...room, person: room.person === null ? null : { ...room.person, contact_refused: true } };
 
 /** Místnost zákaznice se zákazem kontaktu, jak ji vidí přihlášený řemeslník firmy s parťákem `assistant`. */
-async function open(assistant: Me['companies'][number]['assistant'], shownRoom = refused) {
+async function open(assistant: Me['companies'][number]['assistant'], shownRoom: typeof room = refused) {
   const { services } = fakeServices((request) => {
     if (request.path === '/me') return { status: 200, body: { ...me, companies: [{ ...company, assistant }] } };
+
+    if (request.path.endsWith('/assignment')) return { status: 200, body: preview };
 
     return { status: 200, body: request.path.endsWith('/messages') ? { messages: history } : shownRoom };
   });
@@ -57,6 +60,14 @@ it('zákaz u zákazníka, kterému nejde psát, mluví taky jménem parťáka', 
 
   expect(all).toContain('Horáková nechce zprávy od Tomáše.');
   expect(all.filter((text) => text.includes('Bár') || text.includes('Bář'))).toEqual([]);
+});
+
+it('vrácení přiřazení mluví o odpovědích parťáka jeho jménem', async () => {
+  const screen = await open(tomas, { ...room, assigned_rooms: [{ id: preview.room_id, assigned_at: null }] });
+  await tap(buttonNamed(screen, 'Vrátit přiřazení'));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Žádné Tomášovy odpovědi na ně nečekají.');
 });
 
 it('výchozí firma vidí místnost beze změny', async () => {

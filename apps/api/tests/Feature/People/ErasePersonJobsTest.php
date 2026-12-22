@@ -31,11 +31,10 @@ use Tests\Support\Rules;
  * |---|---|
  * | adresa, místa z geocodingu, poznámka k uzavření, zápis poptávky, i u zakázky sloučeného | smazané |
  * | název zakázky | neutrální text |
- * | stav a důvod uzavření | beze změny |
+ * | stav a důvod uzavření dřív uzavřené zakázky | beze změny; otevřenou výmaz uzavře (`ErasePersonOpenJobsTest`) |
  * | poznámky kontaktních osob jeho zakázky | smazané, osoby zůstanou |
  * | poznámka u zakázky, kde je jen kontaktní osobou | smazaná, zakázka beze změny |
  * | nový název, adresa, zápis poptávky, poznámka k uzavření nebo ke kontaktu, dohoda | `person_erased` |
- * | změna stavu bez poznámky | projde |
  * | zakázka jiného zákazníka, jiná firma | beze změny |
  */
 
@@ -75,7 +74,7 @@ function jobRows(Company $company): array
     ));
 }
 
-it('zakázkám vymazaného i sloučeného zmizí volný text a adresa, stav a důvod zůstanou', function () {
+it('zakázkám vymazaného i sloučeného zmizí volný text a adresa, důvod dřívějšího uzavření zůstane', function () {
     [$a, $b] = Companies::two();
     $from = People::create($a, 'Jana H.', '+420777000222');
     $into = People::create($a, 'Jana Horáková', '+420777000111');
@@ -100,7 +99,7 @@ it('zakázkám vymazaného i sloučeného zmizí volný text a adresa, stav a d�
     }
     expect(jobRows($a)['briefs'])->toBe([])
         ->and(array_column(jobRows($a)['contacts'], 'note', 'person_id'))->toBe([$husband => null])
-        ->and(Jobs::load($a, $jobs[0])->status)->toBe(JobStatus::Enquiry)
+        ->and(Jobs::load($a, $jobs[0])->status)->toBe(JobStatus::Lost)
         ->and(Jobs::load($a, $jobs[1])->status)->toBe(JobStatus::Lost)
         ->and(Jobs::load($a, $jobs[1])->close_reason)->toBe(CloseReason::Price)
         ->and(jobRows($b))->toBe($theirsBefore);
@@ -162,7 +161,7 @@ it('poznámku k uzavření odmítne i automatický přechod', function () {
     $result = CompanyActions::run($a, new AdvanceJobStatus($job, JobStatus::Lost, CloseReason::Price, 'Horáková našla levnějšího.'));
 
     expect($result->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
-        ->and(Jobs::load($a, $job)->status)->toBe(JobStatus::Enquiry);
+        ->and(Jobs::load($a, $job)->close_note)->toBeNull();
 });
 
 it('dohoda k zakázce vymazaného nevznikne, k zakázce jiného zákazníka ano', function () {
@@ -175,16 +174,4 @@ it('dohoda k zakázce vymazaného nevznikne, k zakázce jiného zákazníka ano'
     expect(Rules::agree($a, 'free', 'job', $job, 'Paní Horákové vykej.')->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(Rules::count($a))->toBe(0)
         ->and(Rules::agree($a, 'free', 'job', $otherJob, 'U Petra piš krátce.')->ok())->toBeTrue();
-});
-
-it('stav zakázky vymazaného měnit jde, bez poznámky', function () {
-    [$a] = Companies::two();
-    $erased = People::create($a, 'Jana Horáková', '+420777000111');
-    $job = wordyJob($a, $erased);
-    eraseJobCustomer($a, $erased);
-
-    $result = onJob($a, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($a, $job)->version, CloseReason::Price));
-
-    expect($result->ok())->toBeTrue($result->reason ?? '')
-        ->and(Jobs::load($a, $job)->status)->toBe(JobStatus::Lost);
 });

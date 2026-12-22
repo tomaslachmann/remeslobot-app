@@ -3,6 +3,7 @@
 namespace App\Domain\Memories;
 
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Company\Membership;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -54,6 +55,26 @@ final readonly class MemoryAudience
     public static function firm(): self
     {
         return new self(static fn (Builder $memories): Builder => $memories->where('subject_type', '!=', MemorySubject::Tradesman->value));
+    }
+
+    /**
+     * Všichni členové firmy naráz (export dat, #1621: archiv si stáhne kterýkoli z nich). Paměť o řemeslníkovi jen ve
+     * firmě s jediným členem, a jen ta o něm: u víc členů by ji slyšel i kolega. Peníze ano, každý člen je vlastník.
+     * TODO(#596): až budou role, peníze jen tomu, kdo je smí vidět.
+     */
+    public static function everyMember(): self
+    {
+        return new self(static function (Builder $memories): Builder {
+            $members = Membership::activeUserIds();
+            $only = count($members) === 1 ? $members[0] : null;
+
+            return $memories->where(static function (Builder $heard) use ($only): void {
+                $heard->where('subject_type', '!=', MemorySubject::Tradesman->value);
+                if ($only !== null) {
+                    $heard->orWhere('user_id', $only);
+                }
+            });
+        }, hearsMoney: static fn (): bool => true);
     }
 
     /**

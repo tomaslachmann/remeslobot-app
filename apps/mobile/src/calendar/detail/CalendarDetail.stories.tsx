@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { offlineMessage } from '@/connectivity/offlineTexts';
+import { calendarDetailTexts } from './calendarDetailTexts';
 import { DetailSheet, type DetailContent, type DetailDecision, type DetailNotice } from './DetailSheet';
 import { appointmentContent } from './kinds/appointment/appointmentContent';
 import { agreedAppointment as agreed, waitingAppointment as waiting } from './kinds/appointment/appointmentFixtures';
@@ -11,8 +12,8 @@ import { windowContent, type WindowData } from './kinds/window/windowContent';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
- * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Jiný čas“ (#608), „Navigovat“ a „Zavolat“. Tlačítka bez adresy nebo čísla chybí,
- * „Nabídni“ a „Nech mi volno“ přijdou s #609 a #610. Při největším písmu jdou tlačítka pod sebe.
+ * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Jiný čas“ (#608), „Navigovat“, „Zavolat“ a u volného okna „Nech mi volno“ (#610). Tlačítka bez adresy nebo čísla chybí,
+ * „Nabídni“ přijde s #609. Při největším písmu jdou tlačítka pod sebe.
  */
 const noop = () => undefined;
 
@@ -76,7 +77,13 @@ export const Visit: Story = {
     }),
   },
 };
-export const FreeWindow: Story = { name: 'Volné okno', args: { content: windowContent(free), fallbackTitle: 'Volno' } };
+const leaveFree: DetailDecision = { label: calendarDetailTexts.leaveFree.label, icon: 'lock', variant: 'outline', onPress: noop };
+const freeContent = windowContent(free, [leaveFree]);
+
+export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
+export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [{ ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
+export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], { kind: 'info', message: calendarDetailTexts.leaveFree.done }), fallbackTitle: 'Volno' } };
+export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notice: warning(networkFailure.message) }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };
 export const Failed: Story = { name: 'Chyba načtení s „Zkusit znovu“', args: { content: null, failure: networkFailure.message } };

@@ -1,8 +1,9 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENTRIES_PATH, entry, open, page } from '@/testSupport/conversationScreen';
+import { ENTRIES_PATH, entry, open, page, settle } from '@/testSupport/conversationScreen';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { motion } from '@/ui/theme';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { conversationTexts } from './conversationTexts';
@@ -16,7 +17,10 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(() => resetNativeSystem());
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+});
 
 const TURN = 'turn-1';
 const THURSDAY = /^čtvrtek 29\. října/;
@@ -31,8 +35,12 @@ it('„Shrň mi den“ z rozbaleného dne je neaktivní, dokud Bára přemýšl�
   await tap(buttonNamed(screen, THURSDAY));
   expect(buttonNamed(screen, SUMMARY)?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
 
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
   await act(async () => socket.emit({ type: 'entry_added', seq: question.seq }));
+  // Věta se dočte dřív než první myšlenka: přemýšlení se pak ukáže až za chvíli, hodiny posune test.
+  await settle();
   await act(async () => socket.emit({ type: 'turn_event', turn_id: TURN, event: { type: 'thinking_delta', text: 'Mrknu do kalendáře.' } as never }));
+  await act(async () => vi.advanceTimersByTimeAsync(motion.thinking.appearAfter));
 
   expect(textsOf(screen)).toContain(conversationTexts.thinking.now(defaultAssistant));
   expect(buttonNamed(screen, SUMMARY)?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));

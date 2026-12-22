@@ -1,4 +1,5 @@
 import { StyleSheet, Text } from 'react-native';
+import { useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { colors, textColorStyle, typography } from '@/ui/theme';
 import { PriceItemFrame } from '@/ui/drawer/priceList/item/frame/PriceItemFrame';
 
@@ -10,10 +11,12 @@ export type MissingPriceItemProps = {
 };
 
 /** Co řemeslník udělá s chybějící cenou; slovo nese stav, tón Pozor ho jen podtrhne (8b, pravidlo 3). */
-const ask = 'řekni Báře';
+const askOf = ({ forms }: Assistant) => `řekni ${forms.dative}`;
 
 /** Položka bez ceny (obrazovka 11f): celý řádek v tónu Pozor a místo ceny „řekni Báře“. */
 export function MissingPriceItem({ name, detail }: MissingPriceItemProps) {
+  const ask = askOf(useAssistant());
+
   return (
     <PriceItemFrame
       name={name}

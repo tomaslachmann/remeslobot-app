@@ -48,4 +48,6 @@ enum FallbackReason: string
     case ReducedMode = 'reduced_mode';
     /** Další tah zákazníka téhož dne v úsporném režimu (#1121): bez modelu a bez zprávy zákazníkovi, řemeslník předání. */
     case OverReducedMode = 'over_reduced_mode';
+    /** Píše kontaktní osoba v místnosti zákazníka (#137): bez modelu, dostane šablonu předání a řemeslník předání s její zprávou. */
+    case ContactPerson = 'contact_person';
 }

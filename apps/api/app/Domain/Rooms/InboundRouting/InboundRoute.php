@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Domain\Rooms\InboundRouting;
+
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\RoomsServiceProvider;
+use App\Support\Registry\Named;
+
+/**
+ * Směrování příchozí zprávy (#137): důvod, proč zpráva odesílatele patří do místnosti jiného člověka (kontaktní osoba
+ * zakázky píše za zákazníka). Modul registruje doména, které vztah patří, pod {@see RoomsServiceProvider::INBOUND_ROUTES}.
+ * Ptá se ho příjem každého kanálu, který odesílatele poznal podle čísla nebo adresy; adaptér, který člověka nebo
+ * místnost určil sám ({@see IncomingMessage}), se nesměruje.
+ */
+interface InboundRoute extends Named
+{
+    /**
+     * Volá se v `CompanyContext::run()` firmy, které zpráva přišla.
+     *
+     * @param  string  $authorPersonId  odesílatel po sloučení lidí
+     * @return string|null čí je místnost; `null`, když modul odesílatele nesměruje nebo to není jednoznačné
+     */
+    public function roomPersonId(string $authorPersonId): ?string;
+}

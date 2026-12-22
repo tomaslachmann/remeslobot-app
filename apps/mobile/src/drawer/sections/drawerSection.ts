@@ -2,6 +2,7 @@ import type { components } from '@remeslobot/contracts';
 import type { ComponentType } from 'react';
 import type { SegmentOption } from '@/ui/controls/segment/Segment';
 import type { IconName } from '@/ui/icon/icons';
+import type { ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Přepínač pohledu v přihrádce (návrh 11, šedý segment „A–Z / Naposledy“); výchozí je první volba. */
 export type DrawerSectionToggle = {
@@ -34,11 +35,11 @@ export type DrawerSectionName = NonNullable<components['schemas']['StartDrawerSe
 export type DrawerSectionModule = {
   /** Stálé jméno z kontraktu (`DrawerSectionResource.name`). */
   readonly name: DrawerSectionName;
-  /** Název pro řemeslníka na dlaždici i v hlavičce přihrádky. */
-  readonly title: string;
+  /** Název pro řemeslníka na dlaždici i v hlavičce přihrádky; název o parťákovi nese jeho jméno a rod (#457, `forAssistant`). */
+  readonly title: string | ByAssistant;
   readonly icon: IconName;
   /** Co lišta říká, když Bára hledá v téhle přihrádce („Hledám v Dokladech…“); celá věta, název se neskloňuje kódem. */
-  readonly searching: string;
+  readonly searching: string | ByAssistant;
   /** Co přihrádka řekne, dokud v ní nic není (`EmptyState`). */
   readonly empty: { readonly title: string; readonly message: string };
   /** Nejvýš jeden; přihrádka bez něj ukáže jen seznam. */

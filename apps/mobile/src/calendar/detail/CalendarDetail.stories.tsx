@@ -9,6 +9,7 @@ import type { AppointmentDecision } from './kinds/appointment/decisions/appointm
 import { confirmDecision } from './kinds/appointment/decisions/confirm/confirmDecision';
 import { otherTimeDecision } from './kinds/appointment/decisions/otherTime/otherTimeDecision';
 import { windowContent, type WindowData } from './kinds/window/windowContent';
+import { defaultAssistant, forAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
@@ -27,7 +28,7 @@ const free: WindowData = {
 
 /** „Potvrdit termín“ a „Jiný čas“ ve společném stavu `state` (bez signálu); `busy` je to, které pracuje, druhé je zatím neaktivní. */
 const decide = (state: Partial<DetailDecision> = {}, busy: AppointmentDecision | null = null): DetailDecision[] =>
-  [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
+  [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, hint: forAssistant(decision.hint, defaultAssistant), onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
 
 const warning = (message: string): DetailNotice => ({ kind: 'warning', message });
 
@@ -57,7 +58,7 @@ export const ConfirmOffline: Story = { name: 'Bez signálu: rozhodnutí neaktivn
 export const ConfirmFailed: Story = { name: 'Rozhodnutí neprošlo', args: { content: appointmentContent(waiting, decide(), warning(networkFailure.message)) } };
 export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], warning(confirmDecision.rejected)) } };
 export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], warning(confirmDecision.unseen)) } };
-export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: otherTimeDecision.handedOver ?? '' }) } };
+export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: forAssistant(otherTimeDecision.handedOver ?? '', defaultAssistant) }) } };
 export const OtherTimeUnseen: Story = { name: '„Jiný čas“ možná odešel, jisté to není', args: { content: appointmentContent(waiting, [], warning(otherTimeDecision.unseen)) } };
 export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez rozhodnutí', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { drawerSection } from './drawerSections';
+import { defaultAssistant, forAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 // Modul přihrádky nese i svůj obsah (komponentu), registr proto načítá nativní moduly.
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -31,7 +32,7 @@ it.each(SECTIONS)('přihrádka %s má modul se svým jménem, ikonou %s, názvem
 
   expect(section?.name).toBe(name);
   expect(section?.icon).toBe(icon);
-  expect(section?.title.trim()).not.toBe('');
+  expect(section && forAssistant(section.title, defaultAssistant).trim()).not.toBe('');
   expect(section?.empty.title.trim()).not.toBe('');
   expect(section?.empty.message.trim()).not.toBe('');
 });

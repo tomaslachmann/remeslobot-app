@@ -5,8 +5,10 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Oznámení AI (ADR 0033, návrh §6.1): první zpráva parťáka v kanálu místnosti říká, že píše AI
@@ -47,8 +49,8 @@ final class AiDisclosure
      */
     public static function awaits(RoomMessage $message): bool
     {
-        return self::decides($message) && self::owedIn($message->room_id, $message->channel)
-            && app(RoomTimeline::class)->assistantDispatching($message->room_id, $message->channel);
+        return self::decides($message) && self::owedIn($message->room_id, $message->channel, $message->reply_to_id)
+            && app(RoomTimeline::class)->assistantDispatching($message->room_id, $message->channel, self::recipient($message->room_id, $message->reply_to_id));
     }
 
     /**
@@ -58,16 +60,22 @@ final class AiDisclosure
      */
     public static function opens(RoomMessage $message): bool
     {
-        return self::decides($message) && self::owedIn($message->room_id, $message->channel);
+        return self::decides($message) && self::owedIn($message->room_id, $message->channel, $message->reply_to_id);
     }
 
     /**
-     * Dluží parťák zákazníkovi v kanálu místnosti oznámení? Dokud mu tam žádná jeho zpráva neodešla
+     * Dluží parťák v kanálu místnosti oznámení příjemci zprávy, která odpovídá na `$replyToId` ({@see Addressee::recipient()};
+     * bez ní člověku místnosti)? Kontaktní osoba a zákazník v jedné místnosti (#137) se představení dočkají každý zvlášť: dokud mu tam žádná jeho zpráva neodešla
      * ({@see RoomTimeline::assistantReached()}); zpráva `unknown` se nepočítá, oznámení raději dvakrát než ani jednou (#756 A4).
      */
-    public static function owedIn(string $roomId, string $channel): bool
+    public static function owedIn(string $roomId, string $channel, ?string $replyToId = null): bool
     {
-        return ! app(RoomTimeline::class)->assistantReached($roomId, $channel);
+        return ! app(RoomTimeline::class)->assistantReached($roomId, $channel, self::recipient($roomId, $replyToId));
+    }
+
+    private static function recipient(string $roomId, ?string $replyToId): ?string
+    {
+        return Addressee::recipient(CompanyContext::active(), $roomId, $replyToId)->personId;
     }
 
     /** Rozhoduje se u zprávy o oznámení? Jen u zprávy parťáka, která ho ještě nenese. */

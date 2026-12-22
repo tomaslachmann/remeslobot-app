@@ -7,6 +7,7 @@ use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\HandoverProtocol;
+use App\Domain\HandoverProtocols\JobHandoverProtocol;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\UploadedFile;
@@ -66,6 +67,41 @@ it('přečte nepodepsaný protokol; cizí firma a neexistující protokol jsou 4
     $foreign = CompanyDetailsApi::owner($this);
     $this->withToken($foreign['token'])->getJson("/api/companies/{$foreign['company']}/handover-protocols/{$this->protocolId}")->assertNotFound();
     $this->withToken($this->token)->getJson("/api/companies/{$this->companyId}/handover-protocols/".Str::uuid7())->assertNotFound();
+});
+
+it('detail zakázky nese protokol k podpisu; po podpisu podepsaný, a jakmile vznikne další nepodepsaný, zase ten', function () {
+    $detail = fn (string $job) => $this->withToken($this->token)->getJson("/api/companies/{$this->companyId}/drawer/records/jobs/{$job}")->assertOk();
+    $company = Companies::find($this->companyId);
+    $draft = fn (string $job): string => CompanyActions::string(CompanyActions::run($company, new DraftHandoverProtocol($job, new HandoverContent('Dveře.', null)))->data['protocol_id'] ?? null, 'Protokol nevznikl.');
+    $sign = function (string $protocol): void {
+        $this->protocolId = $protocol;
+        ($this->sign)(['file' => ($this->png)($protocol), 'version' => 1])->assertOk();
+    };
+    $other = Jobs::create($company, People::create($company, 'Karel Horák', '+420602555112'));
+    $first = $this->protocolId;
+
+    $unsigned = $detail($this->job);
+    ApiContract::matches($unsigned, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+    expect($unsigned->json('handover_protocol'))->toBe(['id' => $first, 'signed' => false])
+        ->and($detail($other)->json('handover_protocol'))->toBeNull();
+
+    $sign($first);
+    expect($detail($this->job)->json('handover_protocol'))->toBe(['id' => $first, 'signed' => true]);
+
+    $this->travelTo('2026-12-13 15:00:00');
+    $second = $draft($this->job);
+    expect($detail($this->job)->json('handover_protocol'))->toBe(['id' => $second, 'signed' => false]);
+
+    $sign($second);
+    expect($detail($this->job)->json('handover_protocol'))->toBe(['id' => $second, 'signed' => true]);
+});
+
+it('protokol zakázky se čte jen ve firmě, které patří: jiná firma ho pod ID zakázky nedostane', function () {
+    $foreign = CompanyDetailsApi::owner($this);
+
+    $this->withToken($foreign['token'])->getJson("/api/companies/{$foreign['company']}/drawer/records/jobs/{$this->job}")->assertNotFound();
+    expect(CompanyContext::run($foreign['company'], fn () => JobHandoverProtocol::of($this->job)))->toBeNull()
+        ->and(CompanyContext::run($this->companyId, fn () => JobHandoverProtocol::of($this->job)))->toBe(['id' => $this->protocolId, 'signed' => false]);
 });
 
 it('podpis uloží obrázek jako soubor zakázky, vrátí podepsaný protokol a zakázku dokončí', function () {

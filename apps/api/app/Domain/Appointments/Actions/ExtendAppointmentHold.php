@@ -26,9 +26,21 @@ use Carbon\CarbonImmutable;
  * stranám (review #185, kolo 2), to převezme ticket proaktivity. Do té doby platí moje
  * rozhodnutí (manažer): nová lhůta je 12:00 dalšího pracovního dne od odpovědi, nejpozději začátek
  * termínu. Když termín už začal, není co prodloužit (`extension_not_allowed`).
+ *
+ * Důvody odmítnutí jsou věcné věty bez pokynu: po neprovedeném schválení je řemeslník i Bára slyší jako výsledek
+ * jeho rozhodnutí („Schváleno, ale nešlo to: …“, #780), a co dál, rozhodne Bára z faktu.
  */
 final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion, WithoutArea
 {
+    /** Otázka „Uvolnit, nebo ještě počkat?“ ještě nepřišla. */
+    public const string NOT_ASKED = 'Lhůtu termínu jde prodloužit až po otázce, jestli termín uvolnit, nebo ještě počkat.';
+
+    /** Lhůta se prodlužuje jen jednou. */
+    public const string ALREADY_EXTENDED = 'Lhůta termínu už jednou prodloužená je, podruhé to nejde.';
+
+    /** Termín už začal. */
+    public const string STARTED = 'Termín už začal, lhůtu prodloužit nejde.';
+
     public function __construct(
         public string $appointmentId,
         public ?int $expectedVersion = null,
@@ -46,11 +58,11 @@ final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmU
         $transition = Lifecycle::transition(Command::Extend, $appointment->state, $party->side($context->actor));
         $now = CarbonImmutable::now();
         if ($appointment->escalated_at === null || $appointment->hold_extended_at !== null) {
-            throw new Rejection('extension_not_allowed', 'Lhůtu jde prodloužit jen jednou, po otázce „Uvolnit, nebo ještě počkat?“.');
+            throw new Rejection('extension_not_allowed', $appointment->escalated_at === null ? self::NOT_ASKED : self::ALREADY_EXTENDED);
         }
         $deadline = min(app(HoldDeadline::class)->regular($now), $appointment->startsAt());
         if ($deadline <= $now) {
-            throw new Rejection('extension_not_allowed', 'Termín už začal, lhůtu prodloužit nejde. Uvolni ho, nebo ho potvrdí zákazník.');
+            throw new Rejection('extension_not_allowed', self::STARTED);
         }
         $appointment->fill(['hold_expires_at' => $deadline, 'hold_extended_at' => $now]);
 

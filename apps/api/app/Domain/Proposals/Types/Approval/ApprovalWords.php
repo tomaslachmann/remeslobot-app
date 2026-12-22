@@ -134,10 +134,8 @@ final readonly class ApprovalWords
     /**
      * Důvod skládá modul příkazu jako fakt. Záznam se váže k řemeslníkovu rozhodnutí a důvod
      * popisuje jeho výsledek. Konflikt verze má jen technickou zprávu s názvem třídy a ID, a
-     * ta do rozhovoru nepatří.
-     *
-     * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
-     * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
+     * ta do rozhovoru nepatří. Důvod je proto věcná věta bez pokynu Báře (#780): věta za dvojtečkou
+     * se čte jako výsledek řemeslníkova rozhodnutí.
      */
     private function notDone(Proposal $proposal): string
     {

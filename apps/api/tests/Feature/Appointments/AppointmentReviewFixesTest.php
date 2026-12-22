@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Appointments\Actions\ExtendAppointmentHold;
 use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Lifecycle\Command;
@@ -160,7 +161,8 @@ function escalatedOffer(Appointments $scene, string $slot): string
 it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen po otázce', function () {
     $scene = Appointments::scene();
     $early = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
-    expect($scene->extend($scene->tradesman(), $early)->data['code'])->toBe('extension_not_allowed');
+    $tooEarly = $scene->extend($scene->tradesman(), $early);
+    expect([$tooEarly->data['code'], $tooEarly->reason])->toBe(['extension_not_allowed', ExtendAppointmentHold::NOT_ASKED]);
 
     $id = escalatedOffer($scene, '2026-11-12 09:00');
     expect($scene->extend($scene->customer(), $id)->data['code'])->toBe('transition_not_allowed');
@@ -169,7 +171,7 @@ it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen p
     $result = Appointments::ok($scene->extend($scene->tradesman(), $id));
     expect(CarbonImmutable::parse($result->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue()
         ->and($scene->load($id)->timer)->toBe('release_unconfirmed')
-        ->and($scene->extend($scene->tradesman(), $id)->data['code'])->toBe('extension_not_allowed');
+        ->and([($second = $scene->extend($scene->tradesman(), $id))->data['code'], $second->reason])->toBe(['extension_not_allowed', ExtendAppointmentHold::ALREADY_EXTENDED]);
 });
 
 it('prodloužená lhůta končí nejpozději začátkem termínu, pak se termín uvolní bez druhé otázky', function () {
@@ -216,7 +218,7 @@ it('„Ještě počkat“ po začátku termínu nic neprodlouží ani neoznámí
     $id = escalatedOffer($scene, '2026-11-11 09:00');
     $this->travelTo(Appointments::at('2026-11-11 09:30'));
 
-    expect($scene->extend($scene->tradesman(), $id)->data['code'])->toBe('extension_not_allowed')
+    expect([($late = $scene->extend($scene->tradesman(), $id))->data['code'], $late->reason])->toBe(['extension_not_allowed', ExtendAppointmentHold::STARTED])
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($scene->load($id)->hold_extended_at)->toBeNull()
         ->and($scene->events('appointment.released'))->toBe([]);

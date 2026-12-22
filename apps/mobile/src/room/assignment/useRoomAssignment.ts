@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isCode, isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
+import { asRejection, isCode, isTemporaryFailure } from '@/api/rejection';
 import { hasText } from '@/ui/bar/field/hasText';
 import type { AssignedRoom } from './assignmentReport';
 import { assignableName, type AssignablePerson, type AssignmentSource } from './assignmentSource';
@@ -38,8 +38,6 @@ export type AssignmentState = {
   readonly dismiss: () => void;
   readonly dismissConflict: () => void;
 };
-
-const asRejection = (error: unknown): Rejection => (isRejection(error) ? error : rejectionOf(error));
 
 /**
  * Přiřazení místnosti bez člověka (#477): vybrat člověka firmy, nebo založit nového a přiřadit mu

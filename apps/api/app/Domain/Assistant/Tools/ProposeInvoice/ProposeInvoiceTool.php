@@ -9,7 +9,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
@@ -68,6 +70,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string LINES_REQUIRED = InvoiceJob::NOT_PROPOSED.'koncept faktury zatím není, pošli lines se všemi položkami.';
+
+    /** Čím zrušit „jen náklad“ (#1466), za důvodem odmítnuté položky; bez zdroje by nákup šel přeúčtovat podruhé. TODO(#746): text pro model bez evalu. */
+    public const string REOPEN_COST = ' Volbu zruší clarify_cost s cost_id a billing rebill; pak pošli propose_invoice znovu a u té položky zase cost_id a receipt_item. Bez cost_id ji neposílej, jinak by ji šlo přeúčtovat podruhé.';
+
+    /** Místo pro větu o čekající kartě, kterou k výsledku připíše jádro tahu (`WaitingStepNote`, do 200 znaků). */
+    private const int WAITING_NOTE = 300;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky nebo zákazníka bez zakázky, a když fakturu jde vystavit, i kartu k vystavení, kterou řemeslník schválí. '
@@ -196,26 +204,40 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($draft instanceof ToolOutcome) {
             return $draft;
         }
-        $replaced = $lines === null ? '' : $this->revise($draft, $lines, $run);
+        $before = CompanyContext::run($company, fn () => DraftLines::of($draft));
+        $replaced = $lines === null ? '' : $this->revise($draft, $before, $lines, $run);
         $from = $quote === null ? '' : QuoteInvoice::SENTENCE;
 
-        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from.$replaced);
+        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from.$replaced, $before);
     }
 
     /**
      * Karta nad konceptem s podmínkami `$terms`, větou podle toho, komu koncept patří ({@see InvoiceJob::aside()}), a větou
-     * o podmínkách a položkách.
+     * o podmínkách a položkách; u konceptu i s nerozhodnutými nákupy zakázky ({@see UnbilledReceiptItems::said()}). Ty se
+     * vejdou do zbytku stropu paměti nástrojů: delší výsledek by nahradila značka a s ním i `invoice_id` a verzi.
+     *
+     * @param  ?list<DraftLine>  $before  položky konceptu před zápisem; `null` u obnoveného tahu
      */
-    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said): ToolOutcome
+    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said, ?array $before = null): ToolOutcome
     {
         $outcome = $this->invoiceCards->raise($call, $run, $draft->id, $terms);
         if ($outcome->isError) {
             return $outcome;
         }
-        // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        [$aside, $facts] = CompanyContext::run($run->turn->companyId, fn () => [InvoiceJob::aside($draft), $draft->refresh()->state === Document::DRAFT ? "\n\n".InvoiceDraftFacts::of($draft) : '']);
 
-        return $outcome->saying($outcome->text.$aside.$said.$facts);
+        // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
+        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before): string {
+            $text = $outcome->text.InvoiceJob::aside($draft).$said;
+            if ($draft->refresh()->state !== Document::DRAFT) {
+                return $text;
+            }
+            $facts = "\n\n".InvoiceDraftFacts::of($draft);
+            $mode = app(TurnModes::class)->of($run->turn->mode);
+            $limit = $mode instanceof RemembersToolResults ? $mode->toolMemory()->resultChars : PHP_INT_MAX;
+            $room = $limit - self::WAITING_NOTE - mb_strlen($text.$facts);
+
+            return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
+        }));
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */
@@ -233,15 +255,14 @@ final readonly class ProposeInvoiceTool implements TurnTool
     /**
      * Zapíše úplný seznam položek do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění). Vrátí větu
      * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), o změněných a přidaných položkách
-     * ({@see ChangedLines}), o nových položkách bez zdroje vedle volných položek účtenek zakázky ({@see UnbilledReceiptItems})
-     * a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí
-     * Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
+     * ({@see ChangedLines}) a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis
+     * neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
+     * @param  list<DraftLine>  $before  položky konceptu před zápisem
      * @param  non-empty-list<DraftLine>  $lines
      */
-    private function revise(Document $draft, array $lines, ToolRun $run): string|ToolOutcome
+    private function revise(Document $draft, array $before, array $lines, ToolRun $run): string|ToolOutcome
     {
-        $before = CompanyContext::run($run->turn->companyId, fn () => DraftLines::of($draft));
         // Zdroj položek, které v konceptu už jsou, drží server (#1464), ne opis modelu; stejně ho převezme úprava konceptu.
         // Bez toho by nezměněný seznam bez ID prošel do akce, posunul verzi a nahradil kartu s prázdnou změnou.
         /** @var non-empty-list<DraftLine> $lines */
@@ -259,11 +280,10 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $changes = $before === [] ? [] : $result->data['changes'] ?? [];
 
         if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+            return ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason.($result->rejectionCode('') === 'cost_only' ? self::REOPEN_COST : ''));
         }
 
-        // Fakta o zdroji a nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.
-        return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines)
-            .UnbilledReceiptItems::sentence($draft, $before, $lines).PurchasePricedLines::sentence($lines));
+        // Fakta o nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.
+        return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines).PurchasePricedLines::sentence($lines));
     }
 }

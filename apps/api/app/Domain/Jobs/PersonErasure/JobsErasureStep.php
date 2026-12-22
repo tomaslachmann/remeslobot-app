@@ -4,6 +4,15 @@ namespace App\Domain\Jobs\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\PersonalInput;
+use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Actions\RenameJob;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -24,11 +33,25 @@ use Illuminate\Database\Eloquent\Builder;
  * Kde je člověk jen kontaktní osobou, zmizí poznámka k němu a zakázka se jinak nemění, ani její verze: řádek zakázky by
  * krok zamykal proti pořadí v `ChangeJobCustomer` (zakázka, pak člověk).
  *
+ * Tytéž texty zmizí i ze vstupů příkazů, které je zapsaly (#1570): pole, která příkaz sám označil ({@see PersonalInput}),
+ * se nahradí `null`, i u odmítnutých pokusů; ID, stavy a výsledek zůstanou. Příkaz se k zakázce pozná podle `jobId`
+ * ve vstupu, založení zakázky podle `job_id` ve výsledku a odmítnuté založení podle zákazníka ve vstupu. Poznámka ke
+ * kontaktní osobě se rediguje i tam, kde je vymazaný jen kontaktní osobou.
+ *
  * Zápis textu a adresy k zakázce drží zákazníka zamčeného ({@see JobCustomer::lockForText()}), takže se během výmazu
  * nevrátí. Zakázky se zamykají až po člověku, v pořadí podle ID.
  */
 final readonly class JobsErasureStep implements ErasureStep
 {
+    /**
+     * Příkazy, které nesou text zakázky a zakázku jmenují ve vstupu (`jobId`).
+     *
+     * @var list<class-string<PersonalInput>>
+     */
+    private const array JOB_COMMANDS = [
+        AddJobContact::class, AdvanceJobStatus::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
+    ];
+
     public function __construct(private JobStatusPolicy $policy) {}
 
     public function name(): string
@@ -62,5 +85,13 @@ final readonly class JobsErasureStep implements ErasureStep
             ->where(fn (Builder $contact) => $contact->whereIn('person_id', $personIds)->orWhereIn('job_id', $jobs->modelKeys()))
             ->whereNotNull('note')
             ->update(['note' => null]);
+
+        /** @var list<string> $jobIds */
+        $jobIds = $jobs->modelKeys();
+        foreach (self::JOB_COMMANDS as $command) {
+            InvocationInput::redact($context, $command, ['jobId' => $jobIds]);
+        }
+        InvocationInput::redact($context, CreateJob::class, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+        InvocationInput::redact($context, AddJobContact::class, ['personId' => $personIds]);
     }
 }

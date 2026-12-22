@@ -3,9 +3,17 @@
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
+use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Actions\RenameJob;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
@@ -32,6 +40,18 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
     expect($forgettable)->toEqualCanonicalizing($approved);
 });
 
-arch('vstup příkazu vyprazdňuje jen modul paměti')
+// Užší redakce při výmazu člověka (#1570): akce sama jmenuje pole s osobními údaji, ostatní pole vstupu zůstávají.
+test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', function () {
+    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
+    $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
+
+    expect($personal)->toEqualCanonicalizing($approved);
+    foreach ($personal as $type) {
+        // Pole musí být veřejná vlastnost akce, jinak by redakce do vstupu přidala nový klíč a nic nesmazala.
+        expect(array_diff($type::personalInput(), array_keys(get_class_vars($type))))->toBe([], $type);
+    }
+});
+
+arch('vstup příkazu vyprazdňuje jen modul paměti, kontaktů a zakázek')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'Tests']);

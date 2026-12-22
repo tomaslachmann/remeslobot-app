@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -37,7 +38,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * (`ConcernsCustomer`), zakázka jiné firmy je 404.
  * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`, `job_closed`, `person_erased`.
  */
-final readonly class SetJobSite implements Action, ConcernsCustomer, Free
+final readonly class SetJobSite implements Action, ConcernsCustomer, Free, PersonalInput
 {
     public const int MAX_ADDRESS_LENGTH = 500;
 
@@ -56,6 +57,11 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
         public array $offeredPlaceIds = [],
     ) {}
 
+    public static function personalInput(): array
+    {
+        return ['address', 'placeId', 'offeredPlaceIds'];
+    }
+
     public function customerId(): string
     {
         return JobCustomer::of($this->jobId);
@@ -72,7 +78,7 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
             throw new Rejection('job_closed', 'Uzavřená zakázka už místo realizace nemění.');
         }
 
-        // TODO(#1570): adresa zůstává po výmazu člověka ve vstupu příkazu (`action_invocations.input`); u zakázky ji smaže `JobsErasureStep` (ADR 0040).
+        // Adresu ve vstupu příkazu (`action_invocations.input`) po výmazu člověka rediguje `JobsErasureStep` (#1570, ADR 0040).
         return $this->placeId !== null
             ? $this->verify($context, $job, $this->placeId)
             : $this->describe($context, $job, (string) $this->address);

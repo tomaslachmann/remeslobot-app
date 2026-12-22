@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\Owner;
+use App\Support\Database\Jsonb;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,43 @@ final class InvocationInput
                 [json_encode($result, JSON_THROW_ON_ERROR), now(), $invocationId, $owner->id, $type],
             );
         }
+    }
+
+    /**
+     * Redakce při výmazu člověka (#1570): ve vstupech záznamů typu `$type` u vlastníka běžící akce nahradí pole
+     * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají. Záznam se pozná
+     * podle ID věci, které nese: ve vstupu (`$byInput`, vlastnost akce => ID) nebo ve výsledku (`$byResult`, klíč
+     * výsledku => ID); stačí jedna shoda. Platí pro každý výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se
+     * porovnávají malými písmeny (ID od modelu, jako v {@see InvocationHistory}).
+     *
+     * Opakování původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
+     * u {@see self::clear()}.
+     *
+     * @param  class-string<PersonalInput>  $type
+     * @param  array<string, list<string>>  $byInput
+     * @param  array<string, list<string>>  $byResult
+     */
+    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = []): void
+    {
+        $owner = Owner::of($context->actor);
+        $redacted = Jsonb::encode(array_fill_keys($type::personalInput(), null));
+
+        // Bez jediného odkazu se nerediguje nic.
+        $which = ['false'];
+        $ids = [];
+        foreach (['input' => $byInput, 'result' => $byResult] as $column => $references) {
+            foreach ($references as $key => $things) {
+                $which[] = "lower({$column}->>cast(? as text)) = any(cast(? as text[]))";
+                array_push($ids, $key, '{'.implode(',', array_map(strtolower(...), $things)).'}');
+            }
+        }
+
+        // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`.
+        DB::update(
+            "update {$owner->invocationTable} set input = input || cast(? as jsonb), updated_at = ?
+                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
+            [$redacted, now(), $owner->id, $type, $redacted, ...$ids],
+        );
     }
 
     /**

@@ -9,8 +9,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\RuleOrigin;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -30,10 +32,14 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * rozsah, na kterém druh platit nemůže, cizí člověk, nahrazení jiného rozsahu), návrh nezaloží.
  * Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
  *
+ * Povolení peněz chce podpis zařízení ({@see AgreeRule::needsSignature()}, #1617; zakladatel 5. 11. 2026: „Obličej při
+ * potvrzení a povolení (Recommended)“): podepsaný souhlas zapíše {@see AgreeSignedRule}, nepodepsaný odmítne už odpověď
+ * na kartu a podruhé zápis dohody.
+ *
  * TODO(#295): krok s tímto příkazem ukazuje deník v mobilu zatím jen jako obecný „Krok“; název
  * kroku přibude s oddílem Dohody v Šuplíku.
  */
-final readonly class AgreeRuleCommand implements ComposesText
+final readonly class AgreeRuleCommand implements ComposesText, SignsByContent
 {
     public const string NAME = 'agree_rule';
 
@@ -112,9 +118,20 @@ final readonly class AgreeRuleCommand implements ComposesText
         return self::rule($input)->describe(CompanyContext::active());
     }
 
+    /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
     public function requiresSignature(): bool
     {
         return false;
+    }
+
+    /** Vstup, který dohodu nedá, podpis chce (fail-closed); návrh z něj stejně nevznikne ({@see self::validate()}). */
+    public function requiresSignatureFor(array $input): bool
+    {
+        try {
+            return self::rule($input)->needsSignature();
+        } catch (Rejection) {
+            return true;
+        }
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -124,7 +141,10 @@ final readonly class AgreeRuleCommand implements ComposesText
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        return $this->actions->run($actor, self::rule($command->input, $command->proposalId), $command->idempotencyKey);
+        $rule = self::rule($command->input, $command->proposalId);
+        $action = $command->signature === null ? $rule : AgreeSignedRule::fromApproved($command, $rule);
+
+        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
     }
 
     /**

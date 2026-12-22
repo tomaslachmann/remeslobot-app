@@ -91,8 +91,7 @@ final class RuleRecords
      * dohoda stejného druhu se stejnými parametry, verze se jen ukončí a platí ta cílová. S jinými
      * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka. Dohoda sloučeného,
      * jejíž verze se jen ukončí, skončí celá ({@see self::close()}). Odmítnutí nabídne i ukončení jedné z dohod (Bára ho
-     * navrhne nástrojem `end_rule`, #1616). Odporující dohody
-     * ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
+     * navrhne nástrojem `end_rule`, #1616). Odporující dohody ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
      *
      * @throws Rejection `rule_version_not_current`, `merge_rule_conflict`
      */
@@ -226,6 +225,7 @@ final class RuleRecords
      */
     private static function insert(ActionContext $context, Rule $rule, RuleDraft $draft, CarbonImmutable $now, ?string $supersedes): array
     {
+        $draft->requireSignature();
         $version = RuleVersion::query()->create([
             'rule_id' => $rule->id,
             'kind' => $draft->kind->name(),
@@ -239,6 +239,7 @@ final class RuleRecords
             'confirmed_at' => $now,
             'valid_during' => '['.$now->toIso8601ZuluString('microsecond').',)',
             'supersedes_id' => $supersedes,
+            'signed_key_fingerprint' => $draft->signedKeyFingerprint,
         ]);
 
         $context->record(RuleAgreed::class, $rule->id, [
@@ -255,8 +256,7 @@ final class RuleRecords
     /**
      * Vynucená dohoda téhož druhu a tématu, která na stejné úrovni rozsahu platí od `$now` dál, je
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
-     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze: proto ukončení ({@see self::terminate()})
-     * zavře `valid_during` platné verze.
+     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze: proto ukončení ({@see self::terminate()}) zavře `valid_during` platné verze.
      *
      * @throws Rejection
      */

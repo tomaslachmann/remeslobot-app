@@ -14,6 +14,11 @@ final class TrialEndReason implements ReducedModeReason
         return self::NAME;
     }
 
+    public function fromSubscription(): bool
+    {
+        return true;
+    }
+
     public function fromSpending(): bool
     {
         return false;

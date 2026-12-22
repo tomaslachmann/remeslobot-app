@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetail
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\SentenceAnswers;
@@ -56,6 +57,8 @@ const SIGNED_ADDRESS = ['street' => 'Krátká', 'building_number' => '3', 'city'
 beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
+    // Konzumenti běží i uvnitř tahu (čekání na výsledek karty): bez fake fronty by zpráva řemeslníka pustila tah v tahu.
+    Queue::fake();
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     $this->novak = People::create($this->company, 'Jan Novák', '+420602111222');

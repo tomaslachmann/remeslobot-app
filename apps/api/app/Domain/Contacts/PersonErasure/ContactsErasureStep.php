@@ -15,6 +15,9 @@ use App\Support\Tenancy\UserContext;
  * aby rozpracovaná stará dávka hash nevrátila. Hashe se počítají z čísel, proto krok běží, dokud je člověk ještě má.
  * Otázky a čísla lidí, kteří se do něj sloučili, mu převedlo už sloučení, jejich ID tu proto nejsou potřeba.
  *
+ * Kontakty jsou pod RLS člena, proto výmaz běží mimo `UserContext` jednoho z nich: provede ho exekutor schválené karty
+ * (konzument událostí). Přímo z HTTP požadavku přihlášeného člena by ve firmě s kolegou skončil výjimkou a nesmazal nic.
+ *
  * Totéž samostatně spouští systém akcí {@see ErasePersonContacts}.
  */
 final readonly class ContactsErasureStep implements ErasureStep

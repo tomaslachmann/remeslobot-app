@@ -61,6 +61,7 @@ use Tests\Support\Rules;
  * | zrušení × zákaz kontaktu (vyžádal si ho zákazník; i spolu s „mluvím jen já“ i když přijde až po otázce) | zpráva neodejde nikdy, otázka nevznikne |
  * | „ano“ s „Ráno v …“, v noci zákaz kontaktu / nic nového | ráno se stáhne s `contact_refused` / odejde i přes zákaz řemeslníka |
  * | „ano“ po začátku zrušeného termínu; termín jiného zákazníka | zpráva neodejde |
+ * | „Ráno v 8:00“ × zrušený termín v 7:00 / 8:00 / 9:00 | nenabídne se a odpověď ji odmítne / totéž / nabídne se a projde |
  * | otázku na zprávu založit nejde | zrušení se vrátí, termín platí |
  * | zrušení se zprávou schválené večer, v noci kterýkoli zákaz (#2161) | ráno neodejde |
  * | „nikdy nezahajuj“ jen na zakázce A (#260 b2) × nabídka na zakázce A / B | u A nic nevznikne a Bára dostane důvod, u B nabídka projde kontrolou diktátu |
@@ -361,6 +362,28 @@ it('zpráva o zrušeném termínu platí do jeho začátku: „ano“ po něm ji
     expect(Proposals::load($this->scene->company, $late)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
+
+it('„Ráno v …“ se nabídne jen u termínu, který ráno ještě nezačal; jinak ji odmítne i odpověď a „Poslat“ projde', function (string $starts, ?string $morning) {
+    $this->agreedId = $this->scene->agreed(Appointments::slot("2026-11-10 {$starts}"));
+    BlindFake::knows($this->agreedId, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
+    bansEvening();
+    $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
+    $offered = CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->morning($notice->payload['command']['input'], $notice));
+    $answer = fn (array $answer) => Proposals::answer($this->scene->company, $this->scene->workerId, $notice->id, ['decision' => 'approve', ...$answer]);
+    $result = $answer([OffersMorning::ANSWER => true]);
+
+    expect($offered?->toIso8601ZuluString())->toBe($morning)
+        ->and($result->ok())->toBe($morning !== null)
+        ->and($result->rejectionCode(''))->toBe($morning === null ? 'invalid_answer' : '');
+    if ($morning === null) {
+        expect(Proposals::load($this->scene->company, $notice->id)->outcome)->toBeNull()
+            ->and($answer([])->ok())->toBeTrue();
+    }
+})->with([
+    'v 7:00 ne' => ['07:00', null],
+    'v 8:00, právě na začátku okna, ne' => ['08:00', null],
+    'v 9:00 ano' => ['09:00', '2026-11-10T07:00:00Z'],
+]);
 
 it('zrušený termín jiného zákazníka zprávu do téhle místnosti nepustí', function () {
     $other = $this->scene->otherCustomer();

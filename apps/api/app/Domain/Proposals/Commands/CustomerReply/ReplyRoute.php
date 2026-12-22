@@ -2,7 +2,10 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -13,6 +16,7 @@ use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
 use App\Support\Memo\ScopedMemo;
+use Carbon\CarbonImmutable;
 
 /**
  * Původ a kanál odpovědi z karty `customer_reply`: jediné místo, které je skládá z obsahu návrhu, pro odeslání
@@ -48,7 +52,7 @@ final readonly class ReplyRoute
      * Kudy by odpověď odešla, kdyby ji řemeslník schválil teď: odeslání rozhoduje stejnou cestou
      * ({@see CustomerOutbox::send()}), jen se nic nezařadí. `null`, když by neodešla: hranice ji odmítne (bez kontaktu,
      * kanál nedoručuje, vstup zmizel) nebo ji zastaví nastavení zákazníka při zařazení ({@see CustomerStop::queued()}: zákaz
-     * kontaktu, „nikdy nezahajuj“, „mluvím jen já“). Kontrolu obsahu dělá příkaz ({@see CustomerReplyCommand::route()}).
+     * kontaktu, „nikdy nezahajuj“, „mluvím jen já“). Kontrolu obsahu dělá {@see self::delivery()}.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      * @param  OutboundContent  $content  zpráva, jak by ji schválení předalo odchozím zprávám
@@ -73,6 +77,39 @@ final readonly class ReplyRoute
         $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null);
 
         return $stop === null ? $route : null;
+    }
+
+    /**
+     * Odpověď z karty a s čím by odešla, kdyby ji řemeslník schválil teď ({@see ReplyContent::delivery()}); `null`, když by ji
+     * schválení odmítlo už podle obsahu: stejná kontrola jako v {@see CustomerReplyCommand::execute()} (u vlastního textu
+     * Báry zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo
+     * schválí, ještě není.
+     *
+     * @param  array<string, mixed>  $input  vstup uloženého návrhu
+     * @return array{reply: array<string, mixed>, key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}|null
+     */
+    public function delivery(array $input, Proposal $proposal): ?array
+    {
+        /** @var array<string, mixed>|null $reply objekt hlídá validate() */
+        $reply = is_array($input['reply'] ?? null) ? $input['reply'] : null;
+        if ($reply === null) {
+            return null;
+        }
+        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
+        $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
+        $content = CustomerReplyCommand::content($input);
+
+        return $content->refusal($pending, $reply, $replyTo) === null ? ['reply' => $reply, ...$content->delivery($pending, $reply)] : null;
+    }
+
+    /**
+     * Do kdy odpověď z karty platí; `null` bez platnosti, i když by ji schválení odmítlo (důvod pak řekne ono).
+     *
+     * @param  array<string, mixed>  $input  vstup uloženého návrhu
+     */
+    public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        return $this->delivery($input, $proposal)['valid_until'] ?? null;
     }
 
     /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */

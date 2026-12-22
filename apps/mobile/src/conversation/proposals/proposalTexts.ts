@@ -184,7 +184,7 @@ export const proposalTexts = {
     reason: 'Potvrdit schválení',
     failures: (method: ConfirmationMethod) => ({
       cancelled: 'Potvrzení se nedokončilo, nic neodešlo.',
-      unavailable: 'Telefon to teď neumí potvrdit. Nastav si v telefonu kód.',
+      unavailable: 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.',
       failed: 'Ověření v telefonu se nepovedlo. Zkus to znovu.',
       missing: 'Potvrzování v telefonu není nastavené, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
       // TODO(#1785): podpis na Androidu.
@@ -194,7 +194,7 @@ export const proposalTexts = {
       // TODO(#50): obnova klíče v Zařízeních v Účtu; zatím odhlášení smaže starý klíč na serveru (oba texty).
       signing_key_exists: 'Potvrzování v tomhle telefonu přestalo platit, nic neodešlo. Odhlas se a přihlas znovu.',
       rejected_signature: 'Potvrzení z tohohle telefonu neprošlo. Když se to opakuje, odhlas se a přihlas znovu.',
-      payload_changed: 'Návrh se mezitím změnil, nic neodešlo. Dej mi vědět.',
+      payload_changed: 'Potvrzení nesedí s návrhem, nic neodešlo. Dej mi vědět.',
     }) satisfies SigningFailureTexts,
   },
   cancelOffer: { note: 'Čeká to na tebe už přes den. Mám to zrušit?', confirm: 'Zruš to.' },

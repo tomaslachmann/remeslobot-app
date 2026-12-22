@@ -125,7 +125,7 @@ final class Decisions
             throw new Rejection('signature_required', Actions::CONFIRM_IN_PHONE);
         }
         if ($signedHash !== null && ! hash_equals($proposal->payload_hash, $signedHash)) {
-            throw new Rejection('payload_changed', 'Potvrzení nesedí s tím, co je teď v návrhu. Zkontroluj ho a potvrď znovu.');
+            throw new Rejection('payload_changed', 'Potvrzení nesedí s tím, co je teď v návrhu. Zkontroluj návrh a potvrď ho znovu.');
         }
 
         if ($signature !== null && $context->signedBy === null) {

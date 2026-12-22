@@ -262,7 +262,7 @@ return [
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
-        'payload_hash' => 'otisk obsahu návrhu',
+        'payload_hash' => 'obsah návrhu',
         'signature' => 'potvrzení v telefonu',
         'segments' => 'segmenty přepisu',
         'segments.*' => 'segment přepisu',

@@ -188,7 +188,7 @@ it('zařízení, které se mezitím samo odhlásilo, jen zmizí z tlačítek: se
 
 it.each([
   ['cancelled', 'Potvrzení se nedokončilo, nic se neodhlásilo.'],
-  ['unavailable', 'Telefon to teď neumí potvrdit. Nastav si v telefonu kód.'],
+  ['unavailable', 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.'],
   ['failed', 'Ověření v telefonu se nepovedlo, nic se neodhlásilo. Zkus to znovu.'],
 ] as const)('podpis v telefonu %s nic neodešle, řekne proč a zařízení zůstává přihlášené', async (code, message) => {
   const { screen, server } = await open(() => [thisPhone, lostPhone], undefined, phone(code).signer);

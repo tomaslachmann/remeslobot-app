@@ -150,7 +150,7 @@ final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreem
             throw new Rejection(self::CODE, "Příkaz {$command->name()} krokem řetězu být nemůže.");
         }
         if (CommandSignature::required($command, $input)) {
-            throw new Rejection(self::CODE, 'Tohle se potvrzuje zvlášť, nejde to spojit s dalšími kroky.');
+            throw new Rejection(self::CODE, "Příkaz {$command->name()} se potvrzuje zvlášť, krokem řetězu být nemůže.");
         }
     }
 

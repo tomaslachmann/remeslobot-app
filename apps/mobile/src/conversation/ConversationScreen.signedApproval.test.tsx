@@ -133,7 +133,7 @@ it('odmítnutí se nepodepisuje', async () => {
 
 it.each([
   ['cancelled', 'Potvrzení se nedokončilo, nic neodešlo.'],
-  ['unavailable', 'Telefon to teď neumí potvrdit. Nastav si v telefonu kód.'],
+  ['unavailable', 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.'],
   ['failed', 'Ověření v telefonu se nepovedlo. Zkus to znovu.'],
   ['missing', 'Potvrzování v telefonu není nastavené, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.'],
 ] as const)('podpis v telefonu %s nic neodešle a karta řekne proč', async (code, message) => {
@@ -150,7 +150,7 @@ it.each([
 it.each([
   ['signature_required', 'Tohle musíš potvrdit kódem telefonu. Zkus to znovu.'],
   ['rejected_signature', 'Potvrzení z tohohle telefonu neprošlo. Když se to opakuje, odhlas se a přihlas znovu.'],
-  ['payload_changed', 'Návrh se mezitím změnil, nic neodešlo. Dej mi vědět.'],
+  ['payload_changed', 'Potvrzení nesedí s návrhem, nic neodešlo. Dej mi vědět.'],
 ])('odmítnutí serveru %s má srozumitelný text a karta zůstane k opakování', async (code, message) => {
   const { screen } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code, message: 'Tohle musíš potvrdit Face ID nebo kódem telefonu.' } }));
 
@@ -160,6 +160,17 @@ it.each([
   expect(textsOf(screen)).toContain(message);
   expect(textsOf(screen)).not.toContain('Tohle musíš potvrdit Face ID nebo kódem telefonu.');
   expect(buttonNamed(screen, 'Schválit')?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
+});
+
+it('telefon s Face ID ho jmenuje v listu i v odmítnutí serveru', async () => {
+  const { screen, services } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code: 'signature_required', message: 'x' } }));
+  vi.spyOn(services.biometricLock, 'confirmationMethod').mockReturnValue('faceId');
+
+  await press(screen, 'Schválit');
+  expect(textsOf(screen)).toContain('Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na Face ID nebo kód.');
+  await press(screen, 'Potvrdit a schválit');
+
+  expect(textsOf(screen)).toContain('Tohle musíš potvrdit Face ID nebo kódem telefonu. Zkus to znovu.');
 });
 
 it('nový podpis po odmítnutí jde se stejným klíčem idempotence (ADR 0038)', async () => {

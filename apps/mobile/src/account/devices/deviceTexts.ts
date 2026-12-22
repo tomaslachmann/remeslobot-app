@@ -37,7 +37,7 @@ export const deviceTexts = {
   /** Neúspěchy podle stálých kódů podpisu v telefonu (`SigningFailure`) a odmítnutí serveru (#515). */
   failures: (method: ConfirmationMethod) => ({
     cancelled: 'Potvrzení se nedokončilo, nic se neodhlásilo.',
-    unavailable: 'Telefon to teď neumí potvrdit. Nastav si v telefonu kód.',
+    unavailable: 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.',
     failed: 'Ověření v telefonu se nepovedlo, nic se neodhlásilo. Zkus to znovu.',
     missing: 'Potvrzování v telefonu není nastavené, nic se neodhlásilo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
     // TODO(#1785): podpis na Androidu.

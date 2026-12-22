@@ -268,7 +268,7 @@ final class PriceListItem extends Model
     {
         $this->assertNotRetired();
         if ($this->state === PriceListItemState::Confirmed) {
-            throw new Rejection('already_confirmed', 'Položka už je potvrzená. Změnu musíš potvrdit Face ID nebo kódem telefonu.');
+            throw new Rejection('already_confirmed', 'Položka už je potvrzená, takhle opravit nejde. Uprav ji jako potvrzenou položku.');
         }
     }
 

@@ -1186,6 +1186,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poslední export firmy; `latest` je `null`, když firma o žádný nežádala */
+        get: operations["companies.exports.latest"];
+        put?: never;
+        /**
+         * Spustí export všech dat firmy
+         * @description Archiv se skládá na pozadí, odpověď je export ve stavu `preparing`; jak je na tom, říká
+         *     `GET …/exports/{export}`. Když se export firmy už připravuje, druhý nevznikne a vrátí se ten běžící.
+         */
+        post: operations["companies.exports.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/exports/{export}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jak je export na tom
+         * @description `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
+         *     když se složit nepodařil. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do `expires_at`
+         *     a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu nedostaly;
+         *     vyjmenovává je soubor `missing.txt` v něm.
+         */
+        get: operations["companies.exports.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/exports/{export}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Archiv exportu (ZIP) podle odkazu z `download_url`
+         * @description Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách je odpověď 410 s kódem
+         *     `export_expired` a archiv se maže; nová data připraví nový export.
+         */
+        get: operations["companies.exports.archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/handover-protocols/{protocol}": {
         parameters: {
             query?: never;
@@ -2149,6 +2215,16 @@ export interface components {
             confirmed_at: string | null;
             version: number;
             bank_accounts: components["schemas"]["BankAccountResource"][];
+        };
+        /** CompanyExportResource */
+        CompanyExportResource: {
+            id: string;
+            /** @enum {string} */
+            state: "preparing" | "ready" | "expired" | "failed";
+            requested_at: string;
+            expires_at: string | null;
+            download_url: string | null;
+            missing: number;
         };
         /** CompanyMembershipResource */
         CompanyMembershipResource: {
@@ -6015,6 +6091,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        latest: components["schemas"]["CompanyExportResource"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.start": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyExportResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyExportResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyExportResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyExportResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @example attachment; filename=.zip */
+                    "Content-Disposition": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "export_expired";
+                        /** @constant */
+                        message: "Odkaz ke stažení platil 24 hodin a už vypršel. Připrav si data znovu.";
+                    };
+                };
+            };
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

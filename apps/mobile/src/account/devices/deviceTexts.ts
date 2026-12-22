@@ -1,3 +1,4 @@
+import { confirmationTexts, type ConfirmationMethod } from '@/biometrics/biometricTexts';
 import type { SigningFailureTexts } from '@/signature/signedAction';
 
 /**
@@ -27,24 +28,24 @@ export const deviceTexts = {
 
   sheetTitle: 'Odhlásit zařízení?',
   sheetLead: (name: string, lastUsed: string) => `${name}, ${lastUsed}. Přestane mít přístup k tvému účtu. Přihlásit se na něm půjde zase kdykoli.`,
-  sheetExplain: 'Odhlášení potvrdíš podpisem. Telefon se zeptá na obličej nebo kód.',
-  sheetConfirm: 'Podepsat a odhlásit',
+  sheetExplain: (method: ConfirmationMethod) => `Odhlášení potvrdíš ${confirmationTexts[method].by}.`,
+  sheetConfirm: 'Potvrdit a odhlásit',
   sheetCancel: 'Zrušit',
   /** Co systém ukáže u dotazu na obličej nebo kód. */
-  reason: 'Podepsat odhlášení zařízení',
+  reason: 'Potvrdit odhlášení zařízení',
 
   /** Neúspěchy podle stálých kódů podpisu v telefonu (`SigningFailure`) a odmítnutí serveru (#515). */
-  failures: {
-    cancelled: 'Podpis se nedokončil, nic se neodhlásilo.',
-    unavailable: 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.',
-    failed: 'Podpis v telefonu se nepovedl, nic se neodhlásilo. Zkus to znovu.',
-    missing: 'V telefonu chybí klíč pro podpis, nic se neodhlásilo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
+  failures: (method: ConfirmationMethod) => ({
+    cancelled: 'Potvrzení se nedokončilo, nic se neodhlásilo.',
+    unavailable: 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.',
+    failed: 'Ověření v telefonu se nepovedlo, nic se neodhlásilo. Zkus to znovu.',
+    missing: 'Potvrzování v telefonu není nastavené, nic se neodhlásilo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.',
     // TODO(#1785): podpis na Androidu.
     unsupported: 'Odhlásit jiné zařízení zatím umí jen iPhone, nic se neodhlásilo.',
-    unregistered: 'Klíč pro podpis se zatím nedostal na server, nic se neodhlásilo. Zkontroluj připojení a zkus to znovu.',
-    signature_required: 'Odhlášení se musí podepsat. Zkus to znovu.',
-    signing_key_exists: 'Server má pro tenhle telefon jiný klíč pro podpis, nic se neodhlásilo. Odhlas se a přihlas znovu.',
-    rejected_signature: 'Podpis z tohohle telefonu neprošel, nic se neodhlásilo. Když se to opakuje, odhlas se a přihlas znovu.',
+    unregistered: 'Potvrzování se ještě nenastavilo, nic se neodhlásilo. Zkontroluj připojení a zkus to znovu.',
+    signature_required: `Odhlášení musíš potvrdit ${confirmationTexts[method].by}. Zkus to znovu.`,
+    signing_key_exists: 'Potvrzování v tomhle telefonu přestalo platit, nic se neodhlásilo. Odhlas se a přihlas znovu.',
+    rejected_signature: 'Potvrzení z tohohle telefonu neprošlo, nic se neodhlásilo. Když se to opakuje, odhlas se a přihlas znovu.',
     current_device: 'Tenhle telefon se odhlásí tlačítkem „Odhlásit se“ dole na obrazovce.',
-  } satisfies SigningFailureTexts,
+  }) satisfies SigningFailureTexts,
 } as const;

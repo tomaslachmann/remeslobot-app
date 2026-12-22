@@ -26,10 +26,10 @@ type RequestCard = {
  * z detailu je odpověď na tutéž kartu, takže se v rozhovoru složí do stopy sama. Nejnovější, kdyby jich bylo víc.
  */
 export function useRequestCard(companyId: string, appointmentId: string): RequestCard {
-  const { api, signer, signingKey, sha256Hex } = useServices();
+  const { api, signer, signingKey, sha256Hex, biometricLock } = useServices();
   const session = useSessionState();
   const userId = session.status === 'signedIn' ? session.me.id : null;
-  const source = useMemo(() => apiProposalSource(api, companyId, { signer, signingKey, sha256Hex }), [api, companyId, signer, signingKey, sha256Hex]);
+  const source = useMemo(() => apiProposalSource(api, companyId, { signer, signingKey, sha256Hex, biometricLock }), [api, companyId, signer, signingKey, sha256Hex, biometricLock]);
   const key = useMemo(() => proposalsKey(userId ?? '', companyId), [companyId, userId]);
   const open = useQuery({ queryKey: key, queryFn: source.open, enabled: userId !== null });
   const cards = (open.data ?? []).filter((proposal) => asksAbout(proposal, appointmentId));

@@ -120,7 +120,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         $type->validate($payload, new SubjectRef($subject->name(), $this->subjectId));
 
         if ($this->requiresSignature && ! $type->signable()) {
-            throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se nepodepisuje.");
+            throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se v telefonu nepotvrzuje.");
         }
         $groupKey = $this->groupKey ?? $prior?->group_key;
         if ($groupKey !== null && $type instanceof InformsOnly) {

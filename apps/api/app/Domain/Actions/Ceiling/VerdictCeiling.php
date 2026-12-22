@@ -70,7 +70,8 @@ final readonly class VerdictCeiling
 
     /**
      * Výslovný strop mimo bránu, rozhodl člověk nebo kód: schválený odložený příkaz (řemeslník
-     * souhlasil s konkrétním příkazem, provede se i to, co by jinak byl návrh), šablona režimu
+     * souhlasil s konkrétním příkazem, provede se i to, co by jinak byl návrh), kód, který jedná za
+     * řemeslníka ({@see Actor::onBehalfOfTradesman()}, #2201), šablona režimu
      * (text z kódu, ne z modelu, smí ven bez řemeslníka, návrh §1.3) a odpověď po kontrole, kterou
      * posílá režim (text ověřil `reply_customer`, zakladatel 7. 11. 2026: „Bez ceny a termínu sama
      * (Recommended)“; rozšíří se s tvrzeními o ceně a termínu, ty jdou přes bránu). Pustí akci do „navrhni“ bez

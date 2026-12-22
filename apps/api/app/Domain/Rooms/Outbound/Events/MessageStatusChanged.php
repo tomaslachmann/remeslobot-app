@@ -30,12 +30,6 @@ final class MessageStatusChanged implements AsksTradesman, Cueing, TellsConversa
     /** Důvody, u kterých není nad čím se zamýšlet: oprava přiřazení se člověka v místnosti netýká. */
     private const array QUIET_REASONS = [UnassignRoom::REPLY_WITHDRAWN];
 
-    /** Úkon „Vrátit“ podle stavu, do kterého zprávu převedl: neodejde vůbec, nebo se zrušil jen její nový pokus. */
-    private const array UNDO_ACTIONS = [
-        OutboundStatus::Undone->value => 'message_undone',
-        OutboundStatus::Unknown->value => 'resend_undone',
-    ];
-
     public function name(): string
     {
         return 'room.message_status_changed';
@@ -88,7 +82,11 @@ final class MessageStatusChanged implements AsksTradesman, Cueing, TellsConversa
     {
         $told = [];
         foreach ($events as $event) {
-            $action = self::UNDO_ACTIONS[$event->payload['status']] ?? null;
+            $action = match ($event->payload['status']) {
+                OutboundStatus::Undone->value => 'message_undone',
+                OutboundStatus::Unknown->value => 'resend_undone',
+                default => null,
+            };
             if ($action !== null && ($event->payload['author'] ?? null) === AuthorKind::Tradesman->value) {
                 $told[$event->id] = ['action' => $action, 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'status' => $event->payload['status']];
             }

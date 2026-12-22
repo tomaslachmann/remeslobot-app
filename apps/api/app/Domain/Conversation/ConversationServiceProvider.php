@@ -12,6 +12,8 @@ use App\Domain\Conversation\Blocks\ScheduleMonth\ScheduleMonthBlock;
 use App\Domain\Conversation\Blocks\ScheduleWeek\ScheduleWeekBlock;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\Conversation\Events\EntryAdded;
+use App\Domain\Conversation\Kinds\AppAction\AppActionEntries;
+use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -34,7 +36,7 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul rozhovoru: druhy záznamů a druhy bloků jako moduly v registrech, typ události, stream do
- * aplikace řemeslníka a konzumenti, kteří do rozhovoru připisují návrhy a hlásí nové záznamy.
+ * aplikace řemeslníka a konzumenti, kteří do rozhovoru připisují návrhy a úkony řemeslníka v aplikaci a hlásí nové záznamy.
  * Nový druh záznamu nebo bloku = nový modul a registrace tady. Větu o změnách
  * ({@see Changes\ChangeSentence}) skládá tah `tradesman` (#461), proto ji váže modul parťáka.
  */
@@ -48,7 +50,7 @@ final class ConversationServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class], self::KINDS);
+        $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class, AppActionKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
         $this->app->tag([ConversationFileRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class, LearnedWeekBlock::class, AssistantPairsBlock::class], self::BLOCK_TYPES);
@@ -56,7 +58,7 @@ final class ConversationServiceProvider extends ServiceProvider
         $this->app->bind(ConversationStream::class, fn (): ConversationStream => GatewayConfig::stream());
 
         $this->app->tag([EntryAdded::class], EventsServiceProvider::TYPES);
-        $this->app->tag([ProposalEntries::class, EntryRelay::class, ProposalRelay::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([ProposalEntries::class, AppActionEntries::class, EntryRelay::class, ProposalRelay::class], EventsServiceProvider::CONSUMERS);
     }
 
     /** Chybná konfigurace gateway (adresa bez tajemství) shodí start, ne až první tah. */

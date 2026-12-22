@@ -5,20 +5,21 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { documentPdfTexts } from './documentPdfTexts';
 import type { DocumentPdfNotice } from './useOpenDocumentPdf';
 
-type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null };
+type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null; titleHidden?: boolean };
 
 /**
  * Tlačítko „Otevřít PDF“ a věta pod ním (#1508). Během stahování tlačítko pracuje a druhé ťuknutí
  * nic nepošle. „Připravuje se“ je obyčejná věta, chyba má barvu chyby; obě čtečka přečte, jakmile se
  * objeví, a stojí pod tlačítkem, takže je čte ve stejném pořadí jako oko. `title` (druh a číslo dokladu) stojí nad
  * tlačítkem a čtečka ho slyší i v popisku tlačítka („Otevřít PDF, Faktura 2026000018“), ať dvě tlačítka pod sebou rozliší.
+ * `titleHidden`: co to je, už říká řádek nad tlačítkem, `title` zůstane jen v popisku pro čtečku.
  */
-export function DocumentPdfAction({ onOpen, busy, notice, title = null }: Props) {
+export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHidden = false }: Props) {
   useAnnouncement(notice?.text);
 
   return (
     <View style={styles.action}>
-      {title === null ? null : (
+      {title === null || titleHidden ? null : (
         <Text style={styles.title} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {title}
         </Text>

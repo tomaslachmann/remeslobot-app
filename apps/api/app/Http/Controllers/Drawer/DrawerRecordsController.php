@@ -18,6 +18,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerInvoiceResource;
+use App\Http\Resources\Drawer\DrawerJobMoney;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerJobWorkBalance;
 use App\Http\Resources\Drawer\DrawerPersonResource;
@@ -93,7 +94,7 @@ final class DrawerRecordsController extends Controller
         // Finance jen vlastníkovi: „zbývá na práci“ (#1547) počítá jediná definice (#1467), nabídku a zaplaceno `JobMoney` (#293).
         $owner = CompanyRoles::ownerActs($reader);
         $workBalance = $owner ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
-        $money = $owner ? JobMoney::of($reader, strtolower($job)) : null;
+        $money = $owner ? DrawerJobMoney::of(JobMoney::of($reader, strtolower($job))) : null;
 
         // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
         return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance, 'money' => $money]);

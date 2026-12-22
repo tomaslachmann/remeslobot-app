@@ -363,7 +363,7 @@ it('výpis „Vše“ (kind=documents) nese faktury a nabídky s počtem, next_c
         ->and($page->json())->toHaveKey('next_cursor')
         ->and($page->json('next_cursor'))->toBeNull()
         ->and($page->json('items.*.address'))->toBe(["quotes/{$quote}", "invoices/{$invoice}"])
-        ->and($page->json('items.0.document'))->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05']])
+        ->and($page->json('items.0.document'))->toBe(['summary' => 'Jan Novák, 7 000 Kč', 'date' => ['kind' => 'valid_until', 'day' => '2026-12-05'], 'revision_no' => 1, 'sent_at' => '2026-11-02T10:01:00+01:00'])
         ->and($page->json('items.1.document'))->toBe(['summary' => 'Jan Novák, 2 375 Kč, zbývá 2 375 Kč', 'date' => ['kind' => 'due', 'day' => '2026-11-16']])
         ->and(array_column($tile->json('sections'), 'count', 'name')['documents'])->toBe(2);
     ApiContract::matches($page, 'GET', '/companies/{company}/drawer/records');

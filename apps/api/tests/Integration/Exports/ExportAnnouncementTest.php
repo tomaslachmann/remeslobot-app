@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\Archive\ExportArchive;
@@ -49,6 +50,30 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory(config('files.root').'/exports'));
 
+/** Registr s jedinou částí, která do archivu zapíše, co řekne `$write`. */
+function onlyExportPart(Closure $write): void
+{
+    app()->instance(ExportParts::class, new ExportParts([new class($write) implements ExportPart
+    {
+        public function __construct(private Closure $write) {}
+
+        public function name(): string
+        {
+            return 'only';
+        }
+
+        public function title(): string
+        {
+            return 'Jediná část';
+        }
+
+        public function write(Actor $system, ExportArchive $archive): void
+        {
+            ($this->write)($archive);
+        }
+    }]));
+}
+
 it('hotový export: jedno oznámení, push a krok v deníku toho, kdo o něj požádal, i když úloha běží znovu', function () {
     ($this->build)();
     ($this->build)();
@@ -65,35 +90,20 @@ it('hotový export: jedno oznámení, push a krok v deníku toho, kdo o něj po�
 });
 
 it('spadlé oznámení doplní další pokus, archiv se znovu neskládá', function () {
-    ($this->build)();
-    $archive = config('files.root')."/exports/{$this->company->id}/{$this->export}.zip";
-    $inode = fileinode($archive);
-    app()->instance(ExportParts::class, new ExportParts([]));
+    // Dřívější pokus archiv dokončil a spadl před oznámením.
+    app(Actions::class)->run(Actor::system($this->company->id), new FinishExport($this->export, now()->addDay()->toImmutable()));
+    $written = 0;
+    onlyExportPart(function () use (&$written): void {
+        $written++;
+    });
 
     ($this->build)();
 
-    clearstatcache();
-    expect(fileinode($archive))->toBe($inode)->and(($this->notices)())->toHaveCount(1);
+    expect($written)->toBe(0)->and(($this->notices)())->toBe([AnnounceExport::READY]);
 });
 
 it('když v archivu něco chybí, oznámení řekne, kde je seznam', function () {
-    app()->instance(ExportParts::class, new ExportParts([new class implements ExportPart
-    {
-        public function name(): string
-        {
-            return 'incomplete';
-        }
-
-        public function title(): string
-        {
-            return 'Neúplná část';
-        }
-
-        public function write(Actor $system, ExportArchive $archive): void
-        {
-            $archive->missing('files/foto.jpg', 'Soubor nejde přečíst.');
-        }
-    }]));
+    onlyExportPart(fn (ExportArchive $archive) => $archive->missing('files/foto.jpg', 'Soubor nejde přečíst.'));
 
     ($this->build)();
 

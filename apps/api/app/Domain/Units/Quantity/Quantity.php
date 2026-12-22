@@ -2,12 +2,13 @@
 
 namespace App\Domain\Units\Quantity;
 
+use App\Domain\Units\Unit;
 use InvalidArgumentException;
 
 /**
  * Množství jako text, jediné místo jeho přesnosti a ořezu nul: tři desetinná místa jako sloupec
  * `numeric(12,3)`, nuly na konci pryč. Strojový tvar s tečkou jde do výpočtu ({@see decimal()}),
- * lidský s čárkou a mezerou mezi tisíci do věty ({@see spoken()}).
+ * lidský s čárkou a mezerou mezi tisíci do věty ({@see spoken()}), s jednotkou {@see withUnit()}.
  */
 final readonly class Quantity
 {
@@ -36,6 +37,15 @@ final readonly class Quantity
     public function spoken(): string
     {
         return $this->formatted(',', ' ');
+    }
+
+    /**
+     * Množství s označením jednotky, jak ho čte zákazník („12,5 m²“, „1 paušál“): jediný zápis pro portál nabídky
+     * i položky faktury ve zprávě (#292). Bez jednotky jen číslo.
+     */
+    public function withUnit(?Unit $unit): string
+    {
+        return $unit === null ? $this->spoken() : $this->spoken().' '.$unit->label();
     }
 
     private function formatted(string $point, string $thousands): string

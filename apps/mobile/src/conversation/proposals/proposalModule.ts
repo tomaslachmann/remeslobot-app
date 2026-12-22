@@ -1,6 +1,7 @@
 import type { components } from '@remeslobot/contracts';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import type { ReaderGender } from '@/session/useReaderGender';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import type { QuietContent } from '@/ui/conversation/widget/kinds/quiet/quietKind';
 
@@ -76,10 +77,10 @@ export type ProposalFace = {
 
 /**
  * Modul druhu návrhu: z návrhu složí, jak vypadá; co říká o tom, kdo čte, je v jeho rodě `reader`
- * (#992). `null`: obsah, který tahle verze aplikace nezná (novější server), karta se přeskočí.
+ * (#992), a co o parťákovi, má jeho jméno a rod z `assistant` (#457). `null`: obsah, který tahle verze aplikace nezná (novější server), karta se přeskočí.
  * Nový druh = nový modul a záznam v `conversationProposals`, rozhovor se podle druhu nevětví.
  */
-export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender) => ProposalFace | null;
+export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender, assistant: Assistant) => ProposalFace | null;
 
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
 const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });

@@ -9,6 +9,7 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import type { DetailAction } from '@/ui/headers/detail/DetailHeader';
 import { Icon } from '@/ui/icon/Icon';
+import { forAssistant, useAssistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { SheetSurface } from '@/ui/sheet/SheetSurface';
 import { Badge } from '@/ui/status/badge/Badge';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
@@ -16,8 +17,11 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography, widgetSizes } from '@/ui/theme';
 import { calendarDetailTexts } from './calendarDetailTexts';
 
-/** Řádek detailu: ikona nebo avatar vlevo, hlavní text a pod ním popisek; čtečka čte `spoken`, když se napsaný nedá přečíst. */
-export type DetailLine = { readonly key: string; readonly leading?: ReactNode; readonly title: string; readonly subtitle?: string; readonly spoken?: string };
+/**
+ * Řádek detailu: ikona nebo avatar vlevo, hlavní text a pod ním popisek; čtečka čte `spoken`, když se napsaný nedá přečíst.
+ * Text o parťákovi („Navrhla Bára“) nese jeho jméno a rod z API (#457).
+ */
+export type DetailLine = { readonly key: string; readonly leading?: ReactNode; readonly title: string | ByAssistant; readonly subtitle?: string; readonly spoken?: string };
 
 /** Kdy to je: text pro oko a stejné slovy pro čtečku („út 3. 11. · 9:00–10:00“, „úterý 3. listopadu od 9:00 do 10:00“). */
 export type DetailWhen = { readonly text: string; readonly spoken: string };
@@ -42,7 +46,8 @@ export type DetailContent = {
   readonly decisions?: readonly DetailDecision[];
   readonly notices?: readonly DetailNotice[];
   readonly actions: readonly DetailAction[];
-  readonly say: string | null;
+  /** Věta o parťákovi nese jeho jméno ve tvaru z API (#457). */
+  readonly say: string | ByAssistant | null;
 };
 
 type Props = {
@@ -76,6 +81,8 @@ function ButtonRow({ buttons }: { buttons: readonly (DetailAction & { readonly v
  * pod sebe a texty se lámou po slovech.
  */
 export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
+  const assistant = useAssistant();
+
   return (
     <SheetSurface title={content?.title ?? fallbackTitle} onClose={onClose}>
       <ReadStatus loaded={content !== null} loading={read.loading} failure={read.failure} retry={read.retry} retryable={read.retryable ?? true} loadingLabel={calendarDetailTexts.loading} />
@@ -92,7 +99,7 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
           {content.lines.length === 0 ? null : (
             <RowGroup>
               {content.lines.map(({ key, leading, title, subtitle, spoken }) => (
-                <ListRow key={key} {...(leading === undefined ? {} : { leading })} title={title} {...(subtitle === undefined ? {} : { subtitle })} {...(spoken === undefined ? {} : { spoken })} />
+                <ListRow key={key} {...(leading === undefined ? {} : { leading })} title={forAssistant(title, assistant)} {...(subtitle === undefined ? {} : { subtitle })} {...(spoken === undefined ? {} : { spoken })} />
               ))}
             </RowGroup>
           )}
@@ -106,7 +113,7 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Icon name="microphone" size={widgetSizes.headerIconSize} tint={colors.text.gray} />
               </View>
-              <Text style={styles.sayText}>{content.say}</Text>
+              <Text style={styles.sayText}>{forAssistant(content.say, assistant)}</Text>
             </View>
           )}
         </>

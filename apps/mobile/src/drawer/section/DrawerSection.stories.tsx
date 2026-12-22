@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { idleQuestion } from '../search/ask/idleQuestion';
 import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionView } from './DrawerSectionScreen';
+import { defaultAssistant, forAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Kostra přihrádky (návrh 11) nad moduly, které zatím nemají obsah, bez serveru a navigace: pilulka
@@ -27,7 +28,7 @@ function storyOf(name: string): Story {
   const section = drawerSection(name);
   if (section === null) throw new Error(`Přihrádka ${name} není v registru.`);
 
-  return { name: section.title, args: { section } };
+  return { name: forAssistant(section.title, defaultAssistant), args: { section } };
 }
 
 export const People = storyOf('people');

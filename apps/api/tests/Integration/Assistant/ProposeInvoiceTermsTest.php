@@ -219,7 +219,7 @@ it('podmínky mimo meze nebo cizí účet: nic se nezapíše a Bára dostane dů
         CompanyActions::run($company, new RunStatement('update company_bank_accounts set removed_at = now() where id = ?', [$removed]));
 
         return ['bank_account_id' => $removed];
-    }, 'Tenhle bankovní účet firma odebrala. Vyber jiný účet.'],
+    }, 'Tenhle bankovní účet firma odebrala.'],
 ]);
 
 it('lines null bez konceptu nic nezaloží a Bára dostane, ať pošle položky', function () {

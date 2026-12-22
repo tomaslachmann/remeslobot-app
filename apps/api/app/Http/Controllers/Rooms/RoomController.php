@@ -73,7 +73,7 @@ final class RoomController extends Controller
         $found = RoomRedirect::resolve(strtolower($room));
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofRoom($found->id), $this->messages->morning(Company::current()), app(FirstContact::class)->signOff($found->id, UserContext::active()), RoomRedirect::assignedTo($found->id));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofLastWriter($found->id), $this->messages->morning(Company::current()), app(FirstContact::class)->signOff($found->id, UserContext::active()), RoomRedirect::assignedTo($found->id));
     }
 
     /**

@@ -3,6 +3,7 @@ import { calendarDay, dayTitle } from '@/time/calendar/calendarDates';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { TimelineRow } from '@/ui/drawer/timeline/TimelineRow';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import { DrawerPage } from '../../../page/DrawerPage';
@@ -44,14 +45,15 @@ type ViewProps = {
  */
 export function DayDetailView({ date, state, back }: ViewProps) {
   const { data: day, loading, failure, retry } = state;
-  const items = day === null ? [] : dayTimeline(day);
+  const assistant = useAssistant();
+  const items = day === null ? [] : dayTimeline(day, assistant);
 
   return (
     <DrawerPage>
       <PageHeader title={dayTitle(calendarDay(date))} {...(day === null ? {} : { lead: `${texts.things(day.day.things)} · ${texts.stops(day.stops.length)}` })} back={back} />
       <ReadStatus loaded={day !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {day === null ? null : items.length === 0 ? (
-        <EmptyState {...texts.empty} />
+        <EmptyState title={texts.empty.title} message={texts.empty.message(assistant)} />
       ) : (
         <View style={styles.timeline}>
           {items.map(({ key, tone, time, title, note }) => (

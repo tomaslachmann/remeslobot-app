@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -32,7 +33,7 @@ use Carbon\CarbonImmutable;
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
  * kterým šla, a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
  * ({@see UndeliveredMessages::resent()}). Co smí Bára sama, říká dál modul psaní: pojistky a zákaz kontaktu
- * ({@see CustomerWriting::refusal()}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
+ * ({@see CustomerWriting::refusal()}), čekající zpráva ({@see WaitingOwnText}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
  * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
  *
  * TODO(#746): texty pro model bez evalu.
@@ -89,7 +90,7 @@ final readonly class UndeliveredResend
             }
             $topic = $message->topic ?? $topic;
             $stop = $this->wish->refusal($call, app(PersonContact::class)->ofRoom($target['room_id']), WriteCustomerTool::OTHER_CHANNEL)
-                ?? $writing->refusal($call, $run, $target, $topic);
+                ?? app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $topic);
             if ($stop !== null) {
                 return $refusal($stop);
             }

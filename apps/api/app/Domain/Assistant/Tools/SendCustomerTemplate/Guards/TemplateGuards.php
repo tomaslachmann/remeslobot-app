@@ -18,11 +18,13 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Pojistky zprávy ze šablony z myšlení před odesláním (#227, vyčleněné z nástroje v review #1286 L6): nic v režimu
@@ -62,10 +64,13 @@ final readonly class TemplateGuards
     /**
      * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`; `$jobId` je zakázka
      * z ohniska tahu ({@see self::initiating()}). Čte ve firmě tahu.
+     * Zpráva, která ve frontě ještě čeká, se počítá bez ohledu na den: `local_date` nese den zařazení a na den odeslání ho
+     * přepíše až převzetí, takže připomínka zařazená večer by ráno před oknem pustila druhou a odešly by obě (review #2238 S1).
      * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
-     * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, se nepočítá
-     * ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím obsadili, nahradí omluva s jinými časy hned
-     * (review #1349 S2).
+     * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, nebo kterou fronta
+     * stáhla neodeslanou po její platnosti, se nepočítá ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím
+     * obsadili, nahradí omluva s jinými časy hned (review #1349 S2) a připomínku, která do lhůty neodešla, po „Ještě
+     * počkat“ připomínka s novou lhůtou (#231).
      */
     public function refusal(AssistantTurn $turn, string $room, string $template, ?string $jobId): ?string
     {
@@ -78,7 +83,8 @@ final readonly class TemplateGuards
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
         $sentToday = app(Rechecks::class)->withoutStale(RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
-            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today))->exists();
+            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)
+            ->where(fn (Builder $query) => $query->where('local_date', $today)->orWhere('status', OutboundStatus::Queued)))->exists();
 
         return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
     }

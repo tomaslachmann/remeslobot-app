@@ -11,17 +11,20 @@ use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Zpráva zákazníkovi na pokyn řemeslníka (`draft_customer_message`, návrh §2.2 V2, #181, i zpráva s nabídnutým časem
- * `offer_appointment`, #1599, se stropem pokusů společným v tahu): kontrola proti jeho diktátu
- * vždy, nálezy i formální neúspěchy (tvrzení bez id jeho zprávy) každý se stropem {@see DictationCheck::MAX_FAILED_CALLS}
- * (#1733). Tah řemeslníka chybou nekončí: zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi, takže když
+ * Zpráva zákazníkovi z nástroje termínu na pokyn řemeslníka (návrh §2.2 V2, #181): nabídka času `offer_appointment`
+ * (#1599), zrušení `cancel_appointment` a přesun `reschedule_appointment`, se stropem pokusů společným v tahu (#2064).
+ * Kontrola proti jeho diktátu vždy, nálezy i formální neúspěchy (tvrzení bez id jeho zprávy) každý se stropem
+ * {@see DictationCheck::MAX_FAILED_CALLS} (#1733); odmítnutí cesty před kontrolou (zákaz, nedosažitelný zákazník) nástroj
+ * označí {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051). Tah řemeslníka chybou nekončí: zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi, takže když
  * pokusy dojdou, dostane Bára pokyn to nezkoušet ({@see DictationCheck::GAVE_UP}). Zálohu kanál nemá.
  *
  * Návrh nese v podkladech (`basis`) opory tvrzení z rozhovoru řemeslníka pod klíčem, který čte druh kontroly, jak je
@@ -51,7 +54,7 @@ final readonly class DictatedChannel implements OutgoingChannel
 
     public function tally(): Tally
     {
-        return new StepTally(DraftCustomerMessageTool::NAME, OfferAppointmentTool::NAME);
+        return new StepTally(OfferAppointmentTool::NAME, CancelAppointmentTool::NAME, RescheduleAppointmentTool::NAME);
     }
 
     public function unsent(): string

@@ -4,12 +4,14 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Travel\HomeTravel;
 use App\Domain\Appointments\Travel\TravelCoverage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\FreeSlots\HomeTravelFact;
 use App\Domain\Assistant\Tools\FreeSlots\TravelDestination;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -96,6 +98,7 @@ it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a b
         'too_late' => 'Den 2026-11-09 se už nestihne ověřit: čas v něm nabídnout ani podržet nejde a o volnu v něm výsledek nic neříká. Okna jsou jen ze dnů od earliest_start.',
         'minutes' => 60,
         'travel' => FreeSlotsTool::travel(TravelCoverage::NoNeighbours, TravelDestination::NO_ADDRESS),
+        'home_travel' => HomeTravelFact::of(HomeTravel::NoHomeBase),
         'windows' => [
             freeWindow('2026-11-10T08:00', '2026-11-10T16:00'),
             freeWindow('2026-11-11T08:00', '2026-11-11T16:00'),
@@ -121,7 +124,7 @@ it('termíny, obsazení a nepřítomnost okna děraví, ale z výsledku není po
         freeWindow('2026-11-11T10:00', '2026-11-11T13:00'),
         freeWindow('2026-11-11T14:00', '2026-11-11T16:00'),
         freeWindow('2026-11-12T10:00', '2026-11-12T16:00'),
-    ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'travel', 'windows'])
+    ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'travel', 'home_travel', 'windows'])
         // Zakázka zákazníka nemá adresu: okna jsou jen podle kalendáře a Bára ví proč.
         ->and(freeSlotsBody($outcome)['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoDestination, TravelDestination::NO_ADDRESS))
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);

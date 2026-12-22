@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { openPhoneSettings } from '@/access/phoneAccess';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { Button } from '@/ui/controls/button/Button';
 import { Switch } from '@/ui/controls/switch/Switch';
@@ -79,10 +80,11 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
 }
 
 function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProps, 'busy' | 'onToggle'> & { row: AccessRow; available: boolean; denied: boolean }) {
+  const assistant = useAssistant();
   const { module, on, grant } = row;
   const showSwitch = on || available;
-  const notes = [module.sees, module.hidden];
-  if (grant.state === 'revoked') notes.push(module.without);
+  const notes = [module.sees(assistant), module.hidden];
+  if (grant.state === 'revoked') notes.push(module.without(assistant));
   if (!showSwitch) notes.push(texts.turnOnImpossible);
 
   return (
@@ -101,7 +103,7 @@ function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProp
         ))}
       </View>
       {denied && !on && showSwitch ? (
-        <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied}
+        <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied(assistant)}
           action={{ label: proposalTexts.accessOffer.openSettings, onPress: openPhoneSettings }} />
       ) : null}
     </View>
@@ -110,11 +112,13 @@ function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProp
 
 /** Potvrzení před vypnutím. Zavření nic nevypne. */
 function RevokeSheet({ row, available, onConfirm, onClose }: { available: boolean; row: AccessRow | null; onConfirm: () => void; onClose: () => void }) {
+  const assistant = useAssistant();
+
   return (
     <BottomSheet visible={row !== null} title={row === null ? texts.sheetTitle('') : texts.sheetTitle(row.module.title)} onClose={onClose}>
       {row === null ? null : (
         <View style={styles.body}>
-          <Text style={styles.lead}>{row.module.forgets}</Text>
+          <Text style={styles.lead}>{row.module.forgets(assistant)}</Text>
           {available ? null : <Text style={styles.explain}>{texts.turnOnImpossible}</Text>}
           <View style={styles.actions}>
             <Button label={texts.sheetConfirm} onPress={onConfirm} />

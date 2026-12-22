@@ -2,8 +2,8 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\CreatePerson;
@@ -14,13 +14,13 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -79,12 +79,18 @@ function wishJana(Company $company): string
     return (string) People::run($company, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: $identifiers))->data['person_id'];
 }
 
-/** Bára dostane od řemeslníka „napiš Novákové e-mailem“ a připraví kartu se zprávou e-mailem. */
+const WISH_TEXT = 'Pan Hájek přijde později.';
+
+/**
+ * Bára dostane od řemeslníka „napiš Novákové e-mailem“ a při dohodě o zprávách „zeptej se“ připraví zprávu e-mailem ke
+ * schválení (#2064: jeden nástroj, `write_customer`). E-mailem ji zatím nic nezačalo, takže první volání vrátí větu
+ * o představení ({@see OpeningCheck}) a druhé jde ke kontrole.
+ */
 function wishTradesmanEmail(Appointments $scene): void
 {
-    // Tvrzení ukazuje na zprávu řemeslníka, která vznikne až v `ask()`: volání se skládá, až ho model pošle.
-    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'email', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
-    TradesmanTurns::ask($scene, 'Napiš Novákové e-mailem, že přijdu později.', [$call, ReplyTurns::checkPasses(), Reply::withText('Máš to na kartě.')]);
+    WriteCustomerScene::asks($scene);
+    $write = fn (string $id) => WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WISH_TEXT, 'channel' => 'email'], $id);
+    TradesmanTurns::ask($scene, 'Napiš Novákové e-mailem, že přijdu později.', [$write('call_1'), $write('call_2'), ReplyTurns::checkPasses(), Reply::withText('Mám to nachystané.')]);
     wishDrain();
 }
 
@@ -178,6 +184,7 @@ it('odpověď na kartě nese kanál na přání a ukáže ho; po schválení ode
 it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schválení zpráva odejde jím', function () {
     TradesmanTurns::install();
     Outbound::registerTestModules();
+    TestTransport::$address = 'jana.novakova@example.cz';
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
     wishJana($scene->company);
@@ -193,11 +200,13 @@ it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schvál
 
     Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
     wishDrain();
+    $sent = Turns::outbound($scene->company, $room);
 
-    expect(Turns::outbound($scene->company, $room))->toBe([['channel' => 'email', 'body' => 'Přijdu později.']]);
+    expect(array_column($sent, 'channel'))->toBe(['email'])
+        ->and($sent[0]['body'])->toEndWith(WISH_TEXT);
 });
 
-it('řemeslník chce kanál, kudy zpráva nedojde: karta nevznikne a Bára dostane důvod', function () {
+it('řemeslník chce kanál, kudy zpráva nedojde: nic nevznikne a Bára dostane důvod', function () {
     TradesmanTurns::install();
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
@@ -205,10 +214,10 @@ it('řemeslník chce kanál, kudy zpráva nedojde: karta nevznikne a Bára dosta
     Rooms::sms($scene->company, '+420777555444', 'Kdy dorazíte?');
     wishDrain();
 
-    $call = Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Přijdu později.', 'channel' => 'phone', 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
+    $call = WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WISH_TEXT, 'channel' => 'phone']);
     $model = TradesmanTurns::ask($scene, 'Zavolej Novákové, že přijdu později.', [$call, Reply::withText('Zavolat jí neumím.')]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith('Telefonem teď zpráva nedojde: buď na to není zapsaný kontakt, nebo tudy zprávy neodcházejí. Nic neodešlo. Jde to jen: SMS. '.DraftCustomerMessageTool::OTHER_CHANNEL)
+    expect(ReplyTurns::results($model)[0][0])->toStartWith('Telefonem teď zpráva nedojde: buď na to není zapsaný kontakt, nebo tudy zprávy neodcházejí. Nic neodešlo. Jde to jen: SMS. '.WriteCustomerTool::OTHER_CHANNEL)
         ->and(wishCards($scene->company))->toBe([]);
 });
 
@@ -226,9 +235,12 @@ it('řemeslník píše e-mailem člověku, který ještě nenapsal (#1926): kart
     wishDrain();
     $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($jana));
 
+    $sent = Turns::outbound($scene->company, $room);
+
+    // Zpráva je Bářina (zakladatel 17. 12. 2026: „Vždy Bářina“): podpis řemeslníka na konci nenese.
     expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
-        // První zpráva nese podpis už na kartě (#1591, `DraftSignOffTest`).
-        ->and(Turns::outbound($scene->company, $room))->toBe([['channel' => 'email', 'body' => "Přijdu později.\n\n".DB::connection(Connections::OWNER)->table('users')->where('id', $scene->workerId)->value('name').', Hájek podlahy']]);
+        ->and(array_column($sent, 'channel'))->toBe(['email'])
+        ->and($sent[0]['body'])->toEndWith(WISH_TEXT);
 });
 
 it('kanál z karty při schválení přestal jít: zpráva jím neodejde ani jinudy a karta skončí nezdarem', function () {

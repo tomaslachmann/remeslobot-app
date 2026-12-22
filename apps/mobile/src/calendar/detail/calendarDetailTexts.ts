@@ -1,8 +1,9 @@
 import { countForm } from '@/text/countForm';
+import { assistantSays, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Texty detailu po klepnutí na kalendář (#606, návrh 7f) na jednom místě. Věty dole („Řekni Báře…“) jsou
- * k schválení zakladateli, viz PR.
+ * k schválení zakladateli, viz PR. Jméno parťáka, jeho tvary a rod sloves jsou data z API (#457, `useAssistant`).
  */
 export const calendarDetailTexts = {
   loading: 'Načítám detail',
@@ -14,7 +15,7 @@ export const calendarDetailTexts = {
   /** Co ťuknutí na řádek kalendáře v rozhovoru udělá, pro čtečku. */
   hints: { appointment: 'Otevře podrobnosti termínu', window: 'Otevře podrobnosti volného času', dayCollapsed: 'Ukáže termíny toho dne', dayExpanded: 'Schová termíny toho dne' },
   /** Tlačítko pod rozbaleným dnem: řemeslník si řekne Báře o shrnutí dne; věta odejde jeho jménem. */
-  summarizeDay: { label: 'Shrň mi den', spoken: (day: string) => `Shrň mi den, ${day}`, hint: 'Pošle Báře prosbu o shrnutí toho dne', ask: (day: string) => `Shrň mi den: ${day}` },
+  summarizeDay: { label: 'Shrň mi den', spoken: (day: string) => `Shrň mi den, ${day}`, hint: ({ forms }: Assistant) => `Pošle ${forms.dative} prosbu o shrnutí toho dne`, ask: (day: string) => `Shrň mi den: ${day}` },
   navigate: { label: 'Navigovat', hint: 'Otevře adresu v mapách' },
   /** Rozhodnutí o termínu, který čeká na řemeslníka (#607). */
   confirm: {
@@ -27,9 +28,9 @@ export const calendarDetailTexts = {
   },
   /** „Jiný čas“ (#608); popisek je společný s kartou v rozhovoru (`proposalTexts`). */
   otherTime: {
-    hint: 'Bára vybere jiný čas a dá ti ho v rozhovoru k potvrzení',
+    hint: ({ name }: Assistant) => `${name} vybere jiný čas a dá ti ho v rozhovoru k potvrzení`,
     /** Odesláno: detail zůstane otevřený a větu ukáže i ohlásí. */
-    handedOver: 'Předáno Báře. Jiný čas ti dá v rozhovoru k potvrzení.',
+    handedOver: ({ forms }: Assistant) => `Předáno ${forms.dative}. Jiný čas ti dá v rozhovoru k potvrzení.`,
     /** Vypadlo spojení nebo server skončil chybou: odpověď mohla dorazit, ale nevíme to. */
     unseen: 'Prosba o jiný čas možná odešla, jisté to není. Jak to je teď, uvidíš v rozhovoru.',
     rejected: 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
@@ -46,7 +47,7 @@ export const calendarDetailTexts = {
     released: 'uvolněno',
   },
   /** Kdo navrhl čas a do kdy platí podržení v kalendáři. */
-  proposedBy: { customer: 'Navrhl zákazník', assistant: 'Navrhla Bára', tradesman: 'Navrhl jsi ty' },
+  proposedBy: { customer: 'Navrhl zákazník', assistant: (assistant: Assistant) => `${assistantSays('Navrhla', 'Navrhl')(assistant)} ${assistant.name}`, tradesman: 'Navrhl jsi ty' },
   holdUntil: (when: string) => `Podržíme do ${when}`,
   /** Řádek zakázky: co a jaký druh termínu. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
@@ -60,13 +61,14 @@ export const calendarDetailTexts = {
   invoice: { paid: (number: string, payable: string, day: string) => `Faktura ${number} · ${payable} · zaplaceno ${day}`, open: (number: string, payable: string) => `Faktura ${number} · ${payable}` },
   /** Věta dole: co se k termínu dá říct Báře, podle toho, na koho čeká. */
   say: {
-    agreed: 'Posunout nebo zrušit? Řekni to Báře.',
-    awaitingTradesman: 'Řekni Báře, co jí má napsat.',
-    awaitingTradesmanDecision: 'Nebo řekni Báře, co jí má napsat.',
-    awaitingCustomer: 'Mám ho popohnat? Řekni Báře.',
-    free: 'Řekni Báře, co s tímhle časem.',
+    agreed: ({ forms }: Assistant) => `Posunout nebo zrušit? Řekni to ${forms.dative}.`,
+    // Zakladatel 22. 12. 2026: „Ano, a „jí“ přepsat neutrálně (Doporučeno)“; proto „zákazníkovi“.
+    awaitingTradesman: ({ forms }: Assistant) => `Řekni ${forms.dative}, co má zákazníkovi napsat.`,
+    awaitingTradesmanDecision: ({ forms }: Assistant) => `Nebo řekni ${forms.dative}, co má zákazníkovi napsat.`,
+    awaitingCustomer: ({ forms }: Assistant) => `Mám ho popohnat? Řekni ${forms.dative}.`,
+    free: ({ forms }: Assistant) => `Řekni ${forms.dative}, co s tímhle časem.`,
     /** Volné okno, když je nad větou tlačítko. */
-    freeDecision: 'Nebo řekni Báře, co s ním.',
+    freeDecision: ({ forms }: Assistant) => `Nebo řekni ${forms.dative}, co s ním.`,
   },
   /** „Nabídni“ u volného okna (#609): `ask` je věta, která odejde Báře jménem řemeslníka; `when` je den a rozmezí slovy. */
   offer: {

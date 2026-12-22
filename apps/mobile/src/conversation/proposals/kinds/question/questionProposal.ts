@@ -1,5 +1,6 @@
 import { choicesFrom, writtenChoice, type FailureAction, type ProposalAnswer, type ProposalChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { accessOfferContent } from './contents/accessOffer/accessOfferContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
@@ -59,7 +60,7 @@ type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'custome
  * kdo čte, je v jeho rodě `reader` (#992). Dnes `reader` žádný produkční druh nečte; šev hlídá
  * `ConversationScreen.readerGender.test.tsx` přes vzorek obsahu jen v testech.
  */
-type ContentOf<Payload> = (payload: Payload, references: QuestionReferences, reader: ReaderGender) => QuestionFace;
+type ContentOf<Payload> = (payload: Payload, references: QuestionReferences, reader: ReaderGender, assistant: Assistant) => QuestionFace;
 
 /** Obsah otázky druhu `Kind`. */
 export type QuestionContent<Kind extends QuestionKind> = ContentOf<QuestionPayloadOf<Kind>>;
@@ -86,11 +87,11 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;
 
 /** Obsah otázky z modulu jejího druhu; `null`: druh, který tahle verze aplikace nezná. */
-function contentFace(payload: QuestionPayload, references: QuestionReferences, reader: ReaderGender): QuestionFace | null {
+function contentFace(payload: QuestionPayload, references: QuestionReferences, reader: ReaderGender, assistant: Assistant): QuestionFace | null {
   if (!Object.hasOwn(lookup, payload.kind)) return null;
   const content = lookup[payload.kind] as ContentOf<QuestionPayload>;
 
-  return content(payload, references, reader);
+  return content(payload, references, reader, assistant);
 }
 
 /**
@@ -100,9 +101,9 @@ function contentFace(payload: QuestionPayload, references: QuestionReferences, r
  * jen když server odpověď vlastními slovy bere. Bez karty není pod čím stát schválení, je z něj
  * první odpověď.
  */
-export const questionProposal: ProposalModule<'question'> = (proposal, reader): ProposalFace | null => {
+export const questionProposal: ProposalModule<'question'> = (proposal, reader, assistant): ProposalFace | null => {
   const { payload, answer_options: options, free_text_field: field } = proposal;
-  const face = contentFace(payload, proposal, reader);
+  const face = contentFace(payload, proposal, reader, assistant);
   if (face === null) return null;
   const { sentence, note, done = [], cards = [], widget, primary, labelOf, written = [], beforeAnswer, failureAction } = face;
   const found = choicesFrom(

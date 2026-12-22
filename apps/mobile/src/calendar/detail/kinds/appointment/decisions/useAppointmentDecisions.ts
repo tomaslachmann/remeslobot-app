@@ -8,6 +8,7 @@ import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/prop
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { DetailDecision, DetailNotice } from '../../../DetailSheet';
 import type { AppointmentData } from '../appointmentContent';
 import type { AppointmentDecision } from './appointmentDecision';
@@ -52,6 +53,7 @@ export type AppointmentDecisions = {
 export function useAppointmentDecisions(companyId: string, appointmentId: string, { data, loading, retry }: DrawerRead<AppointmentData>): AppointmentDecisions {
   const client = useQueryClient();
   const online = useOnline();
+  const assistant = useAssistant();
   const { card, source, key } = useRequestCard(companyId, appointmentId);
   const [sent, setSent] = useState<Sent | null>(null);
   const [late, setLate] = useState(false);
@@ -73,7 +75,7 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
       .target(asked)
       .answer(answer, requestKey.headers())
       // Klidný proužek se sám neohlašuje; ve frontě, protože ťuknuté tlačítko zmizí a čtečka přesune fokus.
-      .then(() => (decision.handedOver === null ? undefined : announceAfterSpeech(decision.handedOver)))
+      .then(() => (decision.handedOver === null ? undefined : announceAfterSpeech(forAssistant(decision.handedOver, assistant))))
       .catch((failure: unknown) => {
         // TODO(#604): neúspěch po ručním zavření detailu řekne jen čtečka. Pro oko zůstává čekající karta v rozhovoru;
         // věta u ní potřebuje, aby stav karty (`failure` v `useProposals`) šel nastavit i odsud.
@@ -91,7 +93,7 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
   const maybeDone = isSuccess || isTemporaryFailure(error);
   const answered = waiting && sent !== null && !isPending && ((card === null && maybeDone) || (isSuccess && card?.id === sent.card.id));
   // Předané rozhodnutí se v termínu neukáže, detail na něj nečeká a rovnou řekne, že je u Báry, nebo že po výpadku mohlo dorazit.
-  const handedOver = answered ? sent.decision.handedOver : null;
+  const handedOver = answered && sent.decision.handedOver !== null ? forAssistant(sent.decision.handedOver, assistant) : null;
   const settling = answered && handedOver === null;
 
   useEffect(() => {
@@ -128,7 +130,7 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
     const busy = working && sent?.decision === decision;
 
     // Ťuknuté tlačítko blokuje `busy`; `disabled` by ho zbledlo.
-    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: !online || (working && !busy), onPress: () => choose({ decision, card: shown, answer }) }];
+    return [{ label, icon, variant, hint: online ? forAssistant(hint, assistant) : offlineMessage, busy, disabled: !online || (working && !busy), onPress: () => choose({ decision, card: shown, answer }) }];
   };
   const failure = isRejection(error) ? reasonOf(error, sent?.decision) : null;
   const warning = (message: string | null): DetailNotice | null => (message === null ? null : { kind: 'warning', message });

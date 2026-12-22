@@ -202,7 +202,7 @@ it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím
         ->and(invoiceCardStates($this->scene))->toBe([])
         ->and(DocumentDrafts::load($this->scene->company, $this->draft)->state)->toBe('draft');
 })->with([
-    'firma bez účtu: důvod vystavení i cesta hotově (#1513)' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'],
+    'firma bez účtu: důvod vystavení i cesta hotově (#1513)' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'],
     'zákazník bez jména' => [function (Company $company, string $draft) {
         Issuing::bankAccount($company);
         CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id]));

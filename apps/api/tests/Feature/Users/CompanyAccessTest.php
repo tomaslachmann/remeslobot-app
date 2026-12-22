@@ -18,7 +18,7 @@ it('firmu vidí jen její aktivní člen; cizí firma i čekající pozvánka js
     app(Actions::class)->run(Actor::system($invited->id), new AddMember((string) $userId, 'member'));
 
     $response = $this->withToken($token)->getJson("/api/companies/{$own}");
-    $response->assertOk()->assertExactJson(['id' => $own, 'name' => 'Moje firma', 'role' => 'owner', 'assistant' => [
+    $response->assertOk()->assertExactJson(['id' => $own, 'name' => 'Moje firma', 'role' => 'owner', 'timezone' => 'Europe/Prague', 'assistant' => [
         'name' => 'Bára', 'gender' => 'female', 'sample_url' => null,
         'forms' => ['genitive' => 'Báry', 'dative' => 'Báře', 'accusative' => 'Báru', 'instrumental' => 'Bárou', 'possessive_plural' => 'Bářiny'],
     ]]);

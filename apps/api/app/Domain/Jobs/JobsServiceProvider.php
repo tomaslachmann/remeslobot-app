@@ -14,9 +14,11 @@ use App\Domain\Jobs\Events\JobCustomerChanged;
 use App\Domain\Jobs\Events\JobRenamed;
 use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
+use App\Domain\Jobs\InboundRouting\JobContact\JobContactRoute;
 use App\Domain\Jobs\PersonErasure\JobsErasureStep;
 use App\Domain\Jobs\PersonMerge\JobsMergeStep;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -40,6 +42,7 @@ final class JobsServiceProvider extends ServiceProvider
         ], self::CUSTOMER_CHANGE_BLOCKERS);
         $this->app->tag([JobsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([JobsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
+        $this->app->tag([JobContactRoute::class], RoomsServiceProvider::INBOUND_ROUTES);
         $this->app->tag([
             JobCreated::class,
             JobStatusChanged::class,

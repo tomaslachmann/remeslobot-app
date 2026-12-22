@@ -1,10 +1,10 @@
 import type { components } from '@remeslobot/contracts';
-import { roomTexts } from '@/room/roomTexts';
 import { countForm } from '@/text/countForm';
+import { assistantSays, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { documentsTexts } from './sections/documents/documentsTexts';
 import { moneyTexts } from './sections/money/moneyTexts';
 import { notebookTexts } from './sections/notebook/notebookTexts';
-import { stepLogTexts } from './sections/stepLog/stepLogTexts';
+import { assistantDid as did, stepLogTexts } from './sections/stepLog/stepLogTexts';
 
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
@@ -57,9 +57,8 @@ import { stepLogTexts } from './sections/stepLog/stepLogTexts';
  *
  * Co udělala Bára (`stepLog`, #291), Peníze (`money`, #1526) a Zápisník (`notebook`, #1585) mají texty ve vlastním souboru přihrádky (`stepLogTexts`, `moneyTexts`, `notebookTexts`).
  *
- * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
- * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
- * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky a slova kroků v `stepLog`.
+ * Jméno parťáka, jeho tvary a rod sloves („Co udělala Bára“, „Co udělal Tomáš“) jsou data z API (#457, `useAssistant`);
+ * „Zpět k Báře“ má šuplík z `roomTexts.back`.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
@@ -98,7 +97,6 @@ export const drawerTexts = {
   memories,
   recentDays: 'Poslední dny',
   openWhole: 'Otevřít celý šuplík',
-  back: 'Zpět k Báře',
   backToDrawer: 'Zpět do šuplíku',
   lead: 'Všechno, co se stalo. Mění se jen tím, co uděláš ty.',
   retry: 'Zkusit znovu',
@@ -117,7 +115,6 @@ export const drawerTexts = {
     },
   },
   search: {
-    assistantName: roomTexts.assistantName,
     searching: 'Hledám v šuplíku…',
     loading: 'Načítám hledání',
     cancelled: 'Hledání zrušeno.',
@@ -185,9 +182,15 @@ export const drawerTexts = {
       loading: 'Načítám den',
       things: (count: number) => countForm(count, { zero: 'žádná věc', one: 'věc', few: 'věci', many: 'věcí' }),
       stops: (count: number) => countForm(count, { zero: 'žádná zastávka', one: 'zastávka', few: 'zastávky', many: 'zastávek' }),
-      empty: { title: 'Na ose dne zatím nic není', message: 'Zastávka ani krok Báry z tohohle dne tu zatím nejsou.' },
+      empty: { title: 'Na ose dne zatím nic není', message: ({ forms }: Assistant) => `Zastávka ani krok ${forms.genitive} z tohohle dne tu zatím nejsou.` },
       /** Co udělala Bára (`kind` kroku z deníku); co přesně krok byl, řekne až přihrádka Co udělala Bára (#291). */
-      step: { did: 'Bára udělala', proposed: 'Bára navrhla', discarded: 'Bára zahodila' } satisfies Record<components['schemas']['StepKind'], string>,
+      step: {
+        did: (assistant) => `${assistant.name} ${did(assistant)}`,
+        proposed: (assistant) => `${assistant.name} ${assistantSays('navrhla', 'navrhl')(assistant)}`,
+        discarded: (assistant) => `${assistant.name} ${assistantSays('zahodila', 'zahodil')(assistant)}`,
+      } satisfies Record<components['schemas']['StepKind'], ByAssistant>,
+      /** Druh kroku, který aplikace nezná (novější server): obecně, jako v deníku. */
+      unknownStep: (assistant: Assistant) => `${assistant.name} ${did(assistant)}`,
     },
   },
   priceList: {
@@ -261,8 +264,8 @@ export const drawerTexts = {
       empty: { title: 'Zatím jsme se na ničem nedohodli', message: 'Řekni mi, jak to chceš dělat, třeba komu nemám psát. Zopakuju ti to, a až kývneš, budu se toho držet.' },
     },
     stepLog: {
-      title: 'Co udělala Bára',
-      searching: 'Hledám v tom, co jsem udělala…',
+      title: (assistant: Assistant) => `Co ${did(assistant)} ${assistant.name}`,
+      searching: assistantSays('Hledám v tom, co jsem udělala…', 'Hledám v tom, co jsem udělal…'),
       empty: { title: 'Zatím tu ode mě nic není', message: 'Každý můj krok se zapíše sem, i s tím, z čeho vzešel a jestli jde ještě vrátit.' },
     },
   },

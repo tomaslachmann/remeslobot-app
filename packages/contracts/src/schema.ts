@@ -2031,6 +2031,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/calendar/window/busy-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zapíše celé okno jako obsazený čas přihlášeného člena, bez důvodu; zákazníkům se pak nenabízí. Nic se nepřesouvá
+         *     ani neruší a nikomu se nic neposílá. Okno leží v jednom dni firmy; už skončené je 422 `busy_time_in_past`,
+         *     okno, které už celé volné není, 422 `window_not_free`, a okno, u kterého kalendář některý zdroj nezná, 422 `window_unknown`
+         */
+        post: operations["companies.calendar.window.busy-time"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/calendar/window": {
         parameters: {
             query?: never;
@@ -4172,6 +4193,14 @@ export interface components {
                 initial?: string;
                 total?: number;
             };
+        };
+        /**
+         * WindowRequest
+         * @description Okno z bloku volna (`starts_at`, `ends_at` s posunem pásma), které leží v jednom dni firmy: pro jeho detail i akce nad ním.
+         */
+        WindowRequest: {
+            starts_at: string;
+            ends_at: string;
         };
         /**
          * WriteRoomMessageRequest
@@ -7850,6 +7879,47 @@ export interface operations {
                          */
                         message: string;
                     };
+                };
+            };
+        };
+    };
+    "companies.calendar.window.busy-time": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindowRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        busy_time_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

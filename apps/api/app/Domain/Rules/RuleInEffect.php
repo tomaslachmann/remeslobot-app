@@ -31,14 +31,16 @@ final readonly class RuleInEffect
         public ?string $ruleId = null,
         public ?RuleOrigin $origin = null,
         public ?string $originRef = null,
+        /** Podepsalo ji zařízení řemeslníka (povolení peněz, #1617)? */
+        public bool $signed = false,
     ) {}
 
     /**
      * @param  array<string, mixed>  $params
      */
-    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef): self
+    public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef, bool $signed = false): self
     {
-        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef);
+        return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef, $signed);
     }
 
     /** Popisek rozsahu dohody pro člověka (celá firma, jméno člověka…); výchozí věta bez dohody rozsah nemá. */

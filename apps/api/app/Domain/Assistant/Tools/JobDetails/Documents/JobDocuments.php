@@ -23,9 +23,6 @@ use LogicException;
  * `none`, dobropis) zbytek nemá: jeho nula by se četla jako „zaplaceno“. Variabilní symbol ani účet sem nepatří. Co
  * Bára zákazníkovi o penězích řekne, jde dál jen přes tvrzení `invoice`. Které doklady (a jen zákazníka místnosti)
  * vybírá volající. Volá se v kontextu firmy dokladů.
- *
- * TODO(#292): sjednotit převod obsahu dokladu (totals, payable, lines) s `CreditNotesRecordKind::read()` v Šuplíku, jehož
- * položky dnes nesou sazbu DPH místo ceny celé položky (review #2099 L4).
  */
 final class JobDocuments
 {
@@ -81,27 +78,20 @@ final class JobDocuments
     }
 
     /**
-     * Položky vystaveného dokladu v pořadí, jediný převod pro výstup nástrojů Báry i tvrzení `invoice_lines`: název
-     * (jeden odstavec jako na tištěném dokladu, konce řádků z diktátu jsou mezery, review #2099 L1), množství
-     * (desetinný řetězec sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní
-     * u plátce, takže položky dají dohromady částku dokladu před zaokrouhlením hotovosti). Částky ve tvaru k vyslovení, nic se nepočítá.
+     * Položky vystaveného dokladu v pořadí pro výstup nástrojů Báry i tvrzení `invoice_lines`: položky
+     * z {@see DocumentLines::priced()} ve tvaru položky karty ({@see SpokenCardPreview::line()}): název (jeden odstavec
+     * jako na tištěném dokladu, konce řádků z diktátu jsou mezery, review #2099 L1), množství (desetinný řetězec
+     * sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní u plátce, takže
+     * položky dají dohromady částku dokladu před zaokrouhlením hotovosti). Částky ve tvaru k vyslovení, nic se nepočítá.
      *
      * @return list<array<string, string>>
      */
     public static function lines(Document $document, string $currency): array
     {
-        $lines = DocumentLines::of($document);
+        return array_map(function (array $line) use ($currency): array {
+            $line['total'] ?? throw new LogicException('Snímek součtů nemá částku položky dokladu.');
 
-        return array_map(function (object $line, int $index) use ($document, $currency): array {
-            $total = data_get($document->totals, "lines.{$index}.total");
-
-            return SpokenCardPreview::line([
-                'name' => $line->name,
-                'quantity' => $line->quantity,
-                'unit' => $line->unit,
-                'unit_price' => $line->unit_price,
-                'total' => is_int($total) ? $total : throw new LogicException('Snímek součtů nemá částku položky dokladu.'),
-            ], $currency);
-        }, $lines, array_keys($lines));
+            return SpokenCardPreview::line($line, $currency);
+        }, DocumentLines::priced($document));
     }
 }

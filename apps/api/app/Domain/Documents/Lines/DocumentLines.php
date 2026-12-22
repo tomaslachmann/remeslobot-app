@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Jediné místo zápisu položek dokladu do `document_lines` (a čtení v {@see of()}): koncept faktury při úpravě (`DraftLines`, #1487) i vystavení
+ * Jediné místo zápisu položek dokladu do `document_lines` (a čtení v {@see of()} a {@see priced()}): koncept faktury při úpravě (`DraftLines`, #1487) i vystavení
  * (`Issuance`). Staré položky dokladu smaže a nové vloží v pořadí seznamu, s pořadím od 1, měnou a firmou dokladu.
  * Volající drží zámek dokladu; položky vystaveného dokladu odmítne databáze (`document_line_immutable`).
  *
@@ -27,6 +27,31 @@ final class DocumentLines
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')->get()->all();
 
         return $lines;
+    }
+
+    /**
+     * Položky dokladu v pořadí i s cenou celé položky (`total` ze snímku součtů v haléřích, s daní u plátce; `null`,
+     * když ji snímek nemá): jediný převod obsahu položek pro čtení modelem (#292), sdílí ho nástroje Báry
+     * (`JobDocuments`, odtud i tvrzení `invoice_lines`) a detail dobropisu v Šuplíku (`CreditNotesRecordKind`). Každé
+     * místo si z položky vybere své klíče a částky vysloví, nic se nepočítá. Název je, jak je uložený.
+     *
+     * @return list<array{name: string, quantity: string, unit: string, unit_price: int, total: int|null, vat_code: string|null, vat_rate_bp: int}>
+     */
+    public static function priced(Document $document): array
+    {
+        return array_map(function (object $line, int $index) use ($document): array {
+            $total = data_get($document->totals, "lines.{$index}.total");
+
+            return [
+                'name' => $line->name,
+                'quantity' => $line->quantity,
+                'unit' => $line->unit,
+                'unit_price' => $line->unit_price,
+                'total' => is_int($total) ? $total : null,
+                'vat_code' => $line->vat_code,
+                'vat_rate_bp' => $line->vat_rate_bp,
+            ];
+        }, $lines = self::of($document), array_keys($lines));
     }
 
     /**

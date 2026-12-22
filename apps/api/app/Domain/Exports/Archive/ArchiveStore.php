@@ -27,8 +27,8 @@ final readonly class ArchiveStore
 {
     private const string WORK_SUFFIX = '.build';
 
-    /** Prázdný archiv k naplnění; rozdělaný zbytek po spadlém pokusu smaže. */
-    public function begin(string $companyId, string $exportId): ExportArchive
+    /** Prázdný archiv k naplnění, výčet chybějícího v něm bude `$missingFile`; rozdělaný zbytek po spadlém pokusu smaže. */
+    public function begin(string $companyId, string $exportId, string $missingFile = ExportArchive::MISSING_FILE): ExportArchive
     {
         $this->discard($companyId, $exportId);
         $directory = $this->work($companyId, $exportId);
@@ -36,7 +36,7 @@ final readonly class ArchiveStore
             throw new RuntimeException('Pracovní adresář exportu nejde založit.');
         }
 
-        return new ExportArchive($directory);
+        return new ExportArchive($directory, $missingFile);
     }
 
     /** Zavře archiv a dá ho ke stažení do `$expiresAt`; do té chvíle ho pod jeho cestou nikdo nevidí. */

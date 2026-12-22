@@ -1058,7 +1058,12 @@ _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 **Export**:
 Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, později záznamy firmy, zprávy a soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
-_Avoid_: záloha, balík pro účetní (to je výběr dokladů za období), dump
+_Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
+
+**Balík pro účetní**:
+Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se a stahuje stejně jako export; měsíc bez dokladů i nákladů ho nemá. Doklad nebo náklad, který balík svého měsíce nenesl (vznikl až po něm), jde do dalšího balíku jako **doplněk**. Komu něco chybí (PDF, ISDOC, fotka, datum), je v balíku s tím, co má, a tabulka to řekne. Zrušené náklady v něm nejsou.
+_Kód_: AccountantPack
+_Avoid_: účetní export, uzávěrka
 
 ## Zápisník
 

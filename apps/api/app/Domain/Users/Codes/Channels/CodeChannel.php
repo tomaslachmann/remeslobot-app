@@ -31,9 +31,11 @@ interface CodeChannel extends Named
     public function assertReachable(string $address): void;
 
     /**
-     * Odešle kód.
+     * Odešle kód. Odmítnutí znamená, že kód jistě neodešel: volající ho zruší a nový jde poslat hned.
      *
      * @param  string  $address  adresa z {@see self::normalize()}
+     *
+     * @throws SignInRejected kód neodešel
      */
     public function send(string $address, string $code): void;
 

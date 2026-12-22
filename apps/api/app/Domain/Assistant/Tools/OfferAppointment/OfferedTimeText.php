@@ -12,7 +12,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
-use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
@@ -62,21 +61,6 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
     public static function filled(string $draft, CarbonImmutable $startsAt, Timezone $timezone, TimeOrigin $origin): FilledTime
     {
         return new FilledTime($draft, '{'.self::KEY.':1}', SpokenTime::on($startsAt, $timezone), $origin);
-    }
-
-    /**
-     * Návrh `$draft` a text `$text` karty (hotový {@see self::card()}) první zprávy člena `$userId` člověku v místnosti
-     * `$roomId` s podpisem na konci (#1973, {@see FirstContact::signed()}): podpis je součást návrhu, takže ho kontrola
-     * před odesláním ({@see self::refusal()}) vyrenderuje stejně, a řemeslník ho vidí na kartě. Složené závorky podpisu
-     * (jméno firmy „Novák {s.r.o.}“) jsou v návrhu doslovné ({@see ClaimText::escape()}). Text další zprávy se nemění.
-     *
-     * @return array{string, string} návrh a text s podpisem
-     */
-    public static function signed(string $roomId, ?string $userId, string $draft, string $text): array
-    {
-        $signed = app(FirstContact::class)->signed($roomId, $userId, $text);
-
-        return [$draft.ClaimText::escape(substr($signed, strlen($text))), $signed];
     }
 
     public function refusal(string $companyId, string $roomId, string $jobId, CarbonImmutable $startsAt, string $draft, string $text): ?string

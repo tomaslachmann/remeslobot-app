@@ -52,7 +52,7 @@ function SignatureSheetDemo() {
   return (
     <View>
       <Button variant="secondary" size="M" label="Otevřít list podpisu" onPress={() => setOpen(true)} />
-      <SignatureSheet proposal={open ? quoteProposal() : null} reader={null} onConfirm={() => setOpen(false)} onClose={() => setOpen(false)} />
+      <SignatureSheet proposal={open ? quoteProposal() : null} reader={null} method="faceId" onConfirm={() => setOpen(false)} onClose={() => setOpen(false)} />
     </View>
   );
 }

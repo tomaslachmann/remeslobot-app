@@ -187,12 +187,17 @@ final readonly class SesEmailSender implements EmailDriver
                 'Attachments' => $message->attachments === [] ? null : array_map(self::attachment(...), $message->attachments),
             ])]),
             'ConfigurationSetName' => self::setting('configuration_set'),
-            'EmailTags' => array_map(
-                fn (string $name, string $value): MessageTag => new MessageTag(['Name' => $name, 'Value' => $value]),
-                array_keys($tags = SesEvent::tags($message->companyId, $message->reference)),
-                array_values($tags),
-            ),
+            // Systémový e-mail bez firmy (#210) štítky nemá: není k čemu událost spárovat.
+            'EmailTags' => $message->companyId === null ? null : self::tags($message->companyId, $message->reference),
         ]);
+    }
+
+    /** @return list<MessageTag> */
+    private static function tags(string $companyId, string $reference): array
+    {
+        $tags = SesEvent::tags($companyId, $reference);
+
+        return array_map(fn (string $name, string $value): MessageTag => new MessageTag(['Name' => $name, 'Value' => $value]), array_keys($tags), array_values($tags));
     }
 
     private static function attachment(EmailAttachment $attachment): Attachment

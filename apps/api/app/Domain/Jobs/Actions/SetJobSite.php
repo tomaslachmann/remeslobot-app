@@ -5,7 +5,6 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -36,7 +35,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Uzavřená zakázka místo nemění (`job_closed`). Třída rizika je volná: zápis bez dopadu ven,
  * zákazník jím nezmění nic cizího. Zakázka jiného zákazníka pod stropem brány neprojde
  * (`ConcernsCustomer`), zakázka jiné firmy je 404.
- * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`, `job_closed`.
+ * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`, `job_closed`, `person_erased`.
  */
 final readonly class SetJobSite implements Action, ConcernsCustomer, Free
 {
@@ -65,7 +64,7 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $job = LockedAggregate::find(Job::class, $this->jobId);
+        $job = JobCustomer::lockForText($this->jobId, $this->address ?? $this->placeId);
         if (($this->address === null) === ($this->placeId === null)) {
             throw new Rejection('invalid_job_site', 'Místo realizace se nastavuje adresou, nebo ověřuje nabídnutým místem, ne obojím.');
         }
@@ -73,7 +72,7 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
             throw new Rejection('job_closed', 'Uzavřená zakázka už místo realizace nemění.');
         }
 
-        // TODO(#296): adresa je osobní údaj u zakázky i ve vstupu příkazu (`action_invocations.input`); výmaz člověka ji musí smazat na obou místech (ADR 0040).
+        // TODO(#1570): adresa zůstává po výmazu člověka ve vstupu příkazu (`action_invocations.input`); u zakázky ji smaže `JobsErasureStep` (ADR 0040).
         return $this->placeId !== null
             ? $this->verify($context, $job, $this->placeId)
             : $this->describe($context, $job, (string) $this->address);

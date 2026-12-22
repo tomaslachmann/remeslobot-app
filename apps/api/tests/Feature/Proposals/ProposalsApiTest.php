@@ -196,7 +196,7 @@ it('peněžní návrh přes tento endpoint bez podpisu schválit nejde, odmítno
     $approved = proposalAnswer($this, $money, ['decision' => 'approve'], (string) Str::uuid7());
     $declined = proposalAnswer($this, $other, ['decision' => 'decline'], (string) Str::uuid7());
 
-    $approved->assertUnprocessable()->assertExactJson(['code' => 'signature_required', 'message' => 'Souhlas s tímto návrhem musí podepsat zařízení.']);
+    $approved->assertUnprocessable()->assertExactJson(['code' => 'signature_required', 'message' => 'Tohle musíš potvrdit Face ID nebo kódem telefonu.']);
     ApiContract::matches($approved, 'POST', ANSWER_PATH);
     $declined->assertOk();
     expect(Proposals::load($company, $money)->status)->toBe(ProposalStatus::Pending)

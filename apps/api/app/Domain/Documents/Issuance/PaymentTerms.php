@@ -48,7 +48,7 @@ final readonly class PaymentTerms
             throw new Rejection('invalid_due_term', 'Lhůta splatnosti musí být 0 až 365 dní.', ['due_days' => $dueDays]);
         }
         if ($method === PaymentMethod::Cashless && $bankAccount === null) {
-            throw new Rejection(self::BANK_ACCOUNT_REQUIRED, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.');
+            throw new Rejection(self::BANK_ACCOUNT_REQUIRED, 'Bezhotovostní doklad potřebuje bankovní účet firmy.');
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
 
+use App\Domain\Assistant\Context\Dossier\OpenItems\NotShown;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Company\Company;
@@ -28,8 +29,8 @@ use Carbon\CarbonImmutable;
  * doklad uhrazený bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u člověka doklady
  * jeho zakázek i doklady na něj bez zakázky ({@see CustomerDocuments}, #1879), u firmy (porada) doklady celé
  * firmy. Napřed otevřené doklady, pak přeplatky (limit nesmí vytlačit dnešní dluh), v obou od nejdřívější
- * splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN}: zdroje
- * `OpenItems` jinou cestu k počtu nemají.
+ * splatnosti, nejvýš `$limit`. Kolik se jich nevešlo, nese poslední položka v {@see self::NOT_SHOWN}
+ * ({@see NotShown}).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -71,12 +72,8 @@ final readonly class DocumentItems implements OpenItemSource
             ...(isset($payments[$document->id]) ? ['payments' => $payments[$document->id]] : []),
             ...(isset($reminders[$document->id]) ? ['reminders_sent' => $reminders[$document->id]] : []),
         ], $shown);
-        $notShown = count($belongs) - count($shown);
-        if ($notShown > 0) {
-            $items[count($items) - 1][self::NOT_SHOWN] = $notShown;
-        }
 
-        return $items;
+        return NotShown::mark($items, count($belongs), self::NOT_SHOWN);
     }
 
     /**

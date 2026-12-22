@@ -33,6 +33,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
+use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -107,7 +108,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Zprávu napiš celou, i s pozdravem a oslovením; kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
+        .'Zprávu napiš celou, i s pozdravem a oslovením (v rozhovoru s řemeslníkem pozdrav jen po delším tichu, viz níž); kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
     /** Co dál, když kanál z volání nejde ({@see ChannelWish::refusal()}). TODO(#746): text pro model bez evalu. */
     public const string OTHER_CHANNEL = 'Pošli ji kanálem, který jde, nebo se řemeslníka zeptej na jiný kontakt.';
@@ -135,7 +136,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             'type' => 'object',
             'properties' => [
                 // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
-                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení. '.CustomerVoice::ABOUT_HIM],
+                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení nebo nemá podle popisu nástroje začít rovnou věcí. '.CustomerVoice::ABOUT_HIM],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),
                 UndeliveredResend::FIELD => ['type' => 'string', 'description' => UndeliveredResend::DESCRIPTION],
@@ -231,7 +232,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     /**
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, zákazníka nejde určit nebo mu není kudy psát,
-     * kanál z volání nejde, platí pojistka či dohoda modulu psaní, nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
+     * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
      * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
      * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
      * (`CheckedText`) zůstane nálezem, stejně jako odkaz na oporu, kterou tah nemá (podklady kontroly z volání dává modul
@@ -257,7 +258,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 return ToolOutcome::error($unreachable)->failedAs(AttemptFailure::Refusal);
             }
             $channel = ChannelWish::of($call) ?? app(InitiatedChannel::class)->of($found['room_id']);
-            $refusal = $channel === null ? $writing->noChannel() : $writing->refusal($call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], ChannelWish::of($call), $writing);
+            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
